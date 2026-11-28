@@ -115,6 +115,7 @@ internal fun MainShell(
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
+    inboundChatLinkPending: Boolean = false,
 ) {
     attachmentInstallerHandoffEffect(appState)
     val shellStateHolder =
@@ -1400,12 +1401,10 @@ internal fun MainShell(
             attachmentOpenNavigationGeneration = attachmentOpenDestinationGeneration
         }
     }
-    // Follow the selected controller directly so a chat-to-chat switch never
-    // hops through null. The account-stability guard is essential: during an
-    // ordinary account switch the old selection survives for one composition,
-    // but it is no longer rendered. Never rebind that stale group to the new
-    // account and dismiss the destination account's notifications. A routed
-    // early open remains stable through its pinned-account exception above.
+    // Follow the selected controller directly so a chat-to-chat switch never hops through null. The account-stability
+    // guard is essential: during an ordinary account switch the old selection survives for one composition, but it is
+    // no longer rendered. Never rebind that stale group to the new account and dismiss the destination account's
+    // notifications. A routed early open remains stable through its pinned-account exception above.
     ConversationNotificationOwnershipEffect(
         selectedChatId = selectedChat?.id,
         selectedGroupIdHex = selectedChat?.group?.groupIdHex,
@@ -1413,8 +1412,9 @@ internal fun MainShell(
         renderedAccountRef = selectedOrPendingConversationController?.boundAccountRef,
         navigationAccountStable = navAccountStable,
         timelineVisible = selectedConversationTimelineVisible,
-    ) { accountRef, groupIdHex ->
-        appState.setActiveConversationFromUi(accountRef, groupIdHex)
+        openDismissalHeld = inboundChatLinkPending,
+    ) { accountRef, groupIdHex, dismissOpened ->
+        appState.setActiveConversationFromUi(accountRef, groupIdHex, dismissOpened)
     }
     // Preloading, selected, and outgoing routes can briefly own different
     // controllers during a rapid Back -> open gesture. Keep each instance alive

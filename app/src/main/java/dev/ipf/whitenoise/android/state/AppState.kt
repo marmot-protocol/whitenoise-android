@@ -6252,15 +6252,15 @@ class WhiteNoiseAppState private constructor(
         }.onFailure { appStateDebug { "notification route dismiss failed group=${target.groupIdHex.take(8)}" } }
     }
 
-    /** Publish Compose ownership immediately, then dismiss existing cards off the main thread. */
+    /** Publish Compose ownership immediately, then dismiss existing cards off main unless [dismissOpened] is false. */
     fun setActiveConversationFromUi(
         accountRef: String?,
         groupIdHex: String?,
+        dismissOpened: Boolean = true,
     ) {
-        // Publish ownership first so suppression is authoritative for the
-        // visible route even if a platform cancellation call fails.
+        // Publish ownership first so suppression is authoritative for the visible route even if a cancellation fails.
         applyActiveConversationTransition(accountRef, groupIdHex)
-        conversationOpenDismissals.dismiss(accountRef, groupIdHex)
+        if (dismissOpened) conversationOpenDismissals.dismiss(accountRef, groupIdHex)
         appStateDebug {
             "active conversation=${groupIdHex?.take(8) ?: "<none>"} account=${activeConversationAccountRef?.take(8) ?: "<none>"}"
         }

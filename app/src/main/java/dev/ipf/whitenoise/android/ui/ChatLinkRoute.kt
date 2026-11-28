@@ -3,8 +3,6 @@ package dev.ipf.whitenoise.android.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -34,10 +32,14 @@ internal class InAppLinkHandler(
 
 internal val LocalInAppLinkHandler = staticCompositionLocalOf<InAppLinkHandler?> { null }
 
-/** A chat link held by more than one signed-in account, none of them active, waiting for the user to pick one. */
+/**
+ * A chat link held by more than one signed-in account, none of them active, waiting for the user to pick one.
+ * [routeGeneration] is the inbound route generation the chooser was offered under (#4186).
+ */
 internal data class ChatLinkAccountChoice(
     val groupIdHex: String,
     val accountRefs: List<String>,
+    val routeGeneration: Long = 0L,
 )
 
 /** What the app root does with an inbound `marmot://chat/<group-id>` link once it is resolved. */
@@ -124,31 +126,30 @@ internal class InAppChatLinkLookups(
 }
 
 /**
- * Clears a pending chat-link account choice with [clear] when a newer inbound route, [routeGeneration],
- * arrives while the chooser waits (#4186). The generation the root composed with is the baseline, so a restored
- * chooser survives activity recreation.
+ * Clears a pending chat-link account [choice] with [clear] once the inbound route generation has moved past the one
+ * it was offered under (#4186). The generation is saved with the choice, so a chooser restored after recreation
+ * closes when a newer route was accepted before the root first composed.
  */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatLinkChoiceSupersededEffect(
+    choice: ChatLinkAccountChoice?,
     routeGeneration: Long,
     clear: () -> Unit,
 ) {
-    val baseline = remember { mutableLongStateOf(routeGeneration) }
     val currentClear by rememberUpdatedState(clear)
-    LaunchedEffect(routeGeneration) {
-        if (routeGeneration != baseline.longValue) {
-            baseline.longValue = routeGeneration
-            currentClear()
-        }
+    LaunchedEffect(choice, routeGeneration) {
+        if (choice != null && choice.routeGeneration != routeGeneration) currentClear()
     }
 }
 
 /** Keeps a pending account choice across activity recreation, after the link intent itself has been consumed. */
 internal val ChatLinkAccountChoiceSaver: Saver<ChatLinkAccountChoice?, ArrayList<String>> =
     Saver(
-        save = { choice -> choice?.let { arrayListOf(it.groupIdHex).apply { addAll(it.accountRefs) } } },
-        restore = { saved -> ChatLinkAccountChoice(saved.first(), saved.drop(1)) },
+        save = { choice ->
+            choice?.let { arrayListOf(it.routeGeneration.toString(), it.groupIdHex).apply { addAll(it.accountRefs) } }
+        },
+        restore = { saved -> ChatLinkAccountChoice(saved[1], saved.drop(2), saved[0].toLong()) },
     )
 
 /** Asks which account should open a chat that several signed-in accounts hold. */

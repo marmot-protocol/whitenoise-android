@@ -12,6 +12,10 @@ import androidx.compose.runtime.rememberUpdatedState
  * composition, and an outgoing screen can remain composed for its animation;
  * matching selected/rendered IDs, timeline visibility, and route stability
  * prevents either stale surface from dismissing another account's cards.
+ *
+ * While [openDismissalHeld], as while an inbound chat link resolves (#4186), ownership is still published but with
+ * `dismissOpened = false`, so a shell that remounts after unlock does not clear the cards of the chat the link may
+ * leave. Releasing the hold publishes nothing by itself; the next ownership change dismisses as usual.
  */
 @Composable
 @Suppress("FunctionNaming") // Unit-returning Compose effects use component-style names.
@@ -22,7 +26,8 @@ internal fun ConversationNotificationOwnershipEffect(
     renderedAccountRef: String?,
     navigationAccountStable: Boolean,
     timelineVisible: Boolean,
-    onOwnershipChanged: (accountRef: String?, groupIdHex: String?) -> Unit,
+    openDismissalHeld: Boolean = false,
+    onOwnershipChanged: (accountRef: String?, groupIdHex: String?, dismissOpened: Boolean) -> Unit,
 ) {
     val resolvedAccountRef =
         renderedAccountRef.takeIf {
@@ -44,7 +49,7 @@ internal fun ConversationNotificationOwnershipEffect(
     SideEffect {
         if (lastPublishedOwnership[0] != ownership) {
             lastPublishedOwnership[0] = ownership
-            currentOnOwnershipChanged(ownership.accountRef, ownership.groupIdHex)
+            currentOnOwnershipChanged(ownership.accountRef, ownership.groupIdHex, !openDismissalHeld)
         }
     }
 }

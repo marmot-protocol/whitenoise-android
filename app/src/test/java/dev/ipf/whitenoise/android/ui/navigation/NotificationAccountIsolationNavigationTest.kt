@@ -307,7 +307,7 @@ class NotificationAccountIsolationNavigationTest {
                 renderedAccountRef = renderedAccount.value,
                 navigationAccountStable = navigationAccountStable.value,
                 timelineVisible = true,
-                onOwnershipChanged = { accountRef, groupIdHex ->
+                onOwnershipChanged = { accountRef, groupIdHex, _ ->
                     observedOwnership += accountRef to groupIdHex
                 },
             )
@@ -339,7 +339,7 @@ class NotificationAccountIsolationNavigationTest {
                 renderedAccountRef = TARGET_ACCOUNT,
                 navigationAccountStable = navigationAccountStable.value,
                 timelineVisible = timelineVisible.value,
-                onOwnershipChanged = { accountRef, groupIdHex ->
+                onOwnershipChanged = { accountRef, groupIdHex, _ ->
                     observedOwnership += accountRef to groupIdHex
                 },
             )
@@ -367,7 +367,7 @@ class NotificationAccountIsolationNavigationTest {
                 renderedAccountRef = TARGET_ACCOUNT,
                 navigationAccountStable = true,
                 timelineVisible = true,
-                onOwnershipChanged = { accountRef, groupIdHex ->
+                onOwnershipChanged = { accountRef, groupIdHex, _ ->
                     observedOwnership += accountRef to groupIdHex
                 },
             )
@@ -379,6 +379,41 @@ class NotificationAccountIsolationNavigationTest {
 
         awaitCondition { observedOwnership.lastOrNull() == (null to null) }
         assertFalse(observedOwnership.contains(SOURCE_ACCOUNT to SHARED_GROUP))
+    }
+
+    /**
+     * While an inbound chat link resolves, a shell that remounts after unlock publishes the still-open chat without
+     * dismissing its cards. Releasing the hold dismisses nothing, and the link's destination dismisses as usual
+     * (#4186).
+     */
+    @Test
+    fun pendingChatLinkPublishesTheOpenChatWithoutDismissingIt() {
+        val selectedChatId = mutableStateOf(SHARED_GROUP)
+        val dismissalHeld = mutableStateOf(true)
+        val observed = CopyOnWriteArrayList<Triple<String?, String?, Boolean>>()
+
+        composeRule.setContent {
+            ConversationNotificationOwnershipEffect(
+                selectedChatId = selectedChatId.value,
+                selectedGroupIdHex = selectedChatId.value,
+                renderedChatId = selectedChatId.value,
+                renderedAccountRef = TARGET_ACCOUNT,
+                navigationAccountStable = true,
+                timelineVisible = true,
+                openDismissalHeld = dismissalHeld.value,
+                onOwnershipChanged = { accountRef, groupIdHex, dismissOpened ->
+                    observed += Triple(accountRef, groupIdHex, dismissOpened)
+                },
+            )
+        }
+
+        awaitCondition { observed.lastOrNull() == Triple(TARGET_ACCOUNT, SHARED_GROUP, false) }
+        composeRule.runOnIdle { dismissalHeld.value = false }
+        composeRule.waitForIdle()
+        assertEquals(1, observed.size)
+
+        composeRule.runOnIdle { selectedChatId.value = LINKED_GROUP }
+        awaitCondition { observed.lastOrNull() == Triple(TARGET_ACCOUNT, LINKED_GROUP, true) }
     }
 
     /** An ordinary account switch dismisses source cards and keeps the destination's. */
@@ -690,6 +725,7 @@ class NotificationAccountIsolationNavigationTest {
         const val SOURCE_ACCOUNT = NotificationRouteHarness.SOURCE_ACCOUNT
         const val TARGET_ACCOUNT = NotificationRouteHarness.TARGET_ACCOUNT
         val SHARED_GROUP = NotificationRouteHarness.SHARED_GROUP
+        const val LINKED_GROUP = "0123456789abcdef0123456789abcdef"
         val OLDEST_UNREAD_ID = NotificationScenario.OLDEST_UNREAD_ID
         const val TEST_CHANNEL = "notification-account-isolation-test"
         const val ROUTE_TIMEOUT_MILLIS = NotificationRouteHarness.ROUTE_TIMEOUT_MILLIS

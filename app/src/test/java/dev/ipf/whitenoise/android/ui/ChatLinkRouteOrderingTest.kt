@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.R
@@ -79,18 +80,36 @@ class ChatLinkRouteOrderingTest {
             assertEquals(listOf(NOTICE), applied)
         }
 
-    /** A newer notification route closes the account chooser, while the first composition keeps a restored one. */
+    /** A newer inbound route closes the account chooser that was offered under an older one. */
     @Test
     fun newerRouteClearsThePendingChooser() {
         var routeGeneration by mutableLongStateOf(7L)
-        var choice by mutableStateOf<ChatLinkAccountChoice?>(ChatLinkAccountChoice("group", listOf("a", "b")))
+        var choice by mutableStateOf<ChatLinkAccountChoice?>(ChatLinkAccountChoice("group", listOf("a", "b"), 7L))
         composeRule.setContent {
-            ChatLinkChoiceSupersededEffect(routeGeneration) { choice = null }
+            ChatLinkChoiceSupersededEffect(choice, routeGeneration) { choice = null }
         }
         composeRule.waitForIdle()
         assertEquals(listOf("a", "b"), choice?.accountRefs)
 
         routeGeneration += 1
+        composeRule.waitForIdle()
+
+        assertNull(choice)
+    }
+
+    /**
+     * A chooser restored after recreation keeps the generation it was offered under, so a newer route accepted before
+     * the root first composes still closes it, and selecting an account can no longer reopen the older link.
+     */
+    @Test
+    fun restoredChooserClosesWhenANewerRouteArrivedBeforeTheFirstComposition() {
+        val saved = ChatLinkAccountChoice("group", listOf("a", "b"), 7L)
+        val restored = with(ChatLinkAccountChoiceSaver) { restore(SaverScope { true }.save(saved)!!) }
+        assertEquals(saved, restored)
+        var choice by mutableStateOf(restored)
+        composeRule.setContent {
+            ChatLinkChoiceSupersededEffect(choice, routeGeneration = 8L) { choice = null }
+        }
         composeRule.waitForIdle()
 
         assertNull(choice)

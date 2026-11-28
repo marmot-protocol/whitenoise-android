@@ -261,6 +261,7 @@ internal fun WhiteNoiseApp(
     val visiblePickerRequest = visibleShareRequest.takeUnless { visibleShareDirectGroupId != null }
     // A chat link resolves over the current screen; only a profile payload swaps in the loading screen (#4186).
     val payloadShowsRootLoading = remember(inboundProfilePayload) { inboundProfilePayload.showsRootLoading() }
+    val chatLinkPending = inboundProfilePayload != null && !payloadShowsRootLoading
     val inboundRoutePending =
         inboundNotificationTarget != null ||
             inboundProfilePayload != null ||
@@ -419,18 +420,19 @@ internal fun WhiteNoiseApp(
     // cannot pause the clock and show a confirmation for its full length a second time.
     TopNoticeSnackbarTimeoutEffect(snackbarHostState)
     var chatLinkChoice by rememberSaveable(stateSaver = ChatLinkAccountChoiceSaver) { mutableStateOf(null) }
+    val routeGeneration by rememberUpdatedState(currentRouteGeneration)
     // Inbound and in-app chat links share this, so both offer the same chooser and notices.
     val showChatLinkOutcome: (ChatLinkOutcome) -> Unit = { outcome ->
         when (outcome) {
             is ChatLinkOutcome.Open -> Unit
-            is ChatLinkOutcome.Choose -> chatLinkChoice = outcome.choice
+            is ChatLinkOutcome.Choose -> chatLinkChoice = outcome.choice.copy(routeGeneration = routeGeneration())
             is ChatLinkOutcome.Notice -> appState.present(outcome.messageRes)
         }
     }
     val currentOnChatLinkResolved by rememberUpdatedState(onChatLinkResolved)
-    val routeGeneration by rememberUpdatedState(currentRouteGeneration)
     val inAppChatLinks = remember(scope) { InAppChatLinkLookups(scope) { routeGeneration() } }
-    ChatLinkChoiceSupersededEffect(currentRouteGeneration()) { chatLinkChoice = null }
+    val composedRouteGeneration = currentRouteGeneration()
+    ChatLinkChoiceSupersededEffect(chatLinkChoice, composedRouteGeneration) { chatLinkChoice = null }
     val inAppLinkHandler =
         remember(appState) {
             InAppLinkHandler(
@@ -459,7 +461,8 @@ internal fun WhiteNoiseApp(
         onChatLinkResolved,
         showChatLinkOutcome,
     )
-    chatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
+    val currentChatLinkChoice = chatLinkChoice?.takeIf { it.routeGeneration == composedRouteGeneration }
+    currentChatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
         ChatLinkAccountChooserDialog(
             choice = choice,
             accountLabel = { accountRef ->
@@ -723,6 +726,7 @@ internal fun WhiteNoiseApp(
                                                         },
                                                         inboundAppUpdateTap = inboundAppUpdateTap,
                                                         onAppUpdateTapHandled = onAppUpdateTapHandled,
+                                                        inboundChatLinkPending = chatLinkPending,
                                                     )
                                                 }
                                             }
