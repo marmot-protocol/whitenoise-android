@@ -418,6 +418,8 @@ internal fun SpeechChoiceDialog(
 ) {
     // The dialog keeps its first dismissal check, so the check reads the current editor, not the first one.
     val currentEditor by rememberUpdatedState(editor)
+    // Held outside the editor branch, so Back from the editor returns to the rows where they were.
+    val choicesScroll = rememberScrollState()
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         // With the editor open, Back returns to the rows rather than closing the dialog.
@@ -432,7 +434,7 @@ internal fun SpeechChoiceDialog(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = SpeechChoiceDialogMaxHeight)
-                        .fadingVerticalScroll(rememberScrollState())
+                        .fadingVerticalScroll(choicesScroll)
                         .selectableGroup(),
                 ) {
                     choices.forEachIndexed { index, choice ->
