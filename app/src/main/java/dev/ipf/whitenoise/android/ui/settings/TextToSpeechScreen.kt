@@ -413,6 +413,7 @@ private fun speechCustomRateEditor(
                     attempted = true
                     parsed?.let { rate -> close { onRateSelected(rate) } }
                 },
+                enabled = acceptsInput,
                 modifier = Modifier.testTag("speech.custom_rate.apply"),
             ) { Text(stringResource(R.string.tts_rate_apply)) }
         },

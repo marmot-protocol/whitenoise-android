@@ -1533,7 +1533,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "An unapplied custom rate is discarded when the dialog is cancelled and reopened.",
+      "assertions": "An unapplied custom rate is discarded when the editor returns to the rates, the dialog is cancelled and reopened.",
       "postcondition": "none"
     },
     "speech-custom-empty": {
@@ -1573,7 +1573,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "The exact 0.1 rate boundary is editable; Cancel leaves the destination intact. No applied-rate or audio proof is claimed.",
+      "assertions": "The exact 0.1 rate boundary is editable; the editor's Back and the dialog's Cancel leave the destination intact. No applied-rate or audio proof is claimed.",
       "postcondition": "none"
     },
     "speech-custom-maximum-cancel": {
@@ -1581,7 +1581,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "The exact 10.0 rate boundary is editable; Cancel leaves the destination intact. No applied-rate or audio proof is claimed.",
+      "assertions": "The exact 10.0 rate boundary is editable; the editor's Back and the dialog's Cancel leave the destination intact. No applied-rate or audio proof is claimed.",
       "postcondition": "none"
     },
     "speech-custom-rotation-cancel": {
@@ -1589,7 +1589,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "Custom-rate dialog and entered value remain accessible through handled orientation changes, then Cancel dismisses it.",
+      "assertions": "The custom-rate editor and entered value remain accessible through handled orientation changes, then its Back returns to the rates and Cancel dismisses the dialog.",
       "postcondition": "none"
     },
     "speech-rate-return": {
@@ -1703,7 +1703,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "Malformed/overflow rate input cannot dismiss the custom dialog after Apply; the range error is visible and Cancel returns to Read Aloud.",
+      "assertions": "Malformed/overflow rate input cannot close the custom editor after Apply; the range error is visible, its Back returns to the rates and Cancel returns to Read Aloud.",
       "postcondition": "none"
     },
     "speech-custom-overflow": {
@@ -1711,7 +1711,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "Malformed/overflow rate input cannot dismiss the custom dialog after Apply; the range error is visible and Cancel returns to Read Aloud.",
+      "assertions": "Malformed/overflow rate input cannot close the custom editor after Apply; the range error is visible, its Back returns to the rates and Cancel returns to Read Aloud.",
       "postcondition": "none"
     },
     "smart-folders-picker-back": {
@@ -2428,7 +2428,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "Apply custom 2.75, attempt out-of-range 10.01, require exact editor/error and Cancel; re-entry plus fresh preference reader prove the saved normalized2.8 override was not replaced.",
+      "assertions": "Apply custom 2.75, attempt out-of-range 10.01, require exact editor/error, the editor's Back and Cancel; re-entry plus fresh preference reader prove the saved normalized2.8 override was not replaced.",
       "postcondition": "speech-rate-custom"
     },
     "profile-text-save-reopen": {

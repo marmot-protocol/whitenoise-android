@@ -30,6 +30,8 @@ name: speech-apply-rounded-reopen
 - assertVisible:
     id: speech.custom_rate
     text: ^2\.8$
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel

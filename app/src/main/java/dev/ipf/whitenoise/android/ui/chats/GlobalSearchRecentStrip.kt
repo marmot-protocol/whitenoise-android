@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -184,7 +191,7 @@ internal val GlobalSearchRecentAvatarSize = 52.dp
 private val RecentTileWidth = 76.dp
 
 /**
- * One destination: tap opens it, long press offers Remove on the shared touch-anchored item menu, which screen
+ * One destination: tap opens it, long press offers Remove on the shared item menu anchored at the press, which screen
  * readers also get as an action.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -197,6 +204,10 @@ private fun GlobalSearchRecentTile(
     content: @Composable () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // The menu opens at the press like a held chat row; an accessibility long click has no press and uses the tile.
+    var touchX by remember { mutableStateOf<Float?>(null) }
+    val press = remember { arrayOfNulls<Offset>(1) }
+    val tileCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val removeLabel = stringResource(R.string.chat_list_search_recent_remove)
     Box {
         Column(
@@ -204,10 +215,23 @@ private fun GlobalSearchRecentTile(
                 Modifier
                     .width(RecentTileWidth)
                     .clip(MaterialTheme.shapes.medium)
-                    .combinedClickable(
-                        onClick = onOpen,
+                    .onGloballyPositioned { tileCoordinates[0] = it }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            press[0] = down.position
+                        }
+                    }.combinedClickable(
+                        onClick = {
+                            press[0] = null
+                            onOpen()
+                        },
                         onLongClickLabel = removeLabel,
-                        onLongClick = { menuOpen = true },
+                        onLongClick = {
+                            touchX = press[0]?.let { tileCoordinates[0]?.localToWindow(it)?.x }
+                            press[0] = null
+                            menuOpen = true
+                        },
                     ).semantics {
                         customActions = listOf(CustomAccessibilityAction(removeLabel) { onRemove().let { true } })
                     }.testTag(tag)
@@ -222,6 +246,7 @@ private fun GlobalSearchRecentTile(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
             anchorSpacing = 8.dp,
+            touchX = touchX,
             items =
                 listOf(
                     WhiteNoiseMenuItem(
