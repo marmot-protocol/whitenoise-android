@@ -50,6 +50,15 @@ class NotificationInboundState : ViewModel() {
     var target by mutableStateOf<NotificationTarget?>(null)
     var requestId by mutableLongStateOf(0L)
 
+    /** Advances for every routed intent, so an in-app chat link lookup can tell newer navigation arrived (#4186). */
+    var routeGeneration by mutableLongStateOf(0L)
+        private set
+
+    /** Records a newer inbound route that bypasses [route]: a sign-in alert, a profile chooser or an update tap. */
+    fun supersede() {
+        routeGeneration += 1
+    }
+
     /** Merges a parsed inbound route into the pending routes, keeping the notification half here. */
     fun route(
         parsedTarget: NotificationTarget?,
@@ -59,6 +68,7 @@ class NotificationInboundState : ViewModel() {
         shareRequest: ShareRequest?,
     ): InboundIntentRouting {
         val current = InboundIntentRouting(target, profilePayload, shareRequest, requestId)
+        if (parsedTarget != null || parsedShare != null || dataString != null) supersede()
         return routeInboundIntent(parsedTarget, parsedShare, dataString, current).also { routing ->
             target = routing.notificationTarget
             requestId = routing.notificationRequestId

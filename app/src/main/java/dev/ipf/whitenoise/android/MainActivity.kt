@@ -150,9 +150,8 @@ class MainActivity : AppCompatActivity() {
         val splashScreen = installSplashScreen()
         val splashInstalledAtMs = SystemClock.elapsedRealtime()
         val initialSystemDarkTheme = resources.configuration.isNightModeActive
-        // Apply the pre-Compose theme here, not in attachBaseContext: the window
-        // doesn't exist that early, so Activity.setTheme() NPEs on getWindow().
-        // onCreate (before super) still runs before the first frame.
+        // Apply the pre-Compose theme here, not in attachBaseContext: the window doesn't exist that early, so
+        // Activity.setTheme() NPEs on getWindow(). onCreate (before super) still runs before the first frame.
         setTheme(preComposeThemeFor(firstFrameTheme(), initialSystemDarkTheme))
         super.onCreate(savedInstanceState)
         appState = (application as WhiteNoiseApplication).appState
@@ -164,9 +163,8 @@ class MainActivity : AppCompatActivity() {
                     activeAccountRef = appState.activeAccountRef,
                     runtimeGeneration = appState.runtimeGeneration,
                 )
-        // Resolve the ViewModel before classifying this Activity. The factory
-        // runs only for a genuinely fresh ViewModelStore; retained recreation
-        // returns the existing holder without invoking it.
+        // Resolve the ViewModel before classifying this Activity. The factory runs only for a genuinely fresh
+        // ViewModelStore; retained recreation returns the existing holder without invoking it.
         mainShellStateHolder
         warmResumeLifecycleClass =
             warmResumeActivityLifecycleClass(
@@ -256,7 +254,7 @@ class MainActivity : AppCompatActivity() {
                 window.applyPreComposeWindowBackground(state.themeMode, systemDarkTheme)
                 onDispose { }
             }
-            val notificationPending = inboundNotificationTarget != null || state.signInAlerts.devicesRequest != null
+            val notificationPending = inboundRouteOwnsForeground()
             SideEffect { syncSystemBarsAndHostReadiness(darkTheme, notificationPending) }
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
@@ -276,6 +274,7 @@ class MainActivity : AppCompatActivity() {
                         onProfilePayloadHandled = { if (inboundProfilePayload == it) inboundProfilePayload = null },
                         inboundNotificationTarget = inboundNotificationTarget,
                         inboundNotificationRequestId = inboundNotificationRequestId,
+                        currentRouteGeneration = { notificationInboundState.routeGeneration },
                         onNotificationTargetHandled = ::handleNotificationTarget,
                         inboundShareRequest = inboundShareRequest,
                         onShareRequestHandled = ::handleShareRequest,
@@ -423,6 +422,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
         if (signInAlertAccount != null || opensProfileChooser || AppUpdateNavigation.isUpdateTap(intent)) {
+            notificationInboundState.supersede()
             if (signInAlertAccount == null && !opensProfileChooser) {
                 pinTapGate.supersede()
                 inboundAppUpdateTap += 1
@@ -471,14 +471,21 @@ class MainActivity : AppCompatActivity() {
         // Revoke before ON_RESUME: Compose can still show the old chat when this route arrives.
         if (target != null || share != null || data != null) appState.conversationDictation.clearMicrophoneRecovery()
         val routing = notificationInboundState.route(target, share, data, inboundProfilePayload, inboundShareRequest)
+        foregroundConversationDismissal.onInboundRoute(hasNotificationTarget = target != null, data = data)
         if (target != null) {
             appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
-            foregroundConversationDismissal.onNotificationRouteObserved()
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
         inboundProfilePayload = routing.profilePayload
         inboundShareRequest = routing.shareRequest
     }
+
+    /** Whether a pending notification tap, sign-in alert or chat link owns this foreground entry (#4186). */
+    private fun inboundRouteOwnsForeground(): Boolean =
+        inboundIntentOwnsForeground(
+            inboundNotificationTarget != null || appState.signInAlerts.devicesRequest != null,
+            inboundProfilePayload,
+        )
 
     /** Acknowledges the Activity-delivered intent without clearing a promoted picker route. */
     private fun handleShareRequest(handled: ShareRequest) {
@@ -497,14 +504,9 @@ class MainActivity : AppCompatActivity() {
             foregroundHostReady.replace(
                 appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY),
             )
-            // A stopped Activity receives onStart before onNewIntent when a
-            // notification brings its existing task forward. Defer the
-            // retained-conversation dismissal until onResume has observed
-            // whether this foreground entry is actually routing elsewhere.
-            foregroundConversationDismissal.onStart(
-                hasPendingNotificationRoute =
-                    inboundNotificationTarget != null || appState.signInAlerts.devicesRequest != null,
-            )
+            // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
+            // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
+            foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
             appState.setAppInForeground(
                 foreground = true,
                 dismissRetainedVisibleConversation = false,
@@ -584,9 +586,8 @@ class MainActivity : AppCompatActivity() {
     private fun requestAppUnlock() {
         if (!::appState.isInitialized || !appState.appLock.screenVisible) return
         val sessionId = appState.appLock.sessions.activeSessionId
-        // A replacement Activity constructs BiometricPrompt early so AndroidX
-        // reconnects this callback to its retained prompt. Never call
-        // authenticate() a second time for that same logical session.
+        // A replacement Activity constructs BiometricPrompt early so AndroidX reconnects this callback to its retained
+        // prompt. Never call authenticate() a second time for that same logical session.
         val alreadyAttached =
             sessionId != null &&
                 attachedAppUnlockSessionId == sessionId &&
@@ -609,9 +610,8 @@ class MainActivity : AppCompatActivity() {
         attachedAppUnlockHostId = appUnlockHostId
         appUnlockPromptHostState.sessionId = sessionId
         appUnlockPromptHostState.expectedCipher = null
-        // Bind this callback instance to this exact logical session and host.
-        // AndroidX may rebind its retained prompt to a replacement Activity,
-        // so AppState remains the authority for accepting terminal callbacks.
+        // Bind this callback instance to this exact logical session and host. AndroidX may rebind its retained prompt
+        // to a replacement Activity, so AppState remains the authority for accepting terminal callbacks.
         appUnlockPrompt = createAppUnlockPrompt(sessionId = sessionId, hostId = appUnlockHostId)
         val promptInfo =
             BiometricPrompt.PromptInfo
