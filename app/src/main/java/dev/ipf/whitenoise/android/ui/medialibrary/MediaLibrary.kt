@@ -834,9 +834,13 @@ internal fun FileLibraryRow(
                             ),
                             WhiteNoiseMenuItem(
                                 label = stringResource(R.string.shared_media_share),
+                                // The tab owns the share and it starts on the tap, so neither the menu's exit nor this
+                                // row scrolling away can cancel it. The row closes the menu itself, since a closing
+                                // item would run only after the exit animation.
+                                closesMenu = false,
                                 onClick = {
-                                    // The tab owns the share, so scrolling this row away does not cancel it.
                                     shares.start(row)
+                                    menuOpen = false
                                 },
                             ),
                         ),

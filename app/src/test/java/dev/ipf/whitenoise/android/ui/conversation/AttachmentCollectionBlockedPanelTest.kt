@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -88,6 +91,32 @@ class AttachmentCollectionBlockedPanelTest {
         composeRule.onNodeWithTag("conversation.attachment.collection.items").assertIsDisplayed()
 
         composeRule.onNodeWithText(text(R.string.attachment_collection_hide_details)).performClick()
+        composeRule.onNodeWithTag("conversation.attachment.collection.items").assertDoesNotExist()
+        composeRule.onAllNodesWithText(text(R.string.attachment_collection_skip_failed)).assertCountEquals(0)
+    }
+
+    /** Items opened to watch a running send stay apart from a later block, whose Details start collapsed. */
+    @Test
+    fun itemsOpenedWhileRunningLeaveALaterBlockCollapsed() {
+        val planned = List(3) { PlannedCollectionItem("file-$it", CollectionItemKind.DOCUMENT, 1_000L) }
+        val running = operation("three-files", planned)
+        var current by mutableStateOf(running)
+        val actions = AttachmentCollectionPanelActions({ retried += it }, {}, {}, {}, {})
+        composeRule.setContent { WhiteNoiseTheme { AttachmentCollectionProgress(current, actions) } }
+        composeRule.onNodeWithText(text(R.string.attachment_collection_show_items)).performClick()
+        composeRule.onNodeWithTag("conversation.attachment.collection.items").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            current =
+                running.withChunkState(
+                    running.chunks.first().id,
+                    CollectionChunkState.FAILED,
+                    CollectionItemState.FAILED,
+                    0L,
+                )
+        }
+
+        composeRule.onNodeWithText(text(R.string.details)).assertIsDisplayed()
         composeRule.onNodeWithTag("conversation.attachment.collection.items").assertDoesNotExist()
         composeRule.onAllNodesWithText(text(R.string.attachment_collection_skip_failed)).assertCountEquals(0)
     }

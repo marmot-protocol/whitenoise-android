@@ -120,6 +120,22 @@ class LibraryFileShareRowTest {
         }
     }
 
+    /** A row removed while its menu is still closing, as by a reload, still starts the share it was tapped for. */
+    @Test
+    fun aShareTappedJustBeforeTheRowLeavesStillStarts() {
+        composeRule.onNodeWithContentDescription(text(R.string.shared_media_file_actions)).performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText(text(R.string.shared_media_share)).performClick()
+        composeRule.runOnIdle { rowShown = false }
+        composeRule.mainClock.autoAdvance = true
+
+        composeRule.waitUntil(TIMEOUT_MS) { started == 1 }
+        release.complete(Unit)
+        composeRule.waitUntil(TIMEOUT_MS) { finished == 1 }
+        composeRule.runOnIdle { assertEquals(0, cancelled) }
+    }
+
     /** Stands in for staging: counts the share and waits for the test, recording a cancellation. */
     private suspend fun awaitRelease() {
         started += 1

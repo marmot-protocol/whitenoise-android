@@ -149,12 +149,13 @@ internal fun AttachmentCollectionProgress(
     actions: AttachmentCollectionPanelActions,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
     // The failed chunk that holds the rest of the send, or null when nothing is blocked.
     val blocked =
         operation.nextChunk?.takeIf {
             operation.phase == CollectionOperationPhase.BLOCKED && it.state == CollectionChunkState.FAILED
         }
+    // Items opened while the send ran stay separate from a later block's Details, which start collapsed (#4161).
+    var expanded by rememberSaveable(operation.id, blocked != null) { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxWidth().testTag("conversation.attachment.collection.panel"),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
