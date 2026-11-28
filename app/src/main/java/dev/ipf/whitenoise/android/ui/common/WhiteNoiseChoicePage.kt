@@ -46,10 +46,10 @@ internal data class WhiteNoisePageChoice<T>(
 /**
  * The catalog picker from docs/ui-patterns.md: a page with Back for a list someone browses or searches, such as
  * the read-aloud voices or the translation languages. Every value is a Material radio row and the current one is
- * selected, so the selection is clear before anything changes. Tapping a row applies it through [onSelect] and the
- * page closes back to its opener; Back or the toolbar arrow before a tap keeps the current value. With
- * [searchPlaceholder] set, a search field filters the rows with [matches] (by default a case-insensitive title match).
- * The page scrolls to the current choice when it opens.
+ * selected, so the selection is clear before anything changes. Tapping a row applies it through [onSelect], the
+ * page closes back to its opener and [onDismiss] follows, so the owner always learns the page has gone. Back or the
+ * toolbar arrow before a tap keeps the current value. With [searchPlaceholder] set, a search field filters the rows
+ * with [matches] (by default a case-insensitive title match). The page scrolls to the current choice when it opens.
  */
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
@@ -69,10 +69,12 @@ internal fun <T> WhiteNoiseChoicePage(
     emptyText: String? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    // Each row keeps its index in [choices], so keys and tags stay stable while the search filters.
     val visible =
         remember(choices, query) {
             val trimmed = query.trim()
-            if (trimmed.isEmpty()) choices else choices.filter { matches(it, trimmed) }
+            val indexed = choices.withIndex().toList()
+            if (trimmed.isEmpty()) indexed else indexed.filter { matches(it.value, trimmed) }
         }
     val listState =
         rememberLazyListState(
@@ -126,13 +128,20 @@ internal fun <T> WhiteNoiseChoicePage(
                             )
                         }
                     }
-                    items(visible, key = { choices.indexOf(it) }) { choice ->
+                    items(visible, key = { it.index }) { (index, choice) ->
                         WhiteNoiseChoiceRow(
                             title = choice.title,
                             selected = choice.value == selected,
-                            onClick = { if (acceptsInput) close { onSelect(choice.value) } },
+                            onClick = {
+                                if (acceptsInput) {
+                                    close {
+                                        onSelect(choice.value)
+                                        onDismiss()
+                                    }
+                                }
+                            },
                             enabled = choice.enabled && acceptsInput,
-                            modifier = Modifier.testTag(rowTag(choices.indexOf(choice), choice.value)),
+                            modifier = Modifier.testTag(rowTag(index, choice.value)),
                             subtitle = choice.subtitle,
                             accessibilityLabel = choice.accessibilityLabel,
                             leading = choice.leading,

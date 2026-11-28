@@ -27,5 +27,7 @@ name: speech-custom-back
 - back
 - assertNotVisible:
     id: speech.custom_rate
+- assertVisible: "Custom"
+- back
 - assertVisible:
     id: speech.engine.group

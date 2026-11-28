@@ -272,6 +272,8 @@ class DisappearingMessagesPickerScreenshotTest {
         var dismissed = false
         renderDefault(currentSecs = 0L, onDismiss = { dismissed = true })
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.back)).performClick()
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
         composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_PAGE_TAG).assertIsDisplayed()
         Espresso.pressBack()
         composeRule.waitForIdle()

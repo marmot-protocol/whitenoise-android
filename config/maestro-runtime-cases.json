@@ -1517,7 +1517,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "Custom rate input is dismissed by Cancel without applying a value.",
+      "assertions": "The Custom row swaps the rows for the rate input in the same dialog; its Back returns to the rows and Cancel closes without applying a value.",
       "postcondition": "none"
     },
     "speech-custom-back": {
@@ -1525,7 +1525,7 @@
       "manual_ids": [
         "TTS-002"
       ],
-      "assertions": "Android Back dismisses the unfocused custom rate dialog and retains the real Read Aloud screen.",
+      "assertions": "Android Back on the unfocused custom rate editor returns to the rate rows, and a second Back retains the real Read Aloud screen.",
       "postcondition": "none"
     },
     "speech-custom-reopen": {

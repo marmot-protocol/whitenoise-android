@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -119,6 +120,7 @@ internal fun TranslationLanguagePickerSheet(
                         .weight(1f, fill = false)
                         .fillMaxWidth()
                         .testTag("translation.language.list")
+                        .selectableGroup()
                         .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
                 contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Related),
                 verticalArrangement = Arrangement.Top,
