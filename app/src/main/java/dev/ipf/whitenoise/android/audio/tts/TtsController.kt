@@ -211,6 +211,12 @@ class TtsController internal constructor(
         dev.ipf.whitenoise.android.state
             .StalenessGuard()
 
+    /**
+     * The latest prepared start still applying its language, guarded by this lock. Only it may commit, and a stop or
+     * a silence cancels it and gives back its audio focus.
+     */
+    private var pendingPreflight: LanguagePreflight? = null
+
     val state: StateFlow<TtsState> = queue.state
 
     @Synchronized
@@ -485,13 +491,14 @@ class TtsController internal constructor(
 
     /**
      * Claims the engine and audio focus for a prepared start, under this lock and without calling the engine. The
-     * claim holds only while no other start or stop advances the preparation generation.
+     * claim holds only while it stays [pendingPreflight] and the preparation generation stands: a newer start, a stop
+     * or a silence such as a headphone disconnect ends it.
      */
     private fun claimLanguagePreflight(entries: List<TtsSpeakableEntry>): LanguagePreflight? =
         validatedEngine(entries)?.let { activeEngine ->
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
-                LanguagePreflight(activeEngine, focus, preparationRequests.capture())
+                LanguagePreflight(activeEngine, focus, preparationRequests.capture()).also { pendingPreflight = it }
             } else {
                 lastStartFailure = TtsStartFailure.AudioFocusDenied
                 restorePreviousFocusIfNeeded(focus.wasSpeaking, focus.previousMode)
@@ -519,7 +526,8 @@ class TtsController internal constructor(
             }
         return synchronized(this) {
             when {
-                !preparationRequests.isCurrent(preflight.generation) -> null
+                // A stop, a silence or a newer start took over meanwhile, and with it the audio focus.
+                pendingPreflight !== preflight || !preparationRequests.isCurrent(preflight.generation) -> null
                 !isCurrent() || engine !== preflight.engine -> {
                     abandonLanguagePreflight(preflight)
                     null
@@ -530,6 +538,7 @@ class TtsController internal constructor(
                     null
                 }
                 else -> {
+                    pendingPreflight = null
                     val effective = preflight.engine.effectiveLocale ?: locale
                     val generation = preparationRequests.advance()
                     activeFocusMode = preflight.focus.requestedMode
@@ -546,9 +555,20 @@ class TtsController internal constructor(
      * leaves focus to its new owner.
      */
     private fun abandonLanguagePreflight(preflight: LanguagePreflight) {
-        if (!preparationRequests.isCurrent(preflight.generation)) return
+        if (pendingPreflight !== preflight || !preparationRequests.isCurrent(preflight.generation)) return
+        pendingPreflight = null
         audioFocus.release()
         restorePreviousFocusIfNeeded(preflight.focus.wasSpeaking, preflight.focus.previousMode)
+    }
+
+    /**
+     * Cancels a prepared start still applying its language, so it can never commit, for example on the speaker after
+     * headphones disconnect. Its audio focus goes back here unless a speaking or preparing queue gives it back next.
+     */
+    private fun cancelPendingPreflight() {
+        if (pendingPreflight == null) return
+        pendingPreflight = null
+        if (state.value !is TtsState.Speaking && state.value !is TtsState.Preparing) audioFocus.release()
     }
 
     /** Appends more messages to an active read-aloud session (auto-read). */
@@ -630,6 +650,7 @@ class TtsController internal constructor(
      */
     private fun silencePlayback() {
         playbackSilences.advance()
+        cancelPendingPreflight()
         when (val current = state.value) {
             is TtsState.Speaking -> pause()
             is TtsState.Preparing ->
@@ -651,6 +672,7 @@ class TtsController internal constructor(
 
     @Synchronized
     fun stop() {
+        cancelPendingPreflight()
         preparationRequests.advance()
         when (state.value) {
             is TtsState.Speaking, is TtsState.Preparing -> {

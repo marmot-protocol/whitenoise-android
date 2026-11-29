@@ -13,14 +13,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class AndroidTtsSpeechEngineTest {
@@ -407,76 +405,6 @@ class AndroidTtsSpeechEngineTest {
         }
     }
 
-    /**
-     * Without a catalogue that can vouch for the playback engine, a sentence's check reads the playback connection, and
-     * it waits until the sentence before it has ended. No earlier sentence is then audible while the read holds the
-     * connection.
-     */
-    @Test
-    fun playbackCheckWaitsUntilTheSentenceBeforeItEnds() {
-        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 1)
-        tts.finishAtOnce = false
-        onHandOffThread { thread ->
-            val engine = offlineEngine(tts, thread)
-            engine.recordRefusals()
-            engine.speak("First.", "u0")
-            engine.speak("Second.", "u1")
-            assertTrue(tts.allSpoken.await(5, TimeUnit.SECONDS))
-
-            CountDownLatch(1).await(SETTLE_MS, TimeUnit.MILLISECONDS)
-            assertEquals("no read while the first sentence is audible", 1, tts.voiceReads)
-            requireNotNull(tts.listener).onDone("u0")
-            thread.submit {}.get(5, TimeUnit.SECONDS)
-
-            assertEquals(listOf("u0", "u1"), tts.spokenIds)
-            assertEquals(2, tts.voiceReads)
-        }
-    }
-
-    /**
-     * A stop during a check on the playback connection returns at once without reaching that silent connection, which
-     * the read holds, and the checked sentence never reaches the engine. This is the headphone-disconnect path.
-     */
-    @Test
-    fun stopDuringAPlaybackCheckLeavesTheSilentConnectionAlone() {
-        val lookup = CountDownLatch(1)
-        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), lookupGate = lookup)
-        onHandOffThread { thread ->
-            val engine = offlineEngine(tts, thread)
-            engine.recordRefusals()
-            engine.speak("Private.", "u1")
-            assertTrue(tts.lookupStarted.await(5, TimeUnit.SECONDS))
-
-            val stopper = Executors.newSingleThreadExecutor()
-            try {
-                stopper.submit(engine::stop).get(1, TimeUnit.SECONDS)
-            } finally {
-                stopper.shutdownNow()
-            }
-            lookup.countDown()
-            thread.submit {}.get(5, TimeUnit.SECONDS)
-
-            assertEquals(emptyList<String?>(), tts.events)
-        }
-    }
-
-    /** A stop reaches the engine while a handed-off sentence may be audible, and not once every one has ended. */
-    @Test
-    fun stopReachesTheEngineOnlyWhileASentenceMayBeAudible() {
-        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
-        tts.finishAtOnce = false
-        val engine = offlineEngine(tts)
-        engine.recordRefusals()
-
-        engine.speak("Audible.", "u0")
-        engine.stop()
-        engine.speak("Finished.", "u1")
-        requireNotNull(tts.listener).onDone("u1")
-        engine.stop()
-
-        assertEquals(listOf("u0", "stop", "u1"), tts.events)
-    }
-
     /** A stop while a sentence's rate is being applied still keeps that sentence from reaching the engine. */
     @Test
     fun stopWhileTheRateIsAppliedNeverSpeaks() {
@@ -778,147 +706,6 @@ class AndroidTtsSpeechEngineTest {
         ): Int {
             spoken++
             return TextToSpeech.SUCCESS
-        }
-    }
-
-    /** Counts voice reads and records each utterance, its rate and the thread that handed it off. */
-    private class CountingVoiceTextToSpeech(
-        @Volatile var activeVoice: Voice,
-        expectedSpeaks: Int = 0,
-        private val lookupGate: CountDownLatch? = null,
-        private val rateGate: CountDownLatch? = null,
-    ) : TextToSpeech(RuntimeEnvironment.getApplication(), {}) {
-        val allSpoken = CountDownLatch(expectedSpeaks)
-        val lookupStarted = CountDownLatch(1)
-        val rateStarted = CountDownLatch(1)
-
-        /** Opened by the next catalogue read on the playback connection. */
-        @Volatile
-        var voicesStarted = CountDownLatch(1)
-
-        /** What the engine answers to a language change. */
-        @Volatile
-        var languageStatus = TextToSpeech.LANG_AVAILABLE
-
-        /** When set, holds each catalogue read on the playback connection until a test releases it. */
-        @Volatile
-        var voicesGate: CountDownLatch? = null
-
-        @Volatile
-        var lookupFinished = false
-            private set
-        val spokenIds: MutableList<String?> = Collections.synchronizedList(mutableListOf())
-
-        /** Utterance ids and framework stops, in the order the engine received them. */
-        val events: MutableList<String?> = Collections.synchronizedList(mutableListOf())
-        val spokenRates = mutableListOf<Float>()
-        val callingThreads: MutableSet<Thread> = Collections.synchronizedSet(mutableSetOf())
-
-        @Volatile
-        var voiceReads = 0
-            private set
-        private var rate = 1f
-
-        /** Held across a voice read and a stop, as Android runs one call at a time per instance. */
-        private val instanceLock = Any()
-
-        /** The queue's listener, so a test can end an utterance. */
-        @Volatile
-        var listener: UtteranceProgressListener? = null
-            private set
-
-        /** When true, each accepted utterance ends at once, as a very short sentence would. */
-        @Volatile
-        var finishAtOnce = true
-
-        /** Captures the listener without a framework connection. */
-        override fun setOnUtteranceProgressListener(listener: UtteranceProgressListener?): Int {
-            this.listener = listener
-            return TextToSpeech.SUCCESS
-        }
-
-        /** Counts each binder-backed voice read and the thread making it, holding the instance like Android does. */
-        override fun getVoice(): Voice =
-            synchronized(instanceLock) {
-                callingThreads += Thread.currentThread()
-                voiceReads++
-                lookupStarted.countDown()
-                lookupGate?.await(5, TimeUnit.SECONDS)
-                lookupFinished = true
-                activeVoice
-            }
-
-        /** Records the rate the next utterance uses, optionally blocking while a test acts. */
-        override fun setSpeechRate(speechRate: Float): Int {
-            rateStarted.countDown()
-            rateGate?.await(5, TimeUnit.SECONDS)
-            rate = speechRate
-            return TextToSpeech.SUCCESS
-        }
-
-        /** Answers a language change with [languageStatus]. */
-        override fun setLanguage(locale: Locale?): Int = languageStatus
-
-        /** Offers only the active voice, optionally holding the read on [voicesGate]. */
-        override fun getVoices(): MutableSet<Voice> {
-            voicesStarted.countDown()
-            voicesGate?.await(5, TimeUnit.SECONDS)
-            return mutableSetOf(activeVoice)
-        }
-
-        /** Accepts the active voice. */
-        override fun setVoice(voice: Voice?): Int {
-            val accepted = voice == activeVoice
-            return if (accepted) TextToSpeech.SUCCESS else TextToSpeech.ERROR
-        }
-
-        /** Accepts every utterance without synthesizing audio. */
-        override fun speak(
-            text: CharSequence?,
-            queueMode: Int,
-            params: Bundle?,
-            utteranceId: String?,
-        ): Int {
-            callingThreads += Thread.currentThread()
-            spokenIds += utteranceId
-            events += utteranceId
-            spokenRates += rate
-            allSpoken.countDown()
-            if (finishAtOnce) listener?.onDone(utteranceId)
-            return TextToSpeech.SUCCESS
-        }
-
-        /** Records the stop without a framework connection, once no voice read holds the instance. */
-        override fun stop(): Int =
-            synchronized(instanceLock) {
-                events += "stop"
-                TextToSpeech.SUCCESS
-            }
-    }
-
-    /** A catalogue connection whose reads a test can count, hold, and change. */
-    private class FakeCatalogue(
-        @Volatile var voices: List<Voice>,
-        private val gate: CountDownLatch? = null,
-    ) : TtsVoiceCatalogue {
-        val reads = AtomicInteger()
-        val started = CountDownLatch(1)
-
-        @Volatile
-        var finished = false
-            private set
-
-        /** False when Android could have bound another engine for this catalogue, so it cannot vouch for a voice. */
-        @Volatile
-        var engineVerified = true
-
-        /** Counts the read, then holds it on [gate] before listing [voices], unless the engine is unverified. */
-        override fun read(): TtsVoiceRead {
-            reads.incrementAndGet()
-            started.countDown()
-            gate?.await(5, TimeUnit.SECONDS)
-            finished = true
-            return if (engineVerified) TtsVoiceRead.Listed(voices) else TtsVoiceRead.EngineUnverified
         }
     }
 

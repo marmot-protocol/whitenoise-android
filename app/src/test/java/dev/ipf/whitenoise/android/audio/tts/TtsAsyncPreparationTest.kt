@@ -277,4 +277,49 @@ class TtsAsyncPreparationTest {
             assertTrue(harness.controller.state.value is TtsState.Idle)
             assertEquals(1, harness.spokenTexts().size)
         }
+
+    /**
+     * Headphones that disconnect while a start from Idle applies its language cancel that start: its audio focus and
+     * route listener are given back at once, and it never speaks once the language change returns.
+     */
+    @Test
+    fun headphoneDisconnectDuringLanguagePreflightCancelsTheStart() =
+        runTest {
+            val harness = SessionHarness(this)
+            val gate = CountDownLatch(1)
+            harness.engine.languageGate = gate
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            assertEquals(1, harness.noisyRoutes.listeners)
+            harness.noisyRoutes.disconnect()
+            assertEquals(harness.focus.acquires, harness.focus.releases)
+            assertEquals(0, harness.noisyRoutes.listeners)
+            gate.countDown()
+
+            assertFalse(start.await())
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertTrue(harness.spokenTexts().isEmpty())
+        }
+
+    /** A stop while a start from Idle applies its language gives back the focus that start claimed. */
+    @Test
+    fun stopDuringLanguagePreflightFromIdleGivesBackItsFocus() =
+        runTest {
+            val harness = SessionHarness(this)
+            val gate = CountDownLatch(1)
+            harness.engine.languageGate = gate
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            harness.controller.stop()
+            gate.countDown()
+
+            assertFalse(start.await())
+            assertEquals(harness.focus.acquires, harness.focus.releases)
+            assertEquals(0, harness.noisyRoutes.listeners)
+            assertTrue(harness.spokenTexts().isEmpty())
+        }
 }

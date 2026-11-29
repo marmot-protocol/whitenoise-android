@@ -26,6 +26,7 @@ import kotlin.concurrent.withLock
  * playback connection. Without a catalogue, or when the catalogue cannot prove it reached the playback engine, the
  * check reads the playback connection.
  */
+@Suppress("TooManyFunctions")
 internal class AndroidTtsSpeechEngine(
     private val textToSpeech: TextToSpeech,
     private val enginePackage: String = "",
@@ -54,8 +55,11 @@ internal class AndroidTtsSpeechEngine(
     @Volatile
     private var appliedVoice: Voice? = null
 
-    /** Advanced by each language change, so a sentence checked before one checks again. */
+    /** Advanced at the start and end of each language change, so a sentence checked before one checks again. */
     private val voiceChanges = AtomicLong()
+
+    /** Serializes language changes with each other. A stop and a hand-off's final step never wait for it. */
+    private val languageChanges = ReentrantLock()
 
     override var effectiveLocale: Locale? = null
         private set
@@ -63,45 +67,70 @@ internal class AndroidTtsSpeechEngine(
     /**
      * Applies voice policy without reusing a framework object which may have silently reconnected. A language Android
      * rejects leaves its current voice, and the voice each queued sentence is checked against, unchanged.
+     *
+     * The framework calls wait on the playback connection, which a voice check may be reading, so they run outside the
+     * gate: a stop never waits for them. Hand-offs hold their final step from the start of the change until it is
+     * published, so a sentence is never checked under one voice and spoken under the next.
      */
-    @Suppress("ReturnCount")
     override fun setLanguage(locale: Locale): Int =
-        handOffs.exclusive {
-            // Exclusive with hand-offs, so a sentence is never checked under one voice and spoken under the next.
-            if (retired.get()) return@exclusive TextToSpeech.LANG_NOT_SUPPORTED
-            val status = textToSpeech.setLanguage(locale)
-            if (status == TextToSpeech.LANG_NOT_SUPPORTED) return@exclusive retire(status)
-            // Android keeps its current voice when it rejects a language, so the queued sentences keep theirs too.
-            if (status < TextToSpeech.LANG_AVAILABLE) return@exclusive status
-            voiceChanges.incrementAndGet()
-            appliedVoice = null
-            effectiveLocale = locale
-            if (enginePackage.isEmpty()) return@exclusive status
-            val voices = textToSpeech.voices ?: return@exclusive retire(TextToSpeech.LANG_NOT_SUPPORTED)
-            val requested = selectedVoice()
-            enforceOfflineVoice = requireOfflineVoice || requested != null || voices.isNotEmpty()
-            val resolution =
-                if (voices.isEmpty()) {
-                    TtsEngineResolver.resolveVoiceSelection(enginePackage, locale, voices, requested)
-                } else {
-                    TtsEngineResolver.applyResolvedVoice(
-                        enginePackage = enginePackage,
-                        locale = locale,
-                        voices = voices,
-                        requestedKey = requested,
-                        setVoice = ::selectFrameworkVoice,
-                        currentVoice = ::currentFrameworkVoice,
-                    )
+        languageChanges.withLock {
+            if (retired.get()) return@withLock TextToSpeech.LANG_NOT_SUPPORTED
+            handOffs.beginVoiceChange { voiceChanges.incrementAndGet() }
+            var change: LanguageChange? = null
+            try {
+                applyLanguage(locale).also { change = it }.status
+            } finally {
+                handOffs.endVoiceChange {
+                    change?.let(::publish)
+                    voiceChanges.incrementAndGet()
                 }
-            effectiveLocale = resolution.effectiveKey?.localeTag?.let(Locale::forLanguageTag) ?: locale
-            appliedVoice = voices.withKey(resolution.effectiveKey)
-            onVoiceResolved(resolution)
-            if (retired.get() || (enforceOfflineVoice && resolution.effectiveKey == null)) {
-                TextToSpeech.LANG_NOT_SUPPORTED
-            } else {
-                status
             }
         }
+
+    /** Applies [locale] and its voice on the playback connection, outside the gate, and reports what changed. */
+    @Suppress("ReturnCount")
+    private fun applyLanguage(locale: Locale): LanguageChange {
+        val status = textToSpeech.setLanguage(locale)
+        if (status == TextToSpeech.LANG_NOT_SUPPORTED) return LanguageChange(retire(status))
+        // Android keeps its current voice when it rejects a language, so the queued sentences keep theirs too.
+        if (status < TextToSpeech.LANG_AVAILABLE) return LanguageChange(status)
+        if (enginePackage.isEmpty()) return LanguageChange(status, applied = true, locale = locale)
+        val voices =
+            textToSpeech.voices
+                ?: return LanguageChange(retire(TextToSpeech.LANG_NOT_SUPPORTED), applied = true, locale = locale)
+        val requested = selectedVoice()
+        val enforce = requireOfflineVoice || requested != null || voices.isNotEmpty()
+        val resolution =
+            if (voices.isEmpty()) {
+                TtsEngineResolver.resolveVoiceSelection(enginePackage, locale, voices, requested)
+            } else {
+                TtsEngineResolver.applyResolvedVoice(
+                    enginePackage = enginePackage,
+                    locale = locale,
+                    voices = voices,
+                    requestedKey = requested,
+                    setVoice = ::selectFrameworkVoice,
+                    currentVoice = ::currentFrameworkVoice,
+                )
+            }
+        onVoiceResolved(resolution)
+        val refused = retired.get() || (enforce && resolution.effectiveKey == null)
+        return LanguageChange(
+            status = if (refused) TextToSpeech.LANG_NOT_SUPPORTED else status,
+            applied = true,
+            locale = resolution.effectiveKey?.localeTag?.let(Locale::forLanguageTag) ?: locale,
+            voice = voices.withKey(resolution.effectiveKey),
+            enforceOfflineVoice = enforce,
+        )
+    }
+
+    /** Records an accepted language change for the sentences checked after it. Runs under the gate. */
+    private fun publish(change: LanguageChange) {
+        if (!change.applied) return
+        appliedVoice = change.voice
+        effectiveLocale = change.locale
+        change.enforceOfflineVoice?.let { enforceOfflineVoice = it }
+    }
 
     /** Treats an ambiguous framework failure as the end of the consented connection. */
     private fun retire(status: Int): Int {
@@ -204,8 +233,10 @@ internal class AndroidTtsSpeechEngine(
             rate?.let(textToSpeech::setSpeechRate)
             var outcome: Int? = RECHECK_VOICE
             while (outcome == RECHECK_VOICE) {
-                // Read together under the gate, so a check never sees a language change half applied.
-                val (checkedVoice, voice) = handOffs.exclusive { voiceChanges.get() to appliedVoice }
+                // Read together once no language change is under way, so a check never sees one half applied. A stop
+                // during that wait drops the sentence.
+                val (checkedVoice, voice) =
+                    handOffs.whenVoiceSettled(current) { voiceChanges.get() to appliedVoice } ?: return@submit null
                 // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
                 // queue was stopped while the check waited for the playback connection to fall silent.
                 val allowed =
@@ -360,7 +391,13 @@ private class PlaybackActivity {
 private class SerialHandOff(
     private val executor: Executor,
 ) {
-    private val gate = Any()
+    private val gate = ReentrantLock()
+
+    /** Signalled when a language change is published or a stop drops waiting hand-offs. */
+    private val voiceSettled = gate.newCondition()
+
+    /** Guarded by [gate]. Whether a language change is between its start and its publication. */
+    private var voiceChanging = false
     private val queue = AtomicLong()
 
     /** Written only on [executor]'s thread. */
@@ -391,15 +428,58 @@ private class SerialHandOff(
         }
     }
 
-    /** Drops every hand-off not yet handed over, then runs [halt] once no speak call is in flight. */
+    /**
+     * Drops every hand-off not yet handed over, including one waiting for a language change, then runs [halt] once no
+     * speak call is in flight. It never waits for a language change itself.
+     */
     fun stop(halt: () -> Unit) {
         queue.incrementAndGet()
-        synchronized(gate, halt)
+        gate.withLock {
+            halt()
+            voiceSettled.signalAll()
+        }
     }
 
     /** Runs [block] while no hand-off is between its final queue check and its speak call. */
-    fun <T> exclusive(block: () -> T): T = synchronized(gate, block)
+    fun <T> exclusive(block: () -> T): T = gate.withLock(block)
+
+    /** Marks a language change as started, running [mark] under the gate, so hand-offs hold their final step. */
+    fun beginVoiceChange(mark: () -> Unit) =
+        gate.withLock {
+            voiceChanging = true
+            mark()
+        }
+
+    /** Publishes a language change with [publish] under the gate and lets waiting hand-offs continue. */
+    fun endVoiceChange(publish: () -> Unit) =
+        gate.withLock {
+            publish()
+            voiceChanging = false
+            voiceSettled.signalAll()
+        }
+
+    /** Runs [read] under the gate once no language change is under way; null if [current] reports a stop first. */
+    fun <T> whenVoiceSettled(
+        current: () -> Boolean,
+        read: () -> T,
+    ): T? =
+        gate.withLock {
+            while (voiceChanging && current()) voiceSettled.await()
+            if (current()) read() else null
+        }
 }
+
+/**
+ * What one language change did on the playback connection. [applied] is false when Android kept its current language
+ * and voice, and then nothing else is recorded.
+ */
+private class LanguageChange(
+    val status: Int,
+    val applied: Boolean = false,
+    val locale: Locale? = null,
+    val voice: Voice? = null,
+    val enforceOfflineVoice: Boolean? = null,
+)
 
 internal fun androidTtsProgressListener(
     onStart: (String?) -> Unit,

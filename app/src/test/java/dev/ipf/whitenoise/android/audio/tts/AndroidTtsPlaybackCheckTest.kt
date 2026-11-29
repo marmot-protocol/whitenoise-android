@@ -1,0 +1,158 @@
+package dev.ipf.whitenoise.android.audio.tts
+
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * When no catalogue can vouch for the playback engine, each sentence's voice check reads the playback connection.
+ * These tests hold that read the way Android holds the connection, and check that no stop or language change waits
+ * behind it while speech could be audible.
+ */
+@RunWith(RobolectricTestRunner::class)
+class AndroidTtsPlaybackCheckTest {
+    /**
+     * Without a catalogue that can vouch for the playback engine, a sentence's check reads the playback connection, and
+     * it waits until the sentence before it has ended. No earlier sentence is then audible while the read holds the
+     * connection.
+     */
+    @Test
+    fun playbackCheckWaitsUntilTheSentenceBeforeItEnds() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 1)
+        tts.finishAtOnce = false
+        onHandOffThread { thread ->
+            val engine = offlineEngine(tts, thread)
+            engine.recordRefusals()
+            engine.speak("First.", "u0")
+            engine.speak("Second.", "u1")
+            assertTrue(tts.allSpoken.await(5, TimeUnit.SECONDS))
+
+            CountDownLatch(1).await(SETTLE_MS, TimeUnit.MILLISECONDS)
+            assertEquals("no read while the first sentence is audible", 1, tts.voiceReads)
+            requireNotNull(tts.listener).onDone("u0")
+            thread.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals(listOf("u0", "u1"), tts.spokenIds)
+            assertEquals(2, tts.voiceReads)
+        }
+    }
+
+    /**
+     * A stop during a check on the playback connection returns at once without reaching that silent connection, which
+     * the read holds, and the checked sentence never reaches the engine. This is the headphone-disconnect path.
+     */
+    @Test
+    fun stopDuringAPlaybackCheckLeavesTheSilentConnectionAlone() {
+        val lookup = CountDownLatch(1)
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), lookupGate = lookup)
+        onHandOffThread { thread ->
+            val engine = offlineEngine(tts, thread)
+            engine.recordRefusals()
+            engine.speak("Private.", "u1")
+            assertTrue(tts.lookupStarted.await(5, TimeUnit.SECONDS))
+
+            val stopper = Executors.newSingleThreadExecutor()
+            try {
+                stopper.submit(engine::stop).get(1, TimeUnit.SECONDS)
+            } finally {
+                stopper.shutdownNow()
+            }
+            lookup.countDown()
+            thread.submit {}.get(5, TimeUnit.SECONDS)
+
+            assertEquals(emptyList<String?>(), tts.events)
+        }
+    }
+
+    /**
+     * A language change for the next message waits on the playback connection while a voice check reads it, but a
+     * stop during that wait still returns at once, and the checked sentence never reaches the engine.
+     */
+    @Test
+    fun stopDuringALanguageChangeBehindAPlaybackCheckReturnsAtOnce() {
+        val lookup = CountDownLatch(1)
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), lookupGate = lookup)
+        val others = Executors.newFixedThreadPool(2)
+        onHandOffThread { thread ->
+            val engine = offlineEngine(tts, thread)
+            engine.recordRefusals()
+            engine.speak("Private.", "u1")
+            assertTrue(tts.lookupStarted.await(5, TimeUnit.SECONDS))
+            try {
+                val change = others.submit<Int> { engine.setLanguage(Locale.UK) }
+                assertTrue(tts.languageStarted.await(5, TimeUnit.SECONDS))
+
+                others.submit(engine::stop).get(1, TimeUnit.SECONDS)
+                lookup.countDown()
+                change.get(5, TimeUnit.SECONDS)
+                thread.submit {}.get(5, TimeUnit.SECONDS)
+            } finally {
+                others.shutdownNow()
+            }
+
+            assertEquals(emptyList<String?>(), tts.spokenIds)
+        }
+    }
+
+    /** A stop reaches the engine while a handed-off sentence may be audible, and not once every one has ended. */
+    @Test
+    fun stopReachesTheEngineOnlyWhileASentenceMayBeAudible() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        tts.finishAtOnce = false
+        val engine = offlineEngine(tts)
+        engine.recordRefusals()
+
+        engine.speak("Audible.", "u0")
+        engine.stop()
+        engine.speak("Finished.", "u1")
+        requireNotNull(tts.listener).onDone("u1")
+        engine.stop()
+
+        assertEquals(listOf("u0", "stop", "u1"), tts.events)
+    }
+
+    /** An engine that requires an installed offline voice and checks it over the playback connection. */
+    private fun offlineEngine(
+        tts: TextToSpeech,
+        handOff: Executor = Executor(Runnable::run),
+    ) = AndroidTtsSpeechEngine(tts, enginePackage = "engine.a", requireOfflineVoice = true, handOff = handOff)
+
+    /** Installs the queue's listener, as the controller does, and records refused sentences. */
+    private fun AndroidTtsSpeechEngine.recordRefusals(): MutableList<String> {
+        val refused = mutableListOf<String>()
+        setCallbacks({}, {}, { id, code -> refused += "$id:$code" }, { _, _, _, _ -> }, { _, _ -> })
+        return refused
+    }
+
+    /** Runs [block] with a fresh single hand-off thread, shut down afterwards. */
+    private fun onHandOffThread(block: (ExecutorService) -> Unit) {
+        val thread = Executors.newSingleThreadExecutor()
+        try {
+            block(thread)
+        } finally {
+            thread.shutdownNow()
+        }
+    }
+
+    /** An installed offline voice for [locale]. */
+    private fun voice(
+        name: String,
+        locale: Locale,
+        quality: Int,
+    ) = Voice(name, locale, quality, 100, false, emptySet())
+
+    private companion object {
+        /** Long enough for a check that should not run yet to show that it ran. */
+        const val SETTLE_MS = 200L
+    }
+}
