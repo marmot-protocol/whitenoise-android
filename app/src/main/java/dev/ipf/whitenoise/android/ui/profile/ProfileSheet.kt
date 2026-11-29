@@ -663,7 +663,7 @@ internal fun ProfileSheet(
             onFollow = {
                 if (owner.canAct() && followRow.enabled && !followBusy) {
                     val target = checkNotNull(hex)
-                    val desired = following != true
+                    val desired = !followRow.showsUnfollow
                     followBusy = true
                     appState.launchMutation {
                         try {
