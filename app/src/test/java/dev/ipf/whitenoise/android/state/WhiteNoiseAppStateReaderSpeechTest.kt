@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -416,7 +417,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 val originalRequest = requireNotNull(appState.ttsPlaybackTrust.pending)
                 originalRequest.respond(true)
                 assertTrue(accepted.await())
-                assertTrue(original.utterances > 0)
+                awaitUtterance(original)
                 assertTrue(appState.confirmTtsPlaybackTrust { true })
                 assertNull(appState.ttsPlaybackTrust.pending)
 
@@ -471,7 +472,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 attach(original, verified = true)
                 assertTrue(appState.speakAloudAutoRead("group-1", entries, Locale.US))
                 assertTrue(appState.ownsTtsAutoReadSession("group-1"))
-                assertTrue(original.utterances > 0)
+                awaitUtterance(original)
 
                 attach(replacement, verified = false)
                 shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -488,9 +489,17 @@ class WhiteNoiseAppStateReaderSpeechTest {
             }
         }
 
+    /** Waits for [tts] to receive a sentence, which each engine's hand-off worker submits off the caller's thread. */
+    private fun awaitUtterance(tts: ConsentRecordingTts) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(UTTERANCE_TIMEOUT_SECONDS)
+        while (tts.utterances == 0 && System.nanoTime() < deadline) Thread.sleep(POLL_MILLIS)
+        assertTrue(tts.utterances > 0)
+    }
+
     private class ConsentRecordingTts(
         context: Context,
     ) : TextToSpeech(context, {}) {
+        @Volatile
         var utterances = 0
             private set
         var stops = 0
@@ -654,3 +663,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
         ) = Unit
     }
 }
+
+private const val UTTERANCE_TIMEOUT_SECONDS = 5L
+private const val POLL_MILLIS = 5L
