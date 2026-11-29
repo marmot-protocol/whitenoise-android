@@ -60,8 +60,10 @@ internal class ForegroundConversationDismissalCoordinator {
  * Whether an inbound intent routes this foreground entry itself, so resume must not dismiss the notifications of
  * the conversation that was open before it: a notification tap, or a chat link that resolves to its own chat or
  * notice (#4186). A profile link or a plain launch leaves the open conversation in front and still dismisses.
+ * [readsHeld] covers a route that already consumed its link, such as a chat-link account chooser still open.
  */
 internal fun inboundIntentOwnsForeground(
     hasNotificationTarget: Boolean,
     data: String?,
-): Boolean = hasNotificationTarget || ChatLink.isChatLink(data)
+    readsHeld: Boolean = false,
+): Boolean = hasNotificationTarget || readsHeld || ChatLink.isChatLink(data)

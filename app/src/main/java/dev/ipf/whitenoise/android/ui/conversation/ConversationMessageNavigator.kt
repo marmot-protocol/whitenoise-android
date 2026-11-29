@@ -254,6 +254,8 @@ internal class ConversationMessageNavigator(
 
     /** Centers and highlights a kept message when the open transcript still holds it. */
     fun jumpToKeptMessage(messageIdHex: String) {
+        // A kept-message jump is a newer navigation, so a search return still paging back stops (#4224).
+        navigationState.targetNavigation.begin()
         scope.launch {
             val visibleRows = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
             val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }

@@ -314,11 +314,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // NIP-55 (Amber) approval prompts route through this launcher. Registered
-    // here and attached to the app-scoped coordinator; results are fed back on
-    // the main thread. Detached in onDestroy so a background signer callback
-    // finds no launcher (and throws a typed unavailable error) rather than a
-    // stale one.
+    // NIP-55 (Amber) approval prompts route through this launcher. Registered here and attached to the app-scoped
+    // coordinator; results are fed back on the main thread. Detached in onDestroy so a background signer callback
+    // finds no launcher (and throws a typed unavailable error) rather than a stale one.
     private fun registerAmberSignerLauncher() {
         amberSignerLauncher =
             registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -480,11 +478,12 @@ class MainActivity : AppCompatActivity() {
         inboundShareRequest = routing.shareRequest
     }
 
-    /** Whether a pending notification tap, sign-in alert or chat link owns this foreground entry (#4186). */
+    /** Whether a pending notification tap, sign-in alert, chat link or its chooser owns this foreground (#4186). */
     private fun inboundRouteOwnsForeground(): Boolean =
         inboundIntentOwnsForeground(
             inboundNotificationTarget != null || appState.signInAlerts.devicesRequest != null,
             inboundProfilePayload,
+            readsHeld = appState.suppression.readsHeld,
         )
 
     /** Acknowledges the Activity-delivered intent without clearing a promoted picker route. */

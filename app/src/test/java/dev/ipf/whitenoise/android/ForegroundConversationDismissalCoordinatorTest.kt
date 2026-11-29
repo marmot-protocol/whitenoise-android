@@ -116,6 +116,20 @@ class ForegroundConversationDismissalCoordinatorTest {
         assertFalse(coordinator.consumeShouldDismissOnResume())
     }
 
+    /**
+     * An account chooser still open when the Activity restarts holds reads after its link was consumed, so it keeps
+     * resume and unlock from dismissing the chat behind it (#4186).
+     */
+    @Test
+    fun pendingChatLinkChooserAtStartKeepsResumeAndUnlockFromDismissing() {
+        val coordinator = ForegroundConversationDismissalCoordinator()
+
+        coordinator.onStart(hasPendingNotificationRoute = inboundIntentOwnsForeground(false, null, readsHeld = true))
+
+        assertFalse(coordinator.shouldDismissAfterUnlock())
+        assertFalse(coordinator.consumeShouldDismissOnResume())
+    }
+
     private companion object {
         const val CHAT_LINK = "marmot://chat/0123456789abcdef0123456789abcdef"
         const val MALFORMED_CHAT_LINK = "marmot://chat/not-hex"
