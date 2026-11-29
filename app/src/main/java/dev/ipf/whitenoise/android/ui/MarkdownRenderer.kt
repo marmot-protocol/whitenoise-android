@@ -327,7 +327,7 @@ private val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighli
 /** Marks this leaf's own search matches, or nothing at all when search is closed. */
 @Composable
 private fun rememberMessageSearchHighlightModifier(
-    layoutResult: TextLayoutResult?,
+    layoutResult: () -> TextLayoutResult?,
     leafText: String,
 ): Modifier {
     val highlight = LocalMessageSearchHighlight.current
@@ -335,7 +335,9 @@ private fun rememberMessageSearchHighlightModifier(
         remember(highlight?.needle, leafText) {
             highlight?.let { messageSearchMatchRanges(leafText, it.needle) }.orEmpty()
         }
-    return Modifier.messageSearchHighlight(layoutResult, ranges, highlight)
+    // Read the layout only for a match, so an unmarked leaf does not recompose after every measurement.
+    val layout = if (highlight != null && ranges.isNotEmpty()) layoutResult() else null
+    return Modifier.messageSearchHighlight(layout, ranges, highlight)
 }
 
 private val LocalTtsLeafHighlightResolver =
@@ -441,8 +443,8 @@ private fun MarkdownBodyText(
         modifier =
             modifier
                 .then(accessibilityModifier)
-                .ttsReadAloudHighlight(layoutResult, highlight, highlightStyle)
-                .then(rememberMessageSearchHighlightModifier(layoutResult, text.text))
+                .ttsReadAloudHighlight(if (highlight != null) layoutResult else null, highlight, highlightStyle)
+                .then(rememberMessageSearchHighlightModifier({ layoutResult }, text.text))
                 .onGloballyPositioned { coordinates ->
                     tracker.coordinates = coordinates
                     reportIfReady()
