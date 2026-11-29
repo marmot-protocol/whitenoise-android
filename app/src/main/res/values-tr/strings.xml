@@ -1845,6 +1845,7 @@
     <string name="amber_signin_waiting_proof">İmzalayıcıda kimlik kanıtını imzalayın (adım 2/2)…</string>
     <string name="tts_settings_engine_local">Cihaz üzerindeki motor</string>
     <string name="tts_settings_engine_unknown">Ağ konuşması kullanabilir</string>
+    <string name="tts_settings_engine_system_default">Sistem varsayılanı. %1$s</string>
     <string name="mute">Sessize al</string>
     <string name="mute_dialog_title">Bildirimleri sessize al</string>
     <string name="mute_dialog_description">Diğerleri bu sohbeti sessize aldığınızı görmez.</string>

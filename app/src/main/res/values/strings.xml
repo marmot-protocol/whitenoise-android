@@ -2155,6 +2155,7 @@
     <string name="amber_signin_waiting_proof">Sign the identity proof in your signer (step 2 of 2)…</string>
     <string name="tts_settings_engine_local">On-device engine</string>
     <string name="tts_settings_engine_unknown">May use network speech</string>
+    <string name="tts_settings_engine_system_default">System default. %1$s</string>
     <string name="mute">Mute</string>
     <string name="mute_dialog_title">Mute message notifications</string>
     <string name="mute_dialog_description">Others won\'t see that you muted this chat.</string>

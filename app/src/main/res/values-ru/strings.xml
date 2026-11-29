@@ -1944,6 +1944,7 @@
     <string name="amber_signin_waiting_proof">Подпишите подтверждение личности в подписывающем приложении (шаг 2 из 2)…</string>
     <string name="tts_settings_engine_local">Движок на устройстве</string>
     <string name="tts_settings_engine_unknown">Может использовать сеть</string>
+    <string name="tts_settings_engine_system_default">Системный по умолчанию. %1$s</string>
     <string name="mute">Без звука</string>
     <string name="mute_dialog_title">Отключить уведомления</string>
     <string name="mute_dialog_description">Другие не увидят, что вы отключили уведомления в этом чате.</string>

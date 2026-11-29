@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceOption
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceUnavailableReason
@@ -248,19 +249,9 @@ internal fun TextToSpeechScreen(
             SpeechChoiceDialog(
                 title = stringResource(R.string.tts_settings_engine_title),
                 choices =
-                    engineChoice.engines.map { engine ->
-                        val trust =
-                            stringResource(
-                                if (engine.trust == EngineTrust.Local) {
-                                    R.string.tts_settings_engine_local
-                                } else {
-                                    R.string.tts_settings_engine_unknown
-                                },
-                            )
-                        SpeechChoice(engine.label, engine.packageName == resolvedPackage, trust) {
-                            picker = null
-                            appState.selectTtsEngine(engine.packageName)
-                        }
+                    speechEngineChoices(engineChoice, resolvedPackage) { enginePackage ->
+                        picker = null
+                        appState.selectTtsEngine(enginePackage)
                     },
                 onDismiss = { picker = null },
             )
@@ -336,6 +327,36 @@ internal fun TextToSpeechScreen(
                 onDismiss = { picker = null },
             )
         null -> Unit
+    }
+}
+
+/**
+ * The Engine dialog's rows, each with its trust line. With no engine chosen in White Noise ([resolvedPackage] is
+ * null, and the row reads "System"), Android's default engine is the one that speaks, so its row is selected and
+ * says "System default" (#4348). [onPick] receives the tapped engine's package.
+ */
+@Composable
+internal fun speechEngineChoices(
+    engineChoice: TtsEngineChoice,
+    resolvedPackage: String?,
+    onPick: (String) -> Unit,
+): List<SpeechChoice> {
+    val activePackage = resolvedPackage ?: engineChoice.defaultPackage
+    return engineChoice.engines.map { engine ->
+        val trust =
+            stringResource(
+                if (engine.trust == EngineTrust.Local) {
+                    R.string.tts_settings_engine_local
+                } else {
+                    R.string.tts_settings_engine_unknown
+                },
+            )
+        val systemDefault = resolvedPackage == null && engine.packageName == engineChoice.defaultPackage
+        SpeechChoice(
+            title = engine.label,
+            selected = engine.packageName == activePackage,
+            subtitle = if (systemDefault) stringResource(R.string.tts_settings_engine_system_default, trust) else trust,
+        ) { onPick(engine.packageName) }
     }
 }
 

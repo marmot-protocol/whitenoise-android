@@ -13,9 +13,11 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelectable
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +26,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.tts.EngineTrust
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceOption
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceUnavailableReason
@@ -213,6 +218,53 @@ class TtsVoiceMediaSettingsComposeTest {
         composeRule.waitForIdle()
     }
 
+    /**
+     * With no engine chosen in White Noise, the engine Android speaks with (its default) is the selected row and says
+     * "System default" (#4348).
+     */
+    @Test
+    fun unchosenEngineMarksTheSystemDefault() {
+        setEngineRows(resolvedPackage = null)
+        val unknown = app.getString(R.string.tts_settings_engine_unknown)
+        composeRule.onNodeWithText("Vendor speech").assertIsSelected()
+        composeRule
+            .onNodeWithText(app.getString(R.string.tts_settings_engine_system_default, unknown))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Speech Services").assertIsNotSelected()
+    }
+
+    /** A chosen engine is the only selected row, and no row claims to be the system default. */
+    @Test
+    fun chosenEngineIsTheOnlySelectedRow() {
+        setEngineRows(resolvedPackage = LOCAL_ENGINE)
+        composeRule.onNodeWithText("Speech Services").assertIsSelected()
+        composeRule.onNodeWithText("Vendor speech").assertIsNotSelected()
+        composeRule.onNodeWithText(app.getString(R.string.tts_settings_engine_unknown)).assertIsDisplayed()
+    }
+
+    /** Shows the Engine dialog for a vendor default engine and an on-device one, resolved to [resolvedPackage]. */
+    private fun setEngineRows(resolvedPackage: String?) {
+        val choice =
+            TtsEngineChoice(
+                defaultPackage = VENDOR_ENGINE,
+                engines =
+                    listOf(
+                        TtsEngineInfo(LOCAL_ENGINE, "Speech Services", EngineTrust.Local),
+                        TtsEngineInfo(VENDOR_ENGINE, "Vendor speech", EngineTrust.Unknown),
+                    ),
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                SpeechChoiceDialog(
+                    title = app.getString(R.string.tts_settings_engine_title),
+                    choices = speechEngineChoices(choice, resolvedPackage) {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
     /** A network-only voice announces its locale and reason and stays unselectable. */
     @Test
     fun unavailableVoiceNamesLocaleAndReasonAndCannotBeActivated() {
@@ -252,3 +304,9 @@ class TtsVoiceMediaSettingsComposeTest {
 
 /** Longer than the page entrance or exit motion. */
 private const val PAGE_MOTION_MS = 1_000L
+
+/** An on-device engine package. */
+private const val LOCAL_ENGINE = "com.google.android.tts"
+
+/** A vendor engine package the app does not classify as on-device. */
+private const val VENDOR_ENGINE = "com.example.vendor.tts"

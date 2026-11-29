@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.tts.EngineTrust
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceOption
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceUnavailableReason
@@ -28,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
+import dev.ipf.whitenoise.android.ui.settings.speechEngineChoices
 import dev.ipf.whitenoise.android.ui.settings.speechRateChoices
 import dev.ipf.whitenoise.android.ui.settings.speechVoiceChoice
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -110,6 +114,32 @@ class TtsVoiceMediaSettingsScreenshotTest {
     @Test
     fun rateDialogCustomRtlLargeFont() {
         rateDialog("tts_rate_dialog_custom_rtl_large_font", rateOverride = 1.8f, rtlLarge = true)
+    }
+
+    /** The Engine dialog with no engine chosen: the vendor default is selected and says "System default" (#4348). */
+    @Test
+    fun engineDialogSystemDefaultLight() {
+        val choice =
+            TtsEngineChoice(
+                defaultPackage = "com.example.vendor.tts",
+                engines =
+                    listOf(
+                        TtsEngineInfo("com.google.android.tts", "Speech Services", EngineTrust.Local),
+                        TtsEngineInfo("com.example.vendor.tts", "Vendor speech", EngineTrust.Unknown),
+                    ),
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                SpeechChoiceDialog(
+                    title = stringResource(R.string.tts_settings_engine_title),
+                    choices = speechEngineChoices(choice, resolvedPackage = null) {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/tts_engine_dialog_system_default_light.png")
     }
 
     /** Renders the Speech rate [SpeechChoiceDialog] with the production rows and captures its dialog window. */
