@@ -15,10 +15,12 @@ internal fun looksLikePdf(bytes: PdfBytes): Boolean {
  * Plans the same-length edits that remove a PDF's metadata, across every revision an incremental update kept:
  * - every document-information dictionary a trailer or cross-reference stream names, stored plainly or inside an
  *   object stream, earlier ones nothing names any more, and the strings they refer to when nothing else uses them;
- * - every XMP packet, in metadata streams and in unfiltered streams that hold nothing else;
- * - camera, location and editing segments of embedded JPEG photos.
+ * - every XMP packet, in metadata streams, streams a `/Metadata` entry names and unfiltered streams that hold
+ *   nothing else;
+ * - camera, location and editing segments of embedded JPEG photos and thumbnails.
  * A signed or encrypted PDF is refused before anything is planned, and planning stops at the first refusal. So is
- * one whose stream ends the walk had to guess and cannot confirm, because what followed may have been stream data.
+ * one whose stream ends the walk had to guess and cannot confirm, because what followed may have been stream data,
+ * and one with a trailer, object header or stream dictionary the walk could not read.
  */
 internal fun planPdfMetadataRemoval(input: PdfBytes): PdfMetadataPlan {
     val bytes = BudgetedPdfBytes(input)
@@ -27,13 +29,14 @@ internal fun planPdfMetadataRemoval(input: PdfBytes): PdfMetadataPlan {
     if (containsName(bytes, "ByteRange")) plan.refuse(PdfMetadataRefusal.Signed)
     if (containsName(bytes, "PieceInfo")) plan.refuse(PdfMetadataRefusal.Unsupported)
     if (layout.trailers.any { it.has("Encrypt") }) plan.refuse(PdfMetadataRefusal.Encrypted)
+    if (layout.unreadableStructure) plan.refuse(PdfMetadataRefusal.Unsupported)
     val objectStreams = if (plan.refusal == null) decodeObjectStreams(bytes, layout, plan) else emptyList()
     val sources = PdfObjectSources(bytes, layout, objectStreams, plan::replace)
     if (plan.refusal == null && !layout.guessed.all(sources::confirms)) plan.refuse(PdfMetadataRefusal.Unsupported)
     if (plan.refusal == null) planInfoDictionaries(sources, plan)
     if (plan.refusal == null) {
         encodeObjectStreams(objectStreams, plan)
-        val covered = planMetadataStreams(bytes, layout, plan)
+        val covered = planMetadataStreams(bytes, layout, sources.metadataReferences(), plan)
         val photos = planEmbeddedPhotos(bytes, layout, plan)
         if (plan.refusal == null) planLoosePackets(bytes, layout.plainStreams, covered + photos, plan)
     }
@@ -70,24 +73,36 @@ private class PdfObjectSources(
         return plain + packed.map { (stream, offset) -> stream.valueAt(offset) to stream.editor() }
     }
 
-    /** Numbers of compressed dictionaries shaped like document information. */
-    fun compressedInfoLike(): List<Pair<Int, Int>> =
-        compressed
-            .filterValues { members -> members.map { (stream, offset) -> isInfoLikeAt(stream, offset) }.any { it } }
-            .keys
-            .map { it to 0 }
+    // Every compressed value by object number, parsed once; one that does not parse is left out.
+    private val packedValues: List<Pair<Int, PdfValue>> by lazy {
+        compressed.flatMap { (number, members) ->
+            members.mapNotNull { (stream, offset) -> packedValueAt(stream, offset)?.let { number to it } }
+        }
+    }
 
-    private fun isInfoLikeAt(
+    private fun packedValueAt(
         stream: PdfObjectStream,
         offset: Int,
-    ): Boolean =
+    ): PdfValue? =
         try {
-            val value = stream.valueAt(offset)
-            value.collectStringRanges(stream.strings)
-            (value as? PdfDict)?.let(::isInfoLike) == true
+            stream.valueAt(offset).also { it.collectStringRanges(stream.strings) }
         } catch (_: PdfSyntaxException) {
-            false
+            null
         }
+
+    /** Numbers of compressed dictionaries shaped like document information. */
+    fun compressedInfoLike(): List<Pair<Int, Int>> =
+        packedValues
+            .filter { (_, value) -> (value as? PdfDict)?.let(::isInfoLike) == true }
+            .map { (number, _) -> number to 0 }
+            .distinct()
+
+    /** Objects a `/Metadata` entry names anywhere: in the file and in object streams. */
+    fun metadataReferences(): Set<Pair<Int, Int>> {
+        val references = layout.metadataReferences.toMutableSet()
+        packedValues.forEach { (_, value) -> value.collectMetadataReferences(references) }
+        return references
+    }
 
     /**
      * Whether [stream]'s declared `/Length`, stored once, ends its data exactly where the walk found its `endstream`.
@@ -168,44 +183,50 @@ private fun planInfoDictionaries(
 }
 
 /**
- * Empties the strings of one stored document-information [value]: a dictionary, or a string named directly. Returns
- * false for a dictionary that marks other content, which a reused object number can make it.
+ * Empties the strings of one stored document-information [value]: a dictionary, or a value named directly or
+ * through a reference, however deeply nested. Returns false for a dictionary that marks other content, which a
+ * reused object number can make it, and for a value written as a name, which cannot be emptied in place.
  */
 private fun blankInfoValue(
     value: PdfValue,
     fields: MutableSet<PdfMetadataField>,
     references: MutableList<PdfRef>,
     edit: (Int, ByteArray) -> Unit,
-): Boolean {
-    when (value) {
-        is PdfDict -> if (!hasContentKeys(value)) blankInfoStrings(value, fields, references, edit)
-        is PdfString -> blankInfoStrings(PdfDict(value.start, value.end, listOf("" to value)), fields, references, edit)
-        else -> Unit
+): Boolean =
+    if (value is PdfDict) {
+        !hasContentKeys(value) && blankInfoStrings(value, fields, references, edit)
+    } else {
+        blankInfoStrings(PdfDict(value.start, value.end, listOf("" to value)), fields, references, edit)
     }
-    return value !is PdfDict || !hasContentKeys(value)
-}
 
-/** Empties each string [references] name, returning false when one is missing or shared with other content. */
+/**
+ * Empties each value [references] name, and the values those name in turn, returning false when one is missing,
+ * cannot be emptied, or is shared with other content.
+ */
 private fun blankReferencedStrings(
     references: List<PdfRef>,
     sources: PdfObjectSources,
     plan: PdfMetadataPlan,
 ): Boolean {
-    val uses = references.groupingBy { it.number to it.generation }.eachCount()
-    val counts = sources.referenceCounts(uses.keys)
-    return uses.all { (reference, infoUses) ->
-        val values = sources.values(reference)
-        val owned = !values.isNullOrEmpty() && (counts[reference] ?: 0) <= infoUses
-        if (owned) {
-            values.orEmpty().forEach { (value, edit) ->
-                if (value is PdfString && !value.isEmpty) {
-                    plan.fields += PdfMetadataField.Other
-                    edit(value.start, blankString(value))
-                }
+    val uses = mutableMapOf<Pair<Int, Int>, Int>()
+    var pending: List<PdfRef> = references
+    var blanked = true
+    while (blanked && pending.isNotEmpty()) {
+        val next = mutableListOf<PdfRef>()
+        blanked =
+            pending.all { reference ->
+                val target = reference.number to reference.generation
+                val seen = target in uses
+                uses[target] = (uses[target] ?: 0) + 1
+                val values = if (seen) null else sources.values(target)
+                seen ||
+                    !values.isNullOrEmpty() &&
+                    values.all { (value, edit) -> blankInfoValue(value, plan.fields, next, edit) }
             }
-        }
-        owned
+        pending = next
     }
+    val counts = if (blanked) sources.referenceCounts(uses.keys) else emptyMap()
+    return blanked && uses.all { (reference, infoUses) -> (counts[reference] ?: 0) <= infoUses }
 }
 
 /** An edit callback that overwrites this object stream's decoded data and marks it for re-encoding. */
@@ -215,13 +236,16 @@ private fun PdfObjectStream.editor(): (Int, ByteArray) -> Unit =
         changed = true
     }
 
-/** Plans zeroing for every embedded JPEG photo, refusing photos wrapped in another filter. Returns their ranges. */
+/**
+ * Plans zeroing for every embedded JPEG photo, typed or not, refusing photos wrapped in another filter. Returns
+ * their ranges.
+ */
 private fun planEmbeddedPhotos(
     bytes: PdfBytes,
     layout: PdfLayout,
     plan: PdfMetadataPlan,
 ): List<IntRange> =
-    layout.streams.filter { it.dict.name("Subtype") == "Image" }.map { stream ->
+    layout.streams.filter { isPhotoStream(it.dict) }.map { stream ->
         val filters = stream.dict.filters()
         val plain = filters == listOf("DCTDecode") || filters == listOf("DCT")
         if (!plain || !PdfJpegMetadata.plan(bytes, stream.dataStart, stream.dataEnd, plan)) {

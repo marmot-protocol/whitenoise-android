@@ -7,16 +7,18 @@ private const val MAX_PACKET_BYTES = 16 * 1024 * 1024
 
 /**
  * Replaces the content of every XMP metadata stream, document-level or attached to a page, image or font, with
- * [PdfXmpPacket] at the stream's exact length. A stream this app cannot re-encode at that length refuses the plan.
- * Returns the data ranges it covered.
+ * [PdfXmpPacket] at the stream's exact length. A stream is XMP when it says so or when a `/Metadata` entry names it
+ * in [named], whatever its own dictionary declares and however its packet is written. A stream this app cannot
+ * decode, or re-encode at that length, refuses the plan. Returns the data ranges it covered.
  */
 internal fun planMetadataStreams(
     bytes: PdfBytes,
     layout: PdfLayout,
+    named: Set<Pair<Int, Int>>,
     plan: PdfMetadataPlan,
 ): List<IntRange> =
     layout.streams
-        .filter { it.dict.name("Type") == "Metadata" || it.dict.name("Subtype") == "XML" }
+        .filter { it.dict.name("Type") == "Metadata" || it.dict.name("Subtype") == "XML" || it.reference in named }
         .map { stream ->
             val data = decodeStreamData(bytes, layout, stream)
             when {
@@ -106,4 +108,17 @@ private fun packetEnd(
     if (end < 0) return -1
     val close = bytes.indexOf(PROCESSING_END, end, minOf(bound, end + PACKET_END.size + 32))
     return if (close < 0) -1 else close + PROCESSING_END.size
+}
+
+/** Adds the object each `/Metadata` entry in this value names, at any depth, to [references]. */
+internal fun PdfValue.collectMetadataReferences(references: MutableSet<Pair<Int, Int>>) {
+    when (this) {
+        is PdfDict ->
+            entries.forEach { (key, value) ->
+                if (key == "Metadata" && value is PdfRef) references += value.number to value.generation
+                value.collectMetadataReferences(references)
+            }
+        is PdfArray -> items.forEach { it.collectMetadataReferences(references) }
+        else -> Unit
+    }
 }

@@ -13,19 +13,24 @@ internal fun infoField(key: String): PdfMetadataField =
         else -> PdfMetadataField.Other
     }
 
+private val TRAPPED_STATES = setOf("True", "False", "Unknown")
+
 /**
  * Empties every string in a document-information dictionary [dict], however deeply nested, by overwriting it with
- * `()` or `<>` and spaces. Keys, names such as `/Trapped` and the dictionary's length stay. [edit] receives each
- * overwrite; each indirect reference is added to [references], once per use, for the caller to empty.
+ * `()` or `<>` and spaces. Keys, `/Trapped` and the dictionary's length stay. [edit] receives each overwrite; each
+ * indirect reference is added to [references], once per use, for the caller to empty. Returns false when a value
+ * other than `/Trapped`'s state is a name, which could carry an author or app and has no empty form of its length.
  */
 internal fun blankInfoStrings(
     dict: PdfDict,
     fields: MutableSet<PdfMetadataField>,
     references: MutableList<PdfRef>,
     edit: (Int, ByteArray) -> Unit,
-) {
-    dict.entries.forEach { (key, value) -> blankValue(value, infoField(key), fields, references, edit) }
-}
+): Boolean =
+    dict.entries.all { (key, value) ->
+        (key == "Trapped" && (value as? PdfName)?.name in TRAPPED_STATES) ||
+            blankValue(value, infoField(key), fields, references, edit)
+    }
 
 private fun blankValue(
     value: PdfValue,
@@ -33,19 +38,21 @@ private fun blankValue(
     fields: MutableSet<PdfMetadataField>,
     references: MutableList<PdfRef>,
     edit: (Int, ByteArray) -> Unit,
-) {
+): Boolean =
     when (value) {
-        is PdfString ->
+        is PdfString -> {
             if (!value.isEmpty) {
                 fields += field
                 edit(value.start, blankString(value))
             }
-        is PdfRef -> references += value
-        is PdfArray -> value.items.forEach { blankValue(it, field, fields, references, edit) }
-        is PdfDict -> value.entries.forEach { (_, nested) -> blankValue(nested, field, fields, references, edit) }
-        else -> Unit
+            true
+        }
+        is PdfRef -> references.add(value)
+        is PdfArray -> value.items.all { blankValue(it, field, fields, references, edit) }
+        is PdfDict -> value.entries.all { (_, nested) -> blankValue(nested, field, fields, references, edit) }
+        is PdfName -> value.name.isEmpty()
+        else -> true
     }
-}
 
 /** An empty string of the same kind as [value], padded with spaces to its length. */
 internal fun blankString(value: PdfString): ByteArray {

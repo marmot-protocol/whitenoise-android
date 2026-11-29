@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.media.pdf
 private const val PERCENT = '%'.code
 private const val LF = 10
 private const val CR = 13
+private val ENDOBJ = ascii("endobj")
 
 /**
  * Walks every `N G obj` and `trailer` in [bytes] in file order, which covers every revision an incremental update
  * left behind. Comments between objects are skipped. Stream data is skipped by its direct `/Length` when that is
  * exact, and by its `endstream` otherwise, so binary data is not read as syntax. An object that does not parse is
- * passed over but remembered, so the plan can refuse when it needed that object. All reads share one work budget.
+ * passed over but remembered, so the plan can refuse when it needed that object. A trailer, an object header or a
+ * stream's dictionary that does not read marks the structure unreadable, because whatever it holds or names would go
+ * unseen. All reads share one work budget.
  */
 internal class PdfObjectWalk(
     private val bytes: PdfBytes,
@@ -23,6 +26,8 @@ internal class PdfObjectWalk(
     private val embeddedInfo = mutableListOf<PdfValue>()
     private val strings = mutableListOf<IntRange>()
     private val guessed = mutableListOf<PdfGuessedStream>()
+    private val metadataReferences = mutableSetOf<Pair<Int, Int>>()
+    private var unreadableStructure = false
 
     // Once one stream has no `endstream` after it, no later stream can have one, so later searches stop at once.
     private var endstreamMissingFrom = Int.MAX_VALUE
@@ -39,7 +44,19 @@ internal class PdfObjectWalk(
                     else -> position + 1
                 }
         }
-        return PdfLayout(index, trailers, streams, plainStreams, unreadable, infoLike, embeddedInfo, guessed, strings)
+        return PdfLayout(
+            index,
+            trailers,
+            streams,
+            plainStreams,
+            unreadable,
+            infoLike,
+            embeddedInfo,
+            guessed,
+            strings,
+            metadataReferences,
+            unreadableStructure,
+        )
     }
 
     private fun endOfLine(from: Int): Int {
@@ -50,11 +67,12 @@ internal class PdfObjectWalk(
 
     private fun visitTrailer(keyword: Int): Int =
         try {
-            val dict = parser.parse(keyword + TRAILER.size) as? PdfDict ?: return keyword + TRAILER.size
+            val dict = parser.parse(keyword + TRAILER.size) as? PdfDict ?: pdfSyntaxError()
             dict.collectStringRanges(strings)
             trailers += dict
             dict.end
         } catch (_: PdfSyntaxException) {
+            unreadableStructure = true
             keyword + TRAILER.size
         }
 
@@ -67,17 +85,31 @@ internal class PdfObjectWalk(
         if (generationEnd == generationStart) return numberEnd
         val keyword = bytes.skipSpace(generationEnd)
         if (keyword == generationEnd || !bytes.isKeywordAt(keyword, OBJ)) return numberEnd
-        val number = headerInt(start, numberEnd) ?: return numberEnd
-        val generation = headerInt(generationStart, generationEnd) ?: return numberEnd
-        val next = keyword + OBJ.size
+        val number = headerInt(start, numberEnd)
+        val generation = headerInt(generationStart, generationEnd)
+        if (number == null || generation == null) {
+            unreadableStructure = true
+            return numberEnd
+        }
+        return visitValue(number, generation, keyword + OBJ.size)
+    }
+
+    /** Reads the value of object [number] [generation] that starts at [next], and its stream if one follows. */
+    private fun visitValue(
+        number: Int,
+        generation: Int,
+        next: Int,
+    ): Int {
         val value =
             try {
                 parser.parse(next)
             } catch (_: PdfSyntaxException) {
                 unreadable += number
+                if (!unreadableStructure && holdsStream(next)) unreadableStructure = true
                 return next
             }
         value.collectStringRanges(strings)
+        value.collectMetadataReferences(metadataReferences)
         index.add(number, generation, value.start)
         if (value !is PdfDict) return value.end
         value.entries.forEach { (key, entry) -> if (key.startsWith("PTEX.")) embeddedInfo += entry }
@@ -86,11 +118,17 @@ internal class PdfObjectWalk(
             if (isInfoLike(value)) infoLike += number to generation
             return value.end
         }
-        return visitStream(number, value, streamKeyword)
+        return visitStream(number to generation, value, streamKeyword)
+    }
+
+    /** Whether the object whose value starts at [from] has a `stream` keyword before its `endobj`. */
+    private fun holdsStream(from: Int): Boolean {
+        val end = bytes.indexOf(ENDOBJ, from).takeIf { it >= 0 } ?: bytes.size
+        return bytes.indexOf(STREAM, from, end) >= 0
     }
 
     private fun visitStream(
-        number: Int,
+        reference: Pair<Int, Int>,
         dict: PdfDict,
         keyword: Int,
     ): Int {
@@ -109,22 +147,15 @@ internal class PdfObjectWalk(
             }
         if (verifiedEnd == null) guessed += PdfGuessedStream(dict["Length"], dataStart, endKeyword)
         if (endKeyword < 0) {
-            unreadable += number
+            unreadable += reference.first
             return dataStart
         }
         val dataEnd = verifiedEnd ?: bytes.streamDataEnd(dataStart, endKeyword)
         if (dict.name("Type") == "XRef") trailers += dict
         if (dict.filters()?.isEmpty() == true) plainStreams += dataStart until dataEnd
-        if (isInteresting(dict)) streams += PdfStream(number, dict, dataStart, dataEnd, exact = verifiedEnd != null)
+        // Every stream is kept: a `/Metadata` entry that names one may come later in the file.
+        streams += PdfStream(reference, dict, dataStart, dataEnd, exact = verifiedEnd != null)
         return endKeyword + ENDSTREAM.size
-    }
-
-    private fun isInteresting(dict: PdfDict): Boolean {
-        val type = dict.name("Type")
-        return type == "ObjStm" ||
-            type == "Metadata" ||
-            dict.name("Subtype") == "XML" ||
-            (dict.name("Subtype") == "Image" && dict.filters()?.any { it == "DCTDecode" || it == "DCT" } != false)
     }
 
     private fun digitEnd(start: Int): Int {
