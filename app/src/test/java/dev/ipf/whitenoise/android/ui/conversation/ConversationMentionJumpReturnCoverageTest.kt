@@ -129,7 +129,13 @@ class ConversationMentionJumpReturnCoverageTest {
             val navigation = MessageTargetNavigationOwner()
             val saved =
                 ConversationScrollBookmark(
-                    anchor = ConversationScrollAnchor(listIndex = 3, pixelOffset = 0, itemId = "msg:m4", messageId = "m4"),
+                    anchor =
+                        ConversationScrollAnchor(
+                            listIndex = 3,
+                            pixelOffset = 0,
+                            itemId = "msg:m4",
+                            messageId = "m4",
+                        ),
                     settledMode = ConversationScrollMode.ReadingHistory("m4", 0),
                     intentRevision = 0,
                 )
