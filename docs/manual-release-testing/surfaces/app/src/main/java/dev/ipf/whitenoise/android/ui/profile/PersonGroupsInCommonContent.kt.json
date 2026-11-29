@@ -9,7 +9,8 @@
         "anchor": "fun PersonGroupsInCommonContent(",
         "test_ids": [
           "ACC-008",
-          "ACC-022"
+          "ACC-022",
+          "PRO-013"
         ]
       },
       {

@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "fun AgentSessionDivider(",
         "test_ids": [
-          "CON-057",
+          "CON-060",
           "CON-059"
         ]
       },
@@ -25,7 +25,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "fun AgentTurnLine(",
         "test_ids": [
-          "CON-057",
+          "CON-060",
           "CON-059"
         ]
       },
@@ -34,7 +34,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_duration_hours",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_duration_minutes",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -50,7 +50,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_duration_seconds",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -58,7 +58,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_session_model",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -66,7 +66,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_session_started",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -74,7 +74,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_turn_failed",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -82,7 +82,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_turn_finished",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -122,7 +122,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_turn_worked_for",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       },
       {
@@ -130,7 +130,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentTurnLine.kt",
         "anchor": "R.string.agent_turn_working",
         "test_ids": [
-          "CON-057"
+          "CON-060"
         ]
       }
     ]

@@ -266,6 +266,49 @@ class IsoBmffMetadataScrubberTest {
         assertEquals(VideoScrubResult.Malformed, (depth as VideoScrubRefusal).result)
     }
 
+    /** A self-contained data reference keeps its flags and size, and any location left after them is zeroed. */
+    @Test
+    fun selfContainedDataReferenceLocationsAreZeroed() {
+        val movie = syntheticMovie(listOf(SyntheticTrack("vide", samples(listOf(8), 0x21))))
+        val leftover = isoFullBox("url ", 0, 1, ascii("file:///WNPrivateSource/clip.mov\u0000"))
+        val dinf = isoBox("dinf", isoFullBox("dref", 0, 0, beBytes(1, 4), leftover))
+        val scrubbed = replaceTable(movie.bytes, "dinf", dinf)
+
+        assertTrue(VideoMetadataScrubber.scrub(scrubbed) is VideoScrubResult.Scrubbed)
+
+        assertFalse(scrubbed.containsAscii("WNPrivateSource"))
+        val iso = TestIso(scrubbed)
+        val dref = iso.descendants().single { it.type == "dref" }
+        val entry = iso.children(dref.payload + 8, dref.end).single()
+        assertEquals("url ", entry.type)
+        assertEquals(leftover.size, entry.end - entry.start)
+        assertEquals("the self-contained flag stays", 1L, iso.be(entry.payload, 4))
+        assertTrue(scrubbed.sliceArray(entry.payload + 4 until entry.end).all { it == 0.toByte() })
+        val again = scrubbed.copyOf()
+        assertTrue(VideoMetadataScrubber.scrub(again) is VideoScrubResult.Scrubbed)
+        assertArrayEquals(scrubbed, again)
+    }
+
+    /** A QuickTime reference movie, which names other movies by URL, becomes a `free` box of the same size. */
+    @Test
+    fun referenceMovieAtomsAreNeutralized() {
+        val url = ascii("https://WNPrivateMirror.example/clip.mov\u0000")
+        val rdrf = isoFullBox("rdrf", 0, 0, ascii("url "), beBytes(url.size.toLong(), 4), url)
+        val rmra = isoBox("rmra", isoBox("rmda", rdrf))
+        val movie = syntheticMovie(listOf(SyntheticTrack("vide", samples(listOf(8), 0x21))), movieExtras = listOf(rmra))
+        val scrubbed = movie.bytes.copyOf()
+
+        assertTrue(VideoMetadataScrubber.scrub(scrubbed) is VideoScrubResult.Scrubbed)
+
+        assertFalse(scrubbed.containsAscii("WNPrivateMirror"))
+        val iso = TestIso(scrubbed)
+        val moov = iso.top().single { it.type == "moov" }
+        val children = iso.children(moov.payload, moov.end)
+        assertEquals(listOf("mvhd", "free", "trak"), children.map { it.type })
+        assertEquals(rmra.size, children[1].end - children[1].start)
+        assertEquals(movie.bytes.size, scrubbed.size)
+    }
+
     /** Replaces the first box of [type] in [bytes] with [replacement], fixing every enclosing size. */
     private fun replaceTable(
         bytes: ByteArray,

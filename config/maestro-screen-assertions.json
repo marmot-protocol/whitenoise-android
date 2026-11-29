@@ -91,7 +91,15 @@
           "selector": {
             "text": "Pin"
           },
-          "scope": "chat long-press context menu reached from ChatsScreen; Pin and dismissal asserted."
+          "scope": "chat long-press context menu reached from ChatsScreen; Pin and dismissal asserted.",
+          "entry_assertion": {
+            "text": "Pin"
+          },
+          "opened_by": {
+            "longPressOn": {
+              "text": "Maestro group"
+            }
+          }
         }
       ]
     },
@@ -822,6 +830,19 @@
           "opened_by": {
             "text": "Speech rate"
           }
+        },
+        {
+          "case": "speech-custom-cancel",
+          "selector": {
+            "id": "speech.custom_rate"
+          },
+          "scope": "Speech rate's Custom row swaps the rows for the custom-rate editor in the same dialog; its Back returns to the rows and Cancel closes.",
+          "entry_assertion": {
+            "text": "Custom"
+          },
+          "opened_by": {
+            "text": "Speech rate"
+          }
         }
       ]
     },
@@ -1317,7 +1338,7 @@
           }
         }
       ],
-      "remaining": "CON-057 still exercises opening from the conversation header with live agent activity."
+      "remaining": "CON-060 still exercises opening from the conversation header with live agent activity."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
@@ -1337,7 +1358,7 @@
           }
         }
       ],
-      "remaining": "CON-057 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
+      "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
@@ -3175,14 +3196,14 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
-      "symbol": "QrScannerSheetContent",
+      "symbol": "QrScannerDialogContent",
       "bindings": [
         {
           "case": "qr-permission-deny-close",
           "selector": {
             "text": "^Camera access needed$"
           },
-          "scope": "scanner QrScannerSheetContent renders denied-permission recovery state and closes; no QR decode or camera capture claim."
+          "scope": "scanner QrScannerDialogContent renders denied-permission recovery state and closes; no QR decode or camera capture claim."
         }
       ]
     },
@@ -3216,14 +3237,14 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
-      "symbol": "QrScannerSheet",
+      "symbol": "QrScannerDialog",
       "bindings": [
         {
           "case": "qr-permission-deny-close",
           "selector": {
             "text": "^Camera access needed$"
           },
-          "scope": "scanner QrScannerSheet renders denied-permission recovery state and closes; no QR decode or camera capture claim.",
+          "scope": "scanner QrScannerDialog renders denied-permission recovery state and closes; no QR decode or camera capture claim.",
           "entry_assertion": {
             "text": "^Scan QR Code$"
           },
@@ -4819,7 +4840,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreenHost.kt",
       "symbol": "SettingsScreen",
       "bindings": [
         {
@@ -4844,6 +4865,25 @@
             "id": "share_connect.qr_surface"
           },
           "scope": "share/connect QR destination using generated identity and Back."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderPeopleConditionPage.kt",
+      "symbol": "SmartFolderPeopleConditionPage",
+      "bindings": [
+        {
+          "case": "smart-folders-participants-picker-back",
+          "selector": {
+            "id": "folder.peoplePage"
+          },
+          "scope": "People filter page lists people inline with search and disabled Save, and Back closes it without changing the folder.",
+          "entry_assertion": {
+            "id": "folder.peoplePage"
+          },
+          "opened_by": {
+            "id": "folder.addField.PARTICIPANTS"
+          }
         }
       ]
     },
@@ -4916,25 +4956,6 @@
             "id": "support.start"
           },
           "scope": "support-chat start destination; cancellation without network contact."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-      "symbol": "SpeechCustomRateDialog",
-      "bindings": [
-        {
-          "case": "speech-custom-cancel",
-          "selector": {
-            "id": "speech.custom_rate"
-          },
-          "scope": "settings speech custom-rate editor and Cancel.",
-          "entry_assertion": {
-            "id": "speech.custom_rate"
-          },
-          "opened_by": {
-            "text": "Custom"
-          }
         }
       ]
     },
@@ -7394,6 +7415,102 @@
         }
       ],
       "remaining": "Send a real PDF with this setting and verify the recipient gets the original bytes (MED-064)."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsClearConfirmation.kt",
+      "symbol": "DiagnosticsClearConfirmation",
+      "bindings": [
+        {
+          "case": "presentation-extra-modal-diagnostics-clear-cancel",
+          "selector": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "entry_assertion": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Diagnostics Clear confirmation; Cancel keeps the events. Covers the dialog only, not a populated event log."
+        },
+        {
+          "case": "presentation-extra-modal-diagnostics-clear-confirm",
+          "selector": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "entry_assertion": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Diagnostics Clear confirmation; the error-coloured Clear dispatches clearing. Covers the dialog only."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+      "symbol": "ConfirmEmojiSetRemoval",
+      "bindings": [
+        {
+          "case": "presentation-extra-modal-emojiset-remove-cancel",
+          "selector": {
+            "text": "Remove Fixture set[?]"
+          },
+          "entry_assertion": {
+            "text": "Remove Fixture set[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Emoji-set removal confirmation; Cancel keeps the set. Covers the dialog only, not an installed set's preview."
+        },
+        {
+          "case": "presentation-extra-modal-emojiset-remove-confirm",
+          "selector": {
+            "text": "Remove Fixture set[?]"
+          },
+          "entry_assertion": {
+            "text": "Remove Fixture set[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Emoji-set removal confirmation; the error-coloured Remove dispatches removal. Covers the dialog only."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseChoicePage.kt",
+      "symbol": "WhiteNoiseChoicePage",
+      "bindings": [
+        {
+          "case": "settings-translation",
+          "selector": {
+            "text": "German"
+          },
+          "scope": "Shared catalog page reached as the Settings translation target-language page; search narrows to German and Back leaves the page.",
+          "opened_by": {
+            "id": "translation.target"
+          },
+          "entry_assertion": {
+            "text": "Search languages"
+          }
+        }
+      ],
+      "remaining": "Read aloud voice page (SpeechChoicePage) needs a runtime flow with a TTS engine that lists voices."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+      "symbol": "DefaultDisappearingTimerDialog",
+      "bindings": [
+        {
+          "case": "nested-default-retention",
+          "selector": {
+            "text": "Disappearing messages"
+          },
+          "scope": "Privacy & Security default timer opens the radio choice dialog and Back closes it without a change.",
+          "opened_by": {
+            "text": "Default disappearing messages"
+          },
+          "entry_assertion": {
+            "text": "Disappearing messages"
+          }
+        }
+      ],
+      "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
     }
   ]
 }

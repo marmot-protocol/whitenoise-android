@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentThreadPresentation.kt",
         "anchor": "fun AgentThreadLink(",
         "test_ids": [
-          "CON-057",
+          "CON-060",
           "CON-058"
         ]
       },
@@ -17,7 +17,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentThreadPresentation.kt",
         "anchor": "fun AgentThreadMessage(",
         "test_ids": [
-          "CON-057",
+          "CON-060",
           "CON-058"
         ]
       },
@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentThreadPresentation.kt",
         "anchor": "R.string.agent_thread_open",
         "test_ids": [
-          "CON-057",
+          "CON-060",
           "CON-058"
         ]
       }

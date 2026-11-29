@@ -489,9 +489,10 @@ internal fun ChatRowPreviewLine(
                     )
                 }.orEmpty()
         }
+    val emojiContent = EmojiShortcodes.content()
     MarkdownTimestampText(
         text = remember(text) { EmojiShortcodes.annotate(text) },
-        inlineContent = EmojiShortcodes.content() + inlineContent,
+        inlineContent = remember(emojiContent, inlineContent) { emojiContent + inlineContent },
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

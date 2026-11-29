@@ -100,9 +100,11 @@ private fun rowChooserActions(
     choices: List<TtsSentenceChoice>,
     owner: TtsSentenceActions?,
 ): List<CustomAccessibilityAction> {
-    DisposableEffect(owner, leafId, choices) {
-        owner?.publish(leafId, choices)
-        onDispose { owner?.retract(leafId, choices) }
+    if (owner != null) {
+        DisposableEffect(owner, leafId, choices) {
+            owner.publish(leafId, choices)
+            onDispose { owner.retract(leafId, choices) }
+        }
     }
     val messageChoices = owner?.messageChoices.orEmpty()
     val first = messageChoices.firstOrNull()?.sentenceId

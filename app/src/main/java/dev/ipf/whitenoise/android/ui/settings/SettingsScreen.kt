@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +65,8 @@ import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.icons.filled.Help
 import dev.ipf.whitenoise.android.ui.icons.filled.Notifications
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
+import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.profile.AddIdentitySheet
 import dev.ipf.whitenoise.android.ui.profile.ProfileEditScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -73,42 +74,32 @@ import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** Back handler: nested detail, then home, blocked during sign-out. */
-@Composable
-private fun settingsBackHandler(
-    signOutInProgress: Boolean,
-    detail: SettingsDetail?,
-    parentOf: (SettingsDetail) -> SettingsDetail?,
-    onBackToChats: () -> Unit,
-    onDetailChange: (SettingsDetail?) -> Unit,
-) {
-    BackHandler {
-        if (signOutInProgress) return@BackHandler
-        if (detail == null) {
-            onBackToChats()
-        } else {
-            onDetailChange(parentOf(detail))
-        }
-    }
-}
-
-/** Settings root hosting the hub and every detail destination. */
+/**
+ * Owns the Settings section's state (search and its origin) and its Back handler for the top of [stack], and returns
+ * the renderer for one Settings route. A host that renders each route as its own entry, such as the shell's route
+ * display, calls it once per route while this state stays in one place above them.
+ *
+ * [stack] (home first) and [onStackChange] are the shell's Settings pages: opening a page pushes it above its opener
+ * and Back pops it, so Back returns to the opener (#4095). A page's [ShellRoute.Settings.arg] is the item it shows.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
-internal fun SettingsScreen(
+internal fun rememberSettingsRouteRenderer(
     appState: WhiteNoiseAppState,
     onBackToChats: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenSupportChat: (ChatListItem) -> Unit,
-    detail: SettingsDetail?,
-    onDetailChange: (SettingsDetail?) -> Unit,
+    stack: List<ShellRoute.Settings>,
+    onStackChange: (List<ShellRoute.Settings>) -> Unit,
     homeViewport: SettingsHomeViewport,
     onHomeViewportChange: (SettingsHomeViewport) -> Unit,
     suppressMotion: Boolean = false,
     selfUpdateEnabled: Boolean = BuildConfig.SELF_UPDATE_ENABLED,
     firstRunHelpRoot: SettingsDetail? = null,
-) {
+): SettingsRouteRenderer {
+    val places = stack.filter { it.detail != null }
+    val detail = places.lastOrNull()?.detail
     // Issue #121: the prior shape only handled back from a detail
     // subscreen; when on the Settings home (detail == null) the system
     // back fell through to the Activity and exited the app. Always
@@ -146,33 +137,27 @@ internal fun SettingsScreen(
             searchOriginId = null
         }
     }
-    // The profile photo on the home header opens Profile directly, so back returns home instead of Account.
-    var profileFromHeader by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
-    var shareFromWalkthrough by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
-    val parentOf: (SettingsDetail) -> SettingsDetail? = { target ->
-        when {
-            target == firstRunHelpRoot -> null
-            target == SettingsDetail.Profile && profileFromHeader -> null
-            target == SettingsDetail.ShareConnect && shareFromWalkthrough -> SettingsDetail.LearnWhiteNoise
-            else -> settingsDetailParent(target)
-        }
+
+    /** Replaces the open pages with [next], the pages above home. */
+    fun show(next: List<ShellRoute.Settings>) {
+        if (next.isEmpty()) searchOriginId = null
+        onStackChange(listOf(ShellRoute.Settings(null)) + next)
     }
-    val changeDetail: (SettingsDetail?) -> Unit = { destination ->
-        shareFromWalkthrough = detail == SettingsDetail.LearnWhiteNoise && destination == SettingsDetail.ShareConnect
-        if (detail != null && detail == firstRunHelpRoot && destination == null) {
-            onBackToChats()
-        } else if (searchOrigin != null &&
-            detail == searchOrigin.destination &&
-            destination == detail?.let(parentOf)
-        ) {
-            searchOriginId = null
-            onDetailChange(null)
-        } else {
-            if (destination == null) searchOriginId = null
-            onDetailChange(destination)
-        }
+
+    /** Opens [target] with its [arg] above the open page, or straight above home when [fromHome]. */
+    fun open(
+        target: SettingsDetail,
+        arg: String? = null,
+        fromHome: Boolean = false,
+    ) {
+        show(settingsChain(target, arg, if (fromHome) emptyList() else places).drop(1))
     }
-    settingsBackHandler(appState.signOutInProgress, detail, parentOf, {
+
+    /** Back from the open page returns to the page that opened it, and a first-run help root leaves Settings. */
+    fun back() {
+        if (detail != null && detail == firstRunHelpRoot) onBackToChats() else show(places.dropLast(1))
+    }
+    settingsBackHandler(appState.signOutInProgress, detail, {
         if (searchOrigin != null) {
             searchOriginId = null
         } else if (searchOpen) {
@@ -181,23 +166,15 @@ internal fun SettingsScreen(
         } else {
             onBackToChats()
         }
-    }, changeDetail)
+    }, ::back)
 
     var openProfilePictureActions by
         rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
-    SettingsRouteMotion(
-        target = detail,
-        depth =
-            if (detail == SettingsDetail.ShareConnect && shareFromWalkthrough) {
-                settingsDetailDepth(SettingsDetail.LearnWhiteNoise) + 1
-            } else {
-                settingsDetailDepth(detail)
-            },
-        ownerKey = appState.activeAccountRef to appState.runtimeGeneration,
-        suppressMotion = suppressMotion,
-        contentVisible = !appState.appLock.screenVisible,
-        cardMorph = true,
-    ) { route ->
+    val pageState = rememberSettingsPageState(places)
+    val motionDepth: (SettingsDetail?) -> Int = { route ->
+        places.indexOfLast { it.detail == route }.takeIf { it >= 0 }?.plus(1) ?: settingsDetailDepth(route)
+    }
+    return SettingsRouteRenderer(motionDepth) { route ->
         CompositionLocalProvider(
             LocalSettingsSearchTarget provides
                 searchOrigin?.takeIf { it.destination == route && eligibility.allows(it) },
@@ -241,53 +218,58 @@ internal fun SettingsScreen(
                         ) {
                             searchOriginId = entry.id
                             searchRevealed = false
-                            onDetailChange(entry.destination)
+                            // A home control stays on home with its origin, which reveals it there.
+                            entry.destination?.let { open(it, fromHome = true) }
+                                ?: onStackChange(listOf(ShellRoute.Settings(null)))
                         }
                     },
-                    onOpenDetail = {
-                        profileFromHeader = false
-                        onDetailChange(it)
-                    },
+                    onOpenDetail = { open(it, fromHome = true) },
                     onOpenProfilePictureActions = {
-                        profileFromHeader = true
+                        // The profile photo on the home header opens Profile directly, so Back returns home.
                         openProfilePictureActions = true
-                        onDetailChange(SettingsDetail.Profile)
+                        open(SettingsDetail.Profile, fromHome = true)
                     },
                     viewport = homeViewport,
                     onViewportChange = onHomeViewportChange,
                 )
             } else {
-                SettingsDetailRoute(
-                    appState = appState,
-                    detail = route,
-                    onOpenSupportChat = onOpenSupportChat,
-                    onOpenDiagnostics = onOpenDiagnostics,
-                    onDetailChange = { target ->
-                        // Hub rows open their page from within a detail, so the header shortcut is spent.
-                        if (target != null) profileFromHeader = false
-                        changeDetail(target)
-                    },
-                    onBack = {
-                        openProfilePictureActions = false
-                        changeDetail(parentOf(route))
-                    },
-                    openProfilePictureActionsOnEntry = openProfilePictureActions,
-                    onProfilePictureActionsOpened = { openProfilePictureActions = false },
-                )
+                val place = places.lastOrNull { it.detail == route } ?: ShellRoute.Settings(route)
+                pageState.SaveableStateProvider(settingsPageStateKey(place)) {
+                    SettingsDetailRoute(
+                        appState = appState,
+                        detail = route,
+                        arg = place.arg,
+                        onOpenSupportChat = onOpenSupportChat,
+                        onOpenDiagnostics = onOpenDiagnostics,
+                        onDetailChange = { target -> if (target == null) show(emptyList()) else open(target) },
+                        onOpenItem = { target, arg -> open(target, arg) },
+                        onBack = {
+                            openProfilePictureActions = false
+                            back()
+                        },
+                        openProfilePictureActionsOnEntry = openProfilePictureActions,
+                        onProfilePictureActionsOpened = { openProfilePictureActions = false },
+                    )
+                }
             }
         }
     }
 }
 
-/** Every Settings detail destination; each returns through [onBack] to the parent chosen by the caller. */
+/**
+ * Every Settings detail destination; each returns through [onBack] to the page that opened it. [arg] is the item a
+ * one-item page shows, and [onOpenItem] opens such a page for an item.
+ */
 @Composable
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 private fun SettingsDetailRoute(
     appState: WhiteNoiseAppState,
     detail: SettingsDetail,
+    arg: String?,
     onOpenSupportChat: (ChatListItem) -> Unit,
     onOpenDiagnostics: () -> Unit,
     onDetailChange: (SettingsDetail?) -> Unit,
+    onOpenItem: (SettingsDetail, String) -> Unit,
     onBack: () -> Unit,
     openProfilePictureActionsOnEntry: Boolean,
     onProfilePictureActionsOpened: () -> Unit,
@@ -314,7 +296,13 @@ private fun SettingsDetailRoute(
         SettingsDetail.Language -> LanguageScreen(appState, onBack = onBack)
         SettingsDetail.CustomEmoji ->
             CustomEmojiScreen(appState, onOpenSets = { onDetailChange(SettingsDetail.EmojiSets) }, onBack = onBack)
-        SettingsDetail.EmojiSets -> EmojiSetsScreen(appState, onBack = onBack)
+        SettingsDetail.EmojiSets ->
+            EmojiSetsScreen(
+                appState,
+                onBack = onBack,
+                onOpenPreview = { onOpenItem(SettingsDetail.EmojiSetPreview, it) },
+            )
+        SettingsDetail.EmojiSetPreview -> EmojiSetsScreen(appState, onBack = onBack, previewCoordinate = arg)
         SettingsDetail.Data ->
             DataUsageScreen(
                 appState,
@@ -322,7 +310,13 @@ private fun SettingsDetailRoute(
                 onOpenHistoryBackups = { onDetailChange(SettingsDetail.HistoryBackups) },
                 onOpenManageStorage = { onDetailChange(SettingsDetail.ManageStorage) },
             )
-        SettingsDetail.ManageStorage -> ManageStorageScreen(appState, onBack = onBack)
+        SettingsDetail.ManageStorage ->
+            ManageStorageScreen(
+                appState,
+                onBack = onBack,
+                onOpenList = { onOpenItem(SettingsDetail.StoredAttachments, it) },
+            )
+        SettingsDetail.StoredAttachments -> ManageStorageScreen(appState, onBack = onBack, openList = arg)
         SettingsDetail.Profile ->
             ProfileEditScreen(
                 appState = appState,
@@ -332,7 +326,9 @@ private fun SettingsDetailRoute(
             )
         SettingsDetail.AccountKeys -> AccountKeysScreen(appState, onBack = onBack)
         SettingsDetail.HistoryBackups -> HistoryBackupsScreen(appState, onBack = onBack)
-        SettingsDetail.Relays -> RelaysScreen(appState, onBack = onBack)
+        SettingsDetail.Relays ->
+            RelaysScreen(appState, onBack = onBack, onOpenRelay = { onOpenItem(SettingsDetail.RelayDetails, it) })
+        SettingsDetail.RelayDetails -> RelaysScreen(appState, onBack = onBack, selectedUrl = arg)
         SettingsDetail.Support ->
             SupportScreen(
                 appState = appState,
@@ -341,7 +337,12 @@ private fun SettingsDetailRoute(
                 onRelays = { onDetailChange(SettingsDetail.SupportRelays) },
             )
         SettingsDetail.SupportRelays ->
-            RelaysScreen(appState, onBack = onBack, destination = SettingsDetail.SupportRelays)
+            RelaysScreen(
+                appState,
+                onBack = onBack,
+                destination = SettingsDetail.SupportRelays,
+                onOpenRelay = { onOpenItem(SettingsDetail.RelayDetails, it) },
+            )
         SettingsDetail.KeyPackages -> KeyPackagesScreen(appState, onBack = onBack)
         SettingsDetail.QuarantinedGroups -> {
             if (appState.developerMode) {
@@ -356,7 +357,9 @@ private fun SettingsDetailRoute(
                 onBack = onBack,
                 onOpenSounds = { onDetailChange(SettingsDetail.NotificationSounds) },
                 onOpenDelivery = { onDetailChange(SettingsDetail.NotificationDelivery) },
+                onOpenProfiles = { onDetailChange(SettingsDetail.NotificationProfiles) },
             )
+        SettingsDetail.NotificationProfiles -> NotificationProfilesScreen(appState, onBack = onBack)
         SettingsDetail.NotificationSounds -> NotificationSoundsScreen(appState, onBack = onBack)
         SettingsDetail.NotificationDelivery -> NotificationDeliveryScreen(appState, onBack = onBack)
         SettingsDetail.DevicePrivacy ->
@@ -392,11 +395,16 @@ private fun SettingsDetailRoute(
             AboutScreen(
                 appState = appState,
                 onOpenDeveloper = { onDetailChange(SettingsDetail.Developer) },
+                onOpenLicenses = { onDetailChange(SettingsDetail.Licenses) },
                 versionName = BuildConfig.VERSION_NAME,
                 buildNumber = BuildConfig.VERSION_CODE.toString(),
                 mdkShortSha = BuildConfig.MDK_SHORT_SHA,
                 onBack = onBack,
             )
+        SettingsDetail.Licenses ->
+            OpenSourceLicensesScreen(onBack = onBack, onSelect = { onOpenItem(SettingsDetail.LicenseNotice, it.id) })
+        SettingsDetail.LicenseNotice -> OpenSourceLicensesScreen(onBack = onBack, selectedId = arg)
+        SettingsDetail.LinkedDevices -> LinkedDevicesRoute(appState, onBack = onBack)
         SettingsDetail.Developer ->
             DeveloperScreen(
                 appState = appState,
