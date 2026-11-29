@@ -4,9 +4,9 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "SpeechCustomRateDialog",
+        "surface": "speechCustomRateEditor",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-        "anchor": "fun SpeechCustomRateDialog(",
+        "anchor": "fun speechCustomRateEditor(",
         "test_ids": [
           "TTS-002",
           "TTS-003"
@@ -17,6 +17,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
         "anchor": "fun TextToSpeechScreen(",
         "test_ids": [
+          "SET-088",
           "TTS-002",
           "TTS-003"
         ]
@@ -32,15 +33,6 @@
       }
     ],
     "settings_controls": [
-      {
-        "surface": "string:cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "TTS-002",
-          "TTS-003"
-        ]
-      },
       {
         "surface": "string:refresh",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",

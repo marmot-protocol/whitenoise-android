@@ -45,7 +45,8 @@ import dev.ipf.whitenoise.android.state.setTtsMediaMixVolume
 import dev.ipf.whitenoise.android.state.ttsEngineChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.SpeechChoiceEditor
+import dev.ipf.whitenoise.android.ui.common.SpeechChoicePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.group.TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -56,8 +57,9 @@ private enum class SpeechSetting { Engine, Voice, Rate, Volume }
 
 /**
  * Read Aloud: engine, voice and rate first, then the discovery status as a callout, then the auto-read and
- * speak-over-media preferences, then Refresh and Android's own speech settings. Every option list is a dialog
- * whose rows carry their own availability, because a listed voice can still be unselectable (M063, M064).
+ * speak-over-media preferences, then Refresh and Android's own speech settings. Engine, rate and volume are short
+ * radio dialogs and the voices a catalog page (#4094); every row carries its own availability, because a listed
+ * voice can still be unselectable (M063, M064). The rate's Custom editor opens inside its dialog.
  */
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -263,8 +265,9 @@ internal fun TextToSpeechScreen(
                     },
                 onDismiss = { picker = null },
             )
+        // Voices are a catalog that can run to dozens of entries, so they get a page with Back (#4094).
         SpeechSetting.Voice ->
-            SpeechChoiceDialog(
+            SpeechChoicePage(
                 title = stringResource(R.string.tts_voice_title),
                 choices =
                     listOf(
@@ -301,11 +304,29 @@ internal fun TextToSpeechScreen(
                                 appState.setTtsRateOverride(rate)
                             }
                         } +
-                        SpeechChoice(stringResource(R.string.tts_rate_custom), isTtsCustomRate(rateOverride)) {
+                        SpeechChoice(
+                            stringResource(R.string.tts_rate_custom),
+                            isTtsCustomRate(rateOverride),
+                            keepOpen = true,
+                        ) { customRateOpen = true },
+                onDismiss = {
+                    picker = null
+                    customRateOpen = false
+                },
+                editor =
+                    if (customRateOpen) {
+                        speechCustomRateEditor(
+                            initialRate = rateOverride ?: appState.ttsRatePreferences.resolvedRate(),
+                            locale = locale,
+                            onBack = { customRateOpen = false },
+                        ) { rate ->
                             picker = null
-                            customRateOpen = true
-                        },
-                onDismiss = { picker = null },
+                            customRateOpen = false
+                            appState.setTtsRateOverride(rate)
+                        }
+                    } else {
+                        null
+                    },
             )
         SpeechSetting.Volume ->
             SpeechChoiceDialog(
@@ -324,17 +345,6 @@ internal fun TextToSpeechScreen(
                 onDismiss = { picker = null },
             )
         null -> Unit
-    }
-    if (customRateOpen) {
-        SpeechCustomRateDialog(
-            initialRate = rateOverride ?: appState.ttsRatePreferences.resolvedRate(),
-            locale = locale,
-            onDismiss = { customRateOpen = false },
-            onRateSelected = {
-                appState.setTtsRateOverride(it)
-                customRateOpen = false
-            },
-        )
     }
 }
 
@@ -367,42 +377,46 @@ internal fun speechVoiceChoice(
     )
 }
 
-/** A rate outside the presets, typed and applied only when it parses inside the supported range. */
-@Suppress("FunctionNaming")
+/**
+ * The Speech rate dialog's Custom editor: a rate outside the presets, typed in place of the rows and applied through
+ * [onRateSelected] only when it parses inside the supported range. Back returns to the rows.
+ */
 @Composable
-private fun SpeechCustomRateDialog(
+private fun speechCustomRateEditor(
     initialRate: Float,
     locale: Locale,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onRateSelected: (Float) -> Unit,
-) {
+): SpeechChoiceEditor {
     val input = rememberTextFieldState(ttsRateInputValue(initialRate, locale))
     var attempted by remember { mutableStateOf(false) }
     val parsed = parseTtsRateInput(input.text.toString(), locale)
-    WhiteNoiseAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tts_rate_custom)) },
-        text = {
+    val invalidMessage = if (attempted && parsed == null) stringResource(R.string.tts_rate_custom_error) else null
+    val title = stringResource(R.string.tts_rate_custom)
+    return SpeechChoiceEditor(
+        title = title,
+        onBack = onBack,
+        content = {
             WhiteNoiseTextField(
                 state = input,
                 modifier = Modifier.fillMaxWidth().testTag("speech.custom_rate"),
                 label = { Text(stringResource(R.string.tts_settings_rate_title)) },
                 supportingText = { Text(stringResource(R.string.tts_rate_custom_error)) },
-                errorMessage =
-                    if (attempted && parsed == null) stringResource(R.string.tts_rate_custom_error) else null,
+                errorMessage = invalidMessage,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 lineLimits = TextFieldLineLimits.SingleLine,
             )
         },
-        confirmButton = {
+        confirm = {
             TextButton(
                 onClick = {
                     attempted = true
                     parsed?.let { rate -> close { onRateSelected(rate) } }
                 },
+                enabled = acceptsInput,
+                modifier = Modifier.testTag("speech.custom_rate.apply"),
             ) { Text(stringResource(R.string.tts_rate_apply)) }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

@@ -30,6 +30,8 @@ name: speech-apply-minimum-reopen
 - assertVisible:
     id: speech.custom_rate
     text: ^0\.1$
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel

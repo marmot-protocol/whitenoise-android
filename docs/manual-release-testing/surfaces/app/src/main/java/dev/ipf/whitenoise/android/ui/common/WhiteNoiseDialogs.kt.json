@@ -15,6 +15,15 @@
         ]
       },
       {
+        "surface": "Cross-process dialog selectors retain ordinary accessibility",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "exposePerformanceTestTags",
+        "test_ids": [
+          "AXY-001",
+          "AXY-002"
+        ]
+      },
+      {
         "surface": "Modifier.whiteNoiseDialogSelection",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
         "anchor": "fun Modifier.whiteNoiseDialogSelection(",
@@ -33,11 +42,29 @@
         ]
       },
       {
+        "surface": "SpeechChoicePage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "fun SpeechChoicePage(",
+        "test_ids": [
+          "SET-088"
+        ]
+      },
+      {
         "surface": "WhiteNoiseAlertDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
         "anchor": "fun WhiteNoiseAlertDialog(",
         "test_ids": [
           "SET-001",
+          "SET-006"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseChoiceRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "fun WhiteNoiseChoiceRow(",
+        "test_ids": [
+          "DIC-001",
+          "NTF-051",
           "SET-006"
         ]
       },
@@ -52,16 +79,6 @@
         ]
       },
       {
-        "surface": "WhiteNoiseChoiceRow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
-        "anchor": "fun WhiteNoiseChoiceRow(",
-        "test_ids": [
-          "DIC-001",
-          "NTF-051",
-          "SET-006"
-        ]
-      },
-      {
         "surface": "WhiteNoiseDialogChoiceRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
         "anchor": "fun WhiteNoiseDialogChoiceRow(",
@@ -72,12 +89,11 @@
         ]
       },
       {
-        "surface": "Cross-process dialog selectors retain ordinary accessibility",
+        "surface": "WhiteNoiseDialogSurface",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
-        "anchor": "exposePerformanceTestTags",
+        "anchor": "fun WhiteNoiseDialogSurface(",
         "test_ids": [
-          "AXY-001",
-          "AXY-002"
+          "SET-001"
         ]
       },
       {
@@ -90,17 +106,18 @@
           "SEC-009",
           "SET-072"
         ]
-      },
-      {
-        "surface": "WhiteNoiseDialogSurface",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
-        "anchor": "fun WhiteNoiseDialogSurface(",
-        "test_ids": [
-          "SET-001"
-        ]
       }
     ],
     "settings_controls": [
+      {
+        "surface": "string:back",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "R.string.back",
+        "test_ids": [
+          "SET-088",
+          "TTS-002"
+        ]
+      },
       {
         "surface": "string:cancel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
