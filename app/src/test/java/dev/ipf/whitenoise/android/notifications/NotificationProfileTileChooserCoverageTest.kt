@@ -1,0 +1,226 @@
+package dev.ipf.whitenoise.android.notifications
+
+import android.app.Dialog
+import android.app.PendingIntent
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Looper
+import android.service.quicksettings.TileService
+import android.view.WindowManager
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.state.AppLockController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.CustomEmojiStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowTileService
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * The Quick Settings chooser fixes its labels when it opens, so a tap during a cold start waits for the device's
+ * own emoji before showing profile names (#4371). The decision to show them is made again after that wait.
+ * The catalog result is held by leaving the main thread idle: the load resumes there before anything is shown.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NotificationProfileTileChooserCoverageTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val systemUiCalls = CopyOnWriteArrayList<Pair<String, Array<Any?>?>>()
+    private lateinit var controller: ServiceController<NotificationProfileTileService>
+
+    @Before
+    fun setUp() {
+        val directory = context.filesDir.resolve(CustomEmojiStore.DIRECTORY).apply { mkdirs() }
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        directory.resolve("office_parrot.png").outputStream().use {
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        appPreferences().edit().putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, "account-a").commit()
+        assertTrue(NotificationProfilePreferences.forContext(context).save(testProfile("work", name = AUTHORED)))
+        controller = Robolectric.buildService(NotificationProfileTileService::class.java).create()
+        TileService::class.java.getDeclaredField("mService").apply { isAccessible = true }.set(
+            controller.get(),
+            systemUi(),
+        )
+        // A cold process: the tile has not read the device's emoji yet.
+        assertEquals(AUTHORED, context.emojiPlainText(AUTHORED))
+    }
+
+    /** The first chooser shown after the tap already reads the custom emoji as its name. */
+    @Test
+    fun firstChooserShowsTheReadableName() {
+        controller.get().onClick()
+        assertNull("Shown before the device's emoji loaded", ShadowAlertDialog.getLatestAlertDialog())
+
+        awaitCatalog()
+        val labels =
+            ShadowAlertDialog
+                .getLatestAlertDialog()
+                .let { checkNotNull(shadowOf(it).items) }
+                .map(CharSequence::toString)
+        assertTrue(labels.toString(), READABLE in labels)
+        assertTrue(labels.toString(), labels.none { ":office_parrot:" in it })
+        assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
+    }
+
+    /** Signing out while the catalog loads leaves the pending chooser closed. */
+    @Test
+    fun signOutDuringTheLoadRevealsNoProfileNames() {
+        controller.get().onClick()
+        appPreferences().edit().remove(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY).commit()
+
+        awaitCatalog()
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertEquals(emptyList<String>(), systemUiCalls.map { it.first })
+    }
+
+    /** App Lock turned on while the catalog loads sends the tap to the app's lock instead of the chooser. */
+    @Test
+    fun appLockDuringTheLoadOpensTheAppInstead() {
+        controller.get().onClick()
+        appPreferences().edit().putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, true).commit()
+
+        awaitCatalog()
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        val opened = systemUiCalls.single { it.first == "startActivity" }.second!![1] as PendingIntent
+        assertEquals(NotificationProfileTileRoute.ACTION_OPEN, shadowOf(opened).savedIntent.action)
+    }
+
+    /** Closing Quick Settings while the catalog loads drops the tap; nothing opens over the next screen. */
+    @Test
+    fun closingQuickSettingsDuringTheLoadOpensNothing() {
+        controller.get().onClick()
+        controller.get().onStopListening()
+
+        // The tile listener loads again on the main thread, after the dropped tap releases the catalog.
+        CoroutineScope(Dispatchers.Main.immediate).launch { context.prepareEmojiLabels(listOf(AUTHORED)) }
+        awaitCatalog()
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertEquals(emptyList<String>(), systemUiCalls.map { it.first })
+    }
+
+    /** The device locking while the catalog loads shows no profile names on the lock screen. */
+    @Test
+    fun deviceLockDuringTheLoadOpensNothing() {
+        controller.get().onClick()
+        Shadow.extract<ShadowTileService>(controller.get()).setLocked(true)
+
+        awaitCatalog()
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertEquals(emptyList<String>(), systemUiCalls.map { it.first })
+    }
+
+    /** Quick Settings closing as the load ends, before the tile hears it stopped, drops the tap without a crash. */
+    @Test
+    @Config(shadows = [RevokedTokenTileService::class])
+    fun quickSettingsClosingAsTheLoadEndsDropsTheTap() {
+        val crashes = CopyOnWriteArrayList<Throwable>()
+        val thread = Thread.currentThread()
+        val previous = thread.uncaughtExceptionHandler
+        thread.setUncaughtExceptionHandler { _, error -> crashes += error }
+        RevokedTokenTileService.rejected = 0
+        try {
+            controller.get().onClick()
+            awaitCatalog()
+        } finally {
+            thread.uncaughtExceptionHandler = previous
+        }
+        assertEquals(1, RevokedTokenTileService.rejected)
+        assertEquals(emptyList<Throwable>(), crashes)
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertTrue(systemUiCalls.none { it.first == "onShowDialog" })
+    }
+
+    /** A tap from the lock screen opens the chooser even when the unlock callback runs before the keyguard is gone. */
+    @Test
+    @Config(shadows = [KeyguardLeavingTileService::class])
+    fun unlockCallbackBeforeTheKeyguardLeavesOpensTheChooser() {
+        controller.get().onClick()
+
+        awaitCatalog()
+        val labels =
+            ShadowAlertDialog
+                .getLatestAlertDialog()
+                .let { checkNotNull(shadowOf(it).items) }
+                .map(CharSequence::toString)
+        assertTrue(labels.toString(), READABLE in labels)
+        assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
+    }
+
+    /** Lets the held catalog result reach the main thread, then runs everything it scheduled. */
+    private fun awaitCatalog() {
+        val deadline = System.currentTimeMillis() + TIMEOUT_MILLIS
+        while (context.emojiPlainText(AUTHORED) != READABLE && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(POLL_MILLIS)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(READABLE, context.emojiPlainText(AUTHORED))
+    }
+
+    private fun appPreferences() = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+
+    /** Stands in for System UI's tile binder, recording what the tile asks it to do. */
+    private fun systemUi(): Any {
+        val type = Class.forName("android.service.quicksettings.IQSService")
+        return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, arguments ->
+            systemUiCalls += method.name to arguments
+            if (method.returnType == Boolean::class.javaPrimitiveType) false else null
+        }
+    }
+
+    /** System UI running the unlock callback while the keyguard is still going away. */
+    @Implements(TileService::class)
+    class KeyguardLeavingTileService {
+        private val keyguardShowing = true
+
+        @Implementation
+        fun isLocked(): Boolean = keyguardShowing
+
+        @Implementation
+        fun unlockAndRun(runnable: Runnable?) {
+            runnable?.run()
+        }
+    }
+
+    /** Quick Settings closed before the chooser window was added, so Android rejects its token. */
+    @Implements(TileService::class)
+    class RevokedTokenTileService {
+        @Implementation
+        fun showDialog(dialog: Dialog) {
+            rejected++
+            throw WindowManager.BadTokenException("Unable to add window $dialog -- token is not valid")
+        }
+
+        companion object {
+            var rejected = 0
+        }
+    }
+
+    private companion object {
+        const val AUTHORED = "Work :office_parrot:"
+        const val READABLE = "Work office parrot"
+        const val TIMEOUT_MILLIS = 5_000L
+        const val POLL_MILLIS = 20L
+    }
+}
