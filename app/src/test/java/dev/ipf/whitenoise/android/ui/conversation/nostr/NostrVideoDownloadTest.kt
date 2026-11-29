@@ -106,14 +106,22 @@ class NostrVideoDownloadTest {
             download(tight, VIDEO_URL, usableBytes = { reserve + 1_000 }) { bytes.toResponseBody() }
         assertNotNull(fits)
 
-        // An undeclared length is checked while copying, and the partial file is removed.
+        // An undeclared length is rechecked every few MiB, so space taken by another writer mid-copy stops it, and
+        // the partial file is removed.
         val streamed = temporary.newFolder()
         val large = ByteArray(5 * 1024 * 1024)
+        var checks = 0
         val stopped =
-            download(streamed, VIDEO_URL, maxBytes = 8L * 1024 * 1024, usableBytes = { reserve }) {
+            download(
+                streamed,
+                VIDEO_URL,
+                maxBytes = 8L * 1024 * 1024,
+                usableBytes = { if (checks++ == 0) reserve + large.size else reserve },
+            ) {
                 UnknownLengthBody(large)
             }
         assertNull(stopped)
+        assertEquals(2, checks)
         assertEquals(0, streamed.listFiles()!!.size)
     }
 
