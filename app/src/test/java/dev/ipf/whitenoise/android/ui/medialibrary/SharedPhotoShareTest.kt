@@ -291,6 +291,32 @@ class SharedPhotoShareTest {
             assertNoShare()
         }
 
+    /** One photo removed while another fails its read: both leave the selection, so the retry sends the rest. */
+    @Test
+    fun anUnreadablePhotoIsKeptWhenAnotherPhotoIsRemoved() =
+        runTest {
+            clearSharedFiles()
+            registerShareTarget()
+            var current = gallery
+            val readFailure = IOException("blob deleted")
+
+            val failure =
+                runCatching {
+                    shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { current }) { photo ->
+                        if (photo == harbour) {
+                            current = gallery - beach
+                            throw readFailure
+                        }
+                        AttachmentPlaintext.Bytes(bytesOf(photo))
+                    }
+                }.exceptionOrNull()
+
+            assertTrue("$failure", failure is SharedPhotosUnavailableException)
+            assertEquals(listOf(beach, harbour), (failure as SharedPhotosUnavailableException).photos)
+            assertTrue(readFailure in failure.suppressed)
+            assertNoShare()
+        }
+
     /** A photo removed after the final check read its page keeps the share sheet closed and deletes the staged set. */
     @Test
     fun aRemovalDuringTheFinalCheckSharesNothing() =

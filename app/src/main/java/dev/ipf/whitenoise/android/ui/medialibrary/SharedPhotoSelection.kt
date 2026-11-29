@@ -203,7 +203,8 @@ private suspend fun readPhoto(
 
 /**
  * [failure], unless photos found [unavailable] after it explain it better, or it is one of [photos]' failed read or
- * copy, which becomes that photo's unavailability so the rest of the selection can still be shared.
+ * copy, which becomes that photo's unavailability so the rest of the selection can still be shared. When both happen,
+ * the photo that failed to read joins the [unavailable] ones, so the next Share does not stop on it again.
  */
 private fun sharedPhotosFailure(
     failure: Exception,
@@ -218,7 +219,9 @@ private fun sharedPhotosFailure(
         }
     return when {
         !unavailable.isNullOrEmpty() ->
-            SharedPhotosUnavailableException(unavailable).apply { addSuppressed(failure.readCause()) }
+            SharedPhotosUnavailableException((unavailable + listOfNotNull(unreadable)).distinct()).apply {
+                addSuppressed(failure.readCause())
+            }
         unreadable != null ->
             SharedPhotosUnavailableException(listOf(unreadable), unreadable = true).apply {
                 initCause(failure.readCause())
