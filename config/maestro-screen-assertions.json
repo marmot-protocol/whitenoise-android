@@ -1323,14 +1323,42 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
       "symbol": "ActivitySheet",
-      "bindings": [],
-      "remaining": "Agent activity opens only in a chat that has shown agent activity, and no generated Maestro fixture has an agent. CON-060 covers opening it from the chat header and Chat details with live agent activity."
+      "bindings": [
+        {
+          "case": "groups-details-return",
+          "selector": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "scope": "Opens Agent activity from Chat details in a generated native group and dismisses it back to that conversation.",
+          "entry_assertion": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "opened_by": {
+            "text": "Agent activity"
+          }
+        }
+      ],
+      "remaining": "CON-060 still exercises opening from the conversation header with live agent activity."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
       "symbol": "AgentActivitySheet",
-      "bindings": [],
-      "remaining": "Agent activity opens only in a chat that has shown agent activity, and no generated Maestro fixture has an agent. CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
+      "bindings": [
+        {
+          "case": "groups-details-return",
+          "selector": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "scope": "The production sheet renders the empty state from the generated group's native history window.",
+          "entry_assertion": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "opened_by": {
+            "text": "Agent activity"
+          }
+        }
+      ],
+      "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",

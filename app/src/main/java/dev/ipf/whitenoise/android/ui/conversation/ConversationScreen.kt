@@ -3206,7 +3206,10 @@ internal fun ConversationScreen(
                     autoOpenMembers = openMembersOnDetails,
                     onAutoOpenMembersConsumed = { openMembersOnDetails = false },
                     onOpenSearch = openConversationSearch,
-                    onOpenActivity = agentActivity.detailsEntry { showDetails = false },
+                    onOpenActivity = {
+                        showDetails = false
+                        agentActivity.show()
+                    },
                     onStartGroupWithPeer = onStartGroupWithPeer,
                     onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
                 )

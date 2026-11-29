@@ -432,7 +432,7 @@
         "GRP-001",
         "NAV-008"
       ],
-      "assertions": "Conversation header opens real group details and Back restores its history. Chat details in a group with only people offers no Agent activity row.",
+      "assertions": "Conversation header opens real group details and Back restores its history. Agent activity opens from Chat details for an empty activity history and closes back to the conversation.",
       "postcondition": "none"
     },
     "groups-members": {

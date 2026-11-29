@@ -21,11 +21,12 @@ name: groups-details-return
 - tapOn: "Maestro group"
 - assertVisible:
     id: "chat_info.list"
-# A chat with only people offers no Agent activity entry, as on iOS and Mac.
 - scrollUntilVisible:
     element:
-      text: "Chat bubble colors"
+      text: "Agent activity"
     direction: DOWN
-- assertNotVisible: "Agent activity"
+- tapOn: "Agent activity"
+- assertVisible: "No agent activity in this part of the chat"
 - back
 - runFlow: ../fixtures/assert-fixture-conversation.yaml
+- assertNotVisible: "No agent activity in this part of the chat"

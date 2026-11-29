@@ -198,15 +198,6 @@ class AgentItemTimelineTest {
         )
     }
 
-    /** Chat details offers Agent activity only once the chat has shown agent activity, as on iOS and Mac. */
-    @Test
-    fun chatDetailsOffersAgentActivityOnlyAfterAgentActivity() {
-        var opened = 0
-        assertNull(agentActivityDetailsEntry(hasActivity = false) { opened++ })
-        requireNotNull(agentActivityDetailsEntry(hasActivity = true) { opened++ }).invoke()
-        assertEquals(1, opened)
-    }
-
     /** A waiting question with nothing parsed keeps Send disabled instead of posting `"questions":[]`. */
     @Test
     fun questionWithoutParsedQuestionsHasNoAnswer() {

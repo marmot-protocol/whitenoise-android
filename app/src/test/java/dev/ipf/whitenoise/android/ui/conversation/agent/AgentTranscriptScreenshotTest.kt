@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.conversation.AgentTranscriptRows
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Before
@@ -96,6 +97,18 @@ class AgentTranscriptScreenshotTest {
         composeRule.onNodeWithText("Answered: Allow once").assertDoesNotExist()
         composeRule.onNodeWithText("Ran a command").assertDoesNotExist()
         capture("agent_transcript_finished_amoled")
+    }
+
+    /** Agent activity opens and closes from a chat that has no loaded agent items. */
+    @Test
+    fun activityOpensFromAChatWithoutLoadedAgentItems() {
+        val scene = scene("codex_approval_allowed", agentName = "Codex", events = 0, prompt = RUN_PROMPT)
+        render(scene, amoled = true)
+        composeRule.onNodeWithText(RUN_PROMPT).assertExists()
+        composeRule.onNodeWithText("Agent activity").performClick()
+        composeRule.onNodeWithContentDescription("Close").assertExists()
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.onNodeWithText(RUN_PROMPT).assertExists()
     }
 
     /** Completed work in activity expands a command to its recorded output. */
@@ -202,7 +215,11 @@ class AgentTranscriptScreenshotTest {
                     WhiteNoiseSheetHeader(stringResource(R.string.agent_activity), onClose = {})
                     AgentActivityList(rows, scene.appState, scene.controller, readOnly = false)
                 } else {
-                    if (rows.isNotEmpty()) AgentActivityButton { activityOpen = true }
+                    if (rows.isEmpty()) {
+                        SettingsGroup { agentActivityDetailsRow { activityOpen = true } }
+                    } else {
+                        AgentActivityButton { activityOpen = true }
+                    }
                     AgentTranscriptRows(scene.rows, scene.appState, scene.controller)
                 }
             }
