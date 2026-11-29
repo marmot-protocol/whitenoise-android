@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/media/MatroskaMetadataScrubber.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "An open-ended Cluster ends at the first element that is not a Cluster child",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/MatroskaMetadataScrubber.kt",
+        "anchor": "CLUSTER_CHILDREN",
+        "test_ids": [
+          "MED-073"
+        ]
+      },
+      {
+        "surface": "Deprecated TrackEntry strings and block addition names are voided",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/MatroskaMetadataScrubber.kt",
+        "anchor": "0x3A9697L, // CodecSettings",
+        "test_ids": [
+          "MED-073"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
