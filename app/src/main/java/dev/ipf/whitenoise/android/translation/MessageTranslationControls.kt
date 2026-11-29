@@ -138,11 +138,19 @@ internal fun ReplyLanguageEvidence.observe(
     }
 }
 
-/** Follows the selected reply's observed revision for as long as the conversation route runs it. */
+/**
+ * Follows the selected reply's observed revision for as long as the conversation route runs it. It selects the same
+ * reply as the composer does, so an observation that lands before the composer's selection is not dropped.
+ */
 internal suspend fun ConversationTranslationSession.observeReplyLanguage(controller: ConversationController) {
     snapshotFlow { controller.replyingTo?.messageIdHex?.let { it to controller.observedMessage(it) } }
         .distinctUntilChanged()
-        .collect { observation -> observation?.let { (id, seen) -> replyLanguage.observe(id, seen) } }
+        .collect { observation ->
+            observation?.let { (id, seen) ->
+                replyLanguage.select(id)
+                replyLanguage.observe(id, seen)
+            }
+        }
 }
 
 @Composable
