@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -50,7 +51,9 @@ class ReplyLanguageRouteWiringTest {
             )
         val preferences = TranslationPreferences(ApplicationProvider.getApplicationContext<Context>())
         try {
-            controller.applyTimelinePage(timelinePage(reply), replaceWindow = true, updatePagination = true)
+            runBlocking {
+                controller.applyTimelinePage(timelinePage(reply), replaceWindow = true, updatePagination = true)
+            }
             val replyId = reply.messageIdHex
             controller.replyingTo = controller.timeline.first { it.record.messageIdHex == replyId }.record
             var session: ConversationTranslationSession? = null
