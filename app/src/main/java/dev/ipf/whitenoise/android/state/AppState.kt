@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.text.input.TextFieldValue
@@ -1561,6 +1562,9 @@ class WhiteNoiseAppState private constructor(
 
     internal val profileScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
+    private val nostrEntityAccountIds = NostrEntityAccountIdCache()
+    private val mentionProfileRequests =
+        MentionProfileRequests(defer = { run -> profileScope.launch(Dispatchers.Main) { run() } }, fetch = ::requestProfile)
     private val profileRefreshFanoutGate = Semaphore(PROFILE_REFRESH_FANOUT)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
@@ -7288,18 +7292,13 @@ class WhiteNoiseAppState private constructor(
         relationshipRevision += 1L
     }
 
-    /**
-     * Display name for a markdown mention entity (npub or nprofile bech32).
-     * Null when the reference doesn't normalize to a pubkey or the profile is
-     * unknown, so the renderer keeps its shortened-bech32 fallback. A miss
-     * schedules a relay profile fetch; the profile-revision read inside
-     * [profilePresentation] re-renders observers when the name lands.
-     */
+    /** Mention (npub/nprofile) display name or null; reads only that account's revision. A miss defers a fetch. */
     fun mentionDisplayName(bech32: String): String? {
         val accountIdHex = nostrEntityAccountIdHex(bech32) ?: return null
-        profileDisplayName(accountIdHex)?.let { return it }
-        requestProfile(accountIdHex)
-        return null
+        profileAccountRevisionForCompose(accountIdHex)
+        val name = Snapshot.withoutReadObservation { profileDisplayName(accountIdHex) }
+        if (name == null) mentionProfileRequests.request(accountIdHex)
+        return name
     }
 
     /**
@@ -7326,11 +7325,11 @@ class WhiteNoiseAppState private constructor(
         presentProfile(npub(accountIdHex))
     }
 
-    private fun nostrEntityAccountIdHex(bech32: String): String? {
-        val trimmed = bech32.trim()
-        return runCatching { marmot().accountIdHex(trimmed) }.getOrNull()
-            ?: accountIdHexResolver?.let { resolve -> runBlocking { resolve(trimmed) } }
-    }
+    private fun nostrEntityAccountIdHex(bech32: String): String? =
+        nostrEntityAccountIds.resolve(bech32.trim(), rememberMisses = accountIdHexResolver == null) { trimmed ->
+            runCatching { marmot().accountIdHex(trimmed) }.getOrNull()
+                ?: accountIdHexResolver?.let { resolve -> runBlocking { resolve(trimmed) } }
+        }
 
     /**
      * Public bech32 (npub/nprofile) → hex pubkey resolver for the renderer's
