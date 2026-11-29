@@ -18,6 +18,14 @@
         "test_ids": [
           "STB-006"
         ]
+      },
+      {
+        "surface": "Native library prewarm launched off the main thread at process start",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "prewarmNativeLibrary(this@WhiteNoiseApplication)",
+        "test_ids": [
+          "INT-003"
+        ]
       }
     ]
   },
