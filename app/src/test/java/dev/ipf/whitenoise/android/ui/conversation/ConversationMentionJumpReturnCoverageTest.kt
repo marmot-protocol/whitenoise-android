@@ -185,6 +185,15 @@ class ConversationMentionJumpReturnCoverageTest {
                 "toast_original_message_unavailable" in lookup &&
                 jump.split("toast_original_message_unavailable").size == 2,
         )
+    }
+
+    @Test
+    fun eachJumpOwnsItsLookupAndReturnsThroughTheSharedRestore() {
+        val jump =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
+        val visit = jump.functionBody("jumpToNextUnreadMention")
+        val lookup = jump.substringAfter("private fun mentionLookup(").substringBefore("\n\n")
+
         assertTrue(
             "the lookup is owned by this jump's request",
             "ownsNavigation = navigationRequest::isCurrent" in lookup,
