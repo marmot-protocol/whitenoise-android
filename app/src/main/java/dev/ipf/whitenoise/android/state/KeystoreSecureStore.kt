@@ -144,11 +144,17 @@ internal class KeystoreSecureStore(
     fun write(
         key: String,
         value: String?,
-    ) {
+    ) = writeAll(mapOf(key to value))
+
+    /** Sets or removes several values in one sealed payload, and writes only when it changed. */
+    fun writeAll(values: Map<String, String?>) {
         asSecurityFailure {
             synchronized(lock) {
                 val current = prefs.getString(PAYLOAD_KEY, null)?.let(::open) ?: emptyMap()
-                val updated = if (value == null) current - key else current + (key to value)
+                val updated =
+                    values.entries.fold(current) { merged, (key, value) ->
+                        if (value == null) merged - key else merged + (key to value)
+                    }
                 if (updated != current) {
                     prefs.edit().putString(PAYLOAD_KEY, encrypt(updated)).apply()
                 }

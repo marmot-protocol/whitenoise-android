@@ -261,7 +261,7 @@ class WhiteNoiseAppState private constructor(
     pushTokenStoreOverride: PushTokenStore?,
     initialAccounts: List<AccountSummaryFfi>,
     initialActiveAccountRef: String?,
-    private val appLockTimestampWrite: ((Long) -> Unit)? = null,
+    private val appLockTimestampWrite: ((AppLockBaseline) -> Unit)? = null,
     private val appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val dictationDiagnosticLifecycle = DictationDiagnosticLifecycle()
@@ -356,7 +356,7 @@ class WhiteNoiseAppState private constructor(
         },
         preferences: SharedPreferences? = null,
         pushTokenStore: PushTokenStore? = null,
-        appLockTimestampWrite: ((Long) -> Unit)? = null,
+        appLockTimestampWrite: ((AppLockBaseline) -> Unit)? = null,
         appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) : this(
         context = context,
