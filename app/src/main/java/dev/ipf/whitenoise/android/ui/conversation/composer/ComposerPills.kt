@@ -447,31 +447,13 @@ internal fun ComposerPill(
     // Set once the animated text height is known below; read during layout and by the caret effect.
     var anchoredTextGrowth by remember(scrollOwnerKey) { mutableStateOf(false) }
     var textLayoutSnapshot by remember { mutableStateOf<ComposerTextLayoutSnapshot?>(null) }
-    val selectionLayout =
-        remember(textLayoutSnapshot, textFieldValue.text, textFieldValue.selection, transformedText) {
-            textLayoutSnapshot
-                ?.takeIf {
-                    it.sourceText == textFieldValue.text &&
-                        it.transformedText == transformedText
-                }?.let { snapshot ->
-                    composerSelectionLayout(
-                        layout = snapshot.result,
-                        value = textFieldValue,
-                        transformedText = snapshot.transformedText,
-                    )
-                }
-        }
-    LaunchedEffect(
-        selectionLayout,
-        composerScrollState.viewportSize,
-        composerScrollState.maxValue,
-        caretFollowSuspended,
-        anchoredTextGrowth,
-    ) {
-        if (!caretFollowSuspended && !anchoredTextGrowth) {
-            selectionLayout?.let { composerScrollState.keepComposerSelectionVisible(it) }
-        }
-    }
+    // Never read the layout snapshot in composition: every text layout would recompose the pill a second time.
+    ComposerCaretFollowEffect(
+        composerScrollState,
+        selection = { textLayoutSnapshot?.selectionLayoutFor(latestTextFieldValue, latestTransformedText) },
+        suspended = { caretFollowSuspended },
+        anchoredGrowth = { anchoredTextGrowth },
+    )
     var attachmentAnchorBounds by remember { mutableStateOf(androidx.compose.ui.unit.IntRect.Zero) }
     val hasAttachmentAction =
         onPickFromGallery != null ||
@@ -1398,17 +1380,7 @@ internal fun ComposerPill(
                                                 if (readingScrollAnchor?.matches(textFieldValue) == true) {
                                                     return@keepComposerSelectionVisibleDuringLayout null
                                                 }
-                                                textLayoutSnapshot
-                                                    ?.takeIf {
-                                                        it.sourceText == textFieldValue.text &&
-                                                            it.transformedText == transformedText
-                                                    }?.let { snapshot ->
-                                                        composerSelectionLayout(
-                                                            layout = snapshot.result,
-                                                            value = textFieldValue,
-                                                            transformedText = snapshot.transformedText,
-                                                        )
-                                                    }
+                                                textLayoutSnapshot?.selectionLayoutFor(textFieldValue, transformedText)
                                             }.semantics {
                                                 // Accessibility scrolls are reading intent too:
                                                 // arm the anchor before moving the shared state,

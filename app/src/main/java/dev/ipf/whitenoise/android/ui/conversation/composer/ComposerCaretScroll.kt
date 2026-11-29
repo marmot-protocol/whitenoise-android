@@ -1,11 +1,19 @@
+@file:Suppress("FunctionNaming")
+
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -59,7 +67,7 @@ internal data class ComposerTextLayoutSnapshot(
 )
 
 /** Maps the original selection into the current transformed text layout. */
-internal fun composerSelectionLayout(
+private fun composerSelectionLayout(
     layout: TextLayoutResult,
     value: TextFieldValue,
     transformedText: TransformedText,
@@ -83,7 +91,7 @@ internal fun composerSelectionLayout(
 }
 
 /** Applies the smallest scroll correction needed to expose [selection]. */
-internal suspend fun ScrollState.keepComposerSelectionVisible(selection: ComposerSelectionLayout) {
+private suspend fun ScrollState.keepComposerSelectionVisible(selection: ComposerSelectionLayout) {
     val target =
         composerCaretScrollTarget(
             currentScroll = value,
@@ -139,3 +147,52 @@ internal fun Modifier.keepComposerSelectionVisibleDuringLayout(
             placeable.placeRelative(0, 0)
         }
     }
+
+/** The selection geometry in this layout, or null until the field has laid out exactly [value] and [transformed]. */
+internal fun ComposerTextLayoutSnapshot.selectionLayoutFor(
+    value: TextFieldValue,
+    transformed: TransformedText,
+): ComposerSelectionLayout? =
+    takeIf { sourceText == value.text && transformedText == transformed }
+        ?.let { composerSelectionLayout(layout = result, value = value, transformedText = transformedText) }
+
+/** Everything one caret-follow pass depends on. An equal request is not run again, as with effect keys. */
+private data class ComposerCaretFollowRequest(
+    val selection: ComposerSelectionLayout?,
+    val viewportHeight: Int,
+    val maxScroll: Int,
+    val suspended: Boolean,
+    val anchoredGrowth: Boolean,
+)
+
+/**
+ * Scrolls the editor to keep the selection visible after the field lays out. The selection and scroll geometry are
+ * read by a snapshot flow, not by composition, so a text layout callback does not recompose its caller again.
+ * A changed request cancels the previous scroll, like a restarted effect.
+ */
+@Composable
+internal fun ComposerCaretFollowEffect(
+    scrollState: ScrollState,
+    selection: () -> ComposerSelectionLayout?,
+    suspended: () -> Boolean,
+    anchoredGrowth: () -> Boolean,
+) {
+    val latestSelection by rememberUpdatedState(selection)
+    val latestSuspended by rememberUpdatedState(suspended)
+    val latestAnchoredGrowth by rememberUpdatedState(anchoredGrowth)
+    LaunchedEffect(scrollState) {
+        snapshotFlow {
+            ComposerCaretFollowRequest(
+                selection = latestSelection(),
+                viewportHeight = scrollState.viewportSize,
+                maxScroll = scrollState.maxValue,
+                suspended = latestSuspended(),
+                anchoredGrowth = latestAnchoredGrowth(),
+            )
+        }.collectLatest { request ->
+            if (!request.suspended && !request.anchoredGrowth) {
+                request.selection?.let { scrollState.keepComposerSelectionVisible(it) }
+            }
+        }
+    }
+}
