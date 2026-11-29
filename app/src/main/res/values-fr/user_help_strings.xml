@@ -5,7 +5,7 @@
     <string name="learn_share_title">Partager ton profil</string>
     <string name="learn_share_body">Ouvre Partager et se connecter pour montrer ton code QR ou partager ton lien de profil. Garde ta clé privée pour toi.</string>
     <string name="learn_actions_title">Répondre ou réagir</string>
-    <string name="learn_actions_body">Par défaut, balayez au centre pour répondre. Modifiable dans Paramètres → Discussions → Actions de balayage. Appui long pour réagir et plus.</string>
+    <string name="learn_actions_body">Par défaut, balayez vers le centre pour répondre. Modifiable dans Paramètres → Discussions → Actions de balayage. Appui long pour les réactions et plus.</string>
     <string name="learn_example_question">On se voit demain ?</string>
     <string name="learn_example_message">À demain !</string>
     <string name="learn_show_actions">Afficher les actions du message</string>
