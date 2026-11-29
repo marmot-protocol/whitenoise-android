@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -261,6 +262,9 @@ internal class ComposerTextState(
         val textChanged = value.text != valueState.value.text
         updateValue(value)
         if (textChanged) userTextEditRevision += 1L
+        // Without this the recomposer hears of the write only after some unrelated one, and an insert built on the
+        // still-composed value drops this edit.
+        Snapshot.sendApplyNotifications()
         return textChanged
     }
 
