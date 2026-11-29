@@ -162,7 +162,9 @@ class BackgroundConnectionResumeCoverageTest {
         publishedConnectionHost()
         val started = AtomicBoolean()
         val worker =
-            Thread { started.set(NotificationStreamForegroundService.startCapabilityFallback(context, FALLBACK_GENERATION)) }
+            Thread {
+                started.set(NotificationStreamForegroundService.startCapabilityFallback(context, FALLBACK_GENERATION))
+            }
         worker.start()
         worker.join(5_000L)
 
