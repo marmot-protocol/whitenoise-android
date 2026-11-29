@@ -24,6 +24,7 @@ internal sealed interface ObservedMessage {
     data object Removed : ObservedMessage
 }
 
+/** How the conversation sees [messageId]: at a revision, removed, or null outside the loaded window. */
 internal fun ConversationController.observedMessage(messageId: String): ObservedMessage? {
     val item = timeline.firstOrNull { it.record.messageIdHex == messageId }
     val removed =
@@ -67,6 +68,7 @@ internal suspend fun ConversationTranslationSession.observeReplyLanguage(control
         }
 }
 
+/** Runs [observeReplyLanguage] for the conversation route while [session] and [controller] stay the same. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ReplyLanguageObservationEffect(

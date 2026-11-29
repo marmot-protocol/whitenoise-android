@@ -500,6 +500,7 @@ class MessageTranslationStateTest {
         return TranslationSource(messageId, record.plaintext, "en", revision, incomingRecordedAt = recordedAt)
     }
 
+    /** A controller over a fake core for driving live timeline changes. */
     private fun conversationController(): ConversationController {
         val group = conversationTimelineTestGroup()
         val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions

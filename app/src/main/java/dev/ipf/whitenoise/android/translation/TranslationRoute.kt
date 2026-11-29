@@ -37,6 +37,7 @@ internal fun rememberTranslationPreferences(): TranslationPreferences {
     return preferences
 }
 
+/** The conversation's translation session for its account, group and runtime; it also observes the reply. */
 @Composable
 internal fun rememberConversationTranslation(
     appState: WhiteNoiseAppState,
