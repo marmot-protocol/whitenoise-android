@@ -72,6 +72,7 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 
@@ -195,6 +196,8 @@ class MainActivity : AppCompatActivity() {
         installAppUnlockPrompt()
         enableEdgeToEdge()
         window.applyPreComposeWindowBackground(appState.themeMode, initialSystemDarkTheme)
+        // Overlap the process-owned bootstrap with the first composition; WhiteNoiseApp's effect joins this attempt.
+        lifecycleScope.launch { appState.bootstrap() }
         installComposeContent()
         appState.recordHostPerformanceSince(
             HostPerformanceOperationFfi.WINDOW_INIT,
@@ -857,22 +860,5 @@ internal class AppUnlockPromptHostState : ViewModel() {
     fun clear() {
         sessionId = null
         expectedCipher = null
-    }
-}
-
-private fun parseNotificationTarget(
-    intent: Intent?,
-    retainPendingShareOnRecreation: Boolean,
-    retainNotification: Boolean,
-    pinTarget: NotificationTarget?,
-    tokens: NotificationTapTokens,
-): NotificationTarget? {
-    if (retainNotification) return null
-    return pinTarget ?: NotificationNavigation.parse(
-        intent,
-        importReplyDraft = !retainPendingShareOnRecreation,
-        isTrustedTargetSignature = tokens::isValidTarget,
-    ) { notificationKey, tapToken ->
-        tokens.isValid(notificationKey, tapToken)
     }
 }

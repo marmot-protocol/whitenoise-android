@@ -13,9 +13,11 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.ui.conversation.media.OUTBOUND_SHARE_MAX_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.OutboundShareTooLargeException
+import dev.ipf.whitenoise.android.ui.conversation.media.ShareSourceReadException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -157,7 +159,7 @@ class SharedPhotoShareTest {
             assertNoShare()
         }
 
-    /** A photo whose verified source cannot be read fails the set and leaves no earlier photo staged. */
+    /** A photo whose verified source cannot be read fails the set, naming that photo, and leaves nothing staged. */
     @Test
     fun anUnavailableSourceSharesNothing() =
         runTest {
@@ -172,8 +174,95 @@ class SharedPhotoShareTest {
                     }
                 }.exceptionOrNull()
 
-            assertTrue("$failure", failure is IOException)
+            assertTrue("$failure", failure is SharedPhotosUnavailableException)
+            assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
+            assertTrue(failure.unreadable)
+            assertEquals("blob missing", failure.cause?.message)
             assertNoShare()
+        }
+
+    /** A streamed photo that fails while it is copied is named as unavailable, as a failed read is. */
+    @Test
+    fun aStreamFailingMidCopyNamesItsPhoto() =
+        runTest {
+            clearSharedFiles()
+            registerShareTarget()
+
+            val failure =
+                runCatching {
+                    shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
+                        if (photo != harbour) return@shareSelectedPhotos AttachmentPlaintext.Bytes(bytesOf(photo))
+                        object : AttachmentPlaintext {
+                            override val size = 4L
+
+                            /** Fails as a dropped download stream does. */
+                            override fun copyTo(output: OutputStream) = throw IOException("stream dropped")
+
+                            /** Holds nothing to release. */
+                            override fun close() = Unit
+                        }
+                    }
+                }.exceptionOrNull()
+
+            assertTrue("$failure", failure is SharedPhotosUnavailableException)
+            assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
+            assertTrue(failure.unreadable)
+            assertNoShare()
+        }
+
+    /** A photo whose cached file is reclaimed after it was acquired cannot be moved or read, and is named. */
+    @Test
+    fun aReclaimedPhotoLeaseNamesItsPhoto() =
+        runTest {
+            clearSharedFiles()
+            registerShareTarget()
+            val leaseDirectory = File(context.cacheDir, MediaCacheDirs.NATIVE_ATTACHMENT_LEASES).apply { mkdirs() }
+
+            val failure =
+                runCatching {
+                    shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
+                        if (photo != harbour) return@shareSelectedPhotos AttachmentPlaintext.Bytes(bytesOf(photo))
+                        val file = File(leaseDirectory, "harbour.lease").apply { writeBytes(bytesOf(photo)) }
+                        AttachmentPlaintext.Lease(DiskByteCacheLease(file)).also { file.delete() }
+                    }
+                }.exceptionOrNull()
+
+            assertTrue("$failure", failure is SharedPhotosUnavailableException)
+            assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
+            assertTrue(failure.unreadable)
+            assertNoShare()
+        }
+
+    /** A failure writing the staged copy is the share's own, so no photo is named or deselected for it. */
+    @Test
+    fun aStagedFileWriteFailureNamesNoPhoto() =
+        runTest {
+            clearSharedFiles()
+            registerShareTarget()
+
+            val failure =
+                runCatching {
+                    shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
+                        if (photo != harbour) return@shareSelectedPhotos AttachmentPlaintext.Bytes(bytesOf(photo))
+                        object : AttachmentPlaintext {
+                            override val size = bytesOf(photo).size.toLong()
+
+                            /** Closes the staged file mid-copy, so the next write fails as a full disk would. */
+                            override fun copyTo(output: OutputStream) {
+                                output.close()
+                                output.write(bytesOf(photo))
+                            }
+
+                            /** Holds nothing to release. */
+                            override fun close() = Unit
+                        }
+                    }
+                }.exceptionOrNull()
+
+            assertTrue("$failure", failure is IOException)
+            assertFalse("$failure", failure is ShareSourceReadException)
+            assertNoShare()
+            assertTrue(sharedFiles().isEmpty())
         }
 
     /** A photo removed while it is read fails its read; the share reports it unavailable so it can be deselected. */
@@ -198,6 +287,32 @@ class SharedPhotoShareTest {
 
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
+            assertTrue(readFailure in failure.suppressed)
+            assertNoShare()
+        }
+
+    /** One photo removed while another fails its read: both leave the selection, so the retry sends the rest. */
+    @Test
+    fun anUnreadablePhotoIsKeptWhenAnotherPhotoIsRemoved() =
+        runTest {
+            clearSharedFiles()
+            registerShareTarget()
+            var current = gallery
+            val readFailure = IOException("blob deleted")
+
+            val failure =
+                runCatching {
+                    shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { current }) { photo ->
+                        if (photo == harbour) {
+                            current = gallery - beach
+                            throw readFailure
+                        }
+                        AttachmentPlaintext.Bytes(bytesOf(photo))
+                    }
+                }.exceptionOrNull()
+
+            assertTrue("$failure", failure is SharedPhotosUnavailableException)
+            assertEquals(listOf(beach, harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(readFailure in failure.suppressed)
             assertNoShare()
         }

@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-038"
         ]
+      },
+      {
+        "surface": "Localized Edit relays button and relay editor title, worded with the same edit verb as the sign-in relay guidance",
+        "source": "app/src/main/res/values-fr/strings.xml",
+        "anchor": "name=\"setup_action_edit_relays\"",
+        "test_ids": [
+          "ONB-030"
+        ]
       }
     ]
   },

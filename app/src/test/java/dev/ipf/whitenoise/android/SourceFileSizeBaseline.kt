@@ -8,7 +8,7 @@ package dev.ipf.whitenoise.android
  */
 internal val sourceFileSizeBaseline: Map<String, Int> =
     mapOf(
-        "dev/ipf/whitenoise/android/MainActivity.kt" to 878,
+        "dev/ipf/whitenoise/android/MainActivity.kt" to 864,
         "dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt" to 857,
         "dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt" to 672,
         "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1193,
@@ -59,8 +59,8 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt" to 4821,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCoordinator.kt" to 777,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationTtsFollow.kt" to 715,
-        "dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt" to 2051,
-        "dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt" to 1975,
+        "dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt" to 2047,
+        "dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt" to 1971,
         "dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt" to 1109,
         "dev/ipf/whitenoise/android/ui/conversation/media/MediaPreview.kt" to 612,
         "dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt" to 643,
@@ -76,7 +76,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt" to 2560,
         "dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt" to 797,
         "dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt" to 643,
-        "dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt" to 931,
+        "dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt" to 878,
         "dev/ipf/whitenoise/android/ui/navigation/MainShell.kt" to 2216,
         "dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt" to 623,
         "dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt" to 1048,
