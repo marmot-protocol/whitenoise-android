@@ -57,6 +57,10 @@ class ProfileSheetRelationshipFirstFrameTest {
 
         followRow().assertTextContains(context.getString(R.string.profile_unfollow)).assertIsEnabled()
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
+        // The next frame runs the confirmation effect; a seeded row must not turn into a spinner while it reads.
+        composeRule.mainClock.advanceTimeByFrame()
+        followRow().assertTextContains(context.getString(R.string.profile_unfollow)).assertIsEnabled()
+        assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
         settle()
         followRow().assertTextContains(context.getString(R.string.profile_unfollow)).assertIsEnabled()
     }
