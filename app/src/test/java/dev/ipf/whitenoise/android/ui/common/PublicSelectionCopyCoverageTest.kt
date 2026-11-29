@@ -89,10 +89,15 @@ class PublicSelectionCopyCoverageTest {
             "CompositionLocalProvider(publicSelectionClipboard()) {\n" +
                 "CompositionLocalProvider(LocalClipboard provides other) /* reset */ // platform\n" +
                 "{ SelectionContainer { Text(a) } }\n}"
+        val unparsed =
+            "CompositionLocalProvider(publicSelectionClipboard()) {\n" +
+                "CompositionLocalProvider(LocalClipboard provides other) /* a /* b */ c */\n" +
+                "{ SelectionContainer { Text(a) } }\n}"
         val bare = "SelectionContainer(Modifier) { }"
-        val fixtures = listOf(routed, bound, unbound, restored, afterBraceFree, namedContent, labeled, commented, bare)
+        val fixtures =
+            listOf(routed, bound, unbound, restored, afterBraceFree, namedContent, labeled, commented, unparsed, bare)
         val counts = fixtures.map(::unroutedSelectionContainers)
-        assertEquals(listOf(0, 0, 1, 1, 0, 1, 1, 1, 1), counts)
+        assertEquals(listOf(0, 0, 1, 1, 0, 1, 1, 1, 1, 1), counts)
     }
 
     private fun unroutedSelectionContainers(source: String): Int {
@@ -116,13 +121,15 @@ class PublicSelectionCopyCoverageTest {
         if (!CLIPBOARD_VALUE.containsMatchIn(values)) return null
         val afterArguments = openParen + arguments.length
         val body = afterArguments + (TRAILING_GAP.find(source.substring(afterArguments))?.value?.length ?: 0)
+        val copier = isCopierProvider(values, source)
+        // Without a recognised trailing lambda, a copier covers nothing and any other clipboard covers the rest.
         val scope =
-            if (source.getOrNull(body) == '{') {
-                body until body + source.kotlinBlockFrom(body, "provider content").length
-            } else {
-                openParen until afterArguments
+            when {
+                source.getOrNull(body) == '{' -> body until body + source.kotlinBlockFrom(body, "provider body").length
+                copier -> openParen until afterArguments
+                else -> openParen until source.length
             }
-        return scope to isCopierProvider(values, source)
+        return scope to copier
     }
 
     private fun isCopierProvider(
