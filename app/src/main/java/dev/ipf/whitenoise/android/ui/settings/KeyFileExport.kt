@@ -249,17 +249,14 @@ private fun saveExport(
             canDeliver = { canDeliver(request.owner) },
             load = {
                 var opened = false
-                var saved = false
-                try {
-                    saved =
-                        writeKeyExport(request.export.content) {
-                            opened = file.claim()
-                            if (opened) context.contentResolver.openOutputStream(file.uri) else null
-                        }
-                } finally {
-                    // Also runs when stop cancels the write after the provider opened; only an empty document goes.
-                    if (opened && !saved) discardInterruptedCreatedDocument(context, file.uri)
-                }
+                val saved =
+                    writeKeyExport(request.export.content) {
+                        opened = file.claim()
+                        if (opened) context.contentResolver.openOutputStream(file.uri) else null
+                    }
+                // Only a write that reported failure cleans up here. Stop during the write leaves the document alone:
+                // the provider may still be committing it. An unopened document belongs to discardUnopened.
+                if (opened && !saved) discardInterruptedCreatedDocument(context, file.uri)
                 saved
             },
             onResult = { saved ->
