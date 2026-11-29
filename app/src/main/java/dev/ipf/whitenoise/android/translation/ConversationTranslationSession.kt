@@ -135,6 +135,15 @@ internal class ConversationTranslationSession(
         capacityRevision += 1L
     }
 
+    /** An authoritative removal can name the selected reply after its bubble left composition; retire it first. */
+    fun acknowledgeTimelineRemovals(
+        messageIds: Set<String>,
+        acknowledge: (Set<String>) -> Unit,
+    ) {
+        messageIds.forEach { replyLanguage.revisionObserved(it, null) }
+        acknowledge(messageIds)
+    }
+
     fun toggle(source: TranslationSource) {
         renditions[source]?.let { renditions[source] = it.copy(showTranslation = !it.showTranslation) }
     }
@@ -180,11 +189,17 @@ internal class ReplyLanguageEvidence {
     private var revision: String? = null
     private var language: String? = null
 
+    // The conversation's latest view of the selected reply; a disposed bubble cannot retain an older source.
+    private var observedRevision: String? = null
+    private var observedRemoved = false
+
     /** Retire evidence when the user leaves this reply. */
     fun select(messageId: String?) {
         if (messageId != replyId) {
             clear()
             replyId = messageId
+            observedRevision = null
+            observedRemoved = false
         }
     }
 
@@ -194,6 +209,7 @@ internal class ReplyLanguageEvidence {
         rendition: TranslationRendition,
     ) {
         if (source.messageId != replyId || source.incomingRecordedAt == null || rendition.sourceLanguage == null) return
+        if (observedRemoved || (observedRevision != null && observedRevision != source.revision)) return
         revision = source.revision
         language = rendition.sourceLanguage
     }
@@ -202,14 +218,19 @@ internal class ReplyLanguageEvidence {
     fun sourceChanged(
         messageId: String,
         source: TranslationSource?,
-    ) = revisionObserved(messageId, source?.revision)
+    ) {
+        if (messageId == replyId && (source == null || source.revision != revision)) clear()
+    }
 
     /** The conversation saw this message at [observed], or removed it when null; any other revision is stale. */
     fun revisionObserved(
         messageId: String,
         observed: String?,
     ) {
-        if (messageId == replyId && (observed == null || observed != revision)) clear()
+        if (messageId != replyId) return
+        observedRevision = observed
+        observedRemoved = observed == null
+        if (observed != revision) clear()
     }
 
     /** Offer retained evidence only to the same selected reply. */

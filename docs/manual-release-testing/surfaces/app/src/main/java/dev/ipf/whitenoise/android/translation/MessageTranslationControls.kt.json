@@ -188,6 +188,14 @@
           "SET-033",
           "MED-038"
         ]
+      },
+      {
+        "surface": "ReplyLanguageObservationEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
+        "anchor": "fun ReplyLanguageObservationEffect(",
+        "test_ids": [
+          "CON-045"
+        ]
       }
     ],
     "source_coverage": [

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.translation
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
@@ -18,6 +19,7 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -134,9 +136,98 @@ class MessageTranslationStateTest {
                 )
                 assertEquals(ObservedMessage.Removed, controller.observedMessage(other.messageIdHex))
                 // The screen acknowledges the removal; that path retires the language even before any observation.
-                session.acknowledgeTimelineRemovals(controller, controller.pendingTimelineRemovedMessageIds)
+                session.acknowledgeTimelineRemovals(
+                    controller.pendingTimelineRemovedMessageIds,
+                    controller::acknowledgeTimelineRemovals,
+                )
                 assertTrue(controller.pendingTimelineRemovedMessageIds.isEmpty())
                 assertNull(session.suggestedTarget(other.messageIdHex, now))
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /**
+     * A still-composed reply can be edited or removed before its bubble disposes. The conversation sees the change
+     * first, so the disposal that follows cannot retain the language of the source it replaced.
+     */
+    @Test
+    fun aComposedReplyChangedBeforeItsBubbleDisposesKeepsNoStaleLanguage() =
+        runTest {
+            val now = 100_000uL
+            val reply = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
+            val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            val controller = conversationController()
+            try {
+                controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
+                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val replyId = reply.messageIdHex
+                val replySource = controller.translationSource(replyId, now)
+                session.replyLanguage.select(replyId)
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
+                session.request(replySource)
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                val edited = reply.copy(plaintext = "de", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 30uL))
+                controller.applyTimelineChanges(
+                    listOf(
+                        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED, edited),
+                    ),
+                )
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
+                // The bubble's old source disposes only now.
+                session.remove(replySource)
+                assertNull(session.suggestedTarget(replyId, now))
+
+                val otherId = other.messageIdHex
+                val otherSource = controller.translationSource(otherId, now)
+                session.replyLanguage.select(otherId)
+                session.request(otherSource)
+                runCurrent()
+                assertEquals("de", session.suggestedTarget(otherId, now))
+                controller.applyTimelineChanges(
+                    listOf(TimelineMessageChangeFfi.Remove(otherId, TimelineRemoveReasonFfi.INVALIDATED)),
+                )
+                session.replyLanguage.observe(otherId, controller.observedMessage(otherId))
+                session.remove(otherSource)
+                assertNull(session.suggestedTarget(otherId, now))
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /** The route's observer follows the controller's reply selection and its timeline without a composed bubble. */
+    @Test
+    fun replyObserverRetiresTheSelectedReplyWhenTheTimelineEditsIt() =
+        runTest {
+            val now = 100_000uL
+            val reply = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
+            val controller = conversationController()
+            try {
+                controller.applyTimelinePage(timelinePage(reply), replaceWindow = true, updatePagination = true)
+                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val replyId = reply.messageIdHex
+                val replySource = controller.translationSource(replyId, now)
+                session.replyLanguage.select(replyId)
+                session.request(replySource)
+                runCurrent()
+                session.remove(replySource)
+                backgroundScope.launch { session.observeReplyLanguage(controller) }
+                controller.replyingTo = reply
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                val edited = reply.copy(plaintext = "de", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 30uL))
+                controller.applyTimelineChanges(
+                    listOf(
+                        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED, edited),
+                    ),
+                )
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertNull(session.suggestedTarget(replyId, now))
             } finally {
                 controller.onCleared()
             }
@@ -399,7 +490,6 @@ class MessageTranslationStateTest {
             assertEquals("" to fallback.target, pairs.last())
         }
 
-    /** Builds a session over an engine whose every translation runs [translate]. */
     /** The incoming source a composed bubble would request for [messageId] at its current revision. */
     private fun ConversationController.translationSource(
         messageId: String,
@@ -424,6 +514,7 @@ class MessageTranslationStateTest {
         )
     }
 
+    /** Builds a session over an engine whose every translation runs [translate]. */
     private fun session(
         scope: CoroutineScope,
         current: () -> Boolean = { true },

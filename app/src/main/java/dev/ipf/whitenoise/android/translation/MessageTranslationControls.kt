@@ -138,13 +138,11 @@ internal fun ReplyLanguageEvidence.observe(
     }
 }
 
-/** An authoritative removal can name the selected reply after its bubble left composition; retire it before the ack. */
-internal fun ConversationTranslationSession.acknowledgeTimelineRemovals(
-    controller: ConversationController,
-    messageIds: Set<String>,
-) {
-    messageIds.forEach { replyLanguage.revisionObserved(it, null) }
-    controller.acknowledgeTimelineRemovals(messageIds)
+/** Follows the selected reply's observed revision for as long as the conversation route runs it. */
+internal suspend fun ConversationTranslationSession.observeReplyLanguage(controller: ConversationController) {
+    snapshotFlow { controller.replyingTo?.messageIdHex?.let { it to controller.observedMessage(it) } }
+        .distinctUntilChanged()
+        .collect { observation -> observation?.let { (id, seen) -> replyLanguage.observe(id, seen) } }
 }
 
 @Composable
@@ -152,11 +150,7 @@ internal fun ReplyLanguageObservationEffect(
     session: ConversationTranslationSession,
     controller: ConversationController,
 ) {
-    LaunchedEffect(session, controller) {
-        snapshotFlow { controller.replyingTo?.messageIdHex?.let { it to controller.observedMessage(it) } }
-            .distinctUntilChanged()
-            .collect { observation -> observation?.let { (id, seen) -> session.replyLanguage.observe(id, seen) } }
-    }
+    LaunchedEffect(session, controller) { session.observeReplyLanguage(controller) }
 }
 
 /** Width of the toggle slot in the bubble's otherwise empty gutter; the slot is only as tall as the disc. */
