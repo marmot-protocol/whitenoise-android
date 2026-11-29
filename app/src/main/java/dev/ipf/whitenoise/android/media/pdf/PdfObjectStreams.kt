@@ -17,6 +17,9 @@ internal class PdfObjectStream(
             .toMap()
     var changed = false
 
+    /** Whether the compressed object at [offset] has a `/Metadata` name, read without parsing it. */
+    fun namesMetadata(offset: Int): Boolean = containsName(bytes, "Metadata", offset, limits[offset] ?: bytes.size)
+
     fun valueAt(offset: Int): PdfValue {
         val value = PdfValueParser(bytes).parse(offset)
         if (value.end > (limits[offset] ?: bytes.size)) pdfSyntaxError()

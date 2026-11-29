@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.state
 import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
+import dev.ipf.whitenoise.android.audio.tts.TtsStartFailure
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
+import dev.ipf.whitenoise.android.ui.settings.needsSpeechEngineChoice
 
 /** Returns the resolved platform engine list and default used by the settings surface. */
 internal fun WhiteNoiseAppState.ttsEngineChoice(): TtsEngineChoice = readAloud.ttsEngineChoice()
@@ -17,9 +19,18 @@ internal fun WhiteNoiseAppState.setTtsMediaMixEnabled(enabled: Boolean) = readAl
 /** Applies a bounded mix level at the next queued sentence boundary. */
 internal fun WhiteNoiseAppState.setTtsMediaMixVolume(volume: TtsMediaMixVolume) = readAloud.setTtsMediaMixVolume(volume)
 
-/** Provides accessible copy for the latest read-aloud start refusal. */
+/**
+ * Provides accessible copy for the latest read-aloud start refusal. A refusal for want of an engine, while engines
+ * are installed and none resolves, asks the person to choose one, the same request the Read Aloud settings notice
+ * makes. Every other refusal keeps the generic failure.
+ */
 @StringRes
-internal fun WhiteNoiseAppState.ttsStartFailureMessage(): Int = R.string.tts_bar_error
+internal fun WhiteNoiseAppState.ttsStartFailureMessage(): Int {
+    val engineChoiceNeeded =
+        ttsController.lastStartFailure == TtsStartFailure.EngineUnavailable &&
+            needsSpeechEngineChoice(ttsEngineChoice(), resolvedTtsEnginePackage())
+    return if (engineChoiceNeeded) R.string.speech_choose_engine else R.string.tts_bar_error
+}
 
 /** Saves a voice for the active engine and safely swaps in a newly configured handle. */
 internal fun WhiteNoiseAppState.selectTtsVoice(voice: TtsVoiceKey?) = readAloud.selectTtsVoice(voice)

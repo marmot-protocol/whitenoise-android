@@ -10,6 +10,7 @@ date). No real document or person is involved. The fixtures cover what the scrub
 - incremental.pdf: an incremental update whose new revision keeps the old author in the earlier revision
 - form-photo.pdf: a filled form field, an indirect author string and an embedded JPEG with EXIF and a comment
 - pdfa.pdf: XMP that declares PDF/A-2B identification, which must survive
+- thumbnail-xmp.pdf: a page /Thumb JPEG with EXIF and no /Subtype, and compressed XMP whose stream declares no type
 - signed.pdf: a signature dictionary added by an incremental update, which must be refused
 - encrypted.pdf: an RC4/AES-protected file with an empty user password, which must be refused
 - hex-xmp.pdf: XMP stored with /ASCIIHexDecode, which cannot be rewritten at the same length and must be refused
@@ -147,8 +148,18 @@ def main():
                 meta["pdfaid:conformance"] = "B"
             pdf.save(work / "pdfa.pdf", compress_streams=False)
         form_photo(work / "form-photo.pdf")
+        with pikepdf.open(base) as pdf:
+            untyped = pikepdf.Stream(pdf, zlib.compress(pdf.Root.Metadata.read_bytes(), 6))
+            untyped.Filter = Name.FlateDecode
+            pdf.Root.Metadata = untyped
+            thumb = pikepdf.Stream(pdf, tagged_jpeg())
+            thumb.Filter, thumb.Width, thumb.Height = Name.DCTDecode, 64, 48
+            thumb.ColorSpace, thumb.BitsPerComponent = Name.DeviceRGB, 8
+            pdf.pages[0].Thumb = thumb
+            # Saving would otherwise rewrite the XMP into a new, typed stream.
+            pdf.save(work / "thumbnail-xmp.pdf", compress_streams=False, fix_metadata_version=False)
         for name in ["ghostscript", "object-streams", "flate-xmp", "incremental", "form-photo", "pdfa", "signed",
-                     "encrypted", "hex-xmp"]:
+                     "encrypted", "hex-xmp", "thumbnail-xmp"]:
             data = (work / f"{name}.pdf").read_bytes()
             (OUT / f"{name}.pdf.b64").write_bytes(base64.encodebytes(data))
             print(f"{name}.pdf: {len(data)} bytes")
