@@ -201,16 +201,19 @@ class PdfMetadataEdgeCaseTest {
                 .contains("pdfaid"),
         )
 
-        // Deep nesting after the identification ends the read without losing it.
+        // Nesting past the depth bound ends the read; the part read before it is kept, the conformance after it is not.
         val deep = "<x>".repeat(10_000) + "</x>".repeat(10_000)
-        val nested = packet.replace("</rdf:RDF>", "$deep</rdf:RDF>")
-        assertTrue(
+        val split =
+            """<rdf:RDF xmlns:rdf="$RDF_NAMESPACE" xmlns:a="$PDFA_NAMESPACE">""" +
+                """<rdf:Description rdf:about="" a:part="2"/>$deep""" +
+                """<rdf:Description rdf:about="" a:conformance="u"/></rdf:RDF>"""
+        val bounded =
             PdfXmpPacket
-                .replacing(nested.toByteArray())
+                .replacing(split.toByteArray())
                 .head
                 .text()
-                .contains("pdfaid:part=\"2\""),
-        )
+        assertTrue(bounded.contains("pdfaid:part=\"2\""))
+        assertFalse(bounded.contains("pdfaid:conformance"))
     }
 
     /** Information dictionaries nobody points to any more, and pdfTeX's copies of included files' ones, are emptied. */
