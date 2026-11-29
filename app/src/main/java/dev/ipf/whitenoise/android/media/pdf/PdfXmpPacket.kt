@@ -1,23 +1,99 @@
 package dev.ipf.whitenoise.android.media.pdf
 
-// Bounds how far a property element's own attributes may run before its value.
-private const val MAX_ELEMENT_ATTRIBUTES = 256
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.helpers.DefaultHandler
+import java.io.StringReader
+import javax.xml.parsers.SAXParserFactory
 
-/** Matches [property] holding a [value], as an attribute or as an element with optional attributes. */
-private fun identification(
-    property: String,
-    value: String,
-): Regex {
-    val quote = "[\"\u0027]"
-    val opening = "(?:\\s*=\\s*$quote|(?:\\s[^>]{0,$MAX_ELEMENT_ATTRIBUTES})?>)"
-    return Regex("$property$opening\\s*($value)\\s*(?:$quote|<)")
-}
-
-private val PDFA_PART = identification("pdfaid:part", "[1-4]")
-private val PDFA_CONFORMANCE = identification("pdfaid:conformance", "[ABUEFabuef]")
-private val PDFA_REVISION = identification("pdfaid:rev", "[0-9]{4}")
 private const val PDFA_NAMESPACE = "http://www.aiim.org/pdfa/ns/id/"
 private const val PACKET_TAIL = "<?xpacket end=\"w\"?>"
+
+// The values kept for each PDF/A identification property, by local name in the PDF/A namespace.
+private val PDFA_VALUES =
+    mapOf(
+        "part" to Regex("[1-4]"),
+        "rev" to Regex("[0-9]{4}"),
+        "conformance" to Regex("[ABUEFabuef]"),
+    )
+
+// Longer element text cannot hold an accepted value, so it is not collected.
+private const val MAX_VALUE_CHARS = 64
+
+/**
+ * The PDF/A identification in [text], read by namespace URI and local name, so an alternate prefix bound to the
+ * PDF/A namespace counts and a `pdfaid` prefix bound elsewhere does not. The first well-formed value of each property
+ * wins, in attribute or element form. A packet that declares a DTD yields nothing, so no entity is expanded or
+ * fetched; malformed XML keeps what was read before the error.
+ */
+private fun pdfaIdentification(text: String): Map<String, String> {
+    val found = mutableMapOf<String, String>()
+    if (text.contains("<!DOCTYPE", ignoreCase = true) || text.contains("<!ENTITY", ignoreCase = true)) return found
+    val handler =
+        object : DefaultHandler() {
+            private var property: String? = null
+            private val value = StringBuilder()
+
+            override fun startElement(
+                uri: String?,
+                localName: String?,
+                qName: String?,
+                attributes: Attributes,
+            ) {
+                property = null
+                for (index in 0 until attributes.length) {
+                    keep(attributes.getURI(index), attributes.getLocalName(index), attributes.getValue(index))
+                }
+                if (uri == PDFA_NAMESPACE && localName in PDFA_VALUES) {
+                    property = localName
+                    value.clear()
+                }
+            }
+
+            override fun characters(
+                ch: CharArray,
+                start: Int,
+                length: Int,
+            ) {
+                if (property == null) return
+                if (value.length + length > MAX_VALUE_CHARS) property = null else value.append(ch, start, length)
+            }
+
+            override fun endElement(
+                uri: String?,
+                localName: String?,
+                qName: String?,
+            ) {
+                property?.let { keep(PDFA_NAMESPACE, it, value.toString()) }
+                property = null
+            }
+
+            override fun resolveEntity(
+                publicId: String?,
+                systemId: String?,
+            ): InputSource = throw SAXException("External entities are not read")
+
+            private fun keep(
+                uri: String?,
+                localName: String?,
+                raw: String,
+            ) {
+                if (uri != PDFA_NAMESPACE || localName == null || localName in found) return
+                val candidate = raw.trim()
+                if (PDFA_VALUES[localName]?.matches(candidate) == true) found[localName] = candidate
+            }
+        }
+    // Malformed XML ends the read; the identification read before the error is kept.
+    runCatching {
+        SAXParserFactory
+            .newInstance()
+            .apply { isNamespaceAware = true }
+            .newSAXParser()
+            .parse(InputSource(StringReader(text)), handler)
+    }
+    return found
+}
 
 /**
  * The XMP packet that replaces a document's metadata. Carries the original PDF/A identification.
@@ -36,18 +112,14 @@ internal class PdfXmpPacket private constructor(
     companion object {
         /** The replacement for [original], keeping only its PDF/A identification. */
         fun replacing(original: ByteArray): PdfXmpPacket {
-            val text = String(original, Charsets.ISO_8859_1)
+            val found = pdfaIdentification(String(original, Charsets.UTF_8).removePrefix("\uFEFF").trimStart())
             val identification =
                 buildString {
-                    PDFA_PART.find(text)?.let { part ->
+                    found["part"]?.let { part ->
                         append(attribute("xmlns:pdfaid", PDFA_NAMESPACE))
-                        append(attribute("pdfaid:part", part.groupValues[1]))
-                        if (part.groupValues[1] == "4") {
-                            PDFA_REVISION.find(text)?.let { append(attribute("pdfaid:rev", it.groupValues[1])) }
-                        }
-                        PDFA_CONFORMANCE.find(text)?.let {
-                            append(attribute("pdfaid:conformance", it.groupValues[1].uppercase()))
-                        }
+                        append(attribute("pdfaid:part", part))
+                        if (part == "4") found["rev"]?.let { append(attribute("pdfaid:rev", it)) }
+                        found["conformance"]?.let { append(attribute("pdfaid:conformance", it.uppercase())) }
                     }
                 }
             val description =

@@ -103,12 +103,15 @@ class PdfMetadataEdgeCaseTest {
     fun archivalRevisionSurvivesButAccessibilityClaimLeavesWithItsTitle() {
         val source =
             """
-            <rdf:Description>
+            <rdf:RDF xmlns:rdf="$RDF_NAMESPACE">
+            <rdf:Description xmlns:pdfaid="$PDFA_NAMESPACE" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/"
+                xmlns:dc="http://purl.org/dc/elements/1.1/">
                 <pdfaid:part>4</pdfaid:part>
                 <pdfaid:rev>2020</pdfaid:rev>
                 <pdfuaid:part>2</pdfuaid:part>
                 <dc:title>Original title</dc:title>
             </rdf:Description>
+            </rdf:RDF>
             """.trimIndent()
         val replacement = PdfXmpPacket.replacing(source.latin1()).head.text()
 
@@ -117,6 +120,52 @@ class PdfMetadataEdgeCaseTest {
         assertFalse(replacement.contains("pdfaid:conformance"))
         assertFalse(replacement.contains("pdfuaid"))
         assertFalse(replacement.contains("Original title"))
+    }
+
+    /** PDF/A identification is the namespace URI and local name, whatever prefix the packet binds to it (#4374). */
+    @Test
+    fun archivalIdentificationIsReadByNamespaceNotPrefix() {
+        fun replacement(description: String) =
+            PdfXmpPacket
+                .replacing(
+                    """
+                    <?xpacket begin="${'\uFEFF'}" id="W5M0MpCehiHzreSzNTczkc9d"?>
+                    <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="$RDF_NAMESPACE">
+                    $description
+                    </rdf:RDF></x:xmpmeta>
+                    <?xpacket end="w"?>
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+                ).head
+                .text()
+        val identification = """pdfaid:part="4" pdfaid:rev="2020" pdfaid:conformance="F""""
+
+        val conventional =
+            """<rdf:Description rdf:about="" xmlns:pdfaid="$PDFA_NAMESPACE" """ +
+                """pdfaid:part="4" pdfaid:rev="2020" pdfaid:conformance="F"/>"""
+        assertTrue(replacement(conventional).contains(identification))
+
+        val aliasAttributes =
+            """<rdf:Description rdf:about="" xmlns:a="$PDFA_NAMESPACE" a:part="4" a:rev="2020" a:conformance="F"/>"""
+        assertTrue(replacement(aliasAttributes).contains(identification))
+
+        val mixedAliasElements =
+            """
+            <rdf:Description rdf:about="" xmlns:id="$PDFA_NAMESPACE">
+                <id:part>4</id:part>
+                <rev xmlns="$PDFA_NAMESPACE"> 2020 </rev>
+                <b:conformance xmlns:b="$PDFA_NAMESPACE">f</b:conformance>
+            </rdf:Description>
+            """.trimIndent()
+        assertTrue(replacement(mixedAliasElements).contains(identification))
+
+        // The conventional prefix bound to another namespace is not PDF/A identification.
+        val foreign =
+            """<rdf:Description rdf:about="" xmlns:pdfaid="http://example.com/other/" pdfaid:part="4"/>"""
+        assertFalse(replacement(foreign).contains("pdfaid"))
+
+        // A packet declaring a DTD is not parsed, so no entity can be expanded or fetched.
+        val withDoctype = "<!DOCTYPE x:xmpmeta [<!ENTITY four \"4\">]>\n$conventional"
+        assertFalse(PdfXmpPacket.replacing(withDoctype.toByteArray()).head.text().contains("pdfaid"))
     }
 
     /** Information dictionaries nobody points to any more, and pdfTeX's copies of included files' ones, are emptied. */
@@ -376,6 +425,11 @@ class PdfMetadataEdgeCaseTest {
     }
 
     private fun String.latin1() = toByteArray(Charsets.ISO_8859_1)
+
+    private companion object {
+        const val PDFA_NAMESPACE = "http://www.aiim.org/pdfa/ns/id/"
+        const val RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    }
 
     private fun ByteArray.text() = String(this, Charsets.ISO_8859_1)
 }
