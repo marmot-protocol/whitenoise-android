@@ -899,10 +899,13 @@ on that scenario. Each capture digest may appear once among the scenarios
 that reach a result: a calibration, a verdict or a delivery failure. A verdict
 counts its A/A captures as well. Inconclusive scenarios, including unstable or
 unmatched calibrations, hold no digests. When two scenarios with results share
-a digest, both become inconclusive, so scenario order never matters. A/A requires a
+a digest, both become inconclusive, so scenario order never matters. An A/B
+scenario is calibrated only by an A/A scenario that its own calibration
+report would show as calibrated. A/A requires a
 temperature spread of at most 2°C and a total-power or energy range of at
 most 25% of its median. A/B checks the combined temperature range against
 the same limit and reports the paired median and range against the floor.
+Every report keeps each pair's change in capture order as `paired_change_percent`.
 Delivery failure suppresses an energy verdict. Missing evidence and unstable calibration are inconclusive. The command
 always reports the evidence status as JSON and exits successfully for evaluation
 outcomes, including higher energy. Keep the campaign inputs and raw traces

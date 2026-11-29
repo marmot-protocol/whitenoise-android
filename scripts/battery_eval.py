@@ -214,6 +214,7 @@ def summarize_scenario(scenario, config, campaign, directory):
         "unit": "mW" if scenario.endswith("_idle") else "mJ",
         "median_a": {rail: statistics.median(s[rail] for s in samples["a"]) for rail in METRICS},
         "median_b": {rail: statistics.median(s[rail] for s in samples["b"]) for rail in METRICS},
+        "paired_change_percent": deltas,
         "median_change_percent": statistics.median(deltas),
         "min_change_percent": min(deltas),
         "max_change_percent": max(deltas),
@@ -288,6 +289,11 @@ def report(campaign_path, calibration_path=None):
         return {**result, "reason": "missing_or_invalid_campaign"}
 
     result["artifacts"] = {"a": campaign["a"], "b": campaign["b"]}
+    if not calibration_path:
+        result["scenarios"] = calibrate(scenarios)
+        return result
+    # The A/A file gets the same final statuses its own calibration report would show.
+    calibrated_scenarios = calibrate(calibration_scenarios)
     evidence = {}
     for scenario, outcome in scenarios.items():
         summary = outcome["summary"]
@@ -295,38 +301,51 @@ def report(campaign_path, calibration_path=None):
         evidence[scenario] = outcome["captures"]
         if "spread" not in outcome:
             continue
-        if not calibration_path:
-            set_calibration(summary, outcome["spread"])
+        match = calibration_scenarios.get(scenario)
+        options = ("window_ms", "expected_messages", "max_recovery_attempts")
+        if match is None or "spread" not in match or any(
+            campaign["scenarios"][scenario][k] != calibration["scenarios"][scenario][k] for k in options
+        ):
+            summary.update(status="inconclusive", reason="missing_or_mismatched_calibration")
+            continue
+        calibrated = calibrated_scenarios[scenario]
+        temperatures = outcome["temperatures"] + match["temperatures"]
+        if calibrated["status"] != "calibrated" or max(temperatures) - min(temperatures) > 20:
+            summary.update(status="inconclusive", reason="unusable_calibration")
+            continue
+        if outcome["captures"] & match["captures"]:
+            result["scenarios"][scenario] = {"status": "inconclusive", "reason": "reused_capture"}
+            continue
+        # A verdict rests on its A/A captures too, so they count toward this scenario's evidence.
+        evidence[scenario] = outcome["captures"] | match["captures"]
+        floor = calibrated["noise_floor_percent"]
+        summary["noise_floor_percent"] = floor
+        change = summary["median_change_percent"]
+        if change < -floor:
+            summary["status"] = "lower_energy"
+        elif change > floor:
+            summary["status"] = "higher_energy"
         else:
-            match = calibration_scenarios.get(scenario)
-            options = ("window_ms", "expected_messages", "max_recovery_attempts")
-            if match is None or "spread" not in match or any(
-                campaign["scenarios"][scenario][k] != calibration["scenarios"][scenario][k] for k in options
-            ):
-                summary.update(status="inconclusive", reason="missing_or_mismatched_calibration")
-                continue
-            calibrated = match["summary"]
-            set_calibration(calibrated, match["spread"])
-            temperatures = outcome["temperatures"] + match["temperatures"]
-            if calibrated["status"] != "calibrated" or max(temperatures) - min(temperatures) > 20:
-                summary.update(status="inconclusive", reason="unusable_calibration")
-                continue
-            if outcome["captures"] & match["captures"]:
-                result["scenarios"][scenario] = {"status": "inconclusive", "reason": "reused_capture"}
-                continue
-            # A verdict rests on its A/A captures too, so they count toward this scenario's evidence.
-            evidence[scenario] = outcome["captures"] | match["captures"]
-            floor = calibrated["noise_floor_percent"]
-            summary["noise_floor_percent"] = floor
-            change = summary["median_change_percent"]
-            if change < -floor:
-                summary["status"] = "lower_energy"
-            elif change > floor:
-                summary["status"] = "higher_energy"
-            else:
-                summary["status"] = "within_noise"
+            summary["status"] = "within_noise"
     reject_shared_captures(result["scenarios"], evidence)
     return result
+
+
+def calibrate(outcomes):
+    """Give each A/A scenario its final status, including the cross-scenario capture check.
+
+    A calibration report and a comparison both use this, so an A/A scenario that its own
+    report marks inconclusive can never calibrate an A/B verdict.
+    """
+    summaries = {}
+    evidence = {}
+    for scenario, outcome in outcomes.items():
+        summaries[scenario] = outcome["summary"]
+        evidence[scenario] = outcome["captures"]
+        if "spread" in outcome:
+            set_calibration(outcome["summary"], outcome["spread"])
+    reject_shared_captures(summaries, evidence)
+    return summaries
 
 
 def reject_shared_captures(scenarios, evidence):

@@ -75,6 +75,7 @@ class BatteryEvalTest(unittest.TestCase):
         self.assertEqual("calibrated", calibration["status"])
         self.assertAlmostEqual(2, calibration["noise_floor_percent"])
         self.assertEqual(100, calibration["median_a"]["total"])
+        self.assertEqual([0, 2, -1, 1, -2], [round(change, 9) for change in calibration["paired_change_percent"]])
         for change, expected in ((-10, "lower_energy"), (1, "within_noise"), (10, "higher_energy")):
             with self.subTest(change=change):
                 ab = self.write(campaign(True, changes=(change,) * 5))
@@ -198,6 +199,18 @@ class BatteryEvalTest(unittest.TestCase):
 
                 result = report(self.write(value))["scenarios"]
                 self.assertEqual({"push_burst": reused, "push_idle": reused}, result)
+
+    def test_comparison_rejects_a_calibration_its_own_report_rejects_for_reuse(self):
+        """An A/A scenario that shares a capture with another A/A scenario cannot calibrate A/B."""
+        idle = campaign()["scenarios"]["push_idle"]
+        burst = campaign(scenario="push_burst")["scenarios"]["push_burst"]
+        burst["pairs"][0][0]["capture_sha256"] = idle["pairs"][0][0]["capture_sha256"]
+        calibration = self.write(combined(False, ("push_idle", "push_burst"), push_idle=idle, push_burst=burst),
+                                 "calibration.json")
+        self.assertEqual("reused_capture", report(calibration)["scenarios"]["push_idle"]["reason"])
+
+        result = report(self.write(campaign(True, changes=(10,) * 5)), calibration)["scenarios"]["push_idle"]
+        self.assertEqual("unusable_calibration", result["reason"])
 
     def test_comparison_rejects_a_capture_shared_with_its_calibration(self):
         """An A/B verdict cannot reuse a capture from the A/A run it is measured against."""
