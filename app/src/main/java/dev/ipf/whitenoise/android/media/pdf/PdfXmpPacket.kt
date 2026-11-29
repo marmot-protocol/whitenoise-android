@@ -3,8 +3,7 @@ package dev.ipf.whitenoise.android.media.pdf
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
-import org.xml.sax.ext.LexicalHandler
-import org.xml.sax.helpers.DefaultHandler
+import org.xml.sax.ext.DefaultHandler2
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import javax.xml.parsers.ParserConfigurationException
@@ -41,9 +40,7 @@ private class StopReading : SAXException()
  * a `pdfaid` prefix bound elsewhere does not. A component's profile nested deeper, such as one in an XMP pantry, is
  * ignored. The first valid value of each property wins.
  */
-private class PdfaIdentificationReader :
-    DefaultHandler(),
-    LexicalHandler {
+private class PdfaIdentificationReader : DefaultHandler2() {
     val found = mutableMapOf<String, String>()
     private var depth = 0
     private var nodes = 0
@@ -62,19 +59,10 @@ private class PdfaIdentificationReader :
         nodes += 1 + attributes.length
         if (depth > MAX_DEPTH || nodes > MAX_NODES) throw StopReading()
         property = null
-        val rdf = uri == RDF_NAMESPACE
         when {
-            rdfDepth < 0 && rdf && localName == "RDF" -> rdfDepth = depth
-            rdfDepth >= 0 && depth == rdfDepth + 1 && rdf && localName == "Description" -> {
-                descriptionDepth = depth
-                for (index in 0 until attributes.length) {
-                    keep(attributes.getURI(index), attributes.getLocalName(index), attributes.getValue(index))
-                }
-            }
-            descriptionDepth >= 0 &&
-                depth == descriptionDepth + 1 &&
-                uri == PDFA_NAMESPACE &&
-                localName in PDFA_VALUES -> {
+            rdfDepth < 0 && isRdf(uri, localName, "RDF") -> rdfDepth = depth
+            depth == rdfDepth + 1 && isRdf(uri, localName, "Description") -> readDescription(attributes)
+            depth == descriptionDepth + 1 && uri == PDFA_NAMESPACE && localName in PDFA_VALUES -> {
                 property = localName
                 value.clear()
             }
@@ -109,26 +97,20 @@ private class PdfaIdentificationReader :
         systemId: String?,
     ): Unit = throw StopReading()
 
+    // The two-argument form delegates here.
     override fun resolveEntity(
+        name: String?,
         publicId: String?,
+        baseURI: String?,
         systemId: String?,
     ): InputSource = throw StopReading()
 
-    override fun endDTD() = Unit
-
-    override fun startEntity(name: String?) = Unit
-
-    override fun endEntity(name: String?) = Unit
-
-    override fun startCDATA() = Unit
-
-    override fun endCDATA() = Unit
-
-    override fun comment(
-        ch: CharArray?,
-        start: Int,
-        length: Int,
-    ) = Unit
+    private fun readDescription(attributes: Attributes) {
+        descriptionDepth = depth
+        for (index in 0 until attributes.length) {
+            keep(attributes.getURI(index), attributes.getLocalName(index), attributes.getValue(index))
+        }
+    }
 
     private fun keep(
         uri: String?,
@@ -138,10 +120,17 @@ private class PdfaIdentificationReader :
         if (uri != PDFA_NAMESPACE || localName == null || localName in found) return
         val candidate = raw.trim()
         if (PDFA_VALUES[localName]?.matches(candidate) == true) found[localName] = candidate
-        val part = found["part"]
-        if (part != null && "conformance" in found && (part != "4" || "rev" in found)) throw StopReading()
+        // Part and conformance complete the identification, with the revision too for part 4.
+        val needed = if (found["part"] == "4") PDFA_VALUES.size else PDFA_VALUES.size - 1
+        if ("part" in found && "conformance" in found && found.size >= needed) throw StopReading()
     }
 }
+
+private fun isRdf(
+    uri: String?,
+    localName: String?,
+    name: String,
+) = uri == RDF_NAMESPACE && localName == name
 
 /**
  * The PDF/A identification in [packet], read in one namespace-aware pass that honors the packet's own encoding.
@@ -157,6 +146,7 @@ private fun pdfaIdentification(packet: ByteArray): Map<String, String> {
     val body = if (start > 0 && packet[start] == '<'.code.toByte()) packet.copyOfRange(start, packet.size) else packet
     try {
         val parser = SAXParserFactory.newInstance().apply { isNamespaceAware = true }.newSAXParser()
+        // Reports a DTD to startDTD; a parser without this property throws and nothing is read.
         parser.setProperty(LEXICAL_HANDLER, reader)
         parser.parse(InputSource(ByteArrayInputStream(body)), reader)
     } catch (_: SAXException) {
