@@ -16,12 +16,12 @@ internal object AppLockPreferences {
     private const val SECURE_FILE = "whitenoise.app_lock.keystore"
     private const val LEGACY_SECURE_FILE = "whitenoise.app_lock.secure"
     private const val KEY_ALIAS = "whitenoise.app_lock.aes_gcm.v1"
-    private const val LAST_UNLOCKED_AT_KEY = "last_unlocked_at_millis"
+    internal const val LAST_UNLOCKED_AT_KEY = "last_unlocked_at_millis"
 
     // Boot-relative copy of the same event, so a wall-clock change cannot extend the grace period
     // after process death. Valid only while the boot count still matches.
-    private const val LAST_UNLOCKED_ELAPSED_REALTIME_KEY = "last_unlocked_at_elapsed_realtime_millis"
-    private const val LAST_UNLOCKED_BOOT_COUNT_KEY = "last_unlocked_at_boot_count"
+    internal const val LAST_UNLOCKED_ELAPSED_REALTIME_KEY = "last_unlocked_at_elapsed_realtime_millis"
+    internal const val LAST_UNLOCKED_BOOT_COUNT_KEY = "last_unlocked_at_boot_count"
 
     // One instance for the process: every open pays a Keystore access plus a
     // synchronous prefs-file read. Reads and the ordered unlock/background
@@ -31,7 +31,7 @@ internal object AppLockPreferences {
     private val cacheLock = Any()
 
     fun readUnlockBaseline(context: Context): AppLockBaseline {
-        val bootCount = currentBootCount(context)
+        val bootCount = currentAppLockBootCount(context)
         return readUnlockBaseline(context, secureStore = null, bootCount = bootCount)
     }
 
@@ -49,7 +49,7 @@ internal object AppLockPreferences {
             runCatching {
                 return resolvedStore(context.applicationContext, secureStore, legacyReader)
                     .readAll()
-                    .toBaseline(bootCount)
+                    .toAppLockBaseline(bootCount)
             }.onFailure {
                 if (secureStore != null) {
                     runCatching { secureStore.clear() }
@@ -64,7 +64,7 @@ internal object AppLockPreferences {
     fun writeUnlockBaseline(
         context: Context,
         baseline: AppLockBaseline,
-    ) = writeUnlockBaseline(context, baseline, secureStore = null, bootCount = currentBootCount(context))
+    ) = writeUnlockBaseline(context, baseline, secureStore = null, bootCount = currentAppLockBootCount(context))
 
     internal fun writeUnlockBaseline(
         context: Context,
@@ -93,20 +93,6 @@ internal object AppLockPreferences {
                 }
             }
         }
-    }
-
-    /** `Settings.Global.BOOT_COUNT`, or null when the platform does not expose it. */
-    private fun currentBootCount(context: Context): Int? =
-        runCatching {
-            Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
-        }.getOrNull()?.takeIf { it >= 0 }
-
-    private fun Map<String, String>.toBaseline(currentBootCount: Int?): AppLockBaseline {
-        val sameBoot = currentBootCount != null && get(LAST_UNLOCKED_BOOT_COUNT_KEY)?.toIntOrNull() == currentBootCount
-        return AppLockBaseline(
-            wallMillis = get(LAST_UNLOCKED_AT_KEY)?.toLongOrNull() ?: 0L,
-            elapsedRealtimeMillis = if (sameBoot) get(LAST_UNLOCKED_ELAPSED_REALTIME_KEY)?.toLongOrNull() else null,
-        )
     }
 
     private fun resolvedStore(
@@ -204,4 +190,20 @@ internal object AppLockPreferences {
         } catch (error: GeneralSecurityException) {
             false
         }
+}
+
+/** `Settings.Global.BOOT_COUNT`, or null when the platform does not expose it. */
+private fun currentAppLockBootCount(context: Context): Int? =
+    runCatching {
+        Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    }.getOrNull()?.takeIf { it >= 0 }
+
+private fun Map<String, String>.toAppLockBaseline(currentBootCount: Int?): AppLockBaseline {
+    val storedBootCount = get(AppLockPreferences.LAST_UNLOCKED_BOOT_COUNT_KEY)?.toIntOrNull()
+    val sameBoot = currentBootCount != null && storedBootCount == currentBootCount
+    val elapsedRealtime = get(AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY)?.toLongOrNull()
+    return AppLockBaseline(
+        wallMillis = get(AppLockPreferences.LAST_UNLOCKED_AT_KEY)?.toLongOrNull() ?: 0L,
+        elapsedRealtimeMillis = elapsedRealtime.takeIf { sameBoot },
+    )
 }

@@ -106,6 +106,7 @@ internal class AndroidKeystoreSecretKeyProvider(
  * `WhiteNoiseAppState` construction, and a failed Kotlin `lazy` re-throws on
  * every later access — a transient Keystore fault would become a crash loop.
  */
+@Suppress("TooManyFunctions") // Each public operation is one atomic, sealed-payload boundary.
 internal class KeystoreSecureStore(
     private val context: Context,
     private val fileName: String,
