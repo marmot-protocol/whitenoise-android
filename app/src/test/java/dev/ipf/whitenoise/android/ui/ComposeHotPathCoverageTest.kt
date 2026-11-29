@@ -280,20 +280,46 @@ class ComposeHotPathCoverageTest {
     /** Per-frame placement callbacks store coordinates only; bounds are computed when a gesture needs them. */
     @Test
     fun scrollPlacementCallbacksDoNotComputeOrWriteGeometryState() {
-        val chatRow = source("chats/ChatRow.kt").motionOwnerSource()
-        val control = source("common/MeasuredControlClick.kt").motionOwnerSource()
-        val swipe = source("conversation/messages/MessageReplySwipe.kt").motionOwnerSource()
-        val bubble = source("conversation/messages/MessageBubble.kt").motionOwnerSource()
-        val demo = source("settings/LearnMessageDemo.kt").motionOwnerSource()
+        fun File.flat() = motionOwnerSource().replace(Regex("""\s+"""), " ")
+        val chatRow = source("chats/ChatRow.kt").flat()
+        val control = source("common/MeasuredControlClick.kt").flat()
+        val swipe = source("conversation/messages/MessageReplySwipe.kt").flat()
+        val bubble = source("conversation/messages/MessageBubble.kt").flat()
+        val demo = source("settings/LearnMessageDemo.kt").flat()
 
-        assertFalse(
-            "ChatRow must not compute screen bounds on every placement",
-            Regex("""onGloballyPositioned\s*\{[^}]*motionBoundsOnScreen""").containsMatchIn(chatRow),
-        )
-        assertFalse(
-            "rememberMeasuredControlClick must not compute screen bounds on every placement",
-            Regex("""onGloballyPositioned\s*\{[^}]*motionBoundsOnScreen""").containsMatchIn(control),
-        )
+        // Each callback body must be exactly one coordinate assignment, so any bounds read added to it fails here.
+        val placementOnlyCallbacks =
+            mapOf(
+                "ChatRow open-motion origin" to (chatRow to ".onGloballyPositioned { activatingCoordinates[0] = it },"),
+                "measured control" to (control to "Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
+                "reply-swipe row" to
+                    (
+                        swipe to
+                            "fun Modifier.swipeRow(state: MessageReplySwipeState) = " +
+                            "onGloballyPositioned { state.rowCoordinates = it } "
+                    ),
+                "reply-swipe bubble" to
+                    (
+                        swipe to
+                            "fun Modifier.swipeBubble(state: MessageReplySwipeState) = " +
+                            "onGloballyPositioned { state.bubbleCoordinates = it } "
+                    ),
+                "message action anchor" to
+                    (
+                        bubble to
+                            "val actionAnchorBoundsModifier = Modifier.onGloballyPositioned { coordinates -> " +
+                            "pressState.messageCoordinates[0] = coordinates } val "
+                    ),
+            )
+        placementOnlyCallbacks.forEach { (site, contract) ->
+            val (text, callback) = contract
+            assertTrue("$site placement must only store its coordinates", callback in text)
+        }
+        listOf(bubble to "replySwipe", demo to "swipe").forEach { (caller, state) ->
+            assertTrue("reply swipe must record placement through swipeRow", ".swipeRow($state)" in caller)
+            assertTrue("reply swipe must record placement through swipeBubble", ".swipeBubble($state)" in caller)
+        }
+        assertFalse("the Learn demo must not add its own placement callback", "onGloballyPositioned" in demo)
         assertFalse(
             "reply-swipe bounds must not be snapshot state",
             Regex("""var (row|bubble)BoundsInRoot by mutableStateOf""").containsMatchIn(swipe),
@@ -301,16 +327,6 @@ class ComposeHotPathCoverageTest {
         assertTrue(
             "reply-swipe bounds must be sampled when the drag leaves rest",
             "if (atRest) sampleBoundsAtRest()" in swipe,
-        )
-        listOf(bubble, demo).forEach { caller ->
-            assertFalse(
-                "bubble placement must not call boundsInRoot",
-                Regex("""onGloballyPositioned\s*\{[^}]*boundsInRoot""").containsMatchIn(caller),
-            )
-        }
-        assertFalse(
-            "the action anchor must not compute window bounds on every placement",
-            Regex("""onGloballyPositioned\s*\{[^}]*coordinates\.boundsInWindow""").containsMatchIn(bubble),
         )
     }
 
