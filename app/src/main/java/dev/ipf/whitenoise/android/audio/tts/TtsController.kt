@@ -7,7 +7,6 @@ import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSeekResolver
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSeekTarget
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -211,11 +210,11 @@ class TtsController internal constructor(
         dev.ipf.whitenoise.android.state
             .StalenessGuard()
 
-    /**
-     * The latest prepared start still applying its language, guarded by this lock. Only it may commit, and a stop or
-     * a silence cancels it and gives back its audio focus.
-     */
-    private var pendingPreflight: LanguagePreflight? = null
+    /** Prepared starts applying their language off this lock. A newer start, a stop or a silence ends a claim. */
+    private val preflights =
+        TtsStartPreflights(preparationRequests, preparationDispatcher, this, this.audioFocus) { speaking, mode ->
+            restorePreviousFocusIfNeeded(speaking, mode)
+        }
 
     val state: StateFlow<TtsState> = queue.state
 
@@ -277,17 +276,13 @@ class TtsController internal constructor(
         return speakPrepared(entries, locale, startSentenceIndex)
     }
 
-    /**
-     * Starts [entries] once focus and language gates pass. A prepared start passes [preparedMessages] with
-     * [preparedLanguageStatus], the answer its language preflight already got off this lock, so the commit never
-     * calls the engine's language change again on the caller's thread.
-     */
+    /** Starts [entries]; a prepared start passes the [preparedStatus] its preflight got off this lock. */
     private fun speakPrepared(
         entries: List<TtsSpeakableEntry>,
         locale: Locale,
         startSentenceIndex: Int,
         preparedMessages: List<TtsQueuedMessage>? = null,
-        preparedLanguageStatus: Int? = null,
+        preparedStatus: Int? = null,
     ): Boolean {
         lastStartFailure = TtsStartFailure.None
         val activeEngine = engine
@@ -297,7 +292,7 @@ class TtsController internal constructor(
                 null
             } else {
                 prepareFocus(entries)?.let { focus ->
-                    prepareStartMessages(activeEngine, entries, locale, preparedMessages, preparedLanguageStatus, focus)
+                    prepareStartMessages(activeEngine, entries, locale, preparedMessages, preparedStatus, focus)
                         ?.let { it to focus }
                 }
             } ?: return false
@@ -337,19 +332,16 @@ class TtsController internal constructor(
         }
     }
 
-    /**
-     * Applies [locale], unless [preparedLanguageStatus] already holds the answer to that, and builds the queue's
-     * messages for the language the engine actually uses.
-     */
+    /** Applies [locale] unless [preparedStatus] holds the answer, and builds messages for its language. */
     private fun prepareStartMessages(
         activeEngine: TtsSpeechEngine,
         entries: List<TtsSpeakableEntry>,
         locale: Locale,
         preparedMessages: List<TtsQueuedMessage>?,
-        preparedLanguageStatus: Int?,
+        preparedStatus: Int?,
         focus: TtsStartFocus,
     ): List<TtsQueuedMessage>? {
-        val languageStatus = preparedLanguageStatus ?: activeEngine.setLanguage(locale)
+        val languageStatus = preparedStatus ?: activeEngine.setLanguage(locale)
         val effectiveLocale = activeEngine.effectiveLocale ?: locale
         if (preparedMessages != null && effectiveLocale != locale) {
             audioFocus.release()
@@ -411,7 +403,20 @@ class TtsController internal constructor(
                     null
                 }
             }
-        val ticket = preflight?.let { preparationTicket(it, locale, isCurrent) } ?: return false
+        // The language is applied off this lock and the caller's thread; only a claim that still holds gets a ticket.
+        val ticket =
+            preflight?.let { claim ->
+                preflights.ticket(
+                    claim,
+                    locale,
+                    stillOwned = { isCurrent() && engine === claim.engine },
+                    onUnsupported = { lastStartFailure = TtsStartFailure.UnsupportedLanguage },
+                ) { effective ->
+                    activeFocusMode = claim.focus.requestedMode
+                    queueLocale = effective
+                    queue.beginTextPreparation()
+                }
+            } ?: return false
         try {
             return if (!onPreparing()) {
                 false
@@ -472,7 +477,6 @@ class TtsController internal constructor(
             ) {
                 return@synchronized false
             }
-            // No other start or stop came since the preflight, so its language answer still stands.
             speakPrepared(entries, ticket.locale, resolvedStart, messages, ticket.languageStatus)
         }
     }
@@ -489,87 +493,18 @@ class TtsController internal constructor(
         return if (failure == null) activeEngine else null
     }
 
-    /**
-     * Claims the engine and audio focus for a prepared start, under this lock and without calling the engine. The
-     * claim holds only while it stays [pendingPreflight] and the preparation generation stands: a newer start, a stop
-     * or a silence such as a headphone disconnect ends it.
-     */
+    /** Claims the engine and audio focus for a prepared start, under this lock and without calling the engine. */
     private fun claimLanguagePreflight(entries: List<TtsSpeakableEntry>): LanguagePreflight? =
         validatedEngine(entries)?.let { activeEngine ->
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
-                LanguagePreflight(activeEngine, focus, preparationRequests.capture()).also { pendingPreflight = it }
+                preflights.claim(activeEngine, focus)
             } else {
                 lastStartFailure = TtsStartFailure.AudioFocusDenied
                 restorePreviousFocusIfNeeded(focus.wasSpeaking, focus.previousMode)
                 null
             }
         }
-
-    /**
-     * Applies [locale] to the claimed engine on [preparationDispatcher], outside this lock, then turns the claim into
-     * a ticket. A language change can wait on the engine's playback connection while a voice check reads it, so it
-     * never runs on the caller's thread or while holding this lock, where a stop or the next state read would wait
-     * too. A claim that a stop or another start superseded meanwhile yields no ticket.
-     */
-    private suspend fun preparationTicket(
-        preflight: LanguagePreflight,
-        locale: Locale,
-        isCurrent: () -> Boolean,
-    ): PreparationTicket? {
-        val languageStatus =
-            try {
-                withContext(preparationDispatcher) { preflight.engine.setLanguage(locale) }
-            } catch (cancelled: CancellationException) {
-                synchronized(this) { abandonLanguagePreflight(preflight) }
-                throw cancelled
-            }
-        return synchronized(this) {
-            when {
-                // A stop, a silence or a newer start took over meanwhile, and with it the audio focus.
-                pendingPreflight !== preflight || !preparationRequests.isCurrent(preflight.generation) -> null
-                !isCurrent() || engine !== preflight.engine -> {
-                    abandonLanguagePreflight(preflight)
-                    null
-                }
-                languageStatus < TextToSpeech.LANG_AVAILABLE -> {
-                    lastStartFailure = TtsStartFailure.UnsupportedLanguage
-                    abandonLanguagePreflight(preflight)
-                    null
-                }
-                else -> {
-                    pendingPreflight = null
-                    val effective = preflight.engine.effectiveLocale ?: locale
-                    val generation = preparationRequests.advance()
-                    activeFocusMode = preflight.focus.requestedMode
-                    queueLocale = effective
-                    queue.beginTextPreparation()
-                    PreparationTicket(generation, preflight.engine, effective, languageStatus)
-                }
-            }
-        }
-    }
-
-    /**
-     * Gives back a claim's audio focus, restoring an earlier queue's focus. A claim another start or stop superseded
-     * leaves focus to its new owner.
-     */
-    private fun abandonLanguagePreflight(preflight: LanguagePreflight) {
-        if (pendingPreflight !== preflight || !preparationRequests.isCurrent(preflight.generation)) return
-        pendingPreflight = null
-        audioFocus.release()
-        restorePreviousFocusIfNeeded(preflight.focus.wasSpeaking, preflight.focus.previousMode)
-    }
-
-    /**
-     * Cancels a prepared start still applying its language, so it can never commit, for example on the speaker after
-     * headphones disconnect. Its audio focus goes back here unless a speaking or preparing queue gives it back next.
-     */
-    private fun cancelPendingPreflight() {
-        if (pendingPreflight == null) return
-        pendingPreflight = null
-        if (state.value !is TtsState.Speaking && state.value !is TtsState.Preparing) audioFocus.release()
-    }
 
     /** Appends more messages to an active read-aloud session (auto-read). */
     @Synchronized
@@ -650,7 +585,7 @@ class TtsController internal constructor(
      */
     private fun silencePlayback() {
         playbackSilences.advance()
-        cancelPendingPreflight()
+        preflights.cancel(speechGivesBackFocus = state.value is TtsState.Speaking || state.value is TtsState.Preparing)
         when (val current = state.value) {
             is TtsState.Speaking -> pause()
             is TtsState.Preparing ->
@@ -672,7 +607,7 @@ class TtsController internal constructor(
 
     @Synchronized
     fun stop() {
-        cancelPendingPreflight()
+        preflights.cancel(speechGivesBackFocus = state.value is TtsState.Speaking || state.value is TtsState.Preparing)
         preparationRequests.advance()
         when (state.value) {
             is TtsState.Speaking, is TtsState.Preparing -> {
@@ -1095,18 +1030,3 @@ class TtsController internal constructor(
 }
 
 internal const val TTS_PREVIEW_MAX_LENGTH = 120
-
-/** An engine and audio focus claimed for a prepared start, before its language preflight runs off the lock. */
-private class LanguagePreflight(
-    val engine: TtsSpeechEngine,
-    val focus: TtsStartFocus,
-    val generation: Long,
-)
-
-/** A prepared start whose language preflight passed: [languageStatus] is what [engine] answered for the language. */
-private class PreparationTicket(
-    val generation: Long,
-    val engine: TtsSpeechEngine,
-    val locale: Locale,
-    val languageStatus: Int,
-)

@@ -1,0 +1,109 @@
+package dev.ipf.whitenoise.android.audio.tts
+
+import android.speech.tts.TextToSpeech
+import dev.ipf.whitenoise.android.state.StalenessGuard
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+/** An engine and audio focus claimed for a prepared start, before its language preflight runs off the lock. */
+internal class LanguagePreflight(
+    val engine: TtsSpeechEngine,
+    val focus: TtsStartFocus,
+    val generation: Long,
+)
+
+/** A prepared start whose language preflight passed: [languageStatus] is what [engine] answered for the language. */
+internal class PreparationTicket(
+    val generation: Long,
+    val engine: TtsSpeechEngine,
+    val locale: Locale,
+    val languageStatus: Int,
+)
+
+/**
+ * The prepared start still applying its language, outside the controller's [lock]. A language change can wait on the
+ * engine's playback connection while a voice check reads it, so it never runs on the caller's thread or under [lock],
+ * where a stop or a state read would wait too. Only the latest claim may commit, while [generations] stands; a stop or
+ * a silence such as a headphone disconnect cancels it, so it can never start later on the phone speaker. Every method
+ * runs under [lock] except the language change inside [ticket]. [restoreFocus] restores an earlier queue's focus.
+ */
+internal class TtsStartPreflights(
+    private val generations: StalenessGuard,
+    private val dispatcher: CoroutineDispatcher,
+    private val lock: Any,
+    private val audioFocus: TtsAudioFocus,
+    private val restoreFocus: (hadSpeakingQueue: Boolean, previousMode: TtsAudioFocusMode) -> Unit,
+) {
+    /** Guarded by [lock]. */
+    private var pending: LanguagePreflight? = null
+
+    /** Records the latest claim, superseding any earlier one, whose focus now belongs to this claim. */
+    fun claim(
+        engine: TtsSpeechEngine,
+        focus: TtsStartFocus,
+    ): LanguagePreflight = LanguagePreflight(engine, focus, generations.capture()).also { pending = it }
+
+    /**
+     * Applies [locale] to [preflight]'s engine on [dispatcher], then decides under [lock]. A claim superseded meanwhile
+     * yields null and leaves focus to its new owner. One no longer [stillOwned], or whose language the engine refused
+     * (after [onUnsupported]), gives its focus back and yields null. Otherwise [begin] runs with the language the
+     * engine uses, and the claim becomes a ticket under a new preparation generation.
+     */
+    suspend fun ticket(
+        preflight: LanguagePreflight,
+        locale: Locale,
+        stillOwned: () -> Boolean,
+        onUnsupported: () -> Unit,
+        begin: (effective: Locale) -> Unit,
+    ): PreparationTicket? {
+        val languageStatus =
+            try {
+                withContext(dispatcher) { preflight.engine.setLanguage(locale) }
+            } catch (cancelled: CancellationException) {
+                synchronized(lock) { abandon(preflight) }
+                throw cancelled
+            }
+        return synchronized(lock) {
+            when {
+                !holds(preflight) -> null
+                !stillOwned() -> null.also { abandon(preflight) }
+                languageStatus < TextToSpeech.LANG_AVAILABLE -> {
+                    onUnsupported()
+                    null.also { abandon(preflight) }
+                }
+                else -> {
+                    pending = null
+                    val effective = preflight.engine.effectiveLocale ?: locale
+                    begin(effective)
+                    PreparationTicket(generations.advance(), preflight.engine, effective, languageStatus)
+                }
+            }
+        }
+    }
+
+    /**
+     * Cancels the pending claim, if any, after a stop or a silence. Its focus goes back here unless
+     * [speechGivesBackFocus], when the speaking or preparing queue being stopped gives it back.
+     */
+    fun cancel(speechGivesBackFocus: Boolean) {
+        if (pending == null) return
+        pending = null
+        if (!speechGivesBackFocus) audioFocus.release()
+    }
+
+    /** Ends [preflight]'s claim and gives back its focus, unless a newer start, a stop or a silence took over. */
+    private fun abandon(preflight: LanguagePreflight) {
+        if (!holds(preflight)) return
+        pending = null
+        audioFocus.release()
+        restoreFocus(preflight.focus.wasSpeaking, preflight.focus.previousMode)
+    }
+
+    /** Whether [preflight] is still the latest claim and no stop or start advanced [generations] since. */
+    private fun holds(preflight: LanguagePreflight): Boolean {
+        val latest = pending === preflight
+        return latest && generations.isCurrent(preflight.generation)
+    }
+}
