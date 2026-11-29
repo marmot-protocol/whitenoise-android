@@ -40,8 +40,9 @@ internal fun choiceListHeightCap(
     budget: Int,
     peek: Int,
 ): Int {
-    val overflows = (rows.maxOfOrNull { it.last } ?: 0) > budget
-    val cutRow = rows.filter { it.first + peek <= budget && it.last - it.first > peek }.maxByOrNull { it.first }
+    // Bounds are `top until bottom`, so a row's bottom is `last + 1`.
+    val overflows = (rows.maxOfOrNull { it.last + 1 } ?: 0) > budget
+    val cutRow = rows.filter { it.first + peek <= budget && it.last + 1 - it.first > peek }.maxByOrNull { it.first }
     return if (overflows && cutRow != null) cutRow.first + peek else budget
 }
 
@@ -63,8 +64,8 @@ internal fun revealScrollTarget(
     val row = placed?.get(selectedIndex)
     return when {
         row == null -> null
-        placed.values.maxOf { it.last } < budget -> NO_REVEAL_SCROLL
         // Until the cap is applied the list still has its uncapped height, which would centre on the wrong viewport.
+        // A short dialog can give the list less than the cap, so the row is compared with the actual viewport.
         viewport !in 1..choiceListHeightCap(placed.values, budget, peek) -> null
         row.last < viewport -> NO_REVEAL_SCROLL
         else -> (row.first + row.last) / 2 - viewport / 2

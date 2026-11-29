@@ -32,6 +32,13 @@ class SpeechChoiceRowsTest {
         assertEquals(BUDGET, choiceListHeightCap(emptyList(), BUDGET, PEEK))
     }
 
+    /** A list exactly one pixel taller than the budget counts as overflowing. */
+    @Test
+    fun onePixelOverTheBudgetOverflows() {
+        val rowsJustOver = rows.take(7) + listOf(392 until 401)
+        assertEquals(6 * ROW + PEEK, choiceListHeightCap(rowsJustOver, BUDGET, PEEK))
+    }
+
     /** A selected row below the fold is centred once the capped height is laid out. */
     @Test
     fun selectedRowBelowTheFoldIsCentred() {
@@ -58,6 +65,14 @@ class SpeechChoiceRowsTest {
         assertEquals(NO_REVEAL_SCROLL, revealScrollTarget(placed, 2, cap, BUDGET, PEEK))
         val short = rows.take(3).withIndex().associate { it.index to it.value }
         assertEquals(NO_REVEAL_SCROLL, revealScrollTarget(short, 2, 168, BUDGET, PEEK))
+    }
+
+    /** A list that fits its content but gets a shorter viewport from a short dialog still reveals the row. */
+    @Test
+    fun shortViewportStillRevealsTheSelectedRow() {
+        val short = rows.take(3).withIndex().associate { it.index to it.value }
+        val row = rows[2]
+        assertEquals((row.first + row.last) / 2 - 112 / 2, revealScrollTarget(short, 2, 112, BUDGET, PEEK))
     }
 
     private companion object {
