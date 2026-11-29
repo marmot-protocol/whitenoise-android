@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.ui.conversation.media.OUTBOUND_SHARE_MAX_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.OutboundShareTooLargeException
+import dev.ipf.whitenoise.android.ui.conversation.media.ShareSourceReadException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -230,6 +231,38 @@ class SharedPhotoShareTest {
             assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(failure.unreadable)
             assertNoShare()
+        }
+
+    /** A failure writing the staged copy is the share's own, so no photo is named or deselected for it. */
+    @Test
+    fun aStagedFileWriteFailureNamesNoPhoto() =
+        runTest {
+            clearSharedFiles()
+            registerShareTarget()
+
+            val failure =
+                runCatching {
+                    shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
+                        if (photo != harbour) return@shareSelectedPhotos AttachmentPlaintext.Bytes(bytesOf(photo))
+                        object : AttachmentPlaintext {
+                            override val size = bytesOf(photo).size.toLong()
+
+                            /** Closes the staged file mid-copy, so the next write fails as a full disk would. */
+                            override fun copyTo(output: OutputStream) {
+                                output.close()
+                                output.write(bytesOf(photo))
+                            }
+
+                            /** Holds nothing to release. */
+                            override fun close() = Unit
+                        }
+                    }
+                }.exceptionOrNull()
+
+            assertTrue("$failure", failure is IOException)
+            assertFalse("$failure", failure is ShareSourceReadException)
+            assertNoShare()
+            assertTrue(sharedFiles().isEmpty())
         }
 
     /** A photo removed while it is read fails its read; the share reports it unavailable so it can be deselected. */
