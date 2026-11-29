@@ -175,7 +175,9 @@ class ConversationMentionJumpReturnCoverageTest {
         assertTrue(
             "no failure path reports without the lookup",
             "toast_original_message_unavailable" !in search &&
-                visit.split("toast_original_message_unavailable").size == 2,
+                "toast_original_message_unavailable" !in visit &&
+                "toast_original_message_unavailable" in lookup &&
+                jump.split("toast_original_message_unavailable").size == 2,
         )
         assertTrue(
             "the lookup is owned by this jump's request",
@@ -194,8 +196,15 @@ class ConversationMentionJumpReturnCoverageTest {
             "a repeat tap takes over the previous jump's position before superseding it",
             unreturned >= 0 && unreturned < visit.indexOf("navigationState.targetNavigation.begin()"),
         )
-        assertTrue("the new jump starts from it", "mentionLookup(inputs, navigationRequest, unreturned)" in visit)
-        assertTrue("a landed jump hands nothing on", "lookup.landed()" in visit)
+        assertTrue(
+            "the new jump starts from it and becomes the one a later tap reads",
+            "mentionLookup(inputs, navigationRequest, unreturned).also { activeLookup = it }" in visit,
+        )
+        val landed = visit.indexOf("lookup.landed()")
+        assertTrue(
+            "only a jump that reached its mention hands nothing on",
+            landed > visit.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launch"),
+        )
 
         val navigator =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageNavigator.kt")
