@@ -5,15 +5,32 @@ import org.junit.Test
 import java.io.File
 
 class NativePrewarmSourceTest {
-    /** The native library loads off Main in the main process only, before any push scheduling. */
+    /** The prewarm is not started from `onCreate`, so tile, tone, receiver and widget starts never map the library. */
     @Test
-    fun applicationPrewarmsNativeLibraryOffMainAfterIsolatedProcessGuard() {
+    fun applicationOnCreateDoesNotPrewarm() {
         val source = source("WhiteNoiseApplication.kt")
         val onCreate = source.substringAfter("override fun onCreate()").substringBefore("override fun onTrimMemory")
-        val guard = onCreate.indexOf("if (android.os.Process.isIsolated()) return")
-        val prewarm = onCreate.indexOf("applicationScope.launch(Dispatchers.IO) { prewarmNativeLibrary(")
-        assertTrue("isolated guard present", guard >= 0)
-        assertTrue("prewarm launched on IO after the isolated guard", prewarm > guard)
+        assertTrue("onCreate must not prewarm", !onCreate.contains("prewarmNativeLibrary"))
+    }
+
+    /** The prewarm runs once, on IO, and is triggered by the lazy runtime state, which only runtime-building paths touch. */
+    @Test
+    fun prewarmStartsOnceOffMainFromRuntimeStateInitialization() {
+        val source = source("WhiteNoiseApplication.kt")
+        val delegate = source.substringAfter("private val appStateDelegate =").substringBefore("open val appState")
+        val prewarm = delegate.indexOf("prewarmNativeLibraryOnce()")
+        assertTrue("appState initializer starts the prewarm", prewarm >= 0)
+        assertTrue("prewarm precedes state construction", prewarm < delegate.indexOf("WhiteNoiseAppState(this)"))
+        val once = source.substringAfter("internal fun prewarmNativeLibraryOnce()").substringBefore("/** Inspects")
+        assertTrue(once.contains("compareAndSet(false, true)"))
+        assertTrue(once.contains("applicationScope.launch(Dispatchers.IO) { prewarmNativeLibrary("))
+    }
+
+    /** The launcher activity reads `appState` right after `super.onCreate`, which is what starts the prewarm. */
+    @Test
+    fun mainActivityReachesPrewarmThroughAppState() {
+        val body = source("MainActivity.kt").substringAfter("override fun onCreate(savedInstanceState: Bundle?)")
+        assertTrue(body.contains("appState = (application as WhiteNoiseApplication).appState"))
     }
 
     /** The prewarm only loads the library; it must not build a runtime or touch storage. */
@@ -27,6 +44,7 @@ class NativePrewarmSourceTest {
         }
     }
 
+    /** Reads a main-source file by path relative to the app package, from either the module or repo root. */
     private fun source(relative: String): String =
         sequenceOf(
             File("src/main/java/dev/ipf/whitenoise/android/$relative"),

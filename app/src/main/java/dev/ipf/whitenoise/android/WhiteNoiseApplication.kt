@@ -61,12 +61,26 @@ open class WhiteNoiseApplication :
      */
     private val appStateDelegate =
         lazy {
+            prewarmNativeLibraryOnce()
             WhiteNoiseAppState(this).also {
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, it)
             }
         }
     open val appState: WhiteNoiseAppState by appStateDelegate
+
+    private val nativePrewarmStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Loads the native library off Main, once, on the first [appState] access (the launcher
+     * activity makes it right after `super.onCreate`). Tile, tone, receiver and widget starts
+     * never build a runtime, so they do not map the library.
+     */
+    internal fun prewarmNativeLibraryOnce() {
+        if (nativePrewarmStarted.compareAndSet(false, true)) {
+            applicationScope.launch(Dispatchers.IO) { prewarmNativeLibrary(this@WhiteNoiseApplication) }
+        }
+    }
 
     /** Inspects an existing runtime without bootstrapping solely to decide push ownership. */
     internal fun initializedAppState(): WhiteNoiseAppState? = if (appStateDelegate.isInitialized()) appState else null
@@ -134,8 +148,6 @@ open class WhiteNoiseApplication :
         DateTimeFormatState.refreshSystem(this)
         VoicePlaybackController.attach(this)
         AttachmentTransfers.install(this)
-        // Load the native library off Main so the first MarmotClient does not pay for it.
-        applicationScope.launch(Dispatchers.IO) { prewarmNativeLibrary(this@WhiteNoiseApplication) }
         applicationScope.launch(Dispatchers.IO) {
             recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
