@@ -63,18 +63,48 @@ class PublicSelectionCopyCoverageTest {
         assertEquals(UNROUTED_SELECTION_CONTAINERS, unrouted)
     }
 
+    /** The gate counts a container as routed only when its nearest clipboard provider is the copier's. */
+    @Test
+    fun theGateUsesTheNearestClipboardProvider() {
+        val routed = "CompositionLocalProvider(publicSelectionClipboard()) { SelectionContainer { Text(a) } }"
+        val bound =
+            "val copy = rememberExitOnCopyClipboard { }\n" +
+                "CompositionLocalProvider(LocalClipboard provides copy) { SelectionContainer { Text(a) } }"
+        val unbound = "CompositionLocalProvider(LocalClipboard provides other) { SelectionContainer { Text(a) } }"
+        val restored =
+            "CompositionLocalProvider(publicSelectionClipboard(onCopyCompleted = close)) {\n" +
+                "CompositionLocalProvider(LocalClipboard provides platform) { SelectionContainer { Text(a) } }\n" +
+                "SelectionContainer { Text(b) }\n}"
+        val bare = "SelectionContainer(Modifier) { }"
+        val counts = listOf(routed, bound, unbound, restored, bare).map(::unroutedSelectionContainers)
+        assertEquals(listOf(0, 0, 1, 1, 1), counts)
+    }
+
     private fun unroutedSelectionContainers(source: String): Int {
-        val routed =
-            ROUTED_PROVIDER
+        val providers =
+            CLIPBOARD_PROVIDER
                 .findAll(source)
-                .filter { match ->
-                    val name = match.groupValues[1]
-                    name.isEmpty() || copierVal(name).containsMatchIn(source)
-                }.map { match ->
+                .map { match ->
                     val open = match.range.last
-                    open until open + source.kotlinBlockFrom(open, "selection clipboard provider").length
+                    val block = open until open + source.kotlinBlockFrom(open, "clipboard provider").length
+                    block to isCopierProvider(match.groupValues[1].trim(), source)
                 }.toList()
-        return SELECTION_CONTAINER_CALL.findAll(source).count { call -> routed.none { call.range.first in it } }
+        return SELECTION_CONTAINER_CALL.findAll(source).count { call ->
+            val nearest =
+                providers
+                    .filter { (block, _) -> call.range.first in block }
+                    .maxByOrNull { (block, _) -> block.first }
+            nearest?.second != true
+        }
+    }
+
+    private fun isCopierProvider(
+        arguments: String,
+        source: String,
+    ): Boolean {
+        if (COPIER_PROVIDER.matches(arguments)) return true
+        val name = NAMED_PROVIDER.matchEntire(arguments)?.groupValues?.get(1) ?: return false
+        return copierVal(name).containsMatchIn(source)
     }
 
     private fun copySelectedErrorMessage(): List<Int> {
@@ -141,12 +171,13 @@ class PublicSelectionCopyCoverageTest {
     private companion object {
         const val MESSAGE = "Unreachable"
         val SELECTION_CONTAINER_CALL = Regex("""\bSelectionContainer\s*[({]""")
-        val ROUTED_PROVIDER =
+        val CLIPBOARD_PROVIDER =
             Regex(
-                """CompositionLocalProvider\(""" +
-                    """(?:publicSelectionClipboard\((?:onCopyCompleted = \w+)?\)|LocalClipboard provides (\w+))""" +
+                """CompositionLocalProvider\(([^{}]*?(?:LocalClipboard provides|publicSelectionClipboard\()[^{}]*?)""" +
                     """\)\s*\{""",
             )
+        val COPIER_PROVIDER = Regex("""publicSelectionClipboard\((?:onCopyCompleted = \w+)?\)""")
+        val NAMED_PROVIDER = Regex("""LocalClipboard provides (\w+)""")
 
         /** A named provider counts only when it holds the copier's selection clipboard. */
         fun copierVal(name: String) = Regex("""\bval $name\s*=\s*remember(?:ExitOnCopy|SelectionCopy)Clipboard\b""")
