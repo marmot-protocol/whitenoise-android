@@ -7,6 +7,9 @@ import androidx.compose.ui.text.TextLinkStyles
 
 private const val ASCII_LIMIT = 0x7F
 
+// Only a scheme at the very start counts. A scheme-less `www.` link can carry `://` later in its path or query.
+private val AutolinkSchemePrefix = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
+
 /**
  * True when the host of a typed http(s) autolink contains non-ASCII characters. The opened
  * destination is the punycode form, so the visible Unicode host can be a homoglyph of another
@@ -15,7 +18,7 @@ private const val ASCII_LIMIT = 0x7F
  */
 internal fun markdownAutolinkHostIsNonAscii(typed: String): Boolean {
     val trimmed = typed.trim()
-    val afterScheme = trimmed.substringAfter("://", trimmed)
+    val afterScheme = AutolinkSchemePrefix.find(trimmed)?.let { trimmed.substring(it.range.last + 1) } ?: trimmed
     val authority = afterScheme.takeWhile { it != '/' && it != '?' && it != '#' }
     return authority.any { it.code > ASCII_LIMIT }
 }

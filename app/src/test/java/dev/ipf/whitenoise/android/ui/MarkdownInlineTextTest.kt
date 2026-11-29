@@ -428,6 +428,22 @@ class MarkdownInlineTextTest {
         }
     }
 
+    /** A `://` later in a scheme-less link's path or query is not mistaken for the scheme separator. */
+    @Test
+    fun nonAsciiWwwHostConfirmsWhenItsSuffixContainsAUrl() {
+        listOf(
+            "www.b\u00fccher.example/?next=https://example.com",
+            "www.b\u00fccher.example/go/https://example.com",
+        ).forEach {
+            val annotated = build(listOf(wwwAutolink(it)))
+            val link = annotated.getLinkAnnotations(0, annotated.length).single()
+            val tag = (link.item as LinkAnnotation.Clickable).tag
+            assertTrue(tag, tag.startsWith(CONFIRM_LINK_TAG_PREFIX + "https://www.xn--bcher-kva.example/"))
+        }
+        assertTrue(markdownAutolinkHostIsNonAscii("www.b\u00fccher.example/a://b"))
+        assertFalse(markdownAutolinkHostIsNonAscii("https://example.com/?u=https://b\u00fccher.example"))
+    }
+
     /** ASCII and punycode-typed autolinks keep the direct open, like a labeled link whose label is the host. */
     @Test
     fun asciiAndPunycodeAutolinksStillOpenDirectly() {
