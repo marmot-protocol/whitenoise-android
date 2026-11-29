@@ -176,6 +176,10 @@ evidence with the pin PR and add `--verified-features` to the apply command.
 Open the pin PR against `develop`, adapt Android callers as needed and get fresh
 Android CI. Production on `master` requires a Stable pin.
 
+For a new artifact version, add or update the `INT-010` upgrade instructions
+with a `For MarmotKit <artifact-id>, ...` entry for that candidate. The coverage
+map stays anchored to the `artifact-id` field and continues to reference `INT-010`.
+
 ### Verify a Stable promotion for production
 
 Choose the staging tag for the build that was tested. Once MDK promotes that
