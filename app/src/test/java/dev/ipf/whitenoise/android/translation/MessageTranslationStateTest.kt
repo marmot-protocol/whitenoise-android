@@ -116,7 +116,7 @@ class MessageTranslationStateTest {
 
                 // The sender edits it into another language while it is still uncomposed.
                 val edited = reply.copy(plaintext = "de", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 30uL))
-                controller.applyTimelineChanges(
+                controller.testApplyLiveTimelineChanges(
                     listOf(
                         TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED, edited),
                     ),
@@ -131,7 +131,7 @@ class MessageTranslationStateTest {
                 runCurrent()
                 session.remove(otherSource)
                 assertEquals("de", session.suggestedTarget(other.messageIdHex, now))
-                controller.applyTimelineChanges(
+                controller.testApplyLiveTimelineChanges(
                     listOf(TimelineMessageChangeFfi.Remove(other.messageIdHex, TimelineRemoveReasonFfi.INVALIDATED)),
                 )
                 assertEquals(ObservedMessage.Removed, controller.observedMessage(other.messageIdHex))
@@ -170,7 +170,7 @@ class MessageTranslationStateTest {
                 assertEquals("fr", session.suggestedTarget(replyId, now))
 
                 val edited = reply.copy(plaintext = "de", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 30uL))
-                controller.applyTimelineChanges(
+                controller.testApplyLiveTimelineChanges(
                     listOf(
                         TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED, edited),
                     ),
@@ -186,7 +186,7 @@ class MessageTranslationStateTest {
                 session.request(otherSource)
                 runCurrent()
                 assertEquals("de", session.suggestedTarget(otherId, now))
-                controller.applyTimelineChanges(
+                controller.testApplyLiveTimelineChanges(
                     listOf(TimelineMessageChangeFfi.Remove(otherId, TimelineRemoveReasonFfi.INVALIDATED)),
                 )
                 session.replyLanguage.observe(otherId, controller.observedMessage(otherId))
@@ -214,13 +214,13 @@ class MessageTranslationStateTest {
                 runCurrent()
                 session.remove(replySource)
                 backgroundScope.launch { session.observeReplyLanguage(controller) }
-                controller.replyingTo = reply
+                controller.replyingTo = controller.timeline.first { it.record.messageIdHex == replyId }.record
                 Snapshot.sendApplyNotifications()
                 runCurrent()
                 assertEquals("fr", session.suggestedTarget(replyId, now))
 
                 val edited = reply.copy(plaintext = "de", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 30uL))
-                controller.applyTimelineChanges(
+                controller.testApplyLiveTimelineChanges(
                     listOf(
                         TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED, edited),
                     ),
