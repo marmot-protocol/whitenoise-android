@@ -25,28 +25,49 @@ internal suspend fun WhiteNoiseAppState.wipeUnlinkedAccountIfChosen(
     name: String?,
 ): Boolean {
     val chosen = wipeWhenUnlinked && !wipeInProgress && accountSession.copyLifetimes.isCurrent(accountRef, copy)
-    val completion = if (chosen) wipeUnlinkedAccount(accountRef) else null
-    val report = completion?.report?.takeIf { completion.native.localCleanup.completed }
-    when {
-        report == null -> Unit
-        report.clean ->
-            presentText(
-                ToastMessage(
-                    title = AppText.Resource(R.string.device_unlinked_title),
-                    detail = AppText.Resource(R.string.device_unlinked_wiped_detail, listOf(name ?: accountRef)),
-                ),
-            )
-        else -> pendingWipeReport = report
+    val earlierReport = pendingWipeReport
+    val wiped = chosen && wipeUnlinkedAccount(accountRef)
+    if (wiped && pendingWipeReport === earlierReport) {
+        presentText(
+            ToastMessage(
+                title = AppText.Resource(R.string.device_unlinked_title),
+                detail = AppText.Resource(R.string.device_unlinked_wiped_detail, listOf(name ?: accountRef)),
+            ),
+        )
     }
-    return report != null
+    return wiped
 }
 
-/** Runs the unlinked account's removal, shown as a wipe in progress while it runs. */
-private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): AccountWipeCompletion? {
+/**
+ * Runs the unlinked account's removal, shown as a wipe in progress, and returns whether this device's copy is gone.
+ * Stages that did not finish go to [WhiteNoiseAppState.pendingWipeReport], as they do for a manual removal.
+ */
+private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): Boolean {
+    val wasListed = accounts.any { it.label == accountRef }
     wipeInProgress = true
-    return try {
-        runCatchingCancellable { removeUnlinkedAccountForOutcome(accountRef) }.getOrNull()
-    } finally {
-        wipeInProgress = false
-    }
+    val result =
+        try {
+            runCatchingCancellable { removeUnlinkedAccountForOutcome(accountRef) }
+        } finally {
+            wipeInProgress = false
+        }
+    val completion = result.getOrNull()
+    completion?.report?.takeUnless { it.clean }?.let { pendingWipeReport = it }
+    return unlinkedCopyWiped(
+        completion = completion,
+        failed = result.isFailure,
+        wasListed = wasListed,
+        isListed = accounts.any { it.label == accountRef },
+    )
 }
+
+/**
+ * Whether an automatic wipe deleted the unlinked copy. The wipe takes the account off the list as soon as MDK has
+ * deleted it, so a wipe that then throws during later cleanup still counts and the user is told.
+ */
+internal fun unlinkedCopyWiped(
+    completion: AccountWipeCompletion?,
+    failed: Boolean,
+    wasListed: Boolean,
+    isListed: Boolean,
+): Boolean = completion?.native?.localCleanup?.completed ?: (failed && wasListed && !isListed)

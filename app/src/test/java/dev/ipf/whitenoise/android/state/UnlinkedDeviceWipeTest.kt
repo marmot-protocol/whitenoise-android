@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -163,8 +164,17 @@ class UnlinkedDeviceWipeTest {
 
             assertEquals(UNLINKED, wipeTarget)
             assertEquals(UNLINKED, state.toast?.unlinkedAccount)
+            assertNotNull(state.pendingWipeReport)
             assertFalse(state.wipeInProgress)
         }
+
+    @Test
+    fun aWipeThatThrowsAfterTheCopyLeftTheListStillCountsAsWiped() {
+        assertTrue(unlinkedCopyWiped(completion = null, failed = true, wasListed = true, isListed = false))
+        assertFalse(unlinkedCopyWiped(completion = null, failed = true, wasListed = true, isListed = true))
+        assertFalse(unlinkedCopyWiped(completion = null, failed = true, wasListed = false, isListed = false))
+        assertFalse(unlinkedCopyWiped(completion = null, failed = false, wasListed = true, isListed = false))
+    }
 
     private companion object {
         const val UNLINKED = "unlinked"
