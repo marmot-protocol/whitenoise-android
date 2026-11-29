@@ -1864,6 +1864,8 @@
     <string name="tts_settings_engine_local">Motore sul dispositivo</string>
     <string name="tts_settings_engine_unknown">Può usare la voce in rete</string>
     <string name="tts_settings_engine_system_default">Predefinito di sistema. %1$s</string>
+    <string name="tts_settings_engine_not_chosen">Non scelto</string>
+    <string name="speech_choose_engine">Scegli un motore vocale per usare la lettura ad alta voce.</string>
     <string name="mute">Silenzia</string>
     <string name="mute_dialog_title">Silenzia notifiche</string>
     <string name="mute_dialog_description">Gli altri non vedranno che hai silenziato questa chat.</string>

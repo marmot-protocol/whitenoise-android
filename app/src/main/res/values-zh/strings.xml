@@ -1818,6 +1818,8 @@
     <string name="tts_settings_engine_local">本机引擎</string>
     <string name="tts_settings_engine_unknown">可能使用网络语音</string>
     <string name="tts_settings_engine_system_default">系统默认。%1$s</string>
+    <string name="tts_settings_engine_not_chosen">未选择</string>
+    <string name="speech_choose_engine">请选择一个语音引擎以使用朗读。</string>
     <string name="mute">静音</string>
     <string name="mute_dialog_title">静音消息通知</string>
     <string name="mute_dialog_description">其他人不会看到你静音了此聊天。</string>

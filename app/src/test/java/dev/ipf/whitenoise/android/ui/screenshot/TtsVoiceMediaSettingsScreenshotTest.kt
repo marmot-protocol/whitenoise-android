@@ -116,7 +116,7 @@ class TtsVoiceMediaSettingsScreenshotTest {
         rateDialog("tts_rate_dialog_custom_rtl_large_font", rateOverride = 1.8f, rtlLarge = true)
     }
 
-    /** The Engine dialog with no engine chosen: the vendor default is selected and says "System default" (#4348). */
+    /** The Engine dialog with no engine chosen: no row is selected and the vendor default says "System default". */
     @Test
     fun engineDialogSystemDefaultLight() {
         val choice =

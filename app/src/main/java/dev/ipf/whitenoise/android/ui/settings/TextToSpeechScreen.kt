@@ -116,7 +116,7 @@ internal fun TextToSpeechScreen(
                                 title = stringResource(R.string.tts_settings_engine_title),
                                 onClick = { picker = SpeechSetting.Engine },
                                 explanation = stringResource(R.string.explanation_appearance_tts_engine),
-                                value = engineLabel ?: stringResource(R.string.theme_system),
+                                value = engineLabel ?: stringResource(R.string.tts_settings_engine_not_chosen),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_memory) },
                             )
                         }
@@ -331,18 +331,17 @@ internal fun TextToSpeechScreen(
 }
 
 /**
- * The Engine dialog's rows, each with its trust line. With no engine chosen in White Noise ([resolvedPackage] is
- * null, and the row reads "System"), Android's default engine is the one that speaks, so its row is selected and
- * says "System default" (#4348). [onPick] receives the tapped engine's package.
+ * The Engine dialog's rows, each with its trust line, and Android's default engine also labelled "System default"
+ * (#4348). Only the engine Read Aloud uses ([resolvedPackage]) is selected. With none resolved, no engine is attached
+ * until one is chosen, so every row stays unselected. [onPick] receives the tapped engine's package.
  */
 @Composable
 internal fun speechEngineChoices(
     engineChoice: TtsEngineChoice,
     resolvedPackage: String?,
     onPick: (String) -> Unit,
-): List<SpeechChoice> {
-    val activePackage = resolvedPackage ?: engineChoice.defaultPackage
-    return engineChoice.engines.map { engine ->
+): List<SpeechChoice> =
+    engineChoice.engines.map { engine ->
         val trust =
             stringResource(
                 if (engine.trust == EngineTrust.Local) {
@@ -351,14 +350,13 @@ internal fun speechEngineChoices(
                     R.string.tts_settings_engine_unknown
                 },
             )
-        val systemDefault = resolvedPackage == null && engine.packageName == engineChoice.defaultPackage
+        val systemDefault = engine.packageName == engineChoice.defaultPackage
         SpeechChoice(
             title = engine.label,
-            selected = engine.packageName == activePackage,
+            selected = engine.packageName == resolvedPackage,
             subtitle = if (systemDefault) stringResource(R.string.tts_settings_engine_system_default, trust) else trust,
         ) { onPick(engine.packageName) }
     }
-}
 
 /** One voice with its language and why it can or cannot be used. */
 @Composable
@@ -451,10 +449,21 @@ private fun ttsStatusRes(
         shouldReportNoTtsEngine(appState.ttsResolution) ->
             SpeechStatus(R.string.speech_no_engine, R.drawable.ic_warning)
         !appState.ttsDiscoveryComplete -> SpeechStatus(R.string.speech_discovering, R.drawable.ic_info)
+        needsSpeechEngineChoice(appState.ttsEngineChoice(), appState.resolvedTtsEnginePackage()) ->
+            SpeechStatus(R.string.speech_choose_engine, R.drawable.ic_info)
         hasUnavailableTtsVoiceCatalog(voiceResolution) ->
             SpeechStatus(R.string.tts_voice_unavailable, R.drawable.ic_warning)
         else -> null
     }
+
+/**
+ * True when engines are installed but none resolves: several engines, an Android default that is not a known
+ * on-device engine and no saved choice. No engine is attached then, so Read Aloud waits for the person to choose.
+ */
+internal fun needsSpeechEngineChoice(
+    engineChoice: TtsEngineChoice,
+    resolvedPackage: String?,
+): Boolean = engineChoice.engines.isNotEmpty() && resolvedPackage == null
 
 /** Hands off to Android's own speech settings, falling back to the settings root. */
 private fun openSpeechSettings(context: android.content.Context): Boolean =
