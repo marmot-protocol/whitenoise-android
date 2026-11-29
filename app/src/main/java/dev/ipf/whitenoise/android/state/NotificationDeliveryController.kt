@@ -159,8 +159,8 @@ internal class NotificationDeliveryController(
     var localNotificationPermissionGranted by mutableStateOf(localNotificationPresenter.canPostNotifications())
         private set
 
-    // Whether Android showed notifications at the last refresh, which also needs the app-level switch in system settings
-    // on. Held-back sign-in notices retry on this, since below Android 13 the permission above never changes.
+    // Whether Android showed notifications at the last refresh, which also needs the app-level switch in system
+    // settings on. Held-back sign-in notices retry on this, since below Android 13 the permission above never changes.
     private var localNotificationsAllowed = notificationsAllowed(appContext)
 
     var backgroundConnectionEnabled by mutableStateOf(BackgroundConnectionPreferences.isEnabled(appContext))
