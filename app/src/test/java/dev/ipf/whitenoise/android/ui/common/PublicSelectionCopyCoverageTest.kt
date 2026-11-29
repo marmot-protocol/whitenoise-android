@@ -82,10 +82,17 @@ class PublicSelectionCopyCoverageTest {
                 "CompositionLocalProvider(publicSelectionClipboard()) { SelectionContainer { Text(a) } }"
         val namedContent =
             "CompositionLocalProvider(LocalClipboard provides other, content = { SelectionContainer { Text(a) } })"
+        val labeled =
+            "CompositionLocalProvider(publicSelectionClipboard()) {\n" +
+                "CompositionLocalProvider(LocalClipboard provides other) content@{ SelectionContainer { Text(a) } }\n}"
+        val commented =
+            "CompositionLocalProvider(publicSelectionClipboard()) {\n" +
+                "CompositionLocalProvider(LocalClipboard provides other) /* reset */ // platform\n" +
+                "{ SelectionContainer { Text(a) } }\n}"
         val bare = "SelectionContainer(Modifier) { }"
-        val fixtures = listOf(routed, bound, unbound, restored, afterBraceFree, namedContent, bare)
+        val fixtures = listOf(routed, bound, unbound, restored, afterBraceFree, namedContent, labeled, commented, bare)
         val counts = fixtures.map(::unroutedSelectionContainers)
-        assertEquals(listOf(0, 0, 1, 1, 0, 1, 1), counts)
+        assertEquals(listOf(0, 0, 1, 1, 0, 1, 1, 1, 1), counts)
     }
 
     private fun unroutedSelectionContainers(source: String): Int {
@@ -108,9 +115,9 @@ class PublicSelectionCopyCoverageTest {
         val values = arguments.substring(1, arguments.length - 1).trim()
         if (!CLIPBOARD_VALUE.containsMatchIn(values)) return null
         val afterArguments = openParen + arguments.length
-        val body = (afterArguments until source.length).firstOrNull { !source[it].isWhitespace() }
+        val body = afterArguments + (TRAILING_GAP.find(source.substring(afterArguments))?.value?.length ?: 0)
         val scope =
-            if (body != null && source[body] == '{') {
+            if (source.getOrNull(body) == '{') {
                 body until body + source.kotlinBlockFrom(body, "provider content").length
             } else {
                 openParen until afterArguments
@@ -121,11 +128,9 @@ class PublicSelectionCopyCoverageTest {
     private fun isCopierProvider(
         values: String,
         source: String,
-    ): Boolean {
-        if (COPIER_PROVIDER.matches(values)) return true
-        val name = NAMED_PROVIDER.matchEntire(values)?.groupValues?.get(1) ?: return false
-        return copierVal(name).containsMatchIn(source)
-    }
+    ): Boolean =
+        COPIER_PROVIDER.matches(values) ||
+            NAMED_PROVIDER.matchEntire(values)?.let { copierVal(it.groupValues[1]).containsMatchIn(source) } == true
 
     private fun copySelectedErrorMessage(): List<Int> {
         val clipboard =
@@ -195,6 +200,9 @@ class PublicSelectionCopyCoverageTest {
         val CLIPBOARD_VALUE = Regex("""\bLocalClipboard\b|\bpublicSelectionClipboard\s*\(""")
         val COPIER_PROVIDER = Regex("""publicSelectionClipboard\((?:onCopyCompleted\s*=\s*\w+)?\)""")
         val NAMED_PROVIDER = Regex("""LocalClipboard\s+provides\s+(\w+)""")
+
+        /** Whitespace, comments and a lambda label that may sit between a call's `)` and its trailing `{`. */
+        val TRAILING_GAP = Regex("""^(?:\s+|/\*.*?\*/|//[^\n]*|\w+@)*""", RegexOption.DOT_MATCHES_ALL)
 
         /** A named provider counts only when it holds the copier's selection clipboard. */
         fun copierVal(name: String) = Regex("""\bval $name\s*=\s*remember(?:ExitOnCopy|SelectionCopy)Clipboard\b""")
