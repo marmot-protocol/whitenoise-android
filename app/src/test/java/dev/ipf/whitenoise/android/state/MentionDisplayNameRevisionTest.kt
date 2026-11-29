@@ -55,14 +55,20 @@ class MentionDisplayNameRevisionTest {
             val observer = SnapshotStateObserver { it() }
             observer.start()
             try {
-                observer.observeReads(Unit, { invalidations.incrementAndGet() }) { appState.mentionDisplayName(MENTION) }
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    appState.mentionDisplayName(MENTION)
+                }
 
                 appState.profileRevision += 1
                 Snapshot.sendApplyNotifications()
                 assertEquals("the global profile revision must not invalidate the mention", 0, invalidations.get())
                 val before = appState.profileAccountRevisionForCompose(PEER_ID)
                 appState.bumpProfileAccountRevision(OTHER_ID)
-                assertEquals("another account's bump must not change this account's revision", before, appState.profileAccountRevisionForCompose(PEER_ID))
+                assertEquals(
+                    "another account's bump must not change this account's revision",
+                    before,
+                    appState.profileAccountRevisionForCompose(PEER_ID),
+                )
 
                 appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
                 Snapshot.sendApplyNotifications()

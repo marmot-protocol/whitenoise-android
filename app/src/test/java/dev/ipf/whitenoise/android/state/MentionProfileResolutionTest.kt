@@ -32,7 +32,8 @@ class MentionProfileResolutionTest {
     fun cacheIsBoundedAndEvictsLeastRecentlyUsed() {
         val cache = NostrEntityAccountIdCache(maxEntries = 2)
         val calls = AtomicInteger(0)
-        fun read(key: String) = cache.resolve(key, rememberMisses = true) { calls.incrementAndGet().let { key.uppercase() } }
+        fun read(key: String) =
+            cache.resolve(key, rememberMisses = true) { calls.incrementAndGet().let { key.uppercase() } }
         read("a")
         read("b")
         read("a")

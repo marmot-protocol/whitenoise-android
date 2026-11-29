@@ -1564,7 +1564,7 @@ class WhiteNoiseAppState private constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     private val nostrEntityAccountIds = NostrEntityAccountIdCache()
     private val mentionProfileRequests =
-        MentionProfileRequests(defer = { run -> profileScope.launch(Dispatchers.Main) { run() } }, fetch = ::requestProfile)
+        MentionProfileRequests(defer = { profileScope.launch(Dispatchers.Main) { it() } }, fetch = ::requestProfile)
     private val profileRefreshFanoutGate = Semaphore(PROFILE_REFRESH_FANOUT)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)

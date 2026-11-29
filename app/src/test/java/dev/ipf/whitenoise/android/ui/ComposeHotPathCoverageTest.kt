@@ -251,13 +251,19 @@ class ComposeHotPathCoverageTest {
         )
     }
 
-    /** Mention resolution during composition converts through a memo, reads one account's revision and defers fetches. */
+    /** Mention names convert through a memo, read one account's revision and defer fetches. */
     @Test
     fun mentionResolutionStaysOffTheCompositionHotPath() {
         val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
         val mention = state.functionBody("mentionDisplayName")
-        assertTrue("mention names must subscribe to the referenced account only", "profileAccountRevisionForCompose(" in mention)
-        assertTrue("mention names must not subscribe to the global profile revision", "Snapshot.withoutReadObservation" in mention)
+        assertTrue(
+            "mention names must subscribe to the referenced account only",
+            "profileAccountRevisionForCompose(" in mention,
+        )
+        assertTrue(
+            "mention names must not subscribe to the global profile revision",
+            "Snapshot.withoutReadObservation" in mention,
+        )
         assertFalse("mention misses must not start a fetch inline", "requestProfile(" in mention)
         assertTrue("bech32 to hex must go through the bounded memo", "nostrEntityAccountIds.resolve(" in state)
     }
