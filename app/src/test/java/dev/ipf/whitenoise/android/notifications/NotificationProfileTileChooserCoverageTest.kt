@@ -10,7 +10,9 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -106,7 +108,8 @@ class NotificationProfileTileChooserCoverageTest {
         controller.get().onClick()
         controller.get().onStopListening()
 
-        runBlocking { context.prepareEmojiLabels(listOf(AUTHORED)) }
+        // Another load on the main thread, as the tile listener makes; it waits for the dropped tap to release the catalog.
+        CoroutineScope(Dispatchers.Main.immediate).launch { context.prepareEmojiLabels(listOf(AUTHORED)) }
         awaitCatalog()
         assertNull(ShadowAlertDialog.getLatestAlertDialog())
         assertEquals(emptyList<String>(), systemUiCalls.map { it.first })
