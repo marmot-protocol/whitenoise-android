@@ -88,13 +88,23 @@ class TtsMessageJumpCursorCoverageTest {
             harness.session.nextMessage(harness.cursor())
             advanceUntilIdle()
             assertEquals(1, harness.messageIndex())
-            assertTrue("m2 starts", harness.engine.spoken.drop(spoken).any { "Text m2." in it.text })
+            assertTrue(
+                "m2 starts",
+                harness.engine.spoken
+                    .drop(spoken)
+                    .any { "Text m2." in it.text },
+            )
 
             spoken = harness.engine.spoken.size
             harness.session.previousMessage(harness.cursor())
             advanceUntilIdle()
             assertEquals(0, harness.messageIndex())
-            assertTrue("m1 starts again", harness.engine.spoken.drop(spoken).any { "Text m1." in it.text })
+            assertTrue(
+                "m1 starts again",
+                harness.engine.spoken
+                    .drop(spoken)
+                    .any { "Text m1." in it.text },
+            )
         }
 
     @Test
@@ -152,9 +162,17 @@ class TtsMessageJumpCursorCoverageTest {
 
         val cursor = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsMessageCursor.kt")
         for (jump in listOf("skipNextMessageFrom", "skipPreviousMessageFrom")) {
+            val body = cursor.substringAfter("fun TtsController.$jump(").substringBefore("\n\n")
             assertTrue(
                 "$jump checks the cursor under the controller lock that speech completion holds",
-                "synchronized(this) {" in cursor.substringAfter("fun TtsController.$jump(").substringBefore("\n\n"),
+                "synchronized(this) { if (expected?.matches(state.value) == false) null else" in body.replace(Regex("\\s+"), " "),
+            )
+        }
+        val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsController.kt")
+        for (locked in listOf("fun skipNextMessage(", "fun skipPreviousMessage(", "private fun onDone(")) {
+            assertTrue(
+                "$locked holds the controller monitor the cursor check uses",
+                controller.substringBefore(locked).trimEnd().endsWith("@Synchronized"),
             )
         }
     }

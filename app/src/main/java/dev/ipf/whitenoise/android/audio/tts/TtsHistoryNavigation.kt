@@ -21,7 +21,9 @@ internal class TtsHistoryNavigation(
         // completion or an interior move into a bogus page request. A null
         // outcome is a jump whose message stopped playing first; it changes
         // nothing, including the edge state.
-        when (skip(true) ?: return) {
+        when (skip(true)) {
+            null -> Unit
+
             TtsNavigationOutcome.AtOlderEdge ->
                 startEdgeLoad(convo, TtsHistoryDirection.Older, targetSentence)
 
