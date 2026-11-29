@@ -1327,7 +1327,7 @@ internal const val NOSTR_PROFILE_LINK_TAG_PREFIX = "nostr-profile:"
 // possibly-different destination, so their taps route through a confirmation
 // that surfaces the real URL before leaving the app (anti-phishing, #273).
 // Autolinks show their supplied destination instead of an attacker-chosen label
-// and open directly.
+// and open directly, unless their host is non-ASCII (homoglyph risk).
 internal const val CONFIRM_LINK_TAG_PREFIX = "confirm-link:"
 
 // `marmot://chat/…` and `marmot://profile/…` links (and their flavor schemes) open
@@ -1455,9 +1455,8 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
                 } else if (parsedLink != null) {
-                    withLink(LinkAnnotation.Url(parsedLink.destination, TextLinkStyles(style = ctx.linkStyle), ctx.linkListener)) {
-                        append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
-                    }
+                    val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, ctx.linkStyle, ctx.linkListener)
+                    withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
                     // Non-allowlisted URIs stay visible but inert.
                     append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
