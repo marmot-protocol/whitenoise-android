@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Looper
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
 import dev.ipf.whitenoise.android.functionBody
@@ -122,13 +123,18 @@ class BackgroundConnectionResumeCoverageTest {
     @Test
     fun toggleOffAfterResumeStillStopsConnection() {
         val service = publishedConnectionHost()
+        publishedTypes.clear()
         assertTrue(NotificationStreamForegroundService.resume(context))
 
         assertTrue(NotificationStreamForegroundService.stop(context))
+        // The release cancels the replayed bootstrap, so letting Main run cannot bring the connection back.
+        shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(0, service.foreground.connectionServiceType)
         assertFalse(service.foreground.connectionPublished)
         assertTrue(shadowOf(service as Service).isForegroundStopped)
+        assertTrue("a stopped resume must not publish again", publishedTypes.isEmpty())
+        assertNull(shadowOf(context).nextStartedService)
     }
 
     /** Only app return takes the reuse path; the toggle keeps a real start so #164 rejection reconciles it. */
@@ -161,6 +167,10 @@ class BackgroundConnectionResumeCoverageTest {
             "pendingUserOwnedStart = true",
             "ForegroundStartTrigger.UserToggle",
         ).forEach { assertTrue("resumePublishedConnection must keep $it", it in body) }
+        // The replayed bootstrap cannot publish either: only onStartCommand promotes the connection.
+        val service = appModuleSource(SERVICE_PATH)
+        assertEquals(1, Regex("""\bpromoteConnection\(""").findAll(service).count())
+        assertTrue("foreground.promoteConnection(trigger)" in service.functionBody("onStartCommand"))
         val record = appModuleSource(RECORD_PATH)
         val start = record.indexOf("val connectionPublished")
         assertTrue("ConversationForegroundRecord must declare connectionPublished", start >= 0)
