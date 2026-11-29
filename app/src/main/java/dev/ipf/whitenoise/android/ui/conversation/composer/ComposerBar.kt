@@ -1065,14 +1065,13 @@ internal fun ComposerBar(
         val automaticComposerCeilingPx = with(density) { automaticComposerCeiling.toPx() }
         val composerHeightTransitionActive =
             composerHeightTransitionEpoch != completedComposerHeightTransitionEpoch
-        val currentAutomaticEstimate = automaticLayoutEstimate?.takeIf { it.first == textFieldValue }
         val sizingEstimateNeeded =
             composerExpansion.mode != ComposerExpansionMode.Automatic || composerHeightTransitionActive
+        // Read only when used: the pill writes a new estimate per edit, which would recompose this content again.
+        val currentAutomaticEstimate =
+            if (sizingEstimateNeeded) automaticLayoutEstimate?.takeIf { it.first == textFieldValue } else null
         val automaticHeightPx =
-            if (sizingEstimateNeeded &&
-                currentAutomaticEstimate != null &&
-                currentAutomaticEstimate != measuredAutomaticLayoutEstimate
-            ) {
+            if (currentAutomaticEstimate != null && currentAutomaticEstimate != measuredAutomaticLayoutEstimate) {
                 currentAutomaticEstimate.second
             } else {
                 automaticComposerHeightPx
