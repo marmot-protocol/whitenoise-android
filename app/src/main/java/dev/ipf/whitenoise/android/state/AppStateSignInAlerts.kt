@@ -23,7 +23,14 @@ private object SignInAlertsHolder {
                 SignInAlertNotifier(context),
             ).also { shared = it }
         }
+
+    /** Lets a test's fresh application build its own instance instead of reusing an earlier test's. */
+    fun reset() {
+        shared = null
+    }
 }
+
+internal fun resetSharedSignInAlertsForTest() = SignInAlertsHolder.reset()
 
 /** Every signed-in account's sign-in alerts. */
 internal val WhiteNoiseAppState.signInAlerts: SignInAlerts
@@ -66,7 +73,10 @@ internal suspend fun WhiteNoiseAppState.refreshSignInAlerts(accountRef: String) 
     }
 }
 
-/** Re-reads every signed-in account, so a sign-in found while no event stream listened is still announced. */
+/**
+ * Re-reads every signed-in account, so a sign-in found while no event stream listened, or while Android refused
+ * notifications, is still announced.
+ */
 internal suspend fun WhiteNoiseAppState.refreshAllSignInAlerts() {
     (accounts.map { it.label } + signInAlerts.snapshots.keys).distinct().forEach { refreshSignInAlerts(it) }
 }

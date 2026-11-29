@@ -49,6 +49,9 @@ internal interface NotificationDeliveryHost {
     /** True until startup publishes its first account list, while an empty list is not yet authoritative. */
     val startupAccountListPending: Boolean
 
+    /** Runs when Android allows notifications it refused before, so notices held back meanwhile can be posted. */
+    val onLocalNotificationPermissionGranted: () -> Unit
+
     /** Signed-in signing accounts whose setup is eligible for native push registration. */
     fun nativePushAccountRefs(): List<String>
 
@@ -472,7 +475,10 @@ internal class NotificationDeliveryController(
     }
 
     fun refreshLocalNotificationPermission() {
-        localNotificationPermissionGranted = localNotificationPresenter.canPostNotifications()
+        val granted = localNotificationPresenter.canPostNotifications()
+        val newlyGranted = granted && !localNotificationPermissionGranted
+        localNotificationPermissionGranted = granted
+        if (newlyGranted) host.onLocalNotificationPermissionGranted()
     }
 
     private fun updateBackgroundConnectionPreference(enabled: Boolean) {
