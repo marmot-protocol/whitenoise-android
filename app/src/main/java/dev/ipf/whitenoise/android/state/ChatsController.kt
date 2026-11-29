@@ -1898,10 +1898,10 @@ class ChatsController private constructor(
         row.lastMessage?.sender?.let(appState::requestProfile)
     }
 
-    /** Navigation input: the list or a conversation is shown; hidden, only the recompute pauses and flushes on return (#6). */
+    /** Navigation input: list or conversation shown; when hidden the recompute pauses and flushes on return (#6). */
     fun setChatListVisible(visible: Boolean) = presentationLifetime.setVisible(visible)
 
-    /** Host input: with no shell Activity started the list skips visible publication and enrichment, then flushes on start. */
+    /** Host input: with no shell Activity started, the list skips publication and enrichment, then flushes on start. */
     fun setChatListHostStarted(started: Boolean) = presentationLifetime.setHostStarted(started)
 
     /**

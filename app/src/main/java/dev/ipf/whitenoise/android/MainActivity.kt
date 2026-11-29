@@ -165,7 +165,7 @@ class MainActivity : AppCompatActivity() {
                     activeAccountRef = appState.activeAccountRef,
                     runtimeGeneration = appState.runtimeGeneration,
                 )
-        // Resolve the ViewModel before classifying this Activity; its factory runs only for a fresh ViewModelStore, not on recreation.
+        // Resolve the ViewModel before classifying this Activity; its factory runs only for a fresh ViewModelStore.
         mainShellStateHolder
         (application as WhiteNoiseApplication).mainShellProcessState.observeChatListHost(lifecycle)
         warmResumeLifecycleClass =
