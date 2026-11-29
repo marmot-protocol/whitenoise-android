@@ -5,7 +5,7 @@
     <string name="learn_share_title">Compartilhe seu perfil</string>
     <string name="learn_share_body">Abra Compartilhar e conectar para mostrar seu código QR ou enviar o link do seu perfil. Mantenha sua chave privada em segredo.</string>
     <string name="learn_actions_title">Responda ou reaja</string>
-    <string name="learn_actions_body">Deslize a mensagem em direção ao centro da conversa para responder. Toque e segure para ver mais ações, incluindo reações.</string>
+    <string name="learn_actions_body">Por padrão, deslize até o centro para responder. Altere em Configurações → Conversas → Ações de deslizar. Toque e segure para ver reações e mais.</string>
     <string name="learn_example_question">Vemo-nos amanhã?</string>
     <string name="learn_example_message">Até amanhã!</string>
     <string name="learn_show_actions">Mostrar ações da mensagem</string>

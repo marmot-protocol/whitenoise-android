@@ -5,7 +5,7 @@
     <string name="learn_share_title">分享你的个人资料</string>
     <string name="learn_share_body">打开“分享与连接”以展示二维码或分享个人资料链接。请妥善保管你的私钥。</string>
     <string name="learn_actions_title">回复或添加表情回应</string>
-    <string name="learn_actions_body">将消息向聊天中间滑动即可回复。长按消息可查看回应等更多操作。</string>
+    <string name="learn_actions_body">默认情况下，将消息向中间滑动即可回复。可在“设置 → 聊天 → 滑动操作”中更改。长按消息可查看回应等更多操作。</string>
     <string name="learn_example_question">明天见吗？</string>
     <string name="learn_example_message">明天见！</string>
     <string name="learn_show_actions">显示消息操作</string>
