@@ -92,7 +92,12 @@ def benchmark_energy(path, capture_sha256, device, scenario):
 
 
 def sample_energy(sample, scenario, config, campaign, directory):
-    """Check control evidence and normalize energy to the scenario unit."""
+    """Check control evidence and normalize energy to the scenario unit.
+
+    Idle energy covers the whole trace and becomes average power over its measured duration.
+    Event energy must cover one fixed slice of `window_ms` from the window start, so the
+    trace has to reach the slice end and delivery is judged within that slice.
+    """
     macrobenchmark = campaign["method"] == "macrobenchmark"
     source = "benchmark_json" if macrobenchmark else "energy_uws"
     require(fields(sample, SAMPLE_FIELDS | {source}), "invalid_sample")
@@ -114,6 +119,8 @@ def sample_energy(sample, scenario, config, campaign, directory):
         and number(sample["temperature_decicelsius"]),
         "invalid_measurement_window",
     )
+    event = not scenario.endswith("_idle")
+    require(not event or duration >= window, "slice_not_covered")
     require(
         all(integer(sample[key]) for key in ("received", "duplicates", "recovery_attempts"))
         and type(sample["receipt_before_window_end"]) is bool,
@@ -129,6 +136,8 @@ def sample_energy(sample, scenario, config, campaign, directory):
     if macrobenchmark:
         path = (directory / sample[source]).resolve()
         require(directory in path.parents, "invalid_benchmark_path")
+        # Benchmark energy spans the whole trace, so it equals the fixed slice only at the exact window.
+        require(not event or duration == window, "unsliced_event_energy")
         energy = benchmark_energy(path, sample["capture_sha256"], campaign["device"], scenario)
     else:
         energy = sample[source]
@@ -138,12 +147,16 @@ def sample_energy(sample, scenario, config, campaign, directory):
         and 1.01 * energy["total"] >= sum(energy[rail] for rail in ("cpu", "network", "memory")),
         "invalid_rail_energy",
     )
-    divisor = duration if scenario.endswith("_idle") else 1000
+    divisor = 1000 if event else duration
     return {rail: value / divisor for rail, value in energy.items()}, True
 
 
 def summarize_scenario(scenario, config, campaign, directory, used_captures):
-    """Summarize alternating pairs, requiring equal event windows for total energy."""
+    """Summarize alternating pairs, reserving capture digests only for a scenario with a result.
+
+    Digests are tracked locally and join `used_captures` once the scenario yields a result,
+    so a rejected scenario cannot make a valid one report `reused_capture`.
+    """
     require(fields(config, SCENARIO_FIELDS), "invalid_scenario_config")
     require(integer(config["window_ms"], MIN_WINDOW[scenario]), "invalid_measurement_window")
     expected = config["expected_messages"]
@@ -162,6 +175,7 @@ def summarize_scenario(scenario, config, campaign, directory, used_captures):
     samples = {"a": [], "b": []}
     temperatures = []
     failed_deliveries = {"a": 0, "b": 0}
+    scenario_captures = set()
     for pair in pairs:
         require(
             isinstance(pair, list) and len(pair) == 2
@@ -176,20 +190,16 @@ def summarize_scenario(scenario, config, campaign, directory, used_captures):
         for sample in pair:
             energy, delivery_ok = sample_energy(sample, scenario, config, campaign, directory)
             digest = sample["capture_sha256"]
-            require(digest not in used_captures, "reused_capture")
-            used_captures.add(digest)
+            require(digest not in used_captures and digest not in scenario_captures, "reused_capture")
+            scenario_captures.add(digest)
             arm = sample["arm"]
             samples[arm].append(energy)
             temperatures.append(sample["temperature_decicelsius"])
             failed_deliveries[arm] += not delivery_ok
     require(max(temperatures) - min(temperatures) <= 20, "temperature_spread")
     if any(failed_deliveries.values()):
+        used_captures.update(scenario_captures)
         return {"status": "delivery_failed", "pairs": len(pairs), "delivery_failures": failed_deliveries}
-    if not scenario.endswith("_idle"):
-        require(
-            all(first["duration_ms"] == second["duration_ms"] for first, second in pairs),
-            "mismatched_event_windows",
-        )
     total_a = [sample["total"] for sample in samples["a"]]
     total_b = [sample["total"] for sample in samples["b"]]
     deltas = [100 * (b - a) / a for a, b in zip(total_a, total_b)]
@@ -205,6 +215,7 @@ def summarize_scenario(scenario, config, campaign, directory, used_captures):
         "max_change_percent": max(deltas),
     }
     total_spread = 100 * (max(totals) - min(totals)) / statistics.median(totals)
+    used_captures.update(scenario_captures)
     return summary, total_spread, temperature_range
 
 

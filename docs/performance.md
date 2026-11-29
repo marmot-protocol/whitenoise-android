@@ -801,25 +801,33 @@ are identical for A/A. The `scenarios` object maps each measured scenario to:
   `receipt_before_window_end`, and `recovery_attempts`. For idle, record
   zero received and a false receipt flag. When the disabled fixture is in
   effect, record Push mode and the revoked notification permission.
-  Both arms of a Push burst or reconnect pair must use the same measured
-  duration because the report compares total energy. Idle reports average
-  power using each sample's measured duration.
+  Idle reports average power using each sample's measured duration. Push
+  burst and reconnect compare total energy over one fixed slice of
+  `window_ms` from the start of the measured window, the same length in
+  both arms and in A/A. Each trace must reach the slice end, so
+  `duration_ms` is at least `window_ms`. Count `received`, `duplicates`,
+  `receipt_before_window_end` and `recovery_attempts` within that slice.
 - For Macrobenchmark, set each sample's `benchmark_json` to the path of its
   unmodified one-iteration `*-benchmarkData.json` relative to the campaign
   directory. Set `capture_sha256` to that file's SHA-256. For direct Perfetto
   collection, set `capture_sha256` to the private trace's digest and supply
   `energy_uws` with `total`, `cpu`, `network` and `memory` from the measured
-  slice. Sum the same available hardware rails for all samples across A/A and
-  A/B. For a verified delivery failure without an energy report, record
-  the failed delivery counts and use null for `benchmark_json` or `energy_uws`.
+  slice. Benchmark energy spans the whole trace, so a Macrobenchmark Push
+  burst or reconnect sample is usable only when its trace lasts exactly
+  `window_ms`. Otherwise, take the fixed slice from the retained trace and
+  report it with the `perfetto` method. Sum the same available hardware
+  rails for all samples across A/A and A/B. For a verified delivery failure
+  without an energy report, record the failed delivery counts and use null
+  for `benchmark_json` or `energy_uws`.
   Use a digest of the retained failure evidence if a capture was unavailable.
 
 The A/A noise floor is the largest absolute paired percentage change observed
-on that scenario. A/A requires a temperature spread of at most 2°C and a
-total-power or energy range of at most 25% of its median. A/B checks the
-combined temperature range against the same limit and reports the paired
-median and range against the floor. Delivery failure suppresses an energy
-verdict. Missing evidence and unstable calibration are inconclusive. The command
+on that scenario. Each capture digest may appear once across both campaigns.
+A scenario that is rejected does not reserve its digests. A/A requires a
+temperature spread of at most 2°C and a total-power or energy range of at
+most 25% of its median. A/B checks the combined temperature range against
+the same limit and reports the paired median and range against the floor.
+Delivery failure suppresses an energy verdict. Missing evidence and unstable calibration are inconclusive. The command
 always reports the evidence status as JSON and exits successfully for evaluation
 outcomes, including higher energy. Keep the campaign inputs and raw traces
 private. The battery measurements are advisory and need no PR status check.

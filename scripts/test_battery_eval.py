@@ -80,22 +80,61 @@ class BatteryEvalTest(unittest.TestCase):
 
         self.assertEqual({"status": "inconclusive", "reason": "unbalanced_order"}, result)
 
-    def test_total_energy_requires_equal_actual_windows_in_each_pair(self):
-        """Equal power over different event windows cannot yield an energy verdict."""
+    def test_event_energy_accepts_traces_that_cover_the_fixed_slice(self):
+        """Event energy over one fixed slice tolerates ordinary trace-length variation between arms."""
+        aa = campaign(scenario="push_burst")
+        baseline, candidate = aa["scenarios"]["push_burst"]["pairs"][0]
+        baseline.update(duration_ms=30008)
+        candidate.update(duration_ms=30029)
+        calibration = self.write(aa, "calibration.json")
+        self.assertEqual("calibrated", report(calibration)["scenarios"]["push_burst"]["status"])
+
+        ab = campaign(True, "push_burst", (10,) * 5)
+        for pair in ab["scenarios"]["push_burst"]["pairs"]:
+            pair[0].update(duration_ms=30017)
+            pair[1].update(duration_ms=30003)
+        result = report(self.write(ab), calibration)["scenarios"]["push_burst"]
+        self.assertEqual("higher_energy", result["status"])
+
+    def test_event_energy_rejects_traces_shorter_than_the_slice(self):
+        """A trace that ends before the fixed slice cannot supply its energy or delivery evidence."""
         for scenario in ("push_burst", "reconnect"):
             with self.subTest(scenario=scenario):
                 value = campaign(scenario=scenario)
                 config = value["scenarios"][scenario]
                 if scenario == "reconnect":
                     config["max_recovery_attempts"] = 2
-                baseline, candidate = config["pairs"][0]
-                baseline.update(duration_ms=31500)
-                candidate.update(duration_ms=28500)
-                baseline["energy_uws"]["total"] = 6_300_000
-                candidate["energy_uws"]["total"] = 5_700_000
+                config["pairs"][0][1].update(duration_ms=29990)
 
                 result = report(self.write(value))["scenarios"][scenario]
-                self.assertEqual({"status": "inconclusive", "reason": "mismatched_event_windows"}, result)
+                self.assertEqual({"status": "inconclusive", "reason": "slice_not_covered"}, result)
+
+    def test_macrobenchmark_event_energy_must_span_exactly_the_slice(self):
+        """Whole-trace benchmark energy is a fixed slice only when the trace equals the window."""
+        value = campaign(scenario="push_burst")
+        value["method"] = "macrobenchmark"
+        sample = value["scenarios"]["push_burst"]["pairs"][0][0]
+        del sample["energy_uws"]
+        sample.update(benchmark_json="unused-benchmarkData.json", duration_ms=30008)
+
+        result = report(self.write(value))["scenarios"]["push_burst"]
+        self.assertEqual({"status": "inconclusive", "reason": "unsliced_event_energy"}, result)
+
+    def test_invalid_scenario_does_not_reserve_captures_of_a_valid_one(self):
+        """Capture digests from a rejected scenario never invalidate another scenario, in either key order."""
+        idle = campaign()["scenarios"]["push_idle"]
+        burst = campaign(scenario="push_burst")["scenarios"]["push_burst"]
+        burst["pairs"][0][0]["capture_sha256"] = idle["pairs"][0][0]["capture_sha256"]
+        burst["pairs"][-1][1].update(charging=True)
+        for order in (("push_burst", "push_idle"), ("push_idle", "push_burst")):
+            with self.subTest(order=order):
+                value = campaign()
+                value["scenarios"] = {"push_burst": burst, "push_idle": idle}
+                value["scenarios"] = {key: value["scenarios"][key] for key in order}
+
+                result = report(self.write(value))["scenarios"]
+                self.assertEqual("calibrated", result["push_idle"]["status"])
+                self.assertEqual("inconclusive", result["push_burst"]["status"])
 
     def test_delivery_failure_surfaces_without_a_rail_sample(self):
         aa = self.write(campaign(scenario="push_burst"), "calibration.json")
