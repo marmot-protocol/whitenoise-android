@@ -48,7 +48,8 @@ class ChatRowStartupFixtureSelectorTest {
 
     @Test fun rowNamedLikeTheEmptyHeadingIsAPopulatedFixtureRow() {
         val state = ChatRowPortFixtures.state(context)
-        val item = ChatRowPortFixtures.item()
+        // Production rows are tagged with the hex group id; the shared fixture's "g1" would not match.
+        val item = ChatRowPortFixtures.item().let { it.copy(group = it.group.copy(groupIdHex = "a".repeat(64))) }
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column {
