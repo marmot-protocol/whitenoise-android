@@ -100,7 +100,8 @@ class NotificationProfileTileService : TileService() {
                 val context = this@NotificationProfileTileService
                 if (currentModel() == NotificationProfileTileModel.Unavailable) return@launch
                 if (!notificationProfileTileAppLockRequired(context)) {
-                    context.prepareEmojiLabels(store.state.value.profiles.map { it.label })
+                    val labels = store.state.value.profiles.map { it.label }
+                    context.prepareEmojiLabels(labels)
                 }
                 if (isLocked || currentModel() == NotificationProfileTileModel.Unavailable) return@launch
                 if (notificationProfileTileAppLockRequired(context)) {
