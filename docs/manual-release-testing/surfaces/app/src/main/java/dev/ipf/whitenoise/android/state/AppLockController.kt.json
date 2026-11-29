@@ -28,6 +28,14 @@
           "SEC-001",
           "SEC-002"
         ]
+      },
+      {
+        "surface": "Boot-relative unlock baseline captured at unlock and background",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt",
+        "anchor": "nowElapsedRealtime: Long = SystemClock.elapsedRealtime()",
+        "test_ids": [
+          "SEC-002"
+        ]
       }
     ]
   },
