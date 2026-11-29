@@ -187,19 +187,28 @@ class PdfMetadataEdgeCaseTest {
             """<rdf:Description rdf:about="" xmlns:a="$PDFA_NAMESPACE" a:part="2" a:conformance="u"/>"""
         val packet = """<rdf:RDF xmlns:rdf="$RDF_NAMESPACE">$description</rdf:RDF>"""
 
-        val utf16 = PdfXmpPacket.replacing(packet.toByteArray(Charsets.UTF_16)).head.text()
-        assertTrue(utf16.contains("""pdfaid:part="2" pdfaid:conformance="U""""))
+        fun replacement(bytes: ByteArray) = PdfXmpPacket.replacing(bytes).head.text()
+        val kept = """pdfaid:part="2" pdfaid:conformance="U""""
 
-        val withDtd =
-            """<!DOCTYPE rdf:RDF [<!ENTITY two "2">]>""" +
-                packet.replace("""a:part="2"""", """a:part="&two;"""")
-        assertFalse(
-            PdfXmpPacket
-                .replacing(withDtd.toByteArray())
-                .head
-                .text()
-                .contains("pdfaid"),
-        )
+        // With a byte order mark, and little-endian without one.
+        assertTrue(replacement(packet.toByteArray(Charsets.UTF_16)).contains(kept))
+        assertTrue(replacement(packet.toByteArray(Charsets.UTF_16LE)).contains(kept))
+
+        // A DTD is refused before parsing, also after a declaration, a comment and in UTF-16.
+        val entityPacket = packet.replace("""a:part="2"""", """a:part="&two;"""")
+        val dtd = """<!DOCTYPE rdf:RDF [<!ENTITY two "2">]>"""
+        listOf(
+            "$dtd$entityPacket".toByteArray(),
+            "<?xml version=\"1.0\"?>\n<!-- note -->\n$dtd$entityPacket".toByteArray(),
+            "$dtd$entityPacket".toByteArray(Charsets.UTF_16),
+        ).forEach { assertFalse(replacement(it).contains("pdfaid")) }
+        assertTrue(replacement("<!-- $dtd -->\n$packet".toByteArray()).contains(kept))
+
+        // Only the first RDF graph describes the document.
+        val secondGraph =
+            """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="$RDF_NAMESPACE">""" +
+                """<rdf:Description rdf:about=""/></rdf:RDF>$packet</x:xmpmeta>"""
+        assertFalse(replacement(secondGraph.toByteArray()).contains("pdfaid"))
 
         // Nesting past the depth bound ends the read; the part read before it is kept, the conformance after it is not.
         val deep = "<x>".repeat(10_000) + "</x>".repeat(10_000)
