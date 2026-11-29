@@ -258,6 +258,58 @@ class ChatListConnectivityLifecycleTest {
         assertEquals("the new owner takes its own fresh sample on resume", countAtStop + 1, refreshCount)
     }
 
+    /**
+     * The chat list leaves composition while a conversation is open. Coming back within the same
+     * foreground must not read as a resume, because each foreground revalidation starts an account
+     * catch-up; a real STOP/START while the list was away still revalidates once on its return.
+     */
+    @Test
+    fun returningToTheListRevalidatesOnlyAfterARealForeground() {
+        val lifecycleOwner = StartedLifecycleOwner()
+        val owner = Any()
+        var listShown by mutableStateOf(true)
+        var foregroundCount = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                if (listShown) {
+                    ConnectivityEdgeRefreshEffects(
+                        effectOwner = owner,
+                        activeAccountRef = ACCOUNT,
+                        runtimeGeneration = RUNTIME_GENERATION,
+                        hasValidatedInternet = true,
+                        relaysConnected = true,
+                        foregroundEpoch = rememberConnectivityForegroundEpoch(),
+                        revalidateConnectionReadiness = { error("explicit sources must be used") },
+                        revalidateOnForeground = { foregroundCount += 1 },
+                        revalidateOnRelaySample = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first composition revalidates the foreground it starts in", 1, foregroundCount)
+
+        repeat(2) {
+            composeRule.runOnUiThread { listShown = false }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { listShown = true }
+            composeRule.waitForIdle()
+        }
+        assertEquals("returning within the same foreground is not a resume", 1, foregroundCount)
+
+        composeRule.runOnUiThread { listShown = false }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
+            lifecycleOwner.handle(Lifecycle.Event.ON_STOP)
+            lifecycleOwner.handle(Lifecycle.Event.ON_START)
+            lifecycleOwner.handle(Lifecycle.Event.ON_RESUME)
+            listShown = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("a resume while the list was away revalidates once on return", 2, foregroundCount)
+    }
+
     /** Retained readiness and source counters around the production lifecycle effects. */
     private class HealthyResumeFixture {
         val lifecycleOwner = StartedLifecycleOwner()

@@ -25,25 +25,51 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.WeakHashMap
+
+/**
+ * The host's `ON_START` count and the last foreground it revalidated, kept per host lifecycle rather
+ * than per composition.
+ *
+ * The chat list leaves composition while a conversation is open. A count it remembered itself
+ * restarted at zero on every return, and the `ON_START` replayed to its new observer read as a
+ * foreground resume, so each Back from a conversation started a full account catch-up that held
+ * native storage while the next conversation opened.
+ */
+private class HostForegroundEpoch {
+    var epoch by mutableIntStateOf(0)
+    var revalidated: Any? = null
+    private var observed = false
+
+    /** Counts every later `ON_START`. The registration replay counts the start already under way. */
+    fun observe(lifecycle: Lifecycle) {
+        if (observed) return
+        observed = true
+        lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) epoch++ })
+    }
+}
+
+// Main thread only, like the lifecycles it is keyed by. Weak keys let a destroyed host go.
+private val hostForegroundEpochs = WeakHashMap<Lifecycle, HostForegroundEpoch>()
+
+@Composable
+private fun rememberHostForegroundEpoch(): HostForegroundEpoch {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val host = remember(lifecycle) { hostForegroundEpochs.getOrPut(lifecycle, ::HostForegroundEpoch) }
+    DisposableEffect(host, lifecycle) {
+        host.observe(lifecycle)
+        onDispose { }
+    }
+    return host
+}
 
 /**
  * Counter that increments once per host `ON_START`, so a `LaunchedEffect` keyed on it can detect a
- * foreground resume distinctly from any other recomposition.
+ * foreground resume distinctly from any other recomposition. It belongs to the host lifecycle, so a
+ * composition that leaves and returns reads the same value instead of a new resume.
  */
 @Composable
-internal fun rememberConnectivityForegroundEpoch(): Int {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var foregroundEpoch by remember { mutableIntStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_START) foregroundEpoch++
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    return foregroundEpoch
-}
+internal fun rememberConnectivityForegroundEpoch(): Int = rememberHostForegroundEpoch().epoch
 
 /**
  * Whether the host activity is currently stopped.
@@ -180,8 +206,15 @@ internal fun ConnectivityEdgeRefreshEffects(
     revalidateOnForeground: () -> Unit = revalidateConnectionReadiness,
     revalidateOnRelaySample: () -> Unit = revalidateConnectionReadiness,
 ) {
+    val host = rememberHostForegroundEpoch()
     LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch) {
-        if (foregroundEpoch > 0 && hasValidatedInternet) revalidateOnForeground()
+        val foreground = listOf(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch)
+        // Returning from a conversation re-enters composition within the same foreground, which this
+        // owner, account and runtime already revalidated.
+        if (foregroundEpoch > 0 && hasValidatedInternet && host.revalidated != foreground) {
+            host.revalidated = foreground
+            revalidateOnForeground()
+        }
     }
     LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, relaysConnected) {
         if (hasValidatedInternet && !relaysConnected) revalidateOnRelaySample()
