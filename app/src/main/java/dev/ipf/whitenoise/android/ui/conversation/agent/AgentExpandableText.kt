@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
 
 /**
  * Text that shows its first [maxLines] lines and offers Show all when more exists, so a long
@@ -35,17 +37,19 @@ internal fun AgentExpandableText(
     var expanded by rememberSaveable(text.text) { mutableStateOf(false) }
     var overflows by rememberSaveable(text.text) { mutableStateOf(false) }
     Column {
-        SelectionContainer {
-            Text(
-                text = text,
-                modifier = modifier,
-                style = style,
-                maxLines = if (expanded) Int.MAX_VALUE else maxLines,
-                // Ellipsis would collapse unwrapped code to one line; clip it at the line limit instead.
-                overflow = if (softWrap) TextOverflow.Ellipsis else TextOverflow.Clip,
-                softWrap = softWrap,
-                onTextLayout = { layout -> if (!expanded) overflows = layout.hasVisualOverflow },
-            )
+        CompositionLocalProvider(publicSelectionClipboard()) {
+            SelectionContainer {
+                Text(
+                    text = text,
+                    modifier = modifier,
+                    style = style,
+                    maxLines = if (expanded) Int.MAX_VALUE else maxLines,
+                    // Ellipsis would collapse unwrapped code to one line; clip it at the line limit instead.
+                    overflow = if (softWrap) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    softWrap = softWrap,
+                    onTextLayout = { layout -> if (!expanded) overflows = layout.hasVisualOverflow },
+                )
+            }
         }
         if (overflows) {
             TextButton(onClick = { expanded = !expanded }) {
