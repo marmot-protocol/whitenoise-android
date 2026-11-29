@@ -335,13 +335,13 @@ internal fun MainShell(
                 )
         }
     }
-    // Notification-open route slots, keyed exactly as they were inline (#3309). `routing` is true
-    // while a tapped notification for a non-active account is mid-resolution (switching account /
-    // awaiting its chat list). It holds a single stable loading state over the multi-step route so
-    // the chat list never paints as an intermediate stop between the switch and the conversation.
+    // Notification-open route slots, keyed exactly as they were inline (#3309). `routing` holds one stable loading
+    // state while a tap resolves, so the chat list never paints between an account switch and the conversation. The
+    // chat underneath reads nothing while it routes or a chat link settles, and a deferred retry releases it (#4186).
     val notificationRoute =
         rememberNotificationOpenRouteState(appState, inboundNotificationTarget, inboundNotificationRequestId)
     val routingNotification = notificationRoute.routing
+    SideEffect { appState.holdConversationReads(inboundChatLinkPending || routingNotification) }
     var routingShare by remember(inboundShareRequest?.requestId) {
         mutableStateOf(inboundShareRequest != null)
     }

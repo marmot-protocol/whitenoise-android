@@ -54,6 +54,9 @@ interface InboundRouteGenerations {
     /** Advances for every accepted route or link. */
     val routeGeneration: Long
 
+    /** The generation the pending inbound link was delivered under. Each delivery, even of the same link, is new. */
+    val linkRequestId: Long
+
     /** Records a newer route or link: one that bypasses intent routing, or a chat link tapped inside the app. */
     fun supersede()
 }
@@ -73,6 +76,9 @@ class NotificationInboundState(
     override var routeGeneration by mutableLongStateOf(savedState[ROUTE_GENERATION_KEY] ?: 0L)
         private set
 
+    override var linkRequestId by mutableLongStateOf(0L)
+        private set
+
     /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */
     override fun supersede() {
         routeGeneration += 1
@@ -89,6 +95,7 @@ class NotificationInboundState(
     ): InboundIntentRouting {
         val current = InboundIntentRouting(target, profilePayload, shareRequest, requestId)
         if (parsedTarget != null || parsedShare != null || dataString != null) supersede()
+        if (parsedTarget == null && parsedShare == null && dataString != null) linkRequestId = routeGeneration
         return routeInboundIntent(parsedTarget, parsedShare, dataString, current).also { routing ->
             target = routing.notificationTarget
             requestId = routing.notificationRequestId

@@ -3,12 +3,17 @@ package dev.ipf.whitenoise.android.ui
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.NotificationInboundState
+import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.STARTUP_LOADING_TEST_TAG
@@ -16,12 +21,19 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -76,23 +88,145 @@ class InboundLinkCoverageTest {
         }
     }
 
-    private fun readyAccountFixture(context: Context): NotificationBootstrapTestFixture {
-        val account =
-            AccountSummaryFfi(
-                label = "fixture",
-                accountIdHex = "a".repeat(64),
-                localSigning = true,
-                externalSigning = false,
-                signedOut = false,
-                running = true,
-                unlinked = false,
-            )
+    /**
+     * The same chat link delivered again while its first lookup is still reading opens the chat: the second delivery
+     * restarts the lookup under its own ID instead of discarding the first as stale and losing both (#4186).
+     */
+    @Test
+    fun aRepeatedDeliveryOfTheSameLinkStillOpensTheChat() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val lookupStarted = CountDownLatch(1)
+        val releaseLookup = CountDownLatch(1)
+        val fixture =
+            readyAccountFixture(context) { _, groupIdHex ->
+                lookupStarted.countDown()
+                releaseLookup.await(LOOKUP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                chatRow(groupIdHex)
+            }
+        runBlocking { fixture.bootstrap() }
+        val inbound = NotificationInboundState()
+        val pending = mutableStateOf<String?>(null)
+        val opened = CopyOnWriteArrayList<NotificationTarget?>()
+        try {
+            composeRule.setContent {
+                InboundLinkEffect(
+                    inboundProfilePayload = pending.value,
+                    appState = fixture.appState,
+                    profileEntryTicket = null,
+                    onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
+                    onChatLinkResolved = { _, target -> opened += target },
+                    showChatLinkOutcome = {},
+                    routeGenerations = inbound,
+                )
+            }
+            composeRule.runOnIdle { pending.value = inbound.route(null, null, LINKED_CHAT, null, null).profilePayload }
+            composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
+                ShadowLooper.idleMainLooper()
+                lookupStarted.count == 0L
+            }
+            composeRule.runOnIdle {
+                pending.value = inbound.route(null, null, LINKED_CHAT, pending.value, null).profilePayload
+            }
+            releaseLookup.countDown()
+            composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
+                ShadowLooper.idleMainLooper()
+                pending.value == null && opened.isNotEmpty()
+            }
+
+            assertEquals(listOf(chatLinkTarget(FIXTURE_ACCOUNT, LINKED_GROUP)), opened)
+        } finally {
+            releaseLookup.countDown()
+            fixture.close()
+        }
+    }
+
+    /**
+     * An account chooser offered for a chat link that only other accounts hold keeps the chat behind it from reading
+     * until the user picks or cancels, although the link itself is already consumed (#4186).
+     */
+    @Test
+    fun theAccountChooserHoldsReadsUntilItCloses() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fixture =
+            readyAccountFixture(context, extraAccounts = listOf("second", "third")) { accountRef, groupIdHex ->
+                chatRow(groupIdHex).takeIf { accountRef != FIXTURE_ACCOUNT }
+            }
+        runBlocking { fixture.bootstrap() }
+        val app = fixture.appState
+        app.markDefaultNotificationsEnableAttempted()
+        val shell = MainShellStateHolder(app, SavedStateHandle())
+        val pending = mutableStateOf<String?>(LINKED_CHAT)
+        val visible = mutableStateOf(true)
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    if (visible.value) {
+                        WhiteNoiseApp(
+                            app,
+                            shell,
+                            0,
+                            0,
+                            inboundProfilePayload = pending.value,
+                            onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
+                        )
+                    }
+                }
+            }
+            val title = context.getString(R.string.chat_link_choose_account_title)
+            composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
+                ShadowLooper.idleMainLooper()
+                composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.runOnIdle {
+                assertNull(pending.value)
+                assertTrue(app.suppression.readsHeld)
+            }
+
+            composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+            composeRule.waitForIdle()
+
+            composeRule.runOnIdle { assertFalse(app.suppression.readsHeld) }
+        } finally {
+            composeRule.runOnIdle {
+                visible.value = false
+                shell.release()
+            }
+            composeRule.waitForIdle()
+            fixture.close()
+        }
+    }
+
+    private fun readyAccountFixture(
+        context: Context,
+        extraAccounts: List<String> = emptyList(),
+        onChatListRow: ((accountRef: String, groupIdHex: String) -> ChatListRowFfi?)? = null,
+    ): NotificationBootstrapTestFixture {
+        val accounts =
+            (listOf(FIXTURE_ACCOUNT) + extraAccounts).mapIndexed { index, label ->
+                AccountSummaryFfi(
+                    label = label,
+                    accountIdHex = ('a' + index).toString().repeat(64),
+                    localSigning = true,
+                    externalSigning = false,
+                    signedOut = false,
+                    running = true,
+                    unlinked = false,
+                )
+            }
         val row = chatRow("b".repeat(64)).copy(title = "Existing chat", groupName = "Existing chat")
         return NotificationBootstrapTestFixture(
             context,
-            accounts = listOf(account),
+            accounts = accounts,
             chatListRows = listOf(row),
             emitStartupNotification = false,
+            onChatListRow = onChatListRow,
         )
+    }
+
+    private companion object {
+        const val FIXTURE_ACCOUNT = "fixture"
+        const val LINKED_GROUP = "0123456789abcdef0123456789abcdef"
+        const val LINKED_CHAT = "marmot://chat/$LINKED_GROUP"
+        const val LOOKUP_TIMEOUT_SECONDS = 5L
     }
 }

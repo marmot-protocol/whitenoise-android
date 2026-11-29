@@ -164,7 +164,8 @@ class ChatLinkRouteOrderingTest {
 
     /**
      * Every routed intent advances the generation a lookup compares against, and so does a sign-in alert, profile
-     * chooser or update tap that bypasses routing. A plain launcher intent routes nothing and leaves it alone.
+     * chooser or update tap that bypasses routing. A plain launcher intent routes nothing and leaves it alone. Only a
+     * delivered link takes a new link request ID, so a newer route never restarts a link lookup.
      */
     @Test
     fun everyInboundRouteAdvancesTheGeneration() {
@@ -177,6 +178,7 @@ class ChatLinkRouteOrderingTest {
         inbound.supersede()
 
         assertEquals(3L, inbound.routeGeneration)
+        assertEquals(1L, inbound.linkRequestId)
     }
 
     private companion object {

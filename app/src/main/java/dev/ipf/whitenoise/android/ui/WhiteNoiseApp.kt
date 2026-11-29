@@ -259,10 +259,9 @@ internal fun WhiteNoiseApp(
             null
         }
     val visiblePickerRequest = visibleShareRequest.takeUnless { visibleShareDirectGroupId != null }
-    // A chat link resolves over the current screen, which reads nothing until the link's route settles (#4186).
+    // A chat link resolves over the current screen, which reads nothing until the link, its chooser and route settle.
     val payloadShowsRootLoading = remember(inboundProfilePayload) { inboundProfilePayload.showsRootLoading() }
     val chatLinkPending = inboundProfilePayload != null && !payloadShowsRootLoading
-    SideEffect { appState.holdConversationReads(chatLinkPending || inboundNotificationTarget != null) }
     val inboundRoutePending =
         inboundNotificationTarget != null ||
             inboundProfilePayload != null ||
@@ -434,6 +433,7 @@ internal fun WhiteNoiseApp(
     val inAppChatLinks = remember(scope) { InAppChatLinkLookups(scope) { currentRouteGenerations } }
     val routeGeneration = routeGenerations?.routeGeneration ?: 0L
     ChatLinkChoiceSupersededEffect(chatLinkChoice, routeGeneration) { chatLinkChoice = null }
+    val chatLinkReadsHeld = chatLinkPending || chatLinkChoice?.routeGeneration == routeGeneration
     val inAppLinkHandler =
         remember(appState) {
             InAppLinkHandler(
@@ -727,7 +727,7 @@ internal fun WhiteNoiseApp(
                                                         },
                                                         inboundAppUpdateTap = inboundAppUpdateTap,
                                                         onAppUpdateTapHandled = onAppUpdateTapHandled,
-                                                        inboundChatLinkPending = chatLinkPending,
+                                                        inboundChatLinkPending = chatLinkReadsHeld,
                                                     )
                                                 }
                                             }

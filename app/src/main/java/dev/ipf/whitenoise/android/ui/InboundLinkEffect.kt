@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
@@ -28,10 +27,12 @@ internal fun InboundLinkEffect(
     showChatLinkOutcome: (ChatLinkOutcome) -> Unit,
     routeGenerations: InboundRouteGenerations? = null,
 ) {
-    // The generation this link was accepted under. A newer route or in-app link moves it on (#4186).
-    val acceptedAt = remember(inboundProfilePayload) { routeGenerations?.routeGeneration }
+    // The delivery this link arrived with. A newer route or in-app link moves the generation on, and a repeated
+    // delivery of the same link restarts the lookup under its own ID (#4186).
+    val acceptedAt = routeGenerations?.linkRequestId
     LaunchedEffect(
         inboundProfilePayload,
+        acceptedAt,
         appState.phase,
         appState.appLock.screenVisible,
         appState.appLock.evaluationPending,
@@ -46,6 +47,8 @@ internal fun InboundLinkEffect(
             // A route or link accepted while this read ran wins, and this link is only consumed (#4186).
             val outcome = resolveChatLinkOutcome(chatLink, appState).ifStillCurrent(routeGenerations, acceptedAt)
             outcome?.let(showChatLinkOutcome)
+            // A newer delivery of this link restarted the lookup, and that lookup acknowledges it.
+            if (routeGenerations?.linkRequestId != acceptedAt) return@LaunchedEffect
             onProfilePayloadHandled(payload)
             return@LaunchedEffect onChatLinkResolved(payload, (outcome as? ChatLinkOutcome.Open)?.target)
         }

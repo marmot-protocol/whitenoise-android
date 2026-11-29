@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -414,6 +415,38 @@ class NotificationAccountIsolationNavigationTest {
 
         composeRule.runOnIdle { selectedChatId.value = LINKED_GROUP }
         awaitCondition { observed.lastOrNull() == Triple(TARGET_ACCOUNT, LINKED_GROUP, true) }
+    }
+
+    /**
+     * A notification route whose exact read stays inconclusive drops its overlay and keeps the tap for a later
+     * chat-list update. The chat underneath reads again while it waits, instead of staying held by the retry (#4186).
+     */
+    @Test
+    fun inconclusiveRouteReleasesHeldReadsWhileItsTapWaits() {
+        val gate = AccountRouteOrderGate(preloadFinishesFirst = false, projectionAvailable = false)
+        val appState = appState(fakeMarmot(gate))
+        val routed = routedTarget(TARGET_ACCOUNT)
+        val handled = AtomicBoolean(false)
+
+        appState.setAppInForeground(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MainShell(
+                    appState = appState,
+                    inboundNotificationTarget = routed.notificationTarget,
+                    inboundNotificationRequestId = routed.notificationRequestId,
+                    onNotificationTargetHandled = { _, _ -> handled.set(true) },
+                )
+            }
+        }
+
+        awaitCondition { gate.preloadStarted.count == 0L }
+        assertTrue(appState.suppression.readsHeld)
+        gate.releasePreload.countDown()
+        awaitCondition(failureMessage = { "projection reads=${gate.projectionReadCount.get()}" }) {
+            gate.projectionReadCount.get() >= 2 && !appState.suppression.readsHeld
+        }
+        assertFalse(handled.get())
     }
 
     /** An ordinary account switch dismisses source cards and keeps the destination's. */
