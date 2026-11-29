@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerFlow.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RemoteSignerFlow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerFlow.kt",
+        "anchor": "fun RemoteSignerFlow(",
+        "test_ids": [
+          "ONB-027",
+          "ONB-028",
+          "ONB-029"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "The native handshake retires the pasted bunker link before handing off sign-in",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerFlow.kt",
+        "anchor": "override fun onBunkerLinkSpent(",
+        "test_ids": ["ONB-027"]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

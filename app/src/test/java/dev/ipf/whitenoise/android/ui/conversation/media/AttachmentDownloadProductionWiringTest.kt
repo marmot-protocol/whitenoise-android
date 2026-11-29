@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,8 +14,8 @@ class AttachmentDownloadProductionWiringTest {
     @Test
     fun videoCacheEffectValidatesRetainedFilesOnIo() {
         val effect =
-            source("MediaVideo.kt")
-                .substringAfter("private fun rememberCachedVideoAttachmentFileState(")
+            source("MediaVideoCache.kt")
+                .substringAfter("internal fun rememberCachedVideoAttachmentFileState(")
                 .substringBefore("/** Keeps a resolver")
                 .normalized()
 
@@ -34,7 +35,7 @@ class AttachmentDownloadProductionWiringTest {
     /** Clearing an invalid retained file restarts the viewer resolver, while playback failure still requires Retry. */
     @Test
     fun viewerCacheInvalidationRestartsOnlyAdmittedMaterialization() {
-        val viewer = source("MediaVideo.kt").substringAfter("internal fun VideoViewerPage(").normalized()
+        val viewer = source("MediaVideoViewer.kt").substringAfter("internal fun VideoViewerPage(").normalized()
 
         assertTrue(
             "LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile)" in viewer,
@@ -67,7 +68,7 @@ class AttachmentDownloadProductionWiringTest {
     @Test
     fun visibleMediaPromotesAnAutomaticTransferWhenTheUserTapsIt() {
         val image = source("MediaImageBubbles.kt").normalized()
-        val video = source("MediaVideo.kt").normalized()
+        val video = mediaVideoSources().normalized()
         val voice = source("MediaVoice.kt").normalized()
 
         // The image surfaces share one holder, so each wiring call appears once there and both composables call it.
@@ -107,7 +108,7 @@ class AttachmentDownloadProductionWiringTest {
     @Test
     fun visualMediaPolicyUsesAMonotonicIntentAndHandlesQueuedCancellation() {
         val image = source("MediaImageBubbles.kt").normalized()
-        val video = source("MediaVideo.kt").normalized()
+        val video = mediaVideoSources().normalized()
         val voice = source("MediaVoice.kt").normalized()
 
         assertEquals(1, occurrences(image, "rememberAttachmentMaterializationIntent("))
@@ -286,11 +287,16 @@ class AttachmentDownloadProductionWiringTest {
 
     private fun source(fileName: String): String = projectSource("ui/conversation/media/$fileName")
 
+    /** The video surfaces span the bubble, grid tile, cache and viewer files. */
+    private fun mediaVideoSources(): String =
+        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
+            .joinToString("\n") { source(it) }
+
     private fun projectSource(relativePath: String): String =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
             File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing $relativePath source file")
+        ).firstOrNull(File::isFile)?.motionOwnerSource() ?: error("Missing $relativePath source file")
 
     private fun String.normalized(): String = replace(Regex("\\s+"), " ")
 }

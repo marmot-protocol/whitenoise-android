@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,16 +35,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -57,26 +59,26 @@ import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.ui.common.Avatar
-import dev.ipf.whitenoise.android.ui.common.GroupNameEmojiField
 import dev.ipf.whitenoise.android.ui.common.IMAGE_DOCUMENT_MIME_TYPES
+import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityImageCropFlow
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
-import dev.ipf.whitenoise.android.ui.common.ProseTextField
-import dev.ipf.whitenoise.android.ui.common.StickyFormActionBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
+import dev.ipf.whitenoise.android.ui.common.insertTextEntryEmoji
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
+import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetFieldAnchor
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
+import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.composer.insertEmojiAtSelection
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.profile.rememberAvatarImageAvailable
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
+import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
@@ -138,21 +140,40 @@ internal fun GroupEditScreen(
         // kind-1210 row) while this screen is open, and re-keying on those values
         // would re-init the fields and discard the user's in-progress edit. State
         // resets only when navigating to a different group. (CodeRabbit, #512.)
-        var name by
-            rememberSaveable(controller.group.groupIdHex, stateSaver = TextFieldValue.Saver) {
-                mutableStateOf(TextFieldValue(controller.group.name))
+        val name =
+            rememberSaveable(controller.group.groupIdHex, saver = TextFieldState.Saver) {
+                TextFieldState(controller.group.name, initialSelection = TextRange.Zero)
             }
-        var description by remember(controller.group.groupIdHex) { mutableStateOf(controller.group.description) }
+        val description = remember(controller.group.groupIdHex) { TextFieldState(controller.group.description) }
         // The values the editor opened with: a field the user left alone is not sent, even when
         // another admin changes it while the editor is open (#3704).
         val openedName = rememberSaveable(controller.group.groupIdHex) { controller.group.name }
         val openedDescription = rememberSaveable(controller.group.groupIdHex) { controller.group.description }
         var showEmojiPicker by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(false) }
+        val nameEmojiAnchor = rememberEmojiSheetFieldAnchor()
         var showImageSearch by remember { mutableStateOf(false) }
         var showGroupEmojiImagePicker by remember { mutableStateOf(false) }
         var avatarViewerOpen by remember { mutableStateOf(false) }
         var saving by remember { mutableStateOf(false) }
         var imageSaving by remember(imageOwner) { mutableStateOf(false) }
+        val sheetBusy by rememberUpdatedState(imageSaving || controller.mutationInFlight)
+        val searchState =
+            key(imageOwner, showImageSearch) {
+                rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true,
+                    confirmValueChange = { it != SheetValue.Hidden || !sheetBusy },
+                )
+            }
+        val searchTerminal = rememberSheetTerminalMotion(searchState)
+        val emojiImageState =
+            key(imageOwner, showGroupEmojiImagePicker) {
+                rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true,
+                    confirmValueChange = { it != SheetValue.Hidden || !sheetBusy },
+                )
+            }
+        val emojiImageTerminal = rememberSheetTerminalMotion(emojiImageState)
+
         val imageFailureScope =
             remember(imageOwner) {
                 GroupImageFailureScope({ appState.toast }, { appState.clearToast(it) })
@@ -191,12 +212,15 @@ internal fun GroupEditScreen(
         val hasGroupImage =
             ProfileSanitizer.protocolImageUrl(controller.group.avatarUrl) != null ||
                 controller.group.imageHashHex != null
+        val detailsChanged =
+            name.text.toString() != controller.group.name ||
+                description.text.toString() != controller.group.description
         // A photo being prepared or uploaded holds Save too, so a save cannot close the editor under it.
         val saveEnabled =
             !saving &&
                 !imageSaving &&
                 !controller.mutationInFlight &&
-                (name.text != controller.group.name || description != controller.group.description)
+                detailsChanged
 
         LaunchedEffect(nameEditable) {
             if (!nameEditable) showEmojiPicker = false
@@ -208,7 +232,14 @@ internal fun GroupEditScreen(
             controller.clearLastMutationError()
             appState.launchMutation {
                 try {
-                    if (controller.updateGroupProfile(name.text, description, openedName, openedDescription)) onBack()
+                    val saved =
+                        controller.updateGroupProfile(
+                            name.text.toString(),
+                            description.text.toString(),
+                            openedName,
+                            openedDescription,
+                        )
+                    if (saved) onBack()
                 } finally {
                     saving = false
                 }
@@ -218,6 +249,8 @@ internal fun GroupEditScreen(
         /** Apply or remove the encrypted group image and own any preparation failure shown here. */
         @Suppress("TooGenericExceptionCaught") // The callback can surface any non-cancellation preparation failure.
         fun updateImage(prepare: suspend () -> ImageUploadDraft?) {
+            val searchExit = searchTerminal
+            val emojiExit = emojiImageTerminal
             if (imageSaving || controller.mutationInFlight) return
             val failureAttempt = imageFailureScope.begin()
             imageSaving = true
@@ -227,8 +260,8 @@ internal fun GroupEditScreen(
                     val draft = prepare()
                     val change = ScopedGroupImageMutation(draft) { imageFailureScope.isCurrent(failureAttempt) }
                     if (controller.updateGroupImage(change)) {
-                        showImageSearch = false
-                        showGroupEmojiImagePicker = false
+                        searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false }
+                        emojiExit.closeWhenReady(ready = { !sheetBusy }) { showGroupEmojiImagePicker = false }
                     } else if (controller.lastMutationError != null) {
                         imageFailureScope.captureFailure(failureAttempt)
                     }
@@ -265,6 +298,7 @@ internal fun GroupEditScreen(
         /** Validate and publish a public HTTPS avatar URL for this group's current editor. */
         @Suppress("TooGenericExceptionCaught") // The FFI boundary can surface unchecked non-cancellation failures.
         fun setPublicAvatarUrl(url: String) {
+            val searchExit = searchTerminal
             val accountRef = appState.activeAccountRef
             if (accountRef == null || imageSaving || controller.mutationInFlight) return
             val failureAttempt = imageFailureScope.begin()
@@ -283,7 +317,7 @@ internal fun GroupEditScreen(
                 try {
                     val change = ScopedGroupImageMutation(safeUrl, attemptIsCurrent)
                     if (controller.updateGroupAvatarUrl(change)) {
-                        showImageSearch = false
+                        searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false }
                     } else if (attemptIsCurrent() && controller.lastMutationError != null) {
                         imageFailureScope.captureFailure(failureAttempt)
                     }
@@ -314,6 +348,7 @@ internal fun GroupEditScreen(
         ) {
             val accountRef = appState.activeAccountRef ?: return
             val editable = controller.isSelfMember && controller.isSelfAdmin && !controller.group.unrecoverable
+            val searchExit = searchTerminal
             val busy = imageSaving || controller.mutationInFlight
             if (!imageOwnerIsCurrent() || !editable || busy) return
             if (acceptedCrop) cropRecovery.accepted()
@@ -349,7 +384,7 @@ internal fun GroupEditScreen(
                             finished = { if (acceptedCrop) cropRecovery.settled() },
                         )
                     if (updated) {
-                        showImageSearch = false
+                        searchExit.closeWhenReady(ready = { !sheetBusy }) { showImageSearch = false }
                     } else if (attemptIsCurrent() && controller.lastMutationError != null) {
                         imageFailureScope.captureFailure(failureAttempt)
                     }
@@ -406,12 +441,14 @@ internal fun GroupEditScreen(
         pendingPublicPhoto?.let { selected ->
             val generation = imagePickGeneration.capture()
 
+            /** True while the picked photo still belongs to the current owner, pick generation and editable state. */
             fun selectionIsCurrent(): Boolean =
                 imageOwnerIsCurrent() &&
                     imagePickGeneration.isCurrent(generation) &&
                     pendingPublicPhoto == selected
             val gif = selected.gif
             dev.ipf.whitenoise.android.ui.common.ConfirmDialog(
+                ownerKey = Triple(imageOwner, generation, selected),
                 title = stringResource(if (gif) R.string.group_gif_upload_title else R.string.group_photo_upload_title),
                 message =
                     stringResource(if (gif) R.string.group_gif_upload_notice else R.string.group_photo_upload_notice),
@@ -505,7 +542,7 @@ internal fun GroupEditScreen(
             },
             bottomBar = {
                 if (canEdit) {
-                    StickyFormActionBar {
+                    SettingsBottomAction(elevated = false) {
                         WhiteNoiseButton(
                             onClick = { saveGroupProfile() },
                             enabled = saveEnabled,
@@ -527,40 +564,41 @@ internal fun GroupEditScreen(
                         .padding(vertical = WhiteNoiseSpacing.Section),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+                IdentityHeader(
+                    top = {
+                        Text(stringResource(R.string.group_photo_title), style = MaterialTheme.typography.titleMedium)
+                        groupPhotoVisibilityDetail(controller.group)?.let { detail ->
+                            Text(
+                                stringResource(detail),
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("group_edit.photoVisibility"),
+                            )
+                        }
+                    },
+                    avatar = { avatarSize ->
+                        Box(
+                            modifier =
+                                Modifier
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        enabled = groupAvatarImageAvailable,
+                                        onClickLabel = stringResource(R.string.profile_view_picture),
+                                        role = Role.Button,
+                                    ) { avatarViewerOpen = true },
+                        ) {
+                            Avatar(
+                                title = controller.title(groupTitleCopy),
+                                seed = controller.group.groupIdHex,
+                                size = avatarSize,
+                                pictureUrl = groupAvatarUrl.takeIf { encryptedGroupAvatar == null },
+                                picture = encryptedGroupAvatar,
+                                groupAnimation = groupAvatar.groupAnimation,
+                                pictureDomain = groupAvatar.pictureDomain,
+                            )
+                        }
+                    },
                 ) {
-                    Text(stringResource(R.string.group_photo_title), style = MaterialTheme.typography.titleMedium)
-                    groupPhotoVisibilityDetail(controller.group)?.let { detail ->
-                        Text(
-                            stringResource(detail),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("group_edit.photoVisibility"),
-                        )
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .clip(CircleShape)
-                                .clickable(
-                                    enabled = groupAvatarImageAvailable,
-                                    onClickLabel = stringResource(R.string.profile_view_picture),
-                                    role = Role.Button,
-                                ) { avatarViewerOpen = true },
-                    ) {
-                        Avatar(
-                            title = controller.title(groupTitleCopy),
-                            seed = controller.group.groupIdHex,
-                            size = GroupEditAvatarSize,
-                            pictureUrl = groupAvatarUrl.takeIf { encryptedGroupAvatar == null },
-                            picture = encryptedGroupAvatar,
-                            groupAnimation = groupAvatar.groupAnimation,
-                            pictureDomain = groupAvatar.pictureDomain,
-                        )
-                    }
                     if (imageSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Box {
                         WhiteNoiseFilledTonalButton(
@@ -602,32 +640,14 @@ internal fun GroupEditScreen(
                         )
                     }
                 }
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
-                ) {
-                    GroupNameEmojiField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = stringResource(R.string.group_name),
-                        emojiPickerOpen = showEmojiPicker,
-                        onEmojiPickerClick = {
-                            if (nameEditable) showEmojiPicker = true
-                        },
-                        enabled = nameEditable,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    ProseTextField(
-                        value = description,
-                        filled = true,
-                        onValueChange = { description = it },
-                        label = { Text(stringResource(R.string.group_description)) },
-                        minLines = 3,
-                        maxLines = 6,
-                        enabled = canEdit,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                GroupEditFields(
+                    name = name,
+                    description = description,
+                    enabled = nameEditable,
+                    nameEmojiAnchor = nameEmojiAnchor,
+                    emojiPickerOpen = showEmojiPicker,
+                    onEmojiPickerClick = { if (nameEditable) showEmojiPicker = true },
+                )
             }
         }
 
@@ -655,6 +675,8 @@ internal fun GroupEditScreen(
 
         if (showImageSearch) {
             ImageSearchSheet(
+                suppliedSheetState = searchState,
+                suppliedTerminal = searchTerminal,
                 initialUrl = controller.group.avatarUrl.orEmpty(),
                 hasCurrentImage = hasGroupImage,
                 header = stringResource(R.string.group_image_search_title),
@@ -673,8 +695,10 @@ internal fun GroupEditScreen(
                 },
                 onPickEmoji = {
                     imageFailureScope.clear()
-                    showImageSearch = false
-                    showGroupEmojiImagePicker = true
+                    searchTerminal.close {
+                        showImageSearch = false
+                        showGroupEmojiImagePicker = true
+                    }
                 },
                 onDismiss = {
                     if (!imageSaving && !controller.mutationInFlight) {
@@ -687,6 +711,8 @@ internal fun GroupEditScreen(
 
         if (showGroupEmojiImagePicker) {
             GroupEmojiImagePickerSheet(
+                suppliedSheetState = emojiImageState,
+                suppliedTerminal = emojiImageTerminal,
                 applyInFlight = imageSaving || controller.mutationInFlight,
                 recentEmojis = recentEmojiRecentsOwner.recents,
                 onEmojiUsed = recentEmojiRecentsOwner::onEmojiUsed,
@@ -702,61 +728,20 @@ internal fun GroupEditScreen(
 
         if (showEmojiPicker && nameEditable) {
             EmojiPickerSheet(
+                closeOnPick = false,
                 onDismissRequest = { showEmojiPicker = false },
                 onEmojiPicked = { emoji ->
-                    if (nameEditable) name = insertEmojiAtSelection(name, emoji)
+                    if (nameEditable) {
+                        val current = TextFieldValue(name.text.toString(), name.selection)
+                        insertTextEntryEmoji(name, insertEmojiAtSelection(current, emoji), inputTransformation = null)
+                    }
                 },
                 recentEmojis = recentEmojiRecentsOwner.recents,
-                onEmojiUsed = { emoji ->
-                    if (nameEditable) recentEmojiRecentsOwner.onEmojiUsed(emoji)
-                },
+                onEmojiUsed = { emoji -> if (nameEditable) recentEmojiRecentsOwner.onEmojiUsed(emoji) },
+                fieldAnchor = nameEmojiAnchor,
             )
         }
     }
-}
-
-private val GroupEditAvatarSize = 120.dp
-
-/** The prototype's photo sources behind the Add / Change photo button; Remove joins once the group has an image. */
-@Composable
-@Suppress("FunctionNaming", "LongParameterList")
-private fun GroupEditPhotoMenu(
-    expanded: Boolean,
-    hasImage: Boolean,
-    onDismiss: () -> Unit,
-    onChoosePhoto: () -> Unit,
-    onChooseFile: () -> Unit,
-    onFindWebImage: () -> Unit,
-    onCreateEmoji: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    WhiteNoiseDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        items =
-            buildList {
-                add(WhiteNoiseMenuItem(stringResource(R.string.choose_photos), onChoosePhoto, R.drawable.ic_image))
-                add(WhiteNoiseMenuItem(stringResource(R.string.choose_files), onChooseFile, R.drawable.ic_description))
-                add(WhiteNoiseMenuItem(stringResource(R.string.find_web_image), onFindWebImage, R.drawable.ic_search))
-                add(
-                    WhiteNoiseMenuItem(
-                        stringResource(R.string.group_emoji_create),
-                        onCreateEmoji,
-                        R.drawable.ic_emoji_smileys,
-                    ),
-                )
-                if (hasImage) {
-                    add(
-                        WhiteNoiseMenuItem(
-                            stringResource(R.string.remove_photo),
-                            onRemove,
-                            icon = R.drawable.ic_delete,
-                            destructive = true,
-                        ),
-                    )
-                }
-            },
-    )
 }
 
 /** Settings frame shared by the native editor and its descriptive-title screenshot coverage. */

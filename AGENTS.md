@@ -19,6 +19,16 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
 
 ## Working and validation
 
+- Branch from `origin/develop`. Open and merge every PR into `develop`, including
+  release and hotfix PRs. Pass `--base develop` and verify the live base after
+  filing and before merging.
+- For Android UI design, implementation, and requested design reviews, use the
+  [Android design skill](.agents/skills/white-noise-android-design/SKILL.md) and
+  [illustrated UI guide](docs/android-ui-patterns.md). Monochrome is the default
+  palette. Google Material 3 Expressive is the design standard for all UI,
+  including layout, typography, spacing, shapes, components, and interaction.
+  Use Android platform APIs for system-owned experiences.
+
 - Follow [CI request policy](docs/ci-request-policy.md): batch related fixups into
   one candidate push, reuse exact-head results and request previews only for an
   actual debugging/human-test candidate. All CI-covered compilation, tests,
@@ -35,11 +45,12 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   require explicit authorization.
 - Before sending any preview for human testing, record two successful smoke tests
   on its exact signed APK: an in-place upgrade over a populated install using the
-  current master runtime, then a full process stop and cold restart with that same
+  latest production runtime, then a full process stop and cold restart with that same
   retained data. Both must reach usable chats without bootstrap/migration errors
   and retain the prepared account and history. Run the feature checks separately.
-  Compare the candidate MarmotKit lock to current master before requesting a stable
-  preview; an older native reader cannot reopen a newer shared-preview database.
+  Compare the candidate MarmotKit lock with the latest production release before
+  requesting a stable preview. An older native reader cannot reopen a newer
+  shared-preview database.
 - For user-visible changes, update permanent IDs in the [manual checklist](docs/manual-release-testing.md)
   and [surface inventory](docs/manual-release-testing-surfaces.json) in the same PR.
   Prefer [small scenario and source files](docs/manual-release-testing/README.md)
@@ -64,8 +75,20 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   Recheck discussion before marking ready. Pending checks alone do not
   justify demoting a ready PR; readiness never authorizes merging.
 
+## Code structure
+
+Follow [code structure](docs/code-structure.md) and the ownership maps for the
+[conversation controller](docs/conversation-controller-ownership.md) and
+[chat-list controller](docs/chat-list-controller-ownership.md).
+
+- New code goes in a topic file in the owning package, never at the end of a file over 600 lines.
+- Split an oversized file as a pure move first.
+- Never raise or add an entry in `SourceFileSizeBaseline.kt`.
+- Page chrome (top bar, scaffold, back arrow or X) follows [UI patterns](docs/ui-patterns.md).
+
 ## Task guides
 
+- [Translations](docs/translating.md): priorities, resource checks, preview locales and release promotion.
 - [Issue/Project triage](.agents/issue-triage.md): follow live Project 7 steering before metadata writes.
 - [MarmotKit adoption](docs/updating-marmotkit.md): artifact pins and API compatibility.
 - [Performance](docs/performance.md) and [analytics](docs/product-analytics.md): measurement and MDK/host boundaries.

@@ -38,26 +38,6 @@
           "MED-044",
           "RDR-004"
         ]
-      },
-      {
-        "surface": "StableMediaViewerPager",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt",
-        "anchor": "fun StableMediaViewerPager(",
-        "test_ids": [
-          "MED-001",
-          "MED-033"
-        ]
-      },
-      {
-        "surface": "ViewerPage",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt",
-        "anchor": "fun ViewerPage(",
-        "test_ids": [
-          "MED-001",
-          "MED-015",
-          "MED-033",
-          "RDR-004"
-        ]
       }
     ],
     "source_coverage": [
@@ -164,6 +144,15 @@
         "anchor": "actionsEnabled: Boolean = true",
         "test_ids": [
           "MED-044"
+        ]
+      },
+      {
+        "surface": "Shared viewer chrome: image and video viewer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt",
+        "anchor": "AttachmentViewerChrome(",
+        "test_ids": [
+          "MED-015",
+          "MED-033"
         ]
       }
     ],

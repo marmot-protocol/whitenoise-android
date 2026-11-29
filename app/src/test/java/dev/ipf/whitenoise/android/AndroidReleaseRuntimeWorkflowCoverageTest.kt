@@ -5,8 +5,9 @@ import org.junit.Test
 import java.io.File
 
 class AndroidReleaseRuntimeWorkflowCoverageTest {
+    /** The release-runtime aggregate, which no ruleset requires, covers both ART lanes. */
     @Test
-    fun requiredRuntimeCheckAggregatesProductionAndAndroid17StagingVerification() {
+    fun runtimeCheckAggregatesProductionAndAndroid17StagingVerification() {
         val workflow = workflowSource()
         val productionJob = workflow.jobSection("verify-production")
         val stagingJob = workflow.jobSection("verify-staging-android17")
@@ -234,17 +235,18 @@ class AndroidReleaseRuntimeWorkflowCoverageTest {
     /** Returns the workflow step that starts at [start], up to the next step in the same job. */
     private fun String.stepAt(start: Int): String = substring(start).substringBefore("\n      - name:")
 
+    /** Asserts both ART lanes feed the release-runtime aggregate under its established check name. */
     private fun assertRequiredCheckAggregation(aggregateJob: String) {
         assertTrue(
-            "the production lane must feed the established required check",
+            "the production lane must feed the established aggregate check",
             "needs.verify-production.result" in aggregateJob,
         )
         assertTrue(
-            "the Android 17 staging lane must feed the established required check",
+            "the Android 17 staging lane must feed the established aggregate check",
             "needs.verify-staging-android17.result" in aggregateJob,
         )
         assertTrue(
-            "the established required check name must remain stable",
+            "the established aggregate check name must remain stable",
             "name: Verify minified APK on ART" in aggregateJob,
         )
     }

@@ -9,7 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,11 +34,11 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
 import dev.ipf.whitenoise.android.ui.conversation.composer.APP_DICTATION_CONTROL_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_DICTATION_COMPACT_ACTIONS_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutPitch
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationNotificationNoticeContent
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationPersistentControl
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_ACTIONS_RESIZE_MILLIS
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_ACTIVE_ACTIONS_WIDTH
-import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_LISTENING_PULSE_WIDTH
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -127,7 +130,7 @@ class ConversationDictationReadinessScreenshotTest {
         val fixture = fixture(appOwned = true)
         fixture.controller.paste()
         capture(fixture, "dictation_bottom_bar_finishing_light.png", fontScale = 1f, rtl = false)
-        assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - DICTATION_LISTENING_PULSE_WIDTH)
+        assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch)
     }
 
     @Test
@@ -135,7 +138,7 @@ class ConversationDictationReadinessScreenshotTest {
         val fixture = fixture(appOwned = true)
         fixture.controller.paste()
         capture(fixture, "dictation_bottom_bar_finishing_large_font_rtl_dark.png", darkTheme = true)
-        assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - DICTATION_LISTENING_PULSE_WIDTH)
+        assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch)
     }
 
     /**
@@ -161,7 +164,7 @@ class ConversationDictationReadinessScreenshotTest {
                 ).fetchSemanticsNode()
                 .boundsInRoot
         with(composeRule.density) {
-            val narrowed = (DICTATION_ACTIVE_ACTIONS_WIDTH - DICTATION_LISTENING_PULSE_WIDTH).toPx()
+            val narrowed = (DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch).toPx()
             assertTrue(
                 "Width moves between its two ends: ${actions.width}",
                 actions.width > narrowed && actions.width < DICTATION_ACTIVE_ACTIONS_WIDTH.toPx(),
@@ -171,7 +174,7 @@ class ConversationDictationReadinessScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_bottom_bar_paste_midpoint_light.png")
 
         composeRule.mainClock.advanceTimeBy(DICTATION_ACTIONS_RESIZE_MILLIS.toLong())
-        assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - DICTATION_LISTENING_PULSE_WIDTH)
+        assertActionsWidth(DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch)
     }
 
     private fun assertActionsWidth(expected: Dp) {
@@ -297,6 +300,88 @@ class ConversationDictationReadinessScreenshotTest {
         )
     }
 
+    @Test
+    fun microphoneOffKeepsInlineRecoveryLight() {
+        captureMicrophoneOff("dictation_microphone_off_inline_light.png")
+    }
+
+    @Test
+    fun microphoneOffKeepsInlineRecoveryDark() {
+        captureMicrophoneOff("dictation_microphone_off_inline_dark.png", darkTheme = true)
+    }
+
+    @Test
+    fun microphoneOffKeepsInlineRecoveryLargeFontRtlDark() {
+        captureMicrophoneOff(
+            "dictation_microphone_off_inline_large_font_rtl_dark.png",
+            darkTheme = true,
+            fontScale = 2f,
+            rtl = true,
+        )
+    }
+
+    private fun captureMicrophoneOff(
+        name: String,
+        darkTheme: Boolean = false,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+    ) {
+        val fixture = fixture(appOwned = true)
+        val initial = fixture.controller.state as ConversationDictationState.Starting
+        capture(
+            fixture,
+            name,
+            darkTheme = darkTheme,
+            fontScale = fontScale,
+            rtl = rtl,
+            state =
+                ConversationDictationState.Failed(
+                    initial.sessionId,
+                    initial.target,
+                    ConversationDictationFailure.MicrophoneMuted,
+                ),
+        )
+    }
+
+    @Test
+    fun microphonePermissionDeniedKeepsInlineRetryLight() {
+        captureMicrophoneDenial("dictation_microphone_denied_inline_light.png")
+    }
+
+    @Test
+    fun microphonePermissionDeniedKeepsInlineRetryDark() {
+        captureMicrophoneDenial("dictation_microphone_denied_inline_dark.png", darkTheme = true)
+    }
+
+    @Test
+    fun microphonePermissionPermanentlyDeniedKeepsInlineSettingsLargeFontRtl() {
+        captureMicrophoneDenial(
+            "dictation_microphone_permanently_denied_inline_large_font_rtl_dark.png",
+            permanentlyDenied = true,
+            darkTheme = true,
+            fontScale = 2f,
+            rtl = true,
+        )
+    }
+
+    /** Renders the app's recovery after a native permission result, never a fabricated OS prompt. */
+    private fun captureMicrophoneDenial(
+        name: String,
+        permanentlyDenied: Boolean = false,
+        darkTheme: Boolean = false,
+        fontScale: Float = 1f,
+        rtl: Boolean = false,
+    ) {
+        val fixture = fixture(appOwned = true, microphonePermission = false)
+        assertTrue(fixture.controller.state is ConversationDictationState.PermissionRequired)
+        fixture.controller.onPermissionResult(granted = false, permanentlyDenied = permanentlyDenied)
+        capture(fixture, name, fontScale = fontScale, rtl = rtl, darkTheme = darkTheme)
+        val action = if (permanentlyDenied) R.string.open_app_settings else R.string.retry
+        composeRule.onNodeWithContentDescription(context.getString(action)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.dismiss)).assertIsDisplayed()
+        composeRule.onAllNodes(isDialog()).assertCountEquals(0)
+    }
+
     /** Captures the bounded provider check before Android resolves an Activity. */
     @Test
     fun largeFontRtlCheckingServiceReadiness() {
@@ -331,9 +416,12 @@ class ConversationDictationReadinessScreenshotTest {
     }
 
     /** Builds a provider-Activity fixture whose readiness callback is controlled by the test. */
-    private fun fixture(appOwned: Boolean = false): Fixture {
+    private fun fixture(
+        appOwned: Boolean = false,
+        microphonePermission: Boolean = true,
+    ): Fixture {
         val draft = TextFieldValue("Keep")
-        val platform = DeferredActivityPlatform()
+        val platform = DeferredActivityPlatform(microphonePermission)
         val controller =
             ConversationDictationController(
                 platform = platform,
@@ -415,11 +503,13 @@ class ConversationDictationReadinessScreenshotTest {
         val platform: DeferredActivityPlatform,
     )
 
-    private class DeferredActivityPlatform : ConversationDictationPlatform {
+    private class DeferredActivityPlatform(
+        private val microphonePermission: Boolean,
+    ) : ConversationDictationPlatform {
         private lateinit var readinessCallback: (Boolean) -> Unit
         lateinit var listener: ConversationDictationRecognitionListener
 
-        override fun hasRecordAudioPermission() = true
+        override fun hasRecordAudioPermission() = microphonePermission
 
         override fun recognitionAvailable() = true
 

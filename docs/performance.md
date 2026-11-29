@@ -296,6 +296,34 @@ projection, acceptance and publication metrics provide the deeper breakdown.
 Do not add their percentiles to these overlapping host measurements. Existing
 Perfetto slices and the local WNPerf toggle remain independent of export consent.
 
+## Group create and commit latency
+
+Use two release-like builds with the same MarmotKit pin on the same dedicated
+fixture. Interleave baseline and candidate runs, and repeat each action at least
+30 times per build and condition. Use separate groups or restore the same roster
+shape between runs. Start the next trial after delivery settles. Separate
+founding with no recipients from founding with recipients, invites with ordinary
+members from invites with initial admins, and warm directory state from cold
+directory state. Keep online and delayed-relay runs in separate buckets.
+
+Time from the final confirmation input to the first usable conversation frame
+for creation, the committed roster for invite and removal, and the new title
+after save for rename. Use a fixture that keeps the roster visible for the
+membership interaction, or capture the first committed confirmation and verify
+the roster separately. A pending row can be timed separately using
+`group_membership_pending`. Count partial invites, failures, and retries
+separately. Report median and p90 for successful actions with the sample and
+failure counts. Compare paired traces before attributing a speedup.
+
+With the app category enabled in Perfetto, the asynchronous
+`WhiteNoise.marmot.*` slices bracket the bridge calls for `createGroup`,
+`createdGroupDetails`, `inviteMembers`, `removeMembers`, and
+`updateGroupProfile`. Compare them to the full interaction. Create/open
+diagnostics also report the create and projection phases separately. In
+delayed-relay trials, track recipient join or the remote roster/title separately
+from the sender UI. Verify one commit per action, canonical state after process
+restart, and the existing refusal flow when delivery is stalled.
+
 ## Prepare a physical-device fixture
 
 Use a dedicated API 34+ device with animations disabled and a stable power and
@@ -405,7 +433,7 @@ below for this probe: that runner intentionally replaces the existing dev app.
 
 The network phase makes 20 sequential native calls for the first image with no
 Android plaintext cache, then 20 batches of the sixteen distinct references
-through the actual three-slot gate (340 native download calls total, roughly
+through the actual four-slot gate (340 native download calls total, roughly
 22 MiB of image payload). The transport and server caches may already be warm;
 only the Android plaintext cache is bypassed. Each batch asserts the host
 concurrency bound and byte equality. Reports separate per-request latency
@@ -452,7 +480,7 @@ PSS separately with `dumpsys meminfo`; RSS counts shared zygote pages per proces
 Run `MediaDownloadHostRegressionTest` for the actual app-state download and
 encrypted-cache path with a suspended synthetic native boundary, and
 `MediaImageBubbleLatencyTest` for the production Compose image bubble. The
-host tests assert distinct-request ownership, three-slot admission, explicit
+host tests assert distinct-request ownership, four-slot admission, explicit
 priority promotion, useful progress alongside a delayed native call, no
 host retry loop after native timeout/integrity failure, account isolation, and
 cache reuse after the caller leaves and returns. The Compose tests cover decoded
@@ -488,6 +516,15 @@ ANDROID_SERIAL=<device-serial> \
   STARTUP_LOCAL_FRAME_BUDGET_MS=<reviewed-device-budget-ms> \
   scripts/run-performance-benchmarks.sh "$GROUP_NAME"
 ```
+
+For startup scoring, set `STARTUP_GROUP_NAME` to a fixture group visible without
+scrolling after a fresh launcher start. The cold Macrobenchmarks record both the platform's
+first draw and the launch-to-visible-row checkpoint
+(`startupLocalCheckpointMs`). The checkpoint includes accessibility observation
+overhead and validates the named row. Without that startup-specific argument the cold
+benchmark only checks that the chat-list action is visible. Inspect Perfetto for
+work that overlaps, including the first local chat-list and profile reads.
+Overlapping phase durations cannot be added to estimate startup time.
 
 The script builds the normal dev and release-like APKs, replaces the dev app in
 place, invokes only the startup and group-open before/after methods, and pulls
@@ -556,6 +593,42 @@ attribution: the operating system and radio transition are part of the sample.
 Compare repeated runs on the same device, build, fixture, brightness, battery,
 network, and thermal state. Do not compare absolute values across devices, and
 do not set a fleet-wide threshold until representative baselines exist.
+
+#### Local-first responsiveness comparison
+
+Use one physical device, one synthetic account and the same fixture for both
+revisions. Keep the Android build variant, compilation mode, theme, window
+size, font scale, refresh rate and network state fixed. Put a DM and an
+encrypted group with distinct, previously downloaded pictures at the top of
+the list. Give each a recognizable title and last message. Include an
+image-free chat and a genuinely missing picture to exercise valid fallbacks.
+Repeat with a large account and use the same target group in every run.
+
+Compare force-stop cold startup, ordinary process death, warm resume and opening
+a visible conversation. Use the populated offline test above to verify that a
+retained row opens before a relay is reachable. Repeat online with pending
+catch-up so that contention is represented. Keep single-pane and expanded
+layouts in separate measurements. Alternate baseline and candidate in blocks
+of ten launches and retain raw samples, p50 and p90. Use the same compilation
+mode for each comparison and record the APK digest, MDK revision and device
+build. Treat package replacement as a distinct journey.
+
+Inspect frames in a separate visual pass. Use a fixed camera or screen
+recording at the highest available frame rate, with the settled offline
+screen as a reference. Inspect the first app surface after the system splash
+and the first frame containing the fixture rows. Record intermediate startup
+or recovery screens, the visible titles and previews, and whether each of the
+two locally stored pictures is already present. Check the same properties
+on first conversation entry, after Back, and after account switch. Use an
+account with different pictures to detect stale pixels crossing accounts.
+Accessibility timing and the startup log cannot prove which pixels were drawn.
+
+Accept a change only when the useful screen keeps the right local data and
+pictures, or uses the expected fallback for absent data, and the measured gain
+repeats across blocks. Track startup surfaces and avatar misses per journey
+alongside the latency distributions. Use frame overrun and transcript-open
+latency to detect work shifted into the user's first interaction. Preserve
+app-lock, onboarding and startup error coverage as separate fixture cases.
 
 ### Idle background-delivery baselines and push-burst power
 
@@ -1091,7 +1164,12 @@ APK in place.
 
 `BaselineProfileGenerator` collects on the
 [prepared device](#prepare-a-physical-device-fixture), whose `GROUP_NAME`
-conversation must hold enough history to scroll several screens. Only cold launch-to-surface rules (populated startup to the
+conversation must hold enough history to scroll several screens. Open the fixture
+chat list with a downloaded group picture among its first rows and let the
+picture load. Cold-launch the app again to let it build the startup pack from
+the saved picture before generating the profile. The generator checks that a
+cold launch restores a group picture from the pack.
+Only cold launch-to-surface rules (populated startup to the
 chat list and a cold share to the recipient picker) enter the Startup Profile.
 Chat open, conversation scroll, member roster and warm share delivery remain in
 the Baseline Profile so they cannot crowd startup code out of the primary DEX,
@@ -1208,9 +1286,23 @@ hot path: startup through the chat list, inbound share routing or the recipient
 picker, conversation open, transcript rendering or scrolling, or the member
 roster. Also regenerate after a MarmotKit, Compose or AGP upgrade that changes
 those paths, and add a generator journey when a new hot path deserves coverage.
-Profile age alone does not justify regeneration. Compare matching release-like
-runs of `StartupBenchmark` and `ConversationScrollBenchmark` with and without the
-update, and report neutral or adverse results as well.
+Profile age alone does not justify regeneration, but drift does. Rules name methods
+by exact signature, and Compose appends a hash of the parameter types to a
+composable that takes inline-class parameters (`ComposerBar-uw92nbY`), so a
+parameter change renames the method and its rule stops matching. ART ignores
+such rules and runs that code interpreted. CI's `Check Baseline Profile drift`
+step runs `scripts/baseline_profile_drift.py` on `devZapstoreBenchmarkRelease`
+and warns when more than 10% of the app's method rules (excluding
+`$$ExternalSynthetic` lambdas) name no method in it:
+
+```bash
+python3 scripts/baseline_profile_drift.py \
+  --apk app/build/outputs/apk/devZapstore/benchmarkRelease/app-dev-zapstore-universal-benchmarkRelease.apk
+```
+
+Compare matching release-like runs of `StartupBenchmark` and
+`ConversationScrollBenchmark` with and without the update, and report neutral or
+adverse results as well.
 
 ## Compose compiler reports
 
@@ -1252,8 +1344,8 @@ artifact and largest sizes it was reviewed against.
 
 | Variant | Measured in | Compiler | Budget (code units / registers) | On violation |
 | --- | --- | --- | ---: | --- |
-| `productionZapstoreRelease` | Android Release Runtime Verify, API 36 lane | R8 full mode, obfuscated | 13,106 / 13,106 | Fails the lane after ART verification |
-| `stagingZapstoreRelease` | Android Release Runtime Verify, the shipping ARM64 APK in the Android 17 lane | R8 full mode, obfuscated | 13,106 / 13,106 | Fails the lane after ART verification |
+| `productionZapstoreRelease` | Android CI `build-contracts` phase of the same name, and Android Release Runtime Verify, API 36 lane | R8 full mode, obfuscated | 13,106 / 13,106 | Fails the required check in a merge group or full-matrix PR, and the release-runtime lane after ART verification |
+| `stagingZapstoreRelease` | Android CI `build-contracts` phase of the same name, and Android Release Runtime Verify, the shipping ARM64 APK in the Android 17 lane | R8 full mode, obfuscated | 13,106 / 13,106 | Fails the required check in a merge group or full-matrix PR, and the release-runtime lane after ART verification |
 | `devZapstoreBenchmarkRelease` | Android CI baseline phase, the universal APK the Baseline Profile check reads | D8 only, unminified | 16,382 / 16,382 | Warning annotation only |
 
 The assumptions behind each budget:
@@ -1262,11 +1354,28 @@ The assumptions behind each budget:
   left about 1,400 code units of growth above the largest shipping method and
   kept 3,277 between the budget and the limit, so a failure arrives while a
   split is still a planned change rather than a fix for interpreted code. Only
-  obfuscated R8 output with its own mapping is accepted. The budget step runs
-  before the emulator but continues on error, so ART verification still runs;
-  the lane's last step then fails. These lanes run on release-input pull
-  requests, `master` pushes, the merge queue, tags and nightly, and they are not
-  required checks. Each variant's budget was reviewed against its own build.
+  obfuscated R8 output with its own mapping is accepted. Each budget is enforced
+  in two places:
+  - **The required check blocks the merge.** Android CI's `build-contracts` job
+    has one phase per shipping variant. Each phase builds the unsigned x86_64
+    APK, whose DEX every ABI ships, and runs the budget without
+    `continue-on-error`. These phases run in every merge group and on
+    full-matrix pull requests, so a Kotlin-only pull request that pushes a
+    method over budget is ejected from the queue. Before this gate, only the
+    release-runtime lanes measured, so
+    [#3828](https://github.com/marmot-protocol/whitenoise-android/pull/3828)
+    merged `ConversationScreen` at 13,668 code units and
+    [#3925](https://github.com/marmot-protocol/whitenoise-android/pull/3925)
+    split it again.
+  - **Release runtime keeps measuring after merge.** Its budget step runs
+    before the emulator but continues on error, so ART verification still
+    runs, and the lane's last step then fails. These lanes run on release-input
+    pull requests, `master` pushes, the merge queue, tags and nightly, and they
+    are not required checks.
+
+  To see a size before queueing, add the `ci:full` label and re-run the pull
+  request's Android CI, or dispatch `android-release-runtime.yml` on the
+  branch. Each variant's budget was reviewed against its own build.
   Production enables fewer debug-only code paths
   (`ENABLE_LOCAL_PERFORMANCE_DIAGNOSTICS` is false), so its largest method was
   `ConversationScreen` at 11,130 code units, while staging's `MessageBubble`
@@ -1287,8 +1396,8 @@ The assumptions behind each budget:
 
 When a budget fails, the log names the source method, its residual identity and
 DEX file, and its size against the budget. The JSON and Markdown reports are in
-the lane's report artifact (`dex-method-budget-benchmark` for the benchmark
-check). Prefer splitting the method, using the patterns from the PRs above.
+the lane's report artifact (`dex-method-budget-<variant>` for the Android CI
+phases, `dex-method-budget-benchmark` for the benchmark check). Prefer splitting the method, using the patterns from the PRs above.
 Raising a shipping budget is a reviewed change to the config: record the new
 measurement in `basis` and justify the margin in the PR.
 
@@ -1367,3 +1476,9 @@ claiming the corresponding performance qualification. The hosted
 existing cache, frame and process-memory counters on the same synthetic scroll
 workload around repeated application callbacks. Its raw PSS/heap samples are
 measurements, not a forced-GC estimate or a guaranteed process-memory reduction.
+
+## Display-thumbnail diagnostics
+
+`adb shell setprop log.tag.DisplayThumbnailStats DEBUG` enables fixed `HIT`, `MISS`, `WRITE_ATTEMPT`, `ORIGINAL_MATERIALIZE` and `ORIGINAL_CHUNK` log categories. Restore the prior tag setting after qualification. Logging is disabled at the default INFO threshold and contains no identities, locators, media or sizes. Chunk markers count actual binding invocations, including failed calls. Materialization and write markers count attempts. These counters distinguish avoided original reads from a warm memory cache on release-like builds, including devices without ftrace support. The original-read path uses its existing bridge call without a new timing span.
+
+Encrypted display-cache identities are reconciled against batched native transfer snapshots after bootstrap and on a foreground return more than 15 minutes after the last complete pass, and by the existing hourly background maintenance. Android scheduling can delay background work. The pinned runtime has no global media-removal event; [mdk#3491](https://github.com/marmot-protocol/mdk/issues/3491) proposes one, which would replace this polling. Local and received deletion events also request targeted cache eviction. MDK supplies removal decisions. A removal state removes the original and its derivatives. Any other state without a retained body removes only the derivatives, unless this device still holds its own original. Reconciliation preserves failed native reads and keeps already-painted memory pixels within their existing presentation lifetime.

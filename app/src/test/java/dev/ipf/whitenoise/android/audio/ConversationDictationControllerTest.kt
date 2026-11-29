@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Looper
 import android.speech.SpeechRecognizer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationRecovery
+import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureRecovery
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -16,11 +19,13 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
@@ -71,7 +76,7 @@ class ConversationDictationControllerTest {
             f.controller.send()
             f.platform.listener.onResult(" ")
             assertEquals(12, buffer.bufferedBytes)
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(50L)
             val replay = requireNotNull(f.platform.session.callerAudioRequest())
             assertEquals(1, replay.replayParts.size)
             assertEquals(
@@ -107,9 +112,9 @@ class ConversationDictationControllerTest {
             assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
             if (finishBeforeFailure) f.controller.send()
             f.platform.listener.onResult(" ")
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(if (finishBeforeFailure) 50L else 500L)
             f.platform.listener.onError(ConversationDictationFailure.NoMatch)
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(if (finishBeforeFailure) 50L else 500L)
             f.platform.listener.onResult(null)
             assertTrue("finish=$finishBeforeFailure", f.controller.state is ConversationDictationState.Failed)
             assertEquals(8, buffer.bufferedBytes)
@@ -183,7 +188,7 @@ class ConversationDictationControllerTest {
             assertFalse(f.controller.foregroundMicrophoneRequired)
             assertEquals(pcm.size, buffer.bufferedBytes)
             assertTrue(sent.isEmpty())
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(50L)
             val replayed = f.platform.claimedChunks.last()
             assertEquals(rejected.chunkId, replayed.chunkId)
             assertArrayEquals(pcm, replayed.pcm)
@@ -210,7 +215,7 @@ class ConversationDictationControllerTest {
         exhaustFinalNoMatch(f)
         assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, other.second))
         f.controller.requestFreshComposerStart(ACCOUNT, GROUP, f.drafts.getValue(key()), null)
-        f.scheduler.runDelay(500L)
+        f.scheduler.advanceBy(500L)
         assertFalse(f.controller.hasParkedComposerAudio(ACCOUNT, GROUP))
         assertTrue(f.controller.hasParkedComposerAudio(ACCOUNT, other.second))
         assertEquals(1, f.platform.parkedAudioDiscards)
@@ -367,7 +372,7 @@ class ConversationDictationControllerTest {
                 assertEquals("Other draft", f.drafts.getValue(other).text)
                 f.controller.cancel()
                 f.controller.retryComposerAudio(retained)
-                f.scheduler.runDelay(500L)
+                f.scheduler.advanceBy(500L)
                 f.platform.pendingCallerAudio = false
                 f.platform.listener.onResult("recovered tail")
                 advanceUntilIdle()
@@ -541,7 +546,7 @@ class ConversationDictationControllerTest {
             assertEquals(ConversationDictationComposerPhase.RemainingAudio, retained.phase)
             assertTrue(f.controller.canRetryComposerAudio(retained))
             f.controller.retryComposerAudio(retained)
-            f.scheduler.runDelay(500L)
+            f.scheduler.advanceBy(500L)
             f.platform.pendingCallerAudio = false
             f.platform.listener.onResult("last half sentence")
             advanceUntilIdle()
@@ -568,7 +573,7 @@ class ConversationDictationControllerTest {
             assertTrue(f.controller.state is ConversationDictationState.Idle)
             assertTrue(f.controller.canRetryComposerAudio(kept))
             f.controller.retryComposerAudio(kept)
-            f.scheduler.runDelay(500L)
+            f.scheduler.advanceBy(500L)
             f.platform.pendingCallerAudio = false
             f.platform.listener.onResult("recovered tail")
             advanceUntilIdle()
@@ -952,7 +957,7 @@ class ConversationDictationControllerTest {
                 )
             f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
             f.platform.listener.onResult("accepted")
-            f.scheduler.runDelay(500L)
+            f.scheduler.advanceBy(500L)
             f.platform.pendingCallerAudio = pendingAudio
             locked = true
             f.controller.interruptForAudioFocusLoss()
@@ -1074,7 +1079,7 @@ class ConversationDictationControllerTest {
                 )
             f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
             f.platform.listener.onResult("accepted")
-            f.scheduler.runDelay(500L)
+            f.scheduler.advanceBy(500L)
             val playback = idleDictationPlaybackHandoff()
             val handoff =
                 dev.ipf.whitenoise.android.state
@@ -1215,7 +1220,7 @@ class ConversationDictationControllerTest {
             f.drafts[OTHER_ACCOUNT to OTHER_GROUP] = TextFieldValue("Other draft")
             f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
             f.platform.listener.onResult("accepted")
-            f.scheduler.runDelay(500L)
+            f.scheduler.advanceBy(500L)
             f.edit(key(), TextFieldValue("New draft", TextRange(9)))
             targetAvailable = available
             f.controller.interruptForAudioFocusLoss()
@@ -2444,7 +2449,7 @@ class ConversationDictationControllerTest {
         assertEquals(listOf("pause", "resume"), events)
 
         fixture.platform.listener.onResult("first phrase")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(listOf("pause", "resume", "pause"), events)
         assertTrue(fixture.controller.ownsMicrophone)
     }
@@ -2465,7 +2470,7 @@ class ConversationDictationControllerTest {
 
         assertEquals(listOf("pause", "resume"), events)
         assertFalse(fixture.controller.ownsMicrophone)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(listOf("pause", "resume", "pause"), events)
     }
 
@@ -2682,6 +2687,30 @@ class ConversationDictationControllerTest {
     }
 
     @Test
+    fun acceptedDisclosureCannotApproveAReplacementSession() {
+        val platform = FakePlatform()
+        var accepted = false
+        val value = TextFieldValue("Keep")
+        val controller =
+            ConversationDictationController(
+                platform = platform,
+                readDraft = { _, _ -> ConversationDictationDraftSnapshot(value, 0) },
+                writeDraft = { _, _, _, _ -> error("Consent must not write") },
+                disclosureAccepted = { accepted },
+                markDisclosureAccepted = { accepted = true },
+            )
+        controller.requestStart(ACCOUNT, GROUP, value)
+        val old = controller.state as ConversationDictationState.DisclosureRequired
+        controller.cancel()
+        controller.requestStart(ACCOUNT, GROUP, value)
+        val replacement = controller.state
+        controller.acceptDisclosure(old)
+        assertFalse(accepted)
+        assertTrue(controller.state === replacement)
+        assertFalse(platform.session.started)
+    }
+
+    @Test
     fun acceptingOfflineDisclosureDoesNotApproveACloudProvider() {
         val platform = FakePlatform(providerPackage = OFFLINE_SPEECH_TO_TEXT_PACKAGE)
         var offlineAccepted = false
@@ -2839,6 +2868,620 @@ class ConversationDictationControllerTest {
         assertEquals(0L, fixture.controller.permissionRequestId)
         assertEquals(0, platform.recognitionAvailabilityChecks)
         assertFalse(platform.session.started)
+    }
+
+    @Test
+    fun ignoredOrPolicyDeniedNativeAttemptStaysBlockedAndCancelRejectsLaterGrant() {
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.AppOpDenied,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        assertEquals(1, platform.nativeRequests)
+        assertEquals(
+            ConversationDictationFailure.PermissionPermanentlyDenied,
+            (f.controller.state as ConversationDictationState.Failed).reason,
+        )
+        platform.nativeChanged?.invoke() // An app-op note/callback alone is never a grant.
+        assertFalse(platform.session.started)
+        assertEquals(0, platform.recognitionAvailabilityChecks)
+        val stale = platform.nativeChanged
+        f.controller.onMicrophoneHostPaused()
+        f.controller.onMicrophoneHostResumed() // Native cancel with access still blocked.
+        assertEquals(1, platform.nativeCleanup)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        stale?.invoke()
+        f.controller.onMicrophoneHostResumed()
+        assertFalse(platform.session.started)
+        assertEquals(TextFieldValue("Keep"), f.drafts.getValue(key()))
+    }
+
+    @Test
+    fun nativeMicrophonePromptStartsOnceAfterRealGrantAndResumePreservingEditedDraft() {
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.AppOpDenied,
+            )
+        val f = fixture(draft = TextFieldValue("Keep ", TextRange(5)), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        assertEquals(1, platform.nativeRequests)
+        assertFalse(platform.session.started)
+        f.controller.onMicrophoneHostResumed() // Observer's initial synthetic event is not cancellation.
+        assertEquals(0, platform.nativeCleanup)
+        f.controller.onMicrophoneHostPaused()
+        val edited = TextFieldValue("New draft ", TextRange(4))
+        f.edit(key(), edited)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        platform.nativeChanged?.invoke()
+        assertFalse(platform.session.started)
+        f.controller.onMicrophoneHostResumed()
+        assertTrue(platform.session.started)
+        assertEquals(edited, f.drafts.getValue(key()))
+        val session = f.controller.state.sessionId
+        platform.nativeChanged?.invoke()
+        f.controller.onMicrophoneHostResumed()
+        assertEquals(session, f.controller.state.sessionId)
+        assertEquals(1, platform.nativeCleanup)
+        f.controller.cancel()
+    }
+
+    @Test
+    fun nullNativeRegistrationAfterGrantStartsRequestedCaptureExactlyOnce() {
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        platform.onNativeRegistration = {
+            platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        }
+
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+
+        assertTrue(platform.session.started)
+        assertTrue(f.controller.state is ConversationDictationState.Starting)
+        assertNull(f.controller.microphoneSettingsRecovery)
+        assertNull(platform.nativeChanged)
+        f.controller.onMicrophoneHostResumed()
+        f.controller.onAppForegrounded()
+        assertEquals(1, platform.sessions.size)
+        // Ownership begins before the access gate, then the granted retry owns a fresh session.
+        assertEquals(2, platform.captureSessionsStarted)
+        assertEquals(1, platform.session.startCalls)
+        assertEquals(TextFieldValue("Keep"), f.drafts.getValue(key()))
+        f.controller.cancel()
+    }
+
+    @Test
+    fun nullNativeRegistrationWithoutGrantDiscardsRecovery() {
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        platform.onNativeRegistration = {}
+
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+
+        assertEquals(
+            ConversationDictationFailure.MicrophoneMuted,
+            (f.controller.state as ConversationDictationState.Failed).reason,
+        )
+        assertNull(f.controller.microphoneSettingsRecovery)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+        // The blocked gesture owns a session without starting a recognizer or retry.
+        assertEquals(1, platform.captureSessionsStarted)
+        assertTrue(platform.sessions.isEmpty())
+    }
+
+    @Test
+    fun nullNativeRegistrationGrantWaitsForUnlockAndRespectsCancellationOrOriginChange() {
+        for (endRecovery in listOf("unlock", "cancel", "origin")) {
+            var locked = false
+            val platform =
+                FakePlatform(
+                    nativeUnblockSupported = true,
+                    microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+                )
+            val f = fixture(draft = TextFieldValue("Keep"), platform = platform, appLocked = { locked })
+            platform.onNativeRegistration = {
+                platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+                locked = true
+            }
+
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+
+            assertFalse(platform.session.started)
+            assertNotNull(f.controller.microphoneSettingsRecovery)
+            when (endRecovery) {
+                "cancel" -> f.controller.cancel()
+                "origin" -> f.controller.onMicrophoneOriginChanged("another-account", GROUP)
+            }
+            locked = false
+            f.controller.onAppForegrounded()
+            f.controller.onMicrophoneHostResumed()
+            assertEquals(endRecovery == "unlock", platform.session.started)
+            assertEquals(if (endRecovery == "unlock") 2 else 1, platform.captureSessionsStarted)
+            assertEquals(if (endRecovery == "unlock") 1 else 0, platform.sessions.size)
+            assertEquals(if (endRecovery == "unlock") 1 else 0, platform.sessions.sumOf { it.startCalls })
+            assertNull(f.controller.microphoneSettingsRecovery)
+            f.controller.cancel()
+        }
+    }
+
+    @Test
+    fun runtimePermissionGrantDispatchesNativeUnblockWithoutStartingCapture() {
+        val platform = FakePlatform(nativeUnblockSupported = true, hasPermission = false)
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        val request = f.controller.permissionRequestId
+        assertTrue(f.controller.beginPermissionRequest(request))
+        platform.hasPermission = true
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted
+        f.controller.onPermissionResult(true)
+        assertEquals(1, platform.nativeRequests)
+        assertEquals(
+            ConversationDictationFailure.MicrophoneMuted,
+            (f.controller.state as ConversationDictationState.Failed).reason,
+        )
+        assertFalse(platform.session.started)
+        f.controller.cancel()
+        assertEquals(1, platform.nativeCleanup)
+    }
+
+    @Test
+    fun nativeDispatchWaitsForResumedHostAfterRuntimePermission() {
+        val platform = FakePlatform(nativeUnblockSupported = true, hasPermission = false)
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.microphoneHostReady = { false }
+        platform.hasPermission = true
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted
+        f.controller.onPermissionResult(true)
+        assertEquals(0, platform.nativeRequests)
+        assertFalse(platform.session.started)
+        f.controller.microphoneHostReady = { true }
+        f.controller.onMicrophoneHostResumed()
+        f.controller.onMicrophoneHostResumed()
+        assertEquals(1, platform.nativeRequests)
+        f.controller.cancel()
+    }
+
+    @Test
+    fun nativeGrantCannotCaptureWhenProfileObscuresOriginOrAfterDeadline() {
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.microphoneHostReady = { false } // A profile covers the still-selected chat.
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        val stale = platform.nativeChanged
+        stale?.invoke()
+        assertFalse(platform.session.started)
+        f.scheduler.advanceBy(30_000L)
+        assertEquals(1, platform.nativeCleanup)
+        f.controller.microphoneHostReady = { true }
+        stale?.invoke()
+        f.controller.onMicrophoneHostResumed()
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+    }
+
+    @Test
+    fun nativeCancelWhileLockedConsumesRecoveryBeforeUnrelatedUnmute() {
+        var locked = false
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform, appLocked = { locked })
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.onMicrophoneHostPaused()
+        locked = true
+        f.controller.onMicrophoneHostResumed()
+        assertEquals(1, platform.nativeCleanup)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        locked = false
+        platform.nativeChanged?.invoke()
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+    }
+
+    @Test
+    fun nativeGrantWaitsForUnlockAndCancelledRequestCannotCapture() {
+        var locked = false
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform, appLocked = { locked })
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        val stale = platform.nativeChanged
+        f.controller.onMicrophoneHostPaused()
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        locked = true
+        f.controller.onMicrophoneHostResumed()
+        assertFalse(platform.session.started)
+        f.controller.cancel()
+        locked = false
+        stale?.invoke()
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+        assertEquals(1, platform.nativeCleanup)
+    }
+
+    @Test
+    fun nativeReminderCleansUpOnBackgroundAndReplacementRejectsOldCallback() {
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        val stale = platform.nativeChanged
+        f.controller.onAppBackgrounded()
+        assertEquals(1, platform.nativeCleanup)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        assertEquals(2, platform.nativeRequests)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        stale?.invoke()
+        assertFalse(platform.session.started)
+        f.controller.cancel()
+        assertEquals(2, platform.nativeCleanup)
+    }
+
+    @Test
+    fun directReplacementReleasesNativeReminderBeforeStartingNewCapture() {
+        val platform =
+            FakePlatform(
+                nativeUnblockSupported = true,
+                microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted,
+            )
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        val stale = platform.nativeChanged
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key())))
+        assertEquals(1, platform.nativeCleanup)
+        assertTrue(platform.session.started)
+        val replacement = f.controller.state.sessionId
+        stale?.invoke()
+        f.controller.onMicrophoneHostResumed()
+        assertEquals(replacement, f.controller.state.sessionId)
+        f.controller.cancel()
+    }
+
+    @Test
+    fun nativeReminderCannotOutliveOriginSwitchOrTimeout() {
+        val blockedAccess =
+            listOf(
+                ConversationDictationMicrophoneAccess.MicrophoneMuted,
+                ConversationDictationMicrophoneAccess.AppOpDenied,
+            )
+        for (access in blockedAccess) {
+            for (originChanged in listOf(true, false)) {
+                val platform =
+                    FakePlatform(
+                        nativeUnblockSupported = true,
+                        microphoneAccessOverride = access,
+                    )
+                val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+                f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+                if (originChanged) {
+                    f.controller.onMicrophoneOriginChanged("another-account", GROUP)
+                } else {
+                    f.scheduler.advanceBy(30_000L)
+                }
+                assertEquals(1, platform.nativeCleanup)
+                platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+                platform.nativeChanged?.invoke()
+                f.controller.onMicrophoneHostResumed()
+                assertFalse(platform.session.started)
+            }
+        }
+    }
+
+    @Test
+    fun staleSettingsActionCannotLaunchOrArmAReplacementFailure() {
+        for (replaceDuringLaunch in listOf(false, true)) {
+            val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.AppOpDenied)
+            val f = fixture(draft = TextFieldValue("Keep "), platform = platform)
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            val displayed = f.controller.state as ConversationDictationState.Failed
+
+            fun replaceFailure() {
+                f.controller.dismissFailure()
+                f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            }
+            var launches = 0
+            val context =
+                object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+                    override fun startActivity(intent: Intent) {
+                        launches += 1
+                        if (replaceDuringLaunch) replaceFailure()
+                    }
+                }
+            val action =
+                dictationFailureAction(displayed, f.controller, dictationFailureRecovery(displayed.reason), context)
+            if (!replaceDuringLaunch) replaceFailure()
+            action()
+            assertEquals(if (replaceDuringLaunch) 1 else 0, launches)
+            val replacement = f.controller.state
+            assertTrue(replacement !== displayed)
+            f.controller.onAppBackgrounded()
+            platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+            f.controller.onAppForegrounded()
+            assertTrue(f.controller.state === replacement)
+            assertFalse(platform.session.started)
+            assertEquals("Keep ", f.drafts.getValue(key()).text)
+        }
+    }
+
+    @Test
+    fun currentSettingsActionArmsRecoveryOnlyAfterSuccessfulLaunch() {
+        for (launchSucceeds in listOf(false, true)) {
+            val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.AppOpDenied)
+            val f = fixture(draft = TextFieldValue("Keep "), platform = platform)
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            val displayed = f.controller.state as ConversationDictationState.Failed
+            var launches = 0
+            val context =
+                object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+                    override fun startActivity(intent: Intent) {
+                        launches += 1
+                        if (!launchSucceeds) error("Settings unavailable")
+                    }
+                }
+            dictationFailureAction(displayed, f.controller, dictationFailureRecovery(displayed.reason), context)()
+            assertEquals(1, launches)
+            f.controller.onAppBackgrounded()
+            platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+            f.controller.onAppForegrounded()
+            assertEquals(launchSucceeds, platform.session.started)
+            if (!launchSucceeds) assertTrue(f.controller.state === displayed)
+            f.controller.cancel()
+        }
+    }
+
+    @Test
+    fun settingsReturnWaitsForResumedVisibleHostBeforeStartingOnce() {
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onMicrophoneHostPaused()
+        f.controller.microphoneHostReady = { false }
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded() // Process ON_START precedes Activity resume and notification routing.
+        assertFalse(platform.session.started)
+        f.controller.microphoneHostReady = { true }
+        f.controller.onMicrophoneHostResumed()
+        assertTrue(platform.session.started)
+        val started = f.controller.state.sessionId
+        f.controller.onMicrophoneHostResumed()
+        assertEquals(started, f.controller.state.sessionId)
+        f.controller.cancel()
+    }
+
+    @Test
+    fun settingsGrantedProfileReturnCannotCaptureAfterDismissHomeAndResume() {
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onMicrophoneHostPaused()
+        f.controller.onAppBackgrounded() // Outbound settings stop must retain the one return.
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.microphoneOriginValid = { false } // Profile covers the still-selected original chat.
+        f.controller.microphoneHostReady = { false }
+        f.controller.onAppForegrounded()
+        f.controller.onMicrophoneHostResumed()
+        assertFalse(platform.session.started)
+        assertNull(f.controller.microphoneSettingsRecovery)
+        f.controller.microphoneOriginValid = { true }
+        f.controller.microphoneHostReady = { true }
+        f.controller.onMicrophoneHostPaused()
+        f.controller.onAppBackgrounded()
+        f.scheduler.advanceBy(1_000L)
+        f.controller.onAppForegrounded()
+        f.controller.onMicrophoneHostResumed()
+        assertFalse(platform.session.started)
+    }
+
+    @Test
+    fun settingsGrantedLockedReturnCannotSurviveAnotherHomeExcursion() {
+        var locked = false
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform, appLocked = { locked })
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onMicrophoneHostPaused()
+        f.controller.onAppBackgrounded()
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        locked = true
+        f.controller.onAppForegrounded()
+        f.controller.onMicrophoneHostResumed()
+        assertFalse(platform.session.started)
+        assertNotNull(f.controller.microphoneSettingsRecovery)
+        f.controller.onMicrophoneHostPaused()
+        f.controller.onAppBackgrounded()
+        locked = false
+        f.controller.onAppForegrounded()
+        f.controller.onMicrophoneHostResumed()
+        assertFalse(platform.session.started)
+        assertNull(f.controller.microphoneSettingsRecovery)
+    }
+
+    @Test
+    fun inboundRouteRevokesRecoveryBeforeComposeChangesOriginalConversation() {
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onMicrophoneHostPaused()
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded()
+        // MainActivity receives B synchronously; Compose still reports A as valid and visible.
+        f.controller.clearMicrophoneRecovery()
+        f.controller.onMicrophoneHostResumed()
+        assertFalse(platform.session.started)
+        assertNull(f.controller.microphoneSettingsRecovery)
+    }
+
+    @Test
+    fun settingsRecoveryCannotOutliveNotificationOriginSwitchOrTimeout() {
+        for (originChanged in listOf(true, false)) {
+            val platform =
+                FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+            val f = fixture(draft = TextFieldValue("Keep"), platform = platform)
+            f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+            f.controller.resumeAfterMicrophoneSettings()
+            f.controller.onMicrophoneHostPaused()
+            f.controller.microphoneHostReady = { false }
+            platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+            f.controller.onAppForegrounded()
+            assertFalse(platform.session.started)
+            if (originChanged) {
+                f.controller.onMicrophoneOriginChanged(ACCOUNT, "notification-chat")
+            } else {
+                f.scheduler.advanceBy(30_000L)
+            }
+            f.controller.microphoneHostReady = { true }
+            f.controller.onMicrophoneHostResumed()
+            f.controller.onAppForegrounded()
+            assertFalse(platform.session.started)
+            assertEquals(TextFieldValue("Keep"), f.drafts.getValue(key()))
+        }
+    }
+
+    /** Elapsed authorization expires even while the Handler timeout cannot run during device sleep. */
+    @Test
+    fun settingsRecoveryChecksElapsedExpiryBeforeCaptureAndAfterUnlock() {
+        for (lockedReturn in listOf(false, true)) {
+            for (elapsed in listOf(29_999L, 30_000L, 30_001L)) {
+                var locked = false
+                val platform =
+                    FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+                val draft = TextFieldValue("Keep", TextRange(2))
+                val f = fixture(draft = draft, platform = platform, appLocked = { locked })
+                f.controller.requestStart(ACCOUNT, GROUP, draft)
+                f.controller.resumeAfterMicrophoneSettings()
+                f.controller.onMicrophoneHostPaused()
+                f.controller.onAppBackgrounded()
+                platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+                if (lockedReturn) {
+                    locked = true
+                    f.controller.onAppForegrounded()
+                    f.controller.onMicrophoneHostResumed()
+                    assertFalse(platform.session.started)
+                    assertNotNull(f.controller.microphoneSettingsRecovery)
+                }
+                f.scheduler.sleepWithoutDispatch(elapsed)
+                locked = false
+                f.controller.onAppForegrounded()
+                f.controller.onMicrophoneHostResumed()
+                assertEquals(elapsed < 30_000L, platform.session.started)
+                assertNull(f.controller.microphoneSettingsRecovery)
+                assertEquals(draft, f.drafts.getValue(key()))
+            }
+        }
+    }
+
+    @Test
+    fun returningFromMicrophoneSettingsStartsOnceOnlyAfterAccessIsRestored() {
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue("Keep ", TextRange(5)), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onAppBackgrounded()
+        assertFalse(platform.session.started)
+        val currentDraft = TextFieldValue("Keep updated ", TextRange(13))
+        f.edit(key(), currentDraft)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded()
+        assertTrue(platform.session.started)
+        assertEquals(currentDraft, f.drafts.getValue(key()))
+        val startedSession = f.controller.state.sessionId
+        f.controller.onAppForegrounded()
+        assertEquals(startedSession, f.controller.state.sessionId)
+        f.controller.stop()
+        platform.listener.onResult("recovered words")
+        assertEquals("Keep updated recovered words", f.drafts.getValue(key()).text)
+        assertEquals(TextRange("Keep updated recovered words".length), f.drafts.getValue(key()).selection)
+        assertEquals(1, f.writes)
+    }
+
+    @Test
+    fun returningWithMicrophoneStillBlockedNeverStartsAndConsumesRecovery() {
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue("Keep "), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onAppBackgrounded()
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+        assertEquals("Keep ", f.drafts.getValue(key()).text)
+    }
+
+    @Test
+    fun microphoneSettingsRecoveryWaitsForAppUnlockBeforeCapture() {
+        var locked = false
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue(""), platform = platform, appLocked = { locked })
+        f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onAppBackgrounded()
+        locked = true
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+        locked = false
+        f.controller.onAppForegrounded()
+        assertTrue(platform.session.started)
+        f.controller.cancel()
+    }
+
+    @Test
+    fun dismissingMicrophoneRecoveryPreventsAutomaticCaptureOnReturn() {
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.MicrophoneMuted)
+        val f = fixture(draft = TextFieldValue("Keep "), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.dismissFailure()
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded()
+        assertFalse(platform.session.started)
+        assertTrue(f.controller.state is ConversationDictationState.Idle)
+    }
+
+    @Test
+    fun restoringPermanentPermissionResumesTheRequestedDictation() {
+        val platform = FakePlatform(microphoneAccessOverride = ConversationDictationMicrophoneAccess.AppOpDenied)
+        val f = fixture(draft = TextFieldValue(""), platform = platform)
+        f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""))
+        f.controller.resumeAfterMicrophoneSettings()
+        f.controller.onAppBackgrounded()
+        platform.microphoneAccessOverride = ConversationDictationMicrophoneAccess.Granted
+        f.controller.onAppForegrounded()
+        assertTrue(platform.session.started)
+        f.controller.cancel()
     }
 
     @Test
@@ -3083,7 +3726,7 @@ class ConversationDictationControllerTest {
             )
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.platform.listener.onResult("first segment")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onError(ConversationDictationFailure.PermissionDenied)
         fixture.controller.send()
 
@@ -3211,7 +3854,7 @@ class ConversationDictationControllerTest {
         val fixture = fixture(draft = TextFieldValue("Keep"))
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.platform.listener.onResult("first segment")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onBeginningOfSpeech()
         fixture.controller.paste()
         fixture.platform.listener.onError(ConversationDictationFailure.PermissionDenied)
@@ -3229,7 +3872,7 @@ class ConversationDictationControllerTest {
             fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
             if (withText) {
                 fixture.platform.listener.onResult("first segment")
-                fixture.scheduler.runDelay(500L)
+                fixture.scheduler.advanceBy(500L)
             }
             fixture.platform.listener.onError(ConversationDictationFailure.PermissionDenied)
             fixture.scheduler.runDelay(500L)
@@ -3516,7 +4159,7 @@ class ConversationDictationControllerTest {
         assertEquals(0, fixture.writes)
         assertEquals(1, releases)
         assertTrue(firstSession.destroyed)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(2, fixture.platform.sessions.size)
         assertTrue(fixture.controller.state is ConversationDictationState.Starting)
         assertTrue(fixture.controller.ownsMicrophone)
@@ -3691,7 +4334,7 @@ class ConversationDictationControllerTest {
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         platform.sessionCallerAudioOwnedOverride = false
         platform.listener.onResult("first chunk")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(2, platform.sessions.size)
 
         platform.capturedSilenceMillis = 3_000L
@@ -3886,15 +4529,15 @@ class ConversationDictationControllerTest {
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
 
         fixture.platform.listener.onResult("Hello")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(2, fixture.platform.sessions.size)
         fixture.platform.listener.onResult("Hello")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(3, fixture.platform.sessions.size)
         fixture.platform.listener.onResult(",")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onResult("world")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onResult("world")
         fixture.controller.stop()
 
@@ -3910,7 +4553,7 @@ class ConversationDictationControllerTest {
         val firstGeneration = fixture.platform.listener
 
         firstGeneration.onResult("Hello")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(2, fixture.platform.sessions.size)
         firstGeneration.onResult("Hello")
         fixture.controller.stop()
@@ -3929,7 +4572,7 @@ class ConversationDictationControllerTest {
         fixture.platform.listener.onResult("first")
 
         assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         assertEquals(2, fixture.platform.sessions.size)
         val draftText = fixture.drafts.getValue(key()).text
         assertTrue(draftText.isEmpty())
@@ -3963,7 +4606,7 @@ class ConversationDictationControllerTest {
         assertTrue(fixture.controller.state is ConversationDictationState.Starting)
         assertEquals("", fixture.drafts.getValue(key()).text)
 
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         fixture.platform.pendingCallerAudio = false
         fixture.platform.listener.onResult("last sentence")
 
@@ -3990,7 +4633,7 @@ class ConversationDictationControllerTest {
         fixture.scheduler.advanceBy(10_000L)
         assertEquals(3, fixture.platform.sessions.size)
         fixture.controller.retry()
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         assertEquals(1L, fixture.platform.session.callerAudioChunkId())
         fixture.platform.pendingCallerAudio = false
         fixture.platform.listener.onResult("quiet final words")
@@ -4024,7 +4667,7 @@ class ConversationDictationControllerTest {
 
         fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
         assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
 
         assertTrue(fixture.controller.state is ConversationDictationState.Failed)
@@ -4098,7 +4741,7 @@ class ConversationDictationControllerTest {
                 ) {
                     fixture.scheduler.runDelay(if (retry == 0) 500L else 1_000L)
                 } else {
-                    fixture.scheduler.runDelay(500L)
+                    fixture.scheduler.runDelay(50L)
                 }
             }
             if (failureCallback != null) {
@@ -4120,7 +4763,7 @@ class ConversationDictationControllerTest {
 
             fixture.controller.retry()
             assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.advanceBy(500L)
             fixture.platform.pendingCallerAudio = false
             fixture.platform.listener.onResult("recovered tail")
             assertEquals("first recovered tail", fixture.drafts.getValue(key()).text)
@@ -4194,7 +4837,7 @@ class ConversationDictationControllerTest {
         val fixture = fixture(draft = TextFieldValue("Keep"), platform = FakePlatform(deferCaptureCompletion = true))
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.platform.listener.onResult("first segment")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onBeginningOfSpeech()
         fixture.controller.send()
         assertTrue(fixture.controller.state is ConversationDictationState.Processing)
@@ -4223,7 +4866,7 @@ class ConversationDictationControllerTest {
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         assertEquals(1, fixture.platform.captureSessionsStarted)
         fixture.platform.listener.onResult("first segment")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         assertEquals(1, fixture.platform.captureSessionsStarted)
         fixture.controller.cancel()
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
@@ -4237,7 +4880,7 @@ class ConversationDictationControllerTest {
         val fixture = fixture(draft = TextFieldValue("Keep"))
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.platform.listener.onResult("first segment")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onBeginningOfSpeech()
         fixture.controller.send()
         assertTrue(fixture.controller.state is ConversationDictationState.Processing)
@@ -4354,7 +4997,7 @@ class ConversationDictationControllerTest {
             assertEquals(tailBytes, buffer.bufferedBytes)
             assertFalse(f.controller.hasDurableSession)
             f.controller.retryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP))
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(50L)
             var offset = 0
             var part = 0
             while (offset < tailBytes) {
@@ -4367,7 +5010,7 @@ class ConversationDictationControllerTest {
                 offset += retried.pcm.size
                 part += 1
                 f.platform.listener.onResult("tail$part")
-                if (offset < tailBytes) f.scheduler.runDelay(500L)
+                if (offset < tailBytes) f.scheduler.runDelay(50L)
             }
             assertEquals(tailBytes, offset)
             assertEquals(0, buffer.bufferedBytes)
@@ -4392,7 +5035,7 @@ class ConversationDictationControllerTest {
         assertEquals(ConversationDictationComposerPhase.Transcribing, f.controller.composerAccess(ACCOUNT, GROUP).phase)
         f.controller.discardComposerAudio(access)
         assertTrue(f.platform.pendingCallerAudio)
-        f.scheduler.runDelay(500L)
+        f.scheduler.runDelay(50L)
         f.platform.pendingCallerAudio = false
         f.platform.listener.onResult("tail")
         assertEquals("Draft first tail", f.drafts.getValue(key()).text)
@@ -4981,7 +5624,7 @@ class ConversationDictationControllerTest {
             })
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.platform.listener.onResult("body")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         val token = requireNotNull(fixture.controller.notificationSessionToken)
         fixture.controller.send()
         fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
@@ -5014,7 +5657,7 @@ class ConversationDictationControllerTest {
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.platform.session.completeCapture()
         fixture.platform.listener.onResult("body")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onBeginningOfSpeech()
         fixture.controller.send()
         assertTrue(fixture.controller.state is ConversationDictationState.Processing)
@@ -5047,7 +5690,7 @@ class ConversationDictationControllerTest {
         f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
         f.platform.session.completeCapture()
         f.platform.listener.onResult("body")
-        f.scheduler.runDelay(500L)
+        f.scheduler.advanceBy(500L)
         f.platform.listener.onBeginningOfSpeech()
         f.controller.send()
         val closingCapture = f.platform.session
@@ -5185,7 +5828,7 @@ class ConversationDictationControllerTest {
             fixture.controller.send()
             repeat(2) {
                 fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-                fixture.scheduler.runDelay(500L)
+                fixture.scheduler.runDelay(50L)
             }
             fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
             advanceUntilIdle()
@@ -5197,7 +5840,7 @@ class ConversationDictationControllerTest {
             val generations = fixture.platform.sessions.size
 
             fixture.controller.retry()
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(50L)
             assertEquals(2, ready.size)
             assertTrue(fixture.controller.hasDurableSession)
             assertTrue(oldToken != fixture.controller.notificationSessionToken)
@@ -5327,7 +5970,10 @@ class ConversationDictationControllerTest {
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         }
 
-    /** A pipe stall that pre-requeues the chunk still consumes one budget for either provider callback. */
+    /**
+     * A pipe stall that pre-requeues the chunk consumes one budget per callback,
+     * after the one-time short-settle exemption.
+     */
     @Test
     fun stopBoundsAlternatingFailuresAfterCallerAudioWasPreRequeued() {
         listOf<ConversationDictationFailure?>(
@@ -5342,17 +5988,23 @@ class ConversationDictationControllerTest {
             fixture.controller.paste()
 
             fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(50L)
             fixture.platform.session.callerAudioRetryAvailable = false
             if (stalledProviderCallback == null) {
                 fixture.platform.listener.onResult(null)
             } else {
                 fixture.platform.listener.onError(stalledProviderCallback)
             }
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(if (stalledProviderCallback == null) 50L else 500L)
+            if (stalledProviderCallback != null) {
+                // The disconnect followed a short settle, so it was exempt once.
+                // The next restart waits the full settle.
+                fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
+                fixture.scheduler.runDelay(500L)
+            }
             fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
             assertEquals("first", fixture.drafts.getValue(key()).text)
-            assertEquals(4, fixture.platform.sessions.size)
+            assertEquals(if (stalledProviderCallback == null) 4 else 5, fixture.platform.sessions.size)
             assertTrue(fixture.controller.hasDurableSession)
             val failed = fixture.controller.state as ConversationDictationState.Failed
             assertEquals("first", failed.retainedTranscript)
@@ -5478,7 +6130,7 @@ class ConversationDictationControllerTest {
 
             repeat(2) {
                 fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-                fixture.scheduler.runDelay(500L)
+                fixture.scheduler.runDelay(50L)
             }
             fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
             advanceUntilIdle()
@@ -5494,7 +6146,7 @@ class ConversationDictationControllerTest {
             assertTrue(fixture.controller.canRetryRetainedAudio)
 
             fixture.controller.retry()
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(50L)
             fixture.platform.pendingCallerAudio = false
             fixture.platform.listener.onResult("recovered tail")
             advanceUntilIdle()
@@ -5531,7 +6183,7 @@ class ConversationDictationControllerTest {
             assertEquals("", f.drafts.getValue(key()).text)
             assertEquals(1, f.controller.pendingSendRevision(ACCOUNT, GROUP))
             f.controller.retry()
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(50L)
             f.platform.listener.onReady()
             f.platform.listener.onEndOfSpeech()
             val recovering = f.controller.state
@@ -5692,7 +6344,7 @@ class ConversationDictationControllerTest {
                 assertTrue(f.platform.pendingCallerAudio)
                 assertEquals("first", f.drafts.getValue(key()).text)
                 f.platform.onCallerAudioStateRead = null
-                f.scheduler.runDelay(500L)
+                f.scheduler.runDelay(50L)
                 f.platform.pendingCallerAudio = false
                 f.platform.listener.onResult("tail")
                 advanceUntilIdle()
@@ -5767,7 +6419,7 @@ class ConversationDictationControllerTest {
                 stale.onResult("stale tail")
                 assertTrue(f.controller.state is ConversationDictationState.Failed)
                 f.controller.retry()
-                f.scheduler.runDelay(500L)
+                f.scheduler.runDelay(50L)
                 f.platform.pendingCallerAudio = false
                 f.platform.listener.onResult("recovered tail")
                 advanceUntilIdle()
@@ -5832,7 +6484,7 @@ class ConversationDictationControllerTest {
                 )
             f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
             platform.listener.onResult("first")
-            f.scheduler.runDelay(500L)
+            f.scheduler.advanceBy(500L)
             platform.listener.onBeginningOfSpeech()
             f.controller.send()
             val closing = platform.session
@@ -5868,7 +6520,7 @@ class ConversationDictationControllerTest {
                 )
             f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
             platform.listener.onResult("first")
-            f.scheduler.runDelay(500L)
+            f.scheduler.advanceBy(500L)
             platform.listener.onBeginningOfSpeech()
             f.controller.send()
             val closing = platform.session
@@ -5949,7 +6601,7 @@ class ConversationDictationControllerTest {
             readUnavailable = false
             f.edit(key(), TextFieldValue("New draft"))
             f.controller.retry()
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(50L)
             f.platform.pendingCallerAudio = false
             f.platform.listener.onResult("tail")
             advanceUntilIdle()
@@ -6006,7 +6658,7 @@ class ConversationDictationControllerTest {
             assertTrue(f.controller.recoveryHandedToComposer)
             allowWrite = false
             f.controller.retry()
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(50L)
             f.platform.pendingCallerAudio = false
             f.platform.listener.onResult("tail")
             advanceUntilIdle()
@@ -6119,7 +6771,7 @@ class ConversationDictationControllerTest {
         assertTrue((f.controller.state as ConversationDictationState.Failed).draftRecovered)
         f.edit(key(), TextFieldValue("New draft"))
         f.controller.retry()
-        f.scheduler.runDelay(500L)
+        f.scheduler.runDelay(50L)
         f.platform.session.callerAudioFinalChunk = true
         exhaustFinalNoMatch(f)
         val failed = f.controller.state as ConversationDictationState.Failed
@@ -6156,7 +6808,7 @@ class ConversationDictationControllerTest {
             assertTrue(fixture.controller.state is ConversationDictationState.Starting)
             assertEquals(1, session.retriedCallerAudioWithFollowingAudio)
             assertEquals(0, session.acknowledgedCallerAudio)
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(50L)
             assertEquals(2, fixture.platform.sessions.size)
         }
     }
@@ -6230,7 +6882,7 @@ class ConversationDictationControllerTest {
         repeat(3) {
             fixture.platform.session.callerAudioFinalChunk = true
             fixture.platform.listener.onError(ConversationDictationFailure.NoMatch)
-            if (fixture.controller.state is ConversationDictationState.Starting) fixture.scheduler.runDelay(500L)
+            if (fixture.controller.state is ConversationDictationState.Starting) fixture.scheduler.runDelay(50L)
         }
     }
 
@@ -6242,13 +6894,13 @@ class ConversationDictationControllerTest {
         fixture.platform.pendingCallerAudio = true
         val created = fixture.platform.sessions.size
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
-        if (fixture.platform.sessions.size == created) fixture.scheduler.runDelay(500L)
+        if (fixture.platform.sessions.size == created) fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onResult("first")
         fixture.scheduler.runDelay(500L)
         if (send) fixture.controller.send() else fixture.controller.paste()
         repeat(2) {
             fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(50L)
         }
         fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
         assertTrue(
@@ -6270,15 +6922,15 @@ class ConversationDictationControllerTest {
         fixture.controller.paste()
 
         fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         fixture.platform.session.callerAudioHasSpeech = false
         fixture.platform.listener.onResult(null)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
 
         repeat(2) {
             fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
             assertTrue(fixture.controller.state is ConversationDictationState.Starting)
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(50L)
         }
         fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
 
@@ -6364,7 +7016,7 @@ class ConversationDictationControllerTest {
         fixture.platform.listener.onResult("first")
 
         assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(499L)
+        fixture.scheduler.advanceBy(49L)
         assertEquals(1, fixture.platform.sessions.size)
         fixture.scheduler.advanceBy(1L)
         assertEquals(2, fixture.platform.sessions.size)
@@ -6384,7 +7036,7 @@ class ConversationDictationControllerTest {
         assertEquals(0, incomplete.acknowledgedCallerAudio)
         assertEquals(1, incomplete.retriedCallerAudio)
         assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.advanceBy(499L)
+        fixture.scheduler.advanceBy(49L)
         assertEquals(1, fixture.platform.sessions.size)
         fixture.scheduler.advanceBy(1L)
         assertEquals(2, fixture.platform.sessions.size)
@@ -6398,10 +7050,10 @@ class ConversationDictationControllerTest {
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
         fixture.controller.paste()
         fixture.platform.listener.onResult("recognized body")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         fixture.platform.listener.onError(ConversationDictationFailure.NoSpeech)
         assertEquals(2, fixture.platform.sessions.size)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         fixture.platform.listener.onError(ConversationDictationFailure.ProviderDisconnected)
         assertEquals(3, fixture.platform.sessions.size)
         fixture.scheduler.runDelay(500L)
@@ -6514,7 +7166,7 @@ class ConversationDictationControllerTest {
         fixture.controller.stop()
 
         assertEquals(1, fixture.platform.sessions.size)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         assertEquals(2, fixture.platform.sessions.size)
         fixture.platform.pendingCallerAudio = false
         fixture.platform.listener.onResult("tail")
@@ -6548,7 +7200,7 @@ class ConversationDictationControllerTest {
         assertEquals(1, releases)
         assertEquals(1, resumes)
         assertEquals("", fixture.drafts.getValue(key()).text)
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         assertEquals(2, fixture.platform.sessions.size)
 
         fixture.platform.pendingCallerAudio = false
@@ -6621,7 +7273,7 @@ class ConversationDictationControllerTest {
             if (stopInRestartGap) fixture.platform.listener.onResult("first")
             fixture.controller.stop()
             if (!stopInRestartGap) fixture.platform.listener.onResult("first")
-            fixture.scheduler.runDelay(500L)
+            fixture.scheduler.runDelay(50L)
             fixture.platform.listener.onReady()
 
             fixture.scheduler.runThrough(90_000L)
@@ -6666,9 +7318,9 @@ class ConversationDictationControllerTest {
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
 
         fixture.platform.listener.onResult("first")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
         fixture.platform.listener.onResult("second")
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.advanceBy(500L)
 
         assertEquals(3, acquisitions)
         assertEquals(2, releases)
@@ -6726,6 +7378,184 @@ class ConversationDictationControllerTest {
             assertEquals("", fixture.drafts.getValue(key()).text)
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         }
+
+    /** The exact final draft goes through translation before one origin-fenced send. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun sendOnFinishWaitsForOneTranslationOfTheCombinedDraft() =
+        runTest {
+            val reply = CompletableDeferred<String>()
+            val translatedSources = mutableListOf<String>()
+            val sent = mutableListOf<String>()
+            val translation =
+                ConversationDictationTranslation(
+                    choice = ConversationDictationTranslationChoice("de"),
+                    currentEpoch = { 0L },
+                ) { source ->
+                    translatedSources += source
+                    reply.await()
+                }
+            val f =
+                fixture(
+                    draft = TextFieldValue("Draft", TextRange(5)),
+                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = { request ->
+                        assertEquals("Draft", request.expectedDraftText)
+                        request.beginDispatch().also { if (it) sent += request.payload }
+                    },
+                )
+            f.startTranslatedDictation(translation)
+            f.controller.send()
+            f.platform.listener.onResult("dictated")
+            runCurrent()
+            assertEquals(listOf("Draft dictated"), translatedSources)
+            assertTrue(sent.isEmpty())
+            assertEquals("Draft", f.drafts.getValue(key()).text)
+
+            reply.complete("Entwurf diktiert")
+            advanceUntilIdle()
+            assertEquals(listOf("Entwurf diktiert"), sent)
+            assertEquals("", f.drafts.getValue(key()).text)
+        }
+
+    /** Failed or superseded translation keeps the source instead of bypassing translation. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun sendOnFinishRetainsTheSourceAfterTranslationFailureOrOwnerChange() =
+        runTest {
+            for (ownerChanges in listOf(false, true)) {
+                var ownerCurrent = true
+                var dispatchCalls = 0
+                val reply = CompletableDeferred<String?>()
+                val f =
+                    fixture(
+                        draft = TextFieldValue("Draft", TextRange(5)),
+                        targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                        targetValidationScope = this,
+                        sendTranscriptIfOriginUnchanged = {
+                            dispatchCalls += 1
+                            false
+                        },
+                    )
+                val translation =
+                    ConversationDictationTranslation(
+                        ConversationDictationTranslationChoice("de"),
+                        currentEpoch = { 0L.takeIf { ownerCurrent } },
+                    ) { reply.await() }
+                f.startTranslatedDictation(translation)
+                f.controller.send()
+                f.platform.listener.onResult("dictated")
+                runCurrent()
+                ownerCurrent = !ownerChanges
+                reply.complete(if (ownerChanges) "Entwurf diktiert" else null)
+                advanceUntilIdle()
+
+                assertEquals(0, dispatchCalls)
+                assertEquals("Draft dictated", f.drafts.getValue(key()).text)
+            }
+        }
+
+    /** An edit made while translation waits still supersedes the send's draft snapshot. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun sendOnFinishRetainsAnEditMadeWhileTranslating() =
+        runTest {
+            val reply = CompletableDeferred<String>()
+            val sent = mutableListOf<String>()
+            val f =
+                fixture(
+                    draft = TextFieldValue("Draft", TextRange(5)),
+                    targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                    targetValidationScope = this,
+                    sendTranscriptIfOriginUnchanged = { request ->
+                        request.beginDispatch().also { if (it) sent += request.payload }
+                    },
+                )
+            val translation =
+                ConversationDictationTranslation(
+                    choice = ConversationDictationTranslationChoice("de"),
+                    currentEpoch = { 0L },
+                    translate = { reply.await() },
+                )
+            f.startTranslatedDictation(translation)
+            f.controller.send()
+            f.platform.listener.onResult("dictated")
+            runCurrent()
+            f.edit(key(), TextFieldValue("Draft later"))
+            reply.complete("Entwurf diktiert")
+            advanceUntilIdle()
+
+            assertTrue(sent.isEmpty())
+            assertEquals("Draft dictated later", f.drafts.getValue(key()).text)
+        }
+
+    /** Retry uses the current composer choice and retains the source if that composer is gone. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun permissionRetryDoesNotDropTheOriginTranslationChoice() =
+        runTest {
+            for ((retryLanguage, composerMounted, expected) in listOf(
+                Triple("de", true, "de: dictated"),
+                Triple("fr", true, "fr: dictated"),
+                Triple(null, true, "dictated"),
+                Triple("de", false, null),
+            )) {
+                var language: String? = "de"
+                val sent = mutableListOf<String>()
+                val platform = FakePlatform(hasPermission = false)
+                val f =
+                    fixture(
+                        draft = TextFieldValue(""),
+                        platform = platform,
+                        targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                        targetValidationScope = this,
+                        sendTranscriptIfOriginUnchanged = { request ->
+                            request.beginDispatch().also { if (it) sent += request.payload }
+                        },
+                    )
+                f.controller.composerTranslationBinding =
+                    ConversationDictationTranslationBinding(ConversationDictationKey.from(ACCOUNT, GROUP)) {
+                        language?.let { code ->
+                            ConversationDictationTranslation(ConversationDictationTranslationChoice(code), { 0L }) {
+                                "$code: $it"
+                            }
+                        }
+                    }
+                f.controller.requestStart(
+                    ACCOUNT,
+                    GROUP,
+                    TextFieldValue(""),
+                    outgoingTranslation = ConversationDictationTranslationChoice("de"),
+                )
+                assertTrue(f.controller.beginPermissionRequest(f.controller.permissionRequestId))
+                f.controller.onPermissionResult(granted = false)
+                assertEquals(
+                    ConversationDictationFailure.PermissionDenied,
+                    (f.controller.state as ConversationDictationState.Failed).reason,
+                )
+                assertFalse(f.controller.foregroundMicrophoneRequired)
+
+                language = retryLanguage
+                if (!composerMounted) f.controller.composerTranslationBinding = null
+                platform.hasPermission = true
+                f.controller.retry()
+                assertEquals(2, platform.captureSessionsStarted)
+                assertTrue(platform.session.started)
+                f.controller.send()
+                platform.listener.onResult("dictated")
+                advanceUntilIdle()
+
+                assertEquals(listOfNotNull(expected), sent)
+                assertEquals(if (expected == null) "dictated" else "", f.drafts.getValue(key()).text)
+            }
+        }
+
+    private fun Fixture.startTranslatedDictation(translation: ConversationDictationTranslation) {
+        controller.composerTranslationBinding =
+            ConversationDictationTranslationBinding(ConversationDictationKey.from(ACCOUNT, GROUP)) { translation }
+        controller.requestStart(ACCOUNT, GROUP, drafts.getValue(key()), outgoingTranslation = translation.choice)
+    }
 
     /** Text pasted, typed, or removed while speaking is sent once together with the transcript. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -6941,7 +7771,7 @@ class ConversationDictationControllerTest {
                 assertTrue(sent.isEmpty())
                 assertEquals("", f.drafts.getValue(key()).text)
                 platform.listener.onResult("first")
-                f.scheduler.runDelay(500L)
+                f.scheduler.runDelay(50L)
                 platform.listener.onReady()
                 platform.listener.onEndOfSpeech()
                 assertEquals(1, f.scheduler.scheduledTaskCount(90_000L))
@@ -7040,10 +7870,10 @@ class ConversationDictationControllerTest {
         f.controller.send()
         f.scheduler.advanceBy(30_000L)
         platform.listener.onResult("prefix")
-        f.scheduler.runDelay(500L)
+        f.scheduler.runDelay(50L)
         platform.listener.onReady()
         platform.listener.onEndOfSpeech()
-        f.scheduler.advanceBy(59_499L)
+        f.scheduler.advanceBy(59_949L)
         assertFalse(f.controller.state is ConversationDictationState.Failed)
         f.scheduler.advanceBy(1L)
         val failed = f.controller.state as ConversationDictationState.Failed
@@ -7107,7 +7937,7 @@ class ConversationDictationControllerTest {
         assertTrue(fixture.controller.state is ConversationDictationState.Starting)
         assertEquals(ConversationDictationDeliveryMode.SendOnFinish, fixture.controller.processingDeliveryMode)
 
-        fixture.scheduler.runDelay(500L)
+        fixture.scheduler.runDelay(50L)
         platform.listener.onReady()
         assertTrue(fixture.controller.state is ConversationDictationState.Listening)
         assertEquals(ConversationDictationDeliveryMode.SendOnFinish, fixture.controller.processingDeliveryMode)
@@ -7374,11 +8204,13 @@ class ConversationDictationControllerTest {
                         sendStarted.complete(Unit)
                         assertTrue(request.beginDispatch())
                         request.onPendingShown()
-                        finishSend.await()
+                        finishSend.await().also(request.onTextSendSettled)
                     },
                 )
 
             fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+            val sessionId = requireNotNull(fixture.controller.state.sessionId)
+            ShadowLog.clear()
             fixture.controller.send()
             fixture.platform.listener.onResult("dictated")
             runCurrent()
@@ -7394,6 +8226,14 @@ class ConversationDictationControllerTest {
             finishSend.complete(true)
             advanceUntilIdle()
 
+            val sendOutcomes =
+                ShadowLog
+                    .getLogsForTag("WNDictation")
+                    .mapNotNull { DictationDiagnosticSchema.fields(it.msg) }
+                    .filter { it["event"] == "send_outcome" }
+            assertEquals(listOf("pending_visible", "durably_accepted"), sendOutcomes.map { it["outcome"] })
+            assertEquals(listOf(sessionId, sessionId), sendOutcomes.map { it["session"] })
+            assertEquals(0L, sendOutcomes.last()["active_session"])
             assertFalse(fixture.controller.hasDurableSession)
             assertEquals(1, durableStops)
             assertEquals(1, fixture.controller.pendingSendRevision(ACCOUNT, GROUP))
@@ -7956,7 +8796,7 @@ class ConversationDictationControllerTest {
         val starting = fixture(draft = TextFieldValue(""))
         starting.controller.requestStart(ACCOUNT, GROUP, starting.drafts.getValue(key()))
         starting.platform.listener.onResult("starting words")
-        starting.scheduler.runDelay(500L)
+        starting.scheduler.advanceBy(500L)
         starting.scheduler.runDelay(10_000L)
         assertEquals("starting words", starting.drafts.getValue(key()).text)
         assertTrue(starting.controller.state is ConversationDictationState.Idle)
@@ -7964,7 +8804,7 @@ class ConversationDictationControllerTest {
         val providerProcessing = fixture(draft = TextFieldValue(""))
         providerProcessing.controller.requestStart(ACCOUNT, GROUP, providerProcessing.drafts.getValue(key()))
         providerProcessing.platform.listener.onResult("provider words")
-        providerProcessing.scheduler.runDelay(500L)
+        providerProcessing.scheduler.advanceBy(500L)
         providerProcessing.platform.listener.onEndOfSpeech()
         providerProcessing.scheduler.runDelay(20_000L)
         assertEquals("provider words", providerProcessing.drafts.getValue(key()).text)
@@ -7973,7 +8813,7 @@ class ConversationDictationControllerTest {
         val manualStop = fixture(draft = TextFieldValue(""))
         manualStop.controller.requestStart(ACCOUNT, GROUP, manualStop.drafts.getValue(key()))
         manualStop.platform.listener.onResult("manual words")
-        manualStop.scheduler.runDelay(500L)
+        manualStop.scheduler.advanceBy(500L)
         manualStop.platform.listener.onBeginningOfSpeech()
         manualStop.controller.stop()
         manualStop.scheduler.runDelay(20_000L)
@@ -8793,6 +9633,91 @@ class ConversationDictationControllerTest {
         assertTrue(fixture.controller.state is ConversationDictationState.Idle)
     }
 
+    /** A provider idling out before any chunk was claimed recycles without spending retry or silence budgets. */
+    @Test
+    fun repeatedChunklessEmptyEndsWhileListeningNeitherFailNorConsumeRetries() {
+        val platform =
+            FakePlatform().apply {
+                pendingCallerAudio = true
+                unclaimedCallerAudio = true
+            }
+        val fixture = fixture(draft = TextFieldValue("Draft"), platform = platform)
+        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+        repeat(4) { attempt ->
+            platform.listener.onReady()
+            val idle = platform.session
+            fixture.scheduler.sleepWithoutDispatch(10_000L)
+            idle.providerError(ConversationDictationFailure.NoMatch)
+            assertFalse("attempt=$attempt", fixture.controller.state is ConversationDictationState.Failed)
+            assertEquals(0, idle.retriedCallerAudio)
+            fixture.scheduler.runDelay(500L)
+            assertEquals(attempt + 2, platform.sessions.size)
+            assertTrue(fixture.controller.state is ConversationDictationState.Starting)
+        }
+        assertEquals("Draft", fixture.drafts.getValue(key()).text)
+        assertEquals(0, fixture.writes)
+        fixture.controller.cancel()
+    }
+
+    /** After Paste, a chunkless idle end drains straight into the next generation and delivers exactly once. */
+    @Test
+    fun chunklessEmptyEndAfterPasteDrainsAndDeliversOnce() {
+        val platform =
+            FakePlatform().apply {
+                pendingCallerAudio = true
+                unclaimedCallerAudio = true
+            }
+        val fixture = fixture(draft = TextFieldValue("Draft", TextRange(5)), platform = platform)
+        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.drafts.getValue(key()))
+        platform.listener.onReady()
+        fixture.controller.paste()
+        val idle = platform.session
+        platform.unclaimedCallerAudio = false
+        fixture.scheduler.sleepWithoutDispatch(10_000L)
+        idle.providerError(ConversationDictationFailure.NoMatch)
+        assertFalse(fixture.controller.state is ConversationDictationState.Failed)
+        assertEquals(0, idle.retriedCallerAudio)
+        // The drain generation waits for the existing teardown settle, not a retry backoff.
+        fixture.scheduler.runDelay(500L)
+        assertEquals(2, platform.sessions.size)
+        assertEquals(1L, platform.session.callerAudioChunkId())
+
+        platform.pendingCallerAudio = false
+        platform.listener.onResult("hello")
+        idle.providerError(ConversationDictationFailure.NoMatch)
+        assertEquals("Draft hello", fixture.drafts.getValue(key()).text)
+        assertEquals(1, fixture.writes)
+        assertTrue(fixture.controller.state is ConversationDictationState.Idle)
+        assertEquals(2, platform.sessions.size)
+    }
+
+    /** A claimed chunk ending empty after a long generation still exhausts at its bound and keeps its PCM. */
+    @Test
+    fun claimedChunkLongEmptyEndsStillExhaustAndRetainAudio() {
+        val f = fixture(draft = TextFieldValue(""))
+        val buffer = ConversationDictationAudioChunkBuffer(1L, chunkBytes = 8, requestBytes = 16, maxBufferedBytes = 24)
+        assertTrue(buffer.append(ByteArray(8) { 1 }, 8, hasSpeech = true))
+        buffer.finish()
+        f.platform.audioBuffer = buffer
+        f.platform.pendingCallerAudio = true
+        f.platform.useRealAudioSettlements = true
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
+        repeat(2) {
+            f.scheduler.sleepWithoutDispatch(10_000L)
+            f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+            assertFalse(f.controller.state is ConversationDictationState.Failed)
+            f.scheduler.runDelay(500L)
+        }
+        f.scheduler.sleepWithoutDispatch(10_000L)
+        f.platform.listener.onError(ConversationDictationFailure.NoMatch)
+        assertTrue(f.controller.state is ConversationDictationState.Failed)
+        assertEquals(3, f.platform.sessions.size)
+        assertTrue(f.platform.sessions.all { it.callerAudioChunkId() == 1L })
+        assertEquals(8, buffer.bufferedBytes)
+        assertTrue(buffer.hasPending)
+        assertTrue(f.controller.canRetryRetainedAudio)
+    }
+
     /** A typed capture overflow must destroy the recognizer and surface its cause in the visible session. */
     @Test
     fun callerAudioBufferOverflowFailsTheVisibleSession() {
@@ -9111,7 +10036,7 @@ class ConversationDictationControllerTest {
             assertEquals("", f.drafts.getValue(key()).text)
             f.edit(key(), TextFieldValue("Draft first edited"))
             f.controller.retry()
-            f.scheduler.runDelay(500L)
+            f.scheduler.runDelay(50L)
             f.platform.pendingCallerAudio = false
             f.platform.listener.onResult("suffix")
             advanceUntilIdle()
@@ -9276,7 +10201,7 @@ class ConversationDictationControllerTest {
     }
 
     /** Builds a deterministic controller harness with injectable ownership, validation, and delivery seams. */
-    private fun fixture(
+    internal fun fixture(
         draft: TextFieldValue,
         onDraftWritten: (TextFieldValue) -> Unit = {},
         targetAvailable: () -> Boolean = { true },
@@ -9314,6 +10239,7 @@ class ConversationDictationControllerTest {
         val controller =
             ConversationDictationController(
                 platform = platform,
+                microphoneRecoveryAllowed = { !appLocked() && !appUnlockEvaluationPending() },
                 readDraft = { account, group ->
                     onDraftRead()
                     ConversationDictationDraftSnapshot(
@@ -9393,7 +10319,7 @@ class ConversationDictationControllerTest {
         }
     }
 
-    private data class Fixture(
+    internal data class Fixture(
         val controller: ConversationDictationController,
         val platform: FakePlatform,
         val scheduler: FakeTimeoutScheduler,
@@ -9415,7 +10341,8 @@ class ConversationDictationControllerTest {
     }
 
     @Suppress("MaxLineLength")
-    private class FakePlatform(
+    internal class FakePlatform(
+        var nativeUnblockSupported: Boolean = false,
         var providerPackage: String? = null,
         var pinnedProviderPresent: Boolean = true,
         var needsProviderChoice: Boolean = false,
@@ -9435,6 +10362,26 @@ class ConversationDictationControllerTest {
             ConversationDictationCallerAudioRequirement.Supported,
         private val deferCallerAudioProbe: Boolean = false,
     ) : ConversationDictationPlatform {
+        var nativeRequests = 0
+        var nativeCleanup = 0
+        var nativeChanged: (() -> Unit)? = null
+        var onNativeRegistration: (() -> Unit)? = null
+
+        override fun requestMicrophoneUnblock(onChanged: () -> Unit): (() -> Unit)? {
+            if (!nativeUnblockSupported) return null
+            nativeRequests += 1
+            val hook = onNativeRegistration
+            return if (hook != null) {
+                onNativeRegistration = null
+                hook()
+                null
+            } else {
+                nativeChanged = onChanged
+                val unregister: () -> Unit = { nativeCleanup += 1 }
+                unregister
+            }
+        }
+
         lateinit var listener: ConversationDictationRecognitionListener
         var session = FakeSession()
         val listeners = mutableListOf<ConversationDictationRecognitionListener>()
@@ -9462,6 +10409,9 @@ class ConversationDictationControllerTest {
         val claimedChunks = mutableListOf<ConversationDictationAudioChunk>()
         var sessionCallerAudioOwnedOverride: Boolean? = null
         var currentCallerAudioChunkId = 1L
+
+        /** Creates caller-audio sessions whose feeder has not claimed any chunk yet. */
+        var unclaimedCallerAudio = false
         var capturedSilenceMillis: Long? = null
         var forcedCallerAudioClosures = 0
         var discardedCallerAudio = 0
@@ -9613,7 +10563,7 @@ class ConversationDictationControllerTest {
                     completePreparationOnStop,
                     deferCaptureCompletion,
                     callerAudioOwned = sessionCallerAudioOwnedOverride ?: pendingCallerAudio,
-                    callerAudioChunkId = chunk?.chunkId ?: currentCallerAudioChunkId,
+                    callerAudioChunkId = if (unclaimedCallerAudio) null else chunk?.chunkId ?: currentCallerAudioChunkId,
                     onCallerAudioAcknowledged = {
                         currentCallerAudioChunkId += 1L
                         chunk?.let { audioBuffer?.acknowledge(it.chunkId) }
@@ -9628,7 +10578,7 @@ class ConversationDictationControllerTest {
         }
     }
 
-    private class FakeSession(
+    internal class FakeSession(
         private val listener: ConversationDictationRecognitionListener? = null,
         private val completePreparationOnStop: Boolean = false,
         private val deferCaptureCompletion: Boolean = false,
@@ -9640,6 +10590,7 @@ class ConversationDictationControllerTest {
         private val retryAudioWithContext: () -> Boolean = { false },
     ) : ConversationDictationRecognitionSession {
         var started = false
+        var startCalls = 0
         var stopped = false
         var cancelled = false
         var destroyed = false
@@ -9660,6 +10611,7 @@ class ConversationDictationControllerTest {
 
         /** Marks this fake recognition generation started. */
         override fun start() {
+            startCalls += 1
             started = true
         }
 
@@ -9769,7 +10721,7 @@ class ConversationDictationControllerTest {
         override fun usesCallerAudioCapture(): Boolean = callerAudioOwned
     }
 
-    private class FakeTimeoutScheduler {
+    internal class FakeTimeoutScheduler {
         private val tasks = mutableListOf<Task>()
         private var currentTimeMillis = 100L
 
@@ -9851,7 +10803,7 @@ class ConversationDictationControllerTest {
         )
     }
 
-    private companion object {
+    internal companion object {
         const val ACCOUNT = "account"
         const val GROUP = "group"
         val REPLY_MESSAGE_ID = "ab".repeat(32)

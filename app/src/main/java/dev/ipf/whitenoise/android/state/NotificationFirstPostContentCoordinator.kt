@@ -40,9 +40,11 @@ internal data class NotificationFirstPost(
     val shouldPost: Boolean,
     val content: NotificationFirstPostContent?,
     val presentation: NotificationContentPresentation,
+    val emojiLabel: (String) -> String = { it },
     val avatars: PreWarmedNotificationAvatars = PreWarmedNotificationAvatars(null, null),
     val lateCorrectionPermit: NotificationLateCorrectionPermit = NotificationLateCorrectionPermit(),
     val contentRemovalVersion: Long = 0L,
+    val profileDirectConversation: Boolean = false,
 )
 
 /** Privacy-safe stages exposed to deterministic JVM and device timing probes. */

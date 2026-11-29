@@ -7,15 +7,19 @@ import androidx.work.Operation
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.DisappearingMessageSweepWorker
+import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
+import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.createRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
@@ -57,12 +61,26 @@ open class WhiteNoiseApplication :
      */
     private val appStateDelegate =
         lazy {
+            prewarmNativeLibraryOnce()
             WhiteNoiseAppState(this).also {
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, it)
             }
         }
     open val appState: WhiteNoiseAppState by appStateDelegate
+
+    private val nativePrewarmStarted = AtomicBoolean(false)
+
+    /**
+     * Loads the native library off Main, once, on the first [appState] access (the launcher
+     * activity makes it right after `super.onCreate`). Tile, tone, receiver and widget starts
+     * never build a runtime, so they do not map the library.
+     */
+    internal fun prewarmNativeLibraryOnce() {
+        if (nativePrewarmStarted.compareAndSet(false, true)) {
+            applicationScope.launch(Dispatchers.IO) { prewarmNativeLibrary(this@WhiteNoiseApplication) }
+        }
+    }
 
     /** Inspects an existing runtime without bootstrapping solely to decide push ownership. */
     internal fun initializedAppState(): WhiteNoiseAppState? = if (appStateDelegate.isInitialized()) appState else null
@@ -77,6 +95,8 @@ open class WhiteNoiseApplication :
                 .customEmojiDomain(this)
         }
     }
+
+    internal val builtinEmojiSetChoices by lazy { BuiltinEmojiSetChoices(this) }
 
     private val mainShellProcessStateDelegate =
         lazy {
@@ -128,6 +148,11 @@ open class WhiteNoiseApplication :
         DateTimeFormatState.refreshSystem(this)
         VoicePlaybackController.attach(this)
         AttachmentTransfers.install(this)
+        applicationScope.launch(Dispatchers.IO) {
+            recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
+                Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
+            }
+        }
         applicationScope.launch { PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication) }
     }
 
@@ -147,12 +172,14 @@ open class WhiteNoiseApplication :
         initializedAppState()?.trimPresentationMemory(trim)
     }
 
+    /** Enqueues periodic startup work once and allows retries after scheduling failure. */
     @Suppress("TooGenericExceptionCaught")
     internal fun ensurePeriodicWorkScheduled(
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
             buildList {
                 add(DisappearingMessageSweepWorker.schedule(this@WhiteNoiseApplication))
+                add(HistoryBackupWorker.schedule(this@WhiteNoiseApplication))
                 AppUpdateWorker.schedule(this@WhiteNoiseApplication)?.let(::add)
             }
         },

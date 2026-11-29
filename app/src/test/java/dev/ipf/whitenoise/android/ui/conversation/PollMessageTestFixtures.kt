@@ -3,10 +3,12 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.runtime.Composable
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.PollOptionResultFfi
 import dev.ipf.marmotkit.PollProjectionFfi
@@ -35,13 +37,26 @@ import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 private const val POLL_INTERVAL_MS = 25L
 
 /** Real bubble/controller fixtures with a bounded fake native transport, without network work. */
-open class PollMessageTestFixtures : MessageBubbleFileAttachmentFixtures() {
+open class PollMessageTestFixtures(
+    nativeDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : MessageBubbleFileAttachmentFixtures() {
     protected val nativeCalls = mutableListOf<Pair<String, List<Any?>>>()
     protected var reactionFailure: Throwable? = null
+    protected var reactionSummary =
+        SendSummaryFfi(
+            1u,
+            listOf("aa".repeat(32)),
+            SendAcceptDispositionFfi.PUBLISHED,
+            SendMaintenanceDispositionFfi.READY,
+        )
+    protected var removeMatchingReaction: (List<Any?>) -> Unit = {}
+    protected var rawMessages: List<AppMessageRecordFfi> = emptyList()
     protected var beforeVoteReturn: (() -> Unit)? = null
 
     /** Answers `pollVotes` with the fixture's scripted per-voter page; the default is an empty page. */
@@ -49,6 +64,24 @@ open class PollMessageTestFixtures : MessageBubbleFileAttachmentFixtures() {
 
     /** Complete exact-message reactions returned by the native read, independently of chip previews. */
     protected var reactionDetailsResponder: (List<Any?>) -> List<TimelineUserReactionFfi> = { emptyList() }
+
+    /** Supplies the complete own row for this message after a successful quick reaction. */
+    protected fun stubPublishedReactionDetails(
+        item: TimelineMessage,
+        emoji: String,
+    ) {
+        val record = item.record
+        val expected = listOf(pollController.boundAccountRef, record.groupIdHex, record.messageIdHex)
+        val own =
+            TimelineUserReactionFfi(
+                reactionMessageIdHex = reactionSummary.messageIds.single(),
+                targetMessageIdHex = record.messageIdHex,
+                sender = requireNotNull(pollController.boundAccountIdHex),
+                emoji = emoji,
+                reactedAt = 1uL,
+            )
+        reactionDetailsResponder = { args -> if (args == expected) listOf(own) else emptyList() }
+    }
 
     /** The controller's wall clock, so disappearing-message deadlines can be crossed deterministically. */
     protected var pollClockMillis: Long = 1_000_000_000_000L
@@ -112,7 +145,18 @@ open class PollMessageTestFixtures : MessageBubbleFileAttachmentFixtures() {
                     if (name == "reactToMessage") reactionFailure?.let { throw it }
                     if (name == "castPollVote") beforeVoteReturn?.invoke()
                     when (name) {
-                        "castPollVote", "reactToMessage", "deleteMessage" ->
+                        "reactToMessage" -> reactionSummary
+                        "unreactFromMessageMatching" -> {
+                            try {
+                                removeMatchingReaction(args.orEmpty().toList())
+                                reactionSummary
+                            } catch (failure: MarmotKitException) {
+                                // The generated interface delivers native errors through its continuation.
+                                (args.orEmpty().last() as Continuation<*>).resumeWith(Result.failure<Nothing>(failure))
+                                COROUTINE_SUSPENDED
+                            }
+                        }
+                        "castPollVote" ->
                             SendSummaryFfi(
                                 1u,
                                 listOf("aa".repeat(32)),
@@ -125,16 +169,16 @@ open class PollMessageTestFixtures : MessageBubbleFileAttachmentFixtures() {
                         "pollVotes" -> pollVotesResponder(args.orEmpty().toList())
                         "messageReactions" -> reactionDetailsResponder(args.orEmpty().toList())
                         "parseMarkdown" -> markdown(args.orEmpty().first() as String)
-                        "messages" -> emptyList<dev.ipf.marmotkit.AppMessageRecordFfi>()
+                        "messages" -> rawMessages
                         else -> null
                     }
                 }
             }
         } as MarmotInterface
-    protected val pollState = stateWithNativeDispatcher()
+    protected val pollState = stateWithNativeDispatcher(nativeDispatcher)
 
     /** Reuses the native fixture with a dispatcher that can deterministically complete a read inline. */
-    protected fun stateWithNativeDispatcher(dispatcher: CoroutineDispatcher = Dispatchers.IO) =
+    protected fun stateWithNativeDispatcher(dispatcher: CoroutineDispatcher) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
             draftStore =

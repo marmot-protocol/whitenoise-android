@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -21,13 +20,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntRect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ComposerShortcut
+import dev.ipf.whitenoise.android.ui.common.SlotIconButton
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.TextEntryEmojiAction
+import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.common.rememberSystemPasteGuard
 import dev.ipf.whitenoise.android.ui.navigation.dictationLauncherOrigin
 import kotlin.math.roundToInt
 
 private const val DISABLED_VOICE_OPACITY = 0.38f
+
+/** Draws the non-interactive glyph used by the arrangement preview. */
+@Composable
+private fun ComposerShortcutPreviewGlyph(shortcut: ComposerShortcut) {
+    if (shortcut == ComposerShortcut.VoiceNote) {
+        MiniWaveformGlyph(MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        Icon(painterResource(shortcut.iconRes), null, Modifier.size(ComposerShortcutIconSize))
+    }
+}
 
 /** Reuses the existing action owners, including the trusted system Paste fallback and native attachment menu. */
 @Composable
@@ -48,13 +59,11 @@ internal fun ComposerConfiguredAction(
     onEmoji: () -> Unit,
     onDictation: (() -> Unit)?,
     sendingIdentity: (@Composable (Modifier) -> Unit)?,
+    draftJumps: ComposerDraftJumps? = null,
+    onDraftJump: (toEnd: Boolean) -> Unit = {},
 ) {
     if (preview) {
-        if (shortcut == ComposerShortcut.VoiceNote) {
-            MiniWaveformGlyph(MaterialTheme.colorScheme.onSurfaceVariant)
-            return
-        }
-        Icon(painterResource(shortcut.iconRes), null, Modifier.size(ComposerShortcutIconSize))
+        ComposerShortcutPreviewGlyph(shortcut)
         return
     }
     val voiceLabel = stringResource(R.string.voice_message_record)
@@ -75,7 +84,7 @@ internal fun ComposerConfiguredAction(
                     )
                 },
             ) {
-                IconButton(
+                SlotIconButton(
                     onClick = { if (bindings.canActivate()) onMore() },
                     enabled = enabled,
                     modifier = modifier,
@@ -121,7 +130,7 @@ internal fun ComposerConfiguredAction(
         // The real held-pointer node has one stable call site in ComposerBar, positioned over this slot.
         ComposerShortcut.VoiceNote -> {
             if (!bindings.voiceLauncherVisible) {
-                IconButton(onClick = {}, enabled = false, modifier = modifier) {
+                SlotIconButton(onClick = {}, enabled = false, modifier = modifier) {
                     Box(Modifier.semantics { contentDescription = voiceLabel }) {
                         MiniWaveformGlyph(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_VOICE_OPACITY),
@@ -131,6 +140,8 @@ internal fun ComposerConfiguredAction(
             }
         }
         ComposerShortcut.Translate -> ComposerTranslateAction(modifier, bindings, enabled)
+        ComposerShortcut.JumpTop, ComposerShortcut.JumpBottom ->
+            draftJumps?.let { ComposerDraftEdgeAction(shortcut, it, enabled, modifier, onDraftJump) }
         else -> ComposerOptionalShortcutAction(shortcut, modifier, bindings, enabled, onDictation)
     }
 }
@@ -143,7 +154,7 @@ private fun ComposerTranslateAction(
     enabled: Boolean,
 ) {
     val toggle = bindings.translate
-    IconButton(
+    SlotIconButton(
         onClick = { if (bindings.canActivate()) toggle?.onToggle?.invoke() },
         enabled = enabled && toggle != null,
         modifier = modifier.testTag("composer.translate").semantics { selected = toggle?.active == true },
@@ -172,19 +183,22 @@ private fun ComposerOptionalShortcutAction(
     onDictation: (() -> Unit)?,
 ) {
     val shortcutEnabled = enabled && (shortcut != ComposerShortcut.Dictation || onDictation != null)
-    IconButton(
-        onClick = {
-            if (bindings.canActivate()) {
+    val (originModifier, activate) =
+        rememberMeasuredControlClick { origin ->
+            if (shortcutEnabled && bindings.canActivate()) {
                 if (shortcut == ComposerShortcut.Dictation) {
                     onDictation?.invoke()
                 } else {
+                    bindings.onRouteOrigin(shortcut, origin)
                     bindings.attachmentActions[shortcut]?.invoke()
                 }
             }
-        },
+        }
+    SlotIconButton(
+        onClick = activate,
         enabled = shortcutEnabled,
         modifier =
-            modifier.then(
+            modifier.then(originModifier).then(
                 if (shortcut == ComposerShortcut.Dictation) {
                     Modifier.dictationLauncherOrigin()
                 } else {

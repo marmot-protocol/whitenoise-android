@@ -3,12 +3,14 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSetupReadinessFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.ref.WeakReference
 
 /**
  * Enables the native worker in a HOST_MANAGED runtime, which starts denied and never discovers attachments
@@ -19,11 +21,60 @@ internal suspend fun enforceAppOwnedAttachmentAcquisitionPolicy(
     accountRefs: Iterable<String>,
     readPolicy: suspend (String) -> AttachmentDownloadPolicyFfi,
     writePolicy: suspend (String, AttachmentDownloadPolicyFfi) -> Unit,
+    onEnforced: (String) -> Unit = {},
 ) {
     accountRefs.distinct().forEach { accountRef ->
         val current = readPolicy(accountRef)
         if (!current.automatic) writePolicy(accountRef, current.copy(automatic = true))
+        onEnforced(accountRef)
     }
+}
+
+/**
+ * Accounts one runtime has already confirmed at automatic acquisition. Android is the only writer of this policy,
+ * so a confirmed account stays enforced while that runtime lives, and each native policy read (one account store
+ * query, hundreds of milliseconds on a cold start) runs once per account instead of on every account refresh.
+ * Only full account lists use it: an account missing from one is forgotten, so a re-created account is read again.
+ * Identity creation paths always read, since they may reuse the label of a removed account.
+ */
+internal class EnforcedAttachmentPolicyAccounts {
+    private var owner = WeakReference<Any>(null)
+    private val accounts = mutableSetOf<String>()
+
+    /** The accounts of the complete list [accountRefs] that [runtime] has not confirmed yet. */
+    @Synchronized
+    fun pending(
+        runtime: Any,
+        accountRefs: List<String>,
+    ): List<String> {
+        if (owner.get() !== runtime) {
+            owner = WeakReference(runtime)
+            accounts.clear()
+        }
+        accounts.retainAll(accountRefs.toSet())
+        return accountRefs.filterNot(accounts::contains)
+    }
+
+    /** Records that [runtime] holds [accountRef] at automatic acquisition. */
+    @Synchronized
+    fun confirm(
+        runtime: Any,
+        accountRef: String,
+    ) {
+        if (owner.get() === runtime) accounts += accountRef
+    }
+}
+
+private val enforcedAttachmentPolicyAccounts = EnforcedAttachmentPolicyAccounts()
+
+/** Enforces the policy for the complete account list [accountRefs], skipping accounts this runtime confirmed. */
+private suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionForAccountList(accountRefs: List<String>) {
+    enforceAppOwnedAttachmentAcquisitionPolicy(
+        accountRefs = enforcedAttachmentPolicyAccounts.pending(this, accountRefs),
+        readPolicy = { accountRef -> attachmentDownloadPolicy(accountRef) },
+        writePolicy = { accountRef, policy -> setAttachmentDownloadPolicy(accountRef, policy) },
+        onEnforced = { accountRef -> enforcedAttachmentPolicyAccounts.confirm(this, accountRef) },
+    )
 }
 
 /** Enables host-managed native demand without changing native numeric limits. */
@@ -37,23 +88,23 @@ internal suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionPolicy(
 
 /** Migrates existing accounts before runtime start, while host permission is still denied. */
 internal suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionForKnownAccounts() {
-    enforceAppOwnedAttachmentAcquisitionPolicy(listAccounts().map(AccountSummaryFfi::label))
+    enforceAppOwnedAttachmentAcquisitionForAccountList(listAccounts().map(AccountSummaryFfi::label))
 }
 
 /** Returns accounts after enabling host-managed demand for newly discovered identities. */
 internal suspend fun MarmotInterface.listAccountsWithAppAttachmentPolicy(): List<AccountSummaryFfi> {
     val accounts = listAccounts()
-    enforceAppOwnedAttachmentAcquisitionPolicy(accounts.map(AccountSummaryFfi::label))
+    enforceAppOwnedAttachmentAcquisitionForAccountList(accounts.map(AccountSummaryFfi::label))
     return accounts
 }
 
 /**
- * Creates an identity and returns its durable native receipt. Its NIP-65 list declares
- * [MarmotClient.accountRelays]; publication and the inbox list use the full bootstrap relay set.
+ * Creates an identity and returns its durable native receipt. Its NIP-65 list declares [whiteNoiseNip65Relays] and
+ * its Inbox list [whiteNoiseInboxRelays], while publication uses the full bootstrap relay set.
  */
 internal suspend fun MarmotInterface.createIdentityWithBootstrapRelays(): AccountSummaryFfi {
     val relays = MarmotClient.bootstrapRelays
-    return createIdentity(MarmotClient.accountRelays, relays, relays)
+    return createIdentity(whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays)
 }
 
 /**
@@ -61,9 +112,9 @@ internal suspend fun MarmotInterface.createIdentityWithBootstrapRelays(): Accoun
  * key-derived default name before the chosen one (mdk#2216). Unlike [createIdentityWithBootstrapRelays] it
  * returns at local readiness, so the caller retains the receipt before [awaitAccountNetworkReady].
  */
-internal suspend fun MarmotInterface.createNamedIdentity(profile: UserProfileMetadataFfi): AccountSummaryFfi {
+internal suspend fun MarmotInterface.createNamedIdentity(profile: UserProfileMetadataFfi): IdentityCreationResultFfi {
     val relays = MarmotClient.bootstrapRelays
-    return createIdentityWithInitialProfile(profile, MarmotClient.accountRelays, relays, relays).account
+    return createIdentityWithInitialProfile(profile, whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays)
 }
 
 /**
@@ -83,11 +134,15 @@ internal suspend fun awaitAccountNetworkReady(
 ) {
     if (resume != null && readiness(accountRef) in RESUMABLE_SETUP) resume()
     withTimeoutOrNull(timeoutMillis) {
+        val initialDelays = INITIAL_ACCOUNT_NETWORK_READY_DELAYS_MILLIS.iterator()
         while (true) {
             when (readiness(accountRef)) {
                 AccountSetupReadinessFfi.NETWORK_READY -> return@withTimeoutOrNull
                 AccountSetupReadinessFfi.RECOVERY_REQUIRED -> throw MarmotKitException.AccountSetupRecoveryRequired()
-                else -> delay(ACCOUNT_NETWORK_READY_POLL_MILLIS)
+                else -> {
+                    val pollMillis = if (initialDelays.hasNext()) initialDelays.next() else STEADY_POLL_MILLIS
+                    delay(pollMillis)
+                }
             }
         }
     } ?: throw MarmotKitException.AccountSetupRetryRequired()
@@ -95,4 +150,7 @@ internal suspend fun awaitAccountNetworkReady(
 
 private val RESUMABLE_SETUP = setOf(AccountSetupReadinessFfi.LOCAL_READY, AccountSetupReadinessFfi.PUBLISHING)
 internal const val ACCOUNT_NETWORK_READY_TIMEOUT_MILLIS = 60_000L
-private const val ACCOUNT_NETWORK_READY_POLL_MILLIS = 250L
+
+// Include the original 250 ms boundary so later polls don't drift past it.
+private val INITIAL_ACCOUNT_NETWORK_READY_DELAYS_MILLIS = listOf(50L, 100L, 100L)
+private const val STEADY_POLL_MILLIS = 250L

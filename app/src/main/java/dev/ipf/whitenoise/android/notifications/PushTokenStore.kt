@@ -55,13 +55,18 @@ class PushTokenStore(
     private val preferences: SharedPreferences,
     private val recoveryStatus: () -> PushStorageRecovery = { PushStorageRecovery.Ready },
     private val retryImport: () -> Unit = {},
+    private val proveKey: () -> Unit = {},
 ) {
     /** Observes retained storage without interpreting unavailable data as an empty cleanup queue. */
     internal fun recoveryState(retry: Boolean = false): PushStorageRecovery =
         synchronized(LOCK) {
             try {
                 if (retry) retryImport()
-                preferences.all // Resolve lazy migration before inspecting durable safety state.
+                // Cached reads cannot show a key that stopped working, so resolve lazy migration and
+                // open the payload for real first. Then decode every value before inspecting durable
+                // safety state.
+                proveKey()
+                preferences.all
                 recoveryStatus()
             } catch (_: Exception) {
                 PushStorageRecovery.StorageUnavailable
@@ -439,6 +444,8 @@ class PushTokenStore(
         // an instance lock would serialize nothing across them. See #167.
         private val LOCK = Any()
         private const val KEYSTORE_ALIAS = "whitenoise.push.tokens.keystore.key"
+
+        @Volatile
         private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEYSTORE_ALIAS)
 
         // commit=false may still expose an import receipt in SharedPreferences memory. Every store
@@ -507,10 +514,10 @@ class PushTokenStore(
             runCatching { context.deleteSharedPreferences(source) }
         }
 
-        /** Constructs lazily so a locked Keystore cannot crash AppState initialization. */
+        /** Builds without [LOCK] so a locked Keystore cannot crash AppState; first use imports under [LOCK]. */
         @Suppress("LongMethod") // One serialized import and registration-safety boundary for three legacy sources.
         fun create(context: Context): PushTokenStore =
-            synchronized(LOCK) {
+            run {
                 val appContext = context.applicationContext
                 val safety = appContext.getSharedPreferences("whitenoise.push.safety", Context.MODE_PRIVATE)
                 var initialized = false
@@ -519,10 +526,14 @@ class PushTokenStore(
                 lateinit var secure: PushTokenPreferences
                 secure =
                     PushTokenPreferences(
+                        // Every getter reads the whole store and a push wake makes dozens of them, so
+                        // the decrypted push state (token, pending account sets, wake counters, import
+                        // receipts) stays in process memory for the life of the process.
                         KeystoreSecureStore(
                             appContext,
                             "whitenoise.push.tokens.keystore",
                             keyProvider,
+                            cacheReads = true,
                         ),
                         LOCK,
                         prepare = {
@@ -568,6 +579,7 @@ class PushTokenStore(
                 // cleanup or unavailable Keystore fails closed instead of appearing empty.
                 PushTokenStore(
                     secure,
+                    proveKey = { secure.openFresh() },
                     recoveryStatus = {
                         when {
                             safety.getBoolean("cleanup_unknown", false) ||

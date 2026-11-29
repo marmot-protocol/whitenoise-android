@@ -4,8 +4,10 @@
 # must have a registered owner; every capturing class must be selected or declared
 # `diagnostic:` when it owns no committed golden. The tooling validator checks
 # ownership, and both full-unit CI suites verify and prove every golden compared.
-# CI runs the complete suites, not these filters. Mixed-purpose classes list only
-# their golden-producing methods to support focused local regeneration.
+# Full CI runs the complete suites; PR prechecks run only these filters to verify
+# the Zapstore goldens and fail if any committed golden goes uncompared, so a
+# missing method fails the PR. Mixed-purpose classes list only their
+# golden-producing methods, which also supports focused local regeneration.
 
 *ScreenshotTest
 
@@ -20,7 +22,11 @@
 
 *.StartupReadyRecoveryRouteTest.rootRendersRecoveryWithoutRemountingTheBindOrRestoringProtectedContent
 
+*.ForwardMessagePickerInteractionTest.searchOpensInTheBarAndCloseClearsItWhileSingleAccountAvatarIsNotAnAction
+
 *.AutoDownloadBacklogControlTest
+*.AccountKeysExportDeliveryTest.rawExportShowsScreenLockRequirementInTheDialog
+*.AccountKeysExportDeliveryTest.encryptedExportShowsScreenLockRequirementInTheDialog
 *.BubbleCollapsibleFooterLayoutTest.overflowingBodyIsClippedBeforeFooterRow
 *.ChatActionSheetTest.actionSheetDarkScreenshot
 *.ChatActionSheetTest.actionSheetLightScreenshot
@@ -48,8 +54,10 @@
 *.ComposerAttachmentMenuTest.nativeCommandSurfaceMatchesPrototypeAndRetainsAdditionalSources
 *.ComposerAttachmentMenuTest.raisedAttachmentButtonKeepsPollReachableByTouchScrolling
 *.ComposerAttachmentMenuTest.raisedAttachmentButtonKeepsPollReachableWithLargeRtlText
+*.ComposerAttachmentMenuTest.unpinnedTextActionsFollowSourcesAndDismissOnce
 *.ComposerAttachmentShelfTest.utilityShelfKeepsFilenameAndRemovalAtLargeTextInRtl
 *.ComposerAttachmentShelfTest.visualShelfUsesPrototypeCardGeometryAndIndependentActions
+*.ComposerAttachmentShelfTest.supportedDocumentsOpenAndRemovalDoesNotOpen
 *.ComposerAutofillMenuTest.emptyComposerLongPressHidesAutofillButKeepsPaste
 *.ComposerAutofillMenuTest.unfocusedLongPressOffersPasteWithoutEnteringEditingMode
 *.ComposerCompactLayoutTest.doubleTextMirrorsTheCenteredRowInRtl
@@ -59,6 +67,13 @@
 *.ComposerCompactResizeTargetsTest.downwardEntryReachesAllTrailingActionsRtl
 *.ComposerCompactResizeTargetsTest.downwardEntrySkipsLeadingVoiceOnlyLtr
 *.ComposerCompactResizeTargetsTest.downwardEntrySkipsLeadingVoiceOnlyRtl
+*.ComposerCompactResizeTargetsTest.compactRowWithRoomShowsTheTopJump
+*.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtBottomLtr
+*.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtBottomRtl
+*.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopLtr
+*.ComposerCompactResizeTargetsTest.doubleFontCompactRowKeepsCoreToolsAtTopRtl
+*.ComposerEmojiLibraryActionsTest.paneActionsLight
+*.ComposerEmojiLibraryActionsTest.paneActionsLargeRtlDark
 *.ComposerEmojiPaneEditingLayoutCoverageTest
 *.ComposerToolbarDictationTest.shortNarrowActiveRowKeepsInputAndScrollableMandatoryOutcomes
 *.ComposerFabBaselineTest
@@ -66,6 +81,8 @@
 *.ComposerPrototypeGeometryTest.editingRowUsesFullWidthAboveActionsAndOnlyClearsAfterAcceptance
 *.ComposerPrototypeGeometryTest.narrowLargeTextRtlPreservesDraftAndMirrorsControlOrder
 *.ComposerPrototypeGeometryTest.readingRowKeepsAddEmojiAndSendBelowTheGrip
+*.ComposerTranslationSendTest.dictationPasteKeepsTranslateModeAndRefreshesTheDraft
+*.ComposerTranslationSendTest.voiceNoteStaysAlignedBelowTheTranslationRow
 *.ConversationDraftRestoreRemovalTest.nativeSendCleanupRemovesRestoredPhotosButPreservesANewPickerSelection
 *.ConversationHistoryBoundaryTest.amoledLargeRtlBoundary
 *.ConversationHistoryBoundaryTest.darkBoundary
@@ -88,6 +105,18 @@
 *.ConversationTopBarSemanticsTest.compactHeaderKeepsAccessibleDetailsAndNativeTimer
 *.ConversationTopBarSemanticsTest.performanceSelectorIsClickableWithoutReplacingAccessibilityDescription
 *.ConversationTopBarSemanticsTest.preparedWindowTitleReplacesFallback
+*.ConversationTopBarSemanticsTest.headerWithoutShortcutsLight
+*.ConversationTopBarSemanticsTest.headerWithoutShortcutsDark
+*.ConversationTopBarSemanticsTest.headerWithOneShortcutLight
+*.ConversationTopBarSemanticsTest.headerWithOneShortcutDark
+*.ConversationTopBarSemanticsTest.headerWithTwoShortcutsLight
+*.ConversationTopBarSemanticsTest.headerWithTwoShortcutsDark
+*.ConversationTopBarSemanticsTest.crowdedHeaderLargeFont
+*.ConversationTopBarSemanticsTest.crowdedHeaderLargeFontRtl
+*.ConversationTopBarSemanticsTest.headerWithAllShortcutsLight
+*.ConversationTopBarSemanticsTest.headerWithAllShortcutsDark
+*.ConversationTopBarSemanticsTest.headerWithReadAloudLight
+*.ConversationTopBarSemanticsTest.headerWithReadAloudDark
 *.ConversationTtsFollowComposeTest.tallMediaBeforeSentenceUsesMeasuredSentenceGeometry
 *.ConversationTtsFollowComposeTest.resumeTargetControlLight
 *.ConversationTtsFollowComposeTest.resumeTargetControlDark
@@ -101,6 +130,7 @@
 *.GroupAdvancedSettingsIconsTest.advancedGroupLight
 *.GroupAdvancedSettingsIconsTest.advancedGroupRtlLargeFont
 *.GroupDetailsAbandonmentTest.dmAbandonRowLight
+*.GroupDetailsEditNavigationTest.editGroupSharedFieldsAmoledCompact
 *.GroupDetailsEditNavigationTest.membersDestinationRetainsOverviewPositionAndShowsTheFullRoster
 *.GroupDetailsEditNavigationTest.overviewSectionsFollowThePrimaryActionOrder
 *.GroupDetailsEditNavigationTest.relaysDestinationShowsNativeEmptyStateAndReturnsToItsOverview
@@ -113,6 +143,7 @@
 *.MediaPreviewThemeTest
 *.MessageActionMenuLayoutTest.literalCodeMenuIsAccessibleWithLargeRtlText
 *.MessageActionMenuLayoutTest.shareActionHasDeterministicMenuPresentation
+*.MessageActionMenuLayoutTest.showLessDispatchesFromTheAccessibleMenu
 *.MessageBubbleEditedMarkdownTest.activeEditedMarkdownKeepsMarkdownWhileHighlighting
 *.MessageBubbleEditedMarkdownTest.editedMarkdownStaysRenderedDuringTextSelection
 *.MessageBubbleEditedMarkdownTest.normalEditedMarkdownRendersWithoutActiveTts
@@ -137,6 +168,8 @@
 *.TimelineRowTwoMemberGroupChromeTest.twoMemberNamedGroupCompactRtlAmoledLargeFont
 *.TranscriptEdgeFadeRenderTest.aTranscriptParkedMidHistoryDissolvesAtBothEdges
 *.TtsSentenceAccessibilityTest.duplicateOriginalTextChoosesTheSecondRevisionScopedSentence
+*.TtsSentenceAccessibilityTest.chooserPagesOnToSentencesBeyondTheFirstPage
+*.TtsTrustWarningScreenshotTest.readAloudTrustWarningAmoled
 *.VoiceReviewRecoveryTest.finalizedReviewRecreationShowsUnavailableNoticeAndExplicitRecordAgain
 
 *.ReceivedFileCachedFirstFrameTest.ownFileRemainsVisibleDuringLocalPreparation
@@ -147,6 +180,8 @@
 *.ComposerDragAndReadingTest.jumpToTopPreservesTextAndSelectionAndHidesAtTop
 *.ComposerDragAndReadingTest.narrowLargeRtlDraftRetainsUsableMinimumAndTopAction
 *.ComposerDragAndReadingTest.narrowEditedDraftKeepsNavigationAndCancelUsable
+*.ComposerDraftJumpShortcutTest.jumpsShareTheToolbarRowAndFollowTheScrollEdges
+*.ComposerDraftJumpShortcutTest.arrangementPreviewShowsBothJumps
 *.GroupDetailsNotificationControlsTest
 
 *.GroupMemberIdentitySearchUiTest.seeAllFindsPublicIdentityWithoutMetadataAndClearRestoresRoster
@@ -159,6 +194,12 @@
 *.ProfileNotificationOverrideScreenTest.customScreenDark
 *.ProfileNotificationOverrideScreenTest.customScreenAmoled
 *.ProfileNotificationOverrideScreenTest.customScreenLargeRtl
+# Chat header shortcut check marks: themes, every shortcut checked and large RTL text.
+*.ChatHeaderSettingsScreenTest.light
+*.ChatHeaderSettingsScreenTest.dark
+*.ChatHeaderSettingsScreenTest.amoled
+*.ChatHeaderSettingsScreenTest.allChecked
+*.ChatHeaderSettingsScreenTest.allCheckedLargeRtl
 # Configurable swipe settings: themes, physical directions and large RTL text.
 *.GestureSettingsScreenTest.light
 *.GestureSettingsScreenTest.dark
@@ -245,3 +286,7 @@
 # Final typed wipe gate, using the real dialog window with deterministic frames.
 *.ProfileKeyWipeConfirmationTest.wipeConfirmationLight
 *.ProfileKeyWipeConfirmationTest.wipeConfirmationLargeRtl
+*.ProfileKeyWipeConfirmationTest.wipeConfirmationNarrowLargeRtlScrolledToField
+
+# In-app document viewers: deterministic PDF fixtures and native HTML chrome.
+*.DocumentAttachmentViewerScreenshotTest

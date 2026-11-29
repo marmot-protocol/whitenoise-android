@@ -18,7 +18,9 @@ jobs:
       pull-requests: read
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
-      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.path == '.github/workflows/android-pr-apk.yml' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     outputs:
@@ -37,6 +39,10 @@ jobs:
           set -euo pipefail
           mkdir -p candidates/stable
           gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable --dir candidates/stable
+          artifact_names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts" --paginate --jq '.artifacts[].name')
+          if grep -Fxq pr-preview-isolated <<< "$artifact_names"; then
+            gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-isolated --dir candidates/isolated
+          fi
 
       # Resolve the validated PR number before the publisher starts so job-level
       # concurrency cannot couple distinct PRs that happen to share a branch.
@@ -44,11 +50,18 @@ jobs:
         id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
-          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
-          WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BUILDER_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          BUILDER_PATH: ${{ github.event.workflow_run.path }}
+          BUILDER_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
+          # Expression equality ignores case, and a tag can share the branch's name. Require the exact
+          # builder on master in bash, with its commit already on master.
+          [[ "$BUILDER_BRANCH" == master && "$BUILDER_PATH" == .github/workflows/android-pr-apk.yml ]]
+          master_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/master" --jq .object.sha)
+          builder_on_master=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BUILDER_SHA}...${master_sha}" --jq .status)
+          [[ "$builder_on_master" == identical || "$builder_on_master" == ahead ]]
           provenance_value() {
             local file=$1 key=$2
             local value
@@ -60,11 +73,14 @@ jobs:
           stable_pr=$(provenance_value "$stable" pr_number)
           stable_sha=$(provenance_value "$stable" head_sha)
           stable_run=$(provenance_value "$stable" run_number)
+          if [[ -d candidates/isolated ]]; then
+            isolated=candidates/isolated/provenance.env
+            [[ $(provenance_value "$isolated" pr_number) == "$stable_pr" ]]
+            [[ $(provenance_value "$isolated" head_sha) == "$stable_sha" ]]
+            [[ $(provenance_value "$isolated" run_number) == "$stable_run" ]]
+          fi
           [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ && "$stable_run" =~ ^[1-9][0-9]*$ ]]
           [[ "$stable_run" == "$BUILD_RUN_NUMBER" ]]
-          if [[ "$WORKFLOW_EVENT" == pull_request ]]; then
-            [[ "$stable_sha" == "$WORKFLOW_HEAD_SHA" ]]
-          fi
           current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${stable_pr}" \
             --jq '[.state, .head.sha, .head.repo.full_name] | @tsv')
           expected=$(printf 'open\t%s\t%s' "$stable_sha" "$GITHUB_REPOSITORY")
@@ -86,6 +102,7 @@ jobs:
       # Let the active publisher finish its ownership reconciliation before a
       # newer head proceeds, so the newest serialized run is the final writer.
       cancel-in-progress: false
+      queue: max
     env:
       BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
       BUILD_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
@@ -117,14 +134,16 @@ jobs:
           set -euo pipefail
           mkdir -p candidates/stable
           gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable --dir candidates/stable
+          artifact_names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts" --paginate --jq '.artifacts[].name')
+          if grep -Fxq pr-preview-isolated <<< "$artifact_names"; then
+            gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-isolated --dir candidates/isolated
+          fi
 
       # Recheck the freshly downloaded untrusted artifacts against the values
       # that selected this PR's concurrency group before exposing any secret.
       - name: Verify candidate provenance and current PR
         env:
           GH_TOKEN: ${{ github.token }}
-          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
-          WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -139,11 +158,14 @@ jobs:
           stable_pr=$(provenance_value "$stable" pr_number)
           stable_sha=$(provenance_value "$stable" head_sha)
           stable_run=$(provenance_value "$stable" run_number)
+          if [[ -d candidates/isolated ]]; then
+            isolated=candidates/isolated/provenance.env
+            [[ $(provenance_value "$isolated" pr_number) == "$stable_pr" ]]
+            [[ $(provenance_value "$isolated" head_sha) == "$stable_sha" ]]
+            [[ $(provenance_value "$isolated" run_number) == "$stable_run" ]]
+          fi
           [[ "$stable_pr" =~ ^[1-9][0-9]*$ && "$stable_sha" =~ ^[0-9a-f]{40}$ && "$stable_run" =~ ^[1-9][0-9]*$ ]]
           [[ "$stable_run" == "$BUILD_RUN_NUMBER" ]]
-          if [[ "$WORKFLOW_EVENT" == pull_request ]]; then
-            [[ "$stable_sha" == "$WORKFLOW_HEAD_SHA" ]]
-          fi
           current=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${stable_pr}" \
             --jq '[.state, .head.sha, .head.repo.full_name] | @tsv')
           expected=$(printf 'open\t%s\t%s' "$stable_sha" "$GITHUB_REPOSITORY")
@@ -166,7 +188,7 @@ jobs:
           }
 
       - name: Set up JDK 17
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -230,17 +252,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          channel=stable
-          apk=$(find "signed/$channel" -type f -name '*.apk' -print -quit)
-          url=$(APK_PATH="$apk" PREVIEW_CHANNEL="$channel" \
-            .github/scripts/publish-pr-apk-to-github-release.sh)
-          remote_sha=$(curl --fail --location --retry 3 --retry-all-errors --max-time 240 "$url" | sha256sum | awk '{print $1}')
-          local_sha=$(sha256sum "$apk" | awk '{print $1}')
-          [[ "$remote_sha" == "$local_sha" ]] || {
-            printf 'Published %s APK digest does not match the signed file.\n' "$channel" >&2
-            exit 1
-          }
-          printf '%s_url=%s\n' "$channel" "$url" >> "$GITHUB_OUTPUT"
+          channels=(stable)
+          if [[ -d signed/isolated ]]; then
+            channels+=(isolated)
+          fi
+          .github/scripts/pr-preview-release-assets.sh check-capacity "${channels[@]}"
+          for channel in "${channels[@]}"; do
+            apk=$(find "signed/$channel" -type f -name '*.apk' -print -quit)
+            url=$(APK_PATH="$apk" PREVIEW_CHANNEL="$channel" \
+              .github/scripts/publish-pr-apk-to-github-release.sh)
+            remote_sha=$(curl --fail --location --retry 3 --retry-all-errors --max-time 240 "$url" | sha256sum | awk '{print $1}')
+            local_sha=$(sha256sum "$apk" | awk '{print $1}')
+            [[ "$remote_sha" == "$local_sha" ]] || {
+              printf 'Published %s APK digest does not match the signed file.\n' "$channel" >&2
+              exit 1
+            }
+            printf '%s_url=%s\n' "$channel" "$url" >> "$GITHUB_OUTPUT"
+          done
 
       # A push can land while validation/signing/upload runs. Do not let a
       # superseded run overwrite the description with stale APK links.
@@ -264,6 +292,7 @@ jobs:
           PR_NUMBER: ${{ env.PR_NUMBER }}
           HEAD_SHA: ${{ env.HEAD_SHA }}
           STABLE_URL: ${{ steps.publish.outputs.stable_url }}
+          ISOLATED_URL: ${{ steps.publish.outputs.isolated_url }}
         with:
           script: |
             const updater = require('./.github/scripts/update-pr-preview-links.js')

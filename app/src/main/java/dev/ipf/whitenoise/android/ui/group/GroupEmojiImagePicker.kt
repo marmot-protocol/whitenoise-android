@@ -6,22 +6,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,9 +31,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,12 +44,15 @@ import dev.ipf.whitenoise.android.media.GroupEmojiImageException
 import dev.ipf.whitenoise.android.media.GroupEmojiImageRenderer
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.media.addGroupEmojiSelection
+import dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.rememberImageUploadPreview
+import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerContent
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.EmojiEmotions
-import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,6 +93,8 @@ internal fun GroupEmojiImagePickerSheet(
     onEmojiUsed: (String) -> Unit,
     onApply: (ImageUploadDraft) -> Unit,
     onDismiss: () -> Unit,
+    suppliedSheetState: SheetState? = null,
+    suppliedTerminal: SheetTerminalMotion? = null,
     renderer: (List<String>) -> ImageUploadDraft = { GroupEmojiImageRenderer.render(it) },
 ) {
     var selectedEmojis by remember { mutableStateOf(emptyList<String>()) }
@@ -132,165 +135,176 @@ internal fun GroupEmojiImagePickerSheet(
     val previewEmojiLabel = readyState?.emojis.orEmpty().joinToString(separator = " ")
     val currentApplyInFlight by rememberUpdatedState(applyInFlight)
 
-    ModalBottomSheet(
-        containerColor = amoledSheetContainerColor(),
-        onDismissRequest = { if (!applyInFlight) onDismiss() },
-        sheetState =
-            rememberModalBottomSheetState(
-                skipPartiallyExpanded = true,
-                confirmValueChange = { value ->
-                    value != SheetValue.Hidden || !currentApplyInFlight
-                },
-            ),
+    val sheetState =
+        suppliedSheetState ?: rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { value -> value != SheetValue.Hidden || !currentApplyInFlight },
+        )
+    val terminal = suppliedTerminal ?: rememberSheetTerminalMotion(sheetState)
+    val inputBlocked = applyInFlight || !terminal.acceptsInput
+    WhiteNoiseModalBottomSheet(
+        onDismissRequest = { if (!inputBlocked) terminal.close(onDismiss) },
+        sheetState = sheetState,
+        interactionEnabled = !inputBlocked,
     ) {
+        // Non-grid rows take the sheet inset; the emoji grid is wider so 360 dp keeps six columns.
+        val insetModifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset)
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(PICKER_SHEET_HEIGHT_FRACTION)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .testTag(GROUP_EMOJI_IMAGE_PICKER_TAG)
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .testTag(GROUP_EMOJI_IMAGE_PICKER_TAG),
         ) {
-            Text(
-                text = stringResource(R.string.group_image_emoji_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = stringResource(R.string.group_image_emoji_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            WhiteNoiseSheetHeader(stringResource(R.string.group_image_emoji_title))
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(vertical = WhiteNoiseSpacing.Related),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(88.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center,
+                Text(
+                    modifier = insetModifier,
+                    text = stringResource(R.string.group_image_emoji_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = insetModifier,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    when {
-                        preview != null ->
-                            Image(
-                                bitmap = preview,
-                                contentDescription =
-                                    stringResource(
-                                        R.string.group_image_emoji_preview_description,
-                                        previewEmojiLabel,
-                                    ),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        currentRenderState is GroupEmojiImageRenderState.Loading &&
-                            currentRenderState.emojis == selectedEmojis ->
-                            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
-                        else ->
-                            Icon(
-                                Icons.Default.EmojiEmotions,
-                                contentDescription = null,
-                                modifier = Modifier.size(36.dp),
-                            )
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(88.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            preview != null ->
+                                Image(
+                                    bitmap = preview,
+                                    contentDescription =
+                                        stringResource(
+                                            R.string.group_image_emoji_preview_description,
+                                            previewEmojiLabel,
+                                        ),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                            currentRenderState is GroupEmojiImageRenderState.Loading &&
+                                currentRenderState.emojis == selectedEmojis ->
+                                CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+                            else ->
+                                Icon(
+                                    painterResource(R.drawable.ic_emoji_smileys),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(36.dp),
+                                )
+                        }
                     }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (selectedEmojis.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.group_image_emoji_none_selected),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            selectedEmojis.forEachIndexed { index, emoji ->
-                                OutlinedButton(
-                                    onClick = {
-                                        selectedEmojis = selectedEmojis.toMutableList().also { it.removeAt(index) }
-                                        limitReached = false
-                                    },
-                                    enabled = !applyInFlight,
-                                ) {
-                                    Text(
-                                        text = "$emoji ×",
-                                        textAlign = TextAlign.Center,
-                                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (selectedEmojis.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.group_image_emoji_none_selected),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                selectedEmojis.forEachIndexed { index, emoji ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            selectedEmojis = selectedEmojis.toMutableList().also { it.removeAt(index) }
+                                            limitReached = false
+                                        },
+                                        enabled = !inputBlocked,
+                                    ) {
+                                        Text(
+                                            text = "$emoji ×",
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
                                 }
                             }
                         }
+                        Text(
+                            text = stringResource(R.string.group_image_emoji_private),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                }
+                val errorText =
+                    when {
+                        limitReached -> stringResource(R.string.group_image_emoji_limit)
+                        currentRenderState is GroupEmojiImageRenderState.Unsupported &&
+                            currentRenderState.emojis == selectedEmojis ->
+                            stringResource(R.string.group_image_emoji_unsupported)
+                        currentRenderState is GroupEmojiImageRenderState.Failed &&
+                            currentRenderState.emojis == selectedEmojis ->
+                            stringResource(R.string.toast_couldnt_prepare_image)
+                        else -> null
+                    }
+                errorText?.let {
                     Text(
-                        text = stringResource(R.string.group_image_emoji_private),
+                        modifier = insetModifier,
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            val errorText =
-                when {
-                    limitReached -> stringResource(R.string.group_image_emoji_limit)
-                    currentRenderState is GroupEmojiImageRenderState.Unsupported &&
-                        currentRenderState.emojis == selectedEmojis ->
-                        stringResource(R.string.group_image_emoji_unsupported)
-                    currentRenderState is GroupEmojiImageRenderState.Failed &&
-                        currentRenderState.emojis == selectedEmojis ->
-                        stringResource(R.string.toast_couldnt_prepare_image)
-                    else -> null
-                }
-            errorText?.let {
-                Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
+                EmojiPickerContent(
+                    onEmojiPicked = { emoji ->
+                        val update = addGroupEmojiSelection(selectedEmojis, emoji)
+                        // Record recent-emoji usage only for accepted picks — a
+                        // rejected third tap or a blank emoji must not pollute the
+                        // shared recents list with something the user never applied.
+                        if (update.emojis.size > selectedEmojis.size) onEmojiUsed(emoji)
+                        selectedEmojis = update.emojis
+                        limitReached = update.limitReached
+                    },
+                    purpose = EmojiPickerPurpose.GROUP_IMAGE,
+                    recentEmojis = recentEmojis,
+                    selectionEnabled = !inputBlocked,
+                    // 8 dp on top of the grid's own margin matches the 24 dp edge and keeps six columns.
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp),
                 )
-            }
-            EmojiPickerContent(
-                onEmojiPicked = { emoji ->
-                    val update = addGroupEmojiSelection(selectedEmojis, emoji)
-                    // Record recent-emoji usage only for accepted picks — a
-                    // rejected third tap or a blank emoji must not pollute the
-                    // shared recents list with something the user never applied.
-                    if (update.emojis.size > selectedEmojis.size) onEmojiUsed(emoji)
-                    selectedEmojis = update.emojis
-                    limitReached = update.limitReached
-                },
-                purpose = EmojiPickerPurpose.GROUP_IMAGE,
-                recentEmojis = recentEmojis,
-                selectionEnabled = !applyInFlight,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    enabled = !applyInFlight,
-                    modifier = Modifier.weight(1f),
+                Row(
+                    modifier = insetModifier,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.cancel))
-                }
-                Button(
-                    onClick = { readyDraft?.let(onApply) },
-                    enabled = readyDraft != null && !applyInFlight,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    if (applyInFlight) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = { terminal.close(onDismiss) },
+                        enabled = !inputBlocked,
+                    ) {
+                        Text(stringResource(R.string.cancel))
                     }
-                    Text(stringResource(R.string.group_image_emoji_use))
+                    Button(
+                        onClick = { readyDraft?.let(onApply) },
+                        enabled = readyDraft != null && !inputBlocked,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        // Keep the label's footprint while applying; closing alone is not work.
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                stringResource(R.string.group_image_emoji_use),
+                                modifier = Modifier.alpha(if (applyInFlight) 0f else 1f),
+                            )
+                            if (applyInFlight) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

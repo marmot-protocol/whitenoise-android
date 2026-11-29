@@ -18,6 +18,22 @@
         "test_ids": [
           "SEC-017"
         ]
+      },
+      {
+        "surface": "Push state reads reuse one Keystore open between writes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PushTokenStore.kt",
+        "anchor": "cacheReads = true",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "Push token store creation does not wait on the shared store lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PushTokenStore.kt",
+        "anchor": "fun create(context: Context): PushTokenStore =",
+        "test_ids": [
+          "SEC-017"
+        ]
       }
     ]
   },

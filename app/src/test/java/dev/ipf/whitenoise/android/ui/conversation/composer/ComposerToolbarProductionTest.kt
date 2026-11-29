@@ -305,7 +305,7 @@ class ComposerToolbarProductionTest {
         val twoRows = with(composeRule.density) { composerToolbarStackHeight(2).toPx() }
         assertTrue("the populated side wraps its actions", toolbars.any { it.height >= twoRows })
         val camera = composeRule.onNodeWithTag("composer.shortcut.camera").fetchSemanticsNode().boundsInRoot
-        assertTrue(camera.width >= 36f && camera.height >= 48f)
+        assertTrue(camera.width >= 48f && camera.height >= 48f)
     }
 
     @Test
@@ -495,6 +495,7 @@ class ComposerToolbarProductionTest {
         render(ComposerToolbarSettings(listOf(ComposerShortcut.More)))
         composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
         composeRule.onNodeWithText(context.getString(R.string.poll_create)).performClick()
+        composeRule.waitForIdle()
         assertEquals(mapOf("poll" to 1), extraCalls)
     }
 

@@ -3,10 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media.editor
 
 import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -34,37 +30,30 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -78,7 +67,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -95,14 +83,19 @@ import dev.ipf.whitenoise.android.media.editor.PhotoEditorSourceInfo
 import dev.ipf.whitenoise.android.media.editor.PhotoStrokeMode
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.scrollEdgeFade
-import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
+import dev.ipf.whitenoise.android.ui.common.nativePageBody
+import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChrome
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChromeDefaults
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerTitle
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
-import kotlin.math.hypot
-import kotlin.math.min
 
 /** Keeps transport controls available while the photo editor retains sole ownership of dirty-recipe dismissal. */
 @Composable
@@ -112,11 +105,16 @@ internal fun PhotoEditorDialog(
     sourceInfo: PhotoEditorSourceInfo,
     stateHolder: PhotoEditorStateHolder,
     onCancel: () -> Unit,
-    onSave: (PhotoEditRecipe, MediaQuality) -> Unit,
+    onSave: (PhotoEditRecipe, MediaQuality, () -> Unit) -> Unit,
+    origin: Rect? = null,
+    ownerKey: Any = stateHolder,
     frameIndex: Int = 0,
     frameCount: Int = 1,
 ) {
-    PlaybackDialog(
+    MeasuredPlaybackDialog(
+        origin = origin,
+        ownerKey = ownerKey,
+        dismissEnabled = { false },
         // Back is handled by [PhotoEditorScreen] so a dirty recipe always goes
         // through the discard confirmation instead of bypassing it here.
         onDismissRequest = {},
@@ -127,8 +125,9 @@ internal fun PhotoEditorDialog(
             previewBitmap = previewBitmap,
             sourceInfo = sourceInfo,
             stateHolder = stateHolder,
-            onCancel = onCancel,
-            onSave = onSave,
+            onCancel = { close(onCancel) },
+            onSave = { recipe, quality -> onSave(recipe, quality) { close(onCancel) } },
+            inputEnabled = { acceptsInput },
             frameIndex = frameIndex,
             frameCount = frameCount,
         )
@@ -138,7 +137,7 @@ internal fun PhotoEditorDialog(
 /** Photo editor: canvas, tools and the save flow for a staged photo. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongMethod", "LongParameterList") // Screen-level orchestration keeps save/back semantics together.
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod") // Screen-level orchestration keeps save/back semantics together.
 internal fun PhotoEditorScreen(
     previewBitmap: Bitmap,
     sourceInfo: PhotoEditorSourceInfo,
@@ -146,11 +145,12 @@ internal fun PhotoEditorScreen(
     onCancel: () -> Unit,
     onSave: (PhotoEditRecipe, MediaQuality) -> Unit,
     modifier: Modifier = Modifier,
+    inputEnabled: () -> Boolean = { true },
     frameIndex: Int = 0,
     frameCount: Int = 1,
 ) {
     val state = stateHolder.state
-    var showDiscardDialog by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember(stateHolder) { mutableStateOf(false) }
     var showCoordinates by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
@@ -158,7 +158,7 @@ internal fun PhotoEditorScreen(
     val originalEdited = state.quality == MediaQuality.Original && state.recipe != stateHolder.initialRecipe
 
     fun requestCancel() {
-        if (state.isSaving) return
+        if (state.isSaving || !inputEnabled()) return
         if (stateHolder.hasUnsavedChanges) showDiscardDialog = true else onCancel()
     }
 
@@ -186,7 +186,7 @@ internal fun PhotoEditorScreen(
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().nativePageBody(padding).padding(padding)) {
             if (state.isSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth >= 600.dp || maxHeight < 360.dp
@@ -237,8 +237,10 @@ internal fun PhotoEditorScreen(
             EditorStatus(state)
         }
     }
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    val discardEnabled by rememberUpdatedState(!state.isSaving && inputEnabled())
     if (showHelp) {
-        AlertDialog(
+        WhiteNoiseAlertDialog(
             onDismissRequest = { showHelp = false },
             title = { Text(stringResource(R.string.help)) },
             text = {
@@ -248,28 +250,27 @@ internal fun PhotoEditorScreen(
                     Text(stringResource(R.string.photo_editor_original_edited))
                 }
             },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text(stringResource(R.string.done)) } },
+            confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.done)) } },
         )
     }
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text(stringResource(R.string.photo_editor_discard_title)) },
-            text = { Text(stringResource(R.string.photo_editor_discard_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+        key(stateHolder, discardEnabled) {
+            ConfirmDialog(
+                title = stringResource(R.string.photo_editor_discard_title),
+                message = stringResource(R.string.photo_editor_discard_message),
+                confirmLabel = stringResource(R.string.photo_editor_discard),
+                dismissLabel = stringResource(R.string.photo_editor_keep_editing),
+                destructive = true,
+                emojiLabels = false,
+                onConfirm = {
+                    if (discardEnabled) {
                         showDiscardDialog = false
-                        onCancel()
-                    },
-                ) { Text(stringResource(R.string.photo_editor_discard)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(stringResource(R.string.photo_editor_keep_editing))
-                }
-            },
-        )
+                        currentOnCancel()
+                    }
+                },
+                onDismiss = { showDiscardDialog = false },
+            )
+        }
     }
     if (showCoordinates) {
         PhotoEditorCoordinatesDialog(
@@ -312,7 +313,7 @@ internal fun PhotoEditorScreen(
     }
 }
 
-/** Keeps cancel, history, quality and save on the app bar while the existing holder owns save acceptance. */
+/** The editor's viewer chrome: Close, title with history and quality, Save, then the shared ⋮ More menu. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("LongMethod", "LongParameterList")
@@ -329,86 +330,65 @@ private fun PhotoEditorTopBar(
     val saving = state.isSaving
     var expanded by remember { mutableStateOf(false) }
     val resetLabel = stringResource(R.string.photo_editor_reset)
-    val menuScrollState = rememberScrollState()
-    TopAppBar(
-        title = {
+    AttachmentViewerChrome(
+        title = stringResource(R.string.photo_editor_title),
+        onClose = onCancel,
+        closeEnabled = !saving,
+        windowInsets = AttachmentViewerChromeDefaults.topInsets(),
+        titleContent = {
             // The title slot receives only the width left after Close, More and Save, so the
             // history and quality actions sit here to give up the title's space before their own.
-            CompositionLocalProvider(LocalContentColor provides TopAppBarDefaults.topAppBarColors().actionIconContentColor) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // A lone ellipsis beside More reads as another control, so the title stays
-                    // in semantics but is not drawn until at least one whole word fits.
-                    Column(
-                        Modifier.weight(1f).layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            val wordFits = constraints.maxWidth >= measurable.minIntrinsicWidth(constraints.maxHeight)
-                            layout(placeable.width, placeable.height) {
-                                if (wordFits) placeable.place(0, 0) else placeable.placeWithLayer(0, 0) { alpha = 0f }
-                            }
-                        },
-                    ) {
-                        Text(
-                            stringResource(R.string.photo_editor_title),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (frameCount > 1) {
-                            Text(
-                                stringResource(R.string.photo_editor_frame, frameIndex + 1),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                // A lone ellipsis beside More reads as another control, so the title stays
+                // in semantics but is not drawn until at least one whole word fits.
+                Column(
+                    Modifier.weight(1f).layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val wordFits = constraints.maxWidth >= measurable.minIntrinsicWidth(constraints.maxHeight)
+                        layout(placeable.width, placeable.height) {
+                            if (wordFits) placeable.place(0, 0) else placeable.placeWithLayer(0, 0) { alpha = 0f }
                         }
-                    }
-                    EditorIconAction(R.drawable.ic_editor_undo, stringResource(R.string.photo_editor_undo), state.canUndo, holder::undo)
-                    EditorIconAction(R.drawable.ic_editor_redo, stringResource(R.string.photo_editor_redo), state.canRedo, holder::redo)
-                    PhotoEditorQualityAction(state.quality, !saving, onQuality)
+                    },
+                ) {
+                    AttachmentViewerTitle(
+                        title = stringResource(R.string.photo_editor_title),
+                        subtitle =
+                            if (frameCount > 1) stringResource(R.string.photo_editor_frame, frameIndex + 1) else null,
+                    )
                 }
-            }
-        },
-        navigationIcon = {
-            IconButton(onClick = onCancel, enabled = !saving) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close))
+                EditorIconAction(R.drawable.ic_editor_undo, stringResource(R.string.photo_editor_undo), state.canUndo, holder::undo)
+                EditorIconAction(R.drawable.ic_editor_redo, stringResource(R.string.photo_editor_redo), state.canRedo, holder::redo)
+                PhotoEditorQualityAction(state.quality, !saving, onQuality)
             }
         },
         actions = {
-            Box {
-                IconButton(onClick = { expanded = true }, enabled = !saving) {
-                    Icon(painterResource(R.drawable.ic_more_horiz), stringResource(R.string.more_options))
-                }
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    scrollState = menuScrollState,
-                    modifier = Modifier.scrollEdgeFade(menuScrollState, stableRenderTarget = true),
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.photo_editor_reset)) },
-                        enabled = holder.hasUnsavedChanges && !saving,
-                        modifier = Modifier.semantics { contentDescription = resetLabel },
-                        onClick = {
-                            expanded = false
-                            holder.reset()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.help)) },
-                        onClick = {
-                            expanded = false
-                            onHelp()
-                        },
-                    )
-                }
-            }
             EditorIconAction(
                 R.drawable.ic_check,
                 stringResource(if (saving) R.string.photo_editor_saving_action else R.string.save),
                 !saving,
                 onSave,
             )
+        },
+        overflow = {
+            Box {
+                IconButton(onClick = { expanded = true }, enabled = !saving) {
+                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+                }
+                WhiteNoiseDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    items =
+                        listOf(
+                            WhiteNoiseMenuItem(
+                                label = stringResource(R.string.photo_editor_reset),
+                                enabled = holder.hasUnsavedChanges && !saving,
+                                modifier = Modifier.semantics { contentDescription = resetLabel },
+                                onClick = holder::reset,
+                            ),
+                            WhiteNoiseMenuItem(label = stringResource(R.string.help), onClick = onHelp),
+                        ),
+                )
+            }
         },
     )
 }
@@ -833,263 +813,6 @@ private fun PhotoEditorCanvas(
             )
         }
     }
-}
-
-@Suppress("LongMethod") // Drawing all editor layers in one DrawScope prevents transform drift.
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEditorPreview(
-    previewBitmap: Bitmap,
-    geometry: PhotoEditGeometry,
-    viewTransform: EditorViewTransform,
-    committedRecipe: PhotoEditRecipe,
-    transientCrop: NormalizedRect?,
-    transientStroke: List<NormalizedPoint>,
-    transientMode: PhotoStrokeMode,
-    transientColor: Int,
-    transientWidth: Float,
-    cropMode: Boolean,
-) {
-    val affine = geometry.orientedBitmapToOutputAffine(previewBitmap.width, previewBitmap.height)
-    val matrix =
-        Matrix().apply {
-            setValues(
-                floatArrayOf(
-                    affine.scaleX * viewTransform.scale,
-                    affine.skewX * viewTransform.scale,
-                    viewTransform.offsetX + affine.translateX * viewTransform.scale,
-                    affine.skewY * viewTransform.scale,
-                    affine.scaleY * viewTransform.scale,
-                    viewTransform.offsetY + affine.translateY * viewTransform.scale,
-                    0f,
-                    0f,
-                    1f,
-                ),
-            )
-        }
-    val outputLeft = viewTransform.offsetX
-    val outputTop = viewTransform.offsetY
-    val outputRight = outputLeft + geometry.outputSize.width * viewTransform.scale
-    val outputBottom = outputTop + geometry.outputSize.height * viewTransform.scale
-    drawIntoCanvas { canvas ->
-        val native = canvas.nativeCanvas
-        val checkpoint = native.save()
-        native.clipRect(outputLeft, outputTop, outputRight, outputBottom)
-        native.drawBitmap(
-            previewBitmap,
-            matrix,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
-        )
-        native.restoreToCount(checkpoint)
-    }
-    drawIntoCanvas { canvas ->
-        val native = canvas.nativeCanvas
-        val checkpoint = native.saveLayer(outputLeft, outputTop, outputRight, outputBottom, null)
-        native.clipRect(outputLeft, outputTop, outputRight, outputBottom)
-        committedRecipe.strokes.forEach { stroke ->
-            drawPreviewStroke(native, stroke.points, stroke.mode, stroke.colorArgb, stroke.widthFraction, geometry, viewTransform)
-        }
-        if (transientStroke.isNotEmpty()) {
-            drawPreviewStroke(native, transientStroke, transientMode, transientColor, transientWidth, geometry, viewTransform)
-        }
-        native.restoreToCount(checkpoint)
-    }
-    if (cropMode) {
-        val crop = transientCrop ?: committedRecipe.crop
-        val corners = cropCorners(crop).map { geometry.orientedToOutput(it).let(viewTransform::outputToView) }
-        val left = corners.minOf { it.x }
-        val top = corners.minOf { it.y }
-        val right = corners.maxOf { it.x }
-        val bottom = corners.maxOf { it.y }
-        val scrim = Color.Black.copy(alpha = 0.55f)
-        drawRect(
-            scrim,
-            Offset(0f, 0f),
-            androidx.compose.ui.geometry
-                .Size(size.width, top.coerceAtLeast(0f)),
-        )
-        drawRect(
-            scrim,
-            Offset(0f, bottom),
-            androidx.compose.ui.geometry
-                .Size(size.width, (size.height - bottom).coerceAtLeast(0f)),
-        )
-        drawRect(
-            scrim,
-            Offset(0f, top),
-            androidx.compose.ui.geometry
-                .Size(left.coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
-        )
-        drawRect(
-            scrim,
-            Offset(right, top),
-            androidx.compose.ui.geometry
-                .Size((size.width - right).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
-        )
-        val cropOutline =
-            androidx.compose.ui.geometry
-                .Rect(left, top, right, bottom)
-        // Dark underlay stays visible on light photos; white dashes stay visible on dark ones.
-        drawRect(
-            Color.Black,
-            cropOutline.topLeft,
-            cropOutline.size,
-            style =
-                androidx.compose.ui.graphics.drawscope
-                    .Stroke(4.dp.toPx()),
-        )
-        drawRect(
-            Color.White,
-            cropOutline.topLeft,
-            cropOutline.size,
-            style =
-                androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = 2.dp.toPx(),
-                    pathEffect =
-                        androidx.compose.ui.graphics.PathEffect
-                            .dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
-                ),
-        )
-        val handleLength = minOf(24.dp.toPx(), (right - left) / 4, (bottom - top) / 4)
-        corners.forEach { point ->
-            val origin = Offset(point.x, point.y)
-            val horizontal = if (point.x == left) handleLength else -handleLength
-            val vertical = if (point.y == top) handleLength else -handleLength
-            for ((color, width) in listOf(Color.Black to 7.dp.toPx(), Color.White to 3.dp.toPx())) {
-                drawLine(color, origin, origin + Offset(horizontal, 0f), strokeWidth = width)
-                drawLine(color, origin, origin + Offset(0f, vertical), strokeWidth = width)
-            }
-        }
-        if (transientCrop != null) {
-            for (fraction in listOf(1f / 3, 2f / 3)) {
-                val x = left + (right - left) * fraction
-                val y = top + (bottom - top) * fraction
-                drawLine(Color.White.copy(alpha = .3f), Offset(x, top), Offset(x, bottom), strokeWidth = 1.dp.toPx())
-                drawLine(Color.White.copy(alpha = .3f), Offset(left, y), Offset(right, y), strokeWidth = 1.dp.toPx())
-            }
-        }
-    }
-}
-
-private fun drawPreviewStroke(
-    canvas: android.graphics.Canvas,
-    points: List<NormalizedPoint>,
-    mode: PhotoStrokeMode,
-    color: Int,
-    widthFraction: Float,
-    geometry: PhotoEditGeometry,
-    viewTransform: EditorViewTransform,
-) {
-    if (points.isEmpty()) return
-    val mapped = points.map { geometry.orientedToOutput(it).let(viewTransform::outputToView) }
-    val cropWidth = geometry.orientedSize.width * geometry.recipe.crop.width
-    val naturalWidth =
-        if (geometry.recipe.quarterTurnsClockwise % 2 == 0) {
-            cropWidth
-        } else {
-            geometry.orientedSize.height * geometry.recipe.crop.height
-        }
-    val outputScale = geometry.outputSize.width / naturalWidth.coerceAtLeast(1f)
-    val width = widthFraction * min(geometry.orientedSize.width, geometry.orientedSize.height) * outputScale * viewTransform.scale
-    val paint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = width.coerceAtLeast(1f)
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            this.color = color
-            if (mode == PhotoStrokeMode.Erase) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-        }
-    if (mapped.size == 1) {
-        canvas.drawCircle(mapped[0].x, mapped[0].y, paint.strokeWidth / 2f, paint)
-    } else {
-        val lines = FloatArray((mapped.size - 1) * 4)
-        for (index in 0 until mapped.lastIndex) {
-            val offset = index * 4
-            lines[offset] = mapped[index].x
-            lines[offset + 1] = mapped[index].y
-            lines[offset + 2] = mapped[index + 1].x
-            lines[offset + 3] = mapped[index + 1].y
-        }
-        canvas.drawLines(lines, paint)
-    }
-}
-
-private fun nearestCropCorner(
-    position: Offset,
-    crop: NormalizedRect,
-    geometry: PhotoEditGeometry,
-    viewTransform: EditorViewTransform,
-    thresholdPx: Float,
-): Int? {
-    val nearest =
-        cropCorners(crop)
-            .map { geometry.orientedToOutput(it).let(viewTransform::outputToView) }
-            .mapIndexed { index, point -> index to hypot(position.x - point.x, position.y - point.y) }
-            .minByOrNull { it.second }
-            ?.takeIf { it.second <= thresholdPx }
-            ?: return null
-    val point = geometry.viewToOriented(EditorPoint(position.x, position.y), viewTransform)
-    val centerOwnsPress =
-        if (crop.contains(point)) {
-            val center =
-                geometry
-                    .orientedToOutput(NormalizedPoint((crop.left + crop.right) / 2f, (crop.top + crop.bottom) / 2f))
-                    .let(viewTransform::outputToView)
-            // Keep a move region even when enlarged corner targets overlap in a small crop.
-            hypot(position.x - center.x, position.y - center.y) <= nearest.second
-        } else {
-            false
-        }
-    return nearest.first.takeUnless { centerOwnsPress }
-}
-
-private fun movedCropCorner(
-    crop: NormalizedRect,
-    corner: Int,
-    point: NormalizedPoint,
-    minimumFraction: Float,
-): NormalizedRect {
-    val opposite =
-        when (corner) {
-            0 -> NormalizedPoint(crop.right, crop.bottom)
-            1 -> NormalizedPoint(crop.left, crop.bottom)
-            2 -> NormalizedPoint(crop.left, crop.top)
-            else -> NormalizedPoint(crop.right, crop.top)
-        }
-    return NormalizedRect.clamped(point, opposite, minimumFraction)
-}
-
-private fun cropCorners(crop: NormalizedRect): List<NormalizedPoint> =
-    listOf(
-        NormalizedPoint(crop.left, crop.top),
-        NormalizedPoint(crop.right, crop.top),
-        NormalizedPoint(crop.right, crop.bottom),
-        NormalizedPoint(crop.left, crop.bottom),
-    )
-
-private data class EditorColor(
-    val argb: Int,
-    val name: String,
-    val selectedDescription: String,
-)
-
-/** The drawing colours the editor offers. */
-@Composable
-private fun editorColors(): List<EditorColor> {
-    @Composable
-    fun color(
-        argb: Int,
-        nameResource: Int,
-    ): EditorColor {
-        val name = stringResource(nameResource)
-        return EditorColor(argb, name, stringResource(R.string.photo_editor_color_selected, name))
-    }
-    return listOf(
-        color(0xFFFF3B30.toInt(), R.string.photo_editor_color_red),
-        color(0xFFFFCC00.toInt(), R.string.photo_editor_color_yellow),
-        color(0xFF34C759.toInt(), R.string.photo_editor_color_green),
-        color(0xFF007AFF.toInt(), R.string.photo_editor_color_blue),
-        color(0xFFFFFFFF.toInt(), R.string.photo_editor_color_white),
-    )
 }
 
 @Composable

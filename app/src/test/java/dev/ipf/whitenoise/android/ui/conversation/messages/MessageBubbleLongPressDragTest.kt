@@ -463,6 +463,7 @@ class MessageBubbleLongPressDragTest {
             id = "msg:$messageId",
             record =
                 AppMessageRecordFfi(
+                    invalidated = false,
                     messageIdHex = messageId,
                     direction = if (mine) "sent" else "received",
                     groupIdHex = GROUP_ID,
@@ -499,6 +500,8 @@ class MessageBubbleLongPressDragTest {
         val media = releaseNotesAttachment()
         val projected =
             TimelineMessageRecordFfi(
+                agentItem = null,
+                agentItemFirstEventMissing = false,
                 clientToken = null,
                 messageIdHex = record.messageIdHex,
                 sourceMessageIdHex = record.messageIdHex,
@@ -515,7 +518,7 @@ class MessageBubbleLongPressDragTest {
                 replyPreview = null,
                 mediaJson = null,
                 media = MessageAttachments.acceptedOutcomes(listOf(media)),
-                agentTextStreamJson = null,
+                thread = null,
                 poll = null,
                 groupSystem = null,
                 hasReports = false,

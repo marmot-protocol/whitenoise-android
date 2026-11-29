@@ -14,14 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,18 +50,17 @@ import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupSystemEvent
 import dev.ipf.whitenoise.android.core.GroupSystemEvents
+import dev.ipf.whitenoise.android.core.GroupSystemLinkRole
 import dev.ipf.whitenoise.android.core.GroupSystemLinkedSummary
 import dev.ipf.whitenoise.android.core.GroupSystemSubjectLink
 import dev.ipf.whitenoise.android.core.MessageDebugClassifier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.rememberGroupSystemCopy
-import dev.ipf.whitenoise.android.ui.common.scrollEdgeFade
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.Delete
-import dev.ipf.whitenoise.android.ui.icons.filled.ExpandLess
-import dev.ipf.whitenoise.android.ui.icons.filled.ExpandMore
-import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
+import dev.ipf.whitenoise.android.ui.theme.Radii
 
 /** Flat inset the prototype gives a system-event row on both sides. */
 private val GroupSystemRowVerticalPadding = 8.dp
@@ -98,7 +92,7 @@ internal fun GroupSystemRow(
         }
     // Localized new-window label for the disappearing-timer "set to …" rows; null
     // when the event isn't a timer-on change (off/other rows need no duration).
-    val retentionLabel = event?.newRetentionSeconds?.takeIf { it > 0uL }?.let { disappearingMessagesLabel(it.toLong()) }
+    val retentionLabel = event?.newRetentionSeconds?.takeIf { it > 0uL }?.let { disappearingMessagesLabel(it) }
     val selfHex = appState.activeAccount?.accountIdHex
     val target = waveTarget(event, selfHex)
     val waveState =
@@ -117,11 +111,11 @@ internal fun GroupSystemRow(
         if (onOpenProfile == null) {
             AnnotatedString(summary.text)
         } else {
-            groupSystemSummaryText(summary, MaterialTheme.colorScheme.primary) { subject ->
-                // Navigation only, and only under the account this row was rendered for (#2957).
+            groupSystemSummaryText(summary, MaterialTheme.colorScheme.primary) { accountIdHex ->
+                // Navigation only, and only under the account this row was rendered for (#2957, #4209).
                 if (!preparing) {
                     GroupSystemSubjectLink
-                        .openTarget(subject, waveAccountRef, appState.activeAccountRef)
+                        .openTarget(accountIdHex, waveAccountRef, appState.activeAccountRef)
                         ?.let(onOpenProfile)
                 }
             }
@@ -177,6 +171,7 @@ private fun rememberGroupSystemWave(
     }
 }
 
+/** Debug-only disclosure of the raw commit record, expanded per row on tap. */
 @Composable
 @Suppress("FunctionNaming")
 private fun GroupSystemDebugDetails(record: AppMessageRecordFfi) {
@@ -186,7 +181,7 @@ private fun GroupSystemDebugDetails(record: AppMessageRecordFfi) {
     Row(
         modifier =
             Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(Radii.sm))
                 .clickable { detailsExpanded = !detailsExpanded }
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -203,12 +198,7 @@ private fun GroupSystemDebugDetails(record: AppMessageRecordFfi) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
         )
-        Icon(
-            imageVector = if (detailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp),
-        )
+        DisclosureChevron(detailsExpanded, tint = MaterialTheme.colorScheme.primary)
     }
     if (detailsExpanded) {
         Spacer(Modifier.height(4.dp))
@@ -227,19 +217,20 @@ private fun groupSystemLinkedSummary(
     val selfHex = appState.activeAccount?.accountIdHex
     return if (event != null) {
         val actorHex = GroupSystemEvents.actorHex(event, record.sender)
+        val actorName =
+            GroupSystemEvents.preferredName(
+                actorHex?.let { appState.displayName(it) },
+                event.actorDisplayName,
+            )
         val subjectName =
             GroupSystemEvents.preferredName(
                 event.subject?.let { appState.displayName(it) },
                 event.subjectDisplayName,
             )
-        GroupSystemSubjectLink.summary(event, selfHex, subjectName) { shownSubject ->
+        GroupSystemSubjectLink.summary(event, selfHex, actorHex, actorName, subjectName) { shownActor, shownSubject ->
             GroupSystemEvents.summary(
                 event = event,
-                actorName =
-                    GroupSystemEvents.preferredName(
-                        actorHex?.let { appState.displayName(it) },
-                        event.actorDisplayName,
-                    ),
+                actorName = shownActor,
                 subjectName = shownSubject,
                 actorIsSelf = GroupSystemEvents.isSelf(selfHex, actorHex),
                 subjectIsSelf = GroupSystemEvents.isSelf(selfHex, event.subject),
@@ -318,6 +309,7 @@ private fun GroupSystemSummaryAndWave(
     }
 }
 
+/** The summary's hold menu: one error-coloured Delete for me, on the shared menu anchored to the summary. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun GroupSystemSummaryMenu(
@@ -325,24 +317,19 @@ internal fun GroupSystemSummaryMenu(
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)?,
 ) {
-    val menuScrollState = rememberScrollState()
-    DropdownMenu(
-        scrollState = menuScrollState,
-        modifier = Modifier.scrollEdgeFade(menuScrollState, stableRenderTarget = true),
+    WhiteNoiseDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        shape = MenuDefaults.shape,
-        border = amoledSurfaceBorderStroke(),
-    ) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.delete_for_me)) },
-            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-            onClick = {
-                onDismiss()
-                onDelete?.invoke()
-            },
-        )
-    }
+        items =
+            listOf(
+                WhiteNoiseMenuItem(
+                    label = stringResource(R.string.delete_for_me),
+                    icon = R.drawable.ic_delete,
+                    destructive = true,
+                    onClick = { onDelete?.invoke() },
+                ),
+            ),
+    )
 }
 
 @Composable
@@ -401,8 +388,8 @@ private fun WaveHiButton(
 }
 
 /**
- * The summary as styled text: the affected member's name, when [GroupSystemSubjectLink] located it, is a
- * link that TalkBack exposes as one and that hands its authenticated account id to [onOpen].
+ * The summary as styled text: each participant name [GroupSystemSubjectLink] located is its own link, which
+ * TalkBack exposes separately and which hands that person's authenticated account id to [onOpen].
  */
 internal fun groupSystemSummaryText(
     summary: GroupSystemLinkedSummary,
@@ -411,22 +398,28 @@ internal fun groupSystemSummaryText(
 ): AnnotatedString =
     buildAnnotatedString {
         append(summary.text)
-        val range = summary.subjectRange
-        val subject = summary.subjectAccountIdHex
-        if (range != null && subject != null) {
+        for (link in summary.links) {
+            val tag =
+                when (link.role) {
+                    GroupSystemLinkRole.ACTOR -> GROUP_SYSTEM_ACTOR_LINK_TAG
+                    GroupSystemLinkRole.SUBJECT -> GROUP_SYSTEM_SUBJECT_LINK_TAG
+                }
             addLink(
                 LinkAnnotation.Clickable(
-                    tag = GROUP_SYSTEM_SUBJECT_LINK_TAG,
+                    tag = tag,
                     styles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.SemiBold)),
-                ) { onOpen(subject) },
-                start = range.first,
-                end = range.last + 1,
+                ) { onOpen(link.accountIdHex) },
+                start = link.range.first,
+                end = link.range.last + 1,
             )
         }
     }
 
 /** Annotation tag of the affected member's profile link inside a group system row. */
 internal const val GROUP_SYSTEM_SUBJECT_LINK_TAG = "group-system-subject"
+
+/** Annotation tag of the acting member's profile link inside a group system row. */
+internal const val GROUP_SYSTEM_ACTOR_LINK_TAG = "group-system-actor"
 
 /** The member a "Wave hi" greets: an authenticated addition of someone other than the reader. */
 private fun waveTarget(

@@ -91,7 +91,15 @@
           "selector": {
             "text": "Pin"
           },
-          "scope": "chat long-press context menu reached from ChatsScreen; Pin and dismissal asserted."
+          "scope": "chat long-press context menu reached from ChatsScreen; Pin and dismissal asserted.",
+          "entry_assertion": {
+            "text": "Pin"
+          },
+          "opened_by": {
+            "longPressOn": {
+              "text": "Maestro group"
+            }
+          }
         }
       ]
     },
@@ -253,13 +261,20 @@
       "symbol": "ChatsScreen",
       "bindings": [
         {
-          "case": "navigation-account-empty",
+          "case": "creation-new-chat-back-reopen",
           "selector": {
-            "text": "No Chats"
+            "id": "new_message.screen"
           },
-          "scope": "generated Carol account empty chat list after native account switch, then switch back."
+          "scope": "Native runtime chat list opens its inline measured new-chat dialog, returns with Android Back and reopens it.",
+          "entry_assertion": {
+            "id": "new_message.screen"
+          },
+          "opened_by": {
+            "text": "New Message"
+          }
         }
-      ]
+      ],
+      "remaining": "Static assertions do not establish runtime success, reverse geometry, account-change safety or motion qualification."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalAttachmentBrowser.kt",
@@ -417,6 +432,72 @@
             "text": "Senders"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchRecentStrip.kt",
+      "symbol": "GlobalSearchRecentTile",
+      "bindings": [
+        {
+          "case": "presentation-extra-search-recent-remove",
+          "selector": {
+            "text": "Remove from recent"
+          },
+          "scope": "Recent search row with fixed entries; long press opens the tile menu and Remove dispatches removal of that profile only.",
+          "entry_assertion": {
+            "text": "Remove from recent"
+          },
+          "opened_by": {
+            "longPressOn": {
+              "text": "Fixture Alice"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/NotificationProfileQuickSheet.kt",
+      "symbol": "ColumnScope.NotificationProfileQuickSheetContent",
+      "bindings": [
+        {
+          "case": "notification-profiles-quick-sheet",
+          "selector": {
+            "id": "notificationProfile.forHour"
+          },
+          "scope": "Inactive sheet body for one saved profile lists For 1 hour and Until I turn it off; For 1 hour applies and closes the sheet.",
+          "opened_by": {
+            "id": "chats.notificationProfileAction"
+          }
+        },
+        {
+          "case": "notification-profiles-quick-sheet",
+          "selector": {
+            "id": "notificationProfile.turnOff"
+          },
+          "scope": "Active sheet body opened from the chat-list banner offers Turn off, which removes the banner.",
+          "opened_by": {
+            "id": "chats.notificationProfileBanner"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/NotificationProfileQuickSheet.kt",
+      "symbol": "NotificationProfileQuickSheet",
+      "bindings": [
+        {
+          "case": "notification-profiles-quick-sheet",
+          "selector": {
+            "id": "chats.notificationProfileSheet"
+          },
+          "scope": "Chat-list top-bar profile button opens the production quick sheet once a profile exists; each choice closes it.",
+          "entry_assertion": {
+            "id": "chats.notificationProfileSheet"
+          },
+          "opened_by": {
+            "id": "chats.notificationProfileAction"
+          }
         }
       ]
     },
@@ -749,6 +830,19 @@
           "opened_by": {
             "text": "Speech rate"
           }
+        },
+        {
+          "case": "speech-custom-cancel",
+          "selector": {
+            "id": "speech.custom_rate"
+          },
+          "scope": "Speech rate's Custom row swaps the rows for the custom-rate editor in the same dialog; its Back returns to the rows and Cancel closes.",
+          "entry_assertion": {
+            "text": "Custom"
+          },
+          "opened_by": {
+            "text": "Speech rate"
+          }
         }
       ]
     },
@@ -776,11 +870,11 @@
         {
           "case": "presentation-group-ui-entity-empty",
           "selector": {
-            "text": "No results"
+            "text": "No matches"
           },
           "scope": "entity picker renders empty, disabled or selectable state and verifies selected stable identity; no group membership mutation.",
           "entry_assertion": {
-            "text": "No results"
+            "text": "No matches"
           },
           "visible_on_entry": true
         },
@@ -856,6 +950,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationEmojiLibraryOverlay.kt",
+      "symbol": "ConversationEmojiLibraryOverlay",
+      "bindings": [
+        {
+          "case": "conversation-emoji-cancel",
+          "selector": {
+            "id": "emoji_sets.query"
+          },
+          "scope": "emoji sets opened from the composer emoji rail over the fixture conversation; Back closes it and the conversation stays.",
+          "entry_assertion": {
+            "id": "emoji_sets.query"
+          },
+          "opened_by": {
+            "id": "emoji.picker.browse_sets"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationInitialPresentation.kt",
       "symbol": "ConversationInitialLoadingOverlay",
       "bindings": [
@@ -895,7 +1008,7 @@
             "text": "Rejoin group\\?"
           },
           "opened_by": {
-            "text": "Review invitation from Fixture inviter \u00b7 epoch 9"
+            "text": "Review invitation from Fixture inviter · epoch 9"
           }
         },
         {
@@ -908,7 +1021,7 @@
             "text": "Rejoin group\\?"
           },
           "opened_by": {
-            "text": "Review invitation from Fixture inviter \u00b7 epoch 9"
+            "text": "Review invitation from Fixture inviter · epoch 9"
           }
         },
         {
@@ -921,7 +1034,7 @@
             "text": "Rejoin group\\?"
           },
           "opened_by": {
-            "text": "Review invitation from Fixture inviter \u00b7 epoch 9"
+            "text": "Review invitation from Fixture inviter · epoch 9"
           }
         }
       ]
@@ -1098,6 +1211,26 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+      "symbol": "TtsMessageMenu",
+      "bindings": [
+        {
+          "case": "presentation-selection-transport-rate",
+          "selector": {
+            "text": "Next message"
+          },
+          "scope": "Paused transport fixture opens More options, dismisses with Back, and dispatches both message callbacks on selection.",
+          "entry_assertion": {
+            "text": "Previous message"
+          },
+          "opened_by": {
+            "text": "More options"
+          }
+        }
+      ],
+      "remaining": "Native speech queue movement, disabled navigation while loading, and device accessibility require separate execution."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportRatePicker.kt",
       "symbol": "TtsTransportRatePicker",
       "bindings": [
@@ -1154,23 +1287,6 @@
         }
       ],
       "remaining": "Exact-source campaign execution, keyboard continuity and owner-switch lifecycle remain separate qualification."
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-      "symbol": "ConversationDictationMicrophoneDialog",
-      "bindings": [
-        {
-          "case": "presentation-dictation-microphone-settings",
-          "selector": {
-            "text": "Microphone access is off"
-          },
-          "scope": "microphone-denial dialog and Settings handoff callback, without microphone capture.",
-          "entry_assertion": {
-            "text": "Microphone access is off"
-          },
-          "visible_on_entry": true
-        }
-      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPicker.kt",
@@ -1236,6 +1352,24 @@
           "scope": "mention candidate uses generated native peer identity and verifies selection, without sending or editing a persisted message."
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+      "symbol": "GiphySearchSheet",
+      "bindings": [
+        {
+          "case": "presentation-giphy-disclosure-dismiss",
+          "selector": {
+            "text": "GIPHY receives your search, language setting, and IP address. Recipients’ phones may automatically load GIFs from GIPHY, sharing their IP address."
+          },
+          "scope": "The unkeyed production sheet shows the disclosure and dispatches dismissal on Back in an isolated presentation fixture.",
+          "entry_assertion": {
+            "text": "Search GIFs"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "MED-057 still requires the keyed composer entry, debounced provider search, playback before selection, retry, cancellation during a request, and cross-platform delivery."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
@@ -1700,7 +1834,7 @@
         {
           "case": "actions-forward-cancel",
           "selector": {
-            "text": "Forward to"
+            "text": "Sending as: Maestro Alice"
           },
           "scope": "forward request opens owning app picker; Back leaves original conversation intact."
         }
@@ -1775,14 +1909,33 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDeleteDialog.kt",
-      "symbol": "BatchMessageDeleteDialogContent",
+      "symbol": "MessageDeleteConfirmationDialog",
       "bindings": [
         {
           "case": "actions-batch-delete-cancel",
           "selector": {
             "text": "Delete 1 message\\?"
           },
-          "scope": "bulk confirmation body rendered by its app dialog."
+          "scope": "bulk confirmation body rendered by its app dialog.",
+          "entry_assertion": {
+            "text": "Delete 1 message\\?"
+          },
+          "opened_by": {
+            "text": "Delete selected messages"
+          }
+        },
+        {
+          "case": "actions-delete-cancel",
+          "selector": {
+            "text": "Delete for me"
+          },
+          "scope": "content rendered inside MessageDeleteDialog; device and everyone choices retain cancellation.",
+          "entry_assertion": {
+            "text": "Delete message\\?"
+          },
+          "opened_by": {
+            "text": "Delete"
+          }
         }
       ]
     },
@@ -1802,19 +1955,6 @@
           "opened_by": {
             "text": "Delete"
           }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDeleteDialog.kt",
-      "symbol": "MessageDeleteDialogContent",
-      "bindings": [
-        {
-          "case": "actions-delete-cancel",
-          "selector": {
-            "text": "Delete for me"
-          },
-          "scope": "content rendered inside MessageDeleteDialog; device and everyone choices retain cancellation."
         }
       ]
     },
@@ -1876,7 +2016,7 @@
         {
           "case": "presentation-nostr-image-failure",
           "selector": {
-            "text": "Couldn\u2019t load this image. Try again."
+            "text": "Couldn’t load this image. Try again."
           },
           "scope": "image-pane failure and retry against bounded null image loader."
         }
@@ -1913,17 +2053,17 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventViewers.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrVideoPlayer.kt",
       "symbol": "NostrVideoPlayerDialog",
       "bindings": [
         {
           "case": "presentation-nostr-video-failure",
           "selector": {
-            "text": "Couldn\u2019t play this video\\."
+            "text": "Couldn’t play this video\\."
           },
-          "scope": "ExoPlayer local missing-file failure and Close; no successful playback claim.",
+          "scope": "Refused non-HTTPS video source failure and Close; no successful playback claim.",
           "entry_assertion": {
-            "text": "Couldn\u2019t play this video\\."
+            "text": "Couldn’t play this video\\."
           },
           "visible_on_entry": true
         }
@@ -1936,7 +2076,7 @@
         {
           "case": "reactions-details-back",
           "selector": {
-            "text": "All \u00b7 2"
+            "text": "All · 2"
           },
           "scope": "complete-reaction host resolves both native reactors and opens All filter."
         }
@@ -2068,17 +2208,52 @@
         {
           "case": "reactions-details-back",
           "selector": {
-            "text": "All \u00b7 2"
+            "text": "All · 2"
           },
           "scope": "non-focus-stealing reaction popup retains its app Back interception.",
           "entry_assertion": {
-            "text": "All \u00b7 2"
+            "text": "All · 2"
           },
           "opened_by": {
             "id": "conversation.reaction.pill:0"
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt",
+      "symbol": "DeviceLinkDevicesWindow",
+      "bindings": [],
+      "remaining": "Opening Devices from a link request requires a second installation. SET-075 covers the repeated warning and return to Chats. SET-079 covers the consent report handoff.",
+      "second_device": ["SET-075", "SET-079"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
+      "symbol": "CompromiseAlert",
+      "bindings": [],
+      "remaining": "Showing the compromise alert requires a native warning. SET-078 covers the alert, follow-up actions and dismissal.",
+      "second_device": ["SET-078"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+      "symbol": "DeviceLinkConsentDialog",
+      "bindings": [],
+      "remaining": "The dialog requires a link from another installation. SET-061 covers link choices and dismissal; SET-079 covers consent, phone unlock and report feedback.",
+      "second_device": ["SET-061", "SET-079"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestHost.kt",
+      "symbol": "DeviceLinkOtherProfileDialog",
+      "bindings": [],
+      "remaining": "This request appears only when a second installation of the same account asks to link, which the single-emulator runner cannot provide. Its states, choices, duplicate-tap and close-without-answer behavior are covered by JVM tests and manual SET-061; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-061"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestHost.kt",
+      "symbol": "DeviceLinkReviewPendingDialog",
+      "bindings": [],
+      "remaining": "This checking state appears only after Review on a link request from a second installation of the same account, which the single-emulator runner cannot provide. Its pending, retry and Not now behavior is covered by DeviceLinkReviewGateTest and manual SET-061; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-061"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
@@ -2144,39 +2319,33 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DisappearingMessages.kt",
-      "symbol": "DisappearingCustomDialog",
-      "bindings": [
-        {
-          "case": "presentation-group-ui-disappearing-custom",
-          "selector": {
-            "text": "Set"
-          },
-          "scope": "custom retention number/unit picker opens through its app parent; Cancel retains original timer.",
-          "entry_assertion": {
-            "text": "Set"
-          },
-          "opened_by": {
-            "text": "Custom time"
-          }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DisappearingMessages.kt",
-      "symbol": "DisappearingMessagesPickerDialog",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DisappearingTimerSheet.kt",
+      "symbol": "DisappearingMessagesPickerSheet",
       "bindings": [
         {
           "case": "groups-retention-cancel",
           "selector": {
             "text": "Disappearing messages"
           },
-          "scope": "chat-retention picker and Cancel.",
+          "scope": "chat-retention sheet dismissed with Back.",
           "entry_assertion": {
             "text": "Disappearing messages"
           },
           "opened_by": {
             "text": "Disappearing"
+          }
+        },
+        {
+          "case": "presentation-group-ui-disappearing-custom",
+          "selector": {
+            "text": "Set"
+          },
+          "scope": "custom retention value/unit page opens inside the production sheet; Back and dismissal retain the original timer.",
+          "entry_assertion": {
+            "text": "Set"
+          },
+          "opened_by": {
+            "text": "Custom time"
           }
         }
       ]
@@ -2199,7 +2368,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDiagnostics.kt",
       "symbol": "DeveloperInfoPanel",
       "bindings": [
         {
@@ -2248,7 +2417,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditPhotoMenu.kt",
       "symbol": "GroupEditPhotoMenu",
       "bindings": [
         {
@@ -2429,7 +2598,13 @@
           "selector": {
             "text": "Next"
           },
-          "scope": "custom mute date/time stages cancel back to parent, with a fixed clock and no applied mute."
+          "scope": "custom mute date/time stages cancel back to parent, with a fixed clock and no applied mute.",
+          "entry_assertion": {
+            "text": "Next"
+          },
+          "opened_by": {
+            "text": "Custom time"
+          }
         }
       ]
     },
@@ -2712,14 +2887,14 @@
         {
           "case": "presentation-surface-addprofile-welcome",
           "selector": {
-            "text": "Sign Up"
+            "text": "Sign up"
           },
           "scope": "shared Add Profile content shown inside secure dialog."
         },
         {
           "case": "presentation-surface-addprofile-signin",
           "selector": {
-            "text": "Sign Up"
+            "text": "Sign up"
           },
           "scope": "shared Add Profile content shown inside secure dialog."
         }
@@ -2732,22 +2907,22 @@
         {
           "case": "presentation-surface-addprofile-welcome",
           "selector": {
-            "text": "Sign Up"
+            "text": "Sign up"
           },
           "scope": "secure Add Profile wrapper and shared welcome/sign-in content cancel without creating or importing an account.",
           "entry_assertion": {
-            "text": "Sign Up"
+            "text": "Sign up"
           },
           "visible_on_entry": true
         },
         {
           "case": "presentation-surface-addprofile-signin",
           "selector": {
-            "text": "Sign Up"
+            "text": "Sign up"
           },
           "scope": "secure Add Profile wrapper and shared welcome/sign-in content cancel without creating or importing an account.",
           "entry_assertion": {
-            "text": "Sign Up"
+            "text": "Sign up"
           },
           "visible_on_entry": true
         }
@@ -2961,7 +3136,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupAdmin.kt",
       "symbol": "ProfileSheetModerationConfirmDialog",
       "bindings": [
         {
@@ -2981,14 +3156,14 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
-      "symbol": "QrScannerSheetContent",
+      "symbol": "QrScannerDialogContent",
       "bindings": [
         {
           "case": "qr-permission-deny-close",
           "selector": {
-            "text": "^Camera Access Needed$"
+            "text": "^Camera access needed$"
           },
-          "scope": "scanner QrScannerSheetContent renders denied-permission recovery state and closes; no QR decode or camera capture claim."
+          "scope": "scanner QrScannerDialogContent renders denied-permission recovery state and closes; no QR decode or camera capture claim."
         }
       ]
     },
@@ -3022,14 +3197,14 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
-      "symbol": "QrScannerSheet",
+      "symbol": "QrScannerDialog",
       "bindings": [
         {
           "case": "qr-permission-deny-close",
           "selector": {
-            "text": "^Camera Access Needed$"
+            "text": "^Camera access needed$"
           },
-          "scope": "scanner QrScannerSheet renders denied-permission recovery state and closes; no QR decode or camera capture claim.",
+          "scope": "scanner QrScannerDialog renders denied-permission recovery state and closes; no QR decode or camera capture claim.",
           "entry_assertion": {
             "text": "^Scan QR Code$"
           },
@@ -3048,7 +3223,13 @@
           "selector": {
             "text": "Start date"
           },
-          "scope": "custom start-date stage and Material civil-date picker cancelled without applying."
+          "scope": "custom start-date stage and Material civil-date picker cancelled without applying.",
+          "entry_assertion": {
+            "text": "Start date"
+          },
+          "opened_by": {
+            "text": "Custom Range"
+          }
         }
       ]
     },
@@ -3142,7 +3323,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
       "symbol": "EncryptedBackupResultDialog",
       "bindings": [
         {
@@ -3181,7 +3362,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
       "symbol": "ExportPasswordDialog",
       "bindings": [
         {
@@ -3202,7 +3383,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "SignOutAndWipeSheet",
       "bindings": [
         {
@@ -3221,7 +3402,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "SignOutProgressDialog",
       "bindings": [
         {
@@ -3238,7 +3419,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "SignOutSheet",
       "bindings": [
         {
@@ -3257,7 +3438,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeProgressSheets.kt",
       "symbol": "WipeOutcomeSheet",
       "bindings": [
         {
@@ -3274,17 +3455,17 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeProgressSheets.kt",
       "symbol": "WipeProgressSheet",
       "bindings": [
         {
           "case": "presentation-extra-wait-wipe",
           "selector": {
-            "text": "Signing out & wiping\u2026"
+            "text": "Signing out & wiping…"
           },
           "scope": "non-cancellable wipe progress sheet ignores Back and remains visible; observation-only receipt requires zero callbacks. No wipe runs.",
           "entry_assertion": {
-            "text": "Signing out & wiping\u2026"
+            "text": "Signing out & wiping…"
           },
           "visible_on_entry": true
         }
@@ -3396,7 +3577,7 @@
         {
           "case": "nested-blocked-empty",
           "selector": {
-            "text": "You haven\u2019t blocked anyone."
+            "text": "You haven’t blocked anyone."
           },
           "scope": "empty blocked list of disposable account and Back."
         }
@@ -3425,7 +3606,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Save both colors, Reset to default through overflow, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
+          "scope": "Save both colors, inline Reset to default, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
         },
         {
           "case": "preferences-bubble-colors-cancel",
@@ -3474,7 +3655,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Invalidate both bubble fields, Reset through overflow and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
+          "scope": "Invalidate both bubble fields, inline Reset and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
         }
       ]
     },
@@ -3552,6 +3733,26 @@
           "scope": "account-scoped folder management and persisted folder reopen."
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatHeaderSettingsScreen.kt",
+      "symbol": "ChatHeaderSettingsScreen",
+      "bindings": [
+        {
+          "case": "settings-chats",
+          "selector": {
+            "id": "chatHeader.search"
+          },
+          "scope": "Chats opens the chat header shortcut check list; Back restores Chats. Assertions authored only, no toggle persistence, limit state, header rendering or device execution proof.",
+          "entry_assertion": {
+            "id": "chatHeader.search"
+          },
+          "opened_by": {
+            "text": "Chat header shortcuts"
+          }
+        }
+      ],
+      "remaining": "Toggle persistence, the two-shortcut limit, header button rendering and actions, read-aloud engine availability and visual qualification remain separate; this navigation case is unexecuted."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerSettingsScreen.kt",
@@ -3765,6 +3966,171 @@
           },
           "opened_by": {
             "text": "Data & storage"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditContent.kt",
+      "symbol": "DayPicker",
+      "bindings": [
+        {
+          "case": "notification-profiles-create-schedule",
+          "selector": {
+            "id": "notification-profile.day.SATURDAY",
+            "checked": false
+          },
+          "scope": "Seven-day row under a newly enabled schedule starts with every day; clearing Saturday and Sunday leaves weekdays checked and survives save and reopen.",
+          "opened_by": {
+            "id": "notification-profile.day.SATURDAY"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditContent.kt",
+      "symbol": "NotificationProfileTimeDialog",
+      "bindings": [
+        {
+          "case": "notification-profiles-create-schedule",
+          "selector": {
+            "id": "notification-profile.time-confirm"
+          },
+          "scope": "Starts opens the Material time dialog for the default 22:00 start; OK closes it. No time change, clock-format or next-day proof.",
+          "entry_assertion": {
+            "id": "notification-profile.time-dialog"
+          },
+          "opened_by": {
+            "id": "notification-profile.start"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditScreen.kt",
+      "symbol": "AllowedChatsPicker",
+      "bindings": [
+        {
+          "case": "notification-profiles-allowed-chats",
+          "selector": {
+            "id": "notification-profile.pickerSearch"
+          },
+          "scope": "Allowed chats opens the active account's multi-select chat picker; selecting the fixture group and Done shows 1 chat in the editor.",
+          "opened_by": {
+            "id": "notification-profile.chats"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditScreen.kt",
+      "symbol": "AllowedPeoplePicker",
+      "bindings": [
+        {
+          "case": "notification-profiles-emoji-people",
+          "selector": {
+            "id": "notification-profile.peopleSearch"
+          },
+          "scope": "Allowed people opens the active account's multi-select people picker; selecting Maestro Bob and Done shows 1 person in the editor and survives save and reopen.",
+          "opened_by": {
+            "id": "notification-profile.people"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditScreen.kt",
+      "symbol": "NotificationProfileDeleteDialog",
+      "bindings": [
+        {
+          "case": "notification-profiles-delete",
+          "selector": {
+            "text": "Delete Work[?]"
+          },
+          "scope": "Delete profile on the Work starter profile asks with its name; Cancel keeps the editor and confirming removes it while Sleep and Focus stay.",
+          "entry_assertion": {
+            "id": "notification-profile.delete-dialog"
+          },
+          "opened_by": {
+            "id": "notification-profile.delete"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditScreen.kt",
+      "symbol": "NotificationProfileDiscardDialog",
+      "bindings": [
+        {
+          "case": "notification-profiles-allowed-chats",
+          "selector": {
+            "text": "Keep Editing"
+          },
+          "scope": "Back from an editor with an unsaved allowed-chat change asks before discarding; Keep Editing keeps the draft and Discard Changes restores the saved chat.",
+          "entry_assertion": {
+            "text": "Discard changes[?]"
+          },
+          "opened_by": {
+            "back": true
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditScreen.kt",
+      "symbol": "NotificationProfileEditScreen",
+      "bindings": [
+        {
+          "case": "notification-profiles-create-schedule",
+          "selector": {
+            "id": "notification-profile.save",
+            "enabled": false
+          },
+          "scope": "New profile editor blocks Save for an empty name, enables it once named, and the saved profile reopens as Edit profile with its day choices.",
+          "opened_by": {
+            "id": "notification-profiles.create"
+          }
+        },
+        {
+          "case": "notification-profiles-create-schedule",
+          "selector": {
+            "text": "Edit profile"
+          },
+          "scope": "Tapping a saved profile reopens the editor on its saved schedule."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEmojiButton.kt",
+      "symbol": "NotificationProfileEmojiButton",
+      "bindings": [
+        {
+          "case": "notification-profiles-emoji-people",
+          "selector": {
+            "text": "Remove emoji"
+          },
+          "scope": "The emoji badge of a profile with an emoji opens its Change/Remove menu; Remove emoji clears it and the empty badge then opens the emoji picker.",
+          "entry_assertion": {
+            "text": "Remove emoji"
+          },
+          "opened_by": {
+            "id": "notification-profile.emoji"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt",
+      "symbol": "NotificationProfilesScreen",
+      "bindings": [
+        {
+          "case": "notification-profiles-create-schedule",
+          "selector": {
+            "text": "Focus"
+          },
+          "scope": "Settings, Notifications, Notification profiles opens the list with the Sleep, Work and Focus starter profiles on fresh fixture data, not the empty state.",
+          "opened_by": {
+            "id": "notifications.profiles"
           }
         }
       ]
@@ -4154,11 +4520,11 @@
         {
           "case": "presentation-extra-help-cancel",
           "selector": {
-            "text": "Couldn\u2019t open GitHub"
+            "text": "Couldn’t open GitHub"
           },
           "scope": "bug-report parent receives a refused browser handoff, opens its recovery dialog, and verifies Cancel/Retry without any external browser launch.",
           "entry_assertion": {
-            "text": "Couldn\u2019t open GitHub"
+            "text": "Couldn’t open GitHub"
           },
           "opened_by": {
             "id": "help.bug.open"
@@ -4167,11 +4533,11 @@
         {
           "case": "presentation-extra-help-retry",
           "selector": {
-            "text": "Couldn\u2019t open GitHub"
+            "text": "Couldn’t open GitHub"
           },
           "scope": "bug-report parent receives a refused browser handoff, opens its recovery dialog, and verifies Cancel/Retry without any external browser launch.",
           "entry_assertion": {
-            "text": "Couldn\u2019t open GitHub"
+            "text": "Couldn’t open GitHub"
           },
           "opened_by": {
             "id": "help.bug.open"
@@ -4251,6 +4617,38 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
+      "symbol": "HistoryBackupsScreen",
+      "bindings": [
+        {
+          "case": "settings-history-backups",
+          "selector": {
+            "id": "history_backups.list"
+          },
+          "scope": "generated-account history backups destination; status only, no recovery words generated."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt",
+      "symbol": "HistoryBackupsContent",
+      "bindings": [
+        {
+          "case": "settings-history-backups",
+          "selector": {
+            "id": "history_backups.status"
+          },
+          "scope": "generated-account history backups status row; the turn-off confirmation is not opened.",
+          "entry_assertion": {
+            "id": "history_backups.list"
+          },
+          "opened_by": {
+            "text": "History backups"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt",
       "symbol": "QuarantinedGroupsScreen",
       "bindings": [
@@ -4264,7 +4662,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AddRelaySheet.kt",
       "symbol": "AddRelaySheet",
       "bindings": [
         {
@@ -4378,13 +4776,13 @@
           },
           "scope": "Settings route and home child opened from avatar, System Back restores Chats.",
           "opened_by": {
-            "text": "Settings"
+            "id": "chats.switchProfile"
           }
         }
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreenHost.kt",
       "symbol": "SettingsScreen",
       "bindings": [
         {
@@ -4394,7 +4792,7 @@
           },
           "scope": "Settings route and home child opened from avatar, System Back restores Chats.",
           "opened_by": {
-            "text": "Settings"
+            "id": "chats.switchProfile"
           }
         }
       ]
@@ -4409,6 +4807,25 @@
             "id": "share_connect.qr_surface"
           },
           "scope": "share/connect QR destination using generated identity and Back."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderPeopleConditionPage.kt",
+      "symbol": "SmartFolderPeopleConditionPage",
+      "bindings": [
+        {
+          "case": "smart-folders-participants-picker-back",
+          "selector": {
+            "id": "folder.peoplePage"
+          },
+          "scope": "People filter page lists people inline with search and disabled Save, and Back closes it without changing the folder.",
+          "entry_assertion": {
+            "id": "folder.peoplePage"
+          },
+          "opened_by": {
+            "id": "folder.addField.PARTICIPANTS"
+          }
         }
       ]
     },
@@ -4481,25 +4898,6 @@
             "id": "support.start"
           },
           "scope": "support-chat start destination; cancellation without network contact."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-      "symbol": "SpeechCustomRateDialog",
-      "bindings": [
-        {
-          "case": "speech-custom-cancel",
-          "selector": {
-            "id": "speech.custom_rate"
-          },
-          "scope": "settings speech custom-rate editor and Cancel.",
-          "entry_assertion": {
-            "id": "speech.custom_rate"
-          },
-          "opened_by": {
-            "text": "Custom"
-          }
         }
       ]
     },
@@ -4757,8 +5155,27 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
-      "symbol": "MarkdownMessageBody",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/NotificationAskDialog.kt",
+      "symbol": "NotificationAskDialog",
+      "bindings": [
+        {
+          "case": "consent-default-close",
+          "selector": {
+            "text": "Know when someone replies"
+          },
+          "scope": "Actual notification explanation after the usage choice closes on a returning install; Turn on notifications opens Android's prompt, which is denied.",
+          "entry_assertion": {
+            "text": "Know when someone replies"
+          },
+          "opened_by": {
+            "text": "Close"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+      "symbol": "WebLinkConfirmation",
       "bindings": [
         {
           "case": "presentation-modal-link-confirmation",
@@ -4893,11 +5310,11 @@
         {
           "case": "presentation-modal-departure-review-abandon",
           "selector": {
-            "text": "Abandon the selected chats on this device\\?"
+            "text": "Abandon chats on this device\\?"
           },
           "scope": "Actual bulk abandonment review with group, direct chat and acting-account identities, Cancel/Back/reopen and bounded confirm; the batch progress and native forget remain separate.",
           "entry_assertion": {
-            "text": "Abandon the selected chats on this device\\?"
+            "text": "Abandon chats on this device\\?"
           },
           "visible_on_entry": true
         }
@@ -4953,6 +5370,24 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/VoiceDiscardConfirmation.kt",
+      "symbol": "VoiceDiscardConfirmation",
+      "bindings": [
+        {
+          "case": "presentation-modal-voice-discard",
+          "selector": {
+            "text": "Discard voice message\\?"
+          },
+          "scope": "Production confirmation dialog with Cancel and Discard callbacks from supplied review state.",
+          "entry_assertion": {
+            "text": "Discard voice message\\?"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Exercise recording, draft retention after Cancel, and draft deletion after Discard on a device."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/VoiceReviewRecoveryMarker.kt",
@@ -5225,11 +5660,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group on this device\\?"
+            "text": "Reset this group\\?"
           },
           "scope": "Actual reset dialog Cancel/Back/reopen and bounded reset dispatch; direct/invitation/busy guards have separate cases, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group on this device\\?"
+            "text": "Reset this group\\?"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"
@@ -5244,11 +5679,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group on this device\\?"
+            "text": "Reset this group\\?"
           },
           "scope": "The shared single-chat abandonment review opened from the group reset control; the same reset fixture covers its Cancel/Back/reopen and bounded confirm dispatch, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group on this device\\?"
+            "text": "Reset this group\\?"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"
@@ -5325,6 +5760,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CivilDatePickerDialog.kt",
+      "symbol": "CivilDatePickerDialog",
+      "bindings": [
+        {
+          "case": "presentation-extra-media-date-jump",
+          "selector": {
+            "text": "Cancel"
+          },
+          "scope": "Actual Jump to date calendar opens on loaded media days and hands the chosen day over once; no attachment history read or grid movement.",
+          "entry_assertion": {
+            "text": "Show"
+          },
+          "opened_by": {
+            "text": "Jump to date"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
       "symbol": "OnboardingSavedAccountActions",
       "bindings": [
@@ -5339,38 +5793,6 @@
           },
           "opened_by": {
             "id": "onboarding-saved-account"
-          }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInKeyField.kt",
-      "symbol": "SignInKeyField",
-      "bindings": [
-        {
-          "case": "presentation-modal-scan-invalid",
-          "selector": {
-            "id": "onboarding.sign_in.scan_error"
-          },
-          "scope": "Actual decoded-scan rejection dialog leaves original field unchanged, can reopen, rejects stale session callback; supplied decoded result, no camera or native login.",
-          "entry_assertion": {
-            "id": "onboarding.sign_in.scan_error"
-          },
-          "opened_by": {
-            "text": "Deliver decoded result"
-          }
-        },
-        {
-          "case": "presentation-modal-scan-public",
-          "selector": {
-            "id": "onboarding.sign_in.scan_error"
-          },
-          "scope": "Actual decoded-scan rejection dialog leaves original field unchanged, can reopen, rejects stale session callback; supplied decoded result, no camera or native login.",
-          "entry_assertion": {
-            "id": "onboarding.sign_in.scan_error"
-          },
-          "opened_by": {
-            "text": "Deliver decoded result"
           }
         }
       ]
@@ -5561,7 +5983,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
       "symbol": "ProfileAddToGroupsScreen",
       "bindings": [
         {
@@ -5648,7 +6070,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "ProfileKeyWipeConfirmationDialog",
       "bindings": [
         {
@@ -5669,7 +6091,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
       "symbol": "ProfileKeyFeedbackDialogs",
       "bindings": [
         {
@@ -5697,22 +6119,22 @@
         {
           "case": "presentation-modal-key-feedback-share",
           "selector": {
-            "text": "Couldn\u2019t open sharing"
+            "text": "Couldn’t open sharing"
           },
           "scope": "Shared actual export error/expiry dialog and exact dismissal, Back/reopen; no secret export, SAF write or chooser delivery.",
           "entry_assertion": {
-            "text": "Couldn\u2019t open sharing"
+            "text": "Couldn’t open sharing"
           },
           "visible_on_entry": true
         },
         {
           "case": "presentation-modal-key-feedback-save",
           "selector": {
-            "text": "Couldn\u2019t Save File"
+            "text": "Couldn’t Save File"
           },
           "scope": "Shared actual export error/expiry dialog and exact dismissal, Back/reopen; no secret export, SAF write or chooser delivery.",
           "entry_assertion": {
-            "text": "Couldn\u2019t Save File"
+            "text": "Couldn’t Save File"
           },
           "visible_on_entry": true
         },
@@ -5730,7 +6152,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
       "symbol": "ProfileKeysDialogs",
       "bindings": [
         {
@@ -5749,27 +6171,8 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-      "symbol": "ChatBubbleColorEditor",
-      "bindings": [
-        {
-          "case": "preferences-bubble-colors-reset",
-          "selector": {
-            "text": "Reset to default"
-          },
-          "scope": "Actual bubble color overflow Reset is opened and dispatched; subsequent Save/reopen asserts scoped default values with generation-private cleanup.",
-          "entry_assertion": {
-            "text": "Reset to default"
-          },
-          "opened_by": {
-            "id": "bubble_colors.menu"
-          }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
-      "symbol": "ChatFolderEditSession",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+      "symbol": "ChatFolderDiscardDialog",
       "bindings": [
         {
           "case": "folders-description-keep-editing",
@@ -5988,22 +6391,22 @@
         {
           "case": "presentation-modal-nostr-linked-failure",
           "selector": {
-            "text": "Couldn\u2019t load this image\\. Try again\\."
+            "text": "Couldn’t load this image\\. Try again\\."
           },
           "scope": "Actual linked-image Dialog starts its production request and presents success/failure with explicit Back or fullscreen Close; retry verifies exact second image load. Generated pixels at fetch boundary, no public fetch or decoder provenance claim.",
           "entry_assertion": {
-            "text": "Couldn\u2019t load this image\\. Try again\\."
+            "text": "Couldn’t load this image\\. Try again\\."
           },
           "visible_on_entry": true
         },
         {
           "case": "presentation-modal-nostr-linked-retry",
           "selector": {
-            "text": "Couldn\u2019t load this image\\. Try again\\."
+            "text": "Couldn’t load this image\\. Try again\\."
           },
           "scope": "Actual linked-image Dialog starts its production request and presents success/failure with explicit Back or fullscreen Close; retry verifies exact second image load. Generated pixels at fetch boundary, no public fetch or decoder provenance claim.",
           "entry_assertion": {
-            "text": "Couldn\u2019t load this image\\. Try again\\."
+            "text": "Couldn’t load this image\\. Try again\\."
           },
           "visible_on_entry": true
         }
@@ -6106,14 +6509,14 @@
         {
           "case": "advanced-gestures",
           "selector": {
-            "id": "speech.choice.0"
+            "id": "gestures.picker"
           },
           "scope": "Audited production owner and distinctive asserted child; controlled presentation and real Android entrypoint/engine/launcher proof remain separately qualified.",
           "opened_by": {
             "id": "gestures.MessageLeft"
           },
           "entry_assertion": {
-            "id": "speech.choice.0"
+            "id": "gestures.picker"
           }
         }
       ]
@@ -6143,9 +6546,9 @@
           "selector": {
             "text": "German"
           },
-          "scope": "Audited production owner and distinctive asserted child; controlled presentation and real Android entrypoint/engine/launcher proof remain separately qualified.",
+          "scope": "Audited production owner and distinctive asserted child; Translate settings opens it from its Target language link row. Controlled presentation and real Android entrypoint/engine/launcher proof remain separately qualified.",
           "opened_by": {
-            "text": "Target language: English"
+            "id": "translation.target"
           },
           "entry_assertion": {
             "text": "Search languages"
@@ -6210,6 +6613,19 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
       "symbol": "TranslationLanguagePickerSheet",
       "bindings": [
+        {
+          "case": "settings-translation",
+          "selector": {
+            "text": "German"
+          },
+          "scope": "Translate settings' Target language row opens the production language sheet and its distinctive search field and German choice are asserted; real engine and launcher proof remain separately qualified.",
+          "opened_by": {
+            "id": "translation.target"
+          },
+          "entry_assertion": {
+            "text": "Search languages"
+          }
+        },
         {
           "case": "presentation-modal-translation-composer",
           "selector": {
@@ -6366,6 +6782,25 @@
           },
           "opened_by": {
             "text": "Chats"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/VoiceNoteSettingsScreen.kt",
+      "symbol": "VoiceNoteSettingsScreen",
+      "bindings": [
+        {
+          "case": "settings-voice-language",
+          "selector": {
+            "id": "settings.voice_notes.group"
+          },
+          "scope": "Voice notes page shows both switches and Back returns to Voice & language.",
+          "entry_assertion": {
+            "id": "settings.voice_notes.group"
+          },
+          "opened_by": {
+            "text": "Voice notes"
           }
         }
       ]
@@ -6543,6 +6978,122 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownTimestamps.kt",
+      "symbol": "TimestampHoverTooltip",
+      "bindings": [
+        {
+          "case": "presentation-modal-timestamp-hover",
+          "selector": {
+            "id": "timestamp.hover"
+          },
+          "scope": "Production timestamp tooltip opens and ends through the presentation hover controls.",
+          "entry_assertion": {
+            "id": "timestamp.hover"
+          },
+          "opened_by": {
+            "text": "Hover timestamp"
+          }
+        }
+      ],
+      "remaining": "Timestamp selection, pointer geometry, all formats and motion remain unqualified."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnimatedAlertDialog.kt",
+      "symbol": "AnimatedAlertDialog",
+      "bindings": [
+        {
+          "case": "search-date-cancel",
+          "selector": {
+            "id": "global-search-date-dialog"
+          },
+          "scope": "Production search date alert opens, selects Today and cancels without a date chip.",
+          "entry_assertion": {
+            "id": "global-search-date-dialog"
+          },
+          "opened_by": {
+            "text": "Date"
+          }
+        }
+      ],
+      "remaining": "Other alert callers, interrupted transitions and animation geometry remain unqualified."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnimatedAlertDialog.kt",
+      "symbol": "AnimatedBasicAlertDialog",
+      "bindings": [
+        {
+          "case": "actions-delete-cancel",
+          "selector": {
+            "text": "Delete message\\?"
+          },
+          "scope": "Production message delete basic alert shows both delete actions and cancels back to the conversation.",
+          "entry_assertion": {
+            "text": "Delete message\\?"
+          },
+          "opened_by": {
+            "text": "Delete"
+          }
+        }
+      ],
+      "remaining": "Other basic alert callers, deletion and animation geometry remain unqualified."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AnimatedDatePickerDialog.kt",
+      "symbol": "AnimatedDatePickerDialog",
+      "bindings": [
+        {
+          "case": "search-custom-start-cancel",
+          "selector": {
+            "text": "Start date"
+          },
+          "scope": "Production search custom start date picker opens and cancels to its date alert.",
+          "entry_assertion": {
+            "text": "Start date"
+          },
+          "opened_by": {
+            "text": "Custom Range"
+          }
+        }
+      ],
+      "remaining": "End-date selection, other callers and animation geometry remain unqualified."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/MeasuredPlaybackDialog.kt",
+      "symbol": "MeasuredPlaybackDialog",
+      "bindings": [
+        {
+          "case": "presentation-text-dialog-ready",
+          "selector": {
+            "text": "Fixture decoded.txt"
+          },
+          "scope": "Production text attachment reader renders inside the measured playback dialog and dismisses with Back.",
+          "entry_assertion": {
+            "text": "Fixture decoded.txt"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Origin geometry, reverse interpolation, playback coordination and other callers remain unqualified."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/design/AnimatedDropdownMenu.kt",
+      "symbol": "AnimatedDropdownMenu",
+      "bindings": [
+        {
+          "case": "presentation-selection-photo-files",
+          "selector": {
+            "text": "Choose from Files"
+          },
+          "scope": "Production new-group photo dropdown renders its Files item and dispatches it after dismissal.",
+          "entry_assertion": {
+            "text": "Choose from Files"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Other menu callers, positioning, focus and animation geometry remain unqualified."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LongPressExplanation.kt",
       "symbol": "ExplanationSheet",
       "bindings": [
@@ -6562,6 +7113,346 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
+      "symbol": "DocumentAttachmentViewer",
+      "bindings": [
+        {
+          "case": "presentation-text-document-html",
+          "selector": {
+            "text": ".*<p>Fixture source paragraph</p>.*"
+          },
+          "scope": "Production HTML reader decodes fixture bytes and shows the original markup, including the <p> tag, on the Source tab. Sanitiser output, WebView rendering, link confirmation and PDF isolated-process pages unproven.",
+          "entry_assertion": {
+            "text": "Fixture page.html"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentAttachmentViewer.kt",
+      "symbol": "DocumentViewerFrame",
+      "bindings": [
+        {
+          "case": "presentation-text-document-html",
+          "selector": {
+            "text": "Fixture page.html"
+          },
+          "scope": "Reader frame title, Rendered/Source tabs and Close dispatch on fixture HTML bytes. Share/Save/Open-with overflow, PDF pages and native attachment download unproven.",
+          "entry_assertion": {
+            "text": "Fixture page.html"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceDetail.kt",
+      "symbol": "RemoveDeviceDialog",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-064"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceDetail.kt",
+      "symbol": "RenameDeviceDialog",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-064"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "symbol": "RepairDeviceLinkDialog",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
+      "symbol": "LinkedDevicesScreen",
+      "bindings": [
+        {
+          "case": "settings-linked-devices",
+          "selector": {
+            "id": "linked_devices.list"
+          },
+          "scope": "roster destination for an account that has linked no device, showing its empty note; no link is started."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+      "symbol": "SignInReviewDialog",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+      "symbol": "GroupAccountDevicesConfirmDialog",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["GRP-044"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+      "symbol": "DeviceLinkOfferDialog",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["ACC-025"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteDeclineOnAllDevices.kt",
+      "symbol": "InviteDeclineAllDevicesDialog",
+      "bindings": [],
+      "remaining": "This question appears only when an invitation is declined on an account with a second linked device, which the single-emulator runner cannot provide. Its text and both answers are covered by JVM tests and manual SET-068; add a direct assertion when the runner can drive two installations of one account.",
+      "second_device": ["SET-068"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/UnlinkedProfileRemoval.kt",
+      "symbol": "UnlinkedProfileRemovalDialog",
+      "bindings": [],
+      "remaining": "This question appears only for a saved profile that another device of the same account removed, which the single-emulator runner cannot provide. Its text and both answers are covered by JVM tests and manual SET-066; add a direct assertion when the runner can drive two installations of one account.",
+      "second_device": ["SET-066"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/UnlinkedAccountPrompt.kt",
+      "symbol": "UnlinkedAccountPrompt",
+      "bindings": [],
+      "remaining": "This prompt appears only after another device of the same account removes this one, which the single-emulator runner cannot provide. Its text and its one action are covered by JVM tests and manual SET-066; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["SET-066"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+      "symbol": "DeviceLinkOfferSteps",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
+      "second_device": ["ACC-025", "SET-061"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ConversationCameraActivity.kt",
+      "symbol": "ConversationCameraScreen",
+      "bindings": [
+        {
+          "case": "presentation-image-camera-close",
+          "selector": {
+            "id": "camera.shutter"
+          },
+          "scope": "Production camera screen opens in Photo mode with shutter, mode and lens controls; Close dispatch checked, with no capture, recording or preview claim.",
+          "entry_assertion": {
+            "id": "camera.shutter"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Video mode, recording, the microphone prompt and a real capture need a camera-backed emulator; ConversationCameraContentTest, ConversationCameraCaptureKindTest and a manual emulator run cover them."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+      "symbol": "LearnWhiteNoiseScreen",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "text": "Share your profile"
+          },
+          "scope": "Help hub navigation to the first visible control.",
+          "opened_by": {
+            "text": "Learn White Noise"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",
+      "symbol": "RemoteSignerScreen",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-signin",
+          "selector": {
+            "id": "remote_signer.method.link"
+          },
+          "scope": "Sign-in entry opens the production remote-signer method picker before native pairing.",
+          "opened_by": {
+            "id": "onboarding.sign_in.remote_signer"
+          }
+        }
+      ],
+      "remaining": "Exercise both pairing directions against a cooperative remote signer, including permission review, browser approval and successful sign-in (ONB-027 and ONB-028)."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RemoteSignerAccountSection.kt",
+      "symbol": "RemoteSignerAccountDialogs",
+      "bindings": [
+        {
+          "case": "presentation-surface-remote-signer-disconnect",
+          "selector": {
+            "id": "confirmation.confirm"
+          },
+          "scope": "Disconnect confirmation is visible and Cancel dispatches dismissal on fixture state.",
+          "entry_assertion": {
+            "text": "Disconnect the signer\\?"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Exercise the permission review and disconnect dialogs with a paired account, and confirm disconnect keeps the account on the device (ONB-029)."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerPdfMetadataDialog.kt",
+      "symbol": "ComposerPdfMetadataDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-pdfmeta-send",
+          "selector": {
+            "text": "Send with metadata\\?"
+          },
+          "scope": "Actual composer PDF metadata question from fixture choices with one signed PDF: Cancel, Back and reopen keep the send waiting; Send as is dispatches once. No file is read and nothing is uploaded.",
+          "entry_assertion": {
+            "text": "Send with metadata\\?"
+          },
+          "opened_by": {
+            "text": "Send fixture PDF"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerPdfMetadataDialog.kt",
+      "symbol": "ComposerPdfMetadataDialogContent",
+      "bindings": [
+        {
+          "case": "presentation-modal-pdfmeta-send",
+          "selector": {
+            "text": "Send with metadata\\?"
+          },
+          "scope": "Actual composer PDF metadata question from fixture choices with one signed PDF: Cancel, Back and reopen keep the send waiting; Send as is dispatches once. No file is read and nothing is uploaded.",
+          "entry_assertion": {
+            "text": "Send with metadata\\?"
+          },
+          "opened_by": {
+            "text": "Send fixture PDF"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerPdfMetadataDialog.kt",
+      "symbol": "ComposerPdfMetadataOptions",
+      "bindings": [
+        {
+          "case": "presentation-modal-pdfmeta-send",
+          "selector": {
+            "text": "Keep metadata"
+          },
+          "scope": "The production options dialog defaults to removing metadata, then offers Remove metadata after Keep metadata is chosen for the fixture invoice.",
+          "entry_assertion": {
+            "text": "PDF metadata options"
+          },
+          "opened_by": {
+            "text": "Open fixture PDF options"
+          }
+        }
+      ],
+      "remaining": "Send a real PDF with this setting and verify the recipient gets the original bytes (MED-064)."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsClearConfirmation.kt",
+      "symbol": "DiagnosticsClearConfirmation",
+      "bindings": [
+        {
+          "case": "presentation-extra-modal-diagnostics-clear-cancel",
+          "selector": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "entry_assertion": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Diagnostics Clear confirmation; Cancel keeps the events. Covers the dialog only, not a populated event log."
+        },
+        {
+          "case": "presentation-extra-modal-diagnostics-clear-confirm",
+          "selector": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "entry_assertion": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Diagnostics Clear confirmation; the error-coloured Clear dispatches clearing. Covers the dialog only."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+      "symbol": "ConfirmEmojiSetRemoval",
+      "bindings": [
+        {
+          "case": "presentation-extra-modal-emojiset-remove-cancel",
+          "selector": {
+            "text": "Remove Fixture set[?]"
+          },
+          "entry_assertion": {
+            "text": "Remove Fixture set[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Emoji-set removal confirmation; Cancel keeps the set. Covers the dialog only, not an installed set's preview."
+        },
+        {
+          "case": "presentation-extra-modal-emojiset-remove-confirm",
+          "selector": {
+            "text": "Remove Fixture set[?]"
+          },
+          "entry_assertion": {
+            "text": "Remove Fixture set[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Emoji-set removal confirmation; the error-coloured Remove dispatches removal. Covers the dialog only."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseChoicePage.kt",
+      "symbol": "WhiteNoiseChoicePage",
+      "bindings": [
+        {
+          "case": "settings-translation",
+          "selector": {
+            "text": "German"
+          },
+          "scope": "Shared catalog page reached as the Settings translation target-language page; search narrows to German and Back leaves the page.",
+          "opened_by": {
+            "id": "translation.target"
+          },
+          "entry_assertion": {
+            "text": "Search languages"
+          }
+        }
+      ],
+      "remaining": "Read aloud voice page (SpeechChoicePage) needs a runtime flow with a TTS engine that lists voices."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+      "symbol": "DefaultDisappearingTimerDialog",
+      "bindings": [
+        {
+          "case": "nested-default-retention",
+          "selector": {
+            "text": "Disappearing messages"
+          },
+          "scope": "Privacy & Security default timer opens the radio choice dialog and Back closes it without a change.",
+          "opened_by": {
+            "text": "Default disappearing messages"
+          },
+          "entry_assertion": {
+            "text": "Disappearing messages"
+          }
+        }
+      ],
+      "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
     }
   ]
 }

@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingRelayCapabilityFfi
+import dev.ipf.marmotkit.OnboardingRelayRemovalReasonFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
@@ -147,6 +148,7 @@ class AccountSetupContentScreenshotTest {
                         tag.endpoint,
                         tag.role,
                         OnboardingRelayCapabilityFfi.NONE,
+                        OnboardingRelayRemovalReasonFfi.NONE,
                     )
                 }
         }
@@ -407,7 +409,7 @@ class AccountSetupContentScreenshotTest {
             ),
         )
 
-    /** Names the day another installation last published messaging keys, then explains its separate chats. */
+    /** A record with a publication date shows the same undated sign-in finding. */
     @Test fun singleDeviceFoundOnDate() =
         capture(
             "device_found_on_date",
@@ -417,7 +419,6 @@ class AccountSetupContentScreenshotTest {
                         it.singleDeviceNotice =
                             setupDeviceNotice(
                                 OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
-                                // Noon UTC, so the day reads 15 March 2026 anywhere from UTC−11 to UTC+11.
                                 publishedAt = listOf(1_773_576_000uL),
                             )
                     },
@@ -519,6 +520,7 @@ class AccountSetupContentScreenshotTest {
                                 read.endpoint,
                                 read.role,
                                 OnboardingRelayCapabilityFfi.NONE,
+                                OnboardingRelayRemovalReasonFfi.NONE,
                             ),
                             OnboardingRelayTagChangeFfi(
                                 OnboardingRelayTagDispositionFfi.REMOVED,
@@ -528,6 +530,7 @@ class AccountSetupContentScreenshotTest {
                                 old.endpoint,
                                 old.role,
                                 OnboardingRelayCapabilityFfi.NONE,
+                                OnboardingRelayRemovalReasonFfi.NONE,
                             ),
                             OnboardingRelayTagChangeFfi(
                                 OnboardingRelayTagDispositionFfi.ADDED,
@@ -537,6 +540,7 @@ class AccountSetupContentScreenshotTest {
                                 added.endpoint,
                                 added.role,
                                 OnboardingRelayCapabilityFfi.WRITE,
+                                OnboardingRelayRemovalReasonFfi.NONE,
                             ),
                         ),
                 )
@@ -560,7 +564,14 @@ class AccountSetupContentScreenshotTest {
             theme = SetupScreenshotTheme.AMOLED,
         )
 
-    @Test fun focusedTimeoutAmoled() {
+    @Test fun focusedTimeoutAmoled() = focusedTimeout("focused_timeout_amoled")
+
+    @Test fun focusedTimeoutDetailsAmoled() = focusedTimeout("focused_timeout_details_amoled", expanded = true)
+
+    private fun focusedTimeout(
+        file: String,
+        expanded: Boolean = false,
+    ) {
         val snapshot =
             setupSnapshot(
                 OnboardingStepFfi.RELAYS,
@@ -571,8 +582,8 @@ class AccountSetupContentScreenshotTest {
             findings = listOf(setupFinding(OnboardingIssueFfi.TIMED_OUT, "wss://slow.example"))
         }
         capture(
-            "focused_timeout_amoled",
-            AccountSetupState(snapshot),
+            file,
+            AccountSetupState(snapshot, detailsExpanded = expanded),
             theme = SetupScreenshotTheme.AMOLED,
         )
     }
@@ -653,7 +664,7 @@ class AccountSetupContentScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/account_setup_$name.png")
         if (name == "large_rtl") {
             composeRule.mainClock.autoAdvance = true
-            composeRule.onNodeWithTag("setup-action-CONTINUE_ANYWAY").performScrollTo()
+            composeRule.onNodeWithTag("setup-details").performScrollTo()
             composeRule.onRoot().captureRoboImage("src/test/snapshots/account_setup_large_rtl_actions.png")
         }
     }

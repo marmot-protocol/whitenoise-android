@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
 import dev.ipf.marmotkit.OnboardingFindingContextFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingRelayCapabilityFfi
+import dev.ipf.marmotkit.OnboardingRelayRemovalReasonFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
@@ -24,6 +25,17 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class AccountSetupFindingContentTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /** A native rate-limit finding identifies the affected relay and explains when to retry. */
+    @Test fun rateLimitedRelayShowsItsFinding() {
+        val snapshot = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY))
+        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
+            listOf(setupFinding(OnboardingIssueFfi.RATE_LIMITED, "wss://rate-limited.example"))
+
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("wss://rate-limited.example").assertExists()
+        composeRule.onNodeWithText("Too many requests. Try again shortly.").assertExists()
+    }
 
     /** The inline Remove shortcut cannot suppress the provenance of the finding that offered it. */
     @Test fun directRemovalRetainsNativeFindingEvidence() {
@@ -68,6 +80,7 @@ class AccountSetupFindingContentTest {
                     endpoint,
                     tag.role,
                     OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                    OnboardingRelayRemovalReasonFfi.NONE,
                 ),
             )
         snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =

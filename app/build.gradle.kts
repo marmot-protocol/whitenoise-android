@@ -383,12 +383,14 @@ android {
         applicationId = "dev.ipf.whitenoise.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 23
-        versionName = "2026.10.27"
+        versionCode = 27
+        versionName = "2026.11.17"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // GIPHY issues platform-specific keys for direct requests from shipped clients.
+        buildConfigField("String", "WHITENOISE_GIPHY_API_KEY", runtimeConfigProperty("GIPHY_API_KEY_WN_ANDROID").asBuildConfigString())
         buildConfigField("boolean", "ENABLE_PERFORMANCE_TEST_SELECTORS", "false")
         buildConfigField("boolean", "WHITENOISE_AUDIT_RUNTIME_REQUIRED", "false")
         buildConfigField("String", "WHITENOISE_AUDIT_DATA_MODE", "".asBuildConfigString())
@@ -592,7 +594,7 @@ android {
         create("staging") {
             dimension = "environment"
             applicationIdSuffix = ".staging"
-            // Every master merge produces a staging APK. Keep the production
+            // Every develop push produces a staging APK. Keep the production
             // release version stable while making the installed staging build
             // identifiable from Settings and Android package metadata.
             versionNameSuffix = "-staging-$buildShortSha" + if (startupDiagnosticsRequested) "-startup-diagnostics" else ""
@@ -858,7 +860,7 @@ androidComponents {
 
     // Mirror the release-build naming convention onto dev debug APKs during
     // per-PR preview builds so testers can tell PR previews apart on disk in
-    // the same way they can tell master-branch staging APKs apart.
+    // the same way they can tell staging APKs apart.
     if (prNumber != null) {
         onVariants(selector().withBuildType("debug").withFlavor("environment" to "dev")) { variant ->
             variant.outputs.forEach { output ->
@@ -1250,6 +1252,8 @@ dependencies {
     implementation(libs.osmdroid.android)
     implementation(libs.androidsvg)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
@@ -1257,6 +1261,7 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.window)
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation(libs.zxing.core)
     implementation(libs.androidx.camera.camera2)
@@ -1276,6 +1281,7 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.tracing)
     implementation(libs.okhttp)
+    implementation(libs.jsoup)
     // One profile is generated from the authenticated dev/zapstore fixture and
     // merged into main for every release consumer. Select that producer
     // configuration explicitly so staging/play/production consumers do not
@@ -1351,6 +1357,15 @@ tasks.withType<Test>().configureEach {
             rootProject.file("gradle/dependency-security.settings.gradle"),
             rootProject.file("scripts/verify_dependency_security.py"),
         ).withPropertyName("dependencySecurityPolicy")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // AndroidReleaseRuntimeWorkflowCoverageTest reads the workflows that enforce DEX method budgets and the ART
+    // verifier from disk, so a workflow-only edit must rerun it instead of reusing a cached pass.
+    inputs
+        .files(
+            rootProject.file(".github/workflows/android-ci.yml"),
+            rootProject.file(".github/workflows/android-release-runtime.yml"),
+            rootProject.file("scripts/verify-release-runtime.sh"),
+        ).withPropertyName("releaseRuntimeWorkflowGates")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // Any instrumented Kotlin test can be registered, even without the CoverageTest suffix. Unit-test tasks do
     // not compile these sources, so their additions, deletions and renames must invalidate cached validation.

@@ -1,10 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -30,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -39,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
@@ -58,17 +69,20 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchTopBar
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
+import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
+import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
-import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
+import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.Radii
 
 internal const val CONVERSATION_TOP_BAR_TAG = "conversation-top-bar"
 
@@ -79,7 +93,7 @@ internal fun ConversationHeaderFrame(
     header: @Composable () -> Unit,
     playbackTransport: @Composable () -> Unit,
 ) {
-    Column {
+    Column(Modifier.conversationRouteHeaderMotion()) {
         header()
         playbackTransport()
     }
@@ -116,6 +130,9 @@ internal fun ConversationTopBar(
     // conversation identity and the details action reachable.
     compactHeight: Boolean = false,
     performanceSelectorsEnabled: Boolean = BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS,
+    // Optional header shortcuts chosen in Chat header settings; empty keeps the plain header. The slot
+    // receives how many buttons fit beside the chat name at this width and font size.
+    actions: @Composable RowScope.(capacity: Int) -> Unit = {},
 ) {
     // MDK 0.10.0 prepares the conversation title inside the live window; fall back to the app's own
     // projection until the first replacement arrives or when the seam has no window. A DM peer's
@@ -229,185 +246,255 @@ internal fun ConversationTopBar(
                 controller.boundAccountRef,
                 surfaceIdentity = controller,
             ) {
-                TopAppBar(
-                    modifier = Modifier.testTag(CONVERSATION_TOP_BAR_TAG),
-                    expandedHeight =
-                        if (compactHeight) {
-                            compactTopBarHeightFor(LocalDensity.current.fontScale)
-                        } else {
-                            TopAppBarDefaults.TopAppBarExpandedHeight
-                        },
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    // Details unfold from this header and fold back into it.
-                                    .settingsCardMorph(anchor = ConversationMorphAnchor.Details)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    // The reader speaks the chat name and member line, then offers Details.
-                                    .explainOnLongPress(
-                                        Explanation(
-                                            openDetailsDescription,
-                                            stringResource(R.string.explanation_conversation_header_details),
-                                        ),
-                                    ).clickable(
-                                        onClickLabel = openDetailsDescription,
-                                        role = Role.Button,
-                                        onClick = onOpenDetails,
-                                    ).performanceTestTag(
-                                        PerformanceTestTags.OPEN_GROUP_DETAILS,
-                                        enabled = performanceSelectorsEnabled,
-                                    ).semantics(mergeDescendants = true) { heading() },
-                        ) {
-                            // The fallback monogram stays visible but would read as initials before the chat name.
-                            Box(Modifier.testTag("conversation.header.avatar").clearAndSetSemantics {}) {
-                                GroupAvatar(
-                                    appState = appState,
-                                    group = avatarGroup,
-                                    title = presentedTitle,
-                                    seed = presentedAvatarAccount ?: presentedGroup.groupIdHex,
-                                    size = if (compactHeight) 28.dp else 40.dp,
-                                    fallbackPictureUrl =
-                                        privatePeer ?: presentedAvatarAccount
-                                            ?.takeUnless { explicitSelectionMissing }
-                                            ?.let(appState::avatarUrl),
-                                    firstFrameAvatar = firstFrameAvatar,
-                                    accountRef = controller.boundAccountRef,
-                                    durableAvatar = selectedAsset,
-                                    durableAvatarIsPersonPicture =
-                                        selectedAssetIsPersonPicture ||
-                                            avatarSource?.avatarSource?.isPeerSourced() == true,
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(CONVERSATION_TITLE_LINE_SPACING_DP.dp)) {
-                                EmojiLabel(
-                                    presentedTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val membersSubtitle =
-                                    if (
-                                        shouldShowConversationMembersSubtitle(
-                                            membersLoaded = presentedMembersLoaded,
-                                            openedAsDmHint = openedAsDmHint,
-                                            groupName = presentedGroup.name,
-                                            memberCount = presentedMemberCount,
-                                        )
-                                    ) {
-                                        conversationMemberCountLabel(
-                                            count = presentedMemberCount,
-                                            justYou = stringResource(R.string.just_you),
-                                            oneMember = stringResource(R.string.one_member),
-                                            membersFormat = stringResource(R.string.members_count),
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                val disappearingSecs = presentedGroup.disappearingMessageSecs.toLong()
-                                val showTimer = disappearingSecs > 0L
-                                if (membersSubtitle != null || showTimer) {
-                                    val labelStyle = MaterialTheme.typography.labelSmall
-                                    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    val subtitleRow: @Composable () -> Unit = {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                BoxWithConstraints {
+                    // The title's rendered size carries both the system font scale and the app's text size.
+                    val titleScale =
+                        with(LocalDensity.current) {
+                            MaterialTheme.typography.titleMedium.fontSize
+                                .toDp()
+                        } /
+                            BASE_TITLE_SIZE
+                    val shortcutCapacity = headerShortcutCapacity(maxWidth, titleScale)
+                    TopAppBar(
+                        modifier = Modifier.testTag(CONVERSATION_TOP_BAR_TAG),
+                        expandedHeight =
+                            if (compactHeight) {
+                                compactTopBarHeightFor(LocalDensity.current.fontScale)
+                            } else {
+                                TopAppBarDefaults.TopAppBarExpandedHeight
+                            },
+                        title = {
+                            val timerClaim = remember { HoldClaim() }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(Radii.md))
+                                        // The reader speaks the chat name and member line, then offers Details.
+                                        .explainOnLongPress(
+                                            Explanation(
+                                                openDetailsDescription,
+                                                stringResource(R.string.explanation_conversation_header_details),
+                                            ),
+                                            // A hold that reaches the timer line belongs to its tooltip alone.
+                                            holdClaim = timerClaim,
+                                        ).clickable(
+                                            onClickLabel = openDetailsDescription,
+                                            role = Role.Button,
+                                            onClick = onOpenDetails,
+                                        ).performanceTestTag(
+                                            PerformanceTestTags.OPEN_GROUP_DETAILS,
+                                            enabled = performanceSelectorsEnabled,
+                                        ).semantics(mergeDescendants = true) { heading() },
+                            ) {
+                                // The fallback monogram stays visible but would read as initials before the chat name.
+                                Box(Modifier.testTag("conversation.header.avatar").clearAndSetSemantics {}) {
+                                    GroupAvatar(
+                                        appState = appState,
+                                        group = avatarGroup,
+                                        title = presentedTitle,
+                                        seed = presentedAvatarAccount ?: presentedGroup.groupIdHex,
+                                        size = if (compactHeight) 28.dp else 40.dp,
+                                        fallbackPictureUrl =
+                                            privatePeer ?: presentedAvatarAccount
+                                                ?.takeUnless { explicitSelectionMissing }
+                                                ?.let(appState::avatarUrl),
+                                        firstFrameAvatar = firstFrameAvatar,
+                                        accountRef = controller.boundAccountRef,
+                                        durableAvatar = selectedAsset,
+                                        durableAvatarIsPersonPicture =
+                                            selectedAssetIsPersonPicture ||
+                                                avatarSource?.avatarSource?.isPeerSourced() == true,
+                                        followedAccount = presentedAvatarAccount?.takeIf { controller.isDm },
+                                    )
+                                }
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(CONVERSATION_TITLE_LINE_SPACING_DP.dp),
+                                ) {
+                                    EmojiLabel(
+                                        presentedTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("conversation.header.name").directHitTarget(),
+                                    )
+                                    val membersSubtitle =
+                                        if (
+                                            shouldShowConversationMembersSubtitle(
+                                                membersLoaded = presentedMembersLoaded,
+                                                openedAsDmHint = openedAsDmHint,
+                                                groupName = presentedGroup.name,
+                                                memberCount = presentedMemberCount,
+                                            )
                                         ) {
-                                            if (membersSubtitle != null) {
-                                                Text(membersSubtitle, style = labelStyle, color = labelColor)
-                                            }
-                                            if (showTimer) {
+                                            conversationMemberCountLabel(
+                                                count = presentedMemberCount,
+                                                justYou = stringResource(R.string.just_you),
+                                                oneMember = stringResource(R.string.one_member),
+                                                membersFormat = stringResource(R.string.members_count),
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                    val disappearingSecs = presentedGroup.disappearingMessageSecs
+                                    val showTimer = disappearingSecs > 0uL
+                                    val timerLabel = disappearingMessagesLabel(disappearingSecs)
+                                    if (membersSubtitle != null || showTimer) {
+                                        val labelStyle = MaterialTheme.typography.labelSmall
+                                        val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        val subtitleRow: @Composable () -> Unit = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                // The timer keeps its width; a long member line yields first.
                                                 if (membersSubtitle != null) {
-                                                    Text("·", style = labelStyle, color = labelColor)
-                                                }
-                                                Icon(
-                                                    painterResource(R.drawable.ic_timer),
-                                                    contentDescription = null,
-                                                    modifier =
-                                                        Modifier.size(12.dp).testTag("conversation.header.timer"),
-                                                    tint = labelColor,
-                                                )
-                                                Text(
-                                                    disappearingMessagesLabel(disappearingSecs),
-                                                    style = labelStyle,
-                                                    color = labelColor,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (showTimer) {
-                                        val timerTooltipState = rememberTooltipState(isPersistent = true)
-                                        val timerTooltipText = stringResource(R.string.disappearing_tooltip_text)
-                                        val showTooltipOnce =
-                                            remember(controller.group.groupIdHex) {
-                                                !appState.disappearingTooltipShown
-                                            }
-                                        if (showTooltipOnce) {
-                                            LaunchedEffect(controller.group.groupIdHex) {
-                                                appState.markDisappearingTooltipShown()
-                                                timerTooltipState.show()
-                                            }
-                                        }
-                                        val tooltipWindowHeight =
-                                            LocalWindowInfo.current.containerSize.height
-                                        val tooltipMaxHeight =
-                                            with(LocalDensity.current) {
-                                                tooltipWindowHeight.toDp()
-                                            }
-                                        TooltipBox(
-                                            positionProvider =
-                                                TooltipDefaults.rememberTooltipPositionProvider(
-                                                    TooltipAnchorPosition.Above,
-                                                ),
-                                            tooltip = {
-                                                RichTooltip(
-                                                    modifier =
-                                                        Modifier
-                                                            .testTag("conversation.timer.tooltip")
-                                                            .heightIn(max = tooltipMaxHeight),
-                                                ) {
                                                     Text(
-                                                        timerTooltipText,
-                                                        modifier =
-                                                            Modifier
-                                                                .testTag("conversation.timer.tooltip.text")
-                                                                .fadingVerticalScroll(rememberScrollState()),
+                                                        membersSubtitle,
+                                                        style = labelStyle,
+                                                        color = labelColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
                                                     )
                                                 }
-                                            },
-                                            state = timerTooltipState,
-                                            content = subtitleRow,
-                                        )
-                                    } else {
-                                        subtitleRow()
+                                                if (showTimer) {
+                                                    if (membersSubtitle != null) {
+                                                        Text("·", style = labelStyle, color = labelColor)
+                                                    }
+                                                    HeaderTimerBadge(
+                                                        label = timerLabel,
+                                                        labelStyle = labelStyle,
+                                                        labelColor = labelColor,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (showTimer) {
+                                            val timerTooltipState = rememberTooltipState(isPersistent = true)
+                                            val timerTooltipText = stringResource(R.string.disappearing_tooltip_text)
+                                            val showTooltipOnce =
+                                                remember(controller.group.groupIdHex) {
+                                                    !appState.disappearingTooltipShown
+                                                }
+                                            if (showTooltipOnce) {
+                                                LaunchedEffect(controller.group.groupIdHex) {
+                                                    appState.markDisappearingTooltipShown()
+                                                    timerTooltipState.show()
+                                                }
+                                            }
+                                            val tooltipWindowHeight =
+                                                LocalWindowInfo.current.containerSize.height
+                                            val tooltipMaxHeight =
+                                                with(LocalDensity.current) {
+                                                    tooltipWindowHeight.toDp()
+                                                }
+                                            TooltipBox(
+                                                positionProvider =
+                                                    TooltipDefaults.rememberTooltipPositionProvider(
+                                                        TooltipAnchorPosition.Above,
+                                                    ),
+                                                tooltip = {
+                                                    RichTooltip(
+                                                        modifier =
+                                                            Modifier
+                                                                .testTag("conversation.timer.tooltip")
+                                                                .heightIn(max = tooltipMaxHeight),
+                                                    ) {
+                                                        // Repeats the full duration the header may shorten.
+                                                        Column(
+                                                            modifier =
+                                                                Modifier
+                                                                    .testTag("conversation.timer.tooltip.text")
+                                                                    .fadingVerticalScroll(rememberScrollState()),
+                                                        ) {
+                                                            Text(timerTooltipText)
+                                                            Text(timerLabel)
+                                                        }
+                                                    }
+                                                },
+                                                state = timerTooltipState,
+                                                modifier = Modifier.claimsHold(timerClaim),
+                                                content = subtitleRow,
+                                            )
+                                        } else {
+                                            subtitleRow()
+                                        }
                                     }
                                 }
                             }
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                painterResource(R.drawable.ic_arrow_back),
-                                contentDescription = stringResource(R.string.back),
-                            )
-                        }
-                    },
-                    scrollBehavior = LocalWhiteNoiseHeaderScroll.current,
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        ),
-                )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    painterResource(R.drawable.ic_arrow_back),
+                                    contentDescription = stringResource(R.string.back),
+                                )
+                            }
+                        },
+                        actions = { actions(shortcutCapacity) },
+                        scrollBehavior = LocalWhiteNoiseHeaderScroll.current,
+                        colors =
+                            TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            ),
+                    )
+                }
             }
         }
     }
 }
 
 private const val CONVERSATION_TITLE_LINE_SPACING_DP = -2
+
+// Material's titleMedium size at 100% text size.
+private val BASE_TITLE_SIZE = 16.dp
+
+/**
+ * Gives this element its own pointer target. Compose prefers a direct hit to a neighbour's widened touch area, so a
+ * press on the chat name stays the title's rather than reaching the timer line just below.
+ */
+private fun Modifier.directHitTarget(): Modifier = pointerInput(Unit) {}
+
+/** Read-only disappearing-messages indicator inside the header's chat-details tap target. */
+@Composable
+@Suppress("FunctionNaming")
+private fun HeaderTimerBadge(
+    label: String,
+    labelStyle: TextStyle,
+    labelColor: Color,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_timer),
+            contentDescription = null,
+            modifier = Modifier.size(12.dp).testTag("conversation.header.timer"),
+            tint = labelColor,
+        )
+        // A new timer rolls in under the old one when the duration changes.
+        AnimatedContent(
+            targetState = label,
+            transitionSpec = {
+                (slideInVertically { it } + fadeIn()).togetherWith(slideOutVertically { -it } + fadeOut())
+            },
+            label = "header-timer-label",
+        ) { shown ->
+            // A timer too long for the header ends in an ellipsis — its tooltip shows the full duration.
+            Text(
+                shown,
+                style = labelStyle,
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

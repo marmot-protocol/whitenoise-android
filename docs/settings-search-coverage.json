@@ -13,16 +13,8 @@
           "represented_by": "home.Account"
         },
         {
-          "declaration": "\"app_updates\"",
-          "represented_by": "Home.update_controls"
-        },
-        {
           "declaration": "\"profile\"",
           "represented_by": "Account.share_connect"
-        },
-        {
-          "declaration": "\"sign_out\"",
-          "represented_by": "Home.sign_out"
         },
         {
           "declaration": "\"switch_profile\"",
@@ -31,6 +23,14 @@
         {
           "declaration": "entry.name",
           "represented_by": "home.Appearance"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSignOutGroup.kt": {
+      "controls": [
+        {
+          "declaration": "\"sign_out\"",
+          "represented_by": "Home.sign_out"
         }
       ]
     },
@@ -179,6 +179,10 @@
         {
           "declaration": "\"permission\"",
           "represented_by": "Notifications.permission"
+        },
+        {
+          "declaration": "\"profiles\"",
+          "represented_by": "Notifications.profiles"
         },
         {
           "declaration": "\"sounds\"",
@@ -385,6 +389,10 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt": {
       "controls": [
         {
+          "declaration": "\"history_backups\"",
+          "represented_by": "home.HistoryBackups"
+        },
+        {
           "declaration": "\"manage_storage\"",
           "represented_by": "Data.manage_storage"
         },
@@ -451,6 +459,14 @@
         {
           "declaration": "\"retry\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatHeaderSettingsScreen.kt": {
+      "controls": [
+        {
+          "declaration": "shortcutRow.key",
+          "represented_by": "ChatHeader.search"
         }
       ]
     },
@@ -756,6 +772,10 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt": {
       "controls": [
         {
+          "declaration": "\"learn_white_noise\"",
+          "represented_by": "home.LearnWhiteNoise"
+        },
+        {
           "declaration": "\"profile\"",
           "represented_by": "home.Profile"
         },
@@ -768,6 +788,10 @@
           "represented_by": "home.Relays"
         },
         {
+          "declaration": "\"linked_devices\"",
+          "represented_by": "Account.linked_devices"
+        },
+        {
           "declaration": "\"chat_folders\"",
           "represented_by": "home.ChatFolders"
         },
@@ -778,6 +802,10 @@
         {
           "declaration": "\"composer\"",
           "represented_by": "Chats.composer"
+        },
+        {
+          "declaration": "\"chat_header\"",
+          "represented_by": "home.ChatHeader"
         },
         {
           "declaration": "\"enter_behavior\"",
@@ -794,6 +822,10 @@
         {
           "declaration": "\"language\"",
           "represented_by": "VoiceLanguage.language"
+        },
+        {
+          "declaration": "\"voice_notes\"",
+          "represented_by": "home.VoiceNotes"
         },
         {
           "declaration": "\"read_aloud\"",
@@ -822,6 +854,42 @@
         {
           "declaration": "\"developer_tools\"",
           "represented_by": "home.DeveloperTools"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsAppUpdates.kt": {
+      "controls": [
+        {
+          "declaration": "\"app_updates\"",
+          "represented_by": "Home.update_controls"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt": {
+      "controls": [
+        {
+          "declaration": "\"status\"",
+          "represented_by": "home.HistoryBackups"
+        },
+        {
+          "declaration": "\"new_words\"",
+          "represented_by": "home.HistoryBackups"
+        },
+        {
+          "declaration": "\"retry\"",
+          "represented_by": "home.HistoryBackups"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/VoiceNoteSettingsScreen.kt": {
+      "controls": [
+        {
+          "declaration": "\"voice_send_on_release\"",
+          "represented_by": "VoiceNotes.voice_send_on_release"
+        },
+        {
+          "declaration": "\"voice_transcribe_automatically\"",
+          "represented_by": "VoiceNotes.voice_transcribe_automatically"
         }
       ]
     }
@@ -924,6 +992,9 @@
     "Composer": {
       "catalog_id": "Chats.composer"
     },
+    "ChatHeader": {
+      "catalog_id": "home.ChatHeader"
+    },
     "Account": {
       "catalog_id": "home.Account"
     },
@@ -936,11 +1007,45 @@
     "HelpSupport": {
       "catalog_id": "home.HelpSupport"
     },
+    "LearnWhiteNoise": {
+      "catalog_id": "home.LearnWhiteNoise"
+    },
     "NotificationSounds": {
       "catalog_id": "home.NotificationSounds"
     },
     "NotificationDelivery": {
       "catalog_id": "home.NotificationDelivery"
+    },
+    "HistoryBackups": {
+      "catalog_id": "home.HistoryBackups"
+    },
+    "VoiceNotes": {
+      "catalog_id": "home.VoiceNotes"
+    },
+    "Licenses": {
+      "catalog_id": "About.licenses"
+    },
+    "LicenseNotice": {
+      "owner": "One bundled notice, an entity page reached from the Licenses list",
+      "catalog_id": "About.licenses"
+    },
+    "LinkedDevices": {
+      "catalog_id": "Account.linked_devices"
+    },
+    "NotificationProfiles": {
+      "catalog_id": "Notifications.profiles"
+    },
+    "RelayDetails": {
+      "owner": "One relay, an entity page reached from the Relays list",
+      "catalog_id": "home.Relays"
+    },
+    "StoredAttachments": {
+      "owner": "One chat's or the largest attachments, an entity page reached from Manage storage",
+      "catalog_id": "Data.manage_storage"
+    },
+    "EmojiSetPreview": {
+      "owner": "One emoji set, an entity page reached from the Emoji sets browser",
+      "catalog_id": "CustomEmoji.emoji_sets"
     }
   },
   "exclusions": {

@@ -27,19 +27,24 @@ import dev.ipf.whitenoise.android.notifications.LocalNotificationContent
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
+import dev.ipf.whitenoise.android.notifications.notificationEmojiLabelFormatter
 import dev.ipf.whitenoise.android.state.GroupInviteNotificationIdentityRefreshStore.RefreshCandidate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
@@ -56,7 +61,7 @@ private const val CARD_SNAPSHOT_SLACK_MILLIS = 1_000L
 private const val NOTIFICATION_RECONCILIATION_RETRY_MILLIS = 1_000L
 
 /** The Marmot app-event kind of a chat message, the only kind that carries attachments. */
-private const val MARMOT_CHAT_EVENT_KIND = 9uL
+internal const val MARMOT_CHAT_EVENT_KIND = 9uL
 
 /** Converts the runtime's second timestamps for receipt lookups, which work in milliseconds. */
 private const val MILLIS_PER_SECOND_LONG = 1_000L
@@ -90,7 +95,7 @@ internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: Notifi
         // miss simply falls back to the generic notification body.
         runCatchingCancellable { marmotIo { messages(update.accountRef, update.groupIdHex, 30u, null) } }
             .getOrNull()
-            ?.firstOrNull { it.messageIdHex.equals(messageId, ignoreCase = true) }
+            ?.validRawMessage(messageId)
     }
 
 /**
@@ -102,7 +107,7 @@ internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: Notifi
  */
 private suspend fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloads(update: NotificationUpdateFfi) {
     val messageIdHex = update.messageIdHex
-    if (update.trigger != NotificationTriggerFfi.NEW_MESSAGE || update.isFromSelf || messageIdHex == null) return
+    if (messageIdHex == null || !needsIncomingAttachmentDownload(update)) return
     scheduleReceivedMessageAttachments(update.accountRef, update.groupIdHex, messageIdHex, update.timestampMs)
 }
 
@@ -191,7 +196,7 @@ internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): A
     return AutomaticAttachmentPolicy(
         account =
             when {
-                account == null && !accountListLoaded -> AutomaticPolicyAccount.Unloaded
+                !accountListLoaded -> AutomaticPolicyAccount.Unloaded
                 account == null -> AutomaticPolicyAccount.Unknown
                 account.signedOut -> AutomaticPolicyAccount.SignedOut
                 else -> AutomaticPolicyAccount.SignedIn
@@ -224,77 +229,6 @@ internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: Notif
         }.getOrNull()
             ?.firstOrNull { it.messageIdHex.equals(messageId, ignoreCase = true) }
     }
-
-/**
- * Rechecks synchronous app and content fences at every platform write. A reaction's own event id cannot verify
- * its quoted target, so a known removal in that conversation also rejects a captured, still-quoted update.
- */
-private fun WhiteNoiseAppState.isNotificationGenerationPostAllowed(
-    update: NotificationUpdateFfi,
-    postEpoch: Long,
-    accountCacheEpoch: Long,
-    engineMuted: Boolean,
-    requireUnlocked: Boolean,
-): Boolean {
-    val lockAllowsPost = !requireUnlocked || !appLock.screenVisible
-    val runtimeAllowsPost =
-        !networkNotificationRecoverySuppressed &&
-            notificationPostEpoch.isCurrent(postEpoch) &&
-            profileCacheLifetime.isCurrent(accountCacheEpoch)
-    // A deleted or hidden message can never be written back by a queued post or late enrichment (#3323).
-    val contentAvailable =
-        !notificationContentInvalidations.isRemoved(update.accountRef, update.groupIdHex, update.messageIdHex)
-    // Reactions name their own event, not the quoted target. Recheck removals at every platform write too.
-    val quoteAvailable =
-        !LocalNotificationFormatter.isReaction(update) ||
-            update.reactedToPreview.isNullOrBlank() ||
-            !notificationContentInvalidations.hasRemovalInConversation(update.accountRef, update.groupIdHex)
-    return lockAllowsPost &&
-        runtimeAllowsPost &&
-        contentAvailable &&
-        quoteAvailable &&
-        shouldPostNotification(update, engineMuted)
-}
-
-private fun WhiteNoiseAppState.isNotificationEnrichmentAllowed(
-    update: NotificationUpdateFfi,
-    postEpoch: Long,
-    accountCacheEpoch: Long,
-    engineMuted: Boolean,
-): Boolean =
-    isNotificationGenerationPostAllowed(
-        update = update,
-        postEpoch = postEpoch,
-        accountCacheEpoch = accountCacheEpoch,
-        engineMuted = engineMuted,
-        requireUnlocked = true,
-    ) &&
-        localNotificationPresenter.isNotificationUpdateCurrentForEnrichment(update)
-
-/** Re-checks every captured fence for one first-post correction candidate. */
-private fun WhiteNoiseAppState.isNotificationEnrichmentAllowed(
-    update: NotificationUpdateFfi,
-    firstPost: NotificationFirstPost,
-): Boolean =
-    isQueuedReactionQuoteCurrent(update, firstPost) &&
-        isNotificationEnrichmentAllowed(
-            update = update,
-            postEpoch = firstPost.epoch,
-            accountCacheEpoch = firstPost.accountCacheEpoch,
-            engineMuted = firstPost.engineMuted,
-        )
-
-/**
- * Identity eviction cannot make an already-captured opaque reaction quote eligible again. Any removal in the
- * same account conservatively rejects its queued quotes; no quoted-target identity is available to narrow it.
- */
-private fun WhiteNoiseAppState.isQueuedReactionQuoteCurrent(
-    update: NotificationUpdateFfi,
-    firstPost: NotificationFirstPost,
-): Boolean =
-    !LocalNotificationFormatter.isReaction(update) ||
-        update.reactedToPreview.isNullOrBlank() ||
-        notificationContentInvalidations.removalVersion(update.accountRef) == firstPost.contentRemovalVersion
 
 /**
  * Reads MDK's durable state for one message candidate right before it may alert or be enriched (#2065, #3323).
@@ -904,7 +838,8 @@ private fun WhiteNoiseAppState.latePictureLoader(
 private suspend fun WhiteNoiseAppState.storedConversationIdentity(update: NotificationUpdateFfi): LateRowIdentity? {
     val row = presentedNotificationChatRow(update) ?: return null
     val account = update.accountRef
-    val item = chatListItemFromProjection(row.row, row.presentation, row.avatarAsset)
+    val item =
+        chatListItemFromProjection(row.row, row.presentation, row.avatarAsset, activeAccountIdHex = update.accountIdHex)
     return lateRowIdentity(account, item)
 }
 
@@ -1030,6 +965,7 @@ private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
 
     val redactContent = appLock.screenVisible
     val onNotificationWritten = {
+        notificationProfileRepeats.finish(update, posted = true, nowMs = System.currentTimeMillis())
         recordNotificationFirstPostTiming(
             stage = NotificationFirstPostTimingStage.NotifyWritten,
             receivedAtElapsedMs = receivedAtElapsedMs,
@@ -1098,6 +1034,7 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
             useDirectLayout = useDirectLayout,
             redactContent = redactContent,
             directShareEligible = !redactContent && candidate.accountRef == activeAccountRef,
+            emojiLabel = firstPost.emojiLabel,
             shortNpub = ::cachedShortNpubOrUnknown,
             onNotificationWritten = onNotificationWritten,
             isPostStillAllowed = {
@@ -1109,6 +1046,8 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
                         accountCacheEpoch = firstPost.accountCacheEpoch,
                         engineMuted = firstPost.engineMuted,
                         requireUnlocked = !redactContent,
+                        directConversation = useDirectLayout || firstPost.profileDirectConversation,
+                        reserveRepeat = true,
                     )
             },
         )
@@ -1132,6 +1071,8 @@ private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
                 accountCacheEpoch = firstPost.accountCacheEpoch,
                 engineMuted = firstPost.engineMuted,
                 requireUnlocked = false,
+                directConversation = update.isDm || firstPost.profileDirectConversation,
+                reserveRepeat = true,
             )
         },
     )
@@ -1244,8 +1185,8 @@ internal fun WhiteNoiseAppState.launchNotificationListenerLoop(): Job =
  * as supervised children of this loop, so they end with it, and a failing one is logged without cancelling the
  * loop or the notification listener above it. The same stream carries MDK's accepted deletions, so each event
  * also retracts removed notification content, and each open reconciles the cards already shown (#3323). It also
- * tells the active account when MDK drops a queued group change for size, which nothing else surfaces, and tells
- * any signed-in account once when a chat could not return to its latest state and needs a restart.
+ * tells the active account about a group change MDK could not make, while the stream that reported it stays open,
+ * and tells any signed-in account once when a chat could not return to its latest state and needs a restart.
  */
 internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
     marmot: MarmotInterface,
@@ -1271,6 +1212,9 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
         // A failed open is retried with the capped backoff for as long as the listener runs: muted chats and
         // notifications-off accounts get no notification update, so this loop is their only receipt source.
         if (subscription != null) {
+            // Group-change notices belong to the stream that reported them: its end withdraws any not yet seen, and
+            // the next open raises a retained one again.
+            val streamNotices = this + SupervisorJob(coroutineContext.job)
             try {
                 // Each open requests cleanup for cards left while the process or stream was down. It shares
                 // read-state workers: a newer open marks a blocked pass dirty and retains its latest follow-up.
@@ -1282,23 +1226,22 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                         launch(Dispatchers.Main) { presentRewindRestoreFailure(failure) }
                     }
                 }
+                // A sign-in MDK found while no stream listened is still announced.
+                launch { runCatchingCancellable { refreshAllSignInAlerts() } }
+                launch(Dispatchers.Main) { refreshAllMissedDeviceLinkAttempts() }
+                // A group change MDK gave up while no stream listened still tells the user, once.
+                streamNotices.launch { runCatchingCancellable { presentRetainedGroupChange(marmot) } }
                 runCatchingCancellable {
                     var event = subscription.next()
                     while (event != null) {
                         backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
                         handleNotificationContentEvent(event, readReconciliations, scope = this)
-                        // MDK drops an oversized queued group change without retrying it, so the user is told.
-                        queuedSizeRefusal(event)?.let { refusal ->
-                            launch(Dispatchers.Main) { presentQueuedSizeRefusal(refusal) }
-                        }
-                        // A chat MDK could not return to its latest state needs a full restart to retry.
-                        rewindRestoreFailure(event)?.let { failure ->
-                            launch(Dispatchers.Main) { presentRewindRestoreFailure(failure) }
-                        }
+                        checkCaptureEvictionOnRuntimeEvent(event, marmot, scope = this)
+                        presentEventNotices(event, marmot, scope = this, streamScope = streamNotices)
                         val received = (event as? MarmotEventFfi.MessageReceived)?.received
                         // Only the cheap kind and sender check runs here; the suppression reads run with the
                         // lookup, as a child of this loop, so they never delay the next event.
-                        if (received != null && received.isChatFromOthers()) {
+                        if (received != null && received.mayCarryIncomingAttachments()) {
                             // A supervised child whose failure is logged, so one receipt can never cancel the
                             // loop or, through it, the notification listener.
                             launch(notificationDispatcher) {
@@ -1310,7 +1253,10 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                     }
                 }.onFailure { Log.w(INCOMING_ATTACHMENT_TAG, "muted_receipt_stream_failed") }
             } finally {
-                withContext(NonCancellable) { runCatching { subscription.destroy() } }
+                withContext(NonCancellable) {
+                    streamNotices.coroutineContext.job.cancelAndJoin()
+                    runCatching { subscription.destroy() }
+                }
             }
         }
         delay(backoffMillis)
@@ -1332,6 +1278,9 @@ private fun WhiteNoiseAppState.handleNotificationContentEvent(
 ) {
     removedNotificationMessages(event).forEach { message ->
         recordNotificationContentRemoval(message)
+        scope.launch {
+            removeMessageDisplayThumbnails(message.accountRef, message.groupIdHex, message.messageIdHex)
+        }
         scope.launch {
             runCatchingCancellable { retractNotificationContent(message) }
                 .onFailure { appStateDebug(it) { "notification retraction failed" } }
@@ -1357,9 +1306,8 @@ private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(
     if (cards.isNotEmpty()) reconcileConversationCards(accountRef, groupIdHex, cards, marmot)
 }
 
-/** Whether [this] is a chat message from someone else, the only received messages that carry attachments. */
-private fun RuntimeMessageReceivedFfi.isChatFromOthers(): Boolean =
-    message.kind == MARMOT_CHAT_EVENT_KIND && !message.sender.equals(accountIdHex, ignoreCase = true)
+/** Whether [this] is a chat message whose attachments this device may still have to fetch. */
+private fun RuntimeMessageReceivedFfi.mayCarryIncomingAttachments(): Boolean = message.kind == MARMOT_CHAT_EVENT_KIND
 
 /**
  * Schedules one received chat message's media from the runtime event stream, whatever its notification did. The
@@ -1460,27 +1408,37 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
     val postEpoch = notificationPostEpoch.capture()
     val accountCacheEpoch = profileCacheLifetime.capture()
     val engineMuted = engineNotificationMuted(update)
-    val shouldPost = shouldPostNotification(update, engineMuted)
-    recordNotificationFirstPostTiming(
-        stage = NotificationFirstPostTimingStage.EligibilityComplete,
-        receivedAtElapsedMs = receivedAtElapsedMs,
-        outcome = "resolved",
-    )
-    val firstPost =
-        resolveNotificationFirstPost(
-            update,
-            postEpoch,
-            accountCacheEpoch,
-            engineMuted,
-            shouldPost,
-            receivedAtElapsedMs,
-        ).copy(contentRemovalVersion = contentRemovalVersion)
-    postBeforeNotificationEnrichment(
-        post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },
-        scheduleEnrichment = {
-            scheduleNotificationEnrichment(update, firstPost, receivedAtElapsedMs)
-        },
-    )
+    val directConversation =
+        update.isDm ||
+            (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
+    try {
+        val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
+        recordNotificationFirstPostTiming(
+            stage = NotificationFirstPostTimingStage.EligibilityComplete,
+            receivedAtElapsedMs = receivedAtElapsedMs,
+            outcome = "resolved",
+        )
+        val firstPost =
+            resolveNotificationFirstPost(
+                update,
+                postEpoch,
+                accountCacheEpoch,
+                engineMuted,
+                shouldPost,
+                receivedAtElapsedMs,
+            ).copy(
+                contentRemovalVersion = contentRemovalVersion,
+                profileDirectConversation = directConversation,
+            )
+        postBeforeNotificationEnrichment(
+            post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },
+            scheduleEnrichment = {
+                scheduleNotificationEnrichment(update, firstPost, receivedAtElapsedMs)
+            },
+        )
+    } finally {
+        notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
+    }
     schedulePostNotificationMaintenance(update)
 }
 
@@ -1575,13 +1533,16 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
             is NotificationFirstPostContentResult.Resolved -> result.value
             else -> null
         }
+    val emojiLabel = appContext.notificationEmojiLabelFormatter()
     return NotificationFirstPost(
         epoch = postEpoch,
         accountCacheEpoch = accountCacheEpoch,
         engineMuted = engineMuted,
         shouldPost = shouldPost,
         content = content,
-        presentation = notificationContentPresentation(appContext, update, content, ::cachedShortNpubOrUnknown),
+        presentation =
+            notificationContentPresentation(appContext, update, content, emojiLabel, ::cachedShortNpubOrUnknown),
+        emojiLabel = emojiLabel,
         avatars = readyNotificationAvatars(update),
     )
 }

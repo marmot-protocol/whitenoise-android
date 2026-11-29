@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -21,11 +21,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.core.net.toUri
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 /** Help: the bug report, reviewed before it leaves the app, and the build's own facts. */
 @Suppress("FunctionNaming")
@@ -38,11 +41,16 @@ internal fun HelpScreen(
     SettingsScaffold(title = stringResource(R.string.help), onBack = onBack) {
         SettingsList {
             item(key = "search.HelpAboutScreens.1") {
-                SettingsGroup(modifier = Modifier.testTag("help.destinations")) {
+                SettingsGroup(
+                    modifier = Modifier.testTag("help.destinations"),
+                    destination = SettingsDetail.Help,
+                    surface = "help-destinations",
+                ) {
                     row("bug_report") { context ->
                         SettingsLink(
                             context = context,
                             title = stringResource(R.string.report_a_bug),
+                            routeKey = SettingsDetail.BugReport,
                             explanation = stringResource(R.string.explanation_organize_help_bug_report),
                             onClick = onOpenBugReport,
                             modifier = Modifier.testTag("help.report_bug"),
@@ -54,6 +62,7 @@ internal fun HelpScreen(
                         SettingsLink(
                             context = context,
                             title = stringResource(R.string.about_and_licenses),
+                            routeKey = SettingsDetail.About,
                             explanation = stringResource(R.string.explanation_organize_help_about),
                             onClick = onOpenAbout,
                             modifier = Modifier.testTag("help.about"),
@@ -81,6 +90,8 @@ internal fun BugReportScreen(onBack: () -> Unit) {
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
+// One declarative report screen keeps its launcher failure state and action in the mounted owner.
+
 internal fun BugReportContent(
     onBack: () -> Unit,
     onOpenReport: () -> Boolean,
@@ -121,7 +132,11 @@ internal fun BugReportContent(
                 SettingsSection(stringResource(R.string.report_bug_destination_section))
             }
             item(key = "search.HelpAboutScreens.3") {
-                SettingsGroup(modifier = Modifier.testTag("help.bug.destination")) {
+                SettingsGroup(
+                    modifier = Modifier.testTag("help.bug.destination"),
+                    destination = SettingsDetail.BugReport,
+                    surface = "bug-destination",
+                ) {
                     row("destination") { context ->
                         SettingsValue(
                             context,
@@ -161,23 +176,24 @@ internal fun BugReportContent(
     }
 }
 
-/** About & licenses: the installed build, then the bundled notices and the privacy policy. */
-@Suppress("FunctionNaming")
+/**
+ * About & licenses: the installed build, then the bundled notices and the privacy policy. [onOpenLicenses] opens the
+ * notices as their own Settings page, which Back returns here from (#4095).
+ */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun AboutScreen(
     appState: WhiteNoiseAppState,
     onOpenDeveloper: () -> Unit,
+    onOpenLicenses: () -> Unit,
     versionName: String,
     buildNumber: String,
     mdkShortSha: String,
     onBack: () -> Unit,
 ) {
-    var licensesOpen by rememberSaveable { mutableStateOf(false) }
-    if (licensesOpen) {
-        OpenSourceLicensesScreen(onBack = { licensesOpen = false })
-        return
-    }
     val context = LocalContext.current
+    val alreadyEnabled =
+        rememberTransientNoticeOf(R.string.developer_tools_already_enabled, TransientNoticeKind.Information)
     AboutContent(
         versionName = versionName,
         buildNumber = buildNumber,
@@ -186,14 +202,14 @@ internal fun AboutScreen(
         developerMode = appState.developerMode,
         onEnableDeveloper = {
             appState.updateDeveloperMode(true)
-            Toast.makeText(context, R.string.developer_tools_unlocked, Toast.LENGTH_SHORT).show()
+            appState.presentTransient(R.string.developer_tools_unlocked)
         },
         onDeveloperAlreadyEnabled = {
-            Toast.makeText(context, R.string.developer_tools_already_enabled, Toast.LENGTH_SHORT).show()
+            alreadyEnabled()
         },
         onOpenDeveloper = onOpenDeveloper,
         onOpenLicenses = {
-            licensesOpen = true
+            onOpenLicenses()
             true
         },
         onOpenPrivacy = { openHelpUrl(context, WhiteNoiseUrls.PRIVACY_POLICY) },
@@ -232,7 +248,11 @@ internal fun AboutContent(
         SettingsList {
             item(key = "search.HelpAboutScreens.7") { SettingsSection(stringResource(R.string.about_app_section)) }
             item(key = "search.HelpAboutScreens.8") {
-                SettingsGroup(modifier = Modifier.testTag("about.app")) {
+                SettingsGroup(
+                    modifier = Modifier.testTag("about.app"),
+                    destination = SettingsDetail.About,
+                    surface = "about-app",
+                ) {
                     row("version") { context ->
                         SettingsValue(
                             context,
@@ -275,6 +295,7 @@ internal fun AboutContent(
                                 context = context,
                                 title = stringResource(R.string.developer),
                                 subtitle = stringResource(R.string.developer_mode_subtitle),
+                                routeKey = SettingsDetail.Developer,
                                 explanation = stringResource(R.string.explanation_organize_help_developer),
                                 onClick = onOpenDeveloper,
                                 modifier = Modifier.testTag("about.developer"),
@@ -291,6 +312,7 @@ internal fun AboutContent(
                         SettingsLink(
                             context = context,
                             title = stringResource(R.string.open_source_licenses),
+                            routeKey = SettingsDetail.Licenses,
                             explanation = stringResource(R.string.explanation_organize_help_licenses),
                             onClick = ::showLicenses,
                             modifier = Modifier.testTag("about.licenses"),
@@ -340,18 +362,23 @@ private fun HelpOpenFailureDialog(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var attempt by remember { mutableIntStateOf(0) }
     WhiteNoiseAlertDialog(
+        ownerKey = LocalSettingsCardMorph.current to attempt,
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
                 onClick = {
-                    onDismiss()
-                    onRetry()
+                    close {
+                        onDismiss()
+                        attempt++
+                        onRetry()
+                    }
                 },
             ) { Text(stringResource(R.string.retry)) }
         },
         modifier = Modifier.testTag("help.open_failed"),
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
         title = { Text(title) },
         text = { Text(body) },
     )

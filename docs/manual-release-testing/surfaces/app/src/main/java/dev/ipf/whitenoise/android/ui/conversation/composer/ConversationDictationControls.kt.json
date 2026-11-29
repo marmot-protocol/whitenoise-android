@@ -41,6 +41,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "fun ConversationDictationCompactActions(",
         "test_ids": [
+          "DIC-019",
           "DIC-001",
           "DIC-002"
         ]
@@ -59,6 +60,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "fun ConversationDictationPersistentControl(",
         "test_ids": [
+          "DIC-019",
           "DIC-001",
           "DIC-002",
           "DIC-003"
@@ -68,15 +70,6 @@
         "surface": "ConversationDictationPrimaryAction",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "fun ConversationDictationPrimaryAction(",
-        "test_ids": [
-          "DIC-001",
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "ConversationDictationMicrophoneDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "fun ConversationDictationMicrophoneDialog(",
         "test_ids": [
           "DIC-001",
           "DIC-002"
@@ -104,6 +97,14 @@
         "anchor": "R.string.explanation_conversation_dictation_cancel",
         "test_ids": [
           "CON-049"
+        ]
+      },
+      {
+        "surface": "ConversationDictationLeadingActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
+        "anchor": "fun ConversationDictationLeadingActions(",
+        "test_ids": [
+          "DIC-019"
         ]
       }
     ],
@@ -207,24 +208,6 @@
         "surface": "string:dictation_microphone_muted",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "R.string.dictation_microphone_muted",
-        "test_ids": [
-          "DIC-001",
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:dictation_microphone_muted_help",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.dictation_microphone_muted_help",
-        "test_ids": [
-          "DIC-001",
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "string:open_settings",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "R.string.open_settings",
         "test_ids": [
           "DIC-001",
           "DIC-002"

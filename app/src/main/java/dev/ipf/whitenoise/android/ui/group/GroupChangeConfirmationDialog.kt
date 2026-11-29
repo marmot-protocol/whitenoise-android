@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.GroupChangeCaution
 import dev.ipf.whitenoise.android.state.GroupChangeConfirmation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.ownsGroupChange
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupReviewDestinationIdentity
@@ -26,8 +27,9 @@ import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
  * dismissing the dialog waits. When a relay refused an earlier change for good, waiting cannot help, so the dismiss
  * action reads Cancel.
  */
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
+// Keep the confirmation copy and guarded terminal action in the same dialog declaration.
 internal fun GroupChangeConfirmationDialog(
     question: GroupChangeConfirmation,
     appState: WhiteNoiseAppState? = null,
@@ -36,17 +38,22 @@ internal fun GroupChangeConfirmationDialog(
     val (title, message, confirm) = groupChangeConfirmationText(question.caution, question.invite, refused)
     val chat = question.target.title
     ConfirmDialog(
+        ownerKey = question,
         title = stringResource(title),
         message = stringResource(message),
         confirmLabel = stringResource(confirm),
-        onConfirm = { question.answer(proceed = appState?.ownsGroupChange(question.target) != false) },
+        onConfirm = {
+            if (appState == null || appState.groupChangeConfirmations.pending === question) {
+                question.answer(proceed = appState?.ownsGroupChange(question.target) != false)
+            }
+        },
         onDismiss = { question.answer(proceed = false) },
         destructive = true,
         dismissLabel = stringResource(if (refused) R.string.cancel else R.string.group_change_wait),
         identity = {
             Column(Modifier.testTag(GROUP_CHANGE_TARGET_TAG)) {
                 if (appState == null) {
-                    chat?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                    chat?.let { EmojiLabel(it, style = MaterialTheme.typography.titleMedium) }
                 } else {
                     val target = question.target
                     val group = MemberReviewGroup(target.groupIdHex, chat.orEmpty())
@@ -59,7 +66,7 @@ internal fun GroupChangeConfirmationDialog(
                         Text(
                             stringResource(
                                 R.string.disappearing_confirm_message,
-                                disappearingMessagesLabel(it.toLong()),
+                                disappearingMessagesLabel(it),
                             ),
                         )
                     }

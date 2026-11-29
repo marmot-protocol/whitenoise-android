@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -108,6 +109,16 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             R.string.notification_show_previews_detail,
         )
         control(
+            "Notifications.profiles",
+            R.string.notification_profiles_title,
+            R.string.notifications,
+            SettingsDetail.Notifications,
+            "search.Notifications.2",
+            "profiles",
+            R.string.explanation_privacy_notif_profiles,
+            aliases = R.string.settings_search_alias_notification_profiles,
+        )
+        control(
             "Notifications.permission",
             R.string.notification_permission_status,
             R.string.notification_delivery_battery,
@@ -187,6 +198,16 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "search.GestureSettings.5",
             "pull_unread",
         )
+        HeaderShortcut.entries.map(::headerShortcutRow).forEach { row ->
+            control(
+                "ChatHeader.${row.key}",
+                row.titleRes,
+                R.string.header_shortcuts_title,
+                SettingsDetail.ChatHeader,
+                "search.ChatHeaderSettings.1",
+                row.key,
+            )
+        }
         control(
             "Gestures.reset",
             R.string.reset_to_default,
@@ -214,6 +235,22 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         )
         control("Help.about", R.string.about, R.string.help, SettingsDetail.About)
         control("Help.bug_report", R.string.report_a_bug, R.string.help, SettingsDetail.BugReport)
+        control(
+            "home.HistoryBackups",
+            R.string.history_backups,
+            R.string.data_usage_title,
+            SettingsDetail.HistoryBackups,
+            summary = R.string.explanation_organize_hub_history_backups,
+            account = true,
+        )
+        control(
+            "HistoryBackups.restore",
+            R.string.history_backups_restore,
+            R.string.history_backups,
+            SettingsDetail.HistoryBackups,
+            "search.HistoryBackups.4",
+            account = true,
+        )
         control(
             "Account.public_key",
             R.string.public_key,

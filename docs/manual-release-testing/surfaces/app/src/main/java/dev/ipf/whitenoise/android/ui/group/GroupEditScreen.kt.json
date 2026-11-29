@@ -4,16 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "GroupEditPhotoMenu",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "fun GroupEditPhotoMenu(",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025",
-          "GRP-034"
-        ]
-      },
-      {
         "surface": "GroupEditScaffold",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
         "anchor": "fun GroupEditScaffold(",
@@ -28,6 +18,7 @@
         "anchor": "fun GroupEditScreen(",
         "test_ids": [
           "GRP-001",
+          "GRP-002",
           "GRP-025",
           "PRO-010",
           "GRP-034",
@@ -55,24 +46,6 @@
         ]
       },
       {
-        "surface": "string:choose_files",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.choose_files",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
-        "surface": "string:choose_photos",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.choose_photos",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
         "surface": "string:edit_group_info_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
         "anchor": "R.string.edit_group_info_title",
@@ -82,36 +55,9 @@
         ]
       },
       {
-        "surface": "string:find_web_image",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.find_web_image",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
         "surface": "string:group_avatar_url",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
         "anchor": "R.string.group_avatar_url",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
-        "surface": "string:group_description",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.group_description",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
-        "surface": "string:group_emoji_create",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.group_emoji_create",
         "test_ids": [
           "GRP-001",
           "GRP-025"
@@ -130,15 +76,6 @@
         "surface": "string:group_image_search_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
         "anchor": "R.string.group_image_search_title",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
-        "surface": "string:group_name",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.group_name",
         "test_ids": [
           "GRP-001",
           "GRP-025"
@@ -214,19 +151,11 @@
         ]
       },
       {
-        "surface": "string:remove_photo",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.remove_photo",
-        "test_ids": [
-          "GRP-001",
-          "GRP-025"
-        ]
-      },
-      {
         "surface": "string:save_group",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
         "anchor": "R.string.save_group",
         "test_ids": [
+          "GRP-002",
           "GRP-001",
           "GRP-025"
         ]

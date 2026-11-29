@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,10 +18,9 @@ import dev.ipf.marmotkit.DisbandRequestFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.DeleteForever
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
@@ -49,7 +47,7 @@ internal fun SettingsGroupScope.groupDisbandRows(
                 explanation = stringResource(R.string.explanation_group_enable_disbanding),
                 onClick = onEnable,
                 enabled = enabled,
-                leading = { DisbandLeading(inProgress = enableInProgress, destructive = false) },
+                leading = { DisbandLeading(inProgress = enableInProgress) },
             )
         }
     }
@@ -62,7 +60,7 @@ internal fun SettingsGroupScope.groupDisbandRows(
                 onClick = onDisbandRequested,
                 enabled = enabled,
                 destructive = true,
-                leading = { DisbandLeading(inProgress = disbandInProgress, destructive = true) },
+                leading = { DisbandLeading(inProgress = disbandInProgress) },
             )
         }
     }
@@ -97,8 +95,10 @@ internal fun GroupDisbandConfirmDialog(
     onDismiss: () -> Unit,
     identity: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
+    ownerKey: Any? = Unit,
 ) {
     ConfirmDialog(
+        ownerKey = ownerKey,
         title = stringResource(R.string.group_disband_dialog_title),
         message = stringResource(R.string.group_disband_dialog_message),
         confirmLabel = stringResource(R.string.group_disband_confirm),
@@ -112,18 +112,11 @@ internal fun GroupDisbandConfirmDialog(
 
 /** Leading glyph of a disband row: progress while in flight, else the delete glyph. */
 @Composable
-private fun DisbandLeading(
-    inProgress: Boolean,
-    destructive: Boolean,
-) {
+private fun DisbandLeading(inProgress: Boolean) {
     if (inProgress) {
         CircularProgressIndicator(modifier = Modifier.size(DisbandProgressSize), strokeWidth = 2.dp)
     } else {
-        Icon(
-            Icons.Default.DeleteForever,
-            contentDescription = null,
-            tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        SettingsLeadingIcon(R.drawable.ic_delete)
     }
 }
 

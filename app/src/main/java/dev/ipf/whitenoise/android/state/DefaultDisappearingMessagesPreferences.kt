@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
-import dev.ipf.marmotkit.CreateGroupOptionsFfi
+import dev.ipf.marmotkit.DirectConversationOptionsFfi
 import dev.ipf.whitenoise.android.ui.group.disappearingCustomUnits
 import dev.ipf.whitenoise.android.ui.group.disappearingPresetSecs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,24 +108,23 @@ internal fun WhiteNoiseAppState.setDefaultDisappearingMessagesSeconds(
 }
 
 /**
- * Creates a 1:1 DM group atomically with the active account's current default.
- * This lower-level variant leaves failure presentation to the caller so the
- * New Message flow can keep an inline retry state instead of collapsing
- * everything into a transient toast.
+ * Starts a 1:1 DM with the active account's current disappearing-message default.
+ *
+ * MarmotKit sets both participants as founding admins and includes the timer in the initial Welcome.
+ * If the conversation already exists, MarmotKit returns its ID with its existing timer and roles.
+ * A nonzero timer needs the recipient's key to support retention; otherwise nothing is created and
+ * MarmotKit throws `IncompatibleKeyPackage`, which the caller presents as update guidance.
+ * This lower-level variant leaves failure presentation to the caller so the New Message flow can keep
+ * an inline retry state instead of collapsing everything into a transient toast.
  */
 internal suspend fun WhiteNoiseAppState.createProfileChatGroup(npub: String): String {
     val account = activeAccountRef ?: throw StartProfileChatNoActiveAccountException()
     val retentionSeconds = defaultDisappearingMessagesSeconds(account)
     return marmotIo(MarmotTraceSection.CREATE_GROUP) {
-        createGroupWithOptions(
+        startDirectConversationWithOptions(
             account,
-            "",
-            listOf(npub),
-            CreateGroupOptionsFfi(
-                description = null,
-                initialImage = null,
-                disappearingMessageSecs = retentionSeconds.toULong(),
-            ),
-        ).requireCreatedGroupId()
+            npub,
+            DirectConversationOptionsFfi(disappearingMessageSecs = retentionSeconds.toULong()),
+        )
     }
 }

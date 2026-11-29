@@ -62,6 +62,15 @@
           "FIND-009",
           "INT-001"
         ]
+      },
+      {
+        "surface": "string:next",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/search/GlobalSearchDateFilterDialog.kt",
+        "anchor": "R.string.next",
+        "test_ids": [
+          "FIND-008",
+          "FIND-009"
+        ]
       }
     ],
     "source_coverage": [
@@ -74,6 +83,15 @@
           "SCR-002",
           "SCR-003",
           "SCR-004"
+        ]
+      },
+      {
+        "surface": "Animated dialog cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/search/GlobalSearchDateFilterDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "INT-001",
+          "NAV-011"
         ]
       }
     ]

@@ -62,6 +62,7 @@ class SettingsSearchCatalogTest {
         }
     }
 
+    /** Every search entry has a valid id and points at a row or section that really exists. */
     @Test fun stableIdsAndActualAnchorsAreValidAndBounded() {
         assertEquals(catalog.size, catalog.map { it.id }.distinct().size)
         assertTrue(catalog.size in 50..256)
@@ -91,6 +92,7 @@ class SettingsSearchCatalogTest {
                 val generated =
                     entry.id.startsWith("Data.download.") ||
                         entry.id.startsWith("Gestures.") ||
+                        entry.id.startsWith("ChatHeader.") ||
                         SettingsHomeRow.entries.any { it.name == row }
                 assertTrue("${entry.id}: invalid row $row", literal || generated)
             }
@@ -121,6 +123,18 @@ class SettingsSearchCatalogTest {
         assertTrue(catalog.any { it.titleRes == R.string.settings_donate && it.destination == SettingsDetail.Donate })
         assertTrue(catalog.any { it.titleRes == R.string.restore_default_relays })
         assertTrue(catalog.any { it.titleRes == R.string.folder_new_title })
+    }
+
+    /** The Devices row is still found by the words of its earlier name, which the rest of the app keeps using. */
+    @Test fun devicesRowIsFoundByItsEarlierName() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val documents =
+            prepareSettingsSearch(catalog, SettingsSearchEligibility(true, false, false, true)) {
+                context.getString(it)
+            }
+        listOf("devices", "linked", "linked devices", "link device").forEach { query ->
+            assertTrue(query, searchSettings(documents, query).any { it.entry.id == "Account.linked_devices" })
+        }
     }
 
     @Test fun localizedShareMenuLabelsResolveToOneExistingShareTrigger() {

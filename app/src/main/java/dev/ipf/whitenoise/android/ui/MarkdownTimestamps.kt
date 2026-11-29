@@ -1,3 +1,6 @@
+// Timestamp traversal, clock updates, and span interaction form one rendering feature.
+@file:Suppress("TooManyFunctions", "FunctionNaming")
+
 package dev.ipf.whitenoise.android.ui
 
 import android.content.BroadcastReceiver
@@ -5,12 +8,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +24,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -61,9 +69,11 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownTimestampStyleFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.outlined.Schedule
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
+import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -97,16 +107,27 @@ internal fun rememberTimestampRevision(
     timestamps: List<MarkdownInlineFfi.Timestamp>,
     nowMillis: () -> Long = System::currentTimeMillis,
 ): Long {
+    val revision = remember { mutableLongStateOf(0L) }
+    // A leaf without timestamps has no label to refresh, so it registers no receiver or clock.
+    if (timestamps.isNotEmpty()) TimestampRevisionEffects(timestamps, nowMillis, revision)
+    return revision.longValue
+}
+
+@Composable
+private fun TimestampRevisionEffects(
+    timestamps: List<MarkdownInlineFfi.Timestamp>,
+    nowMillis: () -> Long,
+    revisionState: MutableLongState,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val enabled = timestamps.isNotEmpty()
     val relativeSeconds =
         remember(timestamps) {
             timestamps.filter { it.style == MarkdownTimestampStyleFfi.RELATIVE }.map { it.unixSeconds }
         }
-    var revision by remember { mutableLongStateOf(0L) }
+    var revision by revisionState
     var clockChanges by remember { mutableIntStateOf(0) }
-    DisposableEffect(context, enabled) {
+    DisposableEffect(context) {
         val receiver =
             object : BroadcastReceiver() {
                 override fun onReceive(
@@ -117,16 +138,14 @@ internal fun rememberTimestampRevision(
                     clockChanges++
                 }
             }
-        if (enabled) {
-            val filter =
-                IntentFilter().apply {
-                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
-                    addAction(Intent.ACTION_TIME_CHANGED)
-                    addAction(Intent.ACTION_LOCALE_CHANGED)
-                }
-            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        }
-        onDispose { if (enabled) context.unregisterReceiver(receiver) }
+        val filter =
+            IntentFilter().apply {
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_LOCALE_CHANGED)
+            }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
     }
     // A changed date/time format (#3602) re-renders the absolute labels.
     val display = DateTimeFormatState.display
@@ -151,7 +170,6 @@ internal fun rememberTimestampRevision(
             }
         }
     }
-    return revision
 }
 
 /** Visible timestamps in [inlines], in reading order, for display invalidation. */
@@ -233,14 +251,6 @@ internal fun MarkdownTimestampText(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val ranges = remember(text) { text.getStringAnnotations(TIMESTAMP_TAG, 0, text.length) }
-    val currentRanges by rememberUpdatedState(ranges)
-    val state = remember { TimestampTextState() }
-    LaunchedEffect(ranges) {
-        // A refreshed relative label keeps its token: hover and disclosure end only when the token leaves.
-        val tokens = ranges.mapTo(HashSet()) { it.item }
-        if (state.hovered !in tokens) state.hovered = null
-        if (state.tapped !in tokens) state.tapped = null
-    }
     if (ranges.isEmpty()) {
         Text(
             text = text,
@@ -254,6 +264,15 @@ internal fun MarkdownTimestampText(
             onTextLayout = { onTextLayout?.invoke(it) },
         )
     } else {
+        // Hover and disclosure state lives only while timestamps do, so leaving this branch resets it.
+        val currentRanges by rememberUpdatedState(ranges)
+        val state = remember { TimestampTextState() }
+        LaunchedEffect(ranges) {
+            // A refreshed relative label keeps its token: hover and disclosure end only when the token leaves.
+            val tokens = ranges.mapTo(HashSet()) { it.item }
+            if (state.hovered !in tokens) state.hovered = null
+            if (state.tapped !in tokens) state.tapped = null
+        }
         val clocks = rememberTimestampClocks(ranges, state)
         Box(modifier, propagateMinConstraints = true) {
             Text(
@@ -270,7 +289,7 @@ internal fun MarkdownTimestampText(
                     onTextLayout?.invoke(it)
                 },
             )
-            TimestampOverlays(state)
+            TimestampOverlays(state, text)
         }
     }
 }
@@ -336,10 +355,16 @@ private fun rememberTimestampClocks(
         ranges.associate { range ->
             TIMESTAMP_CLOCK_PREFIX + range.item to
                 InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+                    // The whole glyph box takes the tap; only the press highlight is round.
+                    val press = remember { MutableInteractionSource() }
                     Icon(
-                        Icons.Outlined.Schedule,
+                        painterResource(R.drawable.ic_schedule),
                         contentDescription = timestampDisclosure(range.item),
-                        modifier = Modifier.fillMaxSize().clickable { state.tapped = range.item },
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .clickable(interactionSource = press, indication = null) { state.tapped = range.item }
+                                .shapedPressFeedback(press, CircleShape),
                     )
                 }
         }
@@ -384,39 +409,66 @@ private fun Modifier.timestampPointers(
 /** Shows the hover tooltip and the tap disclosure dialog for the current [state]. */
 @Suppress("FunctionNaming")
 @Composable
-private fun TimestampOverlays(state: TimestampTextState) {
-    state.hovered?.let { token ->
+private fun TimestampOverlays(
+    state: TimestampTextState,
+    text: AnnotatedString,
+) {
+    // Token ownership survives relative-label refreshes; replacing tokens retires hover frames.
+    val tokens = text.getStringAnnotations(TIMESTAMP_TAG, 0, text.length).map { it.item }
+    key(tokens) { TimestampHoverTooltip(state, tokens) }
+    state.tapped?.let { token ->
+        WhiteNoiseAlertDialog(
+            modifier = Modifier.testTag("timestamp.disclosure").exposePerformanceTestTags(),
+            onDismissRequest = { state.tapped = null },
+            text = { Text(timestampDisclosure(token)) },
+            confirmButton = {
+                TextButton(onClick = dismiss) {
+                    Text(stringResource(R.string.dismiss))
+                }
+            },
+        )
+    }
+}
+
+/** A nonfocusable tooltip keeps its final text and anchor through the shared exit curve. */
+@Suppress("FunctionNaming")
+@Composable
+private fun TimestampHoverTooltip(
+    state: TimestampTextState,
+    tokens: List<String>,
+) {
+    val hovered = state.hovered?.takeIf { it in tokens }
+    var retainedHover by remember { mutableStateOf<Pair<String, Offset>?>(null) }
+    val surface = rememberPopupSurfaceMotion(expanded = hovered != null, onDismiss = {})
+    val currentHover = hovered?.let { timestampDisclosure(it) to state.hoverPosition }
+    SideEffect {
+        if (currentHover != null) {
+            retainedHover = currentHover
+        } else if (!surface.visible) {
+            retainedHover = null
+        }
+    }
+    val hoverFrame = currentHover ?: retainedHover
+    if (surface.visible && hoverFrame != null) {
         Popup(
             alignment = Alignment.TopStart,
             offset =
                 IntOffset(
-                    state.hoverPosition.x.roundToInt(),
-                    state.hoverPosition.y.roundToInt() + TIMESTAMP_HOVER_OFFSET_PX,
+                    hoverFrame.second.x.roundToInt(),
+                    hoverFrame.second.y.roundToInt() + TIMESTAMP_HOVER_OFFSET_PX,
                 ),
         ) {
             Surface(
-                modifier = Modifier.testTag("timestamp.hover").exposePerformanceTestTags(),
+                modifier = Modifier.then(surface.modifier()).testTag("timestamp.hover").exposePerformanceTestTags(),
                 shape = MaterialTheme.shapes.small,
-                tonalElevation = 4.dp,
+                tonalElevation = WhiteNoiseElevation.Menu,
             ) {
                 Text(
-                    timestampDisclosure(token),
+                    hoverFrame.first,
                     modifier = Modifier.padding(8.dp),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
-    }
-    state.tapped?.let { token ->
-        AlertDialog(
-            modifier = Modifier.testTag("timestamp.disclosure").exposePerformanceTestTags(),
-            onDismissRequest = { state.tapped = null },
-            text = { Text(timestampDisclosure(token)) },
-            confirmButton = {
-                TextButton(onClick = { state.tapped = null }) {
-                    Text(stringResource(R.string.dismiss))
-                }
-            },
-        )
     }
 }

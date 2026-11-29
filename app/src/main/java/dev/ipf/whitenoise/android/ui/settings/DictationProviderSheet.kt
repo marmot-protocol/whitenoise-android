@@ -2,13 +2,12 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,11 +29,17 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationProvider
 import dev.ipf.whitenoise.android.audio.ConversationDictationProviderCapability
 import dev.ipf.whitenoise.android.audio.ConversationDictationProviderChoice
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.discoverDictationProviders
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Re-enumerates on entry and return from provider setup. This list belongs only to this UI. */
 @Composable
@@ -80,27 +85,41 @@ internal fun DictationProviderSheet(
     onSelect: (ConversationDictationProviderChoice?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.exposePerformanceTestTags()) {
-        WhiteNoiseLazyColumn(Modifier.selectableGroup().testTag("dictation_provider_choices").padding(bottom = 24.dp)) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
+    WhiteNoiseModalBottomSheet(
+        sheetState = sheetState,
+        onDismissRequest = { terminal.close(onDismiss) },
+        modifier = Modifier.exposePerformanceTestTags(),
+    ) {
+        WhiteNoiseSheetHeader(stringResource(R.string.dictation_provider_title))
+        WhiteNoiseLazyColumn(
+            Modifier
+                .selectableGroup()
+                .testTag("dictation_provider_choices")
+                .padding(bottom = WhiteNoiseSheetInset),
+        ) {
             item {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.dictation_provider_title), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.dictation_provider_explanation))
-                }
+                Text(
+                    stringResource(R.string.dictation_provider_explanation),
+                    Modifier.padding(horizontal = WhiteNoiseSheetInset, vertical = WhiteNoiseSpacing.Related),
+                )
             }
             item {
-                WhiteNoiseDialogChoiceRow(
+                WhiteNoiseChoiceRow(
                     title = stringResource(R.string.dictation_provider_automatic),
                     subtitle = stringResource(R.string.dictation_provider_precedence),
                     selected = selected == null,
-                    onClick = { onSelect(null) },
+                    onClick = { terminal.close(null, onSelect) },
                     modifier =
-                        Modifier.explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.dictation_provider_automatic),
-                                stringResource(R.string.explanation_appearance_dictation_provider_automatic),
+                        Modifier
+                            .padding(horizontal = WhiteNoiseSpacing.Related)
+                            .explainOnLongPress(
+                                Explanation(
+                                    stringResource(R.string.dictation_provider_automatic),
+                                    stringResource(R.string.explanation_appearance_dictation_provider_automatic),
+                                ),
                             ),
-                        ),
                 )
             }
             if (providers == null) {
@@ -134,19 +153,23 @@ internal fun DictationProviderSheet(
                                 } else {
                                     choice.engineName
                                 }
-                            WhiteNoiseDialogChoiceRow(
+                            WhiteNoiseChoiceRow(
                                 title = engine,
                                 subtitle = capability,
                                 accessibilityLabel = "${provider.appName}, $engine, $capability",
                                 selected = selected?.sameInstallation(choice) == true,
-                                onClick = { onSelect(choice) },
+                                onClick = { terminal.close(choice, onSelect) },
                                 modifier =
-                                    Modifier.explainOnLongPress(
-                                        Explanation(
-                                            engine,
-                                            stringResource(R.string.explanation_appearance_dictation_provider_engine),
+                                    Modifier
+                                        .padding(horizontal = WhiteNoiseSpacing.Related)
+                                        .explainOnLongPress(
+                                            Explanation(
+                                                engine,
+                                                stringResource(
+                                                    R.string.explanation_appearance_dictation_provider_engine,
+                                                ),
+                                            ),
                                         ),
-                                    ),
                             )
                         }
                     }

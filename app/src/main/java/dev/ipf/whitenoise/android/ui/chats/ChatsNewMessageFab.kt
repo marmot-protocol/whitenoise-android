@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -14,50 +15,55 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
-import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessagePenFlight
-import dev.ipf.whitenoise.android.ui.chats.newchat.newMessagePenOrigin
+import dev.ipf.whitenoise.android.ui.common.ControlMorphSurface
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
+import dev.ipf.whitenoise.android.ui.common.SurfaceMorphSource
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseContentMaxWidth
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
-import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
+import dev.ipf.whitenoise.android.ui.conversation.MeasuredPenDialogMotion
+import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerOuterVerticalPadding
+import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutCommand
+import dev.ipf.whitenoise.android.ui.keyboard.KeyboardShortcut
 import dev.ipf.whitenoise.android.ui.navigation.ComposerFabEndpoint
 import dev.ipf.whitenoise.android.ui.navigation.LocalComposerFabHandoff
-import dev.ipf.whitenoise.android.ui.navigation.LocalComposerFabHeight
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingControlShown
 import dev.ipf.whitenoise.android.ui.navigation.composerFabSurface
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.settings.RelaysScreen
 import dev.ipf.whitenoise.android.ui.settings.SupportRelayState
+import dev.ipf.whitenoise.android.ui.settings.settingsPenSource
 import dev.ipf.whitenoise.android.ui.settings.supportRelayState
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.CancellationException
 
@@ -67,14 +73,23 @@ internal fun chatsFabNeedsRelays(lists: AccountRelayListsFfi?): Boolean {
     return relayState == SupportRelayState.Missing
 }
 
-/** Plain prototype FAB keeps actual native configuration and the existing New Message/Relays owners. */
+internal data class NewMessageFlowLaunch(
+    val origin: Rect?,
+    val pen: MeasuredPenDialogMotion? = null,
+)
+
+/**
+ * The FAB opens New Message or receiving-relay recovery using their existing owners. Ctrl+N takes the same New
+ * Message path while the FAB offers it.
+ */
 @Suppress("FunctionNaming", "TooGenericExceptionCaught", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun ChatsNewMessageFab(
     appState: WhiteNoiseAppState,
     onNewMessage: () -> Unit,
     loadRelays: suspend (String) -> AccountRelayListsFfi? = appState::loadAccountRelayLists,
-    minimumTopInWindow: State<Float?>? = null,
+    onNewMessageOrigin: (MeasuredPenDialogMotion?) -> Unit = {},
+    hidePen: () -> Boolean = { false },
 ) {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
@@ -89,6 +104,7 @@ internal fun ChatsNewMessageFab(
         return active && sameOwner && available
     }
     var missing by remember(appState, account, runtime) { mutableStateOf(false) }
+    var relaysChecked by remember(appState, account, runtime) { mutableStateOf(false) }
     var relayOpening by remember(appState, account, runtime) { mutableStateOf<Any?>(null) }
     var refresh by remember(appState, account, runtime) { mutableIntStateOf(0) }
     LaunchedEffect(appState, account, runtime, refresh) {
@@ -101,16 +117,45 @@ internal fun ChatsNewMessageFab(
             } catch (_: Exception) {
                 null
             }
-        if (current()) missing = chatsFabNeedsRelays(result)
+        if (current()) {
+            missing = chatsFabNeedsRelays(result)
+            relaysChecked = true
+        }
     }
-    val penFlight = LocalNewMessagePenFlight.current
-    val motionAllowed = rememberSystemAnimationsEnabled()
-    ChatsNewMessageFabContent(missing, minimumTopInWindow = minimumTopInWindow, onClick = {
+    var relayOrigin by remember(appState, account, runtime) { mutableStateOf<Rect?>(null) }
+    var fabBounds by remember { mutableStateOf<Rect?>(null) }
+    val scheme = MaterialTheme.colorScheme
+    val penSurface =
+        with(LocalDensity.current) {
+            ControlMorphSurface(scheme.surfaceContainerHigh, scheme.outlineVariant, 16.dp.toPx(), 1.dp.toPx(), 1f)
+        }
+    // Ctrl+N takes the button's own path, only while the button is shown and its relay check found New Message
+    // usable, so a key cannot skip the Check relays state. A shown button is waiting during its check (#4005).
+    val shown = LocalFloatingControlShown.current && current()
+    KeyboardShortcut(
+        HardwareShortcutCommand.NewMessage,
+        available = shown && relaysChecked && !missing,
+        waiting = shown && !relaysChecked,
+    ) {
+        // Rechecked when the key arrives, as a tap is, since the owner can change before the next composition.
+        if (current() && relaysChecked && !missing) {
+            onNewMessageOrigin(null)
+            onNewMessage()
+        }
+    }
+    ChatsNewMessageFabContent(missing, onBounds = { fabBounds = it }, hidePen = hidePen, onClick = {
         if (current()) {
             if (missing) {
+                relayOrigin = fabBounds
                 relayOpening = Any()
             } else {
-                penFlight?.launchFromPen(motionAllowed)
+                onNewMessageOrigin(
+                    fabBounds?.let { bounds ->
+                        MeasuredPenDialogMotion(SurfaceMorphSource(bounds, penSurface)) {
+                            current() && !missing && fabBounds == bounds
+                        }
+                    },
+                )
                 onNewMessage()
             }
         }
@@ -125,13 +170,22 @@ internal fun ChatsNewMessageFab(
                     refresh++
                 }
             }
-            Dialog(
+            MeasuredPlaybackDialog(
+                origin = relayOrigin,
+                ownerKey = relayToken,
                 onDismissRequest = close,
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
-                RelaysScreen(appState, onBack = close, onFeedback = { result ->
-                    if (relayOpening === relayToken && current()) feedback = result
-                })
+                // The dialog keeps its own relay page: a row opens it in place and Back returns to the list.
+                var openRelay by rememberSaveable { mutableStateOf<String?>(null) }
+                BackHandler(enabled = openRelay != null) { openRelay = null }
+                RelaysScreen(
+                    appState,
+                    onBack = { if (openRelay != null) openRelay = null else dismiss() },
+                    onFeedback = { result -> if (relayOpening === relayToken && current()) feedback = result },
+                    selectedUrl = openRelay,
+                    onOpenRelay = { openRelay = it },
+                )
                 feedback?.let { result ->
                     ChatRelayFeedbackDialog(result, onDismiss = { feedback = null })
                 }
@@ -147,29 +201,32 @@ internal fun ChatsNewMessageFab(
 @Composable
 internal fun ChatsNewMessageFabContent(
     missingRelays: Boolean,
-    minimumTopInWindow: State<Float?>? = null,
+    onBounds: (Rect) -> Unit = {},
+    hidePen: () -> Boolean = { false },
     onClick: () -> Unit,
 ) {
     if (!LocalControlHandoffEndpointCurrent.current) {
         Box(Modifier.size(if (missingRelays) 56.dp else ComposerActionRowHeight))
         return
     }
-    // Keep the pen one action row tall, aligned with the last composer's upper edge.
-    // Retaining height rather than window coordinates lets current insets remain authoritative.
-    val composerHeight = LocalComposerFabHeight.current
-    val outline =
-        if (missingRelays) amoledOutlineBorder() else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    // Keep the compact home pen on its bottom action baseline under current insets.
+    // The measured handoff retains the source rectangle for the morph.
+    val view = LocalView.current
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val penFill = MaterialTheme.colorScheme.surfaceContainerHigh
+    val outline = if (missingRelays) amoledOutlineBorder() else BorderStroke(1.dp, outlineVariant)
     val finishControlMorph = LocalFinishControlMorph.current
     val morphing = !missingRelays && LocalComposerFabHandoff.current?.active == true
-    val placementTopInWindow = remember { mutableStateOf<Float?>(null) }
-    BoxWithConstraints(Modifier.onPlaced { placementTopInWindow.value = it.positionInWindow().y }) {
+    BoxWithConstraints {
         val paneInset = ((maxWidth - WhiteNoiseContentMaxWidth) / 2).coerceAtLeast(0.dp)
         val modifier =
             Modifier
                 .padding(end = paneInset)
-                .alignWithComposer(composerHeight, minimumTopInWindow, placementTopInWindow, maxHeight, !missingRelays)
+                .offset(y = if (missingRelays) 0.dp else 16.dp - ComposerOuterVerticalPadding)
                 .floatingDictationAnchor(followsComposerFab = !missingRelays)
-                .newMessagePenOrigin()
+                .onGloballyPositioned { onBounds(it.motionBoundsOnScreen(view)) }
+                .settingsPenSource(!missingRelays, 16.dp, penFill, outlineVariant)
+                .drawWithContent { if (missingRelays || !hidePen()) drawContent() }
                 .performanceTestTag(PerformanceTestTags.NEW_MESSAGE)
         val chrome =
             if (morphing || outline == null) modifier else modifier.border(outline, FloatingActionButtonDefaults.shape)
@@ -178,27 +235,11 @@ internal fun ChatsNewMessageFabContent(
                 finishControlMorph()
                 onClick()
             },
-            modifier =
-                if (missingRelays) {
-                    chrome.explainOnLongPress(
-                        chatsExplanation(
-                            R.string.chats_check_relays,
-                            R.string.explanation_chats_fab_check_relays,
-                        ),
-                    )
-                } else {
-                    chrome.size(ComposerActionRowHeight).composerFabSurface(
-                        ComposerFabEndpoint.NewMessage,
-                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                        outline?.brush?.let { MaterialTheme.colorScheme.outlineVariant },
-                        radiusDp = 16f,
-                        morphing = morphing,
-                    )
-                },
+            modifier = chrome.chatsFabChrome(missingRelays, morphing, outline),
             shape = if (morphing) RectangleShape else FloatingActionButtonDefaults.shape,
             containerColor = chatsFabContainerColor(morphing, MaterialTheme.colorScheme.surfaceContainerHigh),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
+            elevation = chatsFabElevation(),
         ) {
             Icon(
                 painterResource(if (missingRelays) R.drawable.ic_warning else R.drawable.ic_edit),
@@ -212,33 +253,28 @@ internal fun ChatsNewMessageFabContent(
     }
 }
 
-/** Aligns the pen during placement while respecting the current measured home viewport. */
-private fun Modifier.alignWithComposer(
-    composerHeight: State<Dp>?,
-    minimumTopInWindow: State<Float?>?,
-    placementTopInWindow: State<Float?>,
-    maximumHeight: Dp,
-    enabled: Boolean,
-): Modifier {
-    if (!enabled) return this
-    return offset {
-        val baselineAdjustment = 16.dp - ComposerOuterVerticalPadding
-        val retainedHeight =
-            (composerHeight?.value ?: ComposerActionRowHeight)
-                .coerceIn(ComposerActionRowHeight, maximumHeight.coerceAtLeast(ComposerActionRowHeight))
-        val baseline = baselineAdjustment.roundToPx()
-        val desired = (baselineAdjustment - retainedHeight + ComposerActionRowHeight).roundToPx()
-        val minimum =
-            if (minimumTopInWindow == null) {
-                Int.MIN_VALUE
-            } else {
-                val top = minimumTopInWindow.value
-                val origin = placementTopInWindow.value
-                if (top == null || origin == null) baseline else kotlin.math.ceil(top - origin).toInt()
-            }
-        IntOffset(0, desired.coerceIn(minimum.coerceAtMost(baseline), baseline))
+@Composable
+private fun Modifier.chatsFabChrome(
+    missingRelays: Boolean,
+    morphing: Boolean,
+    outline: BorderStroke?,
+): Modifier =
+    if (missingRelays) {
+        explainOnLongPress(
+            chatsExplanation(
+                R.string.chats_check_relays,
+                R.string.explanation_chats_fab_check_relays,
+            ),
+        )
+    } else {
+        size(ComposerActionRowHeight).composerFabSurface(
+            ComposerFabEndpoint.NewMessage,
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            outline?.brush?.let { MaterialTheme.colorScheme.outlineVariant },
+            radiusDp = 16f,
+            morphing = morphing,
+        )
     }
-}
 
 /** Lets the shared morph paint its fill until the settled Material FAB takes ownership. */
 private fun chatsFabContainerColor(
@@ -247,3 +283,18 @@ private fun chatsFabContainerColor(
 ): Color = if (morphing) Color.Transparent else settledColor
 
 private val ChatFabIconSize = 24.dp
+
+/**
+ * The pen stays flat in every state, so pressing it no longer lifts it (#4101). It is the one FAB without the
+ * floating-control shadow, by the owner's decision: it hands off to the shell's flat morph surface, and the two
+ * must paint the same pixels on the handoff's first frame (`ComposerFabHandoffScreenshotTest`), which a shadow
+ * would break.
+ */
+@Composable
+private fun chatsFabElevation() =
+    FloatingActionButtonDefaults.elevation(
+        defaultElevation = WhiteNoiseElevation.None,
+        pressedElevation = WhiteNoiseElevation.None,
+        focusedElevation = WhiteNoiseElevation.None,
+        hoveredElevation = WhiteNoiseElevation.None,
+    )

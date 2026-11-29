@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -21,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -143,9 +146,9 @@ class TranslationSettingsWarningTest {
         val preferences = TranslationPreferences(context)
         preferences.setGlobal(true, "es")
         composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(preferences) } }
-        composeRule.onNodeWithText("Target language: Spanish").performClick()
+        globalTarget().assert(hasText("Spanish")).performClick()
         chooseLanguage("Slovak")
-        composeRule.onNodeWithText("Target language: Slovak").assertIsDisplayed()
+        globalTarget().assert(hasText("Slovak"))
         assertEquals(TranslationChoice(true, "sk"), preferences.global())
         preferences.close()
     }
@@ -161,8 +164,8 @@ class TranslationSettingsWarningTest {
         val preferences = TranslationPreferences(context)
         composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(preferences) } }
         composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
-        composeRule.onNodeWithText("Target language: English").assertDoesNotExist()
-        composeRule.onNodeWithText("Target language: Choose a language").performClick()
+        globalTarget().assert(hasText("English").not())
+        globalTarget().assert(hasText("Choose a language")).performClick()
         chooseLanguage("Chinese (Traditional)")
         composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
         assertEquals("zh_hant", preferences.global().target)
@@ -195,7 +198,7 @@ class TranslationSettingsWarningTest {
         val preferences = TranslationPreferences(context)
         preferences.setGlobal(false, "en")
         composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(preferences) } }
-        composeRule.onNodeWithText("Target language: English").performClick()
+        globalTarget().assert(hasText("English")).performClick()
         for (label in listOf("Chinese (Simplified)", "Chinese (Traditional)", "Norwegian", "Norwegian Bokmål")) {
             searchLanguages(label)
             composeRule.onNode(languageRow(label)).assertIsDisplayed()
@@ -212,22 +215,39 @@ class TranslationSettingsWarningTest {
     fun messageTranslateAsksForTheProviderNoticeOnce() {
         val preferences = TranslationPreferences(context)
         var translated = 0
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WhiteNoiseTheme {
-                MessageTranslationNotice(
-                    onAccept = {
-                        preferences.acceptProviderNotice()
-                        translated += 1
-                    },
-                    onDismiss = {},
-                )
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    MessageTranslationNotice(
+                        onAccept = {
+                            preferences.acceptProviderNotice()
+                            translated += 1
+                        },
+                        onDismiss = {},
+                    )
+                }
             }
         }
+        composeRule.mainClock.advanceTimeBy(400)
         assertFalse(preferences.providerNoticeAccepted())
         composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.accept)).performClick()
-        assertTrue(preferences.providerNoticeAccepted())
-        assertEquals(1, translated)
+        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.runOnIdle {
+            assertFalse(preferences.providerNoticeAccepted())
+            assertEquals(0, translated)
+        }
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.runOnIdle {
+            assertTrue(preferences.providerNoticeAccepted())
+            assertEquals(1, translated)
+        }
+        composeRule.mainClock.advanceTimeBy(800)
+        composeRule.runOnIdle {
+            assertTrue(preferences.providerNoticeAccepted())
+            assertEquals(1, translated)
+        }
         val bubble =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
         val menuTranslate = bubble.substringAfter("onTranslate = {").substringBefore("},\n")
@@ -249,4 +269,7 @@ class TranslationSettingsWarningTest {
 
     /** Matches a language row, not the search field that echoes the same text. */
     private fun languageRow(label: String) = hasText(label) and !hasSetTextAction()
+
+    /** The global settings target-language link row, whose value names the current target. */
+    private fun globalTarget() = composeRule.onNodeWithTag("translation.target")
 }

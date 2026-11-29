@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -17,6 +18,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -28,6 +30,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.SurfaceMorphCard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -38,6 +41,8 @@ internal class SettingsRowContext internal constructor(
     val shapes: ListItemShapes,
     val containerColor: Color,
     val borderColor: Color,
+    val suppressChrome: () -> Boolean = { false },
+    val suppressSeam: () -> Boolean = suppressChrome,
 )
 
 /** A rendering entry has no application state; its caller owns actions and displayed values. */
@@ -77,27 +82,47 @@ internal var SemanticsPropertyReceiver.settingsRow by SettingsRowKey
  * No theme, preference, or route changes occur here. Non-AMOLED rows keep Material's segmented
  * gap; AMOLED rows touch and share one-pixel seams.
  */
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun SettingsGroup(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    destination: Any? = null,
+    surface: Any = destination ?: Unit,
+    onMeasured: ((SurfaceMorphCard?) -> Unit)? = null,
     content: SettingsGroupScope.() -> Unit,
 ) {
     val group = SettingsGroupScope().apply(content)
     val gap = WhiteNoiseListItemDefaults.segmentedGap
+    val page = LocalSettingsCardMorph.current?.page
+    val token = remember(page, destination, surface) { Any() }
+    val native =
+        rememberSettingsNativeSurface(
+            destination,
+            containerColor,
+            surface,
+            registrationToken = token,
+            onMeasured = onMeasured,
+        )
     Column(
         modifier
             .fillMaxWidth()
             .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+            .then(native.first)
             .settingsCardMorph()
             .semantics { settingsGroup = Unit },
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         group.rows.forEachIndexed { index, entry ->
             key(entry.key) {
-                SettingsSearchRowReveal(entry.key) {
-                    entry.content(settingsRowContext(index, group.rows.size, containerColor))
+                val row = settingsRowContext(index, group.rows.size, containerColor)
+                SettingsSearchRowReveal(
+                    entry.key,
+                    Modifier.fillMaxWidth().then(rememberSettingsNativeRow(token, entry.key, row)),
+                ) {
+                    entry.content(
+                        SettingsRowContext(row.shapes, row.containerColor, row.borderColor, native.second, { false }),
+                    )
                 }
             }
         }
@@ -135,6 +160,67 @@ internal fun SettingsSwitch(
     enabled: Boolean = true,
     busy: Boolean = false,
     leading: (@Composable () -> Unit)?,
+) = SettingsToggleRow(
+    context,
+    title,
+    checked,
+    onCheckedChange,
+    modifier,
+    explanation,
+    subtitle,
+    enabled,
+    busy,
+    leading,
+    Role.Switch,
+) { editable ->
+    Switch(checked = checked, onCheckedChange = null, enabled = editable, modifier = Modifier.clearAndSetSemantics {})
+}
+
+/** [SettingsSwitch] for a pick-from-a-list choice: the same whole-row toggle with a decorative check box. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun SettingsCheckbox(
+    context: SettingsRowContext,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    explanation: String? = null,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)?,
+) = SettingsToggleRow(
+    context,
+    title,
+    checked,
+    onCheckedChange,
+    modifier,
+    explanation,
+    subtitle,
+    enabled,
+    busy = false,
+    leading,
+    Role.Checkbox,
+) { editable ->
+    Checkbox(checked = checked, onCheckedChange = null, enabled = editable, modifier = Modifier.clearAndSetSemantics {})
+}
+
+/** Shared settings row whose trailing control, a switch or a check box, toggles the whole row. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun SettingsToggleRow(
+    context: SettingsRowContext,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier,
+    explanation: String?,
+    subtitle: String?,
+    enabled: Boolean,
+    busy: Boolean,
+    leading: (@Composable () -> Unit)?,
+    toggleRole: Role,
+    control: @Composable (editable: Boolean) -> Unit,
 ) {
     val editable = enabled && !busy
     ListItem(
@@ -147,22 +233,13 @@ internal fun SettingsSwitch(
                 .settingsRowBorder(context)
                 .explainOnLongPress(explanation, title)
                 .semantics {
-                    role = Role.Switch
+                    role = toggleRole
                     settingsRow = Unit
                 },
         enabled = editable,
         leadingContent = settingsLeadingSlot(leading, editable),
         supportingContent = subtitle?.let { { SettingsRowSupportingText(it, editable) } },
-        trailingContent = {
-            SettingsRowTrailing(busy) {
-                Switch(
-                    checked = checked,
-                    onCheckedChange = null,
-                    enabled = editable,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-            }
-        },
+        trailingContent = { SettingsRowTrailing(busy) { control(editable) } },
         colors = settingsRowColors(context),
         content = { SettingsRowTitle(title, editable) },
     )
@@ -188,14 +265,17 @@ internal fun SettingsLink(
     destructive: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)?,
+    routeKey: Any? = null,
 ) {
+    val (origin, navigate) = rememberSettingsRouteClick(context, routeKey, onClick)
     val editable = enabled && !busy
     val summary = listOfNotNull(value, subtitle).distinct().joinToString("\n").takeIf { it.isNotEmpty() }
     ListItem(
-        onClick = onClick,
+        onClick = navigate,
         shapes = context.shapes,
         modifier =
             modifier
+                .then(origin)
                 .fillMaxWidth()
                 .settingsRowBorder(context)
                 .explainOnLongPress(explanation, title, holdToExplain)
@@ -204,7 +284,7 @@ internal fun SettingsLink(
                     settingsRow = Unit
                 },
         enabled = editable,
-        leadingContent = settingsLeadingSlot(leading, editable),
+        leadingContent = settingsLeadingSlot(leading, editable, destructive),
         supportingContent = summary?.let { { SettingsRowSupportingText(it, editable) } },
         trailingContent = {
             SettingsRowTrailing(busy) {
@@ -223,7 +303,7 @@ internal fun SettingsLink(
 /**
  * Row that performs an action in place instead of opening a destination, so it carries no chevron.
  *
- * [destructive] actions use the error role for the title; callers tint any leading icon to match.
+ * [destructive] actions use the error role for the title and for a [SettingsLeadingIcon] in the leading slot.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -236,13 +316,19 @@ internal fun SettingsAction(
     subtitle: String? = null,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    opensRoute: Boolean = false,
     leading: (@Composable () -> Unit)?,
+    routeKey: Any? = null,
+    titleCanContainEmoji: Boolean = true,
+    supportingContent: (@Composable () -> Unit)? = null,
 ) {
+    val (origin, navigate) = rememberSettingsRouteClick(context, routeKey, onClick)
     ListItem(
-        onClick = onClick,
+        onClick = if (opensRoute) navigate else onClick,
         shapes = context.shapes,
         modifier =
             modifier
+                .then(if (opensRoute) origin else Modifier)
                 .fillMaxWidth()
                 .settingsRowBorder(context)
                 .explainOnLongPress(explanation, title)
@@ -251,10 +337,10 @@ internal fun SettingsAction(
                     settingsRow = Unit
                 },
         enabled = enabled,
-        leadingContent = settingsLeadingSlot(leading, enabled),
-        supportingContent = subtitle?.let { { SettingsRowSupportingText(it, enabled) } },
+        leadingContent = settingsLeadingSlot(leading, enabled, destructive),
+        supportingContent = supportingContent ?: subtitle?.let { { SettingsRowSupportingText(it, enabled) } },
         colors = settingsRowColors(context),
-        content = { SettingsRowTitle(title, enabled, destructive) },
+        content = { SettingsRowTitle(title, enabled, destructive, titleCanContainEmoji) },
     )
 }
 

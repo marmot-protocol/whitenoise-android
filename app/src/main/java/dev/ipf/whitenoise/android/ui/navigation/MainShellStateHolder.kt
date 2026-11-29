@@ -5,7 +5,6 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
@@ -16,240 +15,12 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AppPhase
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
 import dev.ipf.whitenoise.android.state.SavedComposerExpansion
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.bindBlockListMirror
-import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollSnapshot
-import dev.ipf.whitenoise.android.ui.conversation.media.PendingCameraCaptureFiles
-import dev.ipf.whitenoise.android.ui.settings.StartupDiagnosticsCloseOwner
-
-/**
- * Process-owned presentation state for the one active shell.
- *
- * This transfers the existing live controller across a fresh Activity; it is
- * not a second protocol cache. Account/runtime mismatches close the old
- * controller, and process death still restores from MDK's local projection.
- */
-internal class MainShellProcessState(
-    private val appState: WhiteNoiseAppState,
-) {
-    val startupDiagnosticsPrompt = StartupDiagnosticsCloseOwner()
-
-    val pendingCameraCaptureFiles = PendingCameraCaptureFiles()
-    val selectedChat = mutableStateOf<ChatListItem?>(null)
-    val selectedChatOpenContext = mutableStateOf(ConversationOpenContext())
-    val selectedChatJustCreated = mutableStateOf(false)
-    val selectedChatOpenedAsDmHint = mutableStateOf(false)
-    val conversationScrollSnapshots = mutableStateMapOf<String, ConversationScrollSnapshot>()
-
-    /** First-frame priority of the notification-routed conversation, which must outlive any shell unmount (#586). */
-    val notificationFirstFrame = NotificationFirstFramePriority { appState.runtimeGeneration }
-
-    private var chatsEntry by mutableStateOf<RetainedChatsController?>(null)
-    private var initialConnectionPresentationAvailable = true
-    private val conversationControllers = linkedMapOf<ConversationControllerKey, ConversationController>()
-    private var conversationMediaUploadEpoch = appState.mediaUploadSessionEpoch()
-
-    /**
-     * Returns the retained controller for [accountRef] and [runtimeGeneration], or replaces it
-     * while carrying the process-scoped cold-start presentation claim forward. A live same-process
-     * replacement also transfers account-scoped optimistic state before the new owner is exposed.
-     */
-    fun chatsController(
-        accountRef: String?,
-        runtimeGeneration: Int,
-    ): ChatsController {
-        val current = chatsEntry
-        if (current != null && current.accountRef == accountRef && current.runtimeGeneration == runtimeGeneration) {
-            return current.controller
-        }
-        val notificationRoute = retainedNotificationRouteForReplacement(current, accountRef, runtimeGeneration)
-        clearRetainedRoute()
-        clearConversationControllers()
-        notificationRoute?.let { retained ->
-            selectedChat.value = retained.chat
-            selectedChatOpenContext.value = retained.openContext
-        }
-        val controller =
-            ChatsController(
-                appState = appState,
-                initialConnectionAttemptClaim = ::claimInitialConnectionPresentation,
-            )
-        chatsEntry =
-            RetainedChatsController(
-                accountRef = accountRef,
-                runtimeGeneration = runtimeGeneration,
-                controller = controller,
-            )
-        if (current == null) {
-            appState.attachChatsController(controller)
-        } else {
-            appState.replaceChatsController(current.controller, controller)
-            current.controller.onCleared()
-        }
-        // The block list is account-scoped like the chats controller, so it follows the same replacement.
-        appState.bindBlockListMirror(accountRef)
-        return controller
-    }
-
-    /**
-     * Carries only an exact notification-owned route across its same-runtime
-     * account replacement; controllers, scroll state, and ordinary routes reset.
-     */
-    private fun retainedNotificationRouteForReplacement(
-        current: RetainedChatsController?,
-        accountRef: String?,
-        runtimeGeneration: Int,
-    ): RetainedNotificationRoute? {
-        val openContext = selectedChatOpenContext.value
-        val replacementKeepsRuntime =
-            accountRef != null &&
-                current?.accountRef != accountRef &&
-                current?.runtimeGeneration == runtimeGeneration
-        return selectedChat.value
-            ?.takeIf {
-                openContext.pinnedAccountRef == accountRef && openContext.notificationRouteTraceRequestId != null
-            }?.let { chat -> RetainedNotificationRoute(chat, openContext) }
-            ?.takeIf { replacementKeepsRuntime }
-    }
-
-    /** Grants the cold-process connection presentation exactly once. */
-    private fun claimInitialConnectionPresentation(): Boolean {
-        if (!initialConnectionPresentationAvailable) return false
-        initialConnectionPresentationAvailable = false
-        return true
-    }
-
-    /** Reuses a conversation only within its captured media session, retaining its route and scroll hints. */
-    fun conversationController(
-        chatId: String,
-        accountRef: String,
-        runtimeGeneration: Int,
-        presentationKey: Int,
-        create: () -> ConversationController,
-    ): ConversationController {
-        val mediaUploadEpoch = appState.mediaUploadSessionEpoch()
-        if (conversationMediaUploadEpoch != mediaUploadEpoch) {
-            clearConversationControllers()
-            conversationMediaUploadEpoch = mediaUploadEpoch
-        }
-        val key = ConversationControllerKey(chatId, accountRef, runtimeGeneration, presentationKey)
-        return conversationControllers.getOrPut(key, create)
-    }
-
-    /**
-     * Drop controllers after their navigation/animation owners are gone. This
-     * is called from a committed composition, never from composition disposal,
-     * so Activity recreation cannot destroy the warm first-frame projection.
-     */
-    fun retainConversationControllers(controllers: Collection<ConversationController>) {
-        val retained = controllers.toSet()
-        val iterator = conversationControllers.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (entry.value !in retained) {
-                val retiredGroupId = entry.value.group.groupIdHex
-                val keepsOrigin =
-                    retained.any {
-                        it.boundAccountRef == entry.key.accountRef && it.group.groupIdHex == retiredGroupId
-                    }
-                if (!keepsOrigin) pendingCameraCaptureFiles.releaseOrigin("${entry.key.accountRef}:$retiredGroupId")
-                appState.detachConversationController(entry.value)
-                entry.value.onCleared()
-                iterator.remove()
-            }
-        }
-    }
-
-    fun localProjectionAvailable(
-        activeAccountRef: String?,
-        runtimeGeneration: Int,
-    ): Boolean {
-        val entry = chatsEntry ?: return false
-        return entry.accountRef == activeAccountRef &&
-            entry.runtimeGeneration == runtimeGeneration &&
-            entry.controller.boundAccountRef == activeAccountRef &&
-            entry.controller.hasLoadedLocalSnapshot
-    }
-
-    /** Returns only the current account/runtime's unfinished projection owner for startup recovery. */
-    fun startupRecoveryController(
-        activeAccountRef: String?,
-        runtimeGeneration: Int,
-    ): ChatsController? {
-        val entry = chatsEntry ?: return null
-        return entry.controller.takeIf {
-            entry.accountRef == activeAccountRef &&
-                entry.runtimeGeneration == runtimeGeneration &&
-                it.boundAccountRef == activeAccountRef &&
-                !it.hasLoadedLocalSnapshot
-        }
-    }
-
-    /**
-     * A removed Android task is a navigation boundary even when Keep Connected
-     * retains this process. Drop conversation-only state so a later launcher
-     * Activity starts at the warm chat list instead of reopening private content.
-     */
-    fun onTaskRemoved() {
-        notificationFirstFrame.release()
-        clearConversationControllers()
-        clearRetainedRoute()
-    }
-
-    /** Releases the first-frame priority, every retained controller and the retained route of this process state. */
-    fun release() {
-        notificationFirstFrame.release()
-        clearConversationControllers()
-        clearRetainedRoute()
-        val controller = chatsEntry?.controller
-        chatsEntry = null
-        appState.runtimeMirrors.blocks.stop()
-        if (controller != null) {
-            appState.attachChatsController(null)
-            controller.onCleared()
-        }
-    }
-
-    private fun clearConversationControllers() {
-        pendingCameraCaptureFiles.releaseAll()
-        conversationControllers.values.forEach { controller ->
-            appState.detachConversationController(controller)
-            controller.onCleared()
-        }
-        conversationControllers.clear()
-    }
-
-    private fun clearRetainedRoute() {
-        selectedChat.value = null
-        selectedChatOpenContext.value = ConversationOpenContext()
-        selectedChatJustCreated.value = false
-        selectedChatOpenedAsDmHint.value = false
-        conversationScrollSnapshots.clear()
-    }
-
-    private data class RetainedChatsController(
-        val accountRef: String?,
-        val runtimeGeneration: Int,
-        val controller: ChatsController,
-    )
-
-    private data class RetainedNotificationRoute(
-        val chat: ChatListItem,
-        val openContext: ConversationOpenContext,
-    )
-
-    private data class ConversationControllerKey(
-        val chatId: String,
-        val accountRef: String,
-        val runtimeGeneration: Int,
-        val presentationKey: Int,
-    )
-}
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchRecentsOwner
 
 /**
  * Activity-owned saved-route adapter over [MainShellProcessState]. Only
@@ -263,7 +34,12 @@ internal class MainShellStateHolder(
     private val processState: MainShellProcessState = MainShellProcessState(appState),
 ) : ViewModel() {
     private val composerExpansionStateSubscription: AutoCloseable
-    val sectionState = MainShellSectionState(savedStateHandle)
+
+    /** The process-retained single route owner. */
+    val shellNavigator = processState.shellNavigator
+
+    /** This Activity's saved copy of the route's section, written from [shellNavigator]. */
+    val sectionState = MainShellSectionState(savedStateHandle, shellNavigator)
 
     init {
         appState.composerExpansionStateRetention.restoreIfEmpty(
@@ -286,6 +62,9 @@ internal class MainShellStateHolder(
      */
     val inboundShareRequest = mutableStateOf<ShareRequest?>(null)
     val pendingShareRequest = mutableStateOf<ShareRequest?>(null)
+
+    /** Recent global-search destinations (#4004): kept across Activity recreation, never in saved state. */
+    val globalSearchRecents = GlobalSearchRecentsOwner()
 
     // The account-switch handoff must outlive lock-driven shell disposal, but only for its own share.
     private var stagedShareOpen by mutableStateOf(
@@ -323,6 +102,10 @@ internal class MainShellStateHolder(
     val selectedChatOpenedAsDmHint = processState.selectedChatOpenedAsDmHint
     val conversationScrollSnapshots = processState.conversationScrollSnapshots
     val notificationFirstFrame = processState.notificationFirstFrame
+
+    /** The account the route owner is bound to, which an unpinned conversation belongs to. */
+    val routeOwnerAccountRef: String?
+        get() = processState.routeOwnerAccountRef
 
     private var savedAccountRef: String? = savedStateHandle[SAVED_ACCOUNT_REF_KEY]
     private var savedGroupIdHex: String? = savedStateHandle[SAVED_GROUP_ID_KEY]
@@ -421,8 +204,12 @@ internal class MainShellStateHolder(
         accountRef: String?,
         runtimeGeneration: Int,
     ): ChatsController {
+        val revision = shellNavigator.revision
+        // The owner rebinds first: its boundary event clears the stack before this holder restores its section.
+        val controller = processState.chatsController(accountRef, runtimeGeneration)
         sectionState.bind(accountRef, runtimeGeneration)
-        return processState.chatsController(accountRef, runtimeGeneration)
+        if (shellNavigator.revision != revision) auditShellRoute(shellNavigator.lastEventName)
+        return controller
     }
 
     /** Resolve a process-restored route only after the active account's local projection is authoritative. */
@@ -441,14 +228,19 @@ internal class MainShellStateHolder(
         if (savedAccountRef == null || savedAccountRef != activeAccountRef) {
             clearSavedConversationRoute()
         } else {
-            selectedChat.value =
+            val restored =
                 (controller.items + controller.archivedItems)
                     .firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-            selectedChatOpenContext.value = ConversationOpenContext()
             selectedChatJustCreated.value = false
             selectedChatOpenedAsDmHint.value = false
             savedRouteResolutionPending = false
-            if (selectedChat.value == null) clearSavedConversationRoute()
+            if (restored == null) {
+                clearSavedConversationRoute()
+            } else {
+                dispatchShellNav(
+                    ShellNavEvent.RestoreSavedConversation(restoredConversationRoute(restored, activeAccountRef)),
+                )
+            }
         }
     }
 
@@ -517,6 +309,7 @@ internal class MainShellStateHolder(
             phase == AppPhase.Onboarding || phase is AppPhase.Failed -> {
                 sectionState.clear()
                 processState.release()
+                auditShellRoute(shellNavigator.lastEventName)
             }
         }
         return firstUsefulFrameReady(
@@ -605,6 +398,8 @@ internal class MainShellStateHolder(
         // The Application-owned process state transfers to a fresh Activity.
         // Account/runtime replacement and process death remain its cleanup boundaries.
         composerExpansionStateSubscription.close()
+        // The process-retained navigator must not keep writing into a finished Activity's saved state.
+        sectionState.detach()
         super.onCleared()
     }
 
@@ -613,6 +408,7 @@ internal class MainShellStateHolder(
         composerExpansionStateSubscription.close()
         sectionState.clear()
         processState.release()
+        auditShellRoute(shellNavigator.lastEventName)
     }
 
     private fun clearSavedConversationRoute() {
@@ -798,3 +594,6 @@ internal fun PrepareMainShellFirstFrame(
         )
     }
 }
+
+internal const val ATTACHMENT_OPEN_DESTINATION_UNINITIALIZED = "attachment-open-uninitialized"
+internal const val ATTACHMENT_OPEN_DESTINATION_NONE = "attachment-open-none"

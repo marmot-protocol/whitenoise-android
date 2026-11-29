@@ -18,7 +18,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
                 ),
             )
         }
-        addAll(settingsHubDestinationEntries())
+        addAll(settingsHubDestinationEntries() + voiceNoteSettingsSearchEntries())
         add(
             SettingsSearchEntry(
                 "Appearance.action_color",
@@ -595,7 +595,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
         addAll(settingsSearchAdditionalControls())
     }
 
-private fun hubEntry(
+internal fun hubEntry(
     id: String,
     title: Int,
     category: Int,
@@ -638,6 +638,7 @@ private fun settingsHubDestinationEntries(): List<SettingsSearchEntry> =
             SettingsDetail.Gestures,
             alias = R.string.settings_search_alias_gestures,
         ),
+        hubEntry("home.ChatHeader", R.string.header_shortcuts_title, R.string.chats, SettingsDetail.ChatHeader),
         hubEntry(
             "Chats.composer",
             R.string.composer_settings,
@@ -726,4 +727,4 @@ private fun settingsHubDestinationEntries(): List<SettingsSearchEntry> =
             R.string.notifications,
             SettingsDetail.NotificationDelivery,
         ),
-    )
+    ) + linkedDevicesSearchEntry() + userHelpSearchEntries()

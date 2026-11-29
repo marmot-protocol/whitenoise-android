@@ -28,6 +28,10 @@ def test_metadata_path(path):
 ROOT_DOCS = {'README.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md',
              'SECURITY.md', 'CODE_OF_CONDUCT.md', 'CHANGELOG.md'}
 
+# Only `:app:detekt` reads the baseline, and every PR lane and the queue already run it.
+# Treating it as ordinary keeps the many PRs that merely refresh it out of the full lane.
+DETEKT_BASELINE = 'config/detekt/detekt-baseline.xml'
+
 
 def documentation_path(path):
     if path in BUILD_INPUT_DOCS:
@@ -64,8 +68,23 @@ def docs_only_diff(raw):
     return True
 
 
+def checked_out_pr_merge(expected_head):
+    """Return the checked-out merge's base and commit after verifying its PR head."""
+    if not re.fullmatch(r'[0-9a-f]{40}', expected_head):
+        return '', ''
+    try:
+        completed = subprocess.run(['git', 'rev-list', '--parents', '-n', '1', 'HEAD'],
+                                   capture_output=True, text=True, check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return '', ''
+    commits = completed.stdout.split()
+    if len(commits) == 3 and commits[2] == expected_head:
+        return commits[1], commits[0]
+    return '', ''
+
+
 def complete_diff(event, base, head):
-    """Use the queue's tested integration, never its original PR branch."""
+    """Compare the selected checkout with its base, including queued integrations."""
     if event not in {'pull_request', 'push', 'merge_group'}:
         return None
     if not all(re.fullmatch(r'[0-9a-f]{40}', ref or '') for ref in (base, head)):
@@ -113,7 +132,7 @@ def supplemental_campaigns_diff(raw):
         if (not parts or str(PurePosixPath(path)) != path or path.startswith('/') or '..' in parts or '.' in parts
                 or '\\' in path or any(ord(c) < 32 for c in path)):
             return True
-        ordinary = documentation_path(path) or test_metadata_path(path)
+        ordinary = documentation_path(path) or test_metadata_path(path) or path == DETEKT_BASELINE
         if path.startswith('app/src/'):
             # Manifests, assets, native artifacts and generated inputs stay full.
             ordinary |= (len(parts) > 4 and parts[3] == 'java' and
@@ -160,6 +179,7 @@ def validation_selection(event, configured_mode, labels, raw):
 
 
 def main():
+    """Classify the tested checkout and emit the validation lane and verified PR bases."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--event', required=True)
     parser.add_argument('--base', default='')
@@ -169,8 +189,13 @@ def main():
         labels = json.loads(os.environ.get('CI_CURRENT_LABELS', 'null'))
     except (ValueError, TypeError):
         labels = None
-    raw = complete_diff(args.event, args.base, args.head)
+    base, head = args.base, args.head
+    if args.event == 'pull_request':
+        base, head = checked_out_pr_merge(head)
+    raw = complete_diff(args.event, base, head)
     selection = validation_selection(args.event, os.environ.get('ANDROID_CI_MODE', ''), labels, raw)
+    selection['pr_base'] = base if args.event == 'pull_request' else ''
+    selection['proof_base'] = selection['pr_base'] if raw is not None else ''
     line = ''.join(f'{key}={value}\n' for key, value in selection.items())
     print(line, end='')
     if output := os.environ.get('GITHUB_OUTPUT'):

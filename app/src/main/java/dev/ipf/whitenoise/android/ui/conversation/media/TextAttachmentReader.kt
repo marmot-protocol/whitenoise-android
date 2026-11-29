@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,8 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -57,24 +51,26 @@ import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.ttsStartFailureMessage
+import dev.ipf.whitenoise.android.ui.common.AppDivider
+import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.nativePageBody
+import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
-import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
+import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.TtsResumeFollowButton
 import dev.ipf.whitenoise.android.ui.conversation.TtsTransportBar
 import dev.ipf.whitenoise.android.ui.conversation.messages.RenderedTextHit
-import dev.ipf.whitenoise.android.ui.conversation.messages.preparedHitFromRenderedHit
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.Info
 import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
+import dev.ipf.whitenoise.android.ui.theme.Radii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 private const val READER_ACTIONS_MAXIMUM_HEIGHT_FRACTION = 0.55f
 
@@ -85,76 +81,25 @@ internal const val TEXT_ATTACHMENT_READER_FILENAME_TAG = "text-attachment-reader
 internal const val TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG = "text-attachment-reader-filename-dialog"
 internal const val TEXT_ATTACHMENT_READER_FULL_FILENAME_TAG = "text-attachment-reader-full-filename"
 
-/** Projects a local text attachment and reports the precise media-mix start refusal. */
-@Suppress("LongParameterList", "LongMethod")
-internal suspend fun WhiteNoiseAppState.speakTextAttachment(
-    preview: TextAttachmentPreview,
-    senderKey: String,
-    senderDisplayName: String,
-    messageIdHex: String,
-    attachmentIndex: Int,
-    actions: TextAttachmentNativeActions,
-    hit: RenderedTextHit? = null,
-) {
-    val entry =
-        withContext(Dispatchers.Default) {
-            textAttachmentTtsEntry(
-                preview = preview,
-                senderKey = senderKey,
-                senderDisplayName = senderDisplayName,
-                messageIdHex = messageIdHex,
-                attachmentIndex = attachmentIndex,
-            )
-        }
-    if (!actions.isCurrent()) return
-    val preparedHit = hit?.let { preparedHitFromRenderedHit(entry, it) }
-    if (hit != null && preparedHit == null) return
-    val started =
-        entry.text.isNotBlank() &&
-            speakAloudPrepared(
-                listOf(entry),
-                Locale.getDefault(),
-                startRenderedHit = preparedHit,
-                isCurrent = actions::isCurrent,
-            )
-    if (!started) {
-        if (actions.isCurrent()) {
-            present(if (entry.text.isBlank()) R.string.tts_bar_error else ttsStartFailureMessage())
-        }
-        // The prepared-start owner already cleans up its own session; never stop a replacement queue here.
-    } else {
-        val speech = ttsController.state.value
-        val source = actions.playbackSource
-        if (source != null && actions.isCurrent() && source.accountRef == activeAccountRef) {
-            attachmentSpeechDestination.value =
-                dev.ipf.whitenoise.android.audio
-                    .AttachmentSpeechDestination(source, speech.sessionId)
-                    .current(speech)
-        }
-    }
-}
-
 /** Full-screen dialog reading a text attachment. */
 @Composable
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Explicit optional speech and export actions.
 internal fun TextAttachmentReaderDialog(
     actions: TextAttachmentNativeActions,
     candidate: TextAttachmentCandidate,
     appState: WhiteNoiseAppState,
-    senderKey: String,
-    senderDisplayName: String,
-    messageIdHex: String,
-    attachmentIndex: Int,
+    speechContext: TextAttachmentSpeechContext?,
     loadBytes: suspend () -> ByteArray,
-    onOpenExternal: suspend () -> Unit,
+    onOpenExternal: (suspend () -> Unit)?,
     onDismiss: () -> Unit,
+    origin: Rect? = null,
 ) {
     var loadGeneration by remember(candidate, actions) { mutableIntStateOf(0) }
     var state by remember(candidate, actions) {
         mutableStateOf<TextAttachmentReaderState>(TextAttachmentReaderState.Loading)
     }
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboard.current
+    val clipboard = rememberClipboardCopier()
     val speechState by appState.ttsController.state.collectAsState()
     var speechRequested by remember(actions) { mutableStateOf(false) }
     var entry by remember(actions, state) { mutableStateOf<TtsSpeakableEntry?>(null) }
@@ -163,10 +108,17 @@ internal fun TextAttachmentReaderDialog(
             TextAttachmentSpeechOwner(appState.ttsController, actions::isCurrent, appState::ownsCurrentAccountSpeech)
         }
     LaunchedEffect(actions, state) {
+        val identity = speechContext ?: return@LaunchedEffect
         val preview = (state as? TextAttachmentReaderState.Ready)?.preview ?: return@LaunchedEffect
         val prepared =
             withContext(Dispatchers.Default) {
-                textAttachmentTtsEntry(preview, senderKey, senderDisplayName, messageIdHex, attachmentIndex)
+                textAttachmentTtsEntry(
+                    preview,
+                    identity.senderKey,
+                    identity.senderDisplayName,
+                    identity.messageIdHex,
+                    identity.attachmentIndex,
+                )
             }
         if (actions.isCurrent()) entry = prepared
     }
@@ -176,16 +128,17 @@ internal fun TextAttachmentReaderDialog(
         preview: TextAttachmentPreview,
         hit: RenderedTextHit? = null,
     ) {
+        val identity = speechContext ?: return
         if (!actions.isCurrent() || speechRequested) return
         speechRequested = true
         scope.launch {
             try {
                 appState.speakTextAttachment(
                     preview,
-                    senderKey,
-                    senderDisplayName,
-                    messageIdHex,
-                    attachmentIndex,
+                    identity.senderKey,
+                    identity.senderDisplayName,
+                    identity.messageIdHex,
+                    identity.attachmentIndex,
                     actions,
                     hit,
                 )
@@ -214,7 +167,9 @@ internal fun TextAttachmentReaderDialog(
         if (actions.isCurrent()) state = loaded
     }
 
-    PlaybackDialog(
+    MeasuredPlaybackDialog(
+        origin = origin,
+        ownerKey = Triple(LocalSettingsCardMorph.current, actions, candidate),
         onDismissRequest = onDismiss,
         properties =
             DialogProperties(
@@ -226,24 +181,26 @@ internal fun TextAttachmentReaderDialog(
         TextAttachmentReaderScreen(
             candidate = candidate,
             state = state,
-            onDismiss = onDismiss,
+            onDismiss = dismiss,
             onRetry = { loadGeneration += 1 },
             onCopy = { value ->
-                scope.launch {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("text attachment", value)))
-                    appState.present(R.string.copied)
-                }
+                clipboard.copy(value, "text attachment")
             },
-            onReadAloud = { preview -> start(preview) },
-            onSave = { scope.launch { actions.save() } },
-            onShare = { scope.launch { actions.share() } },
+            onReadAloud = if (speechContext != null) ({ preview -> start(preview) }) else null,
+            onSave = if (actions.canSave) ({ scope.launch { actions.save() } }) else null,
+            onShare = if (actions.canShare) ({ scope.launch { actions.share() } }) else null,
             shareBusy = actions.sharing,
             readAloudBusy = speechRequested,
-            onOpenExternal = { scope.launch { onOpenExternal() } },
+            onOpenExternal =
+                onOpenExternal?.let { open ->
+                    { close { scope.launch { open() } } }
+                },
             mentionDisplayName = appState::mentionDisplayName,
             onNostrProfileTap = appState::presentProfile,
             transport = {
-                if (dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current == null) {
+                if (speechContext != null &&
+                    dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current == null
+                ) {
                     TtsTransportBar(appState)
                 }
             },
@@ -265,10 +222,10 @@ internal fun TextAttachmentReaderScreen(
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
     onCopy: (String) -> Unit,
-    onReadAloud: (TextAttachmentPreview) -> Unit,
-    onOpenExternal: () -> Unit,
-    onSave: () -> Unit = {},
-    onShare: () -> Unit = {},
+    onReadAloud: ((TextAttachmentPreview) -> Unit)?,
+    onOpenExternal: (() -> Unit)?,
+    onSave: (() -> Unit)? = {},
+    onShare: (() -> Unit)? = {},
     shareBusy: Boolean = false,
     readAloudBusy: Boolean = false,
     modifier: Modifier = Modifier,
@@ -292,7 +249,7 @@ internal fun TextAttachmentReaderScreen(
             // App banners sit below this screen's bar rather than over it (#3312).
             Column {
                 TextAttachmentReaderTopBar(
-                    onDismiss = onBack,
+                    onDismiss = onDismiss,
                     onOpenExternal = onOpenExternal,
                     onSave = onSave,
                     onShare = onShare,
@@ -300,9 +257,15 @@ internal fun TextAttachmentReaderScreen(
                     onCopy = { preview?.let { onCopy(selection.selectedText(it.text)) } },
                     canCopy = preview?.text?.isNotEmpty() == true,
                     // A selection reads just that range, otherwise reading starts from the top of the document.
-                    onReadAloud = {
-                        preview?.let { onReadAloud(textAttachmentSelectedPreview(it, selection.selectedText(it.text))) }
-                    },
+                    onReadAloud =
+                        onReadAloud?.let { read ->
+                            {
+                                preview?.let {
+                                    read(textAttachmentSelectedPreview(it, selection.selectedText(it.text)))
+                                }
+                                Unit
+                            }
+                        },
                     canRead = !readAloudBusy && preview?.text?.isNotBlank() == true,
                 )
                 TopNoticeSlot()
@@ -310,12 +273,18 @@ internal fun TextAttachmentReaderScreen(
         },
         bottomBar = { TextAttachmentReaderBottomBar(transport = transport) },
     ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).then(speech.viewportModifier)) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .nativePageBody(padding)
+                .padding(padding)
+                .then(speech.viewportModifier),
+        ) {
             val trailingHeight = maxHeight
             // Follow can place the active sentence at the viewport edge; keep its highlight legible.
             Column(Modifier.fillMaxSize().fadingVerticalScroll(scroll, fadeEnabled = playback == null)) {
                 TextAttachmentMetadata(candidate = candidate, byteCount = preview?.byteCount, onCopy = onCopy)
-                HorizontalDivider()
+                AppDivider()
                 TextAttachmentReaderContent(
                     state = state,
                     selection = selection,
@@ -340,41 +309,37 @@ internal fun TextAttachmentReaderScreen(
 }
 
 /**
- * Keeps the prototype titled navigation with read-aloud, Copy and Share as visible icons (#3385). Share sends the
- * original file to another app (#3331) and is unavailable while a share is still being prepared, while Save and Open
- * externally stay in the overflow.
+ * The reader's viewer chrome: Close, the title, and read-aloud, Copy and Share as visible icons (#3385). Share sends
+ * the original file to another app (#3331) and is unavailable while a share is still being prepared, while Save and
+ * Open externally stay in the overflow. Close always leaves the reader, even with a selection active.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("LongParameterList", "LongMethod")
 private fun TextAttachmentReaderTopBar(
     onDismiss: () -> Unit,
-    onOpenExternal: () -> Unit,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
+    onOpenExternal: (() -> Unit)?,
+    onSave: (() -> Unit)?,
+    onShare: (() -> Unit)?,
     shareBusy: Boolean,
     onCopy: () -> Unit,
     canCopy: Boolean,
-    onReadAloud: () -> Unit,
+    onReadAloud: (() -> Unit)?,
     canRead: Boolean,
 ) {
     var more by remember { mutableStateOf(false) }
-    TopAppBar(
-        title = {
-            Text(
-                stringResource(R.string.text_attachment_reader_title),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        navigationIcon = {
-            IconButton(onClick = onDismiss) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
-            }
-        },
+    AttachmentViewerChrome(
+        title = stringResource(R.string.text_attachment_reader_title),
+        onClose = onDismiss,
+        windowInsets = AttachmentViewerChromeDefaults.topInsets(),
         actions = {
-            IconButton(onClick = onReadAloud, enabled = canRead) {
-                Icon(painterResource(R.drawable.ic_volume_up), contentDescription = stringResource(R.string.read_aloud))
+            if (onReadAloud != null) {
+                IconButton(onClick = onReadAloud, enabled = canRead) {
+                    Icon(
+                        painterResource(R.drawable.ic_record_voice_over),
+                        contentDescription = stringResource(R.string.read_aloud),
+                    )
+                }
             }
             IconButton(onClick = onCopy, enabled = canCopy) {
                 Icon(
@@ -382,31 +347,45 @@ private fun TextAttachmentReaderTopBar(
                     contentDescription = stringResource(R.string.copy_text),
                 )
             }
-            IconButton(onClick = onShare, enabled = !shareBusy) {
-                Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.share))
-            }
-            Box {
-                IconButton(onClick = { more = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+            if (onShare != null) {
+                IconButton(onClick = onShare, enabled = !shareBusy) {
+                    Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.share))
                 }
-                WhiteNoiseDropdownMenu(
-                    expanded = more,
-                    onDismissRequest = { more = false },
-                    items =
-                        listOf(
-                            WhiteNoiseMenuItem(
-                                label = stringResource(R.string.save),
-                                icon = R.drawable.ic_download,
-                                onClick = onSave,
-                            ),
-                            WhiteNoiseMenuItem(
-                                label = stringResource(R.string.text_attachment_open_external),
-                                onClick = onOpenExternal,
-                            ),
-                        ),
-                )
             }
         },
+        overflow =
+            if (onSave != null || onOpenExternal != null) {
+                {
+                    Box {
+                        IconButton(onClick = { more = true }) {
+                            Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
+                        }
+                        WhiteNoiseDropdownMenu(
+                            expanded = more,
+                            onDismissRequest = { more = false },
+                            items =
+                                listOfNotNull(
+                                    onSave?.let {
+                                        WhiteNoiseMenuItem(
+                                            label = stringResource(R.string.save),
+                                            icon = R.drawable.ic_download,
+                                            onClick = it,
+                                        )
+                                    },
+                                    onOpenExternal?.let {
+                                        WhiteNoiseMenuItem(
+                                            label = stringResource(R.string.text_attachment_open_external),
+                                            icon = R.drawable.ic_open_in_new,
+                                            onClick = it,
+                                        )
+                                    },
+                                ),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
     )
 }
 
@@ -489,7 +468,7 @@ private fun TextAttachmentFilenameDialog(
     onCopy: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG),
         title = { Text(stringResource(R.string.text_attachment_filename)) },
@@ -514,7 +493,7 @@ private fun TextAttachmentFilenameDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = dismiss) {
                 Text(stringResource(R.string.close))
             }
         },
@@ -527,7 +506,7 @@ private fun TextAttachmentReaderContent(
     state: TextAttachmentReaderState,
     selection: TextAttachmentSelectionController,
     onRetry: () -> Unit,
-    onOpenExternal: () -> Unit,
+    onOpenExternal: (() -> Unit)?,
     onCopyLink: (String) -> Unit,
     mentionDisplayName: ((String) -> String?)?,
     onNostrProfileTap: ((String) -> Unit)?,
@@ -553,15 +532,10 @@ private fun TextAttachmentReaderContent(
     }
 }
 
+/** Inline progress while the attachment text is read and decoded. */
 @Composable
 private fun TextAttachmentLoading() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CircularProgressIndicator()
-        Text(stringResource(R.string.text_attachment_loading))
-    }
+    StateContent(progress = true, progressLabel = stringResource(R.string.text_attachment_loading))
 }
 
 /** Selectable rendered text of a ready attachment. */
@@ -572,7 +546,7 @@ private fun TextAttachmentReadyBody(
     mentionDisplayName: ((String) -> String?)?,
     onNostrProfileTap: ((String) -> Unit)?,
     onCopyLink: (String) -> Unit,
-    onOpenExternal: () -> Unit,
+    onOpenExternal: (() -> Unit)?,
     speech: TextAttachmentTtsUi? = null,
 ) {
     Column(
@@ -606,11 +580,11 @@ private fun TextAttachmentReadyBody(
 }
 
 @Composable
-private fun TextAttachmentTruncatedNotice(onOpenExternal: () -> Unit) {
+private fun TextAttachmentTruncatedNotice(onOpenExternal: (() -> Unit)?) {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(Radii.lg),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -621,14 +595,16 @@ private fun TextAttachmentTruncatedNotice(onOpenExternal: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                Icon(Icons.Default.Info, contentDescription = null)
+                Icon(painterResource(R.drawable.ic_info), contentDescription = null)
                 Text(
                     stringResource(R.string.text_attachment_preview_truncated),
                     modifier = Modifier.weight(1f),
                 )
             }
-            TextButton(onClick = onOpenExternal, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.media_open))
+            if (onOpenExternal != null) {
+                TextButton(onClick = onOpenExternal, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(R.string.media_open))
+                }
             }
         }
     }

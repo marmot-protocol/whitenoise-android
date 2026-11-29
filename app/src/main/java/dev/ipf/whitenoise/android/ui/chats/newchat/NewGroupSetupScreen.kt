@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -30,12 +33,12 @@ import dev.ipf.whitenoise.android.media.IdentityImageCropShape
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.media.ProfilePictureDraftProcessor
 import dev.ipf.whitenoise.android.media.renderIdentityImageDraft
-import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatCreateOpenTiming
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.MediaQuality
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.chatListItemFromAuthoritativeGroupDetails
 import dev.ipf.whitenoise.android.state.defaultDisappearingMessagesSeconds
 import dev.ipf.whitenoise.android.state.groupCreateFailureDetail
 import dev.ipf.whitenoise.android.state.groupCreateSelectionFailureDetail
@@ -45,9 +48,10 @@ import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.IdentityImageCropFlow
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
 import dev.ipf.whitenoise.android.ui.common.rememberImageUploadPreview
+import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.composer.insertEmojiAtSelection
-import dev.ipf.whitenoise.android.ui.group.DisappearingMessagesPickerDialog
+import dev.ipf.whitenoise.android.ui.group.DisappearingMessagesPickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupEmojiImagePickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupImageFailureScope
 import dev.ipf.whitenoise.android.ui.group.ImageSearchSheet
@@ -60,15 +64,6 @@ import kotlinx.coroutines.launch
 private fun WhiteNoiseAppState.abandonGroupCreateTiming(stage: String) {
     abandonChatCreateOpenTiming(stage)
 }
-
-internal fun submittedNewGroupName(value: TextFieldValue): String = value.text.trim()
-
-/** Details stay editable until creation is busy or a canonical retry pins the group. */
-internal fun newGroupDetailsEditable(
-    retryGroupIdHex: String?,
-    busy: Boolean,
-    imagePreparing: Boolean,
-): Boolean = retryGroupIdHex == null && !busy && !imagePreparing
 
 /** Create once with all founding options, or recover the accepted native group ID before reading its projection. */
 @Suppress("LongParameterList") // Native owner, immutable submission and stage/error delivery belong to this operation.
@@ -90,11 +85,16 @@ private suspend fun createOrRecoverNewGroup(
         submission
             .createWith { name, members, options ->
                 val result =
-                    appState.marmotIo {
+                    appState.marmotIo(MarmotTraceSection.CREATE_GROUP) {
                         owner.ensureCurrent()
-                        createGroupWithOptions(account, name, members, options)
+                        createGroupWithOptionsDetailed(account, name, members, options)
                     }
-                owner.acceptCreatedGroup(result, appState::displayName)
+                owner.acceptCreatedGroup(
+                    result.created?.groupIdHex,
+                    result.memberOutcomes,
+                    result.created?.chatListRow,
+                    appState::displayName,
+                )
             }.also {
                 diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
                 if (owner.isCurrent()) {
@@ -118,35 +118,6 @@ private suspend fun createOrRecoverNewGroup(
             null
         }
     }
-
-/** Freeze the normalized recipients, text and prepared image at the original submission boundary. */
-internal fun captureNewGroupSubmission(
-    draft: NewGroupDraft,
-    members: List<RecipientSearch.Candidate>,
-    image: ImageUploadDraft?,
-    retentionSecs: Long,
-): NewGroupSubmission {
-    val recipients =
-        newChatMemberRefs(
-            directMessage = false,
-            normalizedPendingRecipients = emptyList(),
-            initialMemberRefs = members.map { it.accountIdHex },
-        )
-    return NewGroupSubmission(
-        name =
-            draft.name.text
-                .toString()
-                .trim(),
-        description =
-            draft.description.text
-                .toString()
-                .trim()
-                .takeIf { it.isNotEmpty() },
-        members = recipients,
-        image = image,
-        disappearingMessageSecs = retentionSecs,
-    )
-}
 
 /** Runs the canonical group creation with its staged image and members, reporting each stage. */
 private suspend fun runNewGroupCreateMutation(
@@ -232,7 +203,13 @@ private suspend fun openCreatedGroupAfterCanonicalCreate(
         val skipped = owner.takeSkippedMembers(submittedMembers, memberIds, appState::displayName)
         val title = createdGroupNoticeTitle(showCreatedToast, skipped)
         if (title != null) {
-            appState.presentConversationTransient(accountRef, groupIdHex, title, skipped)
+            appState.presentConversationTransient(
+                accountRef,
+                groupIdHex,
+                title,
+                skipped,
+                kind = if (skipped == null) TransientNoticeKind.Confirmation else TransientNoticeKind.Partial,
+            )
         }
         onCreateCompletedOpen(item, createRequestToken)
     }.onFailure {
@@ -240,40 +217,6 @@ private suspend fun openCreatedGroupAfterCanonicalCreate(
         if (owner.isCurrent()) appState.abandonGroupCreateTiming(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_FAILED)
         onAuthoritativeReadFailed(it)
     }
-}
-
-/** Shows the skipped-recipient report even when opening needed a projection retry. */
-internal fun createdGroupNoticeTitle(
-    showCreatedToast: Boolean,
-    skipped: AppText?,
-): Int? =
-    when {
-        skipped != null -> R.string.toast_some_members_not_added
-        showCreatedToast -> R.string.toast_chat_created
-        else -> null
-    }
-
-/**
- * Same authoritative projection mapper, with a captured account and an IO-boundary owner check. Also returns the
- * created roster's member IDs from that same read.
- */
-private suspend fun loadCreatedGroupForOwner(
-    appState: WhiteNoiseAppState,
-    accountRef: String,
-    groupIdHex: String,
-    owner: GroupCreationSession,
-): Pair<ChatListItem, List<String>> {
-    owner.ensureCurrent()
-    val accountHex = appState.accounts.firstOrNull { it.label == accountRef }?.accountIdHex
-    appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_START)
-    val details =
-        appState.marmotIo {
-            owner.ensureCurrent()
-            groupDetails(accountRef, groupIdHex)
-        }
-    owner.ensureCurrent()
-    appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_AUTHORITATIVE_READ_RETURN)
-    return chatListItemFromAuthoritativeGroupDetails(details, accountHex) to details.members.map { it.memberIdHex }
 }
 
 /**
@@ -318,6 +261,7 @@ internal fun NewGroupSetupScreen(
 }
 
 /** Current account's setup operations; prepared images remain in the caller's unsubmitted draft. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // Compose naming follows the framework convention.
 private fun NewGroupSetupAccountScreen(
@@ -368,6 +312,24 @@ private fun NewGroupSetupAccountScreen(
         )
     var imageDraft by draft::imageDraft
     var imagePreparing by remember { mutableStateOf(false) }
+    val sheetBusy by rememberUpdatedState(imagePreparing)
+    val searchState =
+        key(owner, showImagePicker) {
+            rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+                confirmValueChange = { it != SheetValue.Hidden || !sheetBusy },
+            )
+        }
+    val searchTerminal = rememberSheetTerminalMotion(searchState)
+    val emojiImageState =
+        key(owner, showGroupEmojiImagePicker) {
+            rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+                confirmValueChange = { it != SheetValue.Hidden || !sheetBusy },
+            )
+        }
+    val emojiImageTerminal = rememberSheetTerminalMotion(emojiImageState)
+
     var pendingCropUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var createStage by remember { mutableStateOf<NewGroupCreateStage?>(null) }
@@ -484,6 +446,7 @@ private fun NewGroupSetupAccountScreen(
         acceptedCrop: Boolean = false,
         load: suspend () -> ImageUploadDraft,
     ) {
+        val searchExit = searchTerminal
         if (!detailsEditableNow()) return
         if (acceptedCrop) cropRecovery.accepted()
         val generation = ++imageGeneration
@@ -497,7 +460,7 @@ private fun NewGroupSetupAccountScreen(
                 imageDraft = prepared
                 if (acceptedCrop) cropRecovery.settled()
                 draft.imageNeedsReselection = false
-                showImagePicker = false
+                searchExit.closeWhenReady(ready = { !sheetBusy }) { showImagePicker = false }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -570,7 +533,10 @@ private fun NewGroupSetupAccountScreen(
                 members =
                     members.map { member ->
                         GroupCreationPerson(
-                            member.copy(displayName = selectedMemberDisplayName(member, appState)),
+                            member.copy(
+                                displayName = selectedMemberDisplayName(member, appState),
+                                npub = appState.npubForDisplay(member.accountIdHex).ifBlank { member.npub },
+                            ),
                             appState.shortNpub(member.accountIdHex).takeIf { it.isNotBlank() },
                             selectedMemberAvatarUrl(member, appState.contactAvatarSource(member.accountIdHex)),
                         )
@@ -672,18 +638,17 @@ private fun NewGroupSetupAccountScreen(
     )
 
     if (showRetentionPicker) {
-        DisappearingMessagesPickerDialog(
+        DisappearingMessagesPickerSheet(
             currentSecs = retentionSecs,
             onDismiss = { showRetentionPicker = false },
-            onPick = { secs ->
-                showRetentionPicker = false
-                if (detailsEditableNow()) retentionSecs = secs
-            },
+            onPick = { secs -> if (detailsEditableNow()) retentionSecs = secs },
         )
     }
 
     if (showImagePicker) {
         ImageSearchSheet(
+            suppliedSheetState = searchState,
+            suppliedTerminal = searchTerminal,
             initialUrl = imageDraft?.sourceUrl.orEmpty(),
             hasCurrentImage = imageDraft != null,
             header = stringResource(R.string.group_image_search_title),
@@ -698,7 +663,7 @@ private fun NewGroupSetupAccountScreen(
                     imageDraft = null
                     draft.imageNeedsReselection = false
                     imageError = false
-                    showImagePicker = false
+                    searchTerminal.close { showImagePicker = false }
                 } else {
                     prepareImage { prepareRemoteImage(picked) }
                 }
@@ -713,8 +678,12 @@ private fun NewGroupSetupAccountScreen(
                 if (!detailsEditableNow()) return@ImageSearchSheet
                 imageFailureScope.clear()
                 imageError = false
-                showImagePicker = false
-                showGroupEmojiImagePicker = true
+                searchTerminal.close {
+                    if (detailsEditableNow()) {
+                        showImagePicker = false
+                        showGroupEmojiImagePicker = true
+                    }
+                }
             },
             onDismiss = {
                 if (!imagePreparing) {
@@ -744,6 +713,8 @@ private fun NewGroupSetupAccountScreen(
 
     if (showGroupEmojiImagePicker) {
         GroupEmojiImagePickerSheet(
+            suppliedSheetState = emojiImageState,
+            suppliedTerminal = emojiImageTerminal,
             applyInFlight = imagePreparing,
             recentEmojis = recentEmojiRecentsOwner.recents,
             onEmojiUsed = { if (detailsEditableNow()) recentEmojiRecentsOwner.onEmojiUsed(it) },
@@ -753,7 +724,7 @@ private fun NewGroupSetupAccountScreen(
                 imageDraft = prepared
                 draft.imageNeedsReselection = false
                 imageError = false
-                showGroupEmojiImagePicker = false
+                emojiImageTerminal.close { showGroupEmojiImagePicker = false }
             },
             onDismiss = {
                 if (!imagePreparing) {
@@ -767,6 +738,7 @@ private fun NewGroupSetupAccountScreen(
 
     if (showEmojiPicker && detailsEditable) {
         EmojiPickerSheet(
+            closeOnPick = false,
             onDismissRequest = { showEmojiPicker = false },
             onEmojiPicked = { emoji ->
                 if (detailsEditableNow()) {
@@ -779,9 +751,8 @@ private fun NewGroupSetupAccountScreen(
                 }
             },
             recentEmojis = recentEmojiRecentsOwner.recents,
-            onEmojiUsed = { emoji ->
-                if (detailsEditableNow()) recentEmojiRecentsOwner.onEmojiUsed(emoji)
-            },
+            onEmojiUsed = { emoji -> if (detailsEditableNow()) recentEmojiRecentsOwner.onEmojiUsed(emoji) },
+            fieldAnchor = draft.nameEmojiAnchor,
         )
     }
 }

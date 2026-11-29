@@ -21,6 +21,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -49,6 +51,7 @@ import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountShowsUnreadDot
 import dev.ipf.whitenoise.android.state.chatsAvatarOpensSelector
+import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.state.quickSwitchAvatarAccounts
 import dev.ipf.whitenoise.android.state.requestQuickAccountSwitchTo
 import dev.ipf.whitenoise.android.ui.account.AccountAvatarButton
@@ -56,7 +59,6 @@ import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.account.OtherAccountAvatarsRow
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.account.RetainedTopBarAccountAvatar
-import dev.ipf.whitenoise.android.ui.account.rememberQuickAccountSwitchNotice
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoffHost
@@ -70,11 +72,11 @@ import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSearchScanStatus
 import dev.ipf.whitenoise.android.ui.conversation.allowsSearchSteps
 import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowBack
 import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowDown
 import dev.ipf.whitenoise.android.ui.icons.filled.KeyboardArrowUp
-import dev.ipf.whitenoise.android.ui.icons.filled.Refresh
 import dev.ipf.whitenoise.android.ui.profile.AddIdentitySheet
+import dev.ipf.whitenoise.android.ui.settings.SettingsContour
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 import dev.ipf.whitenoise.android.ui.updates.AppUpdateIconButton
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
@@ -97,10 +99,19 @@ internal const val CHAT_LIST_OTHER_ACCOUNT_AVATARS_TAG = "chat-list-other-accoun
 
 /** Separates the active avatar from the stacked other accounts without breaking the avatar cluster. */
 private val CHAT_LIST_ACCOUNT_AVATAR_SIZE = 40.dp
+private val CHAT_LIST_ACCOUNT_AVATAR_TOUCH_TARGET = 48.dp
 private val CHAT_LIST_ACCOUNT_AVATAR_GAP = 8.dp
 
 /** Stable test tag for a folder pill. */
 internal fun chatListFilterChipTag(folderId: String): String = "chats.folder.$folderId"
+
+/** Account sheets keep their own content in the header and expose their visibility to Chats. */
+internal class ChatListAccountSheets {
+    var selectorOpen by mutableStateOf(false)
+    var addIdentityOpen by mutableStateOf(false)
+
+    val isOpen: Boolean get() = selectorOpen || addIdentityOpen
+}
 
 /** Chat list header: the account avatars and quick switch, or the search field with its filter action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -125,20 +136,22 @@ internal fun ChatListTopBar(
     onSearchFilterCategory: ((GlobalSearchFilterCategory) -> Unit)? = null,
     onClearSearchFilters: () -> Unit = {},
     retainedAccountAvatars: RetainedAccountAvatarPixels? = null,
+    accountSheets: ChatListAccountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() },
 ) {
-    var showSelector by remember(appState.runtimeGeneration) { mutableStateOf(false) }
-    var showAddIdentity by remember(appState.runtimeGeneration) { mutableStateOf(false) }
-    val switchNotice = rememberQuickAccountSwitchNotice()
+    var addIdentityContour by remember(appState.runtimeGeneration) { mutableStateOf<SettingsContour?>(null) }
+    var addIdentityOrigin by remember(appState.runtimeGeneration) { mutableStateOf<Rect?>(null) }
+    val profileState by appState.notificationProfiles.state.collectAsState()
+    val showProfileAction = profileState.showInChatList && profileState.profiles.isNotEmpty()
     LaunchedEffect(appState.signOutInProgress, appState.wipeInProgress) {
         if (appState.signOutInProgress || appState.wipeInProgress) {
-            showSelector = false
-            showAddIdentity = false
+            accountSheets.selectorOpen = false
+            accountSheets.addIdentityOpen = false
         }
     }
 
     /** Opens the account selector unless sign-out or a wipe is in progress. */
     fun openSelector() {
-        if (!appState.signOutInProgress && !appState.wipeInProgress) showSelector = true
+        if (!appState.signOutInProgress && !appState.wipeInProgress) accountSheets.selectorOpen = true
     }
 
     /** Switches to the tapped account through the caller's handler or the app state. */
@@ -146,19 +159,14 @@ internal fun ChatListTopBar(
         if (onSwitchToAccount != null) {
             onSwitchToAccount(targetLabel)
         } else {
-            appState.requestQuickAccountSwitchTo(
-                targetLabel = targetLabel,
-                requestSwitch = { target, activated ->
-                    appState.launchMutation {
-                        appState.setActiveAccount(
-                            label = target,
-                            preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
-                            onActivated = activated,
-                        )
-                    }
-                },
-                onSwitched = switchNotice::show,
-            )
+            appState.requestQuickAccountSwitchTo(targetLabel) { target ->
+                appState.launchMutation {
+                    appState.setActiveAccount(
+                        label = target,
+                        preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
+                    )
+                }
+            }
         }
     }
     LaunchedEffect(appState.accounts, appState.runtimeGeneration) {
@@ -229,7 +237,7 @@ internal fun ChatListTopBar(
                         searchOpen ->
                             IconButton(onClick = onSearchClose) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    painterResource(R.drawable.ic_arrow_back),
                                     contentDescription = stringResource(R.string.back),
                                 )
                             }
@@ -258,7 +266,7 @@ internal fun ChatListTopBar(
                                     seed = active?.accountIdHex ?: "whitenoise",
                                     pictureUrl = active?.let { appState.avatarUrl(it.accountIdHex) },
                                     size = CHAT_LIST_ACCOUNT_AVATAR_SIZE,
-                                    touchTargetSize = 48.dp,
+                                    touchTargetSize = CHAT_LIST_ACCOUNT_AVATAR_TOUCH_TARGET,
                                     actionDescription =
                                         stringResource(
                                             if (appState.chatsAvatarOpensSelector()) {
@@ -301,7 +309,7 @@ internal fun ChatListTopBar(
                                             appState = appState,
                                             onSwitchAccount = ::switchTo,
                                             onOpenSwitcher = ::openSelector,
-                                            barWidthDp = topBarWidthDp,
+                                            barWidthDp = topBarWidthDp - if (showProfileAction) 48.dp else 0.dp,
                                             retainedAvatars = retainedAccountAvatars,
                                         )
                                     }
@@ -320,6 +328,7 @@ internal fun ChatListTopBar(
                             )
                         }
                     } else {
+                        if (showProfileAction) NotificationProfileQuickAction(appState)
                         AppUpdateIconButton(
                             info = updateInfo,
                             selfUpdateEnabled = selfUpdateEnabled,
@@ -345,23 +354,30 @@ internal fun ChatListTopBar(
             )
         }
     }
-    if (showSelector) {
+    if (accountSheets.selectorOpen) {
         AccountSelectorSheet(
             appState = appState,
-            onDismiss = { showSelector = false },
+            onDismiss = { accountSheets.selectorOpen = false },
+            onAddAccountOrigin = { addIdentityOrigin = it },
+            onAddAccountContour = { addIdentityContour = it },
             onAddAccount = {
-                showSelector = false
-                showAddIdentity = true
+                accountSheets.selectorOpen = false
+                accountSheets.addIdentityOpen = true
             },
-            onAccountSwitched = { showSelector = false },
+            onAccountSwitched = { accountSheets.selectorOpen = false },
             onSettings = {
-                showSelector = false
+                accountSheets.selectorOpen = false
                 onOpenSettings()
             },
         )
     }
-    if (showAddIdentity) {
-        AddIdentitySheet(appState = appState, onDismiss = { showAddIdentity = false })
+    if (accountSheets.addIdentityOpen) {
+        AddIdentitySheet(
+            appState = appState,
+            origin = addIdentityOrigin,
+            sourceContour = addIdentityContour,
+            onDismiss = { accountSheets.addIdentityOpen = false },
+        )
     }
 }
 
@@ -422,6 +438,8 @@ internal fun ConversationSearchTopBar(
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = stringResource(R.string.conversation_search_messages),
+                // Same outlined field as chat list and settings search.
+                outlined = true,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -476,7 +494,7 @@ internal fun ConversationSearchNavBar(
     val navEnabled = status.allowsSearchSteps(matchCount)
     Surface(
         border = amoledSurfaceBorderStroke(),
-        tonalElevation = 3.dp,
+        tonalElevation = WhiteNoiseElevation.Docked,
     ) {
         Row(
             modifier =
@@ -502,7 +520,7 @@ internal fun ConversationSearchNavBar(
             if (status == ConversationSearchScanStatus.FAILED) {
                 IconButton(onClick = onRetryScan) {
                     Icon(
-                        Icons.Default.Refresh,
+                        painterResource(R.drawable.ic_refresh),
                         contentDescription = stringResource(R.string.conversation_search_retry),
                     )
                 }

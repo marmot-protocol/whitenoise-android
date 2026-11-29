@@ -25,15 +25,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -78,23 +75,18 @@ import dev.ipf.whitenoise.android.ui.common.SwipeDismissibleSnackbar
 import dev.ipf.whitenoise.android.ui.common.VIEWER_MIN_SCALE
 import dev.ipf.whitenoise.android.ui.common.ViewerGestureConsumption
 import dev.ipf.whitenoise.android.ui.common.ViewerTransform
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.applyAvatarDownwardDrag
 import dev.ipf.whitenoise.android.ui.common.applyViewerTransformGesture
-import dev.ipf.whitenoise.android.ui.common.scrollEdgeFade
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.media.mediaSaveSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.conversation.media.saveImageToGallery
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.Close
-import dev.ipf.whitenoise.android.ui.icons.filled.Download
-import dev.ipf.whitenoise.android.ui.icons.filled.Edit
-import dev.ipf.whitenoise.android.ui.icons.filled.Image
-import dev.ipf.whitenoise.android.ui.icons.filled.MoreVert
+import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 private const val AVATAR_VIEWER_MAX_BYTES = 8 * 1024 * 1024
 
@@ -334,7 +326,7 @@ private fun BoxScope.AvatarViewerImageContent(
                 image = state.image,
                 bitmapWidth = state.image.width,
                 bitmapHeight = state.image.height,
-                contentDescription = title,
+                contentDescription = emojiPlainText(title),
                 scale = scale,
                 offset = offset,
                 onScaleChange = onScaleChange,
@@ -349,7 +341,7 @@ private fun BoxScope.AvatarViewerImageContent(
                 animatedSource = animatedSource,
                 bitmapWidth = state.bitmap.width,
                 bitmapHeight = state.bitmap.height,
-                contentDescription = title,
+                contentDescription = emojiPlainText(title),
                 scale = scale,
                 offset = offset,
                 onScaleChange = onScaleChange,
@@ -429,43 +421,44 @@ internal fun AvatarViewerFrame(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = Color.White)
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.close),
+                    tint = Color.White,
+                )
             }
             Box {
                 IconButton(onClick = { onMenuOpenChange(true) }) {
                     Icon(
-                        Icons.Default.MoreVert,
+                        painterResource(R.drawable.ic_more_vert),
                         contentDescription = stringResource(R.string.actions),
                         tint = Color.White,
                     )
                 }
-                val menuScrollState = rememberScrollState()
-                DropdownMenu(
-                    scrollState = menuScrollState,
-                    modifier = Modifier.scrollEdgeFade(menuScrollState, stableRenderTarget = true),
+                WhiteNoiseDropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = { onMenuOpenChange(false) },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.media_save)) },
-                        leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
-                        enabled = saveEnabled,
-                        onClick = {
-                            onMenuOpenChange(false)
-                            onSave()
+                    items =
+                        buildList {
+                            add(
+                                WhiteNoiseMenuItem(
+                                    label = stringResource(R.string.media_save),
+                                    icon = R.drawable.ic_download,
+                                    enabled = saveEnabled,
+                                    onClick = onSave,
+                                ),
+                            )
+                            if (editActionLabel != null && onEditPicture != null) {
+                                add(
+                                    WhiteNoiseMenuItem(
+                                        label = editActionLabel,
+                                        icon = R.drawable.ic_edit,
+                                        onClick = onEditPicture,
+                                    ),
+                                )
+                            }
                         },
-                    )
-                    if (editActionLabel != null && onEditPicture != null) {
-                        DropdownMenuItem(
-                            text = { Text(editActionLabel) },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                            onClick = {
-                                onMenuOpenChange(false)
-                                onEditPicture()
-                            },
-                        )
-                    }
-                }
+                )
             }
         }
         // The viewer's own snackbars sit below its top controls, like every temporary banner, and clear a side
@@ -478,7 +471,7 @@ internal fun AvatarViewerFrame(
                     .statusBarsPadding()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(top = AVATAR_VIEWER_TOP_CONTROLS_HEIGHT),
-            snackbar = { SwipeDismissibleSnackbar(it) },
+            snackbar = { SwipeDismissibleSnackbar(it, overlayConfirmation = true) },
         )
     }
 }
@@ -580,39 +573,6 @@ private fun ZoomableAvatarImage(
         }
     }
 }
-
-private fun avatarViewerFileName(url: String): String {
-    val parsed = runCatching { android.net.Uri.parse(url) }.getOrNull()
-    val lastSegment =
-        parsed
-            ?.lastPathSegment
-            ?.takeIf { it.isNotBlank() }
-            ?: "avatar.jpg"
-    val safe = MediaPipeline.safeDisplayName(lastSegment)
-    return if (safe.contains('.')) safe else "$safe.jpg"
-}
-
-// Sniff the real content type from the bytes being saved — the URL filename is
-// only a fallback, since extensionless or mislabeled URLs would otherwise store
-// PNG/WebP bytes under JPEG metadata in MediaStore.
-private fun avatarViewerMimeType(
-    bytes: ByteArray,
-    fallbackFileName: String,
-): String =
-    dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-        .inspect(bytes)
-        ?.mime
-        ?.takeIf { it.isNotEmpty() } ?: avatarViewerMimeType(fallbackFileName)
-
-private fun avatarViewerMimeType(fileName: String): String =
-    when (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
-        "png" -> "image/png"
-        "webp" -> "image/webp"
-        "gif" -> "image/gif"
-        "heic" -> "image/heic"
-        "heif" -> "image/heif"
-        else -> MediaPipeline.RECOMPRESSED_MIME
-    }
 
 internal sealed interface AvatarViewerImageState {
     data object Loading : AvatarViewerImageState

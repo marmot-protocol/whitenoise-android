@@ -3,6 +3,7 @@ set -euo pipefail
 
 workflow=.github/workflows/android-pr-preview-publish.yml
 build=.github/workflows/android-pr-apk.yml
+cleanup=.github/workflows/android-pr-preview-cleanup.yml
 gradle=app/build.gradle.kts
 publisher=.github/scripts/publish-pr-apk-to-github-release.sh
 
@@ -52,16 +53,23 @@ grep -Fq "github.event_name == 'workflow_dispatch' ||" "$build"
 grep -Fq 'github.event.pull_request.head.repo.full_name == github.repository' "$build"
 grep -Fq 'Resolve exact candidate provenance and current PR' "$workflow"
 grep -Fq 'stable_pr=$(provenance_value "$stable" pr_number)' "$workflow"
-reject 'isolated' "$workflow"
+grep -Fq -- '--name pr-preview-isolated' "$workflow"
 reject 'branches: [master]' "$build"
 grep -Fq 'Update PR description with preview links' "$workflow"
 grep -Fq '.github/scripts/update-pr-preview-links.js' "$workflow"
 grep -Fq 'stable app identity; keeps app data when switching PRs' .github/scripts/update-pr-preview-links.js
 grep -Fq 'github.event.repository.default_branch' "$workflow"
 reject 'github.event.workflow_run.repository.default_branch' "$workflow"
-# workflow_run.head_sha may gate pull_request runs, but must not override the
-# candidate-provenance HEAD_SHA in the description step used by manual backfills.
-grep -Fq 'WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}' "$workflow"
+# Only the master builder's manual dispatch reaches the preview signing key; a
+# modified builder on another branch runs that branch's copy and must be refused.
+grep -Fq "github.event.workflow_run.event == 'workflow_dispatch' &&" "$workflow"
+grep -Fq "github.event.workflow_run.head_branch == 'master' &&" "$workflow"
+grep -Fq "github.event.workflow_run.path == '.github/workflows/android-pr-apk.yml' &&" "$workflow"
+reject "github.event.workflow_run.event == 'pull_request'" "$workflow"
+grep -Fq '[[ "$BUILDER_BRANCH" == master && "$BUILDER_PATH" == .github/workflows/android-pr-apk.yml ]]' "$workflow"
+grep -Fq '/git/ref/heads/master' "$workflow"
+grep -Fq 'compare/${BUILDER_SHA}...${master_sha}' "$workflow"
+# The description step used by manual backfills keeps the validated candidate HEAD_SHA.
 if grep -Eq '^[[:space:]]+HEAD_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}$' "$workflow"; then
   printf 'Description step must use the validated candidate HEAD_SHA.\n' >&2
   exit 1
@@ -84,16 +92,33 @@ grep -Fq 'GH_TOKEN: ${{ github.token }}' "$workflow"
 grep -Fq 'PREVIEW_CHANNEL="$channel"' "$workflow"
 grep -Fq '.github/scripts/publish-pr-apk-to-github-release.sh' "$workflow"
 reject 'BLOSSOM_UPLOAD_NSEC' "$workflow"
+# Cleanup and publication must share a queue. The cleanup job runs only
+# trusted code on close, with release write access and PR read access.
+grep -Fq 'pull_request_target:' "$cleanup"
+grep -Fq 'types: [closed]' "$cleanup"
+grep -Fq 'ref: ${{ github.event.repository.default_branch }}' "$cleanup"
+grep -Fq 'persist-credentials: false' "$cleanup"
+grep -Fq 'group: android-pr-preview-publish-pr-${{ github.event.number }}' "$cleanup"
+grep -Fq 'queue: max' "$cleanup"
+grep -Fq 'queue: max' "$workflow"
+grep -Fq 'contents: write' "$cleanup"
+grep -Fq 'pull-requests: read' "$cleanup"
+reject 'pull-requests: write' "$cleanup"
+reject 'secrets.' "$cleanup"
+reject 'github.event.pull_request.head.sha' "$cleanup"
+grep -Fq '.github/scripts/pr-preview-release-assets.sh prune' "$cleanup"
+grep -Fq '.github/scripts/pr-preview-release-assets.sh check-capacity "${channels[@]}"' "$workflow"
+bash .github/scripts/test-pr-preview-release-assets.sh
+
 # Both the pre-checkout prepare job and the post-checkout publish job must bind
 # artifact downloads explicitly to this repository. Without --repo, gh fails
 # before checkout with "not a git repository" and no preview links are posted.
 candidate_downloads=$(grep -Fc 'gh run download "$BUILD_RUN_ID"' "$workflow")
 scoped_candidate_downloads=$(grep -Fc 'gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY"' "$workflow")
-[[ "$candidate_downloads" -eq 2 ]]
+[[ "$candidate_downloads" -eq 4 ]]
 [[ "$scoped_candidate_downloads" -eq "$candidate_downloads" ]]
 [[ $(grep -Fc 'gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name pr-preview-stable' "$workflow") -eq 2 ]]
-# Only the stable channel is signed and linked by default; the isolated channel
-# is built solely by an explicit include_isolated dispatch for opt-in tests.
+# Stable remains the default; an explicitly requested isolated candidate is also signed and published.
 grep -Fq 'channel: ${{ fromJSON(inputs.include_isolated && '"'"'["stable","isolated"]'"'"' || '"'"'["stable"]'"'"') }}' "$build"
 grep -Fq 'include_isolated:' "$build"
 
@@ -158,3 +183,41 @@ check_source_pr '' '[{"number":42,"merged_at":"2026-11-12","merge_commit_sha":"b
 check_source_pr '' '[{"number":42,"merged_at":"2026-11-12","merge_commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"number":43,"merged_at":"2026-11-12","merge_commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'
 check_source_pr '' '[]' 1
 check_source_pr '' 'invalid JSON'
+
+# Run the actual resolver with fake PR reads. Refused requests must export no source.
+resolver=$(awk '
+  /^      - name: Resolve exact current internal PR head$/ { step=1; next }
+  step && /^      - name:/ { exit }
+  step && /^        run: \|$/ { script=1; next }
+  script && /^          / { print substr($0, 11) }
+' "$build")
+[[ $resolver == 'set -euo pipefail'* ]]
+export EVENT_NAME=workflow_dispatch REQUESTED_PR_NUMBER=42
+export GITHUB_REPOSITORY=marmot-protocol/whitenoise-android
+export GITHUB_SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+export PR_HEAD=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+export GITHUB_OUTPUT="$fixture/resolver.output" GITHUB_ENV="$fixture/resolver.env"
+gh() {
+  [[ $* == "api repos/$GITHUB_REPOSITORY/pulls/$REQUESTED_PR_NUMBER --jq "* ]] || return 1
+  printf 'open\t%s\t%s\n' "$PR_HEAD" "$GITHUB_REPOSITORY"
+}
+export -f gh
+
+check_resolver() {
+  local label=$1 expected=$2
+  rm -f -- "$GITHUB_OUTPUT" "$GITHUB_ENV"
+  if EXPECTED_HEAD=$3 EXPECTED_WORKFLOW_SHA=$4 bash -c "$resolver"; then
+    [[ $expected == accept ]] || { printf 'Resolver accepted %s\n' "$label" >&2; return 1; }
+    [[ $(cat "$GITHUB_OUTPUT") == "$(printf 'pr_number=42\nhead_sha=%s' "$PR_HEAD")" ]]
+  else
+    [[ $expected == refuse ]] || { printf 'Resolver refused %s\n' "$label" >&2; return 1; }
+    [[ ! -e $GITHUB_OUTPUT && ! -e $GITHUB_ENV ]]
+  fi
+}
+
+check_resolver 'matching pins' accept "$PR_HEAD" "$GITHUB_SHA"
+check_resolver 'legacy dispatch' accept '' ''
+check_resolver 'moved PR head' refuse "$GITHUB_SHA" "$GITHUB_SHA"
+check_resolver 'moved workflow' refuse "$PR_HEAD" "$PR_HEAD"
+check_resolver 'head only' refuse "$PR_HEAD" ''
+check_resolver 'workflow only' refuse '' "$GITHUB_SHA"

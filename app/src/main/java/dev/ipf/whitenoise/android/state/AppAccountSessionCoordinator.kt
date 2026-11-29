@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,6 +62,9 @@ internal interface AppAccountSessionActivation {
     /** Removes old platform share targets before the target account becomes visible. */
     suspend fun hidePreviousAccountShortcuts()
 
+    /** Retires the previous profile's linking UI and any locally started, unconfirmed link. */
+    suspend fun cancelOutgoingDeviceLink(label: String)
+
     /** Publishes seeds, preferences and the active account in one non-suspending state transaction. */
     fun publish(
         label: String,
@@ -115,6 +119,9 @@ internal class AppAccountSessionCoordinator(
     /** One selection receipt authority, also consumed by the facade's native projection adapters. */
     val handoff = AccountSwitchLocalSnapshotHandoff()
 
+    /** Outdates work begun for an account's copy once that copy is removed from this device. */
+    val copyLifetimes = AccountCopyLifetimes()
+
     /** UI cancellation only abandons the wait; the existing mutation scope retains the single bootstrap. */
     suspend fun bootstrapAttempt(start: suspend () -> Unit): Deferred<Unit> =
         withContext(stateDispatcher) {
@@ -132,7 +139,9 @@ internal class AppAccountSessionCoordinator(
                 if (!handoff.isCurrent(generation)) {
                     throw kotlinx.coroutines.CancellationException("Identity publication superseded")
                 }
+                val previous = activation.activeAccount
                 publish()
+                activation.cancelReplacedLink(previous, label)
             }
         } finally {
             handoff.finishRequest(generation)
@@ -331,9 +340,11 @@ internal class AppAccountSessionCoordinator(
             if (!allowed()) return null
             if (switching) activation.hidePreviousAccountShortcuts()
             return if (allowed()) {
+                val previous = activation.activeAccount
                 activation.publish(request.label, generation, switching, prepared)
                 // The synchronous local-ready projection belongs to this same accepted publication.
                 onActivated()
+                activation.cancelReplacedLink(previous, request.label)
                 prepared to switching
             } else {
                 null
@@ -365,4 +376,12 @@ internal class AppAccountSessionCoordinator(
             activation.reconcileNotificationDelivery(includeBackgroundAccountModes = switching && !startup)
         }
     }
+}
+
+/** Finish retiring the previous profile under the lifetime lock even if the account picker closes. */
+private suspend fun AppAccountSessionActivation.cancelReplacedLink(
+    previous: String?,
+    current: String,
+) {
+    if (previous != null && previous != current) withContext(NonCancellable) { cancelOutgoingDeviceLink(previous) }
 }

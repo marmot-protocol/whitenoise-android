@@ -34,7 +34,7 @@ internal fun ConversationController.canQueueAttachmentBytes(
     return if (albumExceedsRetainedCap(attachments)) {
         appState.present(R.string.media_album_too_large)
         false
-    } else if (replyTarget != null && attachments.any { it.sourceFile != null }) {
+    } else if (replyTarget != null && attachments.any { it.isFileBacked }) {
         appState.present(R.string.media_file_too_large)
         false
     } else {
@@ -56,17 +56,6 @@ internal fun ConversationController.canQueueMediaForAccount(
             appState.mediaUploadSessionEpoch(),
         )
 
-/** A refused native draft write leaves the caller's unsent media and reply selection available. */
-internal suspend fun ConversationController.prepareQueuedMediaReply(
-    account: String,
-    target: String,
-    caption: String?,
-    attachments: List<PendingAttachment>,
-): dev.ipf.marmotkit.MessageDraftRevisionFfi? =
-    runCatchingCancellable {
-        appState.marmotIo { stageMediaReply(account, group.groupIdHex, target, caption, attachments) }
-    }.getOrNull()
-
 /** Builds the optimistic pending record that carries staged attachments until the send confirms. */
 internal suspend fun ConversationController.pendingAttachmentRecord(
     tempId: String,
@@ -76,6 +65,7 @@ internal suspend fun ConversationController.pendingAttachmentRecord(
     replyTarget: String?,
 ): AppMessageRecordFfi =
     AppMessageRecordFfi(
+        invalidated = false,
         messageIdHex = tempId,
         direction = "sent",
         groupIdHex = group.groupIdHex,
@@ -84,9 +74,8 @@ internal suspend fun ConversationController.pendingAttachmentRecord(
         contentTokens = markdownParser(body),
         kind = 9uL,
         tags =
-            attachments.map {
-                MessageTagFfi(listOf("_media_pending", it.fileName, it.mediaType))
-            } + replyTarget?.let { listOf(MessageProjector.eventTag(it), MessageProjector.quoteTag(it)) }.orEmpty(),
+            attachments.map { MessageTagFfi(listOf("_media_pending", it.fileName, it.mediaType)) } +
+                replyTarget?.let { listOf(MessageProjector.eventTag(it), MessageProjector.quoteTag(it)) }.orEmpty(),
         sourceEpoch = null,
         retentionSeconds = null,
         retentionExpiresAt = null,
@@ -192,7 +181,7 @@ internal suspend fun ConversationController.performMediaUpload(
                     ?: run {
                         val startedAtMs = diagnostics.beginMediaUpload(tempId)
                         val uploaded =
-                            if (retained.isFileBacked) {
+                            if (retained.isFileBacked || retained.isDraftStored) {
                                 uploadFileBackedRetained(account, key, tempId, retained, startedAtMs)
                             } else {
                                 mediaUploader?.invoke(account, group.groupIdHex, request)
@@ -206,7 +195,7 @@ internal suspend fun ConversationController.performMediaUpload(
                                                         group.groupIdHex,
                                                         request,
                                                         tempId,
-                                                        capturedReply = retained.replyRevision != null,
+                                                        forceUploadOnly = retained.uploadsBeforeAdmission,
                                                     )
                                                 }
                                             outcome.acceptance?.let { recordOptimisticSendAcceptance(key, it) }
@@ -246,16 +235,7 @@ internal suspend fun ConversationController.performMediaUpload(
                                 requireOptimisticSendNotCancelled(key)
                                 val accepted =
                                     mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
-                                        ?: appState.marmotIo(MarmotTraceSection.MEDIA_SEND) {
-                                            sendComposerMedia(
-                                                account,
-                                                group.groupIdHex,
-                                                references,
-                                                retained.caption,
-                                                tempId,
-                                                replyRevision = retained.replyRevision,
-                                            )
-                                        }
+                                        ?: admitRetainedMedia(account, references, retained, tempId)
                                 recordOptimisticSendAcceptance(key, accepted)
                                 accepted
                             }.also { diagnostics.finishMediaPublish(tempId, startedAtMs) }
@@ -519,7 +499,7 @@ internal suspend fun ConversationController.performMediaUpload(
             }
             // MDK refuses references whose upload epoch or branch is no longer current (mdk#2891), and
             // reusing them would fail every Retry the same way, so the next attempt uploads again.
-            if (isStaleMediaReferenceEpoch(throwable)) retained.uploadedReferences = null
+            retained.forgetUploadAfter(throwable)
             // A failed bubble offers Retry, not the bytes of the attempt that failed.
             retained.clearTransferProgress()
             optimisticMessages[key] =
@@ -610,11 +590,11 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
         removeEntry = appState::removeMediaMemoryCacheEntry,
     )
     withContext(Dispatchers.IO) {
-        loadedKeys.forEach { appState.diskMediaCache.remove(it) }
+        loadedKeys.forEach { appState.removeMediaDiskCacheEntry(it) }
         // Plus any disk entry stamped with an expired ciphertext tag — the
         // only path that reaches media whose message isn't currently loaded,
         // including across process restarts. #674 review.
-        appState.diskMediaCache.removeByCiphertextTags(expiredCiphertextSha256)
+        appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
     }
 }
 

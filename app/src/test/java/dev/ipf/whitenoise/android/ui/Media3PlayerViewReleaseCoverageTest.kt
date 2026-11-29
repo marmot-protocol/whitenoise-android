@@ -10,7 +10,7 @@ class Media3PlayerViewReleaseCoverageTest {
     /** Every video view detaches its player, and disposal clears the published handle before release. */
     @Test
     fun everyVideoPlayerViewDetachesItsPlayerOnRelease() {
-        val source = mediaVideoSource().readText()
+        val source = mediaVideoSource()
         val functionName = "VideoViewerPage"
         val body = source.functionBody(functionName)
 
@@ -45,7 +45,7 @@ class Media3PlayerViewReleaseCoverageTest {
         assertTrue("attachment viewer must use the isolated decoder", !source.contains("ExoPlayer"))
     }
 
-    /** Draft attachment playback retains controls on release; external Nostr URLs keep their own network route. */
+    /** Draft and referenced Nostr video playback detach their views and release their own isolated players. */
     @Test
     fun draftAndNetworkViewsDetachWithoutSharingCompressedSourceOwnership() {
         val draft = mediaSource("DraftVideoPreview.kt").readText()
@@ -63,11 +63,10 @@ class Media3PlayerViewReleaseCoverageTest {
                 .containsMatchIn(surface),
         )
 
-        val network = sourceFile("ui/conversation/nostr/NostrEventViewers.kt").readText()
+        val network = sourceFile("ui/conversation/nostr/NostrVideoPlayer.kt").readText()
         val owner = network.functionBody("rememberNostrVideoPlayer")
-        assertEquals(1, Regex("""ExoPlayer\s*\.Builder\(""").findAll(owner).count())
-        assertTrue(owner.contains("DefaultMediaSourceFactory(OkHttpDataSource.Factory(nostrMediaHttpClient))"))
-        assertTrue(!owner.contains("localVideoPlayer"))
+        assertEquals(1, Regex("localVideoPlayer\\(").findAll(owner).count())
+        assertTrue(!network.contains("ExoPlayer"))
         assertTrue(Regex("""onDispose\s*\{\s*player\.release\(\)\s*}""").containsMatchIn(owner))
         val networkSurface = network.functionBody("NostrVideoPlayerSurface")
         assertEquals(1, Regex("AndroidView\\(").findAll(networkSurface).count())
@@ -85,8 +84,10 @@ class Media3PlayerViewReleaseCoverageTest {
         assertTrue(!source.contains("ExoPlayer"))
     }
 
-    /** Loads the video presentation source inspected by the release/ownership regression. */
-    private fun mediaVideoSource(): File = mediaSource("MediaVideo.kt")
+    /** Loads every split video presentation source inspected by the release/ownership regression. */
+    private fun mediaVideoSource(): String =
+        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
+            .joinToString("\n") { mediaSource(it).readText() }
 
     /** Loads the selected media source fixture for source-level ownership assertions. */
     private fun mediaSource(name: String): File = sourceFile("ui/conversation/media/$name")

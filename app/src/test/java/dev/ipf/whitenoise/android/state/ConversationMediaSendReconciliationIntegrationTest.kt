@@ -696,7 +696,7 @@ class ConversationMediaSendReconciliationIntegrationTest {
     /** A voice reply carries one exact target in its pending row and token-bound native draft admission. */
     @Test
     fun voiceReplyKeepsOriginalTargetWhenSelectionChangesDuringUpload() =
-        assertDraftlessMediaUsesTokenBoundNativeAdmission("audio/mp4", "voice.m4a", replyTarget = "poll-original")
+        assertDraftlessMediaUsesTokenBoundNativeAdmission("audio/mp4", "voice.m4a", replyTarget = POLL_MESSAGE_ID)
 }
 
 /** Covers which publish failures make a composer media Retry upload again (mdk#2891). */
@@ -992,7 +992,7 @@ private fun applyProjection(
     controller: ConversationController,
     message: TimelineMessageRecordFfi,
 ) {
-    controller.testApplyLiveTimelineChangesAndRegisterStreams(
+    controller.testApplyLiveTimelineChanges(
         listOf(
             TimelineMessageChangeFfi.Upsert(
                 trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE,
@@ -1059,6 +1059,8 @@ private fun projectedMediaMessage(
     recordedAt: ULong,
     reference: MediaAttachmentReferenceFfi,
 ) = TimelineMessageRecordFfi(
+    agentItem = null,
+    agentItemFirstEventMissing = false,
     clientToken = null,
     messageIdHex = CONFIRMED_MESSAGE_ID,
     sourceMessageIdHex = "d4".repeat(32),
@@ -1075,7 +1077,7 @@ private fun projectedMediaMessage(
     replyPreview = null,
     mediaJson = null,
     media = MessageAttachments.acceptedOutcomes(listOf(reference)),
-    agentTextStreamJson = null,
+    thread = null,
     poll = null,
     groupSystem = null,
     hasReports = false,
@@ -1275,6 +1277,7 @@ private const val ACCOUNT_REF = "alice"
 private val ACCOUNT_ID = "a1".repeat(32)
 private val GROUP_ID = "b2".repeat(32)
 private val CONFIRMED_MESSAGE_ID = "c3".repeat(32)
+private val POLL_MESSAGE_ID = "d1".repeat(32)
 private const val VIDEO_MEDIA_TYPE = "video/mp4"
 private val VIDEO_BYTES = byteArrayOf(0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109)
 private const val PHOTO_PICK = "slot-photo"
@@ -1436,14 +1439,17 @@ private fun mediaAdmissionBoundary(
     } as MarmotInterface
 }
 
-/** Exercises retry settlement through the shipping media sender and reviewed recording owner together. */
+/** Exercises the voice reply hand-off through the shipping media sender and reviewed recording owner together. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ConversationVoiceReplyRetryTest {
-    /** A failed upload releases preparation, and bubble Retry consumes only the original reviewed take. */
+    /**
+     * A voice reply leaves the review the moment its row is seeded. After a failed upload the failed bubble is the
+     * only owner of the take, so the user cannot send it twice, and Retry uploads again and publishes once.
+     */
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun failedVoiceReplySettlesReviewAfterBubbleRetry() =
+    fun voiceReplyHandsOffAtSeedAndTheFailedBubbleOwnsRetry() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             val state = mediaSendReconciliationAppState()
@@ -1462,8 +1468,8 @@ class ConversationVoiceReplyRetryTest {
                 .set(state, AppMarmotRuntime("test", engine))
             val controller = voiceRetryController(state)
             val sender = ConversationMediaSender(state, controller, ApplicationProvider.getApplicationContext()) {}
-            val rejected = CompletableDeferred<Unit>()
-            val review = voiceRetryReview(this, sender, rejected)
+            val handedOff = CompletableDeferred<Boolean>()
+            val review = voiceRetryReview(this, sender, handedOff)
             val recording =
                 java.io.File
                     .createTempFile("voice-reply", ".m4a")
@@ -1478,20 +1484,22 @@ class ConversationVoiceReplyRetryTest {
                 review.offer(recording, 1_000L)
                 val clip = checkNotNull(review.clip)
                 assertTrue(review.send(clip))
-                rejected.await()
-                assertEquals("Expected rejection at upload, native calls: $calls", 1, uploads)
+                assertTrue("The seeded row must take the reply over", handedOff.await())
+                assertNull(review.clip)
+                assertFalse(recording.exists())
+                assertFalse(review.send(clip))
+
+                state.mutationsScope.coroutineContext.job.children
+                    .toList()
+                    .forEach { it.join() }
+                assertEquals("Expected one failed upload, native calls: $calls", 1, uploads)
                 assertTrue(
                     "The reply must be staged before upload failure",
                     calls.contains("saveMessageDraftIfRevision"),
                 )
-                assertTrue(review.clip === clip)
-                assertTrue(recording.exists())
                 val failed = controller.timeline.single()
                 assertEquals(MessageStatus.Failed, failed.status)
                 controller.retryFailedSend(failed)
-                assertNull(review.clip)
-                assertFalse(recording.exists())
-                assertFalse(review.send(clip))
                 assertEquals(2, uploads)
                 assertEquals(1, calls.count { it == "sendMessageDraftWithClientToken" })
             } finally {
@@ -1513,18 +1521,18 @@ private fun voiceRetryController(state: WhiteNoiseAppState) =
         markdownParser = { emptyMarkdownDocument() },
     )
 
-/** Signals the failed attempt only after the real review owner has retained its original recording. */
+/** Reports the sender's hand-off only after the real review owner has settled it. */
 private fun voiceRetryReview(
     scope: CoroutineScope,
     sender: ConversationMediaSender,
-    rejected: CompletableDeferred<Unit>,
+    handedOff: CompletableDeferred<Boolean>,
 ) = VoiceRecordingReview(
     scope = scope,
     ownerIsCurrent = { true },
     send = { file, duration, guard, complete ->
         sender.sendVoiceAttachment(file, duration, guard) { accepted ->
             complete(accepted)
-            if (!accepted) rejected.complete(Unit)
+            handedOff.complete(accepted)
         }
     },
 )

@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,10 +22,12 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -34,10 +37,12 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 private val FocusedActionCellHorizontalPadding = 12.dp
-private val FocusedActionIconSize = 24.dp
+internal val FocusedActionIconSize = 24.dp
 private val FocusedActionIconGap = 8.dp
 private val FocusedActionLabelSlack = 2.dp
 private val FocusedActionCellChrome =
@@ -52,29 +57,75 @@ private val FocusedActionCellVerticalPadding = 8.dp
  * The box wraps its columns, and each column is as wide as its widest one-line label, so a short neighbour
  * never reserves an equal share that forces a longer label to wrap. When two such columns do not fit the
  * width the stack offers, the actions become one column up to that full width before any label wraps.
+ *
+ * Actions that are not [FocusedMessageAction.firstLevel] wait behind a More actions cell, always the
+ * grid's last, until [showingAll]; [onShowingAllChange] toggles it (#4077). Columns are sized for both
+ * states, so opening the full set keeps every first-level action in place: the panel grows, the hidden
+ * actions fade into the slots after the first level and the disclosure glides to the end of the grid as
+ * Fewer actions. The disclosure keeps one identity throughout, so a screen reader keeps its focus on it.
+ *
+ * With a [scrollState] the rows scroll inside the rounded surface, so a short frame still shows the
+ * menu's whole outline and shadow instead of cutting the surface off at the frame's edge (#4100).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FocusedActionMenu(actions: List<FocusedMessageAction>) {
-    val cellWidths = rememberOneLineActionCellWidths(actions)
-    val actionCellHeight = rememberActionCellHeight(actions)
+internal fun FocusedActionMenu(
+    actions: List<FocusedMessageAction>,
+    showingAll: Boolean = true,
+    onShowingAllChange: (Boolean) -> Unit = {},
+    scrollState: ScrollState? = null,
+) {
+    val hasMore = hasMoreMessageActions(actions, FocusedMessageAction::firstLevel)
+    val laidOut = if (hasMore) actions.sortedBy { !it.firstLevel } else actions
+    val firstLevelCount = if (hasMore) laidOut.count(FocusedMessageAction::firstLevel) else laidOut.size
+    val disclosure = if (hasMore) focusedActionDisclosure(showingAll) { onShowingAllChange(!showingAll) } else null
+    val cellWidths = rememberOneLineActionCellWidths(laidOut + focusedActionDisclosureLabels(disclosure))
+    val actionCellHeight = rememberActionCellHeight(laidOut)
+    val reveal = rememberFocusedActionReveal()
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShapes(),
         border = amoledOutlineBorder(),
         shadowElevation = MenuDefaults.ShadowElevation,
     ) {
-        BoxWithConstraints {
-            val columnWidths = messageActionColumnWidths(cellWidths, maxWidth)
-            Column(verticalArrangement = Arrangement.spacedBy(messageActionColumnGap)) {
-                actions.chunked(columnWidths.size).forEach { rowActions ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(messageActionColumnGap)) {
-                        rowActions.forEachIndexed { column, action ->
+        BoxWithConstraints(if (scrollState != null) Modifier.fadingVerticalScroll(scrollState) else Modifier) {
+            val actionWidths = cellWidths.take(laidOut.size)
+            val disclosureWidth = cellWidths.drop(laidOut.size).maxOrNull()
+            val grid = focusedActionGridColumns(actionWidths, disclosureWidth, firstLevelCount, maxWidth)
+            val columnWidths = grid.widths
+            val columns = columnWidths.size
+            val disclosurePairs = grid.disclosurePairs
+            reveal.Grid(columnWidths, lastMayPair = disclosure == null || disclosurePairs) {
+                laidOut.forEachIndexed { index, action ->
+                    key(action.label) {
+                        val cell: @Composable () -> Unit = {
                             FocusedActionCell(
                                 action = action,
                                 minimumHeight = actionCellHeight,
-                                modifier = Modifier.width(columnWidths[column]),
+                                modifier = Modifier.width(columnWidths[index % columns]),
                             )
                         }
+                        val hiddenRow = index / columns - firstLevelCount / columns
+                        if (index >= firstLevelCount) reveal.Cell(showingAll, hiddenRow, cell) else cell()
+                    }
+                }
+                if (disclosure != null && disclosureWidth != null) {
+                    val slot = if (showingAll) laidOut.size else firstLevelCount
+                    key(FOCUSED_ACTION_DISCLOSURE_TEST_TAG) {
+                        FocusedActionCell(
+                            action = disclosure,
+                            minimumHeight = actionCellHeight,
+                            modifier =
+                                reveal
+                                    .glide(this)
+                                    .width(
+                                        if (slot % columns == 1 && disclosurePairs) {
+                                            columnWidths[1]
+                                        } else {
+                                            maxOf(columnWidths[0], disclosureWidth)
+                                        },
+                                    ).focusedActionDisclosureState(showingAll)
+                                    .testTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG),
+                        )
                     }
                 }
             }
@@ -175,10 +226,19 @@ private fun FocusedActionCell(
 ) {
     val contentColor =
         if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val (originModifier, activate) =
+        rememberMeasuredControlClick { origin ->
+            action.onClickAt?.invoke(origin) ?: action.onClick()
+        }
     TextButton(
-        onClick = action.onClick,
+        onClick = activate,
         enabled = action.enabled,
-        modifier = modifier.fillMaxWidth().heightIn(min = minimumHeight).explainOnLongPress(action.explanation),
+        modifier =
+            modifier
+                .then(originModifier)
+                .fillMaxWidth()
+                .heightIn(min = minimumHeight)
+                .explainOnLongPress(action.explanation),
         contentPadding =
             PaddingValues(
                 horizontal = FocusedActionCellHorizontalPadding,

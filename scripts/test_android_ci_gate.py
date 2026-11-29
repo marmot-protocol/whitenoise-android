@@ -12,11 +12,13 @@ import time
 import unittest
 
 from scripts.check_fuzz_pr_triggers import pr_paths
+from scripts.check_screenshot_baseline_owners import gradle_test_args
 from scripts.check_runtime_listener_coverage import OWNER, check_coverage
 from scripts.select_instrumented_lanes import matches
 
 
-WORKFLOW = Path(__file__).resolve().parents[1] / '.github/workflows/android-ci.yml'
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / '.github/workflows/android-ci.yml'
 PR_PRIMARY_MATRIX = (
     "        flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '[\"Zapstore\"]' "
     "|| '[\"Zapstore\", \"Play\"]') }}\n"
@@ -110,11 +112,12 @@ class AndroidCiGateTest(unittest.TestCase):
         blocks = re.split(r'(?=^      - name: )', job, flags=re.MULTILINE)
         return [block for block in blocks if './gradlew' in block]
 
-    def run_gate(self, outcomes, event='pull_request', draft='false', mode=''):
+    def run_gate(self, outcomes, event='pull_request', draft='false', mode='', base='master'):
         """Run the production shell with synthetic, untrusted JSON input."""
         return subprocess.run(
             ['bash', '-c', self.script],
-            env={**os.environ, 'JOB_RESULTS': json.dumps(outcomes), 'CI_EVENT': event, 'PR_DRAFT': draft, 'ANDROID_CI_MODE': mode},
+            env={**os.environ, 'JOB_RESULTS': json.dumps(outcomes), 'CI_EVENT': event,
+                 'PR_DRAFT': draft, 'ANDROID_CI_MODE': mode, 'CI_BASE_REF': base},
             capture_output=True, text=True, check=False,
         )
 
@@ -126,7 +129,8 @@ class AndroidCiGateTest(unittest.TestCase):
         """
         outcomes = {job: {'result': 'success', 'outputs': {}} for job in self.dependencies}
         outcomes['changes']['outputs'] = {'docs_only': 'false', 'supplemental_campaigns': 'true', 'precheck': 'false', 'ci_mode': 'legacy-pr' if event == 'pull_request' else 'full',
-                                         'full_matrix': 'false' if event == 'pull_request' else 'true'}
+                                         'full_matrix': 'false' if event == 'pull_request' else 'true',
+                                         'reuse': 'none', 'reuse_run': '', 'tree': '', 'lint_writer': 'false'}
         if event != 'pull_request' or draft == 'true':
             outcomes['secondary-variant']['result'] = 'skipped'
         # Compose compiler reports run on master, nightly and dispatch only.
@@ -158,12 +162,18 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_aggregate_covers_every_job_and_runs_after_failures(self):
         """Every producer must reach the aggregate even after a dependency fails."""
         jobs = set(re.findall(r'^  ([a-z][a-z-]+):$', self.workflow.split('\njobs:\n', 1)[1], re.MULTILINE))
-        self.assertEqual(set(self.dependencies), jobs - {'validate'})
+        # The merge-group watcher cancels the run but must never be one of the aggregate's needs.
+        self.assertEqual(set(self.dependencies), jobs - {'validate', 'merge-group-fail-fast'})
+        self.assertNotIn('merge-group-fail-fast', self.dependencies)
         self.assertIn('    if: always()\n', self.gate)
         self.assertIn("    name: Compile, test, ktlint, detekt, Android lint${{ github.event.pull_request.draft "
                       "&& ' (draft fast lane)' || '' }}\n", self.gate)
         self.assertIn('JOB_RESULTS: ${{ toJSON(needs) }}', self.gate)
-        self.assertNotIn('continue-on-error:', self.gate)
+        # Only the two proof steps, which merely save time later, may fail without failing the check.
+        proof_steps = ('Write the validated tree proof', 'Retain the validated tree proof')
+        for chunk in self.gate.split('\n      - name: ')[1:]:
+            name = chunk.split('\n', 1)[0]
+            self.assertEqual('continue-on-error: true' in chunk, name in proof_steps, name)
 
     def test_inventory_reporting_cannot_weaken_or_fail_security_enforcement(self):
         """Exports and comparisons cannot fail a lane or weaken its preceding floor gate."""
@@ -217,10 +227,12 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_fuzz_trigger_policy_runs_outside_filtered_fuzz_workflow(self):
         """A missing parser path cannot skip the policy check itself."""
         events = self.workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
-        self.assertIn('  pull_request:\n    branches: [master]', events)
+        self.assertIn('  pull_request:\n    branches: [master, develop]', events)
         self.assertNotIn('paths:', events)
         self.assertNotIn('paths-ignore:', events)
-        self.assertNotIn('\n    if:', self.tooling_contracts.split('    steps:', 1)[0])
+        # Only a verified same-content reuse may skip this job, never a path filter.
+        self.assertEqual(re.findall(r'\n    if: .*', self.tooling_contracts.split('    steps:', 1)[0]),
+                         ["\n    if: needs.changes.outputs.reuse != 'tree'"])
         step = self.named_step(self.tooling_contracts, 'Validate fuzz PR production triggers')
         self.assertNotIn('        if:', step)
         self.assertIn('python3 scripts/check_fuzz_pr_triggers.py\n', step)
@@ -284,7 +296,7 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_unit_deadline_reserves_early_failure_artifact_upload(self):
         self.assertIn('timeout-minutes: 40', self.tests_job)
         anchor = self.named_step(self.tests_job, 'Reserve unit-test diagnostics and upload time')
-        self.assertIn('time.monotonic() + 32 * 60', anchor)
+        self.assertIn('time.monotonic() + 28 * 60', anchor)
         self.assertLess(self.tests_job.index('      - name: Reserve unit-test'),
                         self.tests_job.index('      - name: Checkout'))
         unit = self.named_step(self.tests_job, 'Unit tests')
@@ -321,7 +333,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('scripts/kover_class_outputs.py pack', self.tests_job)
         header = self.coverage.split('    steps:', 1)[0]
         self.assertIn('    needs: [changes, tests]\n', header)
-        self.assertIn("needs.changes.outputs.precheck != 'true'", header)
+        self.assertNotIn('precheck', header)
         coverage = self.named_step(self.coverage, 'Coverage gate and report (Kover)')
         for task in (':app:koverVerifyDevZapstoreDebug', ':app:koverXmlReportDevZapstoreDebug',
                      ':app:koverHtmlReportDevZapstoreDebug', '-x :app:testDevZapstoreDebugUnitTest',
@@ -338,6 +350,14 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('files(layout.projectDirectory.dir("src/test/snapshots").asFileTree)', self.app_build)
         self.assertIn('withPropertyName("roborazziSnapshots")', self.app_build)
         self.assertIn('withPathSensitivity(PathSensitivity.RELATIVE)', self.app_build)
+
+    def test_coverage_floor_failure_still_writes_the_reports(self):
+        """A failed coverage floor still lets Gradle write the XML and HTML reports the upload step publishes."""
+        coverage = self.named_step(self.coverage, 'Coverage gate and report (Kover)')
+        self.assertIn('--continue', coverage)
+        upload = self.named_step(self.coverage, 'Upload coverage report')
+        self.assertIn('if: always()', upload)
+        self.assertIn('app/build/reports/kover/', upload)
 
     def test_teardown_floor_reuses_report_and_propagates_report_failure(self):
         floor = self.named_step(self.coverage, 'Runtime listener and viewport restoration coverage floors')
@@ -358,7 +378,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('scripts/test_check_viewport_restoration_coverage.py', self.tooling_contracts)
 
     def test_full_suite_compares_every_committed_golden(self):
-        """Both full suites must prove complete golden coverage without filters."""
+        """Both full suites must prove complete golden coverage without filters (see the precheck test)."""
         self.assertIn(PR_PRIMARY_MATRIX, self.tests_job)
         self.assertNotIn('verifyRoborazziDev', self.workflow)
         self.assertNotIn('--tests ', self.tests_job)
@@ -416,6 +436,233 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertNotEqual(self.run_gate(bad, 'merge_group').returncode, 0)
         self.assertNotEqual(self.run_gate(outcomes, 'push').returncode, 0)
 
+    def reused_outcomes(self, base, kind, kept=('changes',)):
+        """Copy outcomes in which a verified result replaced every job except the kept ones."""
+        outcomes = json.loads(json.dumps(base))
+        outcomes['changes']['outputs'].update(reuse=kind, reuse_run='11', tree='a' * 40)
+        for job in outcomes:
+            outcomes[job]['result'] = 'success' if job in kept else 'skipped'
+        return outcomes
+
+    def test_tree_reuse_accepts_only_the_exact_skip_set(self):
+        """A reused PR tree skips every job except the classifier, and no other outcome passes."""
+        cases = [('pull_request', self.precheck_outcomes(), 'merge-queue'),
+                 ('pull_request', self.successful_outcomes('merge_group'), '')]
+        for event, base, mode in cases:
+            outcomes = self.reused_outcomes(base, 'tree')
+            with self.subTest(event=event, mode=mode):
+                self.assertEqual(self.run_gate(outcomes, event, mode=mode).returncode, 0)
+                for job in self.dependencies:
+                    for result in ('failure', 'cancelled', 'skipped' if job == 'changes' else 'success'):
+                        bad = json.loads(json.dumps(outcomes))
+                        bad[job]['result'] = result
+                        self.assertNotEqual(self.run_gate(bad, event, mode=mode).returncode, 0, (job, result))
+
+    PUSH_KEPT = ('changes', 'tooling-contracts', 'build-contracts')
+
+    def test_push_reuse_still_runs_cache_writers_the_guide_lint_and_risky_compose_reports(self):
+        """A reused push skips the unit suites but keeps cache writers, the guide, lint when needed and Compose reports."""
+        for campaigns, compose in (('true', 'success'), ('false', 'skipped')):
+            for lint in ('true', 'false'):
+                base = self.successful_outcomes('push')
+                base['changes']['outputs'].update(supplemental_campaigns=campaigns, lint_writer=lint)
+                kept = self.PUSH_KEPT + (('compose-compiler',) if compose == 'success' else ()) + (
+                    ('static-analysis',) if lint == 'true' else ())
+                outcomes = self.reused_outcomes(base, 'push', kept)
+                with self.subTest(campaigns=campaigns, lint=lint):
+                    self.assertEqual(self.run_gate(outcomes, 'push').returncode, 0)
+                    for job in self.dependencies:
+                        for result in ('failure', 'cancelled', 'skipped' if outcomes[job]['result'] == 'success' else 'success'):
+                            bad = json.loads(json.dumps(outcomes))
+                            bad[job]['result'] = result
+                            self.assertNotEqual(self.run_gate(bad, 'push').returncode, 0, (campaigns, lint, job, result))
+
+    def test_reuse_needs_a_recorded_run_and_a_matching_context(self):
+        """A reuse claim without a numeric run, or in the wrong event or lane, is rejected."""
+        tree = self.reused_outcomes(self.successful_outcomes('merge_group'), 'tree')
+        push = self.reused_outcomes(self.successful_outcomes('push'), 'push', self.PUSH_KEPT + ('compose-compiler',))
+        self.assertEqual(self.run_gate(tree, 'pull_request').returncode, 0)
+        self.assertNotEqual(self.run_gate(tree, 'pull_request', base='develop').returncode, 0)
+        for bad_run in ('', 'abc', '12x', None):
+            for outcomes, event in ((tree, 'pull_request'), (push, 'push')):
+                changed = json.loads(json.dumps(outcomes))
+                changed['changes']['outputs']['reuse_run'] = bad_run
+                self.assertNotEqual(self.run_gate(changed, event).returncode, 0, (bad_run, event))
+        for value in ('', 'TREE', 'all', None):
+            changed = json.loads(json.dumps(tree))
+            changed['changes']['outputs']['reuse'] = value
+            self.assertNotEqual(self.run_gate(changed, 'pull_request').returncode, 0, value)
+        # The queue never accepts a reused pull request result, whatever the outputs claim.
+        for event in ('merge_group', 'push', 'schedule', 'workflow_dispatch'):
+            self.assertNotEqual(self.run_gate(tree, event).returncode, 0, event)
+        for event in ('pull_request', 'merge_group', 'schedule', 'workflow_dispatch'):
+            self.assertNotEqual(self.run_gate(push, event).returncode, 0, event)
+        # The lint-writer claim must be well formed and only a reused push may make it.
+        for value in ('', 'yes', None):
+            changed = json.loads(json.dumps(push))
+            changed['changes']['outputs']['lint_writer'] = value
+            self.assertNotEqual(self.run_gate(changed, 'push').returncode, 0, value)
+        for outcomes, event in ((tree, 'pull_request'), (self.successful_outcomes('merge_group'), 'merge_group')):
+            changed = json.loads(json.dumps(outcomes))
+            changed['changes']['outputs']['lint_writer'] = 'true'
+            self.assertNotEqual(self.run_gate(changed, event).returncode, 0, event)
+        # A draft run never reuses, and neither does the documentation shortcut or an unselected lane.
+        self.assertNotEqual(self.run_gate(self.reused_outcomes(self.successful_outcomes('merge_group'), 'tree'),
+                                          draft='true').returncode, 0)
+        docs = json.loads(json.dumps(tree))
+        docs['changes']['outputs'].update(docs_only='true', supplemental_campaigns='false')
+        self.assertNotEqual(self.run_gate(docs, 'pull_request').returncode, 0)
+        legacy = self.reused_outcomes(self.successful_outcomes(), 'tree')
+        self.assertNotEqual(self.run_gate(legacy).returncode, 0)
+
+    def test_reuse_gates_every_heavy_job_and_records_proofs_only_from_real_validation(self):
+        """Heavy jobs honor a verified reuse, and a proof is written only after real PR validation."""
+        for name in ('offline-zsp', 'compile-tests', 'static-analysis', 'tests', 'coverage', 'secondary-variant'):
+            header = self.job_block(self.workflow, name).split('    steps:', 1)[0]
+            self.assertIn("needs.changes.outputs.reuse == 'none'", header, name)
+        # Pushes are the only lint cache writers, so a reused push that changed lint inputs still lints.
+        lint = self.job_block(self.workflow, 'static-analysis').split('    steps:', 1)[0]
+        self.assertIn("(needs.changes.outputs.reuse == 'none' || (needs.changes.outputs.reuse == 'push' && "
+                      "needs.changes.outputs.lint_writer == 'true'))", lint)
+        # A reused push keeps the job that refreshes Gradle caches and stages the Maestro APK, the
+        # one that assembles the manual testing guide, and the Compose reports master pushes own.
+        for name in ('tooling-contracts', 'build-contracts', 'compose-compiler'):
+            header = self.job_block(self.workflow, name).split('    steps:', 1)[0]
+            self.assertIn("needs.changes.outputs.reuse != 'tree'", header, name)
+            self.assertNotIn("reuse == 'none'", header, name)
+        for output in ('reuse', 'reuse_run', 'tree', 'lint_writer'):
+            self.assertIn(f'      {output}: ${{{{ steps.reuse.outputs.{output} }}}}\n', self.changes)
+        self.assertIn('      pr_base: ${{ steps.classify.outputs.pr_base }}\n', self.changes)
+        self.assertIn('      proof_base: ${{ steps.classify.outputs.proof_base }}\n', self.changes)
+        self.assertIn('      actions: read\n', self.changes)
+        self.assertNotIn('actions: write', self.changes)
+        lookup = self.named_step(self.changes, 'Look for a verified result on identical content')
+        self.assertIn('vars.ANDROID_CI_REUSE', lookup)
+        self.assertIn('scripts/ci_reuse.py', lookup)
+        self.assertIn('--before "$CI_BEFORE_SHA"', lookup)
+        self.assertIn('CI_BEFORE_SHA: ${{ github.event.before }}', lookup)
+        self.assertIn('CI_BASE_SHA: ${{ steps.classify.outputs.proof_base }}', lookup)
+        self.assertIn("printf 'reuse=none\\nreuse_run=\\ntree=\\nlint_writer=false\\n' >> \"$GITHUB_OUTPUT\"", lookup)
+        for name in ('Write the validated tree proof', 'Retain the validated tree proof'):
+            step = self.named_step(self.gate, name)
+            for condition in ('success()', "github.event_name == 'pull_request'",
+                              "github.base_ref == 'master'", "needs.changes.outputs.proof_base != ''",
+                              "needs.changes.outputs.reuse == 'none'", "needs.changes.outputs.docs_only == 'false'"):
+                self.assertIn(condition, step, (name, condition))
+            # A proof is an optimisation, so an artifact-service error must not fail the required check.
+            self.assertIn('continue-on-error: true', step, name)
+        proof = self.named_step(self.gate, 'Retain the validated tree proof')
+        self.assertIn('name: android-ci-attest-master-${{ needs.changes.outputs.proof_base }}-'
+                      '${{ needs.changes.outputs.ci_mode }}-${{ needs.changes.outputs.tree }}', proof)
+        self.assertIn('retention-days: 7', proof)
+        self.assertIn('id: proof_upload', proof)
+        self.assertIn('name: Record validated tree proof ${{ steps.proof_upload.outputs.artifact-id }}', self.gate)
+        self.assertIn("steps.proof_upload.outcome == 'success'", self.gate)
+
+    def test_pr_tooling_uses_the_verified_checkout_base(self):
+        """Guide and source-size checks use the same verified base as PR classification."""
+        manual = self.named_step(self.tooling_contracts, 'Validate manual release guide')
+        size = self.named_step(self.tooling_contracts, 'Check the source file size baseline only shrinks')
+        self.assertIn('PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}', manual)
+        self.assertIn('${PR_BASE_SHA:?', manual)
+        self.assertIn('BASE_SHA: ${{ needs.changes.outputs.pr_base || github.event.merge_group.base_sha }}', size)
+
+    def test_classifier_and_lookup_run_first_and_isolated_before_other_pr_code(self):
+        """Nothing PR-controlled runs before the steps that decide the lane, the tree and the reuse."""
+        steps = re.findall(r'^      - name: (.+)$', self.changes, re.MULTILINE)
+        classify = 'Classify complete PR diff'
+        lookup = 'Look for a verified result on identical content'
+        self.assertEqual(steps, ['Checkout', 'Read current full-CI override', classify, lookup,
+                                 'Require Stable MarmotKit on master',
+                                 'Verify Stable promotions on develop',
+                                 'Test conservative CI classification'])
+        for name, command in ((classify, 'python3 -I scripts/check_ci_changes.py'),
+                              (lookup, 'python3 -I scripts/ci_reuse.py')):
+            step = self.named_step(self.changes, name)
+            self.assertIn(command, step)
+            self.assertIn("GIT_NO_REPLACE_OBJECTS: '1'", step)
+
+    def test_merge_group_fail_fast_watches_without_joining_the_aggregate(self):
+        """The watcher cancels a failed or dropped queue run, runs no repository code and never gates."""
+        watcher = self.job_block(self.workflow, 'merge-group-fail-fast')
+        self.assertIn("    if: github.event_name == 'merge_group'\n", watcher)
+        self.assertIn('    continue-on-error: true\n', watcher)
+        self.assertIn('      actions: write\n      checks: read\n      contents: read\n', watcher)
+        for forbidden in ('actions/checkout', './gradlew', 'secrets', 'checks: write', 'contents: write'):
+            self.assertNotIn(forbidden, watcher)
+        required = re.search(r'REQUIRED_JOB: (.+)', watcher).group(1)
+        self.assertIn(f'    name: {required}${{{{', self.gate)
+
+    def run_watcher(self, polls, head_ref='', ref_sha=''):
+        """Run the watcher's real shell against a fake `gh`, returning (exit code, recorded calls)."""
+        step = self.named_step(self.job_block(self.workflow, 'merge-group-fail-fast'),
+                               'Cancel the run when a job fails')
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for number, rows in enumerate(polls, 1):
+                (root / f'jobs.{number}').write_text(''.join('\t'.join(row) + '\n' for row in rows))
+            (root / 'jobs.last').write_text((root / f'jobs.{len(polls)}').read_text())
+            fake = root / 'bin'
+            fake.mkdir()
+            (fake / 'gh').write_text(textwrap.dedent('''\
+                #!/bin/bash
+                echo "$*" >> "$FAKE_LOG"
+                case "$*" in
+                  *"/jobs?per_page=100"*)
+                    n=$(cat "$FAKE_DIR/count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_DIR/count"
+                    f="$FAKE_DIR/jobs.$n"; [[ -f "$f" ]] || f="$FAKE_DIR/jobs.last"; cat "$f" ;;
+                  *"/annotations"*) echo "annotation" ;;
+                  *"git/matching-refs"*) printf '%s\\n' "$FAKE_REF_SHA" ;;
+                esac
+                '''))
+            (fake / 'sleep').write_text('#!/bin/bash\nexit 0\n')
+            for tool in fake.iterdir():
+                tool.chmod(0o755)
+            log = root / 'log'
+            log.write_text('')
+            result = subprocess.run(['bash', '-c', script], capture_output=True, text=True, timeout=60, env={
+                **os.environ, 'PATH': f'{fake}:{os.environ["PATH"]}', 'FAKE_DIR': str(root), 'FAKE_LOG': str(log),
+                'FAKE_REF_SHA': ref_sha, 'GH_TOKEN': 'x',
+                'GH_REPO': 'o/r', 'RUN_ID': '9', 'HEAD_REF': head_ref, 'HEAD_SHA': 'b' * 40,
+                'REQUIRED_JOB': 'Compile, test, ktlint, detekt, Android lint'})
+            return result.returncode, log.read_text()
+
+    def test_fail_fast_cancels_on_the_first_failed_job_and_otherwise_waits(self):
+        """A failed job cancels the run at once, while skips and the aggregate's start never do."""
+        url = 'https://api.github.com/check-runs/1'
+        healthy = [('Android lint (Zapstore)', 'in_progress', '', url), ('changes', 'completed', 'skipped', url)]
+        aggregate = healthy + [('Compile, test, ktlint, detekt, Android lint', 'queued', '', url)]
+        code, calls = self.run_watcher([healthy, healthy, aggregate])
+        self.assertEqual(code, 0)
+        self.assertNotIn('run cancel', calls)
+        failed = [('Unit tests (Zapstore, shard 0)', 'completed', 'failure', url)] + healthy
+        code, calls = self.run_watcher([failed])
+        self.assertEqual(code, 0)
+        self.assertIn('run cancel 9', calls)
+        self.assertIn('/annotations', calls)
+        code, calls = self.run_watcher([[('Unit tests (Zapstore, shard 0)', 'completed', 'cancelled', url)]])
+        self.assertIn('run cancel 9', calls)
+
+    def test_fail_fast_cancels_a_dropped_group_only_after_two_consecutive_misses(self):
+        """A group the queue dropped is cancelled after two clean lookups, never on one or a failure."""
+        ref = 'refs/heads/gh-readonly-queue/master/pr-1-abc'
+        url = 'https://api.github.com/check-runs/1'
+        healthy = [('Android lint (Zapstore)', 'in_progress', '', url)]
+        aggregate = healthy + [('Compile, test, ktlint, detekt, Android lint', 'queued', '', url)]
+        code, calls = self.run_watcher([healthy] * 4, head_ref=ref, ref_sha='c' * 40)
+        self.assertEqual(code, 0)
+        self.assertIn('run cancel 9', calls)
+        self.assertEqual(calls.count('/jobs?per_page=100'), 2)
+        # One miss is not enough: the aggregate starting on the next poll ends the watch.
+        code, calls = self.run_watcher([healthy, aggregate], head_ref=ref, ref_sha='c' * 40)
+        self.assertEqual(code, 0)
+        self.assertNotIn('run cancel', calls)
+        # The group's branch still points at this commit, so the run keeps going until the aggregate starts.
+        code, calls = self.run_watcher([healthy, healthy, healthy, aggregate], head_ref=ref, ref_sha='b' * 40)
+        self.assertEqual(code, 0)
+        self.assertNotIn('run cancel', calls)
+
     def test_job_caches(self):
         """Every workload restores its own task cache; only master writes.
 
@@ -451,7 +698,8 @@ class AndroidCiGateTest(unittest.TestCase):
 
         Each writer adds a few hundred MB per master push. Matrix duplicates and
         master-only jobs read whichever entry is newest instead, so two pushes
-        fit in the repository cache quota.
+        fit in the repository cache quota. Jobs that decode a signing keystore
+        restore nothing, because preview builds run PR code on master's cache scope.
         """
         master_only = "github.ref != 'refs/heads/master' }}"
         expected = {
@@ -461,9 +709,9 @@ class AndroidCiGateTest(unittest.TestCase):
                 '${{ ' + master_only,
                 'true',
             ],
-            'android-production-release.yml': ['true'],
+            'android-production-release.yml': ['disabled'],
             'android-release-runtime.yml': ['true', 'true'],
-            'android-staging-apk.yml': ['true', 'true', 'true'],
+            'android-staging-apk.yml': ['disabled', 'true', 'true'],
             'codeql.yml': ['true'],
             'dependency-submission.yml': ['true'],
             'fuzz-scheduled.yml': ['true'],
@@ -476,7 +724,9 @@ class AndroidCiGateTest(unittest.TestCase):
                     workflow,
                 )
                 found = [
-                    match.group(1) if (match := re.search(r'cache-read-only: (.+)\n', step)) else None
+                    'disabled'
+                    if 'cache-disabled: true\n' in step
+                    else match.group(1) if (match := re.search(r'cache-read-only: (.+)\n', step)) else None
                     for step in steps
                 ]
                 self.assertEqual(found, values)
@@ -484,7 +734,7 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_build_phases(self):
         """Packaging runs independently, with phase-specific diagnostics."""
         self.assertIn(
-            """phase: ${{ fromJSON(((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || '["tooling", "baseline"]') }}""",
+            """phase: ${{ fromJSON(((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "baseline"]')) }}""",
             self.build_contracts)
         self.assertIn('fail-fast: false', self.build_contracts)
         for name, phase in (
@@ -496,6 +746,50 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertIn(f"if: matrix.phase == '{phase}'", step)
         self.assertIn('android-ci-reports-build-contracts-${{ matrix.phase }}', self.build_contracts)
         self.assertIn('android-ci-gradle-profiles-build-contracts-${{ matrix.phase }}', self.build_contracts)
+
+    def test_shipping_phases_fail_the_required_check_on_a_dex_budget_violation(self):
+        """Each shipping phase budgets its own unsigned R8 build, and nothing turns a failure into a pass."""
+        steps = ('Assemble shipping R8 APK for the DEX method budget', 'Locate shipping R8 APK',
+                 'Enforce shipping post-R8 DEX method budget')
+        for name in steps:
+            with self.subTest(step=name):
+                step = self.named_step(self.build_contracts, name)
+                self.assertIn("        if: endsWith(matrix.phase, 'ZapstoreRelease')\n", step)
+                self.assertNotIn('continue-on-error', step)
+                self.assertNotIn('|| true', step)
+        # Each step must measure its own phase, so the staging leg can never budget a production build.
+        for name in steps[:2]:
+            self.assertIn('          SHIPPING_VARIANT: ${{ matrix.phase }}\n',
+                          self.named_step(self.build_contracts, name))
+        build = self.named_step(self.build_contracts, steps[0])
+        self.assertIn("WHITENOISE_ALLOW_UNSIGNED_RELEASE: 'true'", build)
+        self.assertNotIn('KEYSTORE', build)
+        self.assertNotIn('allowUnconfiguredProductionFirebase', build)
+        self.assertIn('./gradlew ":app:assemble$task" -x ":app:lintVital$task"', build)
+        # The audit flag keeps or drops staging code, so the budget measures the value staging ships with.
+        staging_apk = WORKFLOW.with_name('android-staging-apk.yml').read_text()
+        for name, value in (('WHITENOISE_AUDIT_RUNTIME_REQUIRED', "'true'"),
+                            ('WHITENOISE_AUDIT_DATA_MODE', 'obfuscated_sensitive_data')):
+            with self.subTest(flag=name):
+                self.assertIn(f'          {name}: {value}\n', build)
+                self.assertIn(f"printf '{name}={value.strip(chr(39))}\\n'", staging_apk)
+        budget = self.named_step(self.build_contracts, steps[2])
+        self.assertIn('        run: >-\n          python3 scripts/dex_method_budget.py\n', budget)
+        self.assertIn('          DEX_BUDGET_VARIANT: ${{ matrix.phase }}\n', budget)
+        self.assertIn('--apk "$DEX_BUDGET_APK_PATH"', budget)
+        self.assertIn('DEX_BUDGET_APK_PATH: ${{ steps.shipping_apk.outputs.path }}', budget)
+        self.assertIn('--mapping "app/build/outputs/mapping/$DEX_BUDGET_VARIANT/mapping.txt"', budget)
+        self.assertIn('--variant "$DEX_BUDGET_VARIANT"', budget)
+        self.assertIn('${{ github.sha }}', budget)
+        positions = [self.build_contracts.index(f'      - name: {name}\n') for name in steps]
+        self.assertEqual(sorted(positions), positions)
+        report = self.named_step(self.build_contracts, 'Upload shipping DEX method report')
+        self.assertIn("if: ${{ always() && endsWith(matrix.phase, 'ZapstoreRelease') }}", report)
+        # A retried shipping phase must replace its earlier attempt's artifacts rather than fail on the name.
+        timings = self.named_step(self.build_contracts, 'Upload Gradle timing reports')
+        for upload in (report, timings):
+            self.assertIn('          overwrite: true\n', upload)
+        self.assertIn('build-contracts', self.dependencies)
 
     def test_dependency_qualification_follows_a_restored_committed_trust_root(self):
         """After a capture, qualification runs only once the trust-root check has restored and proved committed bytes."""
@@ -600,7 +894,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertTrue(all(' --no-daemon ' not in step for step in invocations + [api]))
 
         for name in ('Compile (Kotlin)', 'ktlint and detekt',
-                     'Assemble app for Baseline Profile verification'):
+                     'Assemble app for Baseline Profile verification',
+                     'Assemble shipping R8 APK for the DEX method budget'):
             isolated = self.named_step(self.build_contracts, name)
             self.assertIn(' --no-daemon ', isolated)
             self.assertNotIn(' --daemon ', isolated)
@@ -802,7 +1097,7 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertIn('  workflow_dispatch:', events)
             self.assertIn('${{ github.event_name }}-${{ github.event_name ==', workflow)
             self.assertIn("'merge_group' && github.run_id || github.ref", workflow)
-            self.assertIn('  pull_request:\n    branches: [master]', events)
+            self.assertIn('  pull_request:\n    branches: [master, develop]', events)
             self.assertIn('    types: [opened, synchronize, reopened, ready_for_review]\n', events)
 
     def test_drafts_defer_only_heavy_lanes(self):
@@ -815,7 +1110,8 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertNotIn('draft', self.named_step(self.coverage, 'Require every committed screenshot golden to be compared'))
         for name in ('Download shard coverage data', 'Coverage gate and report (Kover)',
                      'Runtime listener and viewport restoration coverage floors'):
-            self.assertIn("${{ !github.event.pull_request.draft || needs.changes.outputs.full_matrix == 'true' }}",
+            self.assertIn("${{ needs.changes.outputs.precheck != 'true' && "
+                          "(!github.event.pull_request.draft || needs.changes.outputs.full_matrix == 'true') }}",
                           self.named_step(self.coverage, name))
         self.assertNotIn('draft', self.named_step(self.tests_job, 'Unit tests'))
         self.assertIn('PR_DRAFT: ${{ github.event.pull_request.draft == true }}', self.gate)
@@ -886,7 +1182,7 @@ class AndroidCiGateTest(unittest.TestCase):
     def precheck_outcomes(self, draft='false'):
         outcomes = self.successful_outcomes(draft=draft)
         outcomes['changes']['outputs'].update(precheck='true', ci_mode='precheck', supplemental_campaigns='false')
-        for job in ('tests', 'coverage', 'static-analysis', 'secondary-variant', 'compose-compiler'):
+        for job in ('static-analysis', 'secondary-variant', 'compose-compiler'):
             outcomes[job]['result'] = 'skipped'
         return outcomes
 
@@ -980,7 +1276,7 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_test_compilation_is_isolated_by_flavor_and_shared_with_unit_shards(self):
         header = self.compile_tests.split('    steps:', 1)[0]
         self.assertIn('    needs: changes\n', header)
-        self.assertIn("    if: needs.changes.outputs.docs_only != 'true'\n", header)
+        self.assertIn("    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'\n", header)
         self.assertNotIn('draft', header)
         self.assertIn(self.tests_job.split('        flavor: ', 1)[1].split('\n', 1)[0]
                       .replace("&& '[\"Zapstore\"]'", "&& needs.changes.outputs.precheck != 'true' && '[\"Zapstore\"]'"),
@@ -1004,8 +1300,11 @@ class AndroidCiGateTest(unittest.TestCase):
                 tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
                 self.assertEqual(len(tasks), 6 if android_test else 4, precheck)
                 self.assertEqual(any('AndroidTest' in task for task in tasks), android_test, precheck)
+                self.assertIn('-Pkotlin.daemon.jvmargs=-Xmx5g', result.stdout.splitlines())
         upload = self.named_step(self.compile_tests, 'Share compiled outputs with the unit shards')
-        self.assertIn("needs.changes.outputs.precheck != 'true'", upload)
+        shared = "(needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')"
+        self.assertIn(shared, upload)
+        self.assertIn(shared, self.named_step(self.compile_tests, 'Package new build-cache entries'))
         self.assertIn('name: unit-compile-cache-${{ matrix.flavor }}', upload)
         self.assertIn('retention-days: 1', upload)
         self.assertIn('overwrite: true', upload)
@@ -1024,7 +1323,6 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('--max-workers=1', step)
         self.assertIn('--no-daemon', step)
         self.assertNotIn('assemble', step)
-        self.assertNotIn('Xmx', step)
         self.assertIn('timeout-minutes: 25', step)
         self.assertIn('timeout-minutes: 35', self.compile_tests)
         tooling = self.named_step(self.build_contracts, 'Compile (Kotlin)')
@@ -1040,13 +1338,70 @@ class AndroidCiGateTest(unittest.TestCase):
         precheck = tooling.split('if [[ "$CI_PRECHECK" == true ]]; then', 1)[1].split('else', 1)[0]
         self.assertNotIn('assemble', precheck)
         self.assertIn("needs.changes.outputs.precheck == 'true'", self.build_contracts)
-        for job in (self.static_analysis, self.tests_job, self.secondary, self.compose_compiler):
+        for job in (self.static_analysis, self.secondary, self.compose_compiler):
             self.assertIn("needs.changes.outputs.precheck != 'true'", job.split('    steps:', 1)[0])
+        # Prechecks run the Zapstore screenshot shards and the golden check; Kover stays at integration.
+        self.assertNotIn('precheck', self.tests_job.split('    steps:', 1)[0])
+        self.assertNotIn('precheck', self.coverage.split('    steps:', 1)[0])
         self.assertIn("cancel-in-progress: ${{ github.event_name != 'merge_group' }}", self.workflow)
         for name in ('Upload reports', 'Upload Gradle timing reports',
                      'Verify selected dependency security floors'):
             self.named_step(self.compile_tests, name)
         self.assertIn('android-ci-reports-compile-tests-${{ matrix.flavor }}', self.compile_tests)
+
+    def run_recorded_step(self, job, step_name, flavor, precheck, full, shard='0'):
+        """Run one workflow step with a Gradle wrapper that prints its arguments."""
+        step = self.named_step(job, step_name)
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        script = script.replace('${{ matrix.flavor }}', flavor)
+        with tempfile.TemporaryDirectory() as directory:
+            wrapper = Path(directory) / 'gradlew'
+            wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+            wrapper.chmod(0o755)
+            for relative in ('scripts/run_unit_tests_with_diagnostics.py',
+                             'scripts/check_screenshot_baseline_owners.py',
+                             'config/screenshot-baseline-owners.txt'):
+                copy = Path(directory) / relative
+                copy.parent.mkdir(exist_ok=True)
+                copy.write_bytes((ROOT / relative).read_bytes())
+            result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
+                cwd=directory, capture_output=True, text=True,
+                env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
+                     'ORG_GRADLE_PROJECT_ciTestShard': shard,
+                     'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.splitlines()
+
+    def test_precheck_unit_shards_verify_only_registered_golden_owners(self):
+        """PR prechecks catch screenshot mismatches before the queue; full suites stay unfiltered."""
+        registry = (ROOT / 'config/screenshot-baseline-owners.txt').read_text()
+        expected = gradle_test_args(registry)
+        for shard in ('0', '3'):
+            arguments = self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', shard)
+            task = arguments.index(':app:testDevZapstoreDebugUnitTest')
+            self.assertEqual(arguments[task + 1:task + 1 + len(expected)], expected)
+            self.assertEqual(arguments.count('--tests'), expected.count('--tests'))
+            self.assertIn('-Proborazzi.test.verify=true', arguments)
+            self.assertFalse([argument for argument in arguments if 'kover' in argument.lower()], shard)
+        for flavor, full in (('Zapstore', 'false'), ('Zapstore', 'true'), ('Play', 'true')):
+            arguments = self.run_recorded_step(self.tests_job, 'Unit tests', flavor, 'false', full)
+            self.assertNotIn('--tests', arguments, (flavor, full))
+            self.assertEqual('Zapstore' == flavor, ':app:koverGenerateArtifactDevZapstoreDebug' in arguments)
+        for name in ('Upload shard coverage data', 'Pack Kover class directories', 'Upload Kover class directories'):
+            self.assertIn("needs.changes.outputs.precheck != 'true'", self.named_step(self.tests_job, name))
+        upload = self.named_step(self.tests_job, 'Upload reports')
+        self.assertIn('if: always()', upload)
+        self.assertIn('app/build/outputs/roborazzi/', upload)
+        # A registry gap fails the precheck: coverage compares the shards' union, without Kover.
+        steps = re.findall(r'^      - name: (.+)$', self.coverage, re.MULTILINE)
+        ungated = {'Checkout', 'Download shard golden comparison evidence',
+                   'Require every committed screenshot golden to be compared',
+                   'Upload coverage report', 'Upload Gradle timing reports'}
+        self.assertLess(ungated, set(steps))
+        for name in set(steps) - ungated:
+            self.assertIn("if: ${{ needs.changes.outputs.precheck != 'true' && ", self.named_step(self.coverage, name), name)
+        for name in ungated - {'Upload coverage report', 'Upload Gradle timing reports'}:
+            self.assertNotIn('precheck', self.named_step(self.coverage, name), name)
 
     def test_instrumented_compile_tasks_have_one_owner_per_mode(self):
         """Execute real task selectors with a recording wrapper, never Android tooling."""
@@ -1057,26 +1412,10 @@ class AndroidCiGateTest(unittest.TestCase):
                 (self.tests_job, 'Unit tests', 'Zapstore'),
                 (self.tests_job, 'Unit tests', 'Play'),
             ):
-                if precheck == 'true' and job == self.tests_job:
+                if precheck == 'true' and job == self.tests_job and flavor == 'Play':
                     continue
-                step = self.named_step(job, step_name)
-                script = textwrap.dedent(step.split('        run: |\n', 1)[1])
-                script = script.replace('${{ matrix.flavor }}', flavor)
-                with tempfile.TemporaryDirectory() as directory:
-                    wrapper = Path(directory) / 'gradlew'
-                    wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
-                    wrapper.chmod(0o755)
-                    diagnostics = Path(directory) / 'scripts/run_unit_tests_with_diagnostics.py'
-                    diagnostics.parent.mkdir()
-                    diagnostics.write_bytes(Path(__file__).with_name('run_unit_tests_with_diagnostics.py').read_bytes())
-                    result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
-                        cwd=directory, capture_output=True, text=True,
-                        env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
-                             'ORG_GRADLE_PROJECT_ciTestShard': '0',
-                             'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    owners.extend(argument for argument in result.stdout.splitlines()
-                                  if argument.endswith('AndroidTestKotlin'))
+                arguments = self.run_recorded_step(job, step_name, flavor, precheck, full)
+                owners.extend(argument for argument in arguments if argument.endswith('AndroidTestKotlin'))
             expected = ([] if precheck == 'true' else
                         [':app:compileDevZapstoreDebugAndroidTestKotlin'] if full == 'false' else
                         [':app:compileDevZapstoreDebugAndroidTestKotlin',

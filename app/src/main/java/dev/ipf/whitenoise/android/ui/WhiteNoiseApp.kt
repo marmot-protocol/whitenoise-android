@@ -2,8 +2,6 @@ package dev.ipf.whitenoise.android.ui
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.speech.RecognizerIntent
 import android.view.ViewTreeObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,8 +12,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,7 +34,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -63,7 +58,7 @@ import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.ownsGroupChange
+import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.ui.common.AppLockScreen
@@ -71,22 +66,21 @@ import dev.ipf.whitenoise.android.ui.common.ExplanationSheetHost
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
+import dev.ipf.whitenoise.android.ui.common.RootToastSnackbarEffect
 import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
 import dev.ipf.whitenoise.android.ui.common.StartupLoadingScreen
 import dev.ipf.whitenoise.android.ui.common.StartupLocalProjectionScreen
-import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeRegion
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSnackbarTimeoutEffect
 import dev.ipf.whitenoise.android.ui.common.WarmResumeUsefulSurface
-import dev.ipf.whitenoise.android.ui.common.finishLocalDeleteSnackbar
+import dev.ipf.whitenoise.android.ui.common.followedPeopleFor
 import dev.ipf.whitenoise.android.ui.common.rememberExplanationHostState
 import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
-import dev.ipf.whitenoise.android.ui.group.GroupChangeConfirmationDialog
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.NotificationFirstFrameWatchdog
@@ -100,19 +94,18 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingScreen
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
+import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
 import dev.ipf.whitenoise.android.ui.settings.StartupUsageDiagnosticsPrompt
 import dev.ipf.whitenoise.android.ui.settings.WipeOutcomeSheet
 import dev.ipf.whitenoise.android.ui.settings.WipeProgressSheet
+import dev.ipf.whitenoise.android.ui.settings.rememberKeyFileExport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-internal const val TRANSIENT_NOTICE_DURATION_MILLIS = 2_000L
 
 /** Keeps exactly one dictation control visible without duplicating the origin composer. */
 internal fun shouldShowConversationDictationPersistentControl(
@@ -140,24 +133,9 @@ internal fun shouldShowConversationDictationPersistentControl(
             -> false
         }
 
-@Composable
-@Suppress("FunctionNaming")
-internal fun TransientNoticeTimeoutEffect(
-    notice: TransientNotice?,
-    onClear: (TransientNotice) -> Unit,
-) {
-    LaunchedEffect(notice) {
-        notice ?: return@LaunchedEffect
-        delay(TRANSIENT_NOTICE_DURATION_MILLIS)
-        onClear(notice)
-    }
-}
-
 /**
- * The shell's notice layout (#3312): persistent top strips first, then the shell's temporary-banner slot, then the
- * destination, with durable bottom controls last. The slot presents banners only for destinations that have no
- * slot of their own below their bars, and it sits in the top region, so bottom chrome such as a composer or a
- * form action bar keeps its own size and keyboard handling while a banner appears, clears or is dismissed.
+ * Notice layout (#3312): persistent top strips, temporary-banner slot, destination, then durable bottom controls.
+ * Destinations with no slot below their bars use the top slot; bottom chrome and keyboard handling stay stable.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -181,6 +159,7 @@ internal fun ShellTransientNoticeLayout(
             slot = slot,
             notice = notice,
             scope = null,
+            confirmationNeedsStatusInset = !persistentTopContentConsumesStatusBars,
             modifier = if (bannerOwnsStatusBar) Modifier.statusBarsPadding() else Modifier,
         )
         Box(
@@ -234,21 +213,21 @@ internal fun WhiteNoiseApp(
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
-
     val diagnosticsPromptOwner = mainShellStateHolder.startupDiagnosticsPrompt(appState.runtimeGeneration)
     val diagnosticsPromptOpen = diagnosticsPromptOwner.prompt.visible || diagnosticsPromptOwner.busy
     val diagnosticsEligible = appState.phase == AppPhase.Ready && appState.activeAccountRef != null
 
-    // One owner decides which top slot shows the app's temporary banners; under app lock none does.
     val topNoticeHost =
         remember(appState, snackbarHostState) {
             TopNoticeHost(
                 snackbarHostState = snackbarHostState,
                 notice = { appState.transientNotice },
+                partial = appState::currentPartialNotice,
+                dismissNotice = appState::clearTransientNotice,
                 presentationAllowed = { !appState.appLock.screenVisible },
+                present = { titleRes, kind -> appState.presentTransient(titleRes, kind = kind) },
             )
         }
-    val toast = appState.toast
     val transientNotice = appState.transientNotice
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -266,7 +245,6 @@ internal fun WhiteNoiseApp(
     val dictationState = dictation.state
     val dictationPermissionRequestId = dictation.permissionRequestId
     val dictationProviderActivityRequestId = dictation.providerActivityRequestId
-    val density = LocalDensity.current
     var firstUsefulFrameRecorded by remember(warmResumeTraceToken, warmResumeEpoch) { mutableStateOf(false) }
     val visibleShareRequest = mainShellStateHolder.visibleShareRequest
     val visibleShareDirectGroupId =
@@ -288,8 +266,7 @@ internal fun WhiteNoiseApp(
         !inboundRoutePending &&
             appState.pendingWipeReport == null &&
             appState.appSelfUpdateState == AppSelfUpdateState.Idle
-    val dictationImeVisible =
-        WindowInsets.ime.getBottom(density) > WindowInsets.navigationBars.getBottom(density)
+    val dictationImeVisible = rememberDictationImeVisible()
     val firstUsefulFrameReady =
         mainShellStateHolder.prepareFirstUsefulFrame(
             phase = appState.phase,
@@ -384,12 +361,9 @@ internal fun WhiteNoiseApp(
 
     LaunchedEffect(Unit) {
         appState.bootstrap()
-        // Stale share-temp janitor. Runs once per process start, off the
-        // main thread because directory walks on cold cache can take a
-        // moment. Files in `shared_media` from earlier sessions that
-        // any external reader has long since finished with are deleted.
         withContext(Dispatchers.IO) {
             sweepStaleSharedMedia(context, SHARED_MEDIA_MAX_AGE_MS)
+            appState.attachmentCollections.sweepExpired()
         }
     }
     LaunchedEffect(
@@ -408,6 +382,16 @@ internal fun WhiteNoiseApp(
             localProjectionAvailable = localProjectionAvailable,
         )
     }
+    LaunchedEffect(appState.phase, appState.activeAccountRef) {
+        if (appState.phase == AppPhase.Ready && appState.activeAccountRef != null) {
+            appState.notificationAskMoment.noteReady()
+        }
+    }
+    val notificationChoiceReady =
+        !diagnosticsPromptOpen &&
+            !appState.diagnostics.requiresChoice &&
+            !appState.auditUploadConsentRequired &&
+            appState.diagnostics.snapshot != null
     LaunchedEffect(
         appState.phase,
         appState.activeAccountRef,
@@ -416,58 +400,16 @@ internal fun WhiteNoiseApp(
         appState.localNotificationSettings?.localNotificationsEnabled,
         appState.runtimeGeneration,
         appState.appLock.screenVisible,
-        diagnosticsPromptOpen,
-        appState.diagnostics.requiresChoice,
-        appState.auditUploadConsentRequired,
-        appState.diagnostics.snapshot,
+        notificationChoiceReady,
     ) {
-        if (diagnosticsPromptOpen || appState.diagnostics.requiresChoice || appState.auditUploadConsentRequired) {
+        if (!notificationChoiceReady || appState.phase != AppPhase.Ready || appState.appLock.screenVisible) {
             return@LaunchedEffect
         }
-        if (appState.diagnostics.snapshot == null) return@LaunchedEffect
-        if (appState.phase != AppPhase.Ready || appState.appLock.screenVisible) return@LaunchedEffect
         appState.refreshLocalNotificationPermission()
         appState.refreshLocalNotificationSettings()
-        if (appState.shouldRequestDefaultNotificationPermission()) {
-            appState.markDefaultNotificationPermissionPromptLaunched()
-            notificationPermissionTicket = appState.diagnostics.observations.ticket()
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            appState.enableDefaultNotificationsIfReady()
-        }
+        appState.enableDefaultNotificationsIfReady()
     }
-    val deletionRetryLabel = stringResource(R.string.retry)
-    LaunchedEffect(toast, deletionRetryLabel) {
-        if (toast != null) {
-            val deletion = toast.localDeleteNotice
-            val result =
-                snackbarHostState.showSnackbar(
-                    ToastSnackbarVisuals(
-                        message =
-                            if (deletion != null) {
-                                toast.title.resolve(context)
-                            } else {
-                                listOfNotNull(
-                                    toast.title.resolve(context),
-                                    toast.detail?.resolve(context),
-                                ).joinToString("\n")
-                            },
-                        copyable = toast.copyable,
-                        tier = toast.tier,
-                        copyText = toast.diagnosticReport,
-                        details =
-                            deletion?.let {
-                                listOfNotNull(
-                                    toast.detail?.resolve(context),
-                                    toast.diagnosticReport,
-                                ).joinToString("\n\n")
-                            },
-                        actionLabel = deletion?.retry?.let { deletionRetryLabel },
-                    ),
-                )
-            finishLocalDeleteSnackbar(appState, toast, result)
-        }
-    }
+    RootToastSnackbarEffect(appState, snackbarHostState, retryLabel = stringResource(R.string.retry))
     TransientNoticeTimeoutEffect(transientNotice, appState::clearTransientNotice)
     // Snackbars time out here, at the root, so a slot that is hidden by app lock or replaced by a modal
     // cannot pause the clock and show a confirmation for its full length a second time.
@@ -503,29 +445,14 @@ internal fun WhiteNoiseApp(
                 chatTitle = { groupIdHex -> appState.activeAccountRef?.let { appState.chatTitle(it, groupIdHex) } },
             )
         }
-    LaunchedEffect(
+    InboundLinkEffect(
         inboundProfilePayload,
-        appState.phase,
-        appState.appLock.screenVisible,
-        appState.appLock.evaluationPending,
-    ) {
-        val payload = inboundProfilePayload ?: return@LaunchedEffect
-        if (appState.phase != AppPhase.Ready) return@LaunchedEffect
-        val chatLink = ChatLink.parse(payload)
-        if (chatLink != ChatLinkParse.NotChatLink) {
-            // A chat link reads which accounts hold the chat and may say so; neither happens under app lock (#3658).
-            // A key change cancels this read, so a late result cannot act on a newer link or a locked app.
-            if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@LaunchedEffect
-            val outcome = resolveChatLinkOutcome(chatLink, appState) ?: return@LaunchedEffect
-            showChatLinkOutcome(outcome)
-            onProfilePayloadHandled(payload)
-            return@LaunchedEffect onChatLinkResolved(payload, (outcome as? ChatLinkOutcome.Open)?.target)
-        }
-        if (appState.presentProfilePayload(payload)) {
-            appState.recordProductObservation(ProductObservation.PROFILE_ENTRY, profileEntryTicket)
-            onProfilePayloadHandled(payload)
-        }
-    }
+        appState,
+        profileEntryTicket,
+        onProfilePayloadHandled,
+        onChatLinkResolved,
+        showChatLinkOutcome,
+    )
     chatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
         ChatLinkAccountChooserDialog(
             choice = choice,
@@ -550,6 +477,7 @@ internal fun WhiteNoiseApp(
         // the UI but the biometric sheet waits for the real decision.
         if (appState.appLock.screenVisible && !appState.appLock.evaluationPending) onRequestAppUnlock()
     }
+    ConversationDictationMicrophoneEffects(appState, dictation, dictationState)
     LaunchedEffect(dictationPermissionRequestId) {
         if (dictationPermissionRequestId > 0L && dictation.state is ConversationDictationState.PermissionRequired) {
             if (dictation.beginPermissionRequest(dictationPermissionRequestId)) {
@@ -587,8 +515,6 @@ internal fun WhiteNoiseApp(
             dictation.cancel()
         }
     }
-
-    val customEmojiStore = rememberCustomEmojiStore(context)
     val explanationHost = rememberExplanationHostState()
     // Privacy hardening (#405): when "Force incognito keyboard" is on, wrap the
     // whole app UI so every descendant text field requests incognito mode from
@@ -597,9 +523,12 @@ internal fun WhiteNoiseApp(
         CompositionLocalProvider(
             LocalPendingCameraCaptureFiles provides mainShellStateHolder.pendingCameraCaptureFiles,
             LocalTopNoticeHost provides topNoticeHost,
-            LocalCustomEmoji provides customEmojiStore.emoji,
+            LocalKeyFileExportLauncher provides rememberKeyFileExport(appState),
+            LocalCustomEmoji provides rememberCustomEmojiStore(context).emoji,
+            LocalHiddenBuiltinEmojiSets provides rememberBuiltinEmojiSetChoices(context).pickerHidden,
             LocalInAppLinkHandler provides inAppLinkHandler,
-            LocalExplanationHost provides explanationHost.show,
+            LocalExplanationHost provides explanationHost,
+            followedPeopleFor(appState),
         ) {
             // Holding a control explains it; the lock drops any open explanation.
             ExplanationSheetHost(explanationHost, visible = !appState.appLock.screenVisible)
@@ -650,7 +579,7 @@ internal fun WhiteNoiseApp(
                         AppSelfUpdateDialog(appState = appState)
                         val setupController = appState.accountSetup.controller
                         if (setupController != null) {
-                            AccountSetupScreen(setupController, appState::randomProfilePseudonym) {
+                            AccountSetupScreen(setupController, appState::randomProfilePseudonym, appState.appLock) {
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
@@ -829,9 +758,7 @@ internal fun WhiteNoiseApp(
                         }
                         // Sign Out & Wipe chrome (#350) lives above the phase
                         // router but below the lock privacy boundary.
-                        if (appState.wipeInProgress) {
-                            WipeProgressSheet()
-                        }
+                        if (appState.wipeInProgress) WipeProgressSheet()
                         appState.pendingWipeReport?.let { report ->
                             WipeOutcomeSheet(
                                 report = report,
@@ -842,26 +769,24 @@ internal fun WhiteNoiseApp(
                 }
             }
         }
+        // Inside the scope, so the device-name field of a link request also honours the incognito keyboard.
+        AppQuestionHosts(appState, topNoticeHost)
     }
     if (!appState.appLock.screenVisible && dictationState is ConversationDictationState.ProviderSelectionRequired) {
         DictationProviderChooser(appState, onSelected = dictation::onProviderSelected, onDismiss = dictation::cancel)
     }
-    // A refused group change waits for the user's answer wherever it was started, even after its screen closed, but
-    // only while its account and runtime are current: after a switch it is withdrawn as Wait, never shown to another.
-    val groupChangeQuestion = appState.groupChangeConfirmations.pending
-    val groupChangeQuestionOwned = groupChangeQuestion?.let { appState.ownsGroupChange(it.target) } == true
-    LaunchedEffect(groupChangeQuestion, groupChangeQuestionOwned) {
-        if (!groupChangeQuestionOwned) groupChangeQuestion?.answer(proceed = false)
-    }
-    if (!appState.appLock.screenVisible && groupChangeQuestion != null && groupChangeQuestionOwned) {
-        GroupChangeConfirmationDialog(groupChangeQuestion, appState)
-    }
+    TtsPlaybackTrustWarningHost(appState)
     if (!appState.appLock.screenVisible && dictationState is ConversationDictationState.DisclosureRequired) {
         DictationDisclosureDialog(
             offlineSpeechToText = dictationState.usesOfflineSpeechToText,
-            onConfirm = dictation::acceptDisclosure,
-            onDismiss = dictation::cancel,
+            ownerKey = dictationState,
+            onConfirm = { dictation.acceptDisclosure(dictationState) },
+            onDismiss = { if (dictation.state === dictationState) dictation.cancel() },
         )
+    }
+    NotificationAskHost(appState, suppressed = !protectedPhaseReady || !notificationChoiceReady) {
+        notificationPermissionTicket = appState.diagnostics.observations.ticket()
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 
@@ -910,10 +835,3 @@ private fun WarmResumeFrameSurface(
     }
     content()
 }
-
-private tailrec fun Context.findActivity(): Activity? =
-    when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.findActivity()
-        else -> null
-    }

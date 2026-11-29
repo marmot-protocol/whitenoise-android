@@ -4,25 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "TranslationLanguagePickerSheet",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
-        "anchor": "fun TranslationLanguagePickerSheet(",
-        "test_ids": [
-          "CON-045",
-          "SET-033",
-          "SET-036"
-        ]
-      },
-      {
-        "surface": "TranslationLanguageRow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
-        "anchor": "private fun TranslationLanguageRow(",
-        "test_ids": [
-          "CON-045",
-          "SET-036"
-        ]
-      },
-      {
         "surface": "Language search field",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
         "anchor": "R.string.translation_search_languages",
@@ -41,9 +22,56 @@
         ]
       },
       {
+        "surface": "TranslationLanguageCue",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
+        "anchor": "fun TranslationLanguageCue(",
+        "test_ids": [
+          "SET-089"
+        ]
+      },
+      {
         "surface": "TranslationLanguageNoMatches",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
         "anchor": "private fun TranslationLanguageNoMatches(",
+        "test_ids": [
+          "CON-045",
+          "SET-036"
+        ]
+      },
+      {
+        "surface": "TranslationLanguagePickerPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
+        "anchor": "fun TranslationLanguagePickerPage(",
+        "test_ids": [
+          "SET-089"
+        ]
+      },
+      {
+        "surface": "TranslationLanguagePickerSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
+        "anchor": "fun TranslationLanguagePickerSheet(",
+        "test_ids": [
+          "CON-045",
+          "SET-033",
+          "SET-036",
+          "SET-089"
+        ]
+      },
+      {
+        "surface": "TranslationLanguageRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
+        "anchor": "private fun TranslationLanguageRow(",
+        "test_ids": [
+          "CON-045",
+          "SET-036"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Translation picker flag rendered beside the localized name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
+        "anchor": "flag = translationLanguageFlag(code)",
         "test_ids": [
           "CON-045",
           "SET-036"

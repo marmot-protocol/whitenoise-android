@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,9 +22,10 @@ class SensitiveClipboardCoverageTest {
             root
                 .walkTopDown()
                 .filter { it.extension == "kt" }
-                .filter { file -> file.readText().let { "EXTRA_IS_SENSITIVE" in it && "setPrimaryClip" in it } }
-                .flatMap { file ->
-                    val source = file.readText()
+                .filter { file ->
+                    file.motionOwnerSource().let { "EXTRA_IS_SENSITIVE" in it && "setPrimaryClip" in it }
+                }.flatMap { file ->
+                    val source = file.motionOwnerSource()
                     blockFunctions(source)
                         .filter { (_, body) -> "EXTRA_IS_SENSITIVE" in body && "setPrimaryClip" in body }
                         .map { (name, _) -> "${file.relativeTo(root).invariantSeparatorsPath}#$name" }
@@ -40,14 +42,43 @@ class SensitiveClipboardCoverageTest {
         assertTrue("enqueueUniqueWork(SENSITIVE_CLIP_CLEAR_WORK, ExistingWorkPolicy.REPLACE" in body)
     }
 
+    /** The signed-in UI may leave composition during handoff, so the spent-link cleanup must run before it. */
+    @Test
+    fun pairingRetiresTheBunkerLinkBeforeTheAccountHandoff() {
+        val path = "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerPairing.kt"
+        val pairing = appModuleSource(path).functionBody("pair")
+        val cleanup = pairing.indexOf("host.onBunkerLinkSpent(")
+        assertTrue(cleanup > pairing.indexOf("active.connect()"))
+        assertTrue(cleanup > pairing.indexOf("if (token != attempt) return"))
+        assertTrue(cleanup in 0 until pairing.indexOf("handOffToAccount("))
+    }
+
     /** Both Profile Keys secrets go through the helper; the public key stays an ordinary copy. */
     @Test
     fun profileKeysSecretsUseTheTimedHelper() {
         val screen = appModuleSource(ACCOUNT_KEYS)
         assertTrue("copySensitiveToClipboard(context, privateKeyLabel, " in screen)
         assertTrue("copySensitiveToClipboard(context, encryptedBackupLabel, " in screen)
-        assertTrue("copyToClipboard(context, publicKeyLabel, " in screen)
-        assertTrue("EXTRA_IS_SENSITIVE" !in screen.functionBody("copyToClipboard"))
+        assertTrue("copier.copy(npub, publicKeyLabel)" in screen)
+        assertTrue("EXTRA_IS_SENSITIVE" !in appModuleSource(PUBLIC_COPY).functionBody("copyToClipboard"))
+    }
+
+    /**
+     * Regression guard for #4151. The clipboard edge is confined to the public and sensitive writers
+     * and the Compose adapter that passes native selection clips to [ClipboardCopier].
+     */
+    @Test
+    fun onlyAllowlistedFilesWriteTheClipboardDirectly() {
+        val root = appModuleFile("src/main/java")
+        val direct = Regex("""LocalClipboardManager|setClipEntry|setPrimaryClip|\bLocalClipboard\b""")
+        val writers =
+            root
+                .walkTopDown()
+                .filter { it.extension == "kt" && direct.containsMatchIn(it.motionOwnerSource()) }
+                .map { it.relativeTo(root).invariantSeparatorsPath.removePrefix("dev/ipf/whitenoise/android/ui/") }
+                .sorted()
+                .toList()
+        assertEquals(DIRECT_WRITERS, writers)
     }
 
     /** Pairs each block-bodied function name with its body; expression bodies cannot hold two statements. */
@@ -65,7 +96,15 @@ class SensitiveClipboardCoverageTest {
     private companion object {
         val FUNCTION = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w<>?,*. ]+\.)?(\w+)\s*\(""")
         const val CLIPBOARD = "src/main/java/dev/ipf/whitenoise/android/ui/common/Clipboard.kt"
+        const val PUBLIC_COPY = "src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt"
         const val ACCOUNT_KEYS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt"
+        val DIRECT_WRITERS =
+            listOf(
+                "common/Clipboard.kt",
+                "common/ClipboardCopier.kt",
+                "conversation/messages/MessageBubble.kt",
+                "conversation/messages/MessageTextSelection.kt",
+            )
         const val HELPER = "dev/ipf/whitenoise/android/ui/common/Clipboard.kt#copySensitiveToClipboard"
     }
 }

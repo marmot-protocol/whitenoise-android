@@ -1,28 +1,42 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.ui.chats.newchat.GROUP_REVIEW_ACTOR_HEX
+import dev.ipf.whitenoise.android.ui.chats.newchat.GROUP_REVIEW_ACTOR_NPUB
+import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +52,16 @@ class GroupAbandonmentDialogScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
     private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val reviewState by lazy {
+        emptyAppState(
+            accounts =
+                listOf(
+                    testAccount(DM.accountRef, GROUP_REVIEW_ACTOR_HEX),
+                    testAccount("active", "c".repeat(64)),
+                ),
+            activeAccountRef = "active",
+        ).withGroupReviewActorNpub()
+    }
 
     /** A direct-chat review in the light theme. */
     @Test fun dmReviewLight() = capture("dm_review_light", DM)
@@ -48,11 +72,33 @@ class GroupAbandonmentDialogScreenshotTest {
     /** A group reset review on AMOLED, keeping the group wording of the same forget. */
     @Test fun groupReviewAmoled() = capture("group_review_amoled", GROUP, dark = true, amoled = true)
 
+    @Test
+    fun groupReviewLargeRtl() {
+        capture("group_review_large_rtl", GROUP, dark = true, amoled = true, scale = 2f, rtl = true)
+    }
+
     /** A long-named direct chat at 200% text in RTL keeps every line and both actions reachable. */
     @Test fun dmReviewLargeRtl() = capture("dm_review_large_rtl", LONG_DM, scale = 2f, rtl = true)
 
     /** A failed direct-chat attempt shows its readable error and a retry in the light theme. */
     @Test fun dmFailedLight() = capture("dm_failed_light", DM, status = FAILED)
+
+    @Test
+    fun dmFailedLargeRtl() {
+        capture("dm_failed_large_rtl", DM, status = FAILED, dark = true, scale = 2f, rtl = true)
+        val detail = composeRule.onNodeWithTag("group.abandon.error.detail", useUnmergedTree = true)
+        val initialBottom = detail.getUnclippedBoundsInRoot().bottom
+        composeRule.onNodeWithTag("group.abandon.error").performScrollTo()
+        val bottom = detail.assertIsDisplayed().getUnclippedBoundsInRoot().bottom
+        val copy = composeRule.onNodeWithTag("group.abandon.error.copy").assertIsDisplayed()
+        val close = composeRule.onNodeWithTag("group.abandon.cancel").assertIsDisplayed()
+        val retry = composeRule.onNodeWithTag("group.abandon.confirm").assertIsDisplayed()
+        assertTrue(bottom < initialBottom)
+        val footerTop = copy.getUnclippedBoundsInRoot().top
+        assertTrue(bottom < footerTop)
+        assertEquals(footerTop, close.getUnclippedBoundsInRoot().top)
+        assertEquals(footerTop, retry.getUnclippedBoundsInRoot().top)
+    }
 
     /** A failed group reset in the dark theme. */
     @Test fun groupFailedDark() = capture("group_failed_dark", GROUP, status = FAILED, dark = true)
@@ -82,25 +128,32 @@ class GroupAbandonmentDialogScreenshotTest {
     fun soleAdminCancelDismissesAndAbandonOpensTheReview() {
         var abandons = 0
         var dismissals = 0
+        val lifetime = mutableStateOf(0)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                GroupSoleAdminLeaveDialog(
-                    groupName = "Alice",
-                    isDm = true,
-                    onAbandon = { abandons++ },
-                    onDismiss = { dismissals++ },
-                )
+                key(lifetime.value) {
+                    GroupSoleAdminLeaveDialog(
+                        groupName = "Alice",
+                        isDm = true,
+                        onAbandon = { abandons++ },
+                        onDismiss = { dismissals++ },
+                    )
+                }
             }
         }
         composeRule.onNodeWithText(app.getString(R.string.sole_admin_abandon_hint_dm)).assertIsDisplayed()
         composeRule.onNodeWithTag("chat_info.sole_admin_leave.cancel").performClick()
+        composeRule.waitForIdle()
         assertEquals(0, abandons)
         assertEquals(1, dismissals)
+        composeRule.runOnIdle { lifetime.value++ }
         composeRule
             .onNodeWithTag("chat_info.sole_admin_leave.abandon")
             .assertTextEquals(app.getString(R.string.delete_from_device))
             .performClick()
+        composeRule.waitForIdle()
         assertEquals(1, abandons)
+        assertEquals(1, dismissals)
     }
 
     /** The chat list's bulk review names every selected chat and the account, with both kinds' consequences. */
@@ -117,16 +170,22 @@ class GroupAbandonmentDialogScreenshotTest {
         var confirms = 0
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                GroupAbandonmentDialog(listOf(DM, GROUP), onConfirm = { confirms++ }, onDismiss = {})
+                GroupAbandonmentDialog(
+                    listOf(DM, GROUP),
+                    onConfirm = { confirms++ },
+                    onDismiss = {},
+                    appState = reviewState,
+                )
             }
         }
         composeRule.onNodeWithText(app.getString(R.string.chats_abandon_dialog_title)).assertIsDisplayed()
         listOf(
             app.getString(R.string.abandon_identity_chat, DM.conversationTitle),
             app.getString(R.string.abandon_identity_group, GROUP.conversationTitle),
-            app.getString(R.string.abandon_identity_account, DM.accountName),
-        ).forEach { composeRule.onNodeWithText(it).assertExists() }
+        ).forEach { composeRule.onAllNodesWithText(it).assertCountEquals(1) }
+        composeRule.onAllNodesWithTag("group.action.acting_account").assertCountEquals(1)
         composeRule.onNodeWithTag("group.abandon.confirm").performClick()
+        composeRule.waitForIdle()
         assertEquals(1, confirms)
     }
 
@@ -140,7 +199,9 @@ class GroupAbandonmentDialogScreenshotTest {
         assertEquals(R.string.delete_from_device, groupAbandonmentBatchLabel(listOf(true)))
         val groups = listOf(GROUP, GROUP.copy(groupIdHex = "group-books", conversationTitle = "Book club"))
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) { GroupAbandonmentDialog(groups, onConfirm = {}, onDismiss = {}) }
+            WhiteNoiseTheme(darkTheme = false) {
+                GroupAbandonmentDialog(groups, onConfirm = {}, onDismiss = {}, appState = reviewState)
+            }
         }
         composeRule.onNodeWithText(app.getString(R.string.chats_abandon_dialog_title)).assertIsDisplayed()
         composeRule
@@ -156,13 +217,29 @@ class GroupAbandonmentDialogScreenshotTest {
         render(DM, GroupAbandonmentStatus.Review, onConfirm = { confirms++ }, onDismiss = { dismissals++ })
         composeRule.onNodeWithText(app.getString(R.string.chat_abandon_dialog_title)).assertIsDisplayed()
         val chat = app.getString(R.string.abandon_identity_chat, DM.conversationTitle)
-        val account = app.getString(R.string.abandon_identity_account, DM.accountName)
-        composeRule.onNodeWithText(chat).assertIsDisplayed()
-        composeRule.onNodeWithText(account).assertIsDisplayed()
+        val targetBounds = composeRule.onNodeWithText(chat).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val role = app.getString(R.string.group_action_acting_account)
+        val roleBounds =
+            composeRule.onNodeWithText(role, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(targetBounds.left, roleBounds.left)
+        assertTrue(roleBounds.top - targetBounds.bottom <= 18.dp)
+        val account = composeRule.onNodeWithContentDescription("$role, $GROUP_REVIEW_ACTOR_NPUB").assertIsDisplayed()
+        val accountBounds = account.getUnclippedBoundsInRoot()
+        assertTrue(accountBounds.bottom - accountBounds.top >= 48.dp)
+        account.performClick()
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals(
+            GROUP_REVIEW_ACTOR_NPUB,
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString(),
+        )
         composeRule
             .onNodeWithTag("group.abandon.confirm")
             .assertTextEquals(app.getString(R.string.delete_group_confirm))
         composeRule.onNodeWithTag("group.abandon.cancel").performClick()
+        composeRule.waitForIdle()
         assertEquals(0, confirms)
         assertEquals(1, dismissals)
     }
@@ -174,26 +251,42 @@ class GroupAbandonmentDialogScreenshotTest {
         var confirms = 0
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                GroupAbandonmentDialog(DM, status.value, onConfirm = { confirms++ }, onDismiss = {})
+                GroupAbandonmentDialog(
+                    DM,
+                    status.value,
+                    onConfirm = { confirms++ },
+                    onDismiss = {},
+                    appState = reviewState,
+                )
             }
         }
         composeRule.onNodeWithTag("group.abandon.confirm").assertIsNotEnabled()
         status.value = GroupAbandonmentStatus.Failed
         composeRule.onNodeWithTag("group.abandon.error").assertIsDisplayed()
+        composeRule.onNodeWithTag("group.abandon.error.copy").assertDoesNotExist()
         composeRule.onNodeWithTag("group.abandon.confirm").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
         assertEquals(1, confirms)
     }
 
-    /** A failed attempt keeps the error's detail and its Copy action inside the dialog, which copies the report. */
+    /** The detail scrolls in the body and Copy shares the footer with Close and Retry. */
     @Test
     fun failedReviewOwnsTheErrorDetailAndCopy() {
         render(DM, FAILED, error = ERROR)
         val detail = app.getString(R.string.latest_group_error, ERROR_MESSAGE)
         composeRule.onNode(hasText(detail) and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        composeRule
-            .onNode(hasTestTag("group.abandon.error.copy") and hasAnyAncestor(isDialog()))
-            .assertIsDisplayed()
-            .performClick()
+        val callout = composeRule.onNodeWithTag("group.abandon.error").getUnclippedBoundsInRoot()
+        val close = composeRule.onNodeWithTag("group.abandon.cancel").getUnclippedBoundsInRoot()
+        val retry = composeRule.onNodeWithTag("group.abandon.confirm").getUnclippedBoundsInRoot()
+        val copy =
+            composeRule
+                .onNode(hasTestTag("group.abandon.error.copy") and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed()
+        val copyBounds = copy.getUnclippedBoundsInRoot()
+        assertTrue(copyBounds.top >= callout.bottom)
+        assertEquals(close.top, copyBounds.top)
+        assertEquals(retry.top, copyBounds.top)
+        copy.performClick()
         val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
         assertEquals(
             ERROR.report,
@@ -238,12 +331,18 @@ class GroupAbandonmentDialogScreenshotTest {
                 LocalLayoutDirection provides if (large) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = dark, fontScale = if (large) 2f else 1f) {
-                    GroupAbandonmentDialog(listOf(DM, GROUP), onConfirm = {}, onDismiss = {})
+                    GroupAbandonmentDialog(
+                        listOf(DM, GROUP),
+                        onConfirm = {},
+                        onDismiss = {},
+                        appState = reviewState,
+                    )
                 }
             }
         }
         composeRule.waitForIdle()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_abandon_bulk_mixed_$name.png")
+        if (large) assertResetWarningAndActionsReachable()
     }
 
     /** Composes the sole-admin gate under the requested appearance and records its window. */
@@ -280,6 +379,16 @@ class GroupAbandonmentDialogScreenshotTest {
         val error = ERROR.takeIf { status == FAILED }
         render(target, status, dark = dark, amoled = amoled, scale = scale, rtl = rtl, error = error)
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_abandon_$name.png")
+        if (scale > 1f && !target.isDm) assertResetWarningAndActionsReachable()
+    }
+
+    private fun assertResetWarningAndActionsReachable() {
+        composeRule
+            .onNodeWithText(app.getString(R.string.group_reset_dialog_message))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("group.abandon.confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("group.abandon.cancel").assertIsDisplayed()
     }
 
     /** Sets the dialog content with its appearance and callbacks. */
@@ -300,7 +409,14 @@ class GroupAbandonmentDialogScreenshotTest {
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
                 WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = scale) {
-                    GroupAbandonmentDialog(target, status, onConfirm, onDismiss, error)
+                    GroupAbandonmentDialog(
+                        target = target,
+                        status = status,
+                        onConfirm = onConfirm,
+                        onDismiss = onDismiss,
+                        appState = reviewState,
+                        error = error,
+                    )
                 }
             }
         }
@@ -308,8 +424,8 @@ class GroupAbandonmentDialogScreenshotTest {
     }
 
     private companion object {
-        val DM = GroupAbandonmentTarget("account-a", "Carol", "group-dm", "Alice", isDm = true)
-        val GROUP = GroupAbandonmentTarget("account-a", "Carol", "group-hiking", "Hiking club", isDm = false)
+        val DM = GroupAbandonmentTarget("account-a", "group-dm", "Alice", isDm = true)
+        val GROUP = GroupAbandonmentTarget("account-a", "group-hiking", "Hiking club", isDm = false)
         val LONG_DM = DM.copy(conversationTitle = "Alexandria Montgomery-Fitzwilliam (work phone, second account)")
         val FAILED = GroupAbandonmentStatus.Failed
         const val ERROR_MESSAGE = "The relay did not answer."

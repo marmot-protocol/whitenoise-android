@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ internal class MeasuredControlHandoff(
     val morphSurface: Boolean = false,
     // Composer insets can move during entry; other controls retain the existing settle-on-movement policy.
     private val followMovingTarget: Boolean = false,
+    private val closeDestination: Any? = null,
 ) {
     private val live = mutableStateMapOf<Any, Pair<Any, Rect>>()
     private var previous = initialDestination
@@ -207,6 +207,9 @@ internal class MeasuredControlHandoff(
             (previous != destination || continuesSameOwner || hasLauncher) &&
             from != null
 
+    private val motionDirection: SurfaceMotion
+        get() = if (previous != null && previous == closeDestination) SurfaceMotion.Close else SurfaceMotion.Open
+
     /** New placement supplies the destination; a missing endpoint never waits or revives later. */
     suspend fun animatePrepared(token: Any) {
         if (request !== token || start == null) return
@@ -219,7 +222,7 @@ internal class MeasuredControlHandoff(
         end = target
         progress.snapTo(0f)
         awaitingFrame = false
-        progress.animateTo(1f, tween(CONTROL_MORPH_MILLIS))
+        progress.animateTo(1f, motionDirection.spec())
         if (request === token) finish()
     }
 
@@ -308,7 +311,7 @@ internal class MeasuredControlHandoff(
         start = origin
         end = target
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(CONTROL_HANDOFF_MILLIS))
+        progress.animateTo(1f, motionDirection.spec())
         start = null
         end = null
     }
@@ -321,9 +324,10 @@ internal fun rememberMeasuredControlHandoff(
     destination: Any?,
     morphSurface: Boolean = false,
     followMovingTarget: Boolean = false,
+    closeDestination: Any? = null,
 ): MeasuredControlHandoff =
-    remember(owner, morphSurface, followMovingTarget) {
-        MeasuredControlHandoff(destination, morphSurface, followMovingTarget)
+    remember(owner, morphSurface, followMovingTarget, closeDestination) {
+        MeasuredControlHandoff(destination, morphSurface, followMovingTarget, closeDestination)
     }
 
 /** Measures the actual endpoint without changing its size, focus, hit target or semantics. */
@@ -393,8 +397,6 @@ internal fun MeasuredControlHandoffHost(
     ) { content() }
 }
 
-private const val CONTROL_HANDOFF_MILLIS = 180
-
 /** Stable artwork shared by two container shapes; it contains no content or behavior. */
 internal data class ControlMorphSurface(
     val fill: Color,
@@ -458,8 +460,6 @@ internal fun Modifier.controlMorphSurface(
         }
 }
 
-private const val CONTROL_MORPH_MILLIS = 200
-
 /** Outgoing route pixels have no live controls or editor semantics. */
 internal val LocalControlHandoffEndpointCurrent = staticCompositionLocalOf { true }
 
@@ -490,21 +490,35 @@ private fun DrawScope.drawMorphBridge(
                 drawRoundRect(surface.fill, bounds.topLeft, bounds.size, CornerRadius(state.presentationRadius))
             }
             surface.border?.let { border ->
-                // Material's border is wholly inside the measured outer edge. Match its
-                // centerline and radius so handing chrome back cannot shift half a stroke.
-                val stroke = surface.stroke.coerceAtMost(minOf(bounds.width, bounds.height))
-                val inset = stroke / 2f
-                val strokeBounds = bounds.deflate(inset)
-                drawRoundRect(
-                    border,
-                    strokeBounds.topLeft,
-                    strokeBounds.size,
-                    CornerRadius((state.presentationRadius - inset).coerceAtLeast(0f)),
-                    style = Stroke(stroke),
-                )
+                drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
             }
         }
     }
+}
+
+/**
+ * The morph's hairline edge for outer [bounds] with corner [radius]. Material's border is wholly
+ * inside the measured outer edge; matching its centerline and radius means handing chrome back
+ * cannot shift half a stroke.
+ */
+internal fun DrawScope.drawControlMorphOutline(
+    bounds: Rect,
+    radius: Float,
+    color: Color,
+    width: Float,
+    alpha: Float = 1f,
+) {
+    val stroke = width.coerceAtMost(minOf(bounds.width, bounds.height))
+    val inset = stroke / 2f
+    val strokeBounds = bounds.deflate(inset)
+    drawRoundRect(
+        color,
+        strokeBounds.topLeft,
+        strokeBounds.size,
+        CornerRadius((radius - inset).coerceAtLeast(0f)),
+        alpha = alpha,
+        style = Stroke(stroke),
+    )
 }
 
 /** Pointer, keyboard and accessibility activation all finish the same decorative transition first. */

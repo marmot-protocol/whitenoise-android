@@ -2,8 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -17,14 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,8 +30,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -54,15 +49,17 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.audio.canContinueDictation
+import dev.ipf.whitenoise.android.audio.continueDictation
+import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
+import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
+import dev.ipf.whitenoise.android.ui.common.SlotIconButton
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.settleControlMorph
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.Close
-import dev.ipf.whitenoise.android.ui.icons.filled.ContentPaste
 
 internal const val COMPOSER_DICTATION_STRIP_TAG = "composer-dictation-strip"
 internal const val COMPOSER_DICTATION_COMPACT_ACTIONS_TAG = "composer-dictation-compact-actions"
@@ -70,8 +67,8 @@ internal const val APP_DICTATION_CONTROL_TAG = "app-dictation-control"
 internal const val DICTATION_LISTENING_INDICATOR_TAG = "dictation-listening-indicator"
 internal const val DICTATION_PROGRESS_TAG = "dictation-progress"
 
-/** A compact 24dp listening pulse followed by three adjacent compact commands. */
-internal val DICTATION_ACTIVE_ACTIONS_WIDTH = 132.dp
+/** The leading listening or Continue slot followed by three full-size command slots. */
+internal val DICTATION_ACTIVE_ACTIONS_WIDTH = ComposerShortcutPitch * 4
 internal const val DICTATION_ACTIONS_RESIZE_MILLIS = 200
 internal val DICTATION_LISTENING_PULSE_WIDTH = 24.dp
 
@@ -85,17 +82,32 @@ internal data class DictationControlFacts(
     val completionActionsEnabled: Boolean,
     val processingDeliveryMode: ConversationDictationDeliveryMode?,
     val recoveryHandedToComposer: Boolean,
-)
+    /** The previous dictation is still being transcribed and another recording may start beside it. */
+    val continueAvailable: Boolean = false,
+    /** A follow-up owns these commands while the previous dictation is still being transcribed. */
+    val previousPending: Boolean = false,
+    val keepsLeadingSlot: Boolean = false,
+) {
+    val reservesLeadingSlot: Boolean get() = captureInProgress || continueAvailable || keepsLeadingSlot
+}
 
 internal val ConversationDictationController.controlFacts: DictationControlFacts
     get() =
         DictationControlFacts(
             captureInProgress = captureInProgress,
-            deliveryInProgress = deliveryInProgress,
+            // Cancel, Paste and Send belong to a follow-up while one exists, whatever the previous send is doing.
+            deliveryInProgress = deliveryInProgress && followUp.pending == null,
             completionActionsEnabled = completionActionsEnabled,
             processingDeliveryMode = processingDeliveryMode,
             recoveryHandedToComposer = recoveryHandedToComposer,
+            continueAvailable = canContinueDictation,
+            previousPending = followUpAwaitingPrevious,
+            keepsLeadingSlot = supportsFollowUpCapture,
         )
+
+/** The composer reserves the same width as the compact controls. */
+internal val ConversationDictationController.reservesLeadingSlot: Boolean
+    get() = controlFacts.reservesLeadingSlot
 
 /** Floating app-root control used while the immutable dictation origin is not visible. */
 @Composable
@@ -175,10 +187,10 @@ internal fun ConversationDictationCompactActions(
             dictationStatusLabel(state, facts.captureInProgress)
         }
 
-    // Capture stopping and recovery both change the command width; ease each edge instead of snapping.
+    // Caller-owned capture keeps its width while the leading icon changes.
     val motion = rememberSystemAnimationsEnabled()
     val width by animateDpAsState(
-        targetValue = state.compactActionsWidth(facts.captureInProgress),
+        targetValue = state.compactActionsWidth(facts.reservesLeadingSlot),
         animationSpec = if (motion) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
         label = "dictation actions width",
     )
@@ -209,40 +221,6 @@ internal fun ConversationDictationCompactActions(
             }
         }
     }
-    if (state is ConversationDictationState.Failed && state.reason == ConversationDictationFailure.MicrophoneMuted) {
-        val context = LocalContext.current
-        ConversationDictationMicrophoneDialog(
-            onDismiss = controller::dismissFailure,
-            onOpenSettings = {
-                controller.dismissFailure()
-                runCatching {
-                    context.startActivity(
-                        Intent(Settings.ACTION_PRIVACY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }
-            },
-        )
-    }
-}
-
-/** Explains system microphone blocking before any silent recognition session starts. */
-@Composable
-internal fun ConversationDictationMicrophoneDialog(
-    onDismiss: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("dictation-microphone-dialog"),
-        title = { Text(stringResource(R.string.dictation_microphone_muted)) },
-        text = { Text(stringResource(R.string.dictation_microphone_muted_help)) },
-        confirmButton = {
-            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.open_settings)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    )
 }
 
 private val ConversationDictationState.hasActiveRecognitionActions: Boolean
@@ -251,16 +229,12 @@ private val ConversationDictationState.hasActiveRecognitionActions: Boolean
             this is ConversationDictationState.Listening ||
             this is ConversationDictationState.Processing
 
-/**
- * Active recognition keeps room for the 24dp listening pulse only while capture runs. Paste or Send
- * stops capture, and the capsule narrows with the pulse instead of keeping its blank slot. The
- * composer reserves this same width so its bubble narrows in step with the commands.
- */
-internal fun ConversationDictationState.compactActionsWidth(captureInProgress: Boolean) =
+/** Reserves one full target per shown command, including the optional Continue slot. */
+internal fun ConversationDictationState.compactActionsWidth(reservesLeadingSlot: Boolean) =
     when {
         !hasActiveRecognitionActions -> 96.dp
-        captureInProgress -> DICTATION_ACTIVE_ACTIONS_WIDTH
-        else -> DICTATION_ACTIVE_ACTIONS_WIDTH - DICTATION_LISTENING_PULSE_WIDTH
+        reservesLeadingSlot -> DICTATION_ACTIVE_ACTIONS_WIDTH
+        else -> DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch
     }
 
 /**
@@ -274,8 +248,8 @@ private fun ConversationDictationActiveActions(
 ) {
     val sendLabel = stringResource(R.string.send)
     val sendExplanation = composerExplanation(R.string.send, R.string.explanation_conversation_dictation_send)
-    ConversationDictationListeningSlot(facts.captureInProgress)
-    IconButton(
+    ConversationDictationLeadingActions(controller, facts)
+    SlotIconButton(
         onClick = settleControlMorph(controller::cancel),
         enabled = !facts.deliveryInProgress,
         modifier =
@@ -289,11 +263,11 @@ private fun ConversationDictationActiveActions(
                     ),
                 ),
     ) {
-        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
+        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
     }
     ConversationDictationPasteAction(controller, facts)
     if (facts.processingDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish) {
-        IconButton(
+        SlotIconButton(
             onClick = settleControlMorph(controller::send),
             enabled = facts.completionActionsEnabled,
             modifier =
@@ -340,7 +314,7 @@ private fun ConversationDictationPasteAction(
     facts: DictationControlFacts,
 ) {
     val pasteLabel = stringResource(R.string.paste_dictation_transcript)
-    IconButton(
+    SlotIconButton(
         onClick = settleControlMorph(controller::paste),
         enabled = facts.completionActionsEnabled,
         modifier =
@@ -370,7 +344,7 @@ private fun ConversationDictationPasteAction(
                 strokeWidth = 2.dp,
             )
         } else {
-            Icon(Icons.Default.ContentPaste, contentDescription = null)
+            Icon(painterResource(R.drawable.ic_content_paste), contentDescription = null)
         }
     }
 }
@@ -415,12 +389,12 @@ private fun ConversationDictationDismissAction(
             is ConversationDictationState.Failed -> R.string.dismiss
             else -> R.string.dictation_cancel
         }
-    IconButton(
+    SlotIconButton(
         onClick = settleControlMorph(onClick),
         modifier = Modifier.width(ComposerShortcutPitch).height(ComposerShortcutTarget),
     ) {
         Icon(
-            Icons.Default.Close,
+            painterResource(R.drawable.ic_close),
             contentDescription = stringResource(label),
         )
     }
@@ -499,3 +473,20 @@ internal fun dictationFailureLabel(reason: ConversationDictationFailure): String
             ConversationDictationFailure.DraftWriteRefused -> R.string.toast_draft_save_failed
         },
     )
+
+/** Keeps Continue and the passive listening pulse centered in the same leading slot. */
+@Composable
+private fun ConversationDictationLeadingActions(
+    controller: ConversationDictationController,
+    facts: DictationControlFacts,
+) {
+    val slot = if (facts.keepsLeadingSlot) Modifier.width(ComposerShortcutPitch) else Modifier
+    Box(slot, contentAlignment = Alignment.Center) {
+        ConversationDictationListeningSlot(
+            visible = facts.captureInProgress,
+            previousPending = facts.previousPending,
+            resize = !facts.keepsLeadingSlot,
+        )
+        ConversationDictationContinueSlot(facts.continueAvailable) { controller.continueDictation() }
+    }
+}

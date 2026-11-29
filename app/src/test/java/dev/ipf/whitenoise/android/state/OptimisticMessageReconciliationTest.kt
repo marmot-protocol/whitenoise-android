@@ -524,6 +524,7 @@ class OptimisticMessageReconciliationTest {
         val pending = timelineMessage("temp-id", MessageStatus.Pending, plaintext = "hi @npub1abc")
         val projected =
             AppMessageRecordFfi(
+                invalidated = false,
                 messageIdHex = "confirmed",
                 direction = "sent",
                 groupIdHex = "group",
@@ -556,6 +557,7 @@ class OptimisticMessageReconciliationTest {
             id = "msg:$id",
             record =
                 AppMessageRecordFfi(
+                    invalidated = false,
                     messageIdHex = id,
                     direction = "sent",
                     groupIdHex = "group",
@@ -594,6 +596,7 @@ class OptimisticMessageReconciliationTest {
             id = "msg:$id",
             record =
                 AppMessageRecordFfi(
+                    invalidated = false,
                     messageIdHex = id,
                     direction = "sent",
                     groupIdHex = "group",
@@ -626,6 +629,7 @@ class OptimisticMessageReconciliationTest {
     /** Builds a projected kind-9 media record carrying a PDF imeta tag. */
     private fun mediaProjection(id: String): AppMessageRecordFfi =
         AppMessageRecordFfi(
+            invalidated = false,
             messageIdHex = id,
             direction = "sent",
             groupIdHex = "group",
@@ -663,6 +667,8 @@ class OptimisticMessageReconciliationTest {
         tags: List<MessageTagFfi> = emptyList(),
     ): TimelineMessageRecordFfi =
         TimelineMessageRecordFfi(
+            agentItem = null,
+            agentItemFirstEventMissing = false,
             clientToken = null,
             messageIdHex = messageIdHex,
             sourceMessageIdHex = sourceMessageIdHex,
@@ -684,7 +690,7 @@ class OptimisticMessageReconciliationTest {
             replyPreview = null,
             mediaJson = null,
             media = emptyList(),
-            agentTextStreamJson = null,
+            thread = null,
             poll = null,
             groupSystem = null,
             hasReports = false,
@@ -726,6 +732,7 @@ class OptimisticMessageReconciliationTest {
         sender: String = "alice",
     ): AppMessageRecordFfi =
         AppMessageRecordFfi(
+            invalidated = false,
             messageIdHex = id,
             direction = direction,
             groupIdHex = "group",

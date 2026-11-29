@@ -1,11 +1,24 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal data class SignOutOutcome(
     val nextActiveRef: String?,
     val phase: AppPhase,
 )
+
+/** Rethrows cancellation after Android cleanup, preserving the native cancellation as the primary cause. */
+internal suspend fun rethrowSignOutCancellation(
+    native: CancellationException?,
+    boundary: CancellationException?,
+) {
+    val cancellation = native ?: boundary
+    if (cancellation != null) throw cancellation
+    currentCoroutineContext().ensureActive()
+}
 
 /**
  * The active-account ref and app phase after signing [activeRef] out. Sign-out
@@ -21,6 +34,18 @@ internal fun signOutOutcome(
     val next = accounts.firstOrNull { it.label != activeRef && it.isSignedInSigningAccount() }?.label
     return SignOutOutcome(next, if (next == null) AppPhase.Onboarding else AppPhase.Ready)
 }
+
+/**
+ * The profile in view after [wipedRef] was wiped. Removing a profile that was not in view leaves the one that was
+ * ([inView]) where it is, as long as it is still signed in. Wiping the profile in view follows [signOutOutcome].
+ */
+internal fun nextActiveAfterWipe(
+    accounts: List<AccountSummaryFfi>,
+    wipedRef: String,
+    inView: String?,
+): String? =
+    accounts.firstOrNull { it.label == inView && it.label != wipedRef && it.isSignedInSigningAccount() }?.label
+        ?: signOutOutcome(accounts, wipedRef).nextActiveRef
 
 /**
  * Persisted account entries that can sign through either local key material or

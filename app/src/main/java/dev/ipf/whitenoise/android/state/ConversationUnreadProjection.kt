@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.core.isThreadMessage
 
 /**
  * Index of the first (oldest) still-unread received message in [timeline]
@@ -16,13 +18,13 @@ internal fun firstUnreadReceivedIndex(
     if (unreadCount <= 0 || timeline.isEmpty()) return -1
     var seen = 0
     for (index in timeline.indices.reversed()) {
-        val record = timeline[index].record
+        val row = timeline[index]
         // Derived-state rows (kind 1009 edits, 1210 group system events)
         // arrive as `received` but never count as new chat — skip them so
         // an avatar change or in-place edit doesn't inflate the unread
         // badge or shift the "first unread" anchor away from real
         // messages.
-        if (record.isUnreadEligible()) {
+        if (row.isUnreadEligible()) {
             seen += 1
             if (seen == unreadCount) return index
         }
@@ -52,7 +54,7 @@ internal fun countUnreadIncoming(
             timeline.indexOfFirst { it.record.messageIdHex == id }
         } ?: -1
     return timeline.drop(anchorIdx + 1).count {
-        it.record.isUnreadEligible()
+        it.isUnreadEligible()
     }
 }
 
@@ -73,7 +75,7 @@ internal fun reconciledConversationEntryUnreadCount(
     } else {
         val loadedReceived =
             timeline.count { message ->
-                message.record.isUnreadEligible()
+                message.isUnreadEligible()
             }
         val anchorLoaded =
             !readAnchorMessageId.isNullOrBlank() &&
@@ -109,7 +111,7 @@ internal fun unreadCountDivergenceReport(
     if (projectionUnread <= timelineUnread) return null
     val loadedReceived =
         timeline.count { row ->
-            row.record.isUnreadEligible()
+            row.isUnreadEligible()
         }
     if (projectionUnread > loadedReceived) return null
     return UnreadCountDivergenceReport(
@@ -137,7 +139,10 @@ internal fun logUnreadCountDivergence(
 internal fun isDerivedStateKind(kind: ULong): Boolean = kind == 1009uL || kind == 1210uL
 
 /** Only incoming chat rows contribute to unread counts; derived edits and system events do not. */
-internal fun AppMessageRecordFfi.isUnreadEligible(): Boolean = direction == "received" && !isDerivedStateKind(kind)
+private fun AppMessageRecordFfi.isUnreadEligible(): Boolean = direction == "received" && !isDerivedStateKind(kind)
+
+/** A timeline row counts as unread only when it is incoming chat from someone else, never the account's own message. */
+internal fun TimelineMessage.isUnreadEligible(): Boolean = !fromOtherOwnDevice && record.isUnreadEligible()
 
 /**
  * Message ids of unread received mentions in [timeline], oldest first — drives
@@ -145,8 +150,9 @@ internal fun AppMessageRecordFfi.isUnreadEligible(): Boolean = direction == "rec
  * from the first loaded row, but a non-null anchor that has fallen out of the
  * loaded window returns no ids. For this chip, hiding is safer than resurrecting
  * an already-read mention after a conversation is recreated. Only kind-9 chat
- * rows can be mentions; [mentionsActiveAccount] is passed in so this stays pure
- * and the ui-layer NIP-27 detection isn't pulled into the state layer.
+ * rows and thread messages, which MDK also counts as chat, can be mentions.
+ * [mentionsActiveAccount] is passed in so this stays pure and the ui-layer
+ * NIP-27 detection isn't pulled into the state layer.
  */
 internal fun unreadReceivedMentionIds(
     timeline: List<TimelineMessage>,
@@ -161,6 +167,16 @@ internal fun unreadReceivedMentionIds(
     if (readAnchorMessageId != null && anchorIdx < 0) return emptyList()
     return timeline
         .drop(anchorIdx + 1)
-        .filter { it.record.direction == "received" && it.record.kind == 9uL && mentionsActiveAccount(it) }
-        .mapNotNull { it.record.messageIdHex.takeIf { id -> id.isNotBlank() } }
+        .filter { it.isUnreadMention(mentionsActiveAccount) }
+        .map { it.record.messageIdHex }
+}
+
+/** A received chat or thread row with an id that mentions the active account, as the unread mention count sees it. */
+internal fun TimelineMessage.isUnreadMention(mentionsActiveAccount: (TimelineMessage) -> Boolean): Boolean =
+    record.messageIdHex.isNotBlank() && isUnreadEligible() && isChatOrThreadMessage() && mentionsActiveAccount(this)
+
+/** A kind-9 chat row or a thread message, the rows MDK counts as chat for unread counts, mentions and search. */
+internal fun TimelineMessage.isChatOrThreadMessage(): Boolean {
+    val inThread = projected?.thread != null
+    return MessageProjector.isChatKind(record.kind) || isThreadMessage(record.kind, inThread)
 }

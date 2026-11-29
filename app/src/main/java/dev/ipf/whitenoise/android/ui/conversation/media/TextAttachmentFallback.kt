@@ -14,17 +14,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.Description
 
 @Composable
 internal fun TextAttachmentUnavailable(
     reason: TextAttachmentUnavailableReason,
     onRetry: () -> Unit,
-    onOpenExternal: () -> Unit,
+    onOpenExternal: (() -> Unit)?,
 ) {
     Column(
         modifier =
@@ -35,7 +34,7 @@ internal fun TextAttachmentUnavailable(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
-            Icons.Default.Description,
+            painterResource(R.drawable.ic_description),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -48,8 +47,10 @@ internal fun TextAttachmentUnavailable(
                 Text(stringResource(R.string.retry))
             }
         }
-        TextButton(onClick = onOpenExternal) {
-            Text(stringResource(R.string.text_attachment_open_external))
+        if (onOpenExternal != null) {
+            TextButton(onClick = onOpenExternal) {
+                Text(stringResource(R.string.text_attachment_open_external))
+            }
         }
     }
 }

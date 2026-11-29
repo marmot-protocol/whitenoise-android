@@ -17,11 +17,15 @@ internal const val LOCAL_PUBLISH_FAILED = "local_publish_failed"
 /** Discards in flight, keyed by account, group and message, so a repeated tap makes one native call. */
 private val durableDiscardsInFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-/** Whether [record] is an own send MDK recorded but never confirmed publishing, which MDK can discard. */
+/**
+ * Whether [record] is a send from this installation that MDK recorded but never confirmed publishing, which MDK can
+ * discard. MDK discards only its own outgoing rows, so a row the account wrote on another device never qualifies.
+ */
 internal fun ConversationController.isDurableFailedRecord(record: TimelineMessageRecordFfi?): Boolean =
     record != null &&
         !record.deleted &&
         record.invalidationStatus == LOCAL_PUBLISH_FAILED &&
+        record.direction == "sent" &&
         isMessageMine(TimelineProjector.toAppMessageRecord(record))
 
 /** The row form of [isDurableFailedRecord], used by the bubble's Discard actions. */
@@ -84,13 +88,23 @@ private suspend fun ConversationController.applyDiscardOutcome(
             true
         }
         DiscardFailedSendOutcomeFfi.STILL_SENDING -> {
-            if (owns()) presentConversationTransient(R.string.message_discard_still_sending)
+            if (owns()) {
+                presentConversationTransient(
+                    R.string.message_discard_still_sending,
+                    kind = TransientNoticeKind.Information,
+                )
+            }
             false
         }
         DiscardFailedSendOutcomeFfi.NOT_FAILED_SEND -> {
             // MDK has no failed send by that id, which does not prove the group got it, so the row is left as it is
             // and can still be deleted for everyone.
-            if (owns()) presentConversationTransient(R.string.message_discard_not_failed)
+            if (owns()) {
+                presentConversationTransient(
+                    R.string.message_discard_not_failed,
+                    kind = TransientNoticeKind.Information,
+                )
+            }
             false
         }
     }
@@ -102,6 +116,6 @@ private suspend fun ConversationController.purgeDiscardedSendMedia(
     ciphertextSha256: List<String>,
 ) {
     removeMediaMemoryCacheKeys(cacheKeys, Dispatchers.Main.immediate, appState::removeMediaMemoryCacheEntry)
-    withContext(Dispatchers.IO) { cacheKeys.forEach { appState.diskMediaCache.remove(it) } }
+    withContext(Dispatchers.IO) { cacheKeys.forEach { appState.removeMediaDiskCacheEntry(it) } }
     evictExpiredMediaCaches(account, ciphertextSha256.mapTo(mutableSetOf()) { it.lowercase() })
 }

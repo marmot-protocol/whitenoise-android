@@ -11,24 +11,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,10 +34,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ProseTextField
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
-import dev.ipf.whitenoise.android.ui.common.scrollEdgeFade
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerExplanation
-import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
+import dev.ipf.whitenoise.android.ui.theme.Radii
 
 private val ADD_MORE_TILE = 56.dp
 
@@ -59,7 +56,7 @@ internal fun MediaPreviewSendBar(
 ) {
     // Seeded from the composer draft so text typed before attaching carries
     // into the caption instead of silently waiting behind the send.
-    var caption by rememberSaveable { mutableStateOf(initialCaption) }
+    val caption = rememberTextFieldState(initialCaption)
     Column(Modifier.fillMaxWidth().imePadding()) {
         if (preparing) AttachmentPreparationStatus()
         Row(
@@ -68,16 +65,15 @@ internal fun MediaPreviewSendBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ProseTextField(
-                value = caption,
-                onValueChange = { caption = it },
-                modifier = Modifier.weight(1f),
+                state = caption,
+                containerModifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(R.string.add_caption)) },
                 maxLines = 4,
                 enabled = !sending,
                 colors = previewCaptionFieldColors(),
             )
             FilledIconButton(
-                onClick = { onSend(caption) },
+                onClick = { onSend(caption.text.toString()) },
                 enabled = sendEnabled,
                 modifier =
                     Modifier
@@ -137,7 +133,7 @@ internal fun AddMoreThumb(
             modifier =
                 Modifier
                     .size(ADD_MORE_TILE)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radii.md))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .explainOnLongPress(
                         composerExplanation(
@@ -152,29 +148,15 @@ internal fun AddMoreThumb(
                 tint = MaterialTheme.colorScheme.onBackground,
             )
         }
-        val menuScrollState = rememberScrollState()
-        DropdownMenu(
-            scrollState = menuScrollState,
-            modifier = Modifier.scrollEdgeFade(menuScrollState, stableRenderTarget = true),
+        WhiteNoiseDropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            shape = MenuDefaults.shape,
-            border = amoledSurfaceBorderStroke(),
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.attach_photo_library)) },
-                onClick = {
-                    menuOpen = false
-                    onAddPhotos()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.attach_document)) },
-                onClick = {
-                    menuOpen = false
-                    onAddDocuments()
-                },
-            )
-        }
+            keyboardPreserving = true,
+            items =
+                listOf(
+                    WhiteNoiseMenuItem(label = stringResource(R.string.attach_photo_library), onClick = onAddPhotos),
+                    WhiteNoiseMenuItem(label = stringResource(R.string.attach_document), onClick = onAddDocuments),
+                ),
+        )
     }
 }

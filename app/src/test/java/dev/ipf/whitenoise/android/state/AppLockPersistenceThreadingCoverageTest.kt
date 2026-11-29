@@ -15,7 +15,7 @@ class AppLockPersistenceThreadingCoverageTest {
     @Test
     fun everySecureTimestampWriteUsesTheSingleOrderedIoBoundary() {
         val write = controller.functionBody("persistTimestamp")
-        val writes = Regex("AppLockPreferences.writeLastUnlockedAtMillis")
+        val writes = Regex("AppLockPreferences.writeUnlockBaseline")
         assertEquals(0, writes.findAll(appState).count())
         assertEquals(1, writes.findAll(controller).count())
         assertTrue(appState.contains("appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO"))
@@ -23,7 +23,7 @@ class AppLockPersistenceThreadingCoverageTest {
         assertTrue(write.contains("scope.launch {"))
         val acquire = write.indexOf("timestampWriteMutex.withLock")
         val dispatch = write.indexOf("withContext(persistenceDispatcher)")
-        val persist = write.indexOf("AppLockPreferences.writeLastUnlockedAtMillis")
+        val persist = write.indexOf("AppLockPreferences.writeUnlockBaseline")
         assertTrue(acquire >= 0 && dispatch > acquire && persist > dispatch)
         assertFalse(write.contains("cancel("))
     }
@@ -33,11 +33,18 @@ class AppLockPersistenceThreadingCoverageTest {
     fun unlockAndEligibleBackgroundCallbacksPublishTheCapturedBaselineBeforeEnqueueing() {
         for (name in listOf("markUnlockSucceeded", "onAppBackgrounded")) {
             val body = controller.functionBody(name)
-            assertTrue(body.contains("nowMillis.coerceAtLeast(0L)"))
-            val liveUpdate = body.indexOf("lastUnlockAtMillis = normalizedNow")
-            val enqueue = body.indexOf("persistTimestamp(normalizedNow)")
-            assertTrue(liveUpdate >= 0 && enqueue > liveUpdate)
+            // Both clocks are captured at the event on Main, never at the asynchronous write.
+            val capture = body.indexOf("AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)")
+            val liveUpdate = body.indexOf("lastUnlockBaseline = baseline")
+            val enqueue = body.indexOf("persistTimestamp(baseline)")
+            assertTrue(capture >= 0 && liveUpdate > capture && enqueue > liveUpdate)
+            val parameters = controller.substringAfter("fun $name(").substringBefore(") {")
+            assertTrue(parameters.contains("nowElapsedRealtime: Long = SystemClock.elapsedRealtime()"))
         }
+        // Every lock decision also checks the boot-relative clock, so a wall-clock change cannot extend grace.
+        val decision = controller.substringAfter("private fun shouldShowAt(").substringBefore("\n\n")
+        assertTrue(decision.contains("lastUnlockedAtElapsedRealtime = lastUnlock.elapsedRealtimeMillis"))
+        assertTrue(decision.contains("nowElapsedRealtime = nowElapsedRealtime"))
         val background = controller.functionBody("onAppBackgrounded")
         assertTrue(background.contains("shouldRefreshAppLockDelayBaselineOnBackground("))
         assertTrue(appState.functionBody("setAppInForeground").contains("appLock.onAppBackgrounded()"))

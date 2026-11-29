@@ -139,6 +139,44 @@ internal fun startProfileChatFailureDetail(
     displayName: (String) -> String,
 ): AppText = groupCreateFailureDetail(throwable, displayName)
 
+/** A recipient with no KeyPackage at all is someone to invite, not a failure; every other failure keeps its title. */
+internal fun startProfileChatErrorTitle(
+    throwable: Throwable,
+    recipientName: (String) -> String?,
+): AppText =
+    if (throwable is MissingKeyPackage && startProfileChatFailureIsMissingSetup(throwable)) {
+        recipientFailureDetail(
+            throwable.account,
+            { recipientName(it).orEmpty() },
+            R.string.start_chat_not_on_white_noise,
+            R.string.start_chat_not_on_white_noise_for,
+        )
+    } else {
+        AppText.Resource(R.string.toast_couldnt_start_chat)
+    }
+
+/**
+ * Invitation guidance for a confirmed missing package, and update guidance when the recipient's key cannot carry the
+ * DM's nonzero founding timer. Every other start-chat failure keeps its shared detail.
+ */
+internal fun startProfileChatErrorDetail(
+    throwable: Throwable,
+    displayName: (String) -> String,
+    recipientName: String?,
+): AppText =
+    when {
+        startProfileChatFailureIsMissingSetup(throwable) ->
+            AppText.Resource(R.string.start_chat_not_on_white_noise_detail)
+        throwable is MarmotKitException.IncompatibleKeyPackage ->
+            recipientFailureDetail(
+                recipientName.orEmpty(),
+                { it },
+                R.string.error_incompatible_key_package,
+                R.string.error_incompatible_key_package_for,
+            )
+        else -> inviteFailureDetail(throwable, displayName, recipientName, R.string.error_group_create_failed_retry)
+    }
+
 /** Offers a diagnostic report for unexpected and publish failures while keeping known recovery guidance in the UI. */
 internal fun groupCreateFailureCopyable(throwable: Throwable): Boolean =
     when (throwable) {
@@ -148,12 +186,10 @@ internal fun groupCreateFailureCopyable(throwable: Throwable): Boolean =
         is MarmotKitException.InvalidKeyPackageEvent -> false
         is MarmotKitException.MissingMemberInboxRoute -> false
         is MarmotKitException.InvalidIdentity -> false
-        is MarmotKitException.Publish -> true
+        is MarmotKitException.Publish, is MarmotKitException.NoUsableRelay -> true
         is MarmotKitException -> false
         else -> true
     }
-
-internal fun startProfileChatFailureCopyable(throwable: Throwable): Boolean = groupCreateFailureCopyable(throwable)
 
 /**
  * Uses the captured recipient for a typed removal action. [skippedName] resolves a report covering multiple recipients

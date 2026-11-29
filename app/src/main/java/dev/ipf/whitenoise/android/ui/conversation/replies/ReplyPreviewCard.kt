@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.replies
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,8 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -45,16 +47,13 @@ import dev.ipf.whitenoise.android.ui.MARKDOWN_PREVIEW_MAX_LENGTH
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
 import dev.ipf.whitenoise.android.ui.ReceivedEmoji
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
+import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAccessoryRemoveButton
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentPresentation
 import dev.ipf.whitenoise.android.ui.conversation.media.fileIconFor
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.conversation.media.safeAttachmentDisplayName
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.Description
-import dev.ipf.whitenoise.android.ui.icons.filled.Image
-import dev.ipf.whitenoise.android.ui.icons.filled.Mic
-import dev.ipf.whitenoise.android.ui.icons.filled.Movie
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedShape
 import dev.ipf.whitenoise.android.ui.previewTake
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
 import dev.ipf.whitenoise.android.ui.resolveMentionsInPlaintext
@@ -199,10 +198,14 @@ internal fun ReplyPreviewCard(
         } else {
             attachmentPresentation?.let { fileIconFor(it.iconCategory) }
                 ?: when (mediaKind) {
-                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Photo -> Icons.Default.Image
-                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Video -> Icons.Default.Movie
-                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Voice -> Icons.Default.Mic
-                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Document -> Icons.Default.Description
+                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Photo ->
+                        ImageVector.vectorResource(R.drawable.ic_image)
+                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Video ->
+                        ImageVector.vectorResource(R.drawable.ic_videocam)
+                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Voice ->
+                        ImageVector.vectorResource(R.drawable.ic_voice_note)
+                    dev.ipf.whitenoise.android.core.ReplyMediaKind.Document ->
+                        ImageVector.vectorResource(R.drawable.ic_description)
                     dev.ipf.whitenoise.android.core.ReplyMediaKind.None -> null
                 }
         }
@@ -234,17 +237,30 @@ internal fun ReplyPreviewCard(
     val resolvedContentColor = secondaryColor ?: contentColor ?: MaterialTheme.colorScheme.onSurfaceVariant
     val resolvedSurfaceContentColor = contentColor ?: MaterialTheme.colorScheme.onSurface
     val quoteEndPadding = if (onDismiss == null) 12.dp else 48.dp
+    val press = remember { MutableInteractionSource() }
     Surface(
         color = resolvedContainerColor,
         contentColor = resolvedSurfaceContentColor,
-        shape = RoundedCornerShape(10.dp),
+        shape = ConversationEmbedShape,
         border = amoledSurfaceBorderStroke(),
         modifier =
             Modifier
                 .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-                .then(if (onClick != null) Modifier.clickable(role = Role.Button) { onClick() } else Modifier),
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(
+                            interactionSource = press,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
     ) {
-        Box {
+        // The highlight is drawn inside the Surface's own clip, so the card's outline is not clipped twice.
+        Box(Modifier.pressFeedbackInsideClip(press)) {
             Row(
                 modifier =
                     Modifier

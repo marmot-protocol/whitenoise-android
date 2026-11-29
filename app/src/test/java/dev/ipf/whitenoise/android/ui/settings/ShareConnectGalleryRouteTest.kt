@@ -27,7 +27,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,8 +76,11 @@ class ShareConnectGalleryRouteTest {
     @Test
     fun realGalleryPublicationPresentsSavedNotice() {
         mount()
+        composeRule.runOnIdle { assertFalse(appState.notificationAskMoment.reached) }
         saveAndWait()
         composeRule.runOnIdle {
+            // Saving the profile card is a moment to ask for notifications (#4278).
+            assertTrue(appState.notificationAskMoment.reached)
             assertEquals(AppText.Resource(R.string.media_saved), appState.transientNotice?.title)
             assertNull(appState.toast)
             assertEquals(0, provider.completed?.getAsInteger(android.provider.MediaStore.Images.Media.IS_PENDING))
@@ -134,6 +139,7 @@ class ShareConnectGalleryRouteTest {
         mount()
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
         composeRule.waitUntil(10_000) { provider.insertCount == 1 }
         composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
@@ -153,6 +159,7 @@ class ShareConnectGalleryRouteTest {
         mount()
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
+        composeRule.waitForIdle()
         composeRule.waitUntil(10_000) { provider.insertCount == 1 }
         composeRule.onNodeWithTag("share_connect.share").performClick()
         composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
@@ -172,6 +179,7 @@ class ShareConnectGalleryRouteTest {
             it()
             it()
         }
+        composeRule.waitForIdle()
         // waitForCompletion can read the share button before it is redrawn as disabled, so once the insert lands
         // it could return before the save finished and presented its notice.
         composeRule.waitUntil(10_000) { appState.transientNotice != null }
@@ -189,6 +197,7 @@ class ShareConnectGalleryRouteTest {
         mount()
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
+        composeRule.waitForIdle()
         composeRule.waitUntil(10_000) { provider.insertCount == 1 }
         composeRule.runOnIdle { screenVisible = false }
         composeRule.onNodeWithTag("share_connect.share").assertDoesNotExist()
@@ -211,6 +220,7 @@ class ShareConnectGalleryRouteTest {
     private fun saveAndWait() {
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
+        composeRule.waitForIdle()
         waitForCompletion()
     }
 

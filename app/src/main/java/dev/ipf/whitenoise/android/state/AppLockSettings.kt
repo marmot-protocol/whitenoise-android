@@ -30,23 +30,64 @@ enum class AppLockDelay(
 internal fun isAppLockCredentialAvailable(context: Context): Boolean =
     BiometricManager.from(context.applicationContext).canAuthenticate(APP_LOCK_ALLOWED_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
 
+/**
+ * The unlock grace baseline captured at one unlock or background event.
+ *
+ * [elapsedRealtimeMillis] is `SystemClock.elapsedRealtime()` at the same event. It is null when the
+ * monotonic reading is unknown or belongs to another boot, leaving only the wall clock.
+ */
+internal data class AppLockBaseline(
+    val wallMillis: Long,
+    val elapsedRealtimeMillis: Long?,
+)
+
+/**
+ * The grace period expires when either clock says it has: a wall clock set backwards past the
+ * baseline counts as expired, and the boot-relative clock cannot be changed by the user.
+ */
 internal fun shouldShowAppLock(
     requireUnlock: Boolean,
     credentialAvailable: Boolean,
     lastUnlockedAtMillis: Long,
     nowMillis: Long,
     delay: AppLockDelay,
+    lastUnlockedAtElapsedRealtime: Long? = null,
+    nowElapsedRealtime: Long? = null,
 ): Boolean {
     if (!requireUnlock || !credentialAvailable) return false
-    val elapsedMillis = (nowMillis - lastUnlockedAtMillis).coerceAtLeast(0L)
-    return elapsedMillis >= delay.delayMillis
+    val monotonicExpired =
+        lastUnlockedAtElapsedRealtime != null &&
+            nowElapsedRealtime != null &&
+            clockGraceExpired(lastUnlockedAtElapsedRealtime, nowElapsedRealtime, delay)
+    return monotonicExpired || clockGraceExpired(lastUnlockedAtMillis, nowMillis, delay)
 }
+
+private fun clockGraceExpired(
+    baseline: Long,
+    now: Long,
+    delay: AppLockDelay,
+): Boolean = now < baseline || now - baseline >= delay.delayMillis
 
 internal fun shouldRefreshAppLockDelayBaselineOnBackground(
     requireUnlock: Boolean,
     credentialAvailable: Boolean,
     lockScreenVisible: Boolean,
 ): Boolean = requireUnlock && credentialAvailable && !lockScreenVisible
+
+/** Checks the monotonic grace period. A background-only process has no authenticated baseline. */
+internal fun notificationBackgroundGraceAllows(
+    backgroundedAt: Long?,
+    now: Long,
+    delay: AppLockDelay,
+): Boolean = backgroundedAt != null && now - backgroundedAt in 0L until delay.delayMillis
+
+/** A visible lock always wins; enabling App Lock requires an authenticated foreground session or grace. */
+internal fun notificationActionsAllowed(
+    appLockScreenVisible: Boolean,
+    requireUnlock: Boolean,
+    credentialAvailable: Boolean,
+    authenticatedSessionAvailable: Boolean,
+): Boolean = !appLockScreenVisible && (!requireUnlock || credentialAvailable && authenticatedSessionAvailable)
 
 internal fun shouldSecureAppLockWindowWhileBackgrounded(requireUnlock: Boolean): Boolean = requireUnlock
 

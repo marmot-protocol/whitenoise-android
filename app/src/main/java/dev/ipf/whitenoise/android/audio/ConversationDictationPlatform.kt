@@ -33,6 +33,8 @@ internal interface ConversationDictationRecognitionSession {
     /** Begins recognition for this provider generation. */
     fun start()
 
+    fun startWithCallerAudio() = start()
+
     /** Requests a final result while preserving provider output already in flight. */
     fun stop()
 
@@ -131,6 +133,9 @@ internal interface ConversationDictationPlatform {
             ConversationDictationMicrophoneAccess.RuntimePermissionRequired
         }
 
+    /** Registers before noting this explicit capture attempt; null means native recovery is unavailable. */
+    fun requestMicrophoneUnblock(onChanged: () -> Unit): (() -> Unit)? = null
+
     /** Whether Android has an explicit selected recognition service to validate after permission. */
     fun recognitionConfigured(): Boolean = recognitionAvailable()
 
@@ -191,6 +196,12 @@ internal interface ConversationDictationPlatform {
 
     /** Releases volatile caller audio at logical-session teardown. */
     fun discardCallerAudio(onClosed: () -> Unit): Boolean = false
+
+    /** Whether the current session records through White Noise, so a second recording can be held back. */
+    fun followUpCaptureSupported(): Boolean = false
+
+    /** Recorders that only buffer audio beside the session capture; null when unsupported. */
+    fun followUpCaptures(): ConversationDictationFollowUpCaptures? = null
 
     /** Creates one recognition generation whose callbacks are owned by [listener]. */
     fun createSession(listener: ConversationDictationRecognitionListener): ConversationDictationRecognitionSession

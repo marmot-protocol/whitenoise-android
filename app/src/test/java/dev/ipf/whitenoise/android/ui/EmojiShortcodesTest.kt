@@ -27,7 +27,7 @@ class EmojiShortcodesTest {
         assertEquals(emptyList<String>(), EmojiShortcodes.presentationShortcodes("```\n:wn:\n```"))
     }
 
-    /** Only the padded Marmot canvas is cropped, and only built-ins have a product name for text-only surfaces. */
+    /** Padded Marmot canvases are cropped, the full-bleed mark is not, and only built-ins have a product name. */
     @Test
     fun builtinArtworkRegionsAndNames() {
         val marmot = checkNotNull(EmojiShortcodes.builtinArtworkRegion(R.drawable.builtin_emoji_marmot_classic))
@@ -36,7 +36,9 @@ class EmojiShortcodesTest {
         assertEquals(51, marmot.width)
         assertEquals(51, marmot.height)
         assertNull(EmojiShortcodes.builtinArtworkRegion(R.drawable.builtin_emoji_wn))
-        assertNull(EmojiShortcodes.builtinArtworkRegion(R.drawable.builtin_emoji_marmot))
+        val pixelMarmot = checkNotNull(EmojiShortcodes.builtinArtworkRegion(R.drawable.builtin_emoji_marmot))
+        assertEquals(104, pixelMarmot.width)
+        assertEquals(104, pixelMarmot.height)
         assertEquals(R.string.emoji_name_marmot, EmojiShortcodes.builtinName(":marmot:"))
         assertEquals(R.string.white_noise, EmojiShortcodes.builtinName(":wn:"))
         assertNull(EmojiShortcodes.builtinName(":party:"))
@@ -133,5 +135,22 @@ class EmojiShortcodesTest {
         val shortcodeStarts = rendered.getStringAnnotations(0, rendered.length).map { it.start }
         assertEquals(listOf(0, source.indexOf(":wn:\n~~~")), shortcodeStarts)
         assertTrue(EmojiShortcodes.annotate(AnnotatedString("```\n:wn:")).getStringAnnotations(0, 8).isEmpty())
+    }
+
+    /** A fence keeps its shortcodes literal even when an earlier backtick could pair with one inside it. */
+    @Test
+    fun fencesTakePrecedenceOverInlineRuns() {
+        val source = "`:wn:\n~~~\n`x\n:wn:\n~~~\n:wn:"
+        val rendered = EmojiShortcodes.annotate(AnnotatedString(source))
+        val starts = rendered.getStringAnnotations(0, source.length).map { it.start }
+        assertEquals(listOf(1, source.length - 4), starts)
+    }
+
+    /** Annotating received text stays linear in its backtick runs and shortcodes. */
+    @Test(timeout = 5_000)
+    fun annotateDoesNotBacktrackOnBacktickRuns() {
+        val text = ":wn: " + "`".repeat(16_000) + " :wn:".repeat(8_000) + " `x`".repeat(4_000)
+        val rendered = EmojiShortcodes.annotate(AnnotatedString(text))
+        assertEquals(8_001, rendered.getStringAnnotations(0, rendered.length).size)
     }
 }

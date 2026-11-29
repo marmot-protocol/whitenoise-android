@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
@@ -18,16 +17,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,13 +32,13 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -75,7 +70,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -87,7 +81,6 @@ import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.R
@@ -97,6 +90,7 @@ import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEvents
 import dev.ipf.whitenoise.android.core.withoutRepeatsOf
+import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardTextActionsToMessageRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.MAX_ROW_CUSTOM_ACTIONS
@@ -106,8 +100,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.messageSearchHighligh
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageSearchMatchRanges
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsReadAloudHighlightStyle
 import dev.ipf.whitenoise.android.ui.conversation.messages.ttsReadAloudHighlight
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.ExpandMore
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import java.net.IDN
 import java.net.URI
@@ -173,7 +167,7 @@ internal fun MarkdownMessageBody(
     val inAppLinks = LocalInAppLinkHandler.current
     // A tapped spoofable `[label](url)` link parks its destination here until
     // the user confirms it in the dialog below (#273).
-    var pendingLinkUrl by remember { mutableStateOf<String?>(null) }
+    var pendingLinkUrl by remember(document, context) { mutableStateOf<String?>(null) }
     // One listener for every link in the document; the tapped destination rides
     // in on the annotation. Autolink URL annotations open directly because their
     // visible text is the supplied destination; confirm-link Clickable annotations
@@ -238,39 +232,15 @@ internal fun MarkdownMessageBody(
             blankLinesBefore = document.blankLinesBefore,
         )
     }
+    val currentOnWebLinkActivated by rememberUpdatedState(onWebLinkActivated)
     pendingLinkUrl?.let { url ->
-        val parsedLink = remember(url) { parsedOpenableMarkdownLink(url) }
-        AlertDialog(
-            onDismissRequest = { pendingLinkUrl = null },
-            title = { Text(stringResource(R.string.link_confirm_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    parsedLink?.effectiveAuthority?.let { authority ->
-                        Text(
-                            authority,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Text(
-                        markdownSafeDisplayText(parsedLink?.destination ?: url),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 6,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingLinkUrl = null
-                        openMarkdownLink(context, url, onWebLinkActivated)
-                    },
-                ) { Text(stringResource(R.string.link_confirm_open)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingLinkUrl = null }) {
-                    Text(stringResource(R.string.cancel))
+        WebLinkConfirmation(
+            url = url,
+            onDismiss = { pendingLinkUrl = null },
+            onConfirm = {
+                if (pendingLinkUrl == url) {
+                    pendingLinkUrl = null
+                    openMarkdownLink(context, url, currentOnWebLinkActivated)
                 }
             },
         )
@@ -357,7 +327,7 @@ private val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighli
 /** Marks this leaf's own search matches, or nothing at all when search is closed. */
 @Composable
 private fun rememberMessageSearchHighlightModifier(
-    layoutResult: TextLayoutResult?,
+    layoutResult: () -> TextLayoutResult?,
     leafText: String,
 ): Modifier {
     val highlight = LocalMessageSearchHighlight.current
@@ -365,7 +335,9 @@ private fun rememberMessageSearchHighlightModifier(
         remember(highlight?.needle, leafText) {
             highlight?.let { messageSearchMatchRanges(leafText, it.needle) }.orEmpty()
         }
-    return Modifier.messageSearchHighlight(layoutResult, ranges, highlight)
+    // Read the layout only for a match, so an unmarked leaf does not recompose after every measurement.
+    val layout = if (highlight != null && ranges.isNotEmpty()) layoutResult() else null
+    return Modifier.messageSearchHighlight(layout, ranges, highlight)
 }
 
 private val LocalTtsLeafHighlightResolver =
@@ -443,7 +415,8 @@ private fun MarkdownBodyText(
 
     val sentenceOwner = LocalTtsSentenceActions.current
     val speech = ttsSentenceLeafAndRowActions(leafId, text.text, sentenceOwner)
-    LaunchedEffect(sentenceLayoutReporter) { reportIfReady() }
+    // A newly attached read-aloud reporter needs the layout that was already measured.
+    if (sentenceLayoutReporter != null) LaunchedEffect(sentenceLayoutReporter) { reportIfReady() }
     val linkActions =
         if (onCopyLink == null) {
             emptyList()
@@ -470,8 +443,8 @@ private fun MarkdownBodyText(
         modifier =
             modifier
                 .then(accessibilityModifier)
-                .ttsReadAloudHighlight(layoutResult, highlight, highlightStyle)
-                .then(rememberMessageSearchHighlightModifier(layoutResult, text.text))
+                .ttsReadAloudHighlight(if (highlight != null) layoutResult else null, highlight, highlightStyle)
+                .then(rememberMessageSearchHighlightModifier({ layoutResult }, text.text))
                 .onGloballyPositioned { coordinates ->
                     tracker.coordinates = coordinates
                     reportIfReady()
@@ -511,14 +484,16 @@ private fun rememberMarkdownLayoutDisposal(
     linkReporter: MarkdownLinkTextLayoutReporter?,
     sentenceReporter: TtsSentenceLayoutReporter?,
 ) {
-    DisposableEffect(reporter, leafId, text) {
-        onDispose { reporter?.invoke(leafId, null, null) }
+    if (reporter != null) {
+        DisposableEffect(reporter, leafId, text) { onDispose { reporter(leafId, null, null) } }
     }
-    DisposableEffect(linkReporter, leafId, text) {
-        onDispose { linkReporter?.invoke(leafId, text, null, null) }
+    if (linkReporter != null) {
+        DisposableEffect(linkReporter, leafId, text) { onDispose { linkReporter(leafId, text, null, null) } }
     }
-    DisposableEffect(sentenceReporter, leafId, text) {
-        onDispose { sentenceReporter?.invoke(leafId, text.text, null, null) }
+    if (sentenceReporter != null) {
+        DisposableEffect(sentenceReporter, leafId, text) {
+            onDispose { sentenceReporter(leafId, text.text, null, null) }
+        }
     }
 }
 
@@ -946,7 +921,7 @@ private fun MarkdownCodeBlockView(
                         } else {
                             Color.Transparent
                         },
-                        RoundedCornerShape(8.dp),
+                        RoundedCornerShape(Radii.sm),
                     ).padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
             MarkdownBodyText(
@@ -994,223 +969,13 @@ private fun Modifier.codeOverflowFade(scrollState: ScrollState): Modifier =
         }
     }
 
-/** One recognized `<details>` disclosure: optional summary label + the collapsed inline content. */
-internal data class MarkdownDetailsSection(
-    val summary: String?,
-    val content: List<MarkdownInlineFfi>,
-)
-
-// Opening line: bare `<details>`, optionally carrying the `<summary>…</summary>` on the same line.
-private val DETAILS_OPEN_LINE = Regex("(?i)^<details>\\s*(?:<summary>(.*)</summary>)?$")
-
-// A `<summary>…</summary>` line of its own directly after the opening tag.
-private val DETAILS_SUMMARY_LINE = Regex("(?i)^<summary>(.*)</summary>$")
-
-private const val DETAILS_CLOSE_TAG = "</details>"
-
-private fun isMarkdownLineBreak(inline: MarkdownInlineFfi): Boolean =
-    when (inline) {
-        MarkdownInlineFfi.SoftBreak, MarkdownInlineFfi.HardBreak -> true
-        else -> false
-    }
-
-/**
- * Detects a GitHub-style `<details>`/`<summary>` disclosure written as one
- * paragraph. The engine's markdown parser does not recognize HTML, so the
- * markup arrives as literal per-line [MarkdownInlineFfi.Text] runs separated
- * by soft breaks; this matches that shape: an opening `<details>` line
- * (optionally carrying the summary), an optional `<summary>…</summary>` line
- * of its own, the hidden inline content, and a closing `</details>` line.
- * Anything else — no closing tag, tags sharing a line with content — is not a
- * disclosure and renders as the literal text it is.
- *
- * Known limitation: a blank line, or a construct that interrupts a paragraph
- * (list, heading, fence), inside the markup splits it across blocks; cross-block
- * reassembly is not attempted, so those documents render literally too.
- */
-internal fun markdownDetailsSection(inlines: List<MarkdownInlineFfi>): MarkdownDetailsSection? {
-    val nodes = markdownVisibleSiblings(inlines)
-    val openMatch =
-        (nodes.firstOrNull() as? MarkdownInlineFfi.Text)
-            ?.content
-            ?.trim()
-            ?.let { DETAILS_OPEN_LINE.matchEntire(it) }
-    val closed =
-        nodes.size > 1 &&
-            (nodes.last() as? MarkdownInlineFfi.Text)?.content?.trim().equals(DETAILS_CLOSE_TAG, ignoreCase = true)
-    if (openMatch == null || !closed) return null
-    var summary = openMatch.groupValues[1].trim().takeIf { it.isNotEmpty() }
-    var content = nodes.subList(1, nodes.size - 1).dropWhile(::isMarkdownLineBreak).dropLastWhile(::isMarkdownLineBreak)
-    if (summary == null && openMatch.groups[1] == null) {
-        val summaryLine =
-            (content.firstOrNull() as? MarkdownInlineFfi.Text)
-                ?.content
-                ?.trim()
-                ?.let { DETAILS_SUMMARY_LINE.matchEntire(it) }
-        if (summaryLine != null) {
-            summary = summaryLine.groupValues[1].trim().takeIf { it.isNotEmpty() }
-            content = content.drop(1).dropWhile(::isMarkdownLineBreak)
-        }
-    }
-    return MarkdownDetailsSection(summary, content)
-}
-
 /** Whether [this] is a paragraph holding nothing but repeats of the [represented] events. */
 private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
     this is MarkdownRenderGroup.Plain &&
         block is MarkdownBlockFfi.Paragraph &&
         block.inlines.onlyRepeatsRepresentedEvents(represented)
 
-/**
- * A message's blocks grouped so a `<details>` disclosure that spans several
- * blocks (the canonical GitHub form: a blank line after `</summary>`, then
- * lists/code/quotes, then `</details>`) collapses as one unit. The engine emits
- * no HTML block, so the tags arrive as literal-text paragraphs around ordinary
- * content blocks; this reassembles them.
- */
-internal sealed interface MarkdownRenderGroup {
-    data class Plain(
-        val block: MarkdownBlockFfi,
-    ) : MarkdownRenderGroup
-
-    data class Details(
-        val summary: String?,
-        val content: List<MarkdownBlockFfi>,
-    ) : MarkdownRenderGroup
-}
-
-private data class MarkdownDetailsOpen(
-    val summary: String?,
-)
-
-/**
- * Render groups plus, for each one, the index of the source block it starts at.
- * A `<details>` group swallows a variable number of blocks, so group position
- * alone can't index per-block source metadata like `blankLinesBefore` (#1719).
- */
-internal data class MarkdownGroupedBlocks(
-    val groups: List<MarkdownRenderGroup>,
-    val sourceIndices: List<Int>,
-)
-
-internal fun groupMarkdownDetailsBlocksWithSource(blocks: List<MarkdownBlockFfi>): MarkdownGroupedBlocks {
-    val out = ArrayList<MarkdownRenderGroup>()
-    val sources = ArrayList<Int>()
-    var index = 0
-    while (index < blocks.size) {
-        val opener = markdownDetailsOpener(blocks[index])
-        val closeIndex = if (opener == null) -1 else markdownDetailsCloseIndex(blocks, index + 1)
-        sources += index
-        if (opener == null || closeIndex < 0) {
-            out += MarkdownRenderGroup.Plain(blocks[index])
-            index += 1
-        } else {
-            val content = ArrayList<MarkdownBlockFfi>(blocks.subList(index + 1, closeIndex))
-            stripTrailingDetailsClose(blocks[closeIndex])?.let { content += it }
-            out += MarkdownRenderGroup.Details(opener.summary, content)
-            index = closeIndex + 1
-        }
-    }
-    return MarkdownGroupedBlocks(out, sources)
-}
-
-/**
- * Reassemble multi-block `<details>` groups. A self-contained single-paragraph
- * disclosure is left as a Plain block — [MarkdownBlockView] renders that case
- * inline via [markdownDetailsSection]. An opener with no matching close renders
- * literally (stays Plain), so unterminated markup never swallows the rest.
- */
-internal fun groupMarkdownDetailsBlocks(blocks: List<MarkdownBlockFfi>): List<MarkdownRenderGroup> = groupMarkdownDetailsBlocksWithSource(blocks).groups
-
-// A Paragraph whose only lines are the <details> tag (optional same-line
-// summary) and optionally an own-line <summary>. Residual content on the
-// opening paragraph is not the canonical multi-block form and renders literally.
-private fun markdownDetailsOpener(block: MarkdownBlockFfi): MarkdownDetailsOpen? {
-    val paragraph =
-        (block as? MarkdownBlockFfi.Paragraph)?.takeIf { markdownDetailsSection(it.inlines) == null } ?: return null
-    return detailsOpenFromLines(markdownVisibleSiblings(paragraph.inlines).filterNot(::isMarkdownLineBreak))
-}
-
-private fun detailsOpenFromLines(lines: List<MarkdownInlineFfi>): MarkdownDetailsOpen? {
-    val openMatch =
-        (lines.firstOrNull() as? MarkdownInlineFfi.Text)?.content?.trim()?.let { DETAILS_OPEN_LINE.matchEntire(it) }
-            ?: return null
-    val sameLineSummary = openMatch.groupValues[1].trim().takeIf { it.isNotEmpty() }
-    val ownLineSummary =
-        (lines.getOrNull(1) as? MarkdownInlineFfi.Text)?.content?.trim()?.let { DETAILS_SUMMARY_LINE.matchEntire(it) }
-    return when {
-        sameLineSummary != null -> if (lines.size == 1) MarkdownDetailsOpen(sameLineSummary) else null
-        lines.size == 1 -> MarkdownDetailsOpen(null)
-        lines.size == 2 && ownLineSummary != null ->
-            MarkdownDetailsOpen(ownLineSummary.groupValues[1].trim().takeIf { it.isNotEmpty() })
-        else -> null
-    }
-}
-
-private fun markdownDetailsCloseIndex(
-    blocks: List<MarkdownBlockFfi>,
-    from: Int,
-): Int {
-    var nestedDepth = 0
-    for (index in from until blocks.size) {
-        when {
-            markdownDetailsOpener(blocks[index]) != null -> nestedDepth += 1
-            isSelfContainedMarkdownDetails(blocks[index]) -> Unit
-            blockEndsWithDetailsClose(blocks[index]) -> {
-                if (nestedDepth == 0) return index
-                nestedDepth -= 1
-            }
-        }
-    }
-    return -1
-}
-
-// A complete one-paragraph disclosure owns its closing tag. It is rendered
-// inline by MarkdownBlockView and must not close a surrounding multi-block
-// disclosure while the outer matcher scans for its corresponding close.
-private fun isSelfContainedMarkdownDetails(block: MarkdownBlockFfi): Boolean =
-    (block as? MarkdownBlockFfi.Paragraph)?.let { markdownDetailsSection(it.inlines) } != null
-
-private fun blockEndsWithDetailsClose(block: MarkdownBlockFfi): Boolean {
-    val lastLine =
-        (block as? MarkdownBlockFfi.Paragraph)
-            ?.let { markdownVisibleSiblings(it.inlines).filterNot(::isMarkdownLineBreak) }
-            ?.lastOrNull() as? MarkdownInlineFfi.Text
-    return lastLine?.content?.trim()?.endsWith(DETAILS_CLOSE_TAG, ignoreCase = true) == true
-}
-
-// The closing paragraph minus its trailing </details>. Null when the paragraph
-// is only the close tag (contributes no content). The close may sit alone or
-// trail a content paragraph's last line.
-@Suppress("ReturnCount")
-private fun stripTrailingDetailsClose(block: MarkdownBlockFfi): MarkdownBlockFfi? {
-    val inlines = (block as? MarkdownBlockFfi.Paragraph)?.inlines ?: return null
-    val lastTextIndex = inlines.indexOfLast { it is MarkdownInlineFfi.Text }
-    val lastText = inlines.getOrNull(lastTextIndex) as? MarkdownInlineFfi.Text ?: return null
-    val stripped = stripClosingDetailsTag(lastText.content)
-    val rebuilt =
-        if (stripped.isBlank()) {
-            inlines.subList(0, lastTextIndex).dropLastWhile(::isMarkdownLineBreak)
-        } else {
-            inlines.toMutableList().also { it[lastTextIndex] = MarkdownInlineFfi.Text(stripped) }
-        }
-    return rebuilt.takeIf { it.isNotEmpty() }?.let { MarkdownBlockFfi.Paragraph(it) }
-}
-
-private fun stripClosingDetailsTag(content: String): String {
-    val trimmedEnd = content.trimEnd()
-    val idx = trimmedEnd.lowercase(Locale.ROOT).lastIndexOf(DETAILS_CLOSE_TAG)
-    return if (idx >= 0 && idx + DETAILS_CLOSE_TAG.length == trimmedEnd.length) {
-        trimmedEnd.substring(0, idx).trimEnd()
-    } else {
-        content
-    }
-}
-
-private val DETAILS_CHEVRON_SIZE = 20.dp
-private val DETAILS_CONTENT_INDENT = 24.dp
-private const val DETAILS_CHEVRON_COLLAPSED_DEGREES = -90f
-private const val DETAILS_CHEVRON_EXPANDED_DEGREES = 0f
+private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
 /** Keeps disclosure expansion local to its content, honoring the native initial open state. */
 @Suppress("FunctionNaming")
@@ -1224,10 +989,6 @@ private fun MarkdownDetailsScaffold(
     content: @Composable () -> Unit,
 ) {
     var expanded by remember(stateKey, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) DETAILS_CHEVRON_EXPANDED_DEGREES else DETAILS_CHEVRON_COLLAPSED_DEGREES,
-        label = "detailsChevron",
-    )
     val summaryText = summary?.let { markdownSafeDisplayText(it) } ?: stringResource(R.string.details)
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -1236,15 +997,8 @@ private fun MarkdownDetailsScaffold(
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Default.ExpandMore,
-                contentDescription = null,
-                modifier =
-                    Modifier
-                        .size(DETAILS_CHEVRON_SIZE)
-                        .rotate(chevronRotation),
-            )
-            Spacer(Modifier.width(4.dp))
+            DisclosureChevron(expanded)
+            Spacer(Modifier.width(Dimens.spaceXs))
             if (summaryLeafId != null) {
                 MarkdownBodyText(
                     leafId = summaryLeafId,
@@ -1573,7 +1327,7 @@ internal const val NOSTR_PROFILE_LINK_TAG_PREFIX = "nostr-profile:"
 // possibly-different destination, so their taps route through a confirmation
 // that surfaces the real URL before leaving the app (anti-phishing, #273).
 // Autolinks show their supplied destination instead of an attacker-chosen label
-// and open directly.
+// and open directly, unless their host is non-ASCII (homoglyph risk).
 internal const val CONFIRM_LINK_TAG_PREFIX = "confirm-link:"
 
 // `marmot://chat/…` and `marmot://profile/…` links (and their flavor schemes) open
@@ -1701,9 +1455,8 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
                 } else if (parsedLink != null) {
-                    withLink(LinkAnnotation.Url(parsedLink.destination, TextLinkStyles(style = ctx.linkStyle), ctx.linkListener)) {
-                        append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
-                    }
+                    val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, ctx.linkStyle, ctx.linkListener)
+                    withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
                     // Non-allowlisted URIs stay visible but inert.
                     append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
@@ -1938,6 +1691,10 @@ private val LABEL_IPV6_TOKEN =
 private val DOT_LIKE_CHARS = charArrayOf('.', '。', '．', '｡')
 private const val ASCII_MAX_CODE = 0x7F
 
+// The token patterns backtrack, so their cost grows with the square of the label. Plain-word labels
+// are far shorter; a longer label keeps the dialog without being scanned.
+private const val MAX_CLASSIFIED_LABEL_LENGTH = 512
+
 /**
  * Whether a labeled markdown link must route through the destination
  * confirmation dialog (#273): true when the visible [labelText] carries
@@ -1947,6 +1704,11 @@ private const val ASCII_MAX_CODE = 0x7F
  * address-shaped label can misrepresent those too, and they're rare.
  */
 internal fun shouldConfirmMarkdownLink(
+    labelText: String,
+    destination: String,
+): Boolean = labelText.length > MAX_CLASSIFIED_LABEL_LENGTH || labelMayMisrepresent(labelText, destination)
+
+private fun labelMayMisrepresent(
     labelText: String,
     destination: String,
 ): Boolean {
@@ -2108,17 +1870,6 @@ internal fun markdownDocumentToPreviewAnnotatedString(
         },
     )
 }
-
-internal fun markdownListMarker(
-    kind: MarkdownListKindFfi,
-    index: Int,
-): String =
-    when (kind) {
-        is MarkdownListKindFfi.Bullet -> "•"
-        // Compute in Long: UInt addition wraps silently, and `start` is an
-        // FFI-supplied value we don't control.
-        is MarkdownListKindFfi.Ordered -> "${kind.start.toLong() + index}${kind.delimiter}"
-    }
 
 /**
  * Schemes handed to `ACTION_VIEW`; everything else stays inert text. `tel:` and
@@ -2295,7 +2046,7 @@ private fun canonicalPortSuffix(rawPort: String): String? {
  * swallow it — a dead tap beats a crash. One ACTION_VIEW path serves every
  * allowed external scheme.
  */
-private fun openMarkdownLink(
+internal fun openMarkdownLink(
     context: android.content.Context,
     url: String,
     onWebLinkActivated: ((String) -> Boolean)? = null,

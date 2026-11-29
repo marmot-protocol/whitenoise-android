@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,10 +27,13 @@ import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.VOICE_RECOGNITION_SERVICE_SETTING
 import dev.ipf.whitenoise.android.audio.conversationDictationRecognitionServiceComponent
 import dev.ipf.whitenoise.android.audio.resolveConversationDictationProvider
+import dev.ipf.whitenoise.android.core.openExternalStoreListing
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.discoverDictationProviders
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 /** Which dictation picker is open. */
 private enum class DictationSetting { Finish, Result }
@@ -114,7 +116,11 @@ internal fun DictationSettingsScreen(
                 }
             }
             item(key = "search.DictationSettings.4") {
-                SettingsGroup(modifier = Modifier.testTag("dictation.preferences.group")) {
+                SettingsGroup(
+                    modifier = Modifier.testTag("dictation.preferences.group"),
+                    destination = SettingsDetail.Dictation,
+                    surface = "dictation-preferences",
+                ) {
                     row("provider") { context ->
                         SettingsLink(
                             context = context,
@@ -124,7 +130,7 @@ internal fun DictationSettingsScreen(
                             value =
                                 preferences.providerSelection?.let { "${it.appName} — ${it.engineName}" }
                                     ?: stringResource(R.string.dictation_provider_automatic),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_graphic_eq) },
+                            leading = { SettingsLeadingIcon(R.drawable.ic_mic) },
                         )
                     }
                     row("pause_other_audio") { context ->
@@ -322,20 +328,17 @@ private suspend fun resolveDictationProviderPackage(
     return resolveConversationDictationProvider(androidSelected, saved, choices)?.packageName
 }
 
-/** Prefer the Zapstore app, then let Android open the same listing in a browser. */
+/** Prefer the Zapstore app, then let Android open the same listing in a browser, always in a new task. */
 internal fun openOfflineSpeechToTextListing(
     context: Context,
     startActivity: (Intent) -> Unit = context::startActivity,
-): Boolean {
-    val listingUri = Uri.parse(OSTT_ZAPSTORE_URL)
-    return runCatching {
-        startActivity(Intent(Intent.ACTION_VIEW, listingUri).setPackage(ZAPSTORE_PACKAGE))
-    }.recoverCatching {
-        startActivity(Intent(Intent.ACTION_VIEW, listingUri))
-    }.isSuccess
-}
+): Boolean =
+    openExternalStoreListing(
+        context = context,
+        listingUrl = OSTT_ZAPSTORE_URL,
+        startActivity = startActivity,
+    )
 
 private const val MILLIS_PER_SECOND = 1_000L
-internal const val ZAPSTORE_PACKAGE = "dev.zapstore.app"
 internal const val OSTT_ZAPSTORE_URL =
     "https://zapstore.dev/apps/naddr1qqtkzurs9ehkvenvd9hx2umsv4jkx6r5da6x27r5qyv8wumn8ghj7un9d3shjtn6v9c8xar0wfjjuer9wcpzpys5pkhzxd9dqp4ger8du6p5f6y43tcnzqktjzmwvahq5vumtay4qvzqqqr7pv8t57pf"

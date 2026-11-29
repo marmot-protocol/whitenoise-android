@@ -422,11 +422,19 @@ class CampaignSummaryTest(unittest.TestCase):
                     if proof is not None:
                         row['privateKeyCopyVerified'] = proof
                     path.write_text(json.dumps(row))
+                    cleanup = leaves[0] / 'credential-restored.json'
                     with patch.dict(runtime.CASES, {name: {**runtime.CASES[name], 'postcondition': post}}):
                         result = self.result(root)
-                    self.assertEqual(result['evidence_complete'], proof is True)
-                    if proof is not True:
-                        self.assertIn('private-key clipboard sensitivity', result['results'][0]['failure'])
+                        self.assertFalse(result['evidence_complete'])
+                        reason = 'credential-restored.json' if proof is True else 'private-key clipboard sensitivity'
+                        self.assertIn(reason, result['results'][0]['failure'])
+                        cleanup.write_text(json.dumps({
+                            'schema': 1, 'generation': row['generation'], 'package': runtime.PACKAGE,
+                            'user': 0, 'sdk': 34, 'stage': 'restored', 'qemu': True,
+                            'noBiometricAlternative': True, 'secure': False, 'credentialAvailable': False,
+                            'credentialRestored': True,
+                        }))
+                        self.assertEqual(self.result(root)['evidence_complete'], proof is True)
 
     def test_empty_library_needs_typed_native_timeline_proof(self):
         """Empty visible UI must fail qualification if the actual SDK attachment proof is absent."""
@@ -868,7 +876,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
             for command in list(yaml.safe_load_all(text))[1]:
                 selector = command.get('assertVisible') if isinstance(command, dict) else None
                 if isinstance(selector, dict) and selector.get('containsChild') == {
-                    'text': '^(Allow Camera|Open settings)$'
+                    'text': '^(Allow camera|Open settings)$'
                 }:
                     self.assertEqual(selector.get('id'), 'qr_scanner.recovery', path.name)
                     self.assertIs(selector['enabled'], True)
@@ -883,8 +891,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     self.assertIn('NAV-009', runtime.CASES[path.stem]['manual_ids'])
         initial = list(yaml.safe_load_all(paths[0].read_text()))[1]
         self.assertIn({'assertVisible': {'id': 'qr_scanner.recovery', 'enabled': True,
-                                        'containsChild': {'text': '^(Allow Camera|Open settings)$'}}}, initial)
-        self.assertIn({'assertVisible': {'text': '^Allow Camera$'}}, initial)
+                                        'containsChild': {'text': '^(Allow camera|Open settings)$'}}}, initial)
+        self.assertIn({'assertVisible': {'text': '^Allow camera$'}}, initial)
         chrome = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt').read_text()
         self.assertIn('.exposePerformanceTestTags()', chrome)
         self.assertIn('.testTag("qr_scanner.recovery")', chrome)
@@ -892,7 +900,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
                                'maestro-2.11.0-qr-recovery-button.json').read_text())
         self.assertIs(captured['node']['enabled'], True)
         self.assertIs(captured['node']['clickable'], True)
-        self.assertEqual(captured['node']['children'][0]['attributes']['text'], 'Allow Camera')
+        self.assertEqual(captured['node']['children'][0]['attributes']['text'], 'Allow camera')
 
     def test_lightning_clear_retaps_remaining_suffix_and_requires_empty_actual_field(self):
         """A word selection deleted the prefix and left /path in the observed failure."""
@@ -1012,6 +1020,22 @@ class RuntimeEvidenceTest(unittest.TestCase):
             with self.subTest(source=path.name):
                 self.assertNotRegex(path.read_text(), r'\.\s*uiAutomation|\bgetUiAutomation\s*\(|\bUiDevice\b')
 
+    def test_new_chat_reopen_requires_native_parent_and_each_modal_exit(self):
+        name = 'creation-new-chat-back-reopen'
+        case = runtime.CASES[name]
+        self.assertEqual(case['fixture'], 'creation')
+        self.assertNotIn('presentation', case)
+        path = runtime.ROOT / '.maestro/runtime' / (name + '.yaml')
+        commands = list(yaml.safe_load_all(path.read_text()))[1]
+        parent = {'assertVisible': 'Maestro group'}
+        absent = {'assertNotVisible': {'id': 'new_message.screen'}}
+        opened = {'assertVisible': {'id': 'new_message.screen'}}
+        cycle = [{'tapOn': 'New Message'}, opened, 'back', absent, parent]
+        self.assertEqual(commands, [
+            {'runFlow': '../fixtures/runtime-ready.yaml'}, parent, absent,
+            *cycle, *cycle,
+        ])
+
     def test_generated_readiness_resets_a_failed_predecessors_orientation(self):
         """A failed landscape journey must not silently change the next case's initial viewport."""
         path = runtime.ROOT / '.maestro/fixtures/runtime-ready.yaml'
@@ -1087,6 +1111,18 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     with self.subTest(flow=path.name):
                         self.assertIn(command['setOrientation'], allowed)
         self.assertGreater(rotations, 0)
+
+    def test_forward_sender_assertion_matches_localized_accessibility_description(self):
+        strings = ET.parse(runtime.ROOT / 'app/src/main/res/values/strings.xml').getroot()
+        template = next(item.text for item in strings if item.get('name') == 'share_sending_as_value')
+        description = template.replace('%1$s', 'Maestro Alice')
+        flow = runtime.ROOT / '.maestro/runtime/actions-forward-cancel.yaml'
+        commands = list(yaml.safe_load_all(flow.read_text()))[1]
+        self.assertIn({'assertVisible': {'text': description}}, commands)
+        bindings = json.loads((runtime.ROOT / 'config/maestro-screen-assertions.json').read_text())
+        screen = next(item for item in bindings["screens"] if item["symbol"] == "ForwardMessageSheet")
+        binding = next(item for item in screen["bindings"] if item["case"] == "actions-forward-cancel")
+        self.assertEqual(binding["selector"], {"text": description})
 
     def test_screen_inventory_keeps_partial_and_unexecuted_requirements_visible(self):
         """Screen discovery cannot transform same-ID flow links into complete or executed coverage."""
@@ -1204,8 +1240,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
         """A terminal Screen/Sheet match must not hide menus or named dialog and picker content."""
         catalog = {screen['symbol']: screen for screen in inventory()['screen_catalog']}
         for name in ('ChatContextMenu', 'GlobalSearchFilterMenu', 'ComposerAttachmentMenu',
-                     'MessageActionMenu', 'KeyboardSafePopup', 'MessageDeleteDialogContent',
-                     'AddAccountSheetContent', 'ForwardMessagePickerContent', 'QrScannerSheetContent',
+                     'MessageActionMenu', 'KeyboardSafePopup', 'MessageDeleteConfirmationDialog',
+                     'AddAccountSheetContent', 'ForwardMessagePickerContent', 'QrScannerDialogContent',
                      'ShareChatPickerFullScreenContent', 'SmartFolderRulePanel', 'KeyPackagesScreenForAccount'):
             with self.subTest(surface=name):
                 self.assertIn(name, catalog)
@@ -1683,6 +1719,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
                          patch.object(runtime.uuid, 'uuid4', return_value=Mock(hex=generation)), \
                          patch.object(runtime, 'command', side_effect=command), \
                          patch.object(runtime.subprocess, 'Popen', side_effect=start), \
+                         patch.object(runtime, 'DisposableCredential'), \
                          patch.object(runtime, 'run_ui', side_effect=ui):
                         result = runtime.run_case(name, Path(temporary))
                     self.assertTrue(result['cleanup_safe'])
@@ -1797,9 +1834,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
 
     def test_credential_baseline_never_precedes_boot_suppression(self):
         """Read-only credential probes instantiate the same Application and need its boot guard first."""
-        names = [name for name, case in runtime.CASES.items()
-                 if case['postcondition'].startswith('app-lock-credential-')]
-        self.assertEqual(len(names), 4)
+        names = [name for name, case in runtime.CASES.items() if runtime.uses_fixture_credential(case)]
+        self.assertEqual(len(names), 12)
         for name in names:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
                 observed = []
@@ -2002,7 +2038,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertEqual(returned[-1], {'assertVisible': 'Maestro group'})
         switch = (root / 'runtime/search-library-empty-account-switch.yaml').read_text()
         self.assertLess(switch.index('- tapOn: Maestro Carol'), switch.index('- tapOn: Maestro Alice'))
-        self.assertIn('- assertVisible: No Chats', switch)
+        self.assertIn('- assertVisible: Start your first conversation', switch)
         self.assertIn('- assertNotVisible: Maestro group', switch)
         query = (root / 'runtime/search-library-empty-query-clear.yaml').read_text()
         self.assertIn('- inputText: Maestro absent attachment 934867', query)
@@ -2021,11 +2057,11 @@ class RuntimeEvidenceTest(unittest.TestCase):
             self.assertNotIn('inputText', text)
             self.assertNotIn('nsec1', text)
         reveal = (root / 'fixtures/reveal-fixture-private-key.yaml').read_text()
-        self.assertIn('- tapOn: Show private key', reveal)
+        self.assertIn('- tapOn: Show private key\n- runFlow: enter-device-pin.yaml', reveal)
         self.assertIn('- assertVisible: Private key revealed.*', reveal)
         self.assertIn('- assertVisible: Hide private key', reveal)
         copy = (root / 'fixtures/copy-hidden-fixture-private-key.yaml').read_text()
-        self.assertIn('- tapOn: Copy Private Key', copy)
+        self.assertIn('- tapOn: Copy Private Key\n- runFlow: enter-device-pin.yaml', copy)
         self.assertIn('- assertVisible: Private key hidden', copy)
         for route in ('warm-resume', 'departure', 'rotation', 'expiry'):
             text = (root / 'runtime' / f'keys-private-reveal-{route}-copy.yaml').read_text()
@@ -2131,11 +2167,14 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertIn('runCatchingCancellable { native.revealNsec(target) }.getOrNull()', source)
         self.assertNotRegex(source, r'\$\{?(?:expected|secret|clip|item)\b')
 
-    def test_settings_entry_uses_real_multi_identity_selector(self):
-        """Regress the hosted tree where the avatar says Switch Profile rather than Open settings."""
-        helper = (runtime.ROOT / '.maestro/fixtures/open-settings.yaml').read_text()
-        self.assertIn('Switch Profile, Maestro (Alice|Bob|Carol)', helper)
-        self.assertIn('- tapOn: "Settings"', helper)
+    def test_settings_entry_handles_both_avatar_destinations(self):
+        """Quick switching opens Settings directly; the selector offers its own Settings action."""
+        helper = runtime.ROOT / '.maestro/fixtures/open-settings.yaml'
+        _, commands = list(yaml.safe_load_all(helper.read_text()))
+        self.assertEqual(commands[0], {'tapOn': {'id': 'chats.switchProfile'}})
+        self.assertIn({'runFlow': {'when': {'visible': {'id': 'account-selector-content'}},
+                                  'commands': [{'tapOn': 'Settings'}]}}, commands)
+        self.assertEqual(commands[-1], {'assertVisible': {'id': 'settings-home-content'}})
         for path in (runtime.ROOT / '.maestro/runtime').glob('*.yaml'):
             self.assertNotIn('Open settings.*', path.read_text(), path.name)
 
@@ -2609,7 +2648,7 @@ class CredentialControlTest(unittest.TestCase):
 
     def test_unsupported_pin_platform_is_rejected_before_the_fixture_build(self):
         from scripts.maestro_runtime_selection import validate_credential_platform
-        for suite in ('runtime-all', 'runtime-app-lock'):
+        for suite in ('runtime-all', 'runtime-app-lock', 'runtime-keys'):
             validate_credential_platform(suite, '34')
             for api in ('33', '36', '37.0'):
                 with self.subTest(suite=suite, api=api), self.assertRaisesRegex(ValueError, 'require API34'):

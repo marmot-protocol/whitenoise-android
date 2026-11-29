@@ -134,6 +134,14 @@
         ]
       },
       {
+        "surface": "Imported-account setup: rate limit finding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupLabels.kt",
+        "anchor": "R.string.setup_finding_rate_limited",
+        "test_ids": [
+          "ONB-015"
+        ]
+      },
+      {
         "surface": "Imported-account setup: R.string.setup_finding_future_dated",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupLabels.kt",
         "anchor": "R.string.setup_finding_future_dated",
@@ -403,6 +411,16 @@
         "surface": "Native finding evidence: R.string.setup_finding_inspection_completed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupLabels.kt",
         "anchor": "R.string.setup_finding_inspection_completed",
+        "test_ids": [
+          "ONB-017"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Account setup: R.string.setup_action_remove_unusable_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupLabels.kt",
+        "anchor": "R.string.setup_action_remove_unusable_relays",
         "test_ids": [
           "ONB-017"
         ]

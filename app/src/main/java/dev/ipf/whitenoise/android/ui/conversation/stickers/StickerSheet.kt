@@ -4,17 +4,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,11 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.StickerFfi
 import dev.ipf.marmotkit.StickerPackFfi
@@ -39,10 +34,11 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.stickerFailureDetail
+import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
+import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 
 private const val SHEET_HEIGHT_SHARE = 0.88f
 
@@ -61,12 +57,13 @@ private sealed interface StickerSheetPage {
 
 /** Sticker picker with the pack browser and pack detail as pages of the same sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
+// Picker, pack browser, and detail share this sheet navigation and terminal-exit owner.
 internal fun StickerSheet(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    onSend: (StickerFfi) -> Unit,
+    onSend: (StickerFfi, (Boolean) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var page by remember { mutableStateOf<StickerSheetPage>(StickerSheetPage.Picker) }
@@ -79,7 +76,25 @@ internal fun StickerSheet(
     val reportFailure: StickerFailureReporter = { title, code, throwable ->
         appState.presentFailure(title, code, throwable, stickerFailureDetail(throwable))
     }
-    WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss, containerColor = amoledSheetContainerColor()) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val terminal =
+        rememberSheetTerminalMotion(sheet, Triple(controller, appState.activeAccountRef, appState.runtimeGeneration))
+    val close = { terminal.close(onDismiss) }
+    var sending by remember(controller) { mutableStateOf(false) }
+    val send: (StickerFfi) -> Unit = { sticker ->
+        if (!sending && terminal.acceptsInput) {
+            sending = true
+            onSend(sticker) { sent ->
+                sending = false
+                if (sent) terminal.close(onDismiss)
+            }
+        }
+    }
+    WhiteNoiseModalBottomSheet(
+        onDismissRequest = close,
+        sheetState = sheet,
+        interactionEnabled = terminal.acceptsInput,
+    ) {
         Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag("sticker.sheet")) {
             when (val current = page) {
                 StickerSheetPage.Picker ->
@@ -87,8 +102,8 @@ internal fun StickerSheet(
                         library = library,
                         cache = cache,
                         onBrowse = { page = StickerSheetPage.Browser },
-                        onSend = onSend,
-                        onClose = onDismiss,
+                        onSend = send,
+                        onClose = close,
                     )
                 StickerSheetPage.Browser ->
                     StickerBrowserPage(
@@ -96,7 +111,7 @@ internal fun StickerSheet(
                         onFailure = reportFailure,
                         onOpen = { page = StickerSheetPage.Detail(it) },
                         onBack = back,
-                        onClose = onDismiss,
+                        onClose = close,
                     )
                 is StickerSheetPage.Detail ->
                     StickerPackDetailPage(
@@ -107,54 +122,18 @@ internal fun StickerSheet(
                         onOpenAuthor = {
                             val npub = appState.npubForDisplay(current.pack.authorPubkeyHex)
                             if (npub.isNotBlank()) {
-                                onDismiss()
-                                appState.presentProfile(npub)
+                                terminal.close(npub) {
+                                    onDismiss()
+                                    appState.presentProfile(it)
+                                }
                             }
                         },
-                        onSend = onSend,
+                        onSend = send,
                         onFailure = reportFailure,
                         onBack = back,
-                        onClose = onDismiss,
+                        onClose = close,
                     )
             }
-        }
-    }
-}
-
-/** The sheet's title bar with optional back, a page [action] and close. */
-@Suppress("FunctionNaming")
-@Composable
-internal fun StickerSheetTopBar(
-    title: String,
-    onBack: (() -> Unit)?,
-    onClose: () -> Unit,
-    action: @Composable () -> Unit = {},
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(
-                start = if (onBack == null) WhiteNoiseSpacing.Section else WhiteNoiseSpacing.Related,
-                end = WhiteNoiseSpacing.Related,
-                bottom = WhiteNoiseSpacing.Related,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
-            }
-        }
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        action()
-        IconButton(onClick = onClose) {
-            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close))
         }
     }
 }
@@ -170,12 +149,7 @@ internal fun stickerPackTitle(pack: StickerPackFfi): String {
 @Suppress("FunctionNaming")
 @Composable
 internal fun StickerSectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = WhiteNoiseSpacing.Related).semantics { heading() },
-    )
+    SectionHeader(text, contentPadding = PaddingValues(top = WhiteNoiseSpacing.Related))
 }
 
 /** Secondary explanatory text inside a sticker page. */

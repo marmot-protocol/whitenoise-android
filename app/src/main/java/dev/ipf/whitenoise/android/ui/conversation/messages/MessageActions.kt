@@ -2,8 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -21,16 +18,17 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.painterResource
@@ -39,7 +37,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,12 +45,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.GroupTitleCopy
-import dev.ipf.whitenoise.android.core.chatFolderChatIds
-import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
-import dev.ipf.whitenoise.android.state.ChatFolder
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ForwardFailureStage
 import dev.ipf.whitenoise.android.state.ForwardOperationPhase
@@ -63,19 +54,12 @@ import dev.ipf.whitenoise.android.state.ForwardTargetProgress
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
-import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.chats.chatFolderTriState
-import dev.ipf.whitenoise.android.ui.chats.newchat.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
-import dev.ipf.whitenoise.android.ui.icons.filled.Close
-import dev.ipf.whitenoise.android.ui.icons.filled.ErrorOutline
-import dev.ipf.whitenoise.android.ui.icons.filled.Schedule
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import java.util.Locale
 import java.util.UUID
@@ -88,9 +72,11 @@ internal fun MessageActionMenu(
     initiatingHoldActive: Boolean = false,
     anchorBoundsInWindow: IntRect?,
     anchorWindowYPx: Float?,
+    anchorWindowXPx: Float? = null,
     canReply: Boolean,
     canReact: Boolean,
     canDelete: Boolean,
+    localDeleteOnly: Boolean = false,
     canEdit: Boolean,
     canForward: Boolean,
     forwardBlockedReason: ForwardBlockedReason? = null,
@@ -120,6 +106,7 @@ internal fun MessageActionMenu(
     onSpeak: () -> Unit,
     onSpeakCodeLiterally: () -> Unit = {},
     onTranslate: () -> Unit = {},
+    onTranscribe: (() -> Unit)? = null,
     onKeepOnScreen: () -> Unit = {},
     onShowLess: () -> Unit = {},
     onShare: () -> Unit = {},
@@ -131,12 +118,15 @@ internal fun MessageActionMenu(
     selectedReactionEmojis: Set<String> = emptySet(),
     previewDescription: String = "",
     previewReady: Boolean = true,
+    onInfoAt: ((Rect?) -> Unit)? = null,
+    onForwardAt: ((Rect?) -> Unit)? = null,
     preview: (@Composable () -> Unit)? = null,
 ) {
     if (!expanded) return
 
     val explainedForwardBlock = forwardBlockedReason?.takeUnless { it == ForwardBlockedReason.Unsupported }
     val showForwardAction = canForward || explainedForwardBlock != null
+    val canTranscribe = onTranscribe != null
     val actionKinds =
         remember(
             canReply,
@@ -147,6 +137,7 @@ internal fun MessageActionMenu(
             canSpeak,
             canSpeakCodeLiterally,
             canTranslate,
+            canTranscribe,
             showForwardAction,
             canKeepOnScreen,
             canShowLess,
@@ -164,6 +155,7 @@ internal fun MessageActionMenu(
                 canSpeak = canSpeak,
                 canSpeakCodeLiterally = canSpeakCodeLiterally,
                 canTranslate = canTranslate,
+                canTranscribe = canTranscribe,
                 canForward = showForwardAction,
                 canKeepOnScreen = canKeepOnScreen,
                 canShowLess = canShowLess,
@@ -171,12 +163,12 @@ internal fun MessageActionMenu(
                 canSave = canSave,
                 canInfo = canInfo,
                 canReport = canReport,
-            )
+            ).let(::messageActionMenuOrder)
         }
     val labeledActions: List<Pair<MessageActionKind?, String>> =
         buildList {
             actionKinds.forEach { kind -> add(kind to messageActionLabel(kind)) }
-            if (canDelete) add(null to stringResource(R.string.delete))
+            if (canDelete) add(null to stringResource(if (localDeleteOnly) R.string.delete_for_me else R.string.delete))
         }
     val actions =
         labeledActions.map { (kind, label) ->
@@ -189,7 +181,16 @@ internal fun MessageActionMenu(
                         null
                     },
                 enabled = kind != MessageActionKind.Forward || canForward,
+                onClickAt =
+                    when (kind) {
+                        MessageActionKind.Info -> onInfoAt
+                        MessageActionKind.Forward -> onForwardAt
+                        else -> null
+                    },
+                // Forward transfers ownership to a picker above the still-open menu.
+                dismissBeforeActivation = kind != MessageActionKind.Forward,
                 destructive = kind == null,
+                firstLevel = isFirstLevelMessageAction(kind),
                 icon = { MessageActionIcon(kind) },
                 explanation = Explanation(label, stringResource(messageActionExplanationRes(kind))),
                 onClick = {
@@ -200,6 +201,7 @@ internal fun MessageActionMenu(
                         MessageActionKind.SelectText -> onSelectText()
                         MessageActionKind.CopyText -> onCopyText()
                         MessageActionKind.Translate -> onTranslate()
+                        MessageActionKind.Transcribe -> onTranscribe?.invoke()
                         MessageActionKind.Speak -> onSpeak()
                         MessageActionKind.SpeakCodeLiterally -> onSpeakCodeLiterally()
                         MessageActionKind.Forward -> onForward()
@@ -214,10 +216,16 @@ internal fun MessageActionMenu(
                 },
             )
         }
+    // The transcript can reflow as the menu dismisses the IME. Its lifted copy
+    // stays anchored to the bubble at the original press position.
+    val pressedBounds = remember { anchorBoundsInWindow }
+    val pressedY = remember { anchorWindowYPx }
+    val pressedX = remember { anchorWindowXPx }
     FocusedMessageActions(
         initiatingHoldActive = initiatingHoldActive,
-        sourceBounds = anchorBoundsInWindow,
-        touchY = anchorWindowYPx,
+        sourceBounds = pressedBounds,
+        touchY = pressedY,
+        touchX = pressedX,
         mine = mine,
         actions = actions,
         quickReactions = quickReactionEmojis,
@@ -233,32 +241,6 @@ internal fun MessageActionMenu(
     )
 }
 
-/** The plain-language body held on a menu row; the row's own label is its title. A null [kind] is Delete. */
-@Suppress("CyclomaticComplexMethod") // One flat branch per action kind.
-@StringRes
-private fun messageActionExplanationRes(kind: MessageActionKind?): Int =
-    when (kind) {
-        MessageActionKind.Reply -> R.string.explanation_message_action_reply
-        MessageActionKind.Edit -> R.string.explanation_message_action_edit
-        MessageActionKind.Select -> R.string.explanation_message_action_select
-        MessageActionKind.SelectText -> R.string.explanation_message_action_select_text
-        MessageActionKind.CopyText -> R.string.explanation_message_action_copy
-        MessageActionKind.Translate -> R.string.explanation_message_action_translate
-        MessageActionKind.Speak -> R.string.explanation_message_action_read_aloud
-        MessageActionKind.SpeakCodeLiterally -> R.string.explanation_message_action_read_code_literally
-        MessageActionKind.Forward -> R.string.explanation_message_action_forward
-        MessageActionKind.KeepOnScreen -> R.string.explanation_message_action_keep_on_screen
-        MessageActionKind.ShowLess -> R.string.explanation_message_action_show_less
-        MessageActionKind.Share -> R.string.explanation_message_action_share
-        MessageActionKind.Save -> R.string.explanation_message_action_save
-        MessageActionKind.Info -> R.string.explanation_message_action_info
-        MessageActionKind.Report -> R.string.explanation_message_action_report
-        null -> R.string.explanation_message_action_delete
-    }
-
-/** Leading-glyph size shared by every message action row. */
-private val messageActionIconSize = 24.dp
-
 /** Label explaining why forwarding is blocked. */
 @Composable
 internal fun forwardBlockedReasonLabel(reason: ForwardBlockedReason): String =
@@ -272,185 +254,6 @@ internal fun forwardBlockedReasonLabel(reason: ForwardBlockedReason): String =
         ForwardBlockedReason.Unsupported -> stringResource(R.string.forward_blocked_unsupported)
         ForwardBlockedReason.TooLong -> stringResource(R.string.forward_blocked_too_long)
     }
-
-/**
- * Glyph for a message action row. A null [kind] is the destructive Delete row,
- * which the menu tints with the error colour on its own.
- */
-@Composable
-@Suppress("FunctionNaming")
-private fun MessageActionIcon(kind: MessageActionKind?) {
-    Icon(
-        painter = painterResource(kind?.let(::messageActionIconRes) ?: R.drawable.ic_delete),
-        contentDescription = null,
-        modifier = Modifier.size(messageActionIconSize),
-    )
-}
-
-/**
- * Chat-picker sheet for forwarding a message into one or more other chats
- * (issue #390). Multi-select, searchable, recent-first. Confirming fans the
- * message out to every selected chat as an independent fresh send (see
- * [WhiteNoiseAppState.startForwardMessages]) — each target is re-encrypted under its own
- * group state, with no source-group key reuse and no original-sender / source
- * attribution carried across the boundary.
- *
- * The picker deliberately omits the chat the message came from
- * ([originGroupIdHex]): forwarding a message back into its own conversation is
- * never the intent and would just duplicate it.
- */
-internal fun forwardTargetAvatarAccount(item: ChatListItem): String? =
-    GroupProjector.avatarAccount(
-        group = item.group,
-        otherMemberAccount = item.presentationOtherMemberAccount,
-        memberCount = item.presentationMemberCount,
-    )
-
-internal fun forwardTargetMembersPreview(
-    item: ChatListItem,
-    activeAccountIdHex: String?,
-    memberTitle: (String) -> String,
-): String? {
-    if (forwardTargetAvatarAccount(item) != null) return null
-    return item.memberSnapshot
-        ?.members
-        ?.filterNot { it.memberIdHex.equals(activeAccountIdHex, ignoreCase = true) }
-        ?.map { memberTitle(it.memberIdHex) }
-        ?.filter { it.isNotBlank() }
-        ?.take(6)
-        ?.joinToString(", ")
-        ?.takeIf { it.isNotBlank() }
-}
-
-/**
- * Folder bulk-select rows restricted to the owning account's current eligible destinations.
- * Saved manual membership can contain the origin or removed chats, so intersect before
- * counting or toggling and retain the same destination order as the individual rows.
- */
-internal fun forwardFolderBulkRows(
-    appState: WhiteNoiseAppState,
-    targets: List<ChatListItem>,
-    groupTitleCopy: GroupTitleCopy,
-    ownerAccountRef: String? = appState.activeAccountRef,
-    ownerAccountIdHex: String? = appState.activeAccount?.accountIdHex,
-): List<Pair<ChatFolder, List<String>>> =
-    destinationFolderMembershipRows(
-        appState,
-        targets,
-        groupTitleCopy,
-        ownerAccountRef,
-        ownerAccountIdHex,
-    ).filter { (folder, memberIds) -> folder.name.isNotBlank() && memberIds.size >= 2 }
-
-/** Resolves all saved folders against the same bounded, eligible account-owned destinations. */
-internal fun destinationFolderMembershipRows(
-    appState: WhiteNoiseAppState,
-    targets: List<ChatListItem>,
-    groupTitleCopy: GroupTitleCopy,
-    ownerAccountRef: String? = appState.activeAccountRef,
-    ownerAccountIdHex: String? = appState.activeAccount?.accountIdHex,
-): List<Pair<ChatFolder, List<String>>> {
-    val accountRef = ownerAccountRef ?: return emptyList()
-    val store = appState.chatFolderPreferences
-    val eligibleIds =
-        targets
-            .map {
-                it.group.groupIdHex
-                    .trim()
-                    .lowercase(Locale.ROOT)
-            }.filter { it.isNotEmpty() }
-            .distinct()
-    val mutedGroupIds = targets.filter(ChatListItem::engineMuted).mapTo(hashSetOf()) { it.group.groupIdHex }
-    return store
-        .foldersFor(accountRef)
-        .map { folder ->
-            val native = appState.nativeFolderMembership(accountRef, folder.id)?.idSet
-            val memberIds =
-                native ?: chatFolderChatIds(
-                    items = targets,
-                    manualChatIds = store.membershipFor(accountRef, folder.id),
-                    excludedChatIds = store.excludedChats(accountRef, folder.id),
-                    rule = store.folderRule(accountRef, folder.id),
-                    activeAccountIdHex = ownerAccountIdHex,
-                    isMuted = { groupIdHex ->
-                        groupIdHex in mutedGroupIds
-                    },
-                    displayTitle = { forwardTargetDisplayTitle(it, appState, accountRef, groupTitleCopy) },
-                ).mapTo(hashSetOf()) { it.trim().lowercase(Locale.ROOT) }
-            folder to eligibleIds.filter(memberIds::contains)
-        }
-}
-
-/**
- * Chat title resolved against the account that owns the chat list, so a
- * non-active destination account's rows never borrow the active account's
- * contact-name caches.
- */
-internal fun forwardTargetDisplayTitle(
-    item: ChatListItem,
-    appState: WhiteNoiseAppState,
-    ownerAccountRef: String?,
-    copy: GroupTitleCopy,
-): String =
-    when {
-        ownerAccountRef == null || ownerAccountRef == appState.activeAccountRef ->
-            chatListItemDisplayTitle(item, appState, copy)
-        item.sanitizedNamedTitle != null -> item.sanitizedNamedTitle.orEmpty()
-        else ->
-            GroupProjector.displayTitle(
-                group = item.group,
-                otherMemberAccount = item.presentationOtherMemberAccount,
-                memberCount = item.presentationMemberCount,
-                memberTitle = { appState.contactDisplayNameCached(ownerAccountRef, it) },
-                copy = copy,
-                conversationKind = item.projection?.conversationKind,
-                soleSelfMember = item.presentationActiveAccountIsSoleMember,
-            )
-    }
-
-/**
- * True only when neither chat rows nor folder rows would render — no rows at
- * all only when there are no chat rows to show AND no folder rows matched,
- * because a query hitting only a folder name must still render that folder.
- */
-internal fun forwardPickerHasNoRows(
-    targetsEmpty: Boolean,
-    filteredEmpty: Boolean,
-    foldersEmpty: Boolean,
-): Boolean = (targetsEmpty || filteredEmpty) && foldersEmpty
-
-internal fun visibleForwardFolderRows(
-    rows: List<Pair<ChatFolder, List<String>>>,
-    query: String,
-): List<Pair<ChatFolder, List<String>>> {
-    if (query.isBlank()) return rows
-    return rows.filter { (folder, _) -> folder.name.contains(query.trim(), ignoreCase = true) }
-}
-
-private fun LazyListScope.forwardFolderSection(
-    rows: List<Pair<ChatFolder, List<String>>>,
-    selected: SnapshotStateList<String>,
-) {
-    if (rows.isEmpty()) return
-    item { SectionHeader(stringResource(R.string.chat_folders_title)) }
-    items(rows, key = { (folder, _) -> "folder:" + folder.id }) { (folder, memberIds) ->
-        val triState = chatFolderTriState(memberIds, selected.toSet())
-        ListItem(
-            modifier =
-                Modifier.clickable {
-                    val nextSelection = forwardSelectionAfterFolderToggle(selected, memberIds)
-                    selected.clear()
-                    selected.addAll(nextSelection)
-                },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            leadingContent = { TriStateCheckbox(state = triState, onClick = null) },
-            headlineContent = { EmojiLabel(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-                Text(pluralStringResource(R.plurals.chat_folder_chat_count, memberIds.size, memberIds.size))
-            },
-        )
-    }
-}
 
 /** Forward details: the operation summary, slow-aware preparation progress and one row per destination. */
 @Composable
@@ -627,19 +430,19 @@ private fun ForwardTargetProgressRow(
                     )
                 ForwardTargetPhase.Failed ->
                     Icon(
-                        Icons.Default.ErrorOutline,
+                        painterResource(R.drawable.ic_error),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                     )
                 ForwardTargetPhase.Cancelled ->
                     Icon(
-                        Icons.Default.Close,
+                        painterResource(R.drawable.ic_close),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 ForwardTargetPhase.Waiting ->
                     Icon(
-                        Icons.Default.Schedule,
+                        painterResource(R.drawable.ic_schedule),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -663,19 +466,27 @@ internal fun ForwardMessageSheet(
     originGroupIdHex: String,
     onDismiss: () -> Unit,
     restoredRequest: PendingForwardRequest? = null,
+    origin: Rect? = null,
+    newRequestId: String? = null,
 ) {
     // Plain remember on purpose: the encrypted store owns recreation, and the
     // saved-state Bundle must not carry forward-request identifiers.
     val requestId =
-        remember(originGroupIdHex) {
-            restoredRequest?.requestId ?: UUID.randomUUID().toString()
+        remember(originGroupIdHex, newRequestId, restoredRequest?.requestId) {
+            restoredRequest?.requestId ?: newRequestId ?: UUID.randomUUID().toString()
         }
+    DisposableEffect(appState, requestId) {
+        val openPickers = appState.forwardRequestPersistence.openPickerIds
+        if (restoredRequest == null) openPickers.add(requestId)
+        onDispose { if (restoredRequest == null) openPickers.remove(requestId) }
+    }
     var pickerTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val dismissAndDiscard = {
         appState.forwardRequestPersistence.discard(requestId)
         onDismiss()
     }
     ForwardMessagePickerFullScreen(
+        origin = origin,
         appState = appState,
         messageCount = payloads.size,
         attachmentCount =
@@ -712,6 +523,7 @@ internal fun ForwardMessageSheet(
                         destinationAccountRef = destinationAccountRef,
                         selectedGroupIds = selectedGroupIds,
                     ),
+                    restored = restoredRequest != null,
                 )
             }
         },
@@ -739,12 +551,10 @@ internal fun restoredForwardRequestDisposition(
     isOwnerSignedIn: (String) -> Boolean,
 ): RestoredForwardDisposition =
     when {
-        !request.originGroupIdHex.equals(boundGroupIdHex, ignoreCase = true) ->
-            RestoredForwardDisposition.Ignore
-        request.sourceAccountRef != boundAccountRef -> RestoredForwardDisposition.Ignore
         !isOwnerSignedIn(request.sourceAccountRef) -> RestoredForwardDisposition.Discard
-        request.destinationAccountRef?.let { !isOwnerSignedIn(it) } == true ->
-            RestoredForwardDisposition.Discard
+        request.destinationAccountRef?.let { !isOwnerSignedIn(it) } == true -> RestoredForwardDisposition.Discard
+        !request.originGroupIdHex.equals(boundGroupIdHex, ignoreCase = true) -> RestoredForwardDisposition.Ignore
+        request.sourceAccountRef != boundAccountRef -> RestoredForwardDisposition.Ignore
         else -> RestoredForwardDisposition.Restore
     }
 
@@ -762,32 +572,26 @@ internal fun RestoredForwardRequestHost(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
 ) {
-    var restored by remember { mutableStateOf<PendingForwardRequest?>(null) }
-    LaunchedEffect(controller.group.groupIdHex, controller.boundAccountRef) {
-        val request = appState.forwardRequestPersistence.load() ?: return@LaunchedEffect
-        when (
+    val restoration = remember(controller.group.groupIdHex, controller.boundAccountRef) { ForwardPickerRestoration() }
+    val persistence = appState.forwardRequestPersistence
+    val revision by persistence.revision.collectAsState()
+    LaunchedEffect(restoration, appState.accountListLoaded, appState.accounts, revision) {
+        restoration.refresh(persistence, appState.accountListLoaded, { request ->
             restoredForwardRequestDisposition(
                 request = request,
                 boundGroupIdHex = controller.group.groupIdHex,
                 boundAccountRef = controller.boundAccountRef,
                 isOwnerSignedIn = { appState.isForwardOwnerSignedIn(it) },
             )
-        ) {
-            RestoredForwardDisposition.Ignore -> Unit
-            RestoredForwardDisposition.Discard -> {
-                appState.forwardRequestPersistence.discard(request.requestId)
-                appState.presentTransient(R.string.forward_restore_discarded)
-            }
-            RestoredForwardDisposition.Restore -> restored = request
-        }
+        }) { appState.presentTransient(R.string.forward_restore_discarded) }
     }
-    restored?.let { request ->
+    restoration.visible?.let { request ->
         ForwardMessageSheet(
             appState = appState,
             payloads = request.payloads,
             sourceAccountRef = request.sourceAccountRef,
             originGroupIdHex = request.originGroupIdHex,
-            onDismiss = { restored = null },
+            onDismiss = restoration::dismiss,
             restoredRequest = request,
         )
     }

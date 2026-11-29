@@ -59,6 +59,14 @@
           "PRO-001",
           "PRO-006"
         ]
+      },
+      {
+        "surface": "Avatar viewer close button",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "PRO-001"
+        ]
       }
     ],
     "source_coverage": [
@@ -74,7 +82,7 @@
       {
         "surface": "Scroll boundaries: AvatarViewer",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt",
-        "anchor": ".scrollEdgeFade(",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "SCR-001",
           "SCR-002",
@@ -87,9 +95,19 @@
       {
         "surface": "Stable native-popup render target",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt",
-        "anchor": "stableRenderTarget = true",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "SCR-001"
+        ]
+      },
+      {
+        "surface": "string:media_save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt",
+        "anchor": "R.string.media_save",
+        "test_ids": [
+          "ACC-004",
+          "CHL-017",
+          "PRO-001"
         ]
       }
     ]

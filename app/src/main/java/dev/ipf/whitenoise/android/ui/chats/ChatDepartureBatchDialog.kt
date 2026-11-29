@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.LocalChatDeleteObserver
 import dev.ipf.whitenoise.android.state.LocalRemovalWording
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupReviewDestinationIdentity
@@ -40,7 +41,6 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentDialog
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentTarget
-import dev.ipf.whitenoise.android.ui.group.groupAbandonmentActionLabel
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
 import kotlinx.coroutines.CompletableDeferred
 
@@ -72,8 +72,7 @@ internal class PendingChatDeparture(
         controller.accountRef
             ?.takeIf { abandon }
             ?.let { account ->
-                val accountName = abandonmentAccountName(appState, account)
-                targets.map { GroupAbandonmentTarget(account, accountName, it.groupId, it.title, it.isDm) }
+                targets.map { GroupAbandonmentTarget(account, it.groupId, it.title, it.isDm) }
             }.orEmpty()
 }
 
@@ -150,12 +149,14 @@ internal fun ChatDepartureBatchDialog(
     }
     if (!ui.confirmed) {
         ChatDepartureReview(
+            ownerKey = request,
             abandonmentTargets = request.abandonmentTargets.takeIf { request.abandon },
             targetCount = request.targets.size,
             forgetsDm = request.targets.any { it.forgetsDm },
             actionLabel = actionLabel,
             onConfirm = { start(request.targets) },
             onDismiss = actions.onDismiss,
+            appState = appState,
             confirmEnabled = isCurrent(),
             identity = {
                 GroupActingAccountIdentity(appState, request.actingAccountRef)
@@ -185,7 +186,7 @@ internal fun ChatDepartureBatchDialog(
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.close)) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } },
         )
     }
 }
@@ -213,9 +214,11 @@ internal fun ChatDepartureReview(
     actionLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    appState: WhiteNoiseAppState,
     identity: (@Composable () -> Unit)? = null,
     confirmEnabled: Boolean = true,
     forgetsDm: Boolean = false,
+    ownerKey: Any? = Unit,
 ) {
     if (abandonmentTargets != null) {
         // Never review an abandonment without its acting account and chats, captured with the request.
@@ -226,12 +229,13 @@ internal fun ChatDepartureReview(
                 targets = abandonmentTargets,
                 onConfirm = onConfirm,
                 onDismiss = onDismiss,
-                identity = identity,
+                appState = appState,
                 confirmEnabled = confirmEnabled,
             )
         }
     } else {
         ConfirmDialog(
+            ownerKey = ownerKey,
             title = actionLabel,
             message =
                 stringResource(R.string.chat_departure_confirm, targetCount) +
@@ -342,6 +346,7 @@ internal fun ChatDepartureSuccessor(
     } else {
         val selectedName = appState.displayName(selected.memberIdHex).ifBlank { stringResource(R.string.member) }
         ConfirmDialog(
+            ownerKey = decision to selected.memberIdHex,
             title = stringResource(R.string.confirm_transfer_admin_title),
             message =
                 stringResource(
@@ -390,7 +395,7 @@ internal fun ChatDepartureResultContent(
         Text(stringResource(R.string.chat_departure_result, result.completed, result.outstanding.size, result.skipped))
         targets.filter { it.groupId in result.outstanding }.forEach { target ->
             val detail = departureOutcomeDetail(target, stages[target.groupId], abandon)
-            Text("${target.title}: ${stringResource(detail)}")
+            EmojiLabel(target.title, suffix = ": ${stringResource(detail)}")
         }
     }
 }
@@ -429,14 +434,7 @@ private fun ChatDepartureReviewTargets(
                 avatar.image,
                 groupAnimation = avatar.groupAnimation,
             ),
-            actionLabel =
-                stringResource(
-                    when {
-                        request.abandon -> groupAbandonmentActionLabel(target.isDm)
-                        target.isDm -> R.string.delete_from_device
-                        else -> R.string.leave_and_delete
-                    },
-                ),
+            actionLabel = stringResource(if (target.isDm) R.string.delete_from_device else R.string.leave_and_delete),
         )
     }
 }

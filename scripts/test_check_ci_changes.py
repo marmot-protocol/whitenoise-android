@@ -26,7 +26,8 @@ def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' *
         if observe:
             main()
         else:
-            with patch('scripts.check_ci_changes.complete_diff', return_value=raw) as diff:
+            with patch('scripts.check_ci_changes.checked_out_pr_merge', return_value=(base, head)), \
+                 patch('scripts.check_ci_changes.complete_diff', return_value=raw) as diff:
                 main()
                 diff.assert_called_once_with(event, base, head)
     return dict(line.split('=', 1) for line in stdout.getvalue().splitlines())
@@ -41,11 +42,13 @@ def validation_mode(event, mode, labels, raw):
 
 
 def classify(event, base, head):
-    return cli_outputs(event, base=base, head=head, observe=True)['docs_only'] == 'true'
+    """Check whether the real Git diff qualifies for docs-only validation."""
+    return validation_selection(event, '', None, complete_diff(event, base, head))['docs_only'] == 'true'
 
 
 def supplemental_campaigns(event, base, head):
-    return cli_outputs(event, base=base, head=head, observe=True)['supplemental_campaigns'] == 'true'
+    """Check whether the real Git diff requires supplemental campaigns."""
+    return validation_selection(event, '', None, complete_diff(event, base, head))['supplemental_campaigns'] == 'true'
 
 
 class CiChangesTest(unittest.TestCase):
@@ -161,7 +164,46 @@ class CiChangesTest(unittest.TestCase):
             diff.assert_called_once_with('merge_group', '', 'b' * 40)
             self.assertEqual(output.read_text(), stdout.getvalue())
             self.assertEqual(set(dict(line.split('=', 1) for line in stdout.getvalue().splitlines())),
-                             {'ci_mode', 'precheck', 'full_matrix', 'docs_only', 'supplemental_campaigns', 'tooling_regressions'})
+                             {'ci_mode', 'precheck', 'full_matrix', 'docs_only', 'supplemental_campaigns',
+                              'tooling_regressions', 'pr_base', 'proof_base'})
+
+    def test_cli_uses_verified_merge_checkout_when_event_base_is_stale(self):
+        """A stale event base cannot change the diff or proof key for the tested merge."""
+        stale, base, head, merged = (c * 40 for c in 'abcd')
+        parents = subprocess.CompletedProcess([], 0, f'{merged} {base} {head}')
+        diff = subprocess.CompletedProcess([], 0, entry('README.md'))
+        with patch('scripts.check_ci_changes.subprocess.run', side_effect=[parents, diff]) as run:
+            outputs = cli_outputs('pull_request', base=stale, head=head, observe=True)
+        self.assertEqual(outputs['pr_base'], base)
+        self.assertEqual(outputs['proof_base'], base)
+        self.assertEqual(outputs['docs_only'], 'true')
+        self.assertEqual(run.call_args.args[0][-1], f'{base}...{merged}')
+
+    def test_cli_declines_a_checkout_that_does_not_merge_the_event_head(self):
+        """A mismatched head or single-parent checkout cannot qualify for CI shortcuts."""
+        base, head, merged, other_head = (c * 40 for c in 'abcd')
+        for commits in (f'{merged} {base} {other_head}', f'{merged} {base}'):
+            with self.subTest(commits=commits):
+                parents = subprocess.CompletedProcess([], 0, commits)
+                with patch('scripts.check_ci_changes.subprocess.run', return_value=parents) as run:
+                    outputs = cli_outputs('pull_request', mode='merge-queue', base=base,
+                                          head=head, observe=True)
+                self.assertEqual(outputs['pr_base'], '')
+                self.assertEqual(outputs['proof_base'], '')
+                self.assertEqual(outputs['docs_only'], 'false')
+                self.assertEqual(outputs['ci_mode'], 'full')
+                self.assertEqual(run.call_count, 1)
+
+    def test_failed_pr_diff_keeps_the_base_for_tooling_but_disallows_proofs(self):
+        """A failed diff preserves the base for validators and disables proof reuse."""
+        base, head, merged = (c * 40 for c in 'abc')
+        parents = subprocess.CompletedProcess([], 0, f'{merged} {base} {head}')
+        error = subprocess.CalledProcessError(1, 'git diff')
+        with patch('scripts.check_ci_changes.subprocess.run', side_effect=[parents, error]):
+            outputs = cli_outputs('pull_request', mode='merge-queue', head=head, observe=True)
+        self.assertEqual(outputs['pr_base'], base)
+        self.assertEqual(outputs['proof_base'], '')
+        self.assertEqual(outputs['ci_mode'], 'full')
 
     def test_only_known_plain_prose_files_skip_android(self):
         self.assertTrue(docs_only_diff(entry('README.md') + entry('docs/ci.md')))
@@ -304,6 +346,21 @@ class SupplementalCampaignTest(unittest.TestCase):
         self.assertFalse(supplemental_campaigns_diff(b''.join(entry(p) for p in ordinary)))
         for status, old, new in [('A', '000000', '100644'), ('D', '100644', '000000')]:
             self.assertFalse(supplemental_campaigns_diff(entry(ordinary[2], old, new, status)))
+
+    def test_detekt_baseline_is_ordinary_but_its_rules_stay_full(self):
+        """Only the detekt baseline, which every lane already enforces, may use the PR precheck."""
+        baseline = 'config/detekt/detekt-baseline.xml'
+        self.assertFalse(supplemental_campaigns_diff(entry(baseline)))
+        self.assertFalse(supplemental_campaigns_diff(
+            entry('app/src/main/java/org/example/Screen.kt') + entry(baseline)))
+        for path in ('config/detekt/detekt.yml', 'config/detekt/other.xml', baseline + '/extra'):
+            with self.subTest(path=path):
+                self.assertTrue(supplemental_campaigns_diff(entry(path)))
+        self.assertTrue(supplemental_campaigns_diff(entry(baseline, old='100755', new='100755')))
+        self.assertTrue(supplemental_campaigns_diff(entry(baseline) + entry('config/detekt/detekt.yml')))
+        self.assertEqual('precheck', cli_outputs('pull_request', 'merge-queue', [], entry(baseline))['ci_mode'])
+        for event in ('merge_group', 'push'):
+            self.assertEqual('full', cli_outputs(event, 'merge-queue', [], entry(baseline))['ci_mode'])
 
     def test_build_security_packaging_and_unknown_inputs_run_campaigns(self):
         full = ['app/build.gradle.kts', 'gradle/libs.versions.toml', 'gradlew',

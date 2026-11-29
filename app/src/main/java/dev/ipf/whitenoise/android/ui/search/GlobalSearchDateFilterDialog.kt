@@ -5,15 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,14 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.search.GlobalSearchCustomRangeValidation
 import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
-import dev.ipf.whitenoise.android.search.civilDateFromPickerUtcMillis
-import dev.ipf.whitenoise.android.search.pickerUtcMillisForCivilDate
+import dev.ipf.whitenoise.android.ui.common.CivilDatePickerDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import java.time.Instant
 import java.time.LocalDate
@@ -159,9 +151,8 @@ private fun GlobalSearchDatePresetDialog(
     zoneId: () -> ZoneId,
 ) {
     var stagedSelection by remember(selection) { mutableStateOf(selection) }
-    AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.testTag(GLOBAL_SEARCH_DATE_DIALOG_TAG).exposePerformanceTestTags(),
+    WhiteNoiseAlertDialog(
+        modifier = Modifier.testTag(GLOBAL_SEARCH_DATE_DIALOG_TAG),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.global_search_date_filter_title)) },
         text = {
@@ -197,11 +188,14 @@ private fun GlobalSearchDatePresetDialog(
         confirmButton = {
             TextButton(
                 modifier = Modifier.testTag(GLOBAL_SEARCH_DATE_APPLY_TAG),
-                onClick = { onApply(stagedSelection) },
+                onClick = {
+                    val accepted = stagedSelection
+                    close { onApply(accepted) }
+                },
             ) { Text(stringResource(R.string.ok)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -221,9 +215,8 @@ private fun GlobalSearchCustomRangeReviewDialog(
             zoneId = stage.snapshottedZoneId,
         )
     val validation = customSelection.validateCustomRange()
-    AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.testTag(GLOBAL_SEARCH_DATE_DIALOG_TAG).exposePerformanceTestTags(),
+    WhiteNoiseAlertDialog(
+        modifier = Modifier.testTag(GLOBAL_SEARCH_DATE_DIALOG_TAG),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.global_search_date_custom)) },
         text = {
@@ -246,11 +239,11 @@ private fun GlobalSearchCustomRangeReviewDialog(
             TextButton(
                 enabled = validation.canApply,
                 modifier = Modifier.testTag(GLOBAL_SEARCH_DATE_APPLY_TAG),
-                onClick = { onApply(customSelection) },
+                onClick = { close { onApply(customSelection) } },
             ) { Text(stringResource(R.string.ok)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -271,7 +264,6 @@ private fun GlobalSearchDatePresetRow(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
 private fun GlobalSearchCivilDatePickerDialog(
@@ -281,40 +273,14 @@ private fun GlobalSearchCivilDatePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (LocalDate) -> Unit,
 ) {
-    val dateState =
-        rememberDatePickerState(
-            initialSelectedDateMillis = pickerUtcMillisForCivilDate(initialDate),
-            selectableDates =
-                object : SelectableDates {
-                    override fun isSelectableDate(utcTimeMillis: Long): Boolean = true
-                },
-        )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                enabled = dateState.selectedDateMillis != null,
-                modifier = Modifier.testTag(confirmTag),
-                onClick = {
-                    dateState.selectedDateMillis?.let { selectedDateMillis ->
-                        onConfirm(civilDateFromPickerUtcMillis(selectedDateMillis))
-                    }
-                },
-            ) { Text(stringResource(R.string.next)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    ) {
-        Column {
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-            )
-            DatePicker(state = dateState)
-        }
-    }
+    CivilDatePickerDialog(
+        title = stringResource(titleRes),
+        initialDate = initialDate,
+        confirmLabel = stringResource(R.string.next),
+        confirmTag = confirmTag,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
 }
 
 private data class GlobalSearchDatePresetOption(

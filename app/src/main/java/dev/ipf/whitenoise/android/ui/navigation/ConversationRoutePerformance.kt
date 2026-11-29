@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
-import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -14,6 +13,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -56,7 +56,7 @@ internal fun conversationControllerReleased(
 @Suppress("FunctionNaming")
 internal fun ConversationRouteSettledPerformanceMarker(
     conversationId: String?,
-    routeTransition: Transition<*>,
+    routeTransition: ConversationRouteTransition<*>,
     destinationContentReady: Boolean,
 ) {
     if (!BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS) return
@@ -103,6 +103,22 @@ internal fun ConversationControllerReleasedPerformanceMarker(controllerReleased:
             .performanceTestTag(PerformanceTestTags.CONVERSATION_CONTROLLER_RELEASED),
     )
 }
+
+internal suspend fun ConversationController.awaitPreparedConversationOpen(): Boolean =
+    awaitPreparedConversationOpen(
+        awaitReady = {
+            snapshotFlow {
+                preparedConversationCanOpen(
+                    hasPublishedAuthoritativeTimeline = hasPublishedAuthoritativeTimeline,
+                    hasPreparedInitialPresentation = hasPreparedInitialPresentation,
+                    hasLoadError = error != null,
+                    terminalConversationUnavailable = terminalConversationUnavailable,
+                )
+            }.filter { it }
+                .first()
+        },
+        holdingForEventCards = { isHoldingInitialPageForEventCards },
+    )
 
 /**
  * Waits for a chat-list tap's conversation to be ready to show, and returns whether it became ready.

@@ -4,15 +4,18 @@ package dev.ipf.whitenoise.android.audio
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -27,16 +30,6 @@ import kotlin.concurrent.thread
 internal const val CONVERSATION_DICTATION_PREFERENCES_NAME = "whitenoise"
 
 private const val READINESS_UI_FRAME_MILLIS = 16L
-
-/** Native recorder closure never mutates controller ownership from a capture thread. */
-internal fun mainThreadDictationCaptureClosure(onClosed: () -> Unit): () -> Unit =
-    {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            onClosed()
-        } else {
-            Handler(Looper.getMainLooper()).post(onClosed)
-        }
-    }
 
 /** Attachment may precede generation registration, so caller-audio failures always queue to main. */
 internal fun mainThreadDictationCallerAudioFailure(
@@ -72,6 +65,10 @@ internal class AndroidConversationDictationPlatform(
 
     override fun beginCaptureSession() = callerAudio.beginSession()
 
+    override fun followUpCaptureSupported(): Boolean = callerAudio.usedThisSession
+
+    override fun followUpCaptures(): ConversationDictationFollowUpCaptures = callerAudio
+
     /**
      * Remembers what each provider build answered about caller-supplied audio.
      *
@@ -96,14 +93,67 @@ internal class AndroidConversationDictationPlatform(
         return granted
     }
 
-    /** Leaves global microphone privacy to Android while preserving hard app-op denial. */
-    @Suppress("DEPRECATION")
+    /** Detects system microphone blocking before opening a silent recorder. */
     override fun microphoneAccess(): ConversationDictationMicrophoneAccess {
         if (!hasRecordAudioPermission()) return ConversationDictationMicrophoneAccess.RuntimePermissionRequired
-        // Android folds the global microphone toggle into its effective permission result. Do not
-        // treat MODE_IGNORED as an app denial: starting recognition is what lets Android present
-        // its native microphone-unblock prompt while White Noise stays on the current surface.
-        // MODE_ERRORED is distinguishable: Android documents it as a hard denial that should fail.
+        return if (context.getSystemService(AudioManager::class.java).isMicrophoneMute) {
+            ConversationDictationMicrophoneAccess.MicrophoneMuted
+        } else {
+            microphoneAppOpAccess()
+        }
+    }
+
+    // Any platform RuntimeException must release the registered receiver before propagating.
+    @Suppress("TooGenericExceptionCaught", "DEPRECATION")
+    override fun requestMicrophoneUnblock(onChanged: () -> Unit): (() -> Unit)? {
+        if (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            microphoneAccess() != ConversationDictationMicrophoneAccess.MicrophoneMuted
+        ) {
+            return null
+        }
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context,
+                    intent: Intent,
+                ) {
+                    if (intent.action == AudioManager.ACTION_MICROPHONE_MUTE_CHANGED) onChanged()
+                }
+            }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(AudioManager.ACTION_MICROPHONE_MUTE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        try {
+            // Android 12+ MODE_IGNORED is exposed as MicrophoneMuted even when AudioManager hides privacy mute.
+            // Note this explicit user-owned attempt without opening capture; AOSP shows its reminder
+            // only when sensor privacy is enabled. MODE_ERRORED app-policy denial is rejected above.
+            // An allowed app-op with AudioManager-only mute must not record a privacy access.
+            val appOps = context.getSystemService(AppOpsManager::class.java)
+            if (
+                appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_RECORD_AUDIO, Process.myUid(), context.packageName) ==
+                AppOpsManager.MODE_IGNORED
+            ) {
+                appOps.noteOpNoThrow(
+                    AppOpsManager.OPSTR_RECORD_AUDIO,
+                    Process.myUid(),
+                    context.packageName,
+                    context.attributionTag,
+                    null,
+                )
+            }
+        } catch (failure: RuntimeException) {
+            context.unregisterReceiver(receiver)
+            throw failure
+        }
+        return { context.unregisterReceiver(receiver) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun microphoneAppOpAccess(): ConversationDictationMicrophoneAccess {
         val mode =
             context.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
                 AppOpsManager.OPSTR_RECORD_AUDIO,
@@ -111,10 +161,14 @@ internal class AndroidConversationDictationPlatform(
                 context.packageName,
             )
         val access =
-            if (mode == AppOpsManager.MODE_ERRORED) {
-                ConversationDictationMicrophoneAccess.AppOpDenied
-            } else {
-                ConversationDictationMicrophoneAccess.Granted
+            when {
+                // Android 12+ privacy overlays can hide their mute from AudioManager. Keep the
+                // system-microphone recovery after refusal instead of sending users to app settings.
+                mode == AppOpsManager.MODE_IGNORED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    ConversationDictationMicrophoneAccess.MicrophoneMuted
+                mode == AppOpsManager.MODE_IGNORED || mode == AppOpsManager.MODE_ERRORED ->
+                    ConversationDictationMicrophoneAccess.AppOpDenied
+                else -> ConversationDictationMicrophoneAccess.Granted
             }
         conversationDictationDiagnostic("event=app_record_audio_access mode=$mode access=${access.name}")
         return access
@@ -362,154 +416,6 @@ internal class AndroidConversationDictationPlatform(
     }
 }
 
-/**
- * Asks one provider build whether it transcribes audio the caller supplies.
- *
- * The probe opens no microphone. It hands over a descriptor that is already at end of audio and
- * never constructs an [android.media.AudioRecord]; a provider that ignores the descriptor reaches
- * for a microphone the platform will not let an unprivileged recognizer open, which is exactly the
- * refusal being detected.
- */
-private class ConversationDictationCallerAudioProbe(
-    private val context: Context,
-    private val provider: ConversationDictationCallerAudioProvider,
-    private val verdicts: ConversationDictationCallerAudioVerdicts,
-    private val resolveProvider: () -> ConversationDictationCallerAudioProvider?,
-    private val callback: (ConversationDictationCallerAudioRequirement) -> Unit,
-) {
-    private val handler = Handler(Looper.getMainLooper())
-    private val settled = AtomicBoolean(false)
-    private val cancelled = AtomicBoolean(false)
-    private val expire = Runnable { settle(ConversationDictationCallerAudioRequirement.Unknown) }
-    private val release = Runnable(::releaseNow)
-    private var recognizer: SpeechRecognizer? = null
-    private var source: ParcelFileDescriptor? = null
-
-    /** Starts the session on the main looper, which is the only thread a recognizer accepts. */
-    fun start(): ConversationDictationTimeoutHandle {
-        handler.post(::begin)
-        handler.postDelayed(expire, PROBE_TIMEOUT_MILLIS)
-        return ConversationDictationTimeoutHandle {
-            cancelled.set(true)
-            handler.removeCallbacks(expire)
-            handler.post(release)
-        }
-    }
-
-    private fun begin() {
-        if (cancelled.get() || settled.get()) return
-        conversationDictationDiagnostic(
-            "event=caller_audio_probe_session component=${provider.component.flattenToShortString()}",
-        )
-        runCatching(::startProbeSession)
-            .onFailure { failure ->
-                // Setup failure says nothing about the descriptor, so it must not be recorded.
-                conversationDictationDiagnostic(
-                    "event=caller_audio_probe_setup_failed type=${failure.javaClass.simpleName}",
-                )
-                settle(ConversationDictationCallerAudioRequirement.Unknown)
-            }
-    }
-
-    private fun startProbeSession() {
-        val descriptor =
-            checkNotNull(conversationDictationEmptyCallerAudioSource()) { "caller-audio probe source unavailable" }
-        // The descriptor stays open until this probe settles. startListening only queues the
-        // request on the main looper, so the intent, and the descriptor inside it, is marshalled
-        // after this returns; closing here would hand the provider a dead descriptor.
-        source = descriptor
-        val created = SpeechRecognizer.createSpeechRecognizer(context, provider.component)
-        recognizer = created
-        created.setRecognitionListener(ProbeListener())
-        created.startListening(
-            conversationDictationRecognitionIntent().withConversationDictationAudioSource(descriptor),
-        )
-    }
-
-    /**
-     * Applies the first terminal answer and ignores every later one.
-     *
-     * The answer belongs to the build that produced it, so a provider replaced during the probe
-     * invalidates it: neither the verdict nor the routing decision may be applied to a different
-     * build.
-     */
-    private fun settle(requirement: ConversationDictationCallerAudioRequirement) {
-        if (!settled.compareAndSet(false, true)) return
-        handler.removeCallbacks(expire)
-        // Teardown runs on a later main-looper turn so the recognizer is never destroyed from
-        // inside its own callback, and the descriptor outlives this dispatch.
-        handler.post(release)
-        if (cancelled.get()) return
-        handler.post { deliver(requirement) }
-    }
-
-    /**
-     * Records and reports the answer once teardown has run.
-     *
-     * Both the cache write and the report are fenced here rather than at the terminal callback, so
-     * a probe cancelled while teardown was pending leaves no verdict behind and reports nothing.
-     */
-    private fun deliver(requirement: ConversationDictationCallerAudioRequirement) {
-        if (cancelled.get()) return
-        val current = resolveProvider()
-        val answered = if (current == provider) requirement else ConversationDictationCallerAudioRequirement.Unknown
-        conversationDictationDiagnostic(
-            "event=caller_audio_probe_settled requirement=${answered.name} same_provider=${current == provider}",
-        )
-        // An inconclusive answer, including one about a provider build that changed underneath this
-        // probe, records nothing so the question can be asked again.
-        verdicts.record(provider.component, provider.versionCode, answered)
-        callback(answered)
-    }
-
-    private fun releaseNow() {
-        // Cancelling first stops a still-running session before its recognizer goes away, so the
-        // provider is not left holding a descriptor this probe is about to close.
-        runCatching { recognizer?.cancel() }
-        runCatching { recognizer?.destroy() }
-        recognizer = null
-        runCatching { source?.close() }
-        source = null
-    }
-
-    /** Turns the provider's first terminal callback into a caller-audio answer. */
-    private inner class ProbeListener : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = Unit
-
-        override fun onBeginningOfSpeech() = Unit
-
-        override fun onRmsChanged(rmsdB: Float) = Unit
-
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-        override fun onEndOfSpeech() = Unit
-
-        override fun onError(error: Int) {
-            conversationDictationDiagnostic("event=caller_audio_probe_error code=$error")
-            settle(conversationDictationClassifyCallerAudioProbe(error))
-        }
-
-        override fun onResults(results: Bundle?) {
-            settle(conversationDictationClassifyCallerAudioProbe(null))
-        }
-
-        override fun onPartialResults(partialResults: Bundle?) = Unit
-
-        override fun onEvent(
-            eventType: Int,
-            params: Bundle?,
-        ) = Unit
-    }
-
-    private companion object {
-        /**
-         * An empty utterance answers as fast as the provider can bind, but a cold provider process
-         * still has to start. A probe that outlives this bound established nothing.
-         */
-        const val PROBE_TIMEOUT_MILLIS = 4_000L
-    }
-}
-
 private class AndroidConversationDictationRecognitionSession(
     context: Context,
     recognitionService: ComponentName,
@@ -599,11 +505,16 @@ private class AndroidConversationDictationRecognitionSession(
     }
 
     /** Starts listening for one final free-form result without requesting partial hypotheses. */
-    override fun start() {
+    override fun start() = start(requireCallerAudio = false)
+
+    override fun startWithCallerAudio() = start(requireCallerAudio = true)
+
+    private fun start(requireCallerAudio: Boolean) {
         check(!started && !destroyed)
         started = true
         val capturing = callerAudio?.start() == true
         callerAudioCapturing = capturing
+        check(!requireCallerAudio || capturing) { "Caller-audio drain requires a provider audio stream" }
         conversationDictationDiagnostic("event=platform_start_listening caller_audio=$capturing")
         val intent = startIntent(capturing)
         // Both descriptors stay open until capture ends. SpeechRecognizer.startListening only
@@ -650,20 +561,20 @@ private class AndroidConversationDictationRecognitionSession(
     /** Requests a final result when no capture acknowledgement is required. */
     override fun stop() = stop {}
 
-    /** Delivers a terminal provider callback only after caller-owned audio has fully closed. */
+    /** Delivers a terminal callback after caller audio closes, queued behind any PipeFailed already posted. */
     private fun deliverAfterCallerAudioCloses(delivery: () -> Unit) {
         if (!callerAudioCapturing) {
             reportCaptureFinished()
             callerAudioCompletionBarrier.deliverImmediately(delivery)
             return
         }
-        val source = callerAudio
-        if (source == null) {
-            // Defensive only: callerAudioCapturing can become true only when this immutable stream starts.
-            callerAudioCompletionBarrier.deliverImmediately(delivery)
-            return
-        }
-        callerAudioCompletionBarrier.deliver(source::onFeedClosed, source::onCaptureClosed, delivery)
+        // Defensive only: callerAudioCapturing can become true only when this immutable stream starts.
+        val source = callerAudio ?: return callerAudioCompletionBarrier.deliverImmediately(delivery)
+        callerAudioCompletionBarrier.deliver(
+            { continuation -> source.endFeedAfterProviderTerminal { mainHandler.post(continuation) } },
+            source::onCaptureClosed,
+            delivery,
+        )
     }
 
     /** Serializes terminal callback decisions with UI actions on Android's main thread. */
@@ -748,33 +659,3 @@ private fun Bundle?.hasRecognitionText(): Boolean =
     this
         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
         ?.any { it.isNotBlank() } == true
-
-/**
- * Maps unstable Android speech errors without inventing a cause the error code does not carry.
- *
- * ERROR_SERVER used to join the two network codes, so a recognizer that never touches a network —
- * one whose model is missing, unselected or unloadable — was reported as a service that couldn't
- * connect. SpeechRecognizer has no code for "the provider has no model", and the app cannot tell an
- * on-device provider from a hosted one, so ERROR_SERVER claims only what it proves: the provider
- * could not produce a result. That is the provider's own to fix, and its recovery already opens it.
- * Only ERROR_NETWORK and ERROR_NETWORK_TIMEOUT still assert a network cause.
- */
-internal fun Int.toConversationDictationFailure(): ConversationDictationFailure =
-    when (this) {
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> ConversationDictationFailure.PermissionDenied
-        SpeechRecognizer.ERROR_NO_MATCH -> ConversationDictationFailure.NoMatch
-        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> ConversationDictationFailure.NoSpeech
-        SpeechRecognizer.ERROR_NETWORK,
-        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-        -> ConversationDictationFailure.Network
-        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> ConversationDictationFailure.ProviderDisconnected
-        SpeechRecognizer.ERROR_AUDIO -> ConversationDictationFailure.MicrophoneInUse
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS,
-        -> ConversationDictationFailure.RecognizerBusy
-        SpeechRecognizer.ERROR_SERVER,
-        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
-        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
-        -> ConversationDictationFailure.ProviderUnavailable
-        else -> ConversationDictationFailure.Unknown
-    }

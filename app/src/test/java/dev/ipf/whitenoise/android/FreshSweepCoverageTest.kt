@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android
 
 import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.common.relativeTimeRefreshDelayMillis
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,17 +11,6 @@ import java.io.File
 import java.time.Instant
 
 class FreshSweepCoverageTest {
-    /** Pins selection memoization to its own derivation block, independent of earlier reveal effects. */
-    @Test
-    fun conversationStreamingDebugRefreshKeepsItsOwnComposableGroup() {
-        val helper = source("ui/conversation/ConversationStreamingDebugRefreshEffect.kt")
-        val screen = source("ui/conversation/ConversationScreen.kt")
-
-        assertTrue(helper.contains("LaunchedEffect(controller, streamingDebugEnabled)"))
-        assertTrue(screen.contains("ConversationStreamingDebugRefreshEffect("))
-        assertFalse(screen.contains("LaunchedEffect(controller, appState.streamingDebugEnabled)"))
-    }
-
     /** Selection projections are remembered by their real inputs, and names resolve only for the selected set. */
     @Test
     fun conversationSelectionDerivationsAreRememberedByTheirRealInputs() {
@@ -41,23 +31,13 @@ class FreshSweepCoverageTest {
         val rememberInputs = projectionsBlock.substring(rememberStart, rememberEnd)
 
         assertTrue("timeline changes must invalidate projections", "renderedTimeline" in rememberInputs)
-        assertTrue("deletions must invalidate projections", "controller.deletedMessageIds" in projectionsBlock)
-        assertTrue("edits must invalidate projections", "controller.editsByTarget" in projectionsBlock)
+        assertTrue("deletions must invalidate projections", "controller.deletedMessageIds" in rememberInputs)
+        assertTrue("edits must invalidate projections", "controller.editsByTarget" in rememberInputs)
         assertTrue("retention expiry must invalidate projections", "eligibilityNowSeconds" in rememberInputs)
-        assertTrue("copy text must be projected once per timeline change", "MessageProjector.copyableText" in projectionsBlock)
-        assertTrue("forward text must be projected once per timeline change", "MessageProjector.forwardableText" in projectionsBlock)
+        // The remembered computation lives in its own file so the screen method stays within its DEX budget.
         assertTrue(
-            "convergence-invalidated text must remain available to bulk copy",
-            "copyableText =" in projectionsBlock &&
-                "if (persistedFailure)" in projectionsBlock &&
-                "MessageProjector.copyableText(record, editedText)" in projectionsBlock,
-        )
-        assertTrue(
-            "convergence-invalidated text must remain unavailable to bulk forward",
-            Regex(
-                "forwardableText\\s*=\\s*if \\(invalidated\\)\\s*\\{\\s*null\\s*}\\s*else\\s*\\{\\s*" +
-                    "MessageProjector\\.forwardableText\\(\\s*record,\\s*editedText,?\\s*\\)",
-            ).containsMatchIn(projectionsBlock),
+            "remembered projections must run the shared projection",
+            "projectSelectableMessages(renderedTimeline, controller, eligibilityNowSeconds)" in projectionsBlock,
         )
         assertFalse("profile changes must not rebuild text projections", "appState.profileRevisionForCompose" in projectionsBlock)
         // The whole-timeline selectable map must never key on the profile
@@ -82,6 +62,30 @@ class FreshSweepCoverageTest {
         assertTrue("names resolve lazily on the selected set", "appState.displayName(" in actionItemsBlock)
         assertFalse("selection must not re-project copy text", "MessageProjector.copyableText" in actionItemsBlock)
         assertTrue("copy text must derive from cached action items", "batchCopyText(actionItems)" in actionItemsBlock)
+    }
+
+    /** Selection projections snapshot copy and forward text from the controller and never read profile state. */
+    @Test
+    fun selectableMessageProjectionsSnapshotTextFromTheirRealInputs() {
+        val source = source("ui/conversation/ConversationSelectableMessages.kt")
+        val projection =
+            source.functionBody("projectSelectableMessages") +
+                source.functionBody("selectableMessageProjection") +
+                source.functionBody("liveSelectableMessage")
+
+        assertTrue("each message must be projected", "selectableMessageProjection(item, controller" in projection)
+        assertTrue("projected deletions must come from the controller", "controller.deletedMessageIds" in projection)
+        assertTrue("projected edits must come from the controller", "controller.editsByTarget" in projection)
+        assertTrue(
+            "copy text must be projected once per timeline change",
+            "MessageProjector.copyableText" in projection,
+        )
+        assertTrue(
+            "forward text must be projected once per timeline change",
+            "MessageProjector.forwardableText" in projection,
+        )
+        // SelectableMessageProjectionTest checks the copy and forward results for invalidated and edited rows.
+        assertFalse("projections must not read the profile revision", "profileRevisionForCompose" in source)
     }
 
     /** Every unread-derived state must invalidate when its visible controller or projection inputs change. */
@@ -152,7 +156,7 @@ class FreshSweepCoverageTest {
 
     @Test
     fun mediaCacheFileProbesRunOffTheComposeThread() {
-        val video = source("ui/conversation/media/MediaVideo.kt")
+        val video = mediaVideoSources()
         val voice = source("ui/conversation/media/MediaVoice.kt")
 
         assertFalse(Regex("remember\\([^)]*\\) \\{\\s*cachedVideoAttachmentFile").containsMatchIn(video))
@@ -165,6 +169,7 @@ class FreshSweepCoverageTest {
 
     @Test
     fun twoStepLeavesAndInviteFailuresStayInsideTheirSafetyBoundaries() {
+        val adminLeave = source("state/AdminGroupLeave.kt")
         val departure = source("state/ChatsControllerDeparture.kt")
         val source = source("state/ChatsController.kt") + "\n" + conversationControllerSource()
         val chatListLeave =
@@ -175,10 +180,17 @@ class FreshSweepCoverageTest {
                 )
         val conversationLeave = source.section("suspend fun leaveGroup(displayName", "fun dismissConversationNotifications")
         val accept = source.section("suspend fun acceptInvite", "suspend fun declineInvite")
-        val invite = source.section("suspend fun inviteMembers", "suspend fun removeMember")
+        val invite =
+            source.section(
+                "suspend fun ConversationController.inviteMembers",
+                "suspend fun ConversationController.removeMember",
+            )
 
         assertTrue(chatListLeave.contains("withContext(NonCancellable)"))
-        assertTrue(conversationLeave.contains("withContext(NonCancellable)"))
+        assertTrue(conversationLeave.contains("leaveWithRoster("))
+        assertTrue(adminLeave.kotlinFunctionBody("demoteThenLeave").contains("withContext(NonCancellable)"))
+        val legacyLeave = "leaveAsAdmin(account, group.groupIdHex) { demoteThenLeave(account, onDemoted) }"
+        assertTrue(adminLeave.contains(legacyLeave))
         assertTrue(accept.indexOf("acceptGroupInvite") < accept.indexOf("refreshMembers()"))
         val resolver =
             source.section(
@@ -194,11 +206,14 @@ class FreshSweepCoverageTest {
         assertTrue(resolver.contains("recordMutationFailure("))
         assertTrue(
             invite.contains(
-                "resolveCanonicalInviteRefs(memberRefs, diagnostic) ?: " + "return@withMutationLockResult false",
+                "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: " +
+                    "return@withMutationLockResult false",
             ),
         )
-        assertTrue(invite.contains("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic) ?: return@track false"))
-        val adminResolution = invite.indexOf("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic)")
+        assertTrue(
+            invite.contains("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve) ?: return@track false"),
+        )
+        val adminResolution = invite.indexOf("resolveCanonicalInviteRefs(initialAdminRefs, diagnostic, resolve)")
         val recipientSuccess = "DmCreationPhase.RECIPIENTS, DmCreationOutcome.SUCCESS"
         val acceptedRecipients = invite.indexOf(recipientSuccess, adminResolution)
         assertTrue(adminResolution >= 0)
@@ -223,7 +238,6 @@ class FreshSweepCoverageTest {
         val postCommit = body.indexOf("runBestEffortPostCommitSteps(")
         val members = body.indexOf("\"members\" to { refreshMembers() }")
         val timeline = body.indexOf("refreshCurrentTimeline(account)")
-        val watcher = body.indexOf("watchAgentTextStream(account, streamId)")
         val readState = body.indexOf("\"read-state\" to { initializeReadState(account) }")
 
         assertTrue(
@@ -241,7 +255,6 @@ class FreshSweepCoverageTest {
         assertTrue("warm-up must run from the controller lifecycle scope", warmupLaunch < postCommit)
         assertTrue("member refresh must remain background work", postCommit < members)
         assertTrue("timeline refresh must remain background work", postCommit < timeline)
-        assertTrue("stream watchers must start from background work", postCommit < watcher)
         assertTrue("read-state initialization must remain background work", postCommit < readState)
     }
 
@@ -275,7 +288,9 @@ class FreshSweepCoverageTest {
             Regex(
                 """withContext\(Dispatchers\.Main\.immediate\) \{\s*""" +
                     """application\.appState\.ensureNotificationRuntimeStarted\(\)\s*""" +
-                    """application\.appState\.markNotificationMessageRead\(""",
+                    """if \(!application\.appState\.appLock\.notificationActionsAllowed\) """ +
+                    """return@withContext null\s*""" +
+                    """application\.appState\.markNotificationMessageReadIfAllowed\(""",
             )
 
         assertTrue("mark-read broadcasts must only enqueue durable work", "NotificationMarkReadWorker.enqueue" in markReadEnqueue)
@@ -336,10 +351,9 @@ class FreshSweepCoverageTest {
     @Test
     fun retainedMediaFilesAreRevalidatedBeforePlayback() {
         val voice = source("ui/conversation/media/MediaVoice.kt")
-        val video = source("ui/conversation/media/MediaVideo.kt")
         val voiceBubble = voice.section("internal fun MediaVoiceBubble(", "internal fun VoiceAttachmentContent(")
-        val videoBubble = video.section("internal fun MediaVideoBubble(", "internal fun cachedVideoAttachmentFile(")
-        val videoGridTile = video.section("internal fun MediaVideoGridTile(", "internal fun MediaVideoBubble(")
+        val videoBubble = source("ui/conversation/media/MediaVideo.kt").functionBody("MediaVideoBubble")
+        val videoGridTile = source("ui/conversation/media/MediaVideoGridTile.kt").functionBody("MediaVideoGridTile")
 
         assertTrue(
             "voice playback must rematerialize a retained file that LRU eviction removed",
@@ -366,8 +380,13 @@ class FreshSweepCoverageTest {
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
             File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.readText()
+        ).firstOrNull(File::exists)?.motionOwnerSource()
             ?: error("Missing source file: $relativePath")
+
+    /** Reads the attachment-video sources split across the bubble, grid tile, cache and viewer files. */
+    private fun mediaVideoSources(): String =
+        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
+            .joinToString("\n") { source("ui/conversation/media/$it") }
 
     private fun String.section(
         start: String,
@@ -380,7 +399,7 @@ class FreshSweepCoverageTest {
     }
 
     private fun String.helperBody(name: String): String {
-        val start = indexOf("private fun $name")
+        val start = Regex("""(?:private|internal) fun $name\(""").find(this)?.range?.first ?: -1
         val end = indexOf("\n}", start)
         check(start >= 0 && end > start) { "Missing helper $name" }
         return substring(start, end + 2)

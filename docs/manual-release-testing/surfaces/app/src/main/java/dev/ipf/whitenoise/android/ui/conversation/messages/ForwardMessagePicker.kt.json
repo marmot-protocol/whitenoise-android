@@ -34,19 +34,9 @@
         ]
       },
       {
-        "surface": "Forwarding folder section label",
+        "surface": "Forward folder filter pills",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
-        "anchor": "R.string.forward_select_by_folder",
-        "test_ids": [
-          "FLD-001",
-          "MSG-010",
-          "PRO-008"
-        ]
-      },
-      {
-        "surface": "ForwardFolderChips",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
-        "anchor": "fun ForwardFolderChips(",
+        "anchor": "DestinationFolderFilters(",
         "test_ids": [
           "FLD-001",
           "FLD-002",
@@ -102,9 +92,9 @@
         ]
       },
       {
-        "surface": "Forward picker close: R.string.close",
+        "surface": "Forward search close: R.string.conversation_search_close",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
-        "anchor": "R.string.close",
+        "anchor": "R.string.conversation_search_close",
         "test_ids": [
           "MSG-010",
           "PRO-008"
@@ -116,6 +106,58 @@
         "anchor": "fun ForwardTargetRow(",
         "test_ids": [
           "CON-035"
+        ]
+      },
+      {
+        "surface": "Forward clear search",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": "R.string.chat_list_search_clear",
+        "test_ids": [
+          "MSG-010",
+          "FLD-001"
+        ]
+      },
+      {
+        "surface": "Forward title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": "R.string.forward",
+        "test_ids": [
+          "MSG-010",
+          "FLD-001"
+        ]
+      },
+      {
+        "surface": "Forward sending profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": "R.string.share_sending_as_value",
+        "test_ids": [
+          "MSG-010",
+          "FLD-001"
+        ]
+      },
+      {
+        "surface": "Forward selected review clears search without changing recipients",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": "onReviewSelected = { query = \"\" }",
+        "test_ids": [
+          "MSG-010"
+        ]
+      },
+      {
+        "surface": "Forward picker Close on the shared top bar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": "navigation = WhiteNoiseTopBarNavigation.Close",
+        "test_ids": [
+          "MSG-010",
+          "PRO-008"
+        ]
+      },
+      {
+        "surface": "Forward sending profile beside Close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": "navigationAccessory = {",
+        "test_ids": [
+          "MSG-010"
         ]
       }
     ],
@@ -148,9 +190,9 @@
         ]
       },
       {
-        "surface": "Stored group-avatar surface: R.string.recent_chats",
+        "surface": "Forward pinned chat boundary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
-        "anchor": "R.string.recent_chats",
+        "anchor": "ChatListPinnedBoundary(",
         "test_ids": [
           "CHL-017",
           "PRO-008"
@@ -165,6 +207,22 @@
           "SCR-002",
           "SCR-003",
           "SCR-004"
+        ]
+      },
+      {
+        "surface": "Forward list position drives the bar tint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": ".trackWhiteNoiseHeader(listState)",
+        "test_ids": [
+          "MSG-010"
+        ]
+      },
+      {
+        "surface": "Forward: shared empty search title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt",
+        "anchor": "R.string.no_matches",
+        "test_ids": [
+          "FLD-001"
         ]
       }
     ]

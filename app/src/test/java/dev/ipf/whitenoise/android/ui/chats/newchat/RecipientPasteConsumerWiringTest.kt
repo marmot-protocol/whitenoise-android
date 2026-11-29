@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,11 +22,9 @@ class RecipientPasteConsumerWiringTest {
         val groupFlow = source("ui/chats/newchat/NewGroupCreationFlow.kt")
         val groupPicker = source("ui/chats/newchat/NewGroupRecipientPickerScreen.kt")
         val groupContent = source("ui/chats/newchat/NewGroupRecipientContent.kt")
-        val groupSearch = source("ui/chats/newchat/NewGroupRecipientSearchField.kt")
         assertTrue(groupFlow.contains("NewGroupRecipientPickerScreen("))
         assertTrue(groupPicker.contains("NewGroupRecipientContent("))
-        assertTrue(groupContent.contains("NewGroupRecipientSearchField("))
-        assertTrue(groupSearch.contains("dispatchRecipientPaste("))
+        assertTrue(groupContent.contains("RecipientSearchField("))
         assertTrue(contactPicker.contains("RecipientSearchField("))
         assertTrue(conversation.contains("ContactPickerScreen("))
         assertTrue(groupDetails.contains("ContactPickerScreen("))
@@ -43,5 +42,5 @@ class RecipientPasteConsumerWiringTest {
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
             File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).first(File::isFile).readText()
+        ).first(File::isFile).motionOwnerSource()
 }

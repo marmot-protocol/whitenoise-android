@@ -218,6 +218,23 @@
         "test_ids": [
           "SET-046"
         ]
+      },
+      {
+        "surface": "Settings hierarchy: header_shortcuts_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.header_shortcuts_title",
+        "test_ids": [
+          "SET-058"
+        ]
+      },
+      {
+        "surface": "R.string.settings_voice_notes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.settings_voice_notes",
+        "test_ids": [
+          "MED-062",
+          "MED-038"
+        ]
       }
     ],
     "composable_surfaces": [
@@ -234,7 +251,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
         "anchor": "fun AccountScreen(",
         "test_ids": [
-          "SET-046"
+          "SET-046",
+          "SET-083"
         ]
       },
       {
@@ -267,6 +285,31 @@
         "anchor": "R.string.explanation_settings_relays",
         "test_ids": [
           "SET-053"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.explanation_linked_devices_hub",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.explanation_linked_devices_hub",
+        "test_ids": [
+          "SET-060"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.linked_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.linked_devices",
+        "test_ids": [
+          "SET-060"
+        ]
+      },
+      {
+        "surface": "LinkedDevicesRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "fun LinkedDevicesRoute(",
+        "test_ids": [
+          "SET-060",
+          "SET-083"
         ]
       }
     ],
@@ -397,6 +440,22 @@
         "anchor": "R.string.explanation_organize_hub_translation",
         "test_ids": [
           "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_hub_chat_header",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.explanation_organize_hub_chat_header",
+        "test_ids": [
+          "SET-058"
+        ]
+      },
+      {
+        "surface": "R.string.learn_white_noise",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.learn_white_noise",
+        "test_ids": [
+          "SET-071"
         ]
       }
     ]

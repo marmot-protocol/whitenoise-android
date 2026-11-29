@@ -3,34 +3,53 @@ package dev.ipf.whitenoise.android.ui.onboarding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.BunkerClipboardPaste
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.FakeRemoteSignerHost
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.FakeRemoteSignerSession
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerLinkField
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerMethod
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerPairing
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerPairingHost
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.clearClipboardIfHolding
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * Presentation contracts use synthetic keys and local callbacks; no account, signer, camera or network operation
@@ -41,6 +60,47 @@ import org.robolectric.annotation.Config
 class WelcomeSignInPresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    /** The scanner tracks the input surface center when help and error text wrap. */
+    @Test fun scanButtonStaysCenteredOnTheInputSurface() {
+        val error = mutableStateOf<Int?>(null)
+        composeRule.setContent {
+            WhiteNoiseTheme(fontScale = 2f) {
+                SignInKeyField(TextFieldState(), false, error.value, {}, {}, {})
+            }
+        }
+        assertScannerAligned("onboarding.sign_in.private_key_container", "onboarding.sign_in.scan")
+        composeRule.runOnIdle { error.value = R.string.sign_in_error_public_key }
+        assertScannerAligned("onboarding.sign_in.private_key_container", "onboarding.sign_in.scan")
+    }
+
+    /** The bunker link shares input alignment with private-key sign-in at large text in RTL. */
+    @Test fun bunkerLinkScanButtonTracksTheInputSurface() {
+        val pairing =
+            RemoteSignerPairing(
+                FakeRemoteSignerHost(FakeRemoteSignerSession()),
+                CoroutineScope(Dispatchers.Unconfined),
+                sessionDispatcher = Dispatchers.Unconfined,
+            )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                WhiteNoiseTheme(fontScale = 2f) { RemoteSignerLinkField(pairing) }
+            }
+        }
+        assertScannerAligned("remote_signer.link.container", "remote_signer.link.scan")
+        composeRule.runOnIdle { pairing.linkErrorRes = R.string.remote_signer_error_invalid_link }
+        assertScannerAligned("remote_signer.link.container", "remote_signer.link.scan")
+    }
+
+    /** Compares the actual secure input container with the sibling QR button. */
+    private fun assertScannerAligned(
+        fieldTag: String,
+        scanTag: String,
+    ) {
+        val field = composeRule.onNodeWithTag(fieldTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val scan = composeRule.onNodeWithTag(scanTag).fetchSemanticsNode().boundsInRoot
+        assertEquals(field.center.y, scan.center.y, 0.5f)
+    }
 
     /** The native Amber capability moves to Sign In and never appears as an unsolicited Welcome action. */
     @Test fun amberLivesOnSignInAndNeedsItsOwnTap() {
@@ -96,7 +156,7 @@ class WelcomeSignInPresentationTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.onboarding_choose_profile)).performClick()
         composeRule.onNodeWithText("bob").performClick()
-        assertEquals(listOf("bob"), resumed)
+        composeRule.runOnIdle { assertEquals(listOf("bob"), resumed) }
     }
 
     /** Recovery remains an explicit acknowledgement, and declining it does not activate or recover an identity. */
@@ -120,7 +180,7 @@ class WelcomeSignInPresentationTest {
 
     /** Submit reads the native text at the tap boundary, even when an older string projection was supplied. */
     @Test fun nativeTextIsTheSubmittedSnapshotAndStaysMasked() {
-        val key = TextFieldState(SECRET)
+        val signInField = SignInFieldState(SECRET)
         val imports = mutableListOf<String>()
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -132,7 +192,7 @@ class WelcomeSignInPresentationTest {
                     onErrorChange = {},
                     onBack = {},
                     onSignIn = {},
-                    privateKeyState = key,
+                    signInField = signInField,
                     onSignInValue = { imports.add(it) },
                 )
             }
@@ -146,7 +206,7 @@ class WelcomeSignInPresentationTest {
 
     /** Retrying the same key must not report another edit and invalidate a recovery acknowledgement. */
     @Test fun unchangedKeyRetryDoesNotReportAnotherEdit() {
-        val key = TextFieldState(SECRET)
+        val signInField = SignInFieldState(SECRET)
         var edits = 0
         var submits = 0
         composeRule.setContent {
@@ -159,7 +219,7 @@ class WelcomeSignInPresentationTest {
                     onErrorChange = {},
                     onBack = {},
                     onSignIn = { submits++ },
-                    privateKeyState = key,
+                    signInField = signInField,
                 )
             }
         }
@@ -174,7 +234,8 @@ class WelcomeSignInPresentationTest {
      * again.
      */
     @Test fun ownerClearDisablesTheSignInAction() {
-        val key = TextFieldState(SECRET)
+        val signInField = SignInFieldState(SECRET)
+        val key = signInField.key
         composeRule.setContent {
             WhiteNoiseTheme {
                 SignInContent(
@@ -185,7 +246,7 @@ class WelcomeSignInPresentationTest {
                     onErrorChange = {},
                     onBack = {},
                     onSignIn = {},
-                    privateKeyState = key,
+                    signInField = signInField,
                 )
             }
         }
@@ -198,7 +259,8 @@ class WelcomeSignInPresentationTest {
     @Test fun pasteFillsOnlyAfterTheUserRequestsIt() {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test key", SECRET))
-        val key = TextFieldState()
+        val signInField = SignInFieldState()
+        val key = signInField.key
         var imports = 0
         var systemPaste: (() -> Unit)? = null
         val toolbar =
@@ -232,7 +294,7 @@ class WelcomeSignInPresentationTest {
                         onErrorChange = {},
                         onBack = {},
                         onSignIn = { imports++ },
-                        privateKeyState = key,
+                        signInField = signInField,
                     )
                 }
             }
@@ -246,6 +308,88 @@ class WelcomeSignInPresentationTest {
         }
         assertEquals(0, imports)
         clipboard.clearPrimaryClip()
+    }
+
+    /** Resuming a retained Sign In draft after backing out of pairing can retire the original provider copy. */
+    @Test fun retainedProviderBunkerLinkCanBeRetiredAfterClosingPairingAndReturningToSignIn() {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        val link = "bunker://test?relay=wss://signer.example"
+        var reads = 0
+        val item =
+            object : ClipData.Item(Uri.parse("content://fixture.signer/link")) {
+                override fun coerceToText(context: Context): CharSequence {
+                    reads++
+                    return link
+                }
+            }
+        clipboard.setPrimaryClip(ClipData("Signer link", arrayOf("text/plain"), item))
+        val description = requireNotNull(clipboard.primaryClipDescription)
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            description,
+            "setTimestamp",
+            ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, 1L),
+        )
+        val signInField = SignInFieldState()
+        val signingInState = mutableStateOf(false)
+        val entry = mutableStateOf<RemoteSignerEntry?>(null)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (entry.value == null) {
+                    OnboardingContent(
+                        identity = signInField.key.text.toString(),
+                        creatingIdentity = false,
+                        signingInBusy = false,
+                        onIdentityChange = {},
+                        onCreateIdentity = {},
+                        onImportIdentity = { error("A bunker link should open remote signer pairing") },
+                        signInField = signInField,
+                        onUseRemoteSigner = { entry.value = it },
+                        signingInState = signingInState,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("onboarding.welcome.sign_in").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
+        composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
+        composeRule.onNodeWithTag("onboarding.sign_in.action").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(link, requireNotNull(entry.value).link)
+            entry.value = null
+        }
+        composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding.sign_in.action").performClick()
+        composeRule.runOnIdle {
+            val request = requireNotNull(entry.value)
+            assertEquals(link, request.link)
+            completePairing(request)
+            assertFalse(clipboard.hasPrimaryClip())
+            assertEquals(1, reads)
+        }
+    }
+
+    /** Completes the real pairing state machine using a synthetic signer and the clipboard cleanup callback. */
+    private fun completePairing(request: RemoteSignerEntry) {
+        val session = FakeRemoteSignerSession()
+        val fakeHost = FakeRemoteSignerHost(session)
+        val host =
+            object : RemoteSignerPairingHost by fakeHost {
+                /** Runs the real clipboard cleanup through the pairing host contract. */
+                override fun onBunkerLinkSpent(
+                    link: String,
+                    paste: BunkerClipboardPaste?,
+                ) = clearClipboardIfHolding(context, link, paste)
+            }
+        val pairing =
+            RemoteSignerPairing(
+                host,
+                CoroutineScope(Dispatchers.Unconfined),
+                sessionDispatcher = Dispatchers.Unconfined,
+            )
+        pairing.choose(RemoteSignerMethod.BunkerLink, request.link, request.clipboardPaste)
+        pairing.approve()
+        session.connectReply.complete("a1b2c3")
     }
 
     /** While Amber is awaiting its second prompt both credential import and Back stay gated. */
@@ -279,6 +423,31 @@ class WelcomeSignInPresentationTest {
 
     /** A public QR is rejected immediately and cannot replace an already entered private key. */
     @Test fun qrPublicKeyDoesNotReplaceSecret() = scannerResult("npub1" + "q".repeat(58), false, SECRET)
+
+    /** A rejected scan shows its error as the key field's supporting text and opens no dialog. */
+    @Test fun qrRejectionUsesFieldSupportingTextWithoutDialog() {
+        val key = TextFieldState(SECRET)
+        val error = mutableStateOf<Int?>(null)
+        var deliver: ((String) -> Unit)? = null
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                SignInKeyField(
+                    key,
+                    false,
+                    error.value,
+                    {},
+                    { error.value = it },
+                    {},
+                    scannerContent = { _, scan -> deliver = scan },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("onboarding.sign_in.scan").performClick()
+        composeRule.runOnIdle { checkNotNull(deliver)("npub1" + "q".repeat(58)) }
+        composeRule.onNodeWithText(context.getString(R.string.sign_in_error_public_key)).assertIsDisplayed()
+        composeRule.onAllNodes(isDialog()).assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals(SECRET, key.text.toString()) }
+    }
 
     /** A late camera callback cannot edit credentials once import or an external signer owns the form. */
     @Test fun qrReturnDuringBusyOperationIsIgnored() = scannerResult("nsec1" + "p".repeat(58), true, SECRET)

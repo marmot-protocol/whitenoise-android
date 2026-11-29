@@ -28,8 +28,20 @@ internal interface EmojiSetsBackend {
     /** The locally known version of [coordinate], or null once it is gone. */
     suspend fun current(coordinate: String): EmojiSetFfi?
 
-    /** Downloads the cover, or the first emoji when the set has none, for one explicit preview. */
-    suspend fun preview(set: EmojiSetFfi): ByteArray
+    /** Downloads the cover through MDK's hardened fetch, after the user asked to load this set's images. */
+    suspend fun cover(set: EmojiSetFfi): ByteArray
+
+    /** Downloads one emoji of the shown version, after the user asked to load this set's images. */
+    suspend fun emojiImage(
+        set: EmojiSetFfi,
+        shortcode: String,
+    ): ByteArray
+
+    /** Reads one emoji of the installed snapshot from local storage, without contacting its image host. */
+    suspend fun installedEmojiImage(
+        set: EmojiSetFfi,
+        shortcode: String,
+    ): ByteArray
 
     /** A fresh install control. The caller closes it. */
     fun newInstall(): EmojiSetInstall
@@ -81,14 +93,20 @@ internal fun WhiteNoiseAppState.emojiSetsBackend(
 
         override suspend fun current(coordinate: String): EmojiSetFfi? = scoped { emojiSet(account, coordinate) }
 
-        override suspend fun preview(set: EmojiSetFfi): ByteArray =
+        override suspend fun cover(set: EmojiSetFfi): ByteArray =
             scoped {
-                if (set.imageUrl != null) {
-                    fetchEmojiSetCover(account, set.coordinate, set.eventIdHex).bytes
-                } else {
-                    fetchEmojiSetAsset(account, set.coordinate, set.eventIdHex, set.emoji.first().shortcode).bytes
-                }
+                fetchEmojiSetCover(account, set.coordinate, set.eventIdHex).bytes
             }
+
+        override suspend fun emojiImage(
+            set: EmojiSetFfi,
+            shortcode: String,
+        ): ByteArray = scoped { fetchEmojiSetAsset(account, set.coordinate, set.eventIdHex, shortcode).bytes }
+
+        override suspend fun installedEmojiImage(
+            set: EmojiSetFfi,
+            shortcode: String,
+        ): ByteArray = scoped { readInstalledCustomEmoji(account, set.coordinate, shortcode).bytes }
 
         override fun newInstall(): EmojiSetInstall {
             val control = EmojiSetInstallControlFfi()
@@ -117,12 +135,15 @@ internal enum class EmojiSetNotice { Error, NotFound, Changed, Cancelled, Discov
 internal data class EmojiSetsState(
     val sets: List<EmojiSetFfi> = emptyList(),
     val preview: EmojiSetFfi? = null,
-    val artwork: ByteArray? = null,
     val busy: Boolean = false,
+    /** The opening relay sync. Rows stay usable; Find, Refresh and the update check wait for it. */
+    val discovering: Boolean = false,
     val progress: EmojiSetInstallProgressFfi? = null,
     val cancelling: Boolean = false,
     val notice: EmojiSetNotice? = null,
     val installedWithSkips: Int? = null,
+    /** True while [sets] holds the results of a search rather than the full library. */
+    val searched: Boolean = false,
 )
 
 /** Owns presentation for one screen. Installed state and the version check remain in MarmotKit. */
@@ -136,41 +157,93 @@ internal class EmojiSetsController(
     private var activeInstall: EmojiSetInstall? = null
     private var closed = false
     private var search: String? = null
+    private var reads = 0
+    private var appliedRead = 0
+
+    /** The opening sync's notice, held while a preview or an operation covers the list. */
+    private var heldSyncNotice: EmojiSetNotice? = null
 
     /** Loads the existing projection without contacting relays or image hosts. */
     suspend fun load() = operate { refresh() }
 
-    /** Contacts only the account's discovery relays, then rereads the local projection. */
-    suspend fun discover(search: String) =
+    /** Contacts only the account's discovery relays, then rereads the local projection. Waits out the opening sync. */
+    suspend fun discover(search: String) {
+        if (state.discovering) return
         operate {
+            heldSyncNotice = null
             val query = search.trim().ifBlank { null }
             val complete = backend.discover(query)
             this.search = query
             refresh()
             if (!complete) state = state.copy(notice = EmojiSetNotice.DiscoveryIncomplete)
         }
+    }
 
-    /** Opens metadata for an explicit pasted address. Artwork requires its own action. */
+    /**
+     * Syncs the unfiltered listing without locking the rows, then rereads the projection. True when every relay
+     * answered. Starting it clears the opening read's notice. Its own notice waits until no preview or operation
+     * covers the list and never replaces a notice already shown there.
+     */
+    @Suppress("TooGenericExceptionCaught") // Failure only leaves the local projection, which Refresh retries.
+    suspend fun discoverInBackground(): Boolean {
+        if (closed || state.busy || state.discovering) return false
+        heldSyncNotice = null
+        state = state.copy(discovering = true, notice = null)
+        var notice: EmojiSetNotice? = null
+        return try {
+            val complete = backend.discover(null)
+            refresh()
+            if (!complete) notice = EmojiSetNotice.DiscoveryIncomplete
+            complete
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            notice = EmojiSetNotice.Error
+            false
+        } finally {
+            state = state.copy(discovering = false)
+            heldSyncNotice = notice
+            releaseHeldSyncNotice()
+        }
+    }
+
+    /** Opens metadata for an explicit pasted address. Images require their own action. */
     suspend fun open(input: String) =
         operate {
             show(backend.fetch(input))
             refresh()
         }
 
+    /**
+     * Rereads the local projection filtered by [search] without contacting relays, so a browser that comes back from
+     * a set's page finds the results it last searched for again.
+     */
+    suspend fun restoreSearch(search: String) =
+        operate {
+            this.search = search.trim().ifBlank { null }
+            refresh()
+        }
+
+    /**
+     * Opens the set at [coordinate] for its own page: the version in the local projection when it has one, else the
+     * one fetched as [open] does for a pasted address.
+     */
+    suspend fun preview(coordinate: String) {
+        operate { refresh() }
+        val local = state.sets.firstOrNull { it.coordinate == coordinate }
+        if (local != null) show(local) else open(coordinate)
+    }
+
     /** Opens a version from the current projection. */
     fun show(set: EmojiSetFfi) {
-        state = state.copy(preview = set, artwork = null, notice = null, installedWithSkips = null)
+        state = state.copy(preview = set, notice = null, installedWithSkips = null)
     }
 
     /** Leaves the set preview without discarding the list. */
     fun dismissPreview() {
-        if (!state.busy) state = state.copy(preview = null, artwork = null, notice = null, installedWithSkips = null)
-    }
-
-    /** Downloads one explicit preview through MDK's hardened image fetch. */
-    suspend fun loadArtwork() {
-        val set = state.preview ?: return
-        operate(set) { state = state.copy(artwork = backend.preview(set)) }
+        if (state.busy) return
+        state = state.copy(preview = null, notice = null, installedWithSkips = null)
+        releaseHeldSyncNotice()
     }
 
     /** Refreshes the native projection, installs a new version and updates the composer on completion. */
@@ -180,11 +253,11 @@ internal class EmojiSetsController(
             val current = backend.current(set.coordinate)
             if (closed) return@operate
             if (current == null) {
-                state = state.copy(preview = null, artwork = null, notice = EmojiSetNotice.NotFound)
+                state = state.copy(preview = null, notice = EmojiSetNotice.NotFound)
                 return@operate
             }
             if (current.eventIdHex != set.eventIdHex) {
-                state = state.copy(preview = current, artwork = null, notice = EmojiSetNotice.Changed)
+                state = state.copy(preview = current, notice = EmojiSetNotice.Changed)
                 return@operate
             }
             state = state.copy(preview = current)
@@ -222,14 +295,19 @@ internal class EmojiSetsController(
         operate(set) {
             backend.remove(set.coordinate)
             libraryChanged()
-            state = state.copy(preview = backend.current(set.coordinate), artwork = null)
+            state = state.copy(preview = backend.current(set.coordinate))
             refresh()
         }
     }
 
-    /** Rereads the list for the current search. */
+    /** Rereads the list for the current search. Results apply in start order, so an older read cannot land last. */
     private suspend fun refresh() {
-        state = state.copy(sets = backend.sets(search))
+        val read = ++reads
+        val sets = backend.sets(search)
+        if (read > appliedRead) {
+            appliedRead = read
+            state = state.copy(sets = sets, searched = search != null)
+        }
     }
 
     /** Runs one install, polling MDK's progress until it finishes, and cancels it if this coroutine is cancelled. */
@@ -288,13 +366,21 @@ internal class EmojiSetsController(
             state = state.copy(notice = EmojiSetNotice.Error)
         } finally {
             state = state.copy(busy = false)
+            releaseHeldSyncNotice()
         }
+    }
+
+    /** Shows the held sync notice once the list is visible, unless another notice already reports there. */
+    private fun releaseHeldSyncNotice() {
+        if (state.preview != null || state.busy) return
+        if (state.notice == null) state = state.copy(notice = heldSyncNotice)
+        heldSyncNotice = null
     }
 
     /** Never retries the install with a different version without a second user decision. */
     @Suppress("TooGenericExceptionCaught") // Refresh failure must not make the old version actionable again.
     private suspend fun reloadChanged(set: EmojiSetFfi?) {
-        state = state.copy(preview = null, artwork = null, notice = EmojiSetNotice.Changed)
+        state = state.copy(preview = null, notice = EmojiSetNotice.Changed)
         try {
             val current = set?.let { backend.current(it.coordinate) }
             state = state.copy(preview = current)

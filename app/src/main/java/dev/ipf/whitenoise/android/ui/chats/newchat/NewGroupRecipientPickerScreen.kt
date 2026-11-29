@@ -24,7 +24,7 @@ import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
-import dev.ipf.whitenoise.android.ui.qr.QrScannerSheet
+import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 
 /** New-group-only picker; Add Members retains its separate selection and auto-resolution contract. */
 @Composable
@@ -35,7 +35,7 @@ internal fun NewGroupRecipientPickerScreen(
     onBack: () -> Unit,
     onConfirm: () -> Unit,
     scannerContent: @Composable (onDismiss: () -> Unit, onScan: (String) -> Unit) -> Unit = { dismiss, scan ->
-        QrScannerSheet(onDismiss = dismiss, onScan = scan)
+        QrScannerDialog(onDismiss = dismiss, onScan = scan)
     },
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
@@ -112,7 +112,10 @@ private fun NewGroupRecipientAccountScreen(
         candidate: RecipientSearch.Candidate,
         addressMatch: Boolean = false,
     ) = GroupCreationPerson(
-        candidate.copy(displayName = selectedMemberDisplayName(candidate, appState)),
+        candidate.copy(
+            displayName = selectedMemberDisplayName(candidate, appState),
+            npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
+        ),
         when {
             addressMatch -> addressResultLabel
             candidate.isFollowing -> followedLabel
@@ -180,12 +183,16 @@ private fun NewGroupRecipientAccountScreen(
                     },
                     retry = { if (owner.isCurrent()) retry++ },
                     toggle = ::toggle,
-                    profile = { candidate ->
+                    profile = { candidate, origin ->
                         if (owner.isCurrent()) {
                             if (candidate.searchProfile != null) {
-                                appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile)
+                                appState.presentDiscoveredProfile(
+                                    candidate.npub,
+                                    candidate.searchProfile,
+                                    origin = origin,
+                                )
                             } else {
-                                appState.presentProfile(candidate.npub)
+                                appState.presentProfile(candidate.npub, origin = origin)
                             }
                         }
                     },

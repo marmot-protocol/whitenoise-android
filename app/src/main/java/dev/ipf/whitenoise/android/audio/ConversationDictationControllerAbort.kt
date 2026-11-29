@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 internal fun ConversationDictationController.cancelSession() {
+    clearMicrophoneRecovery()
     recoveryHandedToComposer = false
     retainedAudioFailure = null
     completion.draftRecovery.reset()
@@ -11,6 +12,7 @@ internal fun ConversationDictationController.cancelSession() {
     clearRecognitionSession(cancel = true)
     resetTranscriptSession()
     state = ConversationDictationState.Idle
+    promoteFollowUp(previousDelivered = false)
 }
 
 /** Handles involuntary teardown without routing already recognized text through cancellation. */

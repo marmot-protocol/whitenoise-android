@@ -188,7 +188,7 @@ class TextAttachmentReaderScreenshotTest {
             onCopy = { copied = it },
         )
 
-        listOf(R.string.back, R.string.read_aloud, R.string.copy_text, R.string.share, R.string.more_options)
+        listOf(R.string.close, R.string.read_aloud, R.string.copy_text, R.string.share, R.string.more_options)
             .forEach { label ->
                 composeRule
                     .onNodeWithContentDescription(string(label))
@@ -238,7 +238,7 @@ class TextAttachmentReaderScreenshotTest {
             onShare = { shared += 1 },
         )
 
-        composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.close)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).assertIsEnabled().performClick()
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertIsEnabled().performClick()
         composeRule.onNodeWithContentDescription(string(R.string.share)).assertIsEnabled().performClick()
@@ -260,6 +260,7 @@ class TextAttachmentReaderScreenshotTest {
         composeRule.onNodeWithContentDescription(string(R.string.more_options)).performClick()
         composeRule.onNodeWithText(string(R.string.share)).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.save)).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
         assertEquals(1, saved)
         composeRule.onNodeWithText(string(R.string.edit)).assertDoesNotExist()
     }
@@ -308,9 +309,9 @@ class TextAttachmentReaderScreenshotTest {
         captureScreenRoboImage("src/test/snapshots/text_attachment_reader_overflow_menu_dark_large_rtl.png")
     }
 
-    /** Top back clears a real selection before closing the reader. */
+    /** The top Close leaves the reader at once, even while a real selection is active. */
     @Test
-    fun topBackClearsARealSelectionBeforeClosingTheReader() {
+    fun topCloseLeavesTheReaderEvenWithASelection() {
         val source = "select a few words from this attachment"
         var dismissed = 0
         var copied = ""
@@ -323,11 +324,7 @@ class TextAttachmentReaderScreenshotTest {
         composeRule.onNodeWithText(source).performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).performClick()
         assertTrue(copied.isNotBlank() && copied != source && source.contains(copied))
-        composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
-        assertEquals(0, dismissed)
-        composeRule.onNodeWithContentDescription(string(R.string.copy_text)).performClick()
-        assertEquals(source, copied)
-        composeRule.onNodeWithContentDescription(string(R.string.back)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.close)).performClick()
         assertEquals(1, dismissed)
     }
 
@@ -507,6 +504,54 @@ class TextAttachmentReaderScreenshotTest {
         assertEquals(0, read)
     }
 
+    @Test fun stagedTruncatedReaderLight() = stagedReader("staged_text_light.png", false, false)
+
+    @Test fun stagedTruncatedReaderAmoledLargeRtl() = stagedReader("staged_text_amoled_large_rtl.png", true, true)
+
+    @Test fun stagedReaderErrorHasRetryButNoExport() {
+        render(
+            markdownCandidate,
+            TextAttachmentReaderState.Unavailable(TextAttachmentUnavailableReason.DownloadFailed),
+            onReadAloud = null,
+            onOpenExternal = null,
+            onSave = null,
+            onShare = null,
+        )
+        composeRule.onNodeWithTag(TEXT_ATTACHMENT_READER_RETRY_TAG).assertIsDisplayed()
+        assertPreviewOnly()
+        captureMarkdown("staged_text_error.png")
+    }
+
+    private fun stagedReader(
+        name: String,
+        dark: Boolean,
+        large: Boolean,
+    ) {
+        render(
+            markdownCandidate,
+            TextAttachmentReaderState.Ready(markdownPreview(truncated = true)),
+            darkTheme = dark,
+            amoled = dark,
+            fontScale = if (large) 2f else 1f,
+            layoutDirection = if (large) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            onReadAloud = null,
+            onOpenExternal = null,
+            onSave = null,
+            onShare = null,
+        )
+        assertPreviewOnly()
+        composeRule.onNodeWithContentDescription(string(R.string.copy_text)).assertIsDisplayed()
+        captureMarkdown(name)
+    }
+
+    private fun assertPreviewOnly() {
+        composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(string(R.string.share)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(string(R.string.more_options)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.text_attachment_open_external)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.media_open)).assertDoesNotExist()
+    }
+
     /** Composes the surface under test with the given fixture. */
     private fun render(
         candidate: TextAttachmentCandidate,
@@ -518,10 +563,10 @@ class TextAttachmentReaderScreenshotTest {
         onDismiss: () -> Unit = {},
         onRetry: () -> Unit = {},
         onCopy: (String) -> Unit = {},
-        onReadAloud: (TextAttachmentPreview) -> Unit = {},
-        onOpenExternal: () -> Unit = {},
-        onSave: () -> Unit = {},
-        onShare: () -> Unit = {},
+        onReadAloud: ((TextAttachmentPreview) -> Unit)? = {},
+        onOpenExternal: (() -> Unit)? = {},
+        onSave: (() -> Unit)? = {},
+        onShare: (() -> Unit)? = {},
         shareBusy: Boolean = false,
     ) {
         composeRule.setContent {

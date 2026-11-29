@@ -25,13 +25,18 @@ internal fun pollDeadlineEpochSeconds(
     return (nowMillis / POLL_MILLIS_PER_SECOND + durationSeconds).toULong()
 }
 
-/** Publish a group poll through MDK; native failures vary, while cancellation must propagate. */
+/**
+ * Publish a group poll through MDK, as a reply to [reply]'s message when one is selected. A reply to a
+ * message that hasn't been sent yet gets the same notice as a text reply; native failures are reported, and
+ * cancellation must propagate.
+ */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun ConversationController.createPoll(
     question: String,
     options: List<String>,
     pollType: PollTypeFfi,
     deadlineDurationSeconds: Long?,
+    reply: ReplySnapshot,
 ): Boolean {
     val account = boundAccountRef ?: return false
     val cleanQuestion = question.trim()
@@ -42,23 +47,26 @@ internal suspend fun ConversationController.createPoll(
             cleanOptions.size in 2..MAX_POLL_OPTIONS &&
             cleanOptions.none(String::isEmpty) &&
             (deadlineDurationSeconds == null || deadlineDurationSeconds in 1..MAX_POLL_DEADLINE_SECONDS)
-    return if (!canPublish || !validDraft) {
+    val replyTags = if (canPublish && validDraft) replyTagsForSend(reply).getOrNull() else null
+    return if (replyTags == null) {
         false
     } else {
         try {
             appState.withGroupCommitLock(account, group.groupIdHex) {
                 check(canSendMessages && !isDirectConversation)
                 appState.marmotIo {
-                    createPoll(
+                    createTaggedPoll(
                         account,
                         group.groupIdHex,
                         cleanQuestion,
                         cleanOptions,
                         pollType,
                         pollDeadlineEpochSeconds(deadlineDurationSeconds, System.currentTimeMillis()),
+                        replyTags,
                     )
                 }
             }
+            clearSentReply(reply)
             true
         } catch (throwable: Throwable) {
             rethrowIfCancellation(throwable)

@@ -28,7 +28,7 @@ internal class AppLockController(
     preferences: SharedPreferences,
     private val scope: CoroutineScope,
     private val persistSetting: (SharedPreferences.Editor.() -> Unit) -> Unit,
-    private val timestampWrite: ((Long) -> Unit)?,
+    private val timestampWrite: ((AppLockBaseline) -> Unit)?,
     private val persistenceDispatcher: CoroutineDispatcher,
     private val appInForeground: () -> Boolean,
     private val stopSpeaking: () -> Unit,
@@ -39,6 +39,7 @@ internal class AppLockController(
     private val resumeDeferredWork: () -> Unit,
     /** Runs after a successful unlock, once deferred work has resumed. */
     private val onUnlockSucceeded: (dismissRetainedVisibleConversation: Boolean) -> Unit,
+    private val onScreenShown: () -> Unit,
 ) {
     var required by mutableStateOf(preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false))
         private set
@@ -48,8 +49,33 @@ internal class AppLockController(
         private set
     var screenVisible by mutableStateOf(false)
         private set
+
+    /** Admission for foreground work that requires an unobscured screen, also read off Main. */
+    val foregroundWorkAllowed: Boolean
+        get() = foregroundEvaluated && appInForeground() && !screenVisible && !evaluationPending
+
+    /** Notification admission re-evaluates the monotonic deadline from the runtime's IO dispatcher. */
     val notificationActionsAllowed: Boolean
-        get() = notificationActionsAllowed(screenVisible)
+        get() =
+            notificationActionsAllowed(
+                appLockScreenVisible = screenVisible,
+                requireUnlock = required,
+                credentialAvailable = credentialAvailable,
+                authenticatedSessionAvailable =
+                    (foregroundEvaluated && appInForeground()) ||
+                        notificationBackgroundGraceAllows(
+                            notificationBackgroundedAt,
+                            SystemClock.elapsedRealtime(),
+                            lockDelay,
+                        ),
+            )
+
+    @Volatile
+    private var notificationBackgroundedAt: Long? = null
+
+    @Volatile
+    private var foregroundEvaluated = false
+
     var unlockError by mutableStateOf<AppText?>(null)
         private set
 
@@ -62,12 +88,8 @@ internal class AppLockController(
     val promptRequestId: Long
         get() = sessions.latestSessionId
 
-    private var lastUnlockAtMillisBacking: Long? = null
-    private var lastUnlockAtMillis: Long
-        get() = lastUnlockAtMillisBacking ?: 0L
-        set(value) {
-            lastUnlockAtMillisBacking = value
-        }
+    // Null until an event captures it or the secure store has been read.
+    private var lastUnlockBaseline: AppLockBaseline? = null
     private val timestampWriteMutex = Mutex()
     private var ttsBoundaryJob: Job? = null
 
@@ -109,10 +131,11 @@ internal class AppLockController(
     fun markUnlockSucceeded(
         nowMillis: Long = System.currentTimeMillis(),
         dismissRetainedVisibleConversation: Boolean = true,
+        nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
-        val normalizedNow = nowMillis.coerceAtLeast(0L)
-        lastUnlockAtMillis = normalizedNow
-        persistTimestamp(normalizedNow)
+        val baseline = AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)
+        lastUnlockBaseline = baseline
+        persistTimestamp(baseline)
         screenVisible = false
         unlockError = null
         resumeForegroundWork()
@@ -131,27 +154,37 @@ internal class AppLockController(
     fun onAppForegrounded(nowMillis: Long = System.currentTimeMillis()) {
         ttsBoundaryJob?.cancel()
         ttsBoundaryJob = null
+        notificationBackgroundedAt = null
         maybeShowForForeground(nowMillis)
+        foregroundEvaluated = true
     }
 
-    fun maybeShowForForeground(nowMillis: Long = System.currentTimeMillis()) {
+    fun maybeShowForForeground(
+        nowMillis: Long = System.currentTimeMillis(),
+        nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
+    ) {
         refreshCredentialAvailability()
         // Skip timestamp work when app lock is disabled or the device credential is unavailable.
         if (!required || !credentialAvailable) return
         val promptActive = sessions.activeSessionId != null
         if (promptActive) showScreen()
-        if (promptActive || sessions.consumeForegroundReturn(SystemClock.elapsedRealtime())) return
-        val knownLastUnlock = lastUnlockAtMillisBacking
+        if (promptActive || sessions.consumeForegroundReturn(nowElapsedRealtime)) return
+        val knownLastUnlock = lastUnlockBaseline
         if (knownLastUnlock == null) {
             deferDecisionUntilTimestampLoads(nowMillis)
-        } else if (shouldShowAt(knownLastUnlock, nowMillis)) {
+        } else if (shouldShowAt(knownLastUnlock, nowMillis, nowElapsedRealtime)) {
             requestUnlock()
         }
     }
 
     /** Start the away-time grace period only for an authenticated, credentialed background transition. */
-    fun onAppBackgrounded(nowMillis: Long = System.currentTimeMillis()) {
+    fun onAppBackgrounded(
+        nowMillis: Long = System.currentTimeMillis(),
+        nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
+    ) {
+        foregroundEvaluated = false
         sessions.clearForegroundReturn()
+        notificationBackgroundedAt = null
         refreshCredentialAvailability()
         if (
             !shouldRefreshAppLockDelayBaselineOnBackground(
@@ -162,11 +195,12 @@ internal class AppLockController(
         ) {
             return
         }
-        val normalizedNow = nowMillis.coerceAtLeast(0L)
+        notificationBackgroundedAt = nowElapsedRealtime
         // The delay means time spent away from the app, not time since the
         // last credential prompt while the user was actively reading chats.
-        lastUnlockAtMillis = normalizedNow
-        persistTimestamp(normalizedNow)
+        val baseline = AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)
+        lastUnlockBaseline = baseline
+        persistTimestamp(baseline)
     }
 
     /** Stops speech when the configured lock delay elapses while the app stays in the background. */
@@ -195,8 +229,8 @@ internal class AppLockController(
     fun prewarmUnlockTimestamp() {
         if (!required) return
         scope.launch {
-            val warmed = withContext(Dispatchers.IO) { AppLockPreferences.readLastUnlockedAtMillis(context) }
-            if (lastUnlockAtMillisBacking == null) lastUnlockAtMillisBacking = warmed
+            val warmed = withContext(Dispatchers.IO) { AppLockPreferences.readUnlockBaseline(context) }
+            if (lastUnlockBaseline == null) lastUnlockBaseline = warmed
         }
     }
 
@@ -208,20 +242,24 @@ internal class AppLockController(
     }
 
     private fun showScreen() {
+        if (!screenVisible) onScreenShown()
         screenVisible = true
         stopSpeaking()
     }
 
     private fun shouldShowAt(
-        lastUnlockedAtMillis: Long,
+        lastUnlock: AppLockBaseline,
         nowMillis: Long,
+        nowElapsedRealtime: Long,
     ): Boolean =
         shouldShowAppLock(
             requireUnlock = required,
             credentialAvailable = credentialAvailable,
-            lastUnlockedAtMillis = lastUnlockedAtMillis,
+            lastUnlockedAtMillis = lastUnlock.wallMillis,
             nowMillis = nowMillis,
             delay = lockDelay,
+            lastUnlockedAtElapsedRealtime = lastUnlock.elapsedRealtimeMillis,
+            nowElapsedRealtime = nowElapsedRealtime,
         )
 
     private fun deferDecisionUntilTimestampLoads(nowMillis: Long) {
@@ -229,12 +267,12 @@ internal class AppLockController(
         evaluationPending = true
         showScreen()
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) { AppLockPreferences.readLastUnlockedAtMillis(context) }
-            if (lastUnlockAtMillisBacking == null) lastUnlockAtMillisBacking = loaded
+            val loaded = withContext(Dispatchers.IO) { AppLockPreferences.readUnlockBaseline(context) }
+            val lastUnlock = lastUnlockBaseline ?: loaded.also { lastUnlockBaseline = it }
             evaluationPending = false
-            // Re-read the clock after IO so a grace period that expired during loading cannot dismiss the lock.
+            // Re-read the clocks after IO so a grace period that expired during loading cannot dismiss the lock.
             val decisionNowMillis = maxOf(nowMillis, System.currentTimeMillis())
-            if (shouldShowAt(lastUnlockAtMillis, decisionNowMillis)) {
+            if (shouldShowAt(lastUnlock, decisionNowMillis, SystemClock.elapsedRealtime())) {
                 requestUnlock()
             } else {
                 screenVisible = false
@@ -245,7 +283,7 @@ internal class AppLockController(
     }
 
     /** Capture on Main; serialize before dispatch so a slower old write cannot overtake a newer event. */
-    private fun persistTimestamp(value: Long) {
+    private fun persistTimestamp(value: AppLockBaseline) {
         scope.launch {
             timestampWriteMutex.withLock {
                 withContext(persistenceDispatcher) {
@@ -253,14 +291,14 @@ internal class AppLockController(
                     if (write != null) {
                         write(value)
                     } else {
-                        AppLockPreferences.writeLastUnlockedAtMillis(context, value)
+                        AppLockPreferences.writeUnlockBaseline(context, value)
                     }
                 }
             }
         }
     }
 
-    private companion object {
+    internal companion object {
         const val REQUIRE_APP_UNLOCK_KEY = "require_app_unlock"
         const val APP_LOCK_DELAY_KEY = "app_lock_delay"
     }

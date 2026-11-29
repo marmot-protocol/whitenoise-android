@@ -18,7 +18,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -61,6 +61,7 @@ import java.io.ByteArrayOutputStream
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class MediaPreviewContentTest {
+    /** Schedules recomposition on the test clock when background media decoding updates state. */
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -85,7 +86,7 @@ class MediaPreviewContentTest {
         initialMedia: List<Uri>,
         preparingMedia: Set<Uri> = emptySet(),
         preparedQualities: Map<Uri, PreparedPhotoQuality> = emptyMap(),
-        onEditMediaAt: ((Int) -> Unit)? = null,
+        onEditMediaAt: ((Int, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
         onSelectMediaQuality: ((String, MediaQuality) -> Unit)? = null,
         onSend: (String, (Boolean) -> Unit) -> Unit = { _, onResult -> onResult(true) },
         onClose: () -> Unit = {},
@@ -218,7 +219,7 @@ class MediaPreviewContentTest {
         var editedIndex: Int? = null
         renderPreview(
             initialMedia = listOf(staged),
-            onEditMediaAt = { editedIndex = it },
+            onEditMediaAt = { index, _ -> editedIndex = index },
         )
 
         composeRule
@@ -253,7 +254,7 @@ class MediaPreviewContentTest {
         var editedIndex: Int? = null
         renderPreview(
             initialMedia = listOf(duplicate, duplicate),
-            onEditMediaAt = { editedIndex = it },
+            onEditMediaAt = { index, _ -> editedIndex = index },
         )
 
         composeRule.onNodeWithContentDescription(string(R.string.media_preview_position_badge, 2)).performClick()

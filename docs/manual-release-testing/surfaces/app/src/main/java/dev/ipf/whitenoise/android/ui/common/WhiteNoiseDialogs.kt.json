@@ -10,7 +10,17 @@
         "test_ids": [
           "SET-006",
           "SET-007",
-          "SET-008"
+          "SET-008",
+          "SET-032"
+        ]
+      },
+      {
+        "surface": "Cross-process dialog selectors retain ordinary accessibility",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "exposePerformanceTestTags",
+        "test_ids": [
+          "AXY-001",
+          "AXY-002"
         ]
       },
       {
@@ -32,11 +42,30 @@
         ]
       },
       {
+        "surface": "SpeechChoicePage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "fun SpeechChoicePage(",
+        "test_ids": [
+          "SET-088"
+        ]
+      },
+      {
         "surface": "WhiteNoiseAlertDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
         "anchor": "fun WhiteNoiseAlertDialog(",
         "test_ids": [
-          "SET-001"
+          "SET-001",
+          "SET-006"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseChoiceRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "fun WhiteNoiseChoiceRow(",
+        "test_ids": [
+          "DIC-001",
+          "NTF-051",
+          "SET-006"
         ]
       },
       {
@@ -60,16 +89,43 @@
         ]
       },
       {
-        "surface": "Cross-process dialog selectors retain ordinary accessibility",
+        "surface": "WhiteNoiseDialogSurface",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
-        "anchor": "exposePerformanceTestTags",
+        "anchor": "fun WhiteNoiseDialogSurface(",
         "test_ids": [
-          "AXY-001",
-          "AXY-002"
+          "SET-001"
+        ]
+      },
+      {
+        "surface": "WhiteNoiseDialogToggleRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "fun WhiteNoiseDialogToggleRow(",
+        "test_ids": [
+          "SET-010",
+          "SET-033",
+          "SEC-009",
+          "SET-072"
+        ]
+      },
+      {
+        "surface": "Speech choice row measurement",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "remember { SpeechChoiceRows() }",
+        "test_ids": [
+          "TTS-002"
         ]
       }
     ],
     "settings_controls": [
+      {
+        "surface": "string:back",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",
+        "anchor": "R.string.back",
+        "test_ids": [
+          "SET-088",
+          "TTS-002"
+        ]
+      },
       {
         "surface": "string:cancel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt",

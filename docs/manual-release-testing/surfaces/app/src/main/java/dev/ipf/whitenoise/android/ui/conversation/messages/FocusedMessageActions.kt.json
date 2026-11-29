@@ -9,7 +9,8 @@
         "anchor": "fun FocusedMessageActions(",
         "test_ids": [
           "MSG-004",
-          "MSG-005"
+          "MSG-005",
+          "MSG-051"
         ]
       },
       {
@@ -78,14 +79,6 @@
         "test_ids": [
           "MSG-041"
         ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "surface": "Focused message action carries an explanation",
-        "anchor": "val explanation: Explanation? = null",
-        "test_ids": [
-          "MSG-049"
-        ]
       }
     ],
     "settings_controls": [
@@ -132,25 +125,6 @@
         "anchor": "val previewHeightLimit =",
         "test_ids": [
           "MSG-004"
-        ]
-      },
-      {
-        "surface": "The lifted message drags and flings through the safe overlay frame and settles inside it",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": "internal fun focusedStackTravelRange(",
-        "test_ids": [
-          "MSG-004"
-        ]
-      },
-      {
-        "surface": "Scroll boundaries: FocusedMessageActions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
-        "anchor": ".fadingVerticalScroll(",
-        "test_ids": [
-          "SCR-001",
-          "SCR-002",
-          "SCR-003",
-          "SCR-004"
         ]
       },
       {

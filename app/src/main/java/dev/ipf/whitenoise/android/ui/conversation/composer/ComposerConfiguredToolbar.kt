@@ -35,10 +35,10 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import kotlin.math.ceil
 import kotlin.math.floor
 
-private const val COMPOSER_SHORTCUT_TARGET_DP = 36f
+private const val COMPOSER_SHORTCUT_TARGET_DP = 48f
 private const val COMPOSER_TOOLBAR_GUTTER_DP = 8f
-internal val ComposerShortcutTarget = 48.dp
-internal val ComposerShortcutPitch = COMPOSER_SHORTCUT_TARGET_DP.dp
+internal val ComposerShortcutTarget = COMPOSER_SHORTCUT_TARGET_DP.dp
+internal val ComposerShortcutPitch = ComposerShortcutTarget
 internal val ComposerShortcutIconSize = 24.dp
 internal val ComposerToolbarGutter = COMPOSER_TOOLBAR_GUTTER_DP.dp
 internal val ComposerToolbarMaximumHeight = 144.dp
@@ -71,6 +71,15 @@ internal fun composerToolbarCompactWidth(
             .coerceAtLeast(1)
     return minOf(actionCount.coerceAtLeast(0), visibleTargets) * COMPOSER_SHORTCUT_TARGET_DP
 }
+
+/**
+ * Whether [actionCount] actions all keep a visible full-pitch target in a compact row's [room] for actions.
+ * Draft jumps are admitted to a compact row only then, so they never take a core tool's slot.
+ */
+internal fun composerCompactRowFits(
+    room: Float,
+    actionCount: Int,
+): Boolean = room >= actionCount * COMPOSER_SHORTCUT_TARGET_DP + COMPOSER_TOOLBAR_GUTTER_DP
 
 /**
  * Splits the expanded toolbar row between the start and end groups. The end group sits beside Send, so it
@@ -108,10 +117,7 @@ internal fun composerToolbarRowCount(
         actionCount.toFloat() / floor(width / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1),
     ).toInt().coerceAtLeast(1)
 
-/** Wrapped rows share the compact horizontal pitch; their 48dp targets overlap like adjacent columns. */
-internal val ComposerToolbarRowOverlap = ComposerShortcutPitch - ComposerShortcutTarget
-
-/** Height of [rows] wrapped target rows at the compact vertical pitch. */
+/** Height of [rows] wrapped target rows with no overlap between their touch areas. */
 internal fun composerToolbarStackHeight(rows: Int): Dp {
     val extraRows = (rows - 1).coerceAtLeast(0)
     return ComposerShortcutTarget + ComposerShortcutPitch * extraRows
@@ -135,6 +141,7 @@ internal data class ComposerToolbarBindings(
     val onCustomize: (() -> Unit)? = null,
     val canActivate: () -> Boolean = { true },
     val onVoiceBounds: (Rect?) -> Unit = {},
+    val onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
     val slotModifier: @Composable (ComposerShortcut) -> Modifier = { Modifier },
     val translate: ComposerTranslateToggle? = null,
 )
@@ -146,7 +153,7 @@ internal data class ComposerTranslateToggle(
 )
 
 /**
- * A single root contains every configured slot. Compact centers retain overlapping nominal 48dp touch targets.
+ * A single root contains every configured slot. Adjacent actions have separate 48 dp touch areas.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -162,7 +169,7 @@ internal fun ComposerConfiguredToolbar(
     content: @Composable (ComposerShortcut, Modifier) -> Unit,
 ) {
     val scroll = rememberScrollState()
-    val focusTarget = bindings.shortcuts.firstOrNull { it != ComposerShortcut.VoiceNote }
+    val focusTarget = bindings.shortcuts.firstOrNull { it.takesDefaultFocus }
     val latestVoiceBounds by rememberUpdatedState(bindings.onVoiceBounds)
     DisposableEffect(Unit) { onDispose { latestVoiceBounds(null) } }
     val slots: @Composable () -> Unit = {
@@ -207,7 +214,6 @@ internal fun ComposerConfiguredToolbar(
                     .heightIn(max = heightLimit.coerceAtLeast(ComposerShortcutTarget))
                     .fadingVerticalScroll(scroll, enabled = scrollAllowed),
             horizontalArrangement = if (endAligned) Arrangement.End else Arrangement.Start,
-            verticalArrangement = Arrangement.spacedBy(ComposerToolbarRowOverlap),
             maxItemsInEachRow = floor(width.value / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1),
         ) { slots() }
     }
@@ -229,7 +235,7 @@ private fun composerVoiceBoundsModifier(
         Modifier
     }
 
-/** Holding a configured slot explains it; voice note keeps hold-to-record but TalkBack can still explain it. */
+/** Holding a slot explains it; voice note and dictation keep their hold gestures, TalkBack still explains them. */
 @Composable
 private fun Modifier.explainComposerShortcut(
     shortcut: ComposerShortcut,
@@ -239,7 +245,7 @@ private fun Modifier.explainComposerShortcut(
     return explainOnLongPress(
         explanation = shortcut.explanation(),
         enabled = customizable,
-        holdToExplain = shortcut != ComposerShortcut.VoiceNote,
+        holdToExplain = shortcut != ComposerShortcut.VoiceNote && shortcut != ComposerShortcut.Dictation,
         additionalActions =
             if (customizable) composerCustomizeAccessibilityActions(bindings.onCustomize) else emptyList(),
     )

@@ -74,7 +74,8 @@ class CancellationHandlingTest {
             "runCatching { marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() } }.getOrDefault(emptyList())" to
                 "val refreshedAccountsResult = runCatchingCancellable { " +
                 "marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() } } " +
-                "val refreshedAccounts = refreshedAccountsResult.getOrDefault(emptyList())",
+                "val refreshedAccounts = refreshedAccountsResult.getOrElse { " +
+                "accounts.filterNot { it.label == wipedRef } }",
             "runCatching { marmotIo { accountRelayLists(account) } }.getOrNull()" to
                 "runCatchingCancellable { marmotIo { accountRelayLists(account) } }.getOrNull()",
             "runCatching { " +
@@ -147,20 +148,6 @@ class CancellationHandlingTest {
             "display-name reads must remain off-main",
             "marmotIo(MarmotTraceSection.DISPLAY_NAME_READ) { displayName(it) }" in adapter,
         )
-    }
-
-    @Test
-    fun watchAgentTextStreamKeepsTheStreamLoopInsideCancellationSafeWrapper() {
-        val body = conversationControllerSource().functionBody("watchAgentTextStream")
-        val wrapperStart = body.indexOf("runCatchingCancellable {")
-        assertTrue("agent stream must use cancellation-safe result handling", wrapperStart >= 0)
-
-        val wrapperBrace = body.indexOf('{', wrapperStart)
-        val wrappedBlock = body.kotlinBlockFrom(wrapperBrace, "watchAgentTextStream cancellation-safe wrapper")
-        val failureHandler = body.indexOf(".onFailure", wrapperBrace + wrappedBlock.length)
-
-        assertTrue("agent stream loop must stay inside the cancellation-safe wrapper", "while (true)" in wrappedBlock)
-        assertTrue("ordinary failure handling must remain outside the wrapped loop", failureHandler >= 0)
     }
 
     @Test

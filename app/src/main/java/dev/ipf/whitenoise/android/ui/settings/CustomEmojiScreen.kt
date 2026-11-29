@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,13 +33,16 @@ import dev.ipf.whitenoise.android.ui.CustomEmojiSaveResult
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.EmojiArtImage
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.conversation.media.BoundedDocumentRead
 import dev.ipf.whitenoise.android.ui.conversation.media.queryDisplayName
 import dev.ipf.whitenoise.android.ui.conversation.media.readBoundedDocument
 import dev.ipf.whitenoise.android.ui.decodeEmojiImage
 import dev.ipf.whitenoise.android.ui.emojiCodeForFileName
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.rememberCustomEmojiStore
 import dev.ipf.whitenoise.android.ui.sanitizeEmojiCode
 import kotlinx.coroutines.Dispatchers
@@ -143,10 +145,14 @@ internal fun CustomEmojiContent(
 ) {
     SettingsScaffold(title = stringResource(R.string.custom_emoji), onBack = onBack) {
         SettingsList(modifier = Modifier.testTag(CUSTOM_EMOJI_CONTENT_TAG)) {
-            item(key = "search.CustomEmoji.1") { SettingsExplainer(stringResource(R.string.custom_emoji_detail)) }
             item(key = "search.CustomEmoji.2") { CustomEmojiAddActions(onChoosePhoto, onChooseFile, onOpenSets) }
             if (emoji.entries.isEmpty()) {
-                item(key = "search.CustomEmoji.3") { SettingsExplainer(stringResource(R.string.custom_emoji_empty)) }
+                item(key = "search.CustomEmoji.3") {
+                    WhiteNoiseEmptyState(
+                        title = stringResource(R.string.custom_emoji_empty),
+                        detail = stringResource(R.string.custom_emoji_detail),
+                    )
+                }
             } else {
                 item(key = "search.CustomEmoji.4") {
                     SettingsGroup(modifier = Modifier.testTag("custom_emoji.list")) {
@@ -155,6 +161,7 @@ internal fun CustomEmojiContent(
                                 SettingsAction(
                                     context = context,
                                     title = entry.shortcode,
+                                    titleCanContainEmoji = false,
                                     subtitle =
                                         stringResource(
                                             if (entry.sendable) R.string.remove else R.string.custom_emoji_unsendable,
@@ -173,6 +180,7 @@ internal fun CustomEmojiContent(
                         }
                     }
                 }
+                item(key = "custom_emoji.detail") { SettingsExplainer(stringResource(R.string.custom_emoji_detail)) }
             }
         }
     }
@@ -186,7 +194,11 @@ private fun CustomEmojiAddActions(
     onChooseFile: () -> Unit,
     onOpenSets: (() -> Unit)?,
 ) {
-    SettingsGroup(modifier = Modifier.testTag("custom_emoji.add")) {
+    SettingsGroup(
+        modifier = Modifier.testTag("custom_emoji.add"),
+        destination = SettingsDetail.CustomEmoji,
+        surface = "emoji-add-actions",
+    ) {
         row("choose_photo") { context ->
             SettingsAction(
                 context = context,
@@ -201,6 +213,7 @@ private fun CustomEmojiAddActions(
                 SettingsLink(
                     context = context,
                     title = stringResource(R.string.emoji_sets_title),
+                    routeKey = SettingsDetail.EmojiSets,
                     explanation = stringResource(R.string.explanation_organize_custom_emoji_sets),
                     onClick = onOpenSets,
                     leading = { SettingsLeadingIcon(R.drawable.ic_add_reaction) },
@@ -238,11 +251,13 @@ internal fun CustomEmojiNameDialog(
     existing: CustomEmojiSet,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    ownerKey: Any? = preview,
 ) {
     val field = rememberTextFieldState(suggestedCode)
     val code = field.text.toString()
     val replaces = code.isNotEmpty() && existing[":$code:"] != null
     WhiteNoiseAlertDialog(
+        ownerKey = ownerKey,
         onDismissRequest = onDismiss,
         icon = { Image(preview, contentDescription = null, modifier = Modifier.size(CustomEmojiPreviewSize)) },
         title = { Text(stringResource(R.string.custom_emoji_name_title)) },
@@ -266,12 +281,12 @@ internal fun CustomEmojiNameDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(code) }, enabled = code.isNotEmpty()) {
+            TextButton(onClick = { close { onSave(code) } }, enabled = code.isNotEmpty()) {
                 Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -353,18 +368,14 @@ internal fun ConfirmEmojiRemoval(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    WhiteNoiseAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.custom_emoji_remove_title, emoji.shortcode)) },
-        text = { Text(stringResource(R.string.custom_emoji_remove_detail)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
+    ConfirmDialog(
+        title = stringResource(R.string.custom_emoji_remove_title, emoji.shortcode),
+        message = stringResource(R.string.custom_emoji_remove_detail),
+        confirmLabel = stringResource(R.string.remove),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = true,
+        emojiLabels = false,
     )
 }
 
@@ -416,6 +427,7 @@ internal fun StagedEmojiDialog(
     val scope = rememberCoroutineScope()
     pending?.let {
         CustomEmojiNameDialog(
+            ownerKey = Pair(store, it),
             preview = it.preview,
             suggestedCode = it.suggestedCode,
             existing = store.emoji,

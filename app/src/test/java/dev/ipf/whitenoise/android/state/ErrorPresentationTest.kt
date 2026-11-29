@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.profile.ProfileImageTarget
 import dev.ipf.whitenoise.android.ui.profile.profileImageFailureOperation
 import org.junit.Assert.assertEquals
@@ -87,7 +88,10 @@ class ErrorPresentationTest {
 
     @Test
     fun profileAdminPromotionScopesItsConfirmationToTheMutatedGroup() {
-        val body = mainSource("state/AppStateProfileGroups.kt").readText().functionBody("promoteProfileInGroup")
+        val body =
+            mainSource("state/AppStateProfileGroups.kt")
+                .motionOwnerSource()
+                .functionBody("promoteProfileInGroup")
 
         assertTrue(
             "profile-sheet admin success must use the originating account and group",
@@ -140,13 +144,13 @@ class ErrorPresentationTest {
             "ui/profile/ProfileEditScreen.kt" to listOf("PROFILE_EDIT_LOAD"),
             "ui/conversation/media/MediaViewer.kt" to
                 listOf("MEDIA_VIEWER_IMAGE_SHARE", "MEDIA_VIEWER_VIDEO_SHARE"),
+            "ui/medialibrary/MediaLibraryVoiceTab.kt" to listOf("MEDIA_LIBRARY_VOICE_LOAD"),
             "ui/medialibrary/MediaLibrary.kt" to
                 listOf(
-                    "MEDIA_LIBRARY_VOICE_LOAD",
                     "MEDIA_LIBRARY_FILE_OPEN",
                     "MEDIA_LIBRARY_FILE_SHARE",
-                    "MEDIA_LIBRARY_URL_OPEN",
                 ),
+            "ui/medialibrary/MediaLibraryUrlTab.kt" to listOf("MEDIA_LIBRARY_URL_OPEN"),
         )
 
     private fun assertMigratedOperations(
@@ -155,7 +159,7 @@ class ErrorPresentationTest {
         failure: Throwable,
         secret: String,
     ) {
-        val source = mainSource(path).readText()
+        val source = mainSource(path).motionOwnerSource()
         operationCodes.forEach { operationCode ->
             assertTrue("Missing migrated operation $operationCode in $path", operationCode in source)
             assertCausePreservingFailureHandler(source, path, operationCode)
@@ -177,7 +181,7 @@ class ErrorPresentationTest {
             ),
             profileOperations,
         )
-        val profileSource = mainSource("ui/profile/ProfileEditScreen.kt").readText()
+        val profileSource = mainSource("ui/profile/ProfileEditScreen.kt").motionOwnerSource()
         val profileFailureCall =
             failurePresentationCalls(profileSource).single { call ->
                 "operationCode = profileImageFailureOperation(target, prepared)" in call

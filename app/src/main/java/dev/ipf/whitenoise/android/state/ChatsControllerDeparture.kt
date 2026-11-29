@@ -26,7 +26,10 @@ internal suspend fun ChatsController.departCapturedChat(
             row == null -> departWithoutChatRow(attempt, deleteAfterLeave)
             row.leaveRequestPending -> {
                 foldChatRow(row)
-                appState.presentTransient(R.string.toast_leave_not_confirmed_history_kept)
+                appState.presentTransient(
+                    R.string.toast_leave_not_confirmed_history_kept,
+                    kind = TransientNoticeKind.Information,
+                )
                 false
             }
             row.selfMembership.isNonMember() -> {
@@ -92,22 +95,24 @@ internal suspend fun ChatsController.departResolvedChat(
 ): Boolean {
     val group = resolution.applied.group
     if (group.leaveRequestPending) {
-        appState.presentTransient(R.string.toast_leave_not_confirmed_history_kept)
+        appState.presentTransient(
+            R.string.toast_leave_not_confirmed_history_kept,
+            kind = TransientNoticeKind.Information,
+        )
         return false
     }
     attempt.members = resolution.applied.members
     val count = resolution.uniqueMemberCount
     val sole = GroupProjector.shouldDissolveAsSoleMember(attempt.members, attempt.activeAccountId)
-    return if (chatListDepartureAllowed(group, attempt.activeAccountId, count, sole)) {
-        when {
-            sole -> removeSoleMemberChat(attempt, deleteAfterLeave)
-            GroupProjector.requiresSelfDemoteBeforeLeave(group, attempt.activeAccountId, count) ->
-                demoteAndLeaveChat(attempt)
-            else -> appState.marmotIo { leaveGroup(attempt.account, attempt.groupId) }
+    return when {
+        !chatListDepartureAllowed(group, attempt.activeAccountId, count, sole) -> false
+        sole -> {
+            removeSoleMemberChat(attempt, deleteAfterLeave)
+            true
         }
-        true
-    } else {
-        false
+        GroupProjector.isAdminRef(group, attempt.activeAccountId) ->
+            appState.leaveAsAdmin(attempt.account, attempt.groupId) { demoteAndLeaveChat(attempt) }
+        else -> appState.leaveWithAdmission(attempt.account, attempt.groupId)
     }
 }
 
@@ -240,7 +245,12 @@ internal suspend fun ChatsController.confirmChatListDeparture(
     departureRow?.let { foldChatRow(it) }
     val confirmed =
         departureRow != null && !departureRow.leaveRequestPending && departureRow.selfMembership.isNonMember()
-    if (!confirmed) appState.presentTransient(R.string.toast_leave_not_confirmed_history_kept)
+    if (!confirmed) {
+        appState.presentTransient(
+            R.string.toast_leave_not_confirmed_history_kept,
+            kind = TransientNoticeKind.Information,
+        )
+    }
     return confirmed
 }
 

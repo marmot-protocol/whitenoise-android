@@ -18,8 +18,8 @@ class KeyboardSafePopupCoverageTest {
 
         assertTrue("overlay must stay in a single zero-size Box wrapper", "Box(modifier) {" in body)
         assertTrue(
-            "expanded=false must not emit popup siblings into the caller layout",
-            "if (!expanded) return@Box" in body,
+            "a fully hidden overlay must not emit popup siblings into the caller layout",
+            "if (!surface.visible) return@Box" in body,
         )
     }
 
@@ -38,12 +38,14 @@ class KeyboardSafePopupCoverageTest {
         )
         assertTrue(
             "scrim must consume outside taps instead of letting them click through",
-            "detectTapGestures { currentOnDismissRequest() }" in body,
+            "detectTapGestures { currentRequestDismiss() }" in body,
         )
         assertEquals(
             "scrim and content popups must share the same non-focusable properties",
             2,
-            Regex("""properties\s*=\s*keyboardSafePopupProperties""").findAll(body.functionBody("KeyboardSafePopup")).count(),
+            Regex(
+                """properties\s*=\s*keyboardSafePopupProperties""",
+            ).findAll(body.functionBody("KeyboardSafePopup")).count(),
         )
     }
 
@@ -57,7 +59,8 @@ class KeyboardSafePopupCoverageTest {
         )
         assertTrue(
             "preview hosts without a platform dispatcher still need Back dismissal",
-            "BackHandler(enabled = true) { currentOnDismissRequest() }" in body,
+            "BackHandler(enabled = true, onBack = onBack)" in body &&
+                "if (!currentConsumeBack()) requestDismiss()" in body,
         )
     }
 
@@ -158,8 +161,9 @@ class KeyboardSafePopupCoverageTest {
 
         assertTrue("Native commands must reach the focused presentation", "FocusedMessageActions(" in body)
         listOf(
-            "sourceBounds = anchorBoundsInWindow",
-            "touchY = anchorWindowYPx",
+            "sourceBounds = pressedBounds",
+            "touchY = pressedY",
+            "touchX = pressedX",
             "actions = actions",
             "previewReady = previewReady",
             "onDismiss = onDismissRequest",
@@ -178,31 +182,44 @@ class KeyboardSafePopupCoverageTest {
                 "): IntOffset = IntOffset.Zero" in focusedSource,
         )
         assertTrue(
-            "The travel range must be the frame the system bars and keyboard leave behind",
-            "windowInsetsPadding(WindowInsets.safeDrawing)" in focusedBody &&
+            "The travel range must be the full-height frame the system bars leave behind",
+            "val frameInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)" in focusedBody &&
+                "windowInsetsPadding(frameInsets)" in focusedBody &&
                 "frameHeightPx = constraints.maxHeight" in focusedBody,
         )
         assertTrue(
             "Frozen message bounds and the original touch point must own where the stack rests",
             "anchorCenterPx = sourceBounds?.center?.y ?: touchY?.roundToInt()" in focusedBody &&
                 "topInsetPx = topInsetPx" in focusedBody &&
-                "WindowInsets.safeDrawing.getTop(LocalDensity.current)" in focusedBody &&
+                "frameInsets.getTop(density)" in focusedBody &&
                 "previewCenterInStackPx = previewCenterInStackPx" in focusedBody,
         )
         assertTrue(
-            "Tall action content must scroll within the keyboard-safe frame",
+            "Tall action content must scroll inside the menu surface within the keyboard-safe frame",
             ".heightIn(max = maxHeight)" in focusedBody &&
-                ".fadingVerticalScroll(rememberScrollState())" in focusedBody &&
+                "scrollState = rememberScrollState()" in focusedBody &&
+                "Modifier.fadingVerticalScroll(scrollState)" in focusedActionMenuBody() &&
                 scrollBinding in scrollSource,
-        )
-        assertTrue(
-            "The stack must remain transparent until its layout, its placement and the preview are ready",
-            "measured = it.width > 0 && it.height > 0" in focusedBody &&
-                "alpha = if (measured && previewReady && travel.placed) 1f else 0f" in focusedBody,
         )
         assertTrue(
             "A re-shown popup reports no height on its first frame and must not be placed on it",
             "if (stackHeightPx <= 0) return@LaunchedEffect" in focusedSource,
+        )
+    }
+
+    @Test
+    fun hiddenMessageStackRemainsInvisibleInaccessibleAndInert() {
+        val focusedBody = focusedMessageActionsSource().readText().functionBody("FocusedMessageActions")
+        val visibilitySource = messageActionsSource().resolveSibling("FocusedMessageStackVisibility.kt").readText()
+        assertTrue(
+            "The stack must remain transparent until its layout, its placement and the preview are ready",
+            "measured = it.width > 0 && it.height > 0" in focusedBody &&
+                "stackVisible = measured && previewReady && travel.placed && !imeVisible" in focusedBody &&
+                ".focusedStackAlpha(stackVisible)" in focusedBody &&
+                ".focusedStackInputGuard(stackVisible)" in focusedBody &&
+                "alpha = if (visible) 1f else 0f" in visibilitySource &&
+                "Modifier.clearAndSetSemantics {}.pointerInput(Unit)" in visibilitySource &&
+                "awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }" in visibilitySource,
         )
     }
 
@@ -242,6 +259,9 @@ class KeyboardSafePopupCoverageTest {
 
     /** Focused message actions source. */
     private fun focusedMessageActionsSource(): File = sourceFile("ui/conversation/messages/FocusedMessageActions.kt")
+
+    private fun focusedActionMenuBody(): String =
+        sourceFile("ui/conversation/messages/FocusedMessageActionGrid.kt").readText().functionBody("FocusedActionMenu")
 
     private fun reactionsSource(): File = sourceFile("ui/conversation/reactions/Reactions.kt")
 

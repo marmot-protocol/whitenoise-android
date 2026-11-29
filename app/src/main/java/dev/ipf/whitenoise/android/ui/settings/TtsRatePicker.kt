@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,9 +25,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TtsRatePreferences
+import dev.ipf.whitenoise.android.ui.common.AnimatedBasicAlertDialog
+import dev.ipf.whitenoise.android.ui.common.SpeechChoice
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogSurface
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.text.ParsePosition
@@ -75,6 +76,28 @@ internal fun isTtsCustomRate(rateOverride: Float?): Boolean = rateOverride != nu
 
 private fun isNotTtsPresetRate(rate: Float): Boolean = TtsRatePreferences.PRESET_RATES.none { it == rate }
 
+/**
+ * Speech rate's rows: System (no override), each preset, then Custom, which keeps the dialog open and runs
+ * [onCustom] to show the in-place editor. [onPick] receives the chosen rate, or null for System.
+ */
+@Composable
+internal fun speechRateChoices(
+    rateOverride: Float?,
+    locale: Locale,
+    onPick: (Float?) -> Unit,
+    onCustom: () -> Unit,
+): List<SpeechChoice> =
+    listOf(SpeechChoice(stringResource(R.string.tts_settings_rate_system), rateOverride == null) { onPick(null) }) +
+        TtsRatePreferences.PRESET_RATES.map { rate ->
+            SpeechChoice(ttsRateLabel(rate, locale), rateOverride == rate) { onPick(rate) }
+        } +
+        SpeechChoice(
+            stringResource(R.string.tts_rate_custom),
+            isTtsCustomRate(rateOverride),
+            keepOpen = true,
+            onClick = onCustom,
+        )
+
 @Suppress("FunctionNaming")
 @Composable
 internal fun TtsCustomRateDialog(
@@ -82,15 +105,12 @@ internal fun TtsCustomRateDialog(
     onDismiss: () -> Unit,
     onRateSelected: (Float) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            tonalElevation = 6.dp,
-        ) {
+    AnimatedBasicAlertDialog(onDismissRequest = onDismiss) {
+        WhiteNoiseDialogSurface {
             TtsCustomRateEditor(
                 initialRate = initialRate,
-                onDismiss = onDismiss,
-                onRateSelected = onRateSelected,
+                onDismiss = dismiss,
+                onRateSelected = { rate -> close { onRateSelected(rate) } },
             )
         }
     }

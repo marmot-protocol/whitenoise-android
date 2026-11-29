@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,8 +10,10 @@ import java.io.File
 class GodComposableDecompositionCoverageTest {
     @Test
     fun conversationMediaWorkLivesOutsideConversationScreenComposition() {
-        val screenSource = source("conversation/ConversationScreen.kt").readText()
-        val sender = source("conversation/ConversationMediaSender.kt").readText()
+        val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
+        val sender =
+            source("conversation/ConversationMediaSender.kt").motionOwnerSource() +
+                source("conversation/ConversationAttachmentReader.kt").motionOwnerSource()
 
         assertTrue(
             "ConversationScreen must remember one media sender holder",
@@ -35,7 +38,7 @@ class GodComposableDecompositionCoverageTest {
 
     @Test
     fun conversationUiTreeLivesInNamedRestartScopes() {
-        val screenSource = source("conversation/ConversationScreen.kt").readText()
+        val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
         val screenBody = screenSource.functionBody("ConversationScreen")
 
         val componentFiles =
@@ -48,7 +51,7 @@ class GodComposableDecompositionCoverageTest {
             assertTrue("ConversationScreen must delegate to $component", "$component(" in screenBody)
             assertTrue(
                 "$component must be a named composable restart scope",
-                source(path).readText().contains("internal fun $component("),
+                source(path).motionOwnerSource().contains("internal fun $component("),
             )
         }
         assertFalse("ConversationScreen must not own TopAppBar rendering", "TopAppBar(" in screenSource)
@@ -58,8 +61,11 @@ class GodComposableDecompositionCoverageTest {
 
     @Test
     fun messageBubbleMediaPartitioningLivesInRememberedHolder() {
-        val bubbleBody = source("conversation/messages/MessageBubble.kt").readText().functionBody("MessageBubble")
-        val mediaHolder = source("conversation/messages/BubbleMedia.kt").readText()
+        val bubbleBody =
+            source("conversation/messages/MessageBubble.kt")
+                .motionOwnerSource()
+                .functionBody("MessageBubble")
+        val mediaHolder = source("conversation/messages/BubbleMedia.kt").motionOwnerSource()
 
         assertTrue("MessageBubble must use the extracted media holder", "rememberBubbleMedia(" in bubbleBody)
         assertTrue("The extracted holder must be immutable", "@Immutable" in mediaHolder)
@@ -71,11 +77,37 @@ class GodComposableDecompositionCoverageTest {
         )
     }
 
+    /**
+     * A queued Select text keeps the holder it was built with. When a pending send confirms, the record id replaces
+     * the text layouts and so the holder; the old holder must keep its own inputs, never the confirmed message's.
+     */
+    @Test
+    fun messageBubbleTextSelectionKeepsInputsPerHolder() {
+        val bubbleBody =
+            source("conversation/messages/MessageBubble.kt").readText().functionBody("MessageBubble")
+        val remembered =
+            source("conversation/messages/MessageBubbleTextSelection.kt")
+                .readText()
+                .functionBody("rememberMessageBubbleTextSelection")
+
+        assertTrue(
+            "MessageBubble must use the text selection holder",
+            "rememberMessageBubbleTextSelection(" in bubbleBody,
+        )
+        assertTrue(
+            "inputs must be remembered on the holder's key, never shared across holders",
+            remembered.contains("remember(textLayouts) { mutableStateOf(inputs) }") &&
+                remembered.contains("latest.value = inputs") &&
+                remembered.contains("remember(textLayouts) {\n        MessageBubbleTextSelection(") &&
+                !remembered.contains("rememberUpdatedState"),
+        )
+    }
+
     @Test
     fun messageBubbleUiBlocksLiveInNamedRestartScopes() {
-        val bubbleSource = source("conversation/messages/MessageBubble.kt").readText()
+        val bubbleSource = source("conversation/messages/MessageBubble.kt").motionOwnerSource()
         val bubbleBody = bubbleSource.functionBody("MessageBubble")
-        val componentsSource = source("conversation/messages/BubbleContentBlocks.kt").readText()
+        val componentsSource = source("conversation/messages/BubbleContentBlocks.kt").motionOwnerSource()
 
         listOf("BubbleMediaBlocks", "BubbleBodyFooterAndRetry").forEach { component ->
             assertTrue("MessageBubble must delegate to $component", "$component(" in bubbleBody)
@@ -89,6 +121,31 @@ class GodComposableDecompositionCoverageTest {
         assertFalse(
             "body/footer UI must not remain an inline composable lambda",
             "val bodyFooterAndRetry:" in bubbleBody,
+        )
+    }
+
+    /**
+     * A menu action queued behind the exit animation keeps the holder it was built with. When a pending send
+     * confirms, the record id replaces the poll owner and so the holder; the old holder must keep its own inputs,
+     * never the confirmed message's.
+     */
+    @Test
+    fun messageBubbleActionsKeepInputsPerHolder() {
+        val bubbleBody =
+            source("conversation/messages/MessageBubble.kt").readText().functionBody("MessageBubble")
+        val remembered =
+            source("conversation/messages/MessageBubbleActions.kt")
+                .readText()
+                .functionBody("rememberMessageBubbleActions")
+        val keys = "remember(appState, controller, surfaces, pollOwner)"
+
+        assertTrue("MessageBubble must use the actions holder", "rememberMessageBubbleActions(" in bubbleBody)
+        assertTrue(
+            "inputs must be remembered on the holder's keys, never shared across holders",
+            remembered.contains("$keys { mutableStateOf(inputs) }") &&
+                remembered.contains("latest.value = inputs") &&
+                remembered.contains("$keys {\n        MessageBubbleActions(") &&
+                !remembered.contains("rememberUpdatedState"),
         )
     }
 

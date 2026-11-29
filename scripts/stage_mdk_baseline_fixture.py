@@ -5,9 +5,8 @@ import shutil
 import sys
 
 
-BASELINE = 'a2e0558a634bbd20607cdd5afb93abc6220ee58d'
-# Qualification sources whose MarmotKit API differs on the baseline, swapped in after the copy. The 0.16.0 baseline
-# returns a group ID directly while the 0.17.0 candidate returns a member report.
+BASELINE = '3fce95465cdea1edc8456dbd1c6691d1c8dc1f2e'
+# Qualification sources whose MarmotKit API differs on the baseline, swapped in after the copy.
 OVERLAY = Path('scripts/mdk-baseline-overlay')
 
 

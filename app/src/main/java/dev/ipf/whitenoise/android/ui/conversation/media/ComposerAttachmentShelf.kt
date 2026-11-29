@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,9 +54,12 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.decodeLocalPreviewAnimation
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.readLocalPreviewSource
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.ui.common.AppDivider
+import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAccessoryRemoveButton
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.Dispatchers
@@ -134,10 +139,17 @@ internal fun ComposerAttachmentShelf(
     onRemoveDocument: (Int) -> Unit,
     enabled: Boolean = true,
     preparing: Boolean = false,
+    preparedDocuments: Map<Uri, DraftPreparedPhoto> = emptyMap(),
+    onOpenDocument: (Uri) -> Unit = {},
+    pdfChoices: ComposerPdfMetadataChoices? = null,
 ) {
     val items = remember(mediaSlots, documentUris) { stagedPreviewItems(mediaSlots, documentUris) }
     val metadata = rememberPreviewMetadata(items)
     val hasVisual = items.any { it is StagedPreviewItem.Media }
+    val context = LocalContext.current
+    val pdfRenderer = rememberComposerPdfPageRenderer()
+    val pdfs = remember(pdfChoices, pdfRenderer) { pdfChoices?.let { ComposerShelfPdfs(it, pdfRenderer) } }
+    if (pdfChoices != null) ComposerPdfShelfEffects(pdfChoices, documentUris, preparedDocuments, metadata, preparing)
     Column(Modifier.fillMaxWidth()) {
         LazyRow(
             modifier =
@@ -155,13 +167,22 @@ internal fun ComposerAttachmentShelf(
                     is StagedPreviewItem.Document -> "document:$index:${item.uri}"
                 }
             }) { index, item ->
+                val document = preparedDocuments[item.uri]
                 ComposerAttachmentShelfItem(
                     item = item,
                     index = index,
                     metadata = metadata[item.uri],
                     prepared = prepared,
                     enabled = enabled,
-                    onPreview = { onPreview(index) },
+                    document = document,
+                    pdfs = pdfs,
+                    onPreview =
+                        when {
+                            item is StagedPreviewItem.Media -> ({ onPreview(index) })
+                            !preparing && composerDocumentReaderTarget(context, item.uri, document) != null ->
+                                ({ onOpenDocument(item.uri) })
+                            else -> null
+                        },
                     onRemove = {
                         val media = item as? StagedPreviewItem.Media
                         if (media != null) onRemoveMedia(media.slot) else onRemoveDocument(index - mediaSlots.size)
@@ -175,6 +196,12 @@ internal fun ComposerAttachmentShelf(
     }
 }
 
+/** The shelf's PDF state and first-page renderer, present when the composer tracks PDF metadata choices. */
+internal class ComposerShelfPdfs(
+    val choices: ComposerPdfMetadataChoices,
+    val renderer: ComposerPdfPageRenderer,
+)
+
 /** One shelf entry: decodes its own thumbnail or animation, then hands the prototype card its geometry. */
 @Composable
 @Suppress("LongParameterList")
@@ -184,8 +211,10 @@ private fun ComposerAttachmentShelfItem(
     metadata: LocalPreviewMetadata?,
     prepared: Map<String, PreparedPhotoPreview>,
     enabled: Boolean,
-    onPreview: () -> Unit,
+    onPreview: (() -> Unit)?,
     onRemove: () -> Unit,
+    document: DraftPreparedPhoto? = null,
+    pdfs: ComposerShelfPdfs? = null,
 ) {
     val media = item as? StagedPreviewItem.Media
     val bitmap =
@@ -195,7 +224,16 @@ private fun ComposerAttachmentShelfItem(
         } else {
             null
         }
-    val label = metadata?.displayName ?: item.uri.lastPathSegment ?: stringResource(R.string.reply_media_document)
+    val label =
+        document?.attachment?.fileName ?: metadata?.displayName ?: item.uri.lastPathSegment
+            ?: stringResource(R.string.reply_media_document)
+    val pdfMediaType = document?.attachment?.mediaType.orEmpty()
+    val inspected = pdfs?.choices?.state(item.uri)?.metadata
+    if (media == null && pdfs != null && isComposerPdf(pdfMediaType, label, inspected)) {
+        val tag = Modifier.testTag("conversation.composer.attachment.$index")
+        ComposerPdfShelfItem(item.uri, label, document, pdfs.choices, pdfs.renderer, onPreview, onRemove, tag, enabled)
+        return
+    }
     ComposerAttachmentShelfCard(
         label = label,
         enabled = enabled,
@@ -210,7 +248,15 @@ private fun ComposerAttachmentShelfItem(
     )
 }
 
-/** Pure shelf presentation: only visual cards open the preview, and the 48dp removal target keeps its own action. */
+private fun isComposerPdf(
+    mediaType: String,
+    label: String,
+    inspected: PdfMetadataResult?,
+): Boolean =
+    documentAttachmentKind(mediaType, label) == DocumentAttachmentKind.Pdf ||
+        (inspected != null && inspected != PdfMetadataResult.NotPdf)
+
+/** Pure shelf presentation: optional preview actions are independent of styling and the 48dp removal target. */
 @Composable
 @Suppress("LongParameterList")
 internal fun ComposerAttachmentShelfCard(
@@ -218,30 +264,45 @@ internal fun ComposerAttachmentShelfCard(
     kind: ComposerAttachmentCardKind,
     video: Boolean,
     bitmap: ImageBitmap?,
-    onPreview: () -> Unit,
+    onPreview: (() -> Unit)?,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     animation: Drawable? = null,
     gif: Boolean = false,
     enabled: Boolean = true,
 ) {
+    val previewLabel = stringResource(R.string.composer_preview_attachment)
     val visual = kind == ComposerAttachmentCardKind.Visual
     val ratio =
         animation?.takeIf { it.intrinsicHeight > 0 }?.let { it.intrinsicWidth.toFloat() / it.intrinsicHeight }
             ?: bitmap?.let { it.width.toFloat() / it.height } ?: DEFAULT_ASPECT_RATIO
     val (cardWidth, cardHeight) = composerAttachmentCardSize(kind, ratio)
+    val press = remember { MutableInteractionSource() }
     Surface(
         modifier =
             modifier
                 .width(cardWidth.dp)
                 .height(cardHeight.dp)
-                .then(if (visual) Modifier.clickable(enabled = enabled, onClick = onPreview) else Modifier)
-                .semantics { contentDescription = label },
+                .then(
+                    if (onPreview != null) {
+                        // The highlight is drawn inside the Surface's clip, so the outline is not clipped twice.
+                        Modifier.clickable(
+                            interactionSource = press,
+                            indication = null,
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClickLabel = previewLabel,
+                            onClick = onPreview,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).semantics { contentDescription = label },
         shape = CARD_SHAPE,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = amoledOutlineBorder(),
     ) {
-        Box {
+        Box(Modifier.pressFeedbackInsideClip(press)) {
             if (visual) {
                 ComposerAttachmentVisual(label, bitmap, animation, video, gif)
             } else {

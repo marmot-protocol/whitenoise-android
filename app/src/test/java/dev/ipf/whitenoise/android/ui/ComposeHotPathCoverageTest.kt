@@ -1,14 +1,19 @@
 package dev.ipf.whitenoise.android.ui
 
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class ComposeHotPathCoverageTest {
+    /** Reply preview projection and mention resolution stay remembered and avoid unguarded profile reads. */
     @Test
     fun composerReplyProjectionAndMentionResolverAreRemembered() {
-        val source = source("conversation/composer/ComposerBar.kt").readText()
+        val source = source("conversation/composer/ComposerBar.kt").motionOwnerSource()
         val replyMarker = "if (replyingTo != null) {"
         val replyStart = source.indexOf(replyMarker)
         require(replyStart >= 0) { "Reply branch marker missing" }
@@ -44,7 +49,7 @@ class ComposeHotPathCoverageTest {
     /** Emoji search runs outside composition and off the main thread. */
     @Test
     fun emojiSearchRunsOutsideCompositionAndOffTheMainThread() {
-        val source = source("conversation/composer/EmojiPickerContent.kt").readText()
+        val source = source("conversation/composer/EmojiPickerContent.kt").motionOwnerSource()
 
         assertTrue(
             "emoji search must be produced asynchronously",
@@ -67,9 +72,9 @@ class ComposeHotPathCoverageTest {
     /** Playback ticks stay row-scoped, while native confirmation preserves the optimistic row identity. */
     @Test
     fun conversationScreenDoesNotSubscribeToTtsPlaybackState() {
-        val screenSource = source("conversation/ConversationScreen.kt").readText()
-        val timelineRowSource = source("conversation/TimelineRow.kt").readText()
-        val timelineRowTtsSource = source("conversation/TimelineRowTtsHighlight.kt").readText()
+        val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
+        val timelineRowSource = source("conversation/TimelineRow.kt").motionOwnerSource()
+        val timelineRowTtsSource = source("conversation/TimelineRowTtsHighlight.kt").motionOwnerSource()
 
         assertFalse(
             "ConversationScreen must not collect TTS playback state",
@@ -100,7 +105,7 @@ class ComposeHotPathCoverageTest {
     /** Chat list scroll and row search work are isolated from screen composition. */
     @Test
     fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {
-        val source = source("chats/ChatsScreen.kt").readText()
+        val source = source("chats/ChatsScreen.kt").motionOwnerSource()
         val searchProjectionRemember =
             "remember\\(\\s*scopedSourceList,\\s*normalizedSearchQuery,\\s*effectiveFolderChatIds,\\s*" +
                 "groupTitleCopy,\\s*profileRev,\\s*messageSearchConstraints,?\\s*\\)"
@@ -124,6 +129,155 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** Draft and chat-list scroll reads stay out of ConversationScreen and ChatsScreen bodies. */
+    @Test
+    fun conversationDraftAndChatsScrollReadsStayOutOfScreenBodies() {
+        val conversationBody =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+                .functionBody("ConversationScreen")
+        val draftRestoreLogic =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerDraftRestoreLogic.kt")
+        val restoredDraftHelper = draftRestoreLogic.functionBody("rememberRestoredDraftSnapshot")
+        val entryRevisionHelper = draftRestoreLogic.functionBody("rememberUserTextEditRevisionOnEntry")
+        assertFalse(
+            "ConversationScreen must not read DraftStore directly during composition",
+            "appState.draftSnapshotFor(" in conversationBody,
+        )
+        assertTrue(
+            "ConversationScreen must read restored drafts through rememberRestoredDraftSnapshot",
+            "rememberRestoredDraftSnapshot(" in conversationBody,
+        )
+        assertTrue(
+            "ConversationScreen must capture entry edit revision without observation",
+            "rememberUserTextEditRevisionOnEntry(" in conversationBody,
+        )
+        assertTrue(
+            "Restored draft snapshot helper must avoid snapshot observation on DraftStore",
+            "Snapshot.withoutReadObservation" in restoredDraftHelper,
+        )
+        assertTrue(
+            "Entry edit revision helper must avoid snapshot observation on the composer text state",
+            "Snapshot.withoutReadObservation" in entryRevisionHelper,
+        )
+
+        val chatsBody =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt")
+                .functionBody("ChatsScreen")
+        val anchorCallStart = chatsBody.indexOf("rememberSearchBodyAnchorRestoration(")
+        assertTrue("ChatsScreen must call rememberSearchBodyAnchorRestoration", anchorCallStart >= 0)
+        val anchorCall =
+            chatsBody.kotlinBlockFrom(
+                openDelimiter = chatsBody.indexOf('(', anchorCallStart),
+                description = "rememberSearchBodyAnchorRestoration call",
+                opening = '(',
+                closing = ')',
+            )
+        assertTrue(
+            "ChatsScreen must pass listState = chatListState to rememberSearchBodyAnchorRestoration",
+            Regex("""listState\s*=\s*chatListState\b""").containsMatchIn(anchorCall),
+        )
+        val atTopStart = chatsBody.indexOf("atTop = {")
+        require(atTopStart >= 0) { "Missing atTop callback in ChatsScreen" }
+        val atTopCallback =
+            chatsBody.kotlinBlockFrom(chatsBody.indexOf('{', atTopStart), "ChatsScreen unread-pull atTop callback")
+        assertFalse(
+            "ChatsScreen must not read chatListState.firstVisibleItemScrollOffset outside callbacks",
+            "chatListState.firstVisibleItemScrollOffset" in chatsBody.replace(atTopCallback, ""),
+        )
+        val anchorRestorationBody =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchAnchorRestoration.kt")
+                .functionBody("rememberSearchBodyAnchorRestoration")
+        assertTrue(
+            "rememberSearchBodyAnchorRestoration must snapshot LazyListState without observation",
+            "Snapshot.withoutReadObservation" in anchorRestorationBody,
+        )
+    }
+
+    /** IME and header overlap threshold reads collapse through derivedStateOf. */
+    @Test
+    fun imeAndHeaderOverlapReadsCollapseThroughDerivedStateOf() {
+        val appBody =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt")
+                .functionBody("WhiteNoiseApp")
+        val imeHelper =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseAppDictationIme.kt")
+                .functionBody("rememberDictationImeVisible")
+        assertFalse(
+            "WhiteNoiseApp must not read WindowInsets.ime.getBottom directly in its root body",
+            "WindowInsets.ime.getBottom(" in appBody,
+        )
+        assertTrue(
+            "WhiteNoiseApp must collapse dictation IME visibility via rememberDictationImeVisible",
+            "rememberDictationImeVisible()" in appBody && "derivedStateOf" in imeHelper,
+        )
+
+        val folderPillsBody =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPills.kt")
+                .functionBody("ChatFolderPills")
+        val profileActionBody =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt")
+                .functionBody("PersonProfileBottomAction")
+        assertTrue(
+            "ChatFolderPills must collapse overlappedFraction threshold reads with derivedStateOf",
+            Regex("""derivedStateOf\s*\{[^}]*overlappedFraction""").containsMatchIn(folderPillsBody),
+        )
+        assertTrue(
+            "PersonProfileBottomAction must collapse overlappedFraction threshold reads with derivedStateOf",
+            Regex("""derivedStateOf\s*\{[^}]*overlappedFraction""").containsMatchIn(profileActionBody),
+        )
+    }
+
+    /** The message-menu keyboard hand-back reaches ConversationScreen as a reader that only layout calls. */
+    @Test
+    fun menuImeHandBackIsReadInLayoutNotConversationComposition() {
+        val conversation = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        val readers =
+            listOf(
+                "$conversation/MenuImeBackdrop.kt" to "animatedMenuImeBackdrop",
+                "$conversation/ConversationMenuImeHandoff.kt" to "conversationMenuImeBackdrop",
+            )
+        for ((path, function) in readers) {
+            assertTrue(
+                "$function must return a reader: returning the animated value recomposes its caller per frame",
+                Regex("""^\s*:\s*\(\(\)\s*->\s*Int\)\?\s*\{""").containsMatchIn(
+                    appModuleSource(path).afterParameters(function),
+                ),
+            )
+        }
+        val conversationBody = appModuleSource("$conversation/ConversationScreen.kt").functionBody("ConversationScreen")
+        assertTrue(
+            "ConversationScreen must pad the transcript through heldImeBottomPadding",
+            "heldImeBottomPadding(presentedImeBottom)" in conversationBody,
+        )
+    }
+
+    /** Mention names convert through a memo, read one account's revision and defer fetches. */
+    @Test
+    fun mentionResolutionStaysOffTheCompositionHotPath() {
+        val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+        val mention = state.functionBody("mentionDisplayName")
+        assertTrue(
+            "mention names must subscribe to the referenced account only",
+            "profileAccountRevisionForCompose(" in mention,
+        )
+        assertTrue(
+            "mention names must not subscribe to the global profile revision",
+            "Snapshot.withoutReadObservation" in mention,
+        )
+        assertFalse("mention misses must not start a fetch inline", "requestProfile(" in mention)
+        assertTrue("bech32 to hex must go through the bounded memo", "nostrEntityAccountIds.resolve(" in state)
+    }
+
+    /** Returns the source text that follows the parameter list of [function]. */
+    private fun String.afterParameters(function: String): String {
+        val start =
+            Regex("""\bfun\s+${Regex.escape(function)}\s*\(""").find(this)?.range?.last
+                ?: error("Missing function $function")
+        val parameters = kotlinBlockFrom(start, "parameters for $function", opening = '(', closing = ')')
+        return substring(start + parameters.length)
+    }
+
+    /** Resolves a main UI source file relative to `ui/`. */
     private fun source(relativePath: String): File =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),

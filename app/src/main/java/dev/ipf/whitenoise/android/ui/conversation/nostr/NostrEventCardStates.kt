@@ -18,17 +18,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.automirrored.outlined.OpenInNew
-import dev.ipf.whitenoise.android.ui.icons.outlined.ContentCopy
-import dev.ipf.whitenoise.android.ui.icons.outlined.ErrorOutline
-import dev.ipf.whitenoise.android.ui.icons.outlined.Refresh
+import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedActionIconSize
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedPadding
 
 @Composable
 internal fun EventCardActions(
@@ -37,22 +38,28 @@ internal fun EventCardActions(
     openDescription: String,
     onCopy: () -> Unit,
     onOpen: () -> Unit,
-    openIcon: ImageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+    openIcon: ImageVector = ImageVector.vectorResource(R.drawable.ic_open_in_new),
+    onLaunchOrigin: (Rect?) -> Unit = {},
 ) {
+    val (openModifier, open) =
+        rememberMeasuredControlClick {
+            onLaunchOrigin(it)
+            onOpen()
+        }
     Row {
         IconButton(onClick = onCopy, modifier = Modifier.size(48.dp)) {
             Icon(
-                Icons.Outlined.ContentCopy,
+                painterResource(R.drawable.ic_content_copy),
                 contentDescription = copyDescription,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(ConversationEmbedActionIconSize),
                 tint = contentColor.copy(alpha = 0.8f),
             )
         }
-        IconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = open, modifier = openModifier.size(48.dp)) {
             Icon(
                 openIcon,
                 contentDescription = openDescription,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(ConversationEmbedActionIconSize),
                 tint = contentColor,
             )
         }
@@ -87,7 +94,7 @@ internal fun EventCardStatus(
     onCopy: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    Column(modifier = Modifier.padding(start = 10.dp, top = 4.dp, end = 4.dp, bottom = 6.dp)) {
+    Column(modifier = Modifier.padding(start = ConversationEmbedPadding, top = 4.dp, end = 4.dp, bottom = 6.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -123,14 +130,14 @@ internal fun EventCardFailure(
     onOpen: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.padding(start = 8.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = ConversationEmbedPadding, top = 4.dp, end = 4.dp, bottom = 4.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.Outlined.ErrorOutline,
+                painterResource(R.drawable.ic_error),
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = contentColor,
@@ -148,9 +155,9 @@ internal fun EventCardFailure(
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
-                    Icons.Outlined.Refresh,
+                    painterResource(R.drawable.ic_refresh),
                     contentDescription = stringResource(R.string.retry),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(ConversationEmbedActionIconSize),
                     tint = contentColor,
                 )
             }

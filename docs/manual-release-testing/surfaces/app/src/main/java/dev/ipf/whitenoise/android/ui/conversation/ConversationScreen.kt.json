@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Empty timeline recovery clears the composer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": ".padding(bottom = overlayPadding)",
+        "test_ids": [
+          "GRP-039"
+        ]
+      },
+      {
         "surface": "share_import_recovered_limit",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "R.string.share_import_recovered_limit",
@@ -57,35 +65,19 @@
         ]
       },
       {
+        "surface": "Compact conversation keyboard shortcut ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "ChatsReturnShortcut(",
+        "test_ids": [
+          "AXY-021"
+        ]
+      },
+      {
         "surface": "Logical destination navigation motion",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "val transcriptRouteMotion =",
+        "anchor": "rememberConversationSettingsMotion(",
         "test_ids": [
           "CON-037"
-        ]
-      },
-      {
-        "surface": "Foreground voice recording ownership and automatic-stop notices",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "VoiceRecordingLifecycleEffect(voiceRecordingController)",
-        "test_ids": [
-          "MED-008"
-        ]
-      },
-      {
-        "surface": "Interrupted recording save failure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.voice_recording_save_failed",
-        "test_ids": [
-          "MED-008"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Holding the jump to mention pill explains it",
-        "anchor": "R.string.explanation_conversation_jump_to_mention",
-        "test_ids": [
-          "CON-049"
         ]
       }
     ],
@@ -96,15 +88,6 @@
         "anchor": "R.string.close",
         "test_ids": [
           "MED-008"
-        ]
-      },
-      {
-        "surface": "string:conversation_jump_to_mention",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.conversation_jump_to_mention",
-        "test_ids": [
-          "CON-028",
-          "CON-031"
         ]
       },
       {
@@ -137,14 +120,6 @@
         "anchor": "R.string.you",
         "test_ids": [
           "MED-008"
-        ]
-      },
-      {
-        "surface": "Search result unavailable notice",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.search_result_unavailable",
-        "test_ids": [
-          "FIND-019"
         ]
       }
     ],
@@ -185,14 +160,6 @@
         "surface": "R.string.send_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "R.string.send_failed",
-        "test_ids": [
-          "MED-008"
-        ]
-      },
-      {
-        "surface": "R.string.voice_message_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.voice_message_failed",
         "test_ids": [
           "MED-008"
         ]
@@ -239,14 +206,6 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Reached mention landing precedes the intentional highlight hold",
-        "anchor": "ConversationMentionJumpTrace.LANDED",
-        "test_ids": [
-          "CON-032"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "surface": "Share user picker title",
         "anchor": "R.string.share_user_title",
         "test_ids": [
@@ -286,22 +245,6 @@
         ]
       },
       {
-        "surface": "Reversed conversation physical-edge selection and post-scroll endpoint",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "fun messageDragSelectionEffects()",
-        "test_ids": [
-          "MSG-004"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Message collapse retires deferred foreground correction before viewport settlement",
-        "anchor": "onBeforeBodyCollapse = {",
-        "test_ids": [
-          "CON-033"
-        ]
-      },
-      {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "surface": "Local clipboard draft persistence does not consume a new navigation-entry keyboard restore",
         "anchor": "composerAutoFocusConsumed.value = true",
@@ -334,19 +277,51 @@
         ]
       },
       {
-        "surface": "Pending sends join batch selection",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "pendingSend = item.isPendingSend,",
-        "test_ids": [
-          "MSG-010"
-        ]
-      },
-      {
         "surface": "Over-limit attachment caption refused before the shelf is sent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "R.string.toast_message_too_long",
         "test_ids": [
           "MSG-048"
+        ]
+      },
+      {
+        "surface": "Active message drag keeps the keyboard closed before row selection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "val suppressMenuImeRestore",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "surface": "Reopened message menu suppresses an unfinished keyboard return",
+        "anchor": "restoreInFlight = menuIme.backdropBottom != null",
+        "test_ids": [
+          "MSG-004"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "surface": "Create poll hidden while replying to an unsent message",
+        "anchor": "controller.createPollAction { pollCreateOpen = true }",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "surface": "Stickers offered while replying, hidden while editing",
+        "anchor": "controller.stickerSheetAction { stickerSheetOpen = true }",
+        "test_ids": [
+          "MSG-045"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "surface": "The unread line on reopen starts from the first chat-list row seen on open",
+        "anchor": "rememberConversationEntryRow(entryUnreadSessionIdentity) { controller.latestChatListRow ?: chat.projection }",
+        "test_ids": [
+          "CON-002"
         ]
       }
     ]

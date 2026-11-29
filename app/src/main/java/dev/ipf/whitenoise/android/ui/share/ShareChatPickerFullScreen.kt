@@ -14,16 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -32,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -42,10 +41,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.GroupTitleCopy
-import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -54,22 +49,20 @@ import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.requestForwardTargetMembers
-import dev.ipf.whitenoise.android.ui.chats.newchat.ContactRow
-import dev.ipf.whitenoise.android.ui.chats.newchat.SectionHeader
-import dev.ipf.whitenoise.android.ui.chats.newchat.SelectionIndicator
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.PreparedVisibleGroupAvatarContent
+import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.StickyFormActionBar
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
-import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
-import dev.ipf.whitenoise.android.ui.conversation.messages.forwardTargetAvatarAccount
-import dev.ipf.whitenoise.android.ui.conversation.messages.forwardTargetMembersPreview
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.Send
+import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -134,6 +127,8 @@ internal fun ShareChatPickerFullScreenContent(
 
 /** Builds the edge-to-edge modal surface and exports its first-frame benchmark selector. */
 @Composable
+// Keep modal Back ownership, scaffold slots, and terminal completion together.
+@Suppress("LongMethod")
 private fun ShareChatPickerScaffold(
     pickerState: ShareChatPickerState,
     presentedTargets: List<ShareChatPickerTargetPresentation>,
@@ -155,7 +150,7 @@ private fun ShareChatPickerScaffold(
         },
         overlayBackRegistrar = overlayBackRegistrar,
     ) {
-        Scaffold(
+        WhiteNoiseScaffold(
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -166,16 +161,22 @@ private fun ShareChatPickerScaffold(
                         paneTitle = shareToTitle
                     },
             containerColor = amoledSheetContainerColor(),
+            contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+            // This picker places the banner slot itself, above its own snackbars.
+            topNoticeSlot = false,
             topBar = {
                 // App banners and the picker's own snackbars sit below its bar, never over the footer (#3312).
                 Column {
-                    TopAppBar(
-                        title = { Text(shareToTitle) },
-                        navigationIcon = { ShareChatPickerCloseButton(actions.dismiss) },
+                    WhiteNoiseTopBar(
+                        title = shareToTitle,
+                        onBack = actions.dismiss,
+                        containerColor = amoledSheetContainerColor(),
+                        navigation = WhiteNoiseTopBarNavigation.Close,
                         actions = {
                             val selected = pickerState.selectedAccountRef
                             if (onOpenEmojiSet != null && selected != null) {
-                                TextButton(onClick = { onOpenEmojiSet(selected) }) {
+                                val (origin, open) = rememberSettingsRouteClick { onOpenEmojiSet(selected) }
+                                TextButton(onClick = open, modifier = origin) {
                                     Text(stringResource(R.string.emoji_sets_open))
                                 }
                             }
@@ -375,7 +376,7 @@ private fun ShareChatPickerTargetList(
         accountRef = pickerState.selectedAccountRef,
     ) {
         WhiteNoiseLazyColumn(
-            modifier = modifier.fillMaxWidth().testTag("share.destinations"),
+            modifier = modifier.fillMaxWidth().testTag("share.destinations").trackWhiteNoiseHeader(listState),
             state = listState,
             contentPadding = PaddingValues(bottom = Dimens.spaceLg),
         ) {
@@ -397,20 +398,15 @@ private fun ShareChatPickerTargetList(
                             DestinationFilterIncomplete(pickerState::retryLoad)
                             return@item
                         }
-                        val emptyLabel =
-                            if (pickerState.targets.isEmpty()) R.string.share_no_chats else R.string.share_no_matches
-                        Text(
-                            stringResource(emptyLabel),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceLg),
-                        )
+                        ShareEmptyState(noChats = pickerState.targets.isEmpty())
                     }
                 }
             } else {
                 item { SectionHeader(stringResource(R.string.recent_chats)) }
-                items(filteredTargets, key = { it.item.group.groupIdHex }) { target ->
+                itemsIndexed(filteredTargets, key = { _, target -> target.item.group.groupIdHex }) { index, target ->
                     ShareTargetRow(
+                        index = index,
+                        count = filteredTargets.size,
                         item = target.item,
                         title = target.title,
                         selected = pickerState.selected.contains(target.item.group.groupIdHex),
@@ -438,7 +434,7 @@ private fun ShareChatPickerFooter(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.Send,
+                painterResource(R.drawable.ic_arrow_upward),
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -580,76 +576,6 @@ private fun ShareChatPickerAccountRow(
     )
 }
 
-private data class ShareChatPickerTargetPresentation(
-    val item: ChatListItem,
-    val title: String,
-    val foldedHumanSearchValues: List<String>,
-    val foldedIdentitySearchValues: List<String>,
-)
-
-private fun shareTargetPresentation(
-    item: ChatListItem,
-    accountAliases: Map<String, ShareAccountAliases>,
-    groupTitleCopy: GroupTitleCopy,
-): ShareChatPickerTargetPresentation {
-    val projectedTitle =
-        item.sanitizedNamedTitle ?: GroupProjector.displayTitle(
-            group = item.group,
-            otherMemberAccount = item.presentationOtherMemberAccount,
-            memberCount = item.presentationMemberCount,
-            memberTitle = { accountIdHex ->
-                accountAliases[accountIdHex]?.displayName ?: groupTitleCopy.unknownTitle
-            },
-            copy = groupTitleCopy,
-            conversationKind = item.projection?.conversationKind,
-            soleSelfMember = item.presentationActiveAccountIsSoleMember,
-        )
-    val title =
-        when {
-            item.sanitizedNamedTitle != null || projectedTitle != groupTitleCopy.unknownTitle -> projectedTitle
-            accountAliases.isNotEmpty() -> accountAliases.values.first().displayName
-            else -> "${groupTitleCopy.unknownTitle} · ${IdentityFormatter.short(item.group.groupIdHex)}"
-        }
-    val searchableTitle =
-        title.takeIf {
-            item.sanitizedNamedTitle != null ||
-                title == groupTitleCopy.groupOfPeople(item.presentationMemberCount) ||
-                accountAliases.values.any { aliases -> title in aliases.human }
-        }
-    val humanSearchValues =
-        (listOfNotNull(searchableTitle) + accountAliases.values.flatMap { it.human })
-            .mapNotNull(ProfileSanitizer::displayName)
-            .distinct()
-    return ShareChatPickerTargetPresentation(
-        item = item,
-        title = title,
-        foldedHumanSearchValues = humanSearchValues.map(::localeInvariantFold),
-        foldedIdentitySearchValues =
-            (listOf(item.group.groupIdHex) + accountAliases.values.flatMap { it.identity })
-                .map(::localeInvariantFold)
-                .distinct(),
-    )
-}
-
-private fun shareTargetAccountIds(
-    item: ChatListItem,
-    selectedAccountIdHex: String?,
-): List<String> =
-    buildList {
-        item.presentationOtherMemberAccount?.let(::add)
-        val directTarget =
-            item.presentationOtherMemberAccount != null ||
-                item.projection?.conversationKind == ChatConversationKindFfi.DIRECT
-        if (directTarget) {
-            item.memberSnapshot
-                ?.members
-                .orEmpty()
-                .forEach { add(it.memberIdHex) }
-            item.group.welcomerAccountIdHex?.let(::add)
-            item.latest?.sender?.let(::add)
-        }
-    }.filter { it.isNotBlank() && it != selectedAccountIdHex }.distinct()
-
 @Composable
 @Suppress("LongMethod") // Centralizes request-keyed Compose state and controller ownership.
 private fun rememberShareChatPickerState(
@@ -716,55 +642,4 @@ private fun rememberShareChatPickerState(
             accountSelectorOpenState = selectionState.accountSelectorOpenState,
         )
     }
-}
-
-/** One share destination; a DM's stored peer picture animates like any other profile picture. */
-@Composable
-internal fun ShareTargetRow(
-    item: ChatListItem,
-    title: String,
-    selected: Boolean,
-    selectedAccountIdHex: String?,
-    ownerAccountRef: String?,
-    appState: WhiteNoiseAppState,
-    onToggle: (String) -> Unit,
-) {
-    val groupId = item.group.groupIdHex
-    val avatarAccount = forwardTargetAvatarAccount(item)
-    val avatar =
-        rememberChatListGroupAvatar(
-            appState,
-            item,
-            ownerAccountRef,
-            avatarAccount?.let { appState.contactAvatarSource(it, ownerAccountRef) },
-        )
-    val memberIds =
-        remember(item, selectedAccountIdHex) {
-            item.memberSnapshot
-                ?.members
-                .orEmpty()
-                .map { it.memberIdHex }
-                .filter { it.isNotBlank() && it != selectedAccountIdHex }
-                .distinct()
-        }
-    val memberRevisions = memberIds.map(appState::profileAccountRevisionForCompose)
-    val membersPreview =
-        remember(item, ownerAccountRef, memberRevisions) {
-            forwardTargetMembersPreview(item, selectedAccountIdHex) { memberIdHex ->
-                appState.contactDisplayNameCached(ownerAccountRef, memberIdHex)
-            }
-        }
-    ContactRow(
-        title = title,
-        subtitle = membersPreview,
-        avatarSeed = avatarAccount ?: item.group.groupIdHex,
-        avatarUrl = avatar.pictureUrl,
-        avatarImage = avatar.image,
-        avatarAnimationKey = avatar.animationKey,
-        groupAnimation = avatar.groupAnimation,
-        avatarDomain = avatar.pictureDomain,
-        modifier = Modifier.semantics { this.selected = selected },
-        onClick = { onToggle(groupId) },
-        trailing = { SelectionIndicator(selected = selected) },
-    )
 }

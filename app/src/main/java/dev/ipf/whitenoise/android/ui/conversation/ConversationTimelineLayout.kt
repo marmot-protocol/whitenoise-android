@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
-import dev.ipf.whitenoise.android.state.isLoadingOlder
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** The one resting interval between the final timeline row and the composer. */
 internal val CONVERSATION_TIMELINE_TAIL_GAP = 8.dp
@@ -18,6 +18,9 @@ internal val CONVERSATION_TIMELINE_TAIL_GAP = 8.dp
  * a short transcript still rests against the composer.
  */
 internal val CONVERSATION_TIMELINE_ROW_SPACING = 2.dp
+
+/** Adds to the ordinary row interval for a direct transition between bubble authors. */
+internal val CONVERSATION_SENDER_CHANGE_EXTRA_SPACING = Dimens.spaceSm - CONVERSATION_TIMELINE_ROW_SPACING
 
 internal val CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT =
     Arrangement.spacedBy(CONVERSATION_TIMELINE_ROW_SPACING, Alignment.Bottom)
@@ -43,27 +46,6 @@ internal fun ConversationController.conversationGroupRecoveryRowVisible(): Boole
         groupRecoveryReadFailed,
         groupConvergenceParked,
         commitRefused = groupCommitRefusal.refusedRelays.isNotEmpty(),
-    )
-
-/** Counts optional rows rendered between the permanent top spacer and the timeline. */
-internal fun conversationTimelineLeadingStructuralRowCount(
-    hasOlderHeader: Boolean,
-    hasInlineTopError: Boolean,
-    hasGroupRecovery: Boolean = false,
-): Int =
-    (if (hasGroupRecovery) 1 else 0) +
-        (if (hasOlderHeader) 1 else 0) +
-        (if (hasInlineTopError) 1 else 0)
-
-/** Counts the controller's current structural rows before its message timeline. */
-internal fun ConversationController.conversationLeadingStructuralRowCount(renderedTimelineSize: Int): Int =
-    conversationTimelineLeadingStructuralRowCount(
-        hasOlderHeader = hasMoreBefore || isLoadingOlder,
-        hasInlineTopError =
-            renderedTimelineSize > 0 &&
-                error != null &&
-                errorEdge == ConversationLoadFailureEdge.TOP,
-        hasGroupRecovery = conversationGroupRecoveryRowVisible(),
     )
 
 /**

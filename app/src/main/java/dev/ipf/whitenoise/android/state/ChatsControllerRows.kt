@@ -21,6 +21,12 @@ internal suspend fun ChatsController.applyChatListWindowRows(
     val folderRevision = folder?.currentRevision
     val frame = windows.frame().withFolder(folder)
     val valid = validateChatListWindowRows(accountRef, windows, frame.rows)
+    // A shown row's changed picture is decoded first, so it never drops to initials while local bytes decode.
+    if (valid && windows.isCurrent(frame)) {
+        val shown = (items + archivedItems).associate { it.foldedId to it.selectedAvatarAsset }
+        appState.prepareEnteringDisplayAvatars(accountRef, frame.rows, shown.keys)
+        if (windows.isCurrent(frame)) appState.prepareChangedChatListAvatars(accountRef, frame.rows, shown)
+    }
     // The plain revision guards only the plain rows; a folder swap or install since capture makes this frame
     // stale too, and the change that superseded it publishes its own frame.
     val folderCurrent = folderWindows === folder && folder?.currentRevision == folderRevision
@@ -85,6 +91,13 @@ internal fun ChatsController.replacePresentedChatRows(
     rows: List<PresentedChatRowFfi>,
     activeWindow: ChatListWindowSnapshotFfi? = null,
 ) {
+    accountRef?.let { owner ->
+        val groupPictures =
+            selectedAvatarAssetsByGroup.filterKeys { groupId ->
+                selectedPresentationsByGroup[groupId]?.avatarSource?.isPeerSourced() != true
+            }
+        appState.retireReplacedDisplayAvatars(owner, groupPictures, rows)
+    }
     selectedPresentationsByGroup =
         rows.associate { presented ->
             chatRowKey(presented.row.groupIdHex) to
@@ -131,6 +144,7 @@ internal fun ChatsController.foldChatRow(
         )
     }
     if (folded == current) {
+        settleInvitationFromMdk(folded)
         appState.publishConversationChatListRow(accountRef, folded)
         return
     }
@@ -154,6 +168,7 @@ internal fun ChatsController.foldChatRow(
         }
     appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
     if (membershipChanged) noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
+    settleInvitationFromMdk(effectivePublicationRow)
     scheduleRecompute()
 }
 
@@ -220,7 +235,9 @@ internal fun ChatsController.replaceChatRows(
                 optimisticState = optimisticChatListPreviewByGroup[key],
             )
         appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
+        settleInvitationFromMdk(effectivePublicationRow)
     }
+    invitationReads.forEach { (key, read) -> if (key !in chatRowsByGroup) read.superseded = true }
     optimisticChatListPreviewByGroup.keys.retainAll(chatRowsByGroup.keys)
     val liveGroupIds = rows.mapTo(mutableSetOf()) { it.groupIdHex }
     presentationMembersByGroup = presentationMembersByGroup.filterKeys { it in liveGroupIds }
@@ -274,6 +291,7 @@ internal fun ChatsController.removeChatRow(
     removal: MembershipRemoval = MembershipRemoval.Ambiguous,
 ) {
     val rowKey = chatRowKey(groupIdHex)
+    invitationReads[rowKey]?.superseded = true
     val removedRow = chatRowsByGroup.remove(rowKey)
     if (removedRow != null) {
         activitySequenceByGroup.remove(rowKey)
@@ -289,6 +307,7 @@ internal fun ChatsController.removeChatRow(
 internal fun ChatsController.finishRemovedChatRowClientState(groupIdHex: String) {
     val rowKey = chatRowKey(groupIdHex)
     selectedPresentationsByGroup = selectedPresentationsByGroup - rowKey
+    selectedAvatarAssetsByGroup = selectedAvatarAssetsByGroup - rowKey
     selectedPreviewsByGroup = selectedPreviewsByGroup - rowKey
     selectedActionsByGroup = selectedActionsByGroup - rowKey
     cancelMemberSnapshotRetry(groupIdHex)

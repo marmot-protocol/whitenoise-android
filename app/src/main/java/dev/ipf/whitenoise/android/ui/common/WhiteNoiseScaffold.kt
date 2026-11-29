@@ -2,11 +2,16 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,14 +32,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.settings.settingsTransitionInputGate
 
 /** The pinned top-bar scroll behaviour a [WhiteNoiseScaffold] shares with its [WhiteNoiseTopBar]. */
 @OptIn(ExperimentalMaterial3Api::class)
 val LocalWhiteNoiseHeaderScroll = staticCompositionLocalOf<TopAppBarScrollBehavior?> { null }
+
+/** An entering page can hold its body input while its measured toolbar already handles Back. */
+internal val LocalScaffoldBodyInputBlocked = staticCompositionLocalOf<State<Boolean>?> { null }
 
 /**
  * Material scaffold whose top bar receives the content's scroll so it can tint when content moves under it.
@@ -55,9 +67,11 @@ fun WhiteNoiseScaffold(
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     topNoticeSlot: Boolean = true,
+    scrollBehavior: TopAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(),
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val nativeBody = LocalNativePageBody.current
+    val bodyBlocked = LocalScaffoldBodyInputBlocked.current
     CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides scrollBehavior) {
         Scaffold(
             modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -74,7 +88,15 @@ fun WhiteNoiseScaffold(
             containerColor = containerColor,
             contentColor = contentColor,
             contentWindowInsets = contentWindowInsets,
-            content = content,
+            content = { padding ->
+                if (nativeBody == null && bodyBlocked == null) {
+                    content(padding)
+                } else {
+                    val blocked = bodyBlocked?.value == true
+                    val body = Modifier.fillMaxSize().nativePageBody(padding).settingsTransitionInputGate(blocked)
+                    Box(body.focusProperties { if (blocked) onEnter = { cancelFocusChange() } }) { content(padding) }
+                }
+            },
         )
     }
 }
@@ -100,10 +122,16 @@ fun ScaffoldTopBarWithNoticeSlot(
 ) {
     var consumed by remember { mutableStateOf<WindowInsets>(WindowInsets(0, 0, 0, 0)) }
     Layout(
-        modifier = Modifier.onConsumedWindowInsetsChanged { consumed = it },
+        modifier = Modifier.zIndex(1f).onConsumedWindowInsetsChanged { consumed = it },
         content = {
             Box { topBar() }
-            Box { if (topNoticeSlot) TopNoticeSlot() }
+            Column {
+                if (topNoticeSlot) TopNoticeSlot()
+                LocalDialogInputSnackbar.current?.let { snackbar ->
+                    val safeHorizontal = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    WhiteNoiseSnackbarHost(snackbar, modifier = Modifier.windowInsetsPadding(safeHorizontal))
+                }
+            }
         },
     ) { measurables, constraints ->
         val bar = measurables[0].measure(constraints)

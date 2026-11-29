@@ -357,34 +357,40 @@ class TtsEngineResolverTest {
         }
 
     @Test
-    fun offlineVoicePreferenceUsesHighestQualityVoiceInCurrentLanguage() {
-        val current = voice("current-network", Locale.US, quality = 300, networkRequired = true)
+    fun offlineFallbackAppliesHighestQualityInstalledVoiceInRequestedLanguage() {
+        val current = voice("current-network", Locale.US, quality = 500, networkRequired = true)
         val lowerQualityEnglish = voice("english-low", Locale.UK, quality = 200)
         val higherQualityEnglish = voice("english-high", Locale.CANADA, quality = 400)
         val unrelated = voice("french-highest", Locale.FRANCE, quality = 500)
+        val applied = mutableListOf<Voice>()
 
-        val preferred =
-            TtsEngineResolver.preferOfflineVoice(
-                current,
-                setOf(lowerQualityEnglish, higherQualityEnglish, unrelated),
-            )
+        val resolution =
+            applyAutomaticVoice(current, setOf(current, lowerQualityEnglish, higherQualityEnglish, unrelated)) {
+                applied.add(it)
+                TextToSpeech.SUCCESS
+            }
 
-        assertSame(higherQualityEnglish, preferred)
+        assertSame(higherQualityEnglish, applied.single())
+        assertEquals(TtsVoiceKey("engine.a", "english-high", "en-CA"), resolution.effectiveKey)
     }
 
     @Test
-    fun offlineVoicePreferenceRetainsCurrentWithoutSameLanguageOfflineVoice() {
+    fun offlineFallbackExcludesCurrentNetworkVoiceWhenCatalogHasAnotherLanguage() {
         val current = voice("current", Locale.US, quality = 300, networkRequired = true)
         val unrelated = voice("french", Locale.FRANCE, quality = 500)
 
-        assertSame(current, TtsEngineResolver.preferOfflineVoice(current, setOf(unrelated)))
+        val resolution = applyAutomaticVoice(current, setOf(unrelated))
+
+        assertNull(resolution.effectiveKey)
     }
 
     @Test
-    fun offlineVoicePreferenceRetainsCurrentForEmptyCandidates() {
+    fun offlineFallbackExcludesCurrentNetworkVoiceWhenCatalogIsEmpty() {
         val current = voice("current", Locale.US, quality = 300, networkRequired = true)
 
-        assertSame(current, TtsEngineResolver.preferOfflineVoice(current, emptySet()))
+        val resolution = applyAutomaticVoice(current, emptySet())
+
+        assertNull(resolution.effectiveKey)
     }
 
     @Test
@@ -422,12 +428,14 @@ class TtsEngineResolverTest {
             assertNotNull(result.handle)
             assertEquals(EngineTrust.Unknown, result.handle?.trust)
             assertEquals("com.google.android.tts", result.handle?.enginePackage)
+            assertEquals(true, result.handle?.connectedPackageVerified)
             result.handle?.release()
             Unit
         }
 
+    /** A verified package matching the requested local engine retains local trust. */
     @Test
-    fun explicitLocalEngineRequestUsesUnverifiedHandleTrustEvenWhenConnectedMatches() =
+    fun explicitLocalEngineRequestUsesLocalTrustWhenConnectedMatches() =
         runBlocking {
             val factory = ControllableTtsFactory()
             val resolver =
@@ -436,24 +444,25 @@ class TtsEngineResolverTest {
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
-                            engines = listOf(engineInfo("com.github.olga_yakovleva.rhvoice.android", "RHVoice")),
-                            defaultEngine = "com.github.olga_yakovleva.rhvoice.android",
+                            engines = listOf(engineInfo("app.grapheneos.speechservices", "GrapheneOS")),
+                            defaultEngine = "app.grapheneos.speechservices",
                             connectedEngineForRequest = { requested ->
-                                requested ?: "com.github.olga_yakovleva.rhvoice.android"
+                                requested ?: "app.grapheneos.speechservices"
                             },
                         ),
                 )
 
             val deferred =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    resolver.resolve("com.github.olga_yakovleva.rhvoice.android")
+                    resolver.resolve("app.grapheneos.speechservices")
                 }
             factory.completeInit(TextToSpeech.SUCCESS)
             val result = deferred.await()
 
             assertNotNull(result.handle)
-            assertEquals(EngineTrust.Unknown, result.handle?.trust)
-            assertEquals("com.github.olga_yakovleva.rhvoice.android", result.handle?.enginePackage)
+            assertEquals(EngineTrust.Local, result.handle?.trust)
+            assertEquals(true, result.handle?.connectedPackageVerified)
+            assertEquals("app.grapheneos.speechservices", result.handle?.enginePackage)
             result.handle?.release()
             Unit
         }
@@ -470,36 +479,35 @@ class TtsEngineResolverTest {
     }
 
     @Test
-    fun defaultBootstrapWithUnverifiableIdentityFailsClosedToUnknownTrust() =
+    fun defaultBootstrapRequiresEveryFallbackToBeKnownLocal() =
         runBlocking {
-            val factory = ControllableTtsFactory()
             val localDefault = "com.github.olga_yakovleva.rhvoice.android"
-            val unknownFallback = "com.google.android.tts"
-            val resolver =
-                TtsEngineResolver(
-                    context,
-                    ttsFactory = factory,
-                    engineCatalog =
-                        FakeTtsEngineCatalog(
-                            engines =
-                                listOf(
-                                    engineInfo(localDefault, "RHVoice"),
-                                    engineInfo(unknownFallback, "Google"),
-                                ),
-                            defaultEngine = localDefault,
-                            connectedEngineForRequest = { null },
-                        ),
+            val fallbackTrust =
+                mapOf(
+                    "com.google.android.tts" to EngineTrust.Unknown,
+                    "app.grapheneos.speechservices" to EngineTrust.Local,
                 )
-
-            val deferred = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve(null) }
-            factory.completeInit(TextToSpeech.SUCCESS)
-            val result = deferred.await()
-
-            assertNotNull(result.handle)
-            assertEquals(localDefault, result.handle?.enginePackage)
-            assertEquals(EngineTrust.Unknown, result.handle?.trust)
-            result.handle?.release()
-            Unit
+            for ((fallback, trust) in fallbackTrust) {
+                val factory = ControllableTtsFactory()
+                val resolver =
+                    TtsEngineResolver(
+                        context,
+                        ttsFactory = factory,
+                        engineCatalog =
+                            FakeTtsEngineCatalog(
+                                engines = listOf(engineInfo(localDefault, "RHVoice"), engineInfo(fallback, "Fallback")),
+                                defaultEngine = localDefault,
+                                connectedEngineForRequest = { null },
+                            ),
+                    )
+                val deferred = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve(null) }
+                factory.completeInit(TextToSpeech.SUCCESS)
+                val handle = requireNotNull(deferred.await().handle)
+                assertEquals(localDefault, handle.enginePackage)
+                assertEquals(trust, handle.trust)
+                assertFalse(handle.connectedPackageVerified)
+                handle.release()
+            }
         }
 
     /** The resolver's own deadline during construction releases its candidate and returns quietly. */
@@ -654,18 +662,20 @@ class TtsEngineResolverTest {
         }
 
     @Test
-    fun offlineVoicePreferenceSkipsNotInstalledVoices() {
+    fun offlineFallbackSkipsVoicesThatAreNotInstalled() {
         val current = voice("current", Locale.US, quality = 300, networkRequired = true)
         val notInstalled = voice("offline-high", Locale.CANADA, quality = 500, features = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))
         val installed = voice("offline-low", Locale.UK, quality = 200)
+        val applied = mutableListOf<Voice>()
 
-        val preferred =
-            TtsEngineResolver.preferOfflineVoice(
-                current,
-                setOf(notInstalled, installed),
-            )
+        val resolution =
+            applyAutomaticVoice(current, setOf(notInstalled, installed)) {
+                applied.add(it)
+                TextToSpeech.SUCCESS
+            }
 
-        assertSame(installed, preferred)
+        assertSame(installed, applied.single())
+        assertEquals(TtsVoiceKey("engine.a", "offline-low", "en-GB"), resolution.effectiveKey)
     }
 
     private fun engineInfo(
@@ -688,6 +698,8 @@ class TtsEngineResolverTest {
     private class FakeTtsEngineCatalog(
         private val engines: List<TextToSpeech.EngineInfo>,
         private val defaultEngine: String? = null,
+        // The fake reports a verified connection so trust classification (RHVoice -> Local) can be exercised;
+        // the real Android catalog returns null (see the AndroidTtsEngineCatalog test), i.e. unverified.
         private val connectedEngineForRequest: (String?) -> String? = { requested ->
             if (requested == null) defaultEngine else null
         },
@@ -752,6 +764,8 @@ class TtsEngineResolverTest {
         var shutdownCount = 0
             private set
 
+        override fun getVoices(): MutableSet<Voice> = mutableSetOf()
+
         override fun shutdown() {
             shutdownCount += 1
             super.shutdown()
@@ -810,3 +824,17 @@ class TtsEngineResolverTest {
         override fun setAudioAttributes(attributes: AudioAttributes?): Int = TextToSpeech.SUCCESS
     }
 }
+
+private fun applyAutomaticVoice(
+    current: Voice,
+    voices: Collection<Voice>,
+    setVoice: (Voice) -> Int = { error("Unexpected voice selection: $it") },
+): TtsVoiceResolution =
+    TtsEngineResolver.applyResolvedVoice(
+        enginePackage = "engine.a",
+        locale = Locale.US,
+        voices = voices,
+        requestedKey = null,
+        setVoice = setVoice,
+        currentVoice = { current },
+    )

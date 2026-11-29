@@ -9,7 +9,8 @@
         "anchor": "fun EmojiCategoryBar(",
         "test_ids": [
           "CON-010",
-          "MSG-005"
+          "MSG-005",
+          "SET-051"
         ]
       },
       {
@@ -66,6 +67,22 @@
           "CON-010",
           "MSG-005"
         ]
+      },
+      {
+        "surface": "string:emoji_sets_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiCategoryBar.kt",
+        "anchor": "R.string.emoji_sets_title",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "string:custom_emoji",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiCategoryBar.kt",
+        "anchor": "R.string.custom_emoji",
+        "test_ids": [
+          "SET-051"
+        ]
       }
     ],
     "source_coverage": [
@@ -75,6 +92,14 @@
         "anchor": "R.string.explanation_emoji_configure",
         "test_ids": [
           "CON-049"
+        ]
+      },
+      {
+        "surface": "Per-set tabs in the emoji bar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiCategoryBar.kt",
+        "anchor": "emojiPickerCategoryTestTag",
+        "test_ids": [
+          "SET-059"
         ]
       }
     ]

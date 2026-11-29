@@ -1,19 +1,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -29,29 +20,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.RelayAddressAttention
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.addAccountRelay
 import dev.ipf.whitenoise.android.state.canRemoveRelay
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
 import dev.ipf.whitenoise.android.state.publishMissingRelayLists
-import dev.ipf.whitenoise.android.state.relayAddressAttention
+import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
 import dev.ipf.whitenoise.android.state.removeAccountRelay
 import dev.ipf.whitenoise.android.state.restoreDefaultAccountRelays
-import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.flow.first
 
@@ -59,13 +44,20 @@ import kotlinx.coroutines.flow.first
  * Relays: the account's published relay lists with their recovery actions, then every relay the account uses with
  * the lists it serves, an Add relay sheet, a detail page per relay and Restore default relays. Every edit goes
  * through MarmotKit's validated publish path; nothing here mutates group routes (D08).
+ *
+ * The list and one relay are separate Settings pages (#4095): the list opens a relay through [onOpenRelay], and the
+ * relay page passes its URL as [selectedUrl]. A relay that is no longer in the account's lists, as after Remove,
+ * returns to the list.
  */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 internal fun RelaysScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
     onFeedback: (dev.ipf.whitenoise.android.state.ToastMessage) -> Unit = {},
+    destination: SettingsDetail = SettingsDetail.Relays,
+    selectedUrl: String? = null,
+    onOpenRelay: (String) -> Unit = {},
 ) {
     val account = appState.activeAccountRef
     val feedbackRuntime = appState.runtimeGeneration
@@ -80,7 +72,6 @@ internal fun RelaysScreen(
     var publication by remember(account) { mutableStateOf(RelayPublicationState()) }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
-    var selectedUrl by rememberSaveable(account) { mutableStateOf<String?>(null) }
     var addSheet by rememberSaveable(account) { mutableStateOf(false) }
     var rejectedUrl by rememberSaveable(account) { mutableStateOf<String?>(null) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
@@ -126,14 +117,34 @@ internal fun RelaysScreen(
     selectedUrl?.let { url ->
         val relay = relays.firstOrNull { it.url == url }
         if (relay == null) {
-            selectedUrl = null
+            val currentOnBack by rememberUpdatedState(onBack)
+            // Lists still loading show the page's frame; loaded lists without the relay return to the list.
+            LaunchedEffect(lists, busy) { if (lists != null && !busy) currentOnBack() }
+            SettingsScaffold(title = stringResource(R.string.relay), onBack = onBack) {
+                val failed = publication.failed
+                if (lists == null && failed != null && !busy) {
+                    // A failed first load would otherwise spin forever, so the page offers the list's Retry.
+                    TextButton(
+                        onClick = {
+                            runPublication(RelayPublicationOperation.Refresh) {
+                                account?.let { appState.loadAccountRelayLists(it) }
+                            }
+                        },
+                        modifier = Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.retry"),
+                    ) { Text(stringResource(R.string.retry)) }
+                } else {
+                    CircularProgressIndicator(
+                        Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.loading"),
+                    )
+                }
+            }
+            return
         } else {
-            BackHandler { selectedUrl = null }
             RelayDetailsScreen(
                 relay = relay,
                 lists = lists,
                 busy = busy,
-                onBack = { selectedUrl = null },
+                onBack = onBack,
                 onSetRole = { role, enabled ->
                     runEdit {
                         if (enabled) {
@@ -151,7 +162,7 @@ internal fun RelaysScreen(
                         }
                         updated
                     }
-                    selectedUrl = null
+                    onBack()
                 },
             )
             return
@@ -160,11 +171,12 @@ internal fun RelaysScreen(
 
     RelaysContent(
         state = RelaysUiState(lists = lists, publication = publication, busy = busy),
+        destination = destination,
         onBack = onBack,
-        onOpenRelay = { selectedUrl = it },
+        onOpenRelay = onOpenRelay,
         onAdd = { addSheet = true },
         onRefresh = {
-            runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.loadAccountRelayLists(it) } }
+            runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.refreshAccountRelayLists(it) } }
         },
         onPublishMissing = {
             runPublication(RelayPublicationOperation.PublishMissing) { appState.publishMissingRelayLists(account) }
@@ -176,8 +188,9 @@ internal fun RelaysScreen(
             existing = relays,
             busy = busy,
             rejectedUrl = rejectedUrl,
+            ownerKey = account to appState.runtimeGeneration,
             onDismiss = { addSheet = false },
-            onAdd = { url, roles ->
+            onAdd = { url, roles, finishExit ->
                 rejectedUrl = null
                 runEdit {
                     var updated: AccountRelayListsFfi? = null
@@ -186,35 +199,31 @@ internal fun RelaysScreen(
                         val result = appState.addAccountRelay(account, role.kind, url)
                         if (result == null) allAdded = false else updated = result
                     }
-                    if (allAdded) addSheet = false else rejectedUrl = url
+                    if (allAdded) finishExit() else rejectedUrl = url
                     updated
                 }
             },
         )
     }
     if (restoreDialog) {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = { restoreDialog = false },
-            title = { Text(stringResource(R.string.restore_default_relays_question)) },
-            text = { Text(stringResource(R.string.relay_restore_detail)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        restoreDialog = false
-                        runEdit { appState.restoreDefaultAccountRelays(account) }
-                    },
-                    modifier =
-                        Modifier.explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.restore_defaults),
-                                stringResource(R.string.explanation_relays_restore_confirm),
-                            ),
-                        ),
-                ) { Text(stringResource(R.string.restore_defaults), color = MaterialTheme.colorScheme.error) }
+        ConfirmDialog(
+            title = stringResource(R.string.restore_default_relays_question),
+            message = stringResource(R.string.relay_restore_detail),
+            confirmLabel = stringResource(R.string.restore_defaults),
+            onConfirm = {
+                restoreDialog = false
+                runEdit { appState.restoreDefaultAccountRelays(account) }
             },
-            dismissButton = {
-                TextButton(onClick = { restoreDialog = false }) { Text(stringResource(R.string.cancel)) }
-            },
+            onDismiss = { restoreDialog = false },
+            // Custom relays the person added are discarded and must be re-added by hand.
+            destructive = true,
+            confirmModifier =
+                Modifier.explainOnLongPress(
+                    Explanation(
+                        stringResource(R.string.restore_defaults),
+                        stringResource(R.string.explanation_relays_restore_confirm),
+                    ),
+                ),
         )
     }
 }
@@ -230,6 +239,7 @@ internal fun RelaysContent(
     onRefresh: () -> Unit,
     onPublishMissing: () -> Unit,
     onRestore: () -> Unit,
+    destination: SettingsDetail = SettingsDetail.Relays,
 ) {
     val lists = state.lists
     val relays = lists?.let(::accountRelays).orEmpty()
@@ -258,7 +268,11 @@ internal fun RelaysContent(
             item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
             item(key = "search.Relays.5") { SettingsSection(stringResource(R.string.profile_relays)) }
             item(key = "search.Relays.6") {
-                SettingsGroup(modifier = Modifier.testTag("relays.group")) {
+                SettingsGroup(
+                    modifier = Modifier.testTag("relays.group"),
+                    destination = destination,
+                    surface = "account-relays",
+                ) {
                     relays.forEach { relay ->
                         row(relay.url) { context ->
                             SettingsLink(
@@ -499,148 +513,23 @@ internal fun RelayDetailsScreen(
         }
     }
     if (removeDialog) {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = { removeDialog = false },
-            title = { EmojiLabel(stringResource(R.string.remove_named_relay, relay.name)) },
-            text = { Text(stringResource(R.string.relay_remove_detail)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        removeDialog = false
-                        onRemove()
-                    },
-                    modifier =
-                        Modifier.explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.remove_relay),
-                                stringResource(R.string.explanation_relays_remove_confirm),
-                            ),
-                        ),
-                ) { Text(stringResource(R.string.remove_relay), color = MaterialTheme.colorScheme.error) }
+        ConfirmDialog(
+            title = stringResource(R.string.remove_named_relay, relay.name),
+            message = stringResource(R.string.relay_remove_detail),
+            confirmLabel = stringResource(R.string.remove_relay),
+            onConfirm = {
+                removeDialog = false
+                onRemove()
             },
-            dismissButton = {
-                TextButton(onClick = { removeDialog = false }) { Text(stringResource(R.string.cancel)) }
-            },
+            onDismiss = { removeDialog = false },
+            destructive = true,
+            confirmModifier =
+                Modifier.explainOnLongPress(
+                    Explanation(
+                        stringResource(R.string.remove_relay),
+                        stringResource(R.string.explanation_relays_remove_confirm),
+                    ),
+                ),
         )
     }
 }
-
-/** The Add relay task sheet: a secure URL, the lists it should join, and one pinned Add action. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod")
-@Composable
-internal fun AddRelaySheet(
-    existing: List<AccountRelay>,
-    busy: Boolean,
-    rejectedUrl: String?,
-    onDismiss: () -> Unit,
-    onAdd: (String, Set<AccountRelayRole>) -> Unit,
-) {
-    val value: TextFieldState = rememberTextFieldState()
-    var roles by rememberSaveable { mutableStateOf(AccountRelayRole.entries.toSet()) }
-    val currentValue = value.text.toString().trim()
-    val attention = relayAddressAttention(currentValue)
-    val onion = attention == RelayAddressAttention.OnionRequiresTor
-    // Mirrors MarmotKit, which refuses onion endpoints at classify/publish: None is a structurally acceptable
-    // secure address that is not an onion relay, so an onion address is never offered for publication.
-    val acceptable = currentValue.isNotEmpty() && attention == RelayAddressAttention.None
-    val duplicate = acceptable && roles.isNotEmpty() && missingRelayRoles(existing, currentValue, roles).isEmpty()
-    val rejected = rejectedUrl != null && rejectedUrl == currentValue
-    val canAdd = acceptable && !duplicate && roles.isNotEmpty() && !busy
-    WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth()) {
-            WhiteNoiseSheetHeader(title = stringResource(R.string.add_relay), onClose = onDismiss)
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                WhiteNoiseTextField(
-                    state = value,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                            .testTag("relay.add.url"),
-                    label = { Text(stringResource(R.string.relay_url)) },
-                    placeholder = { Text("wss://relay.example.com") },
-                    // An onion address needs visible guidance, not only the error announcement.
-                    supportingText = { Text(stringResource(addRelayHelpRes(onion))) },
-                    errorMessage = addRelayErrorRes(onion, duplicate || rejected)?.let { stringResource(it) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                )
-                SettingsSection(stringResource(R.string.use_for))
-                SettingsGroup(modifier = Modifier.testTag("relay.add.roles")) {
-                    AccountRelayRole.entries.forEach { role ->
-                        row(role.name) { context ->
-                            SettingsSwitch(
-                                context = context,
-                                title = stringResource(role.labelRes),
-                                checked = role in roles,
-                                onCheckedChange = { selected -> roles = if (selected) roles + role else roles - role },
-                                subtitle = stringResource(role.helpRes),
-                                explanation = stringResource(role.explanationRes()),
-                                leading = { SettingsLeadingIcon(role.iconRes) },
-                            )
-                        }
-                    }
-                }
-                if (roles.isEmpty()) SettingsExplainer(stringResource(R.string.choose_at_least_one_role))
-            }
-            SettingsBottomAction(color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
-                WhiteNoiseButton(
-                    onClick = { onAdd(currentValue, roles) },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("relay.add.submit")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.add_relay),
-                                    stringResource(R.string.explanation_relays_add_submit),
-                                ),
-                            ),
-                    enabled = canAdd,
-                    loading = busy,
-                    loadingLabel = stringResource(R.string.relay_list_publishing),
-                ) { Text(stringResource(R.string.add_relay)) }
-            }
-        }
-    }
-}
-
-/** Visible guidance under the URL field: why an onion address cannot be added, else the wss:// hint. */
-@StringRes
-private fun addRelayHelpRes(onion: Boolean): Int =
-    when {
-        onion -> R.string.relay_onion_add_error
-        else -> R.string.relay_url_help
-    }
-
-/**
- * The short error announcement; an onion address announces "Needs Tor" while its full explanation stays in the
- * visible supporting text, so TalkBack does not read the same sentence twice. Null when the field has no error.
- */
-@StringRes
-private fun addRelayErrorRes(
-    onion: Boolean,
-    duplicateOrRejected: Boolean,
-): Int? =
-    when {
-        onion -> R.string.relay_onion_needs_tor
-        duplicateOrRejected -> R.string.relay_unique_url_error
-        else -> null
-    }
-
-/** Address and, when it is not a usable secure wss:// URL, the note naming its kind of concern. */
-@Composable
-private fun relaySummary(relay: AccountRelay): String {
-    val note = relay.attention.summaryNoteRes() ?: return relay.url
-    return "${relay.url} · ${stringResource(note)}"
-}
-
-private val RelayProgressSize = 20.dp
-
-@StringRes
-private fun AccountRelayRole.explanationRes(): Int =
-    when (this) {
-        AccountRelayRole.Profile -> R.string.explanation_relays_role_profile
-        AccountRelayRole.Inbox -> R.string.explanation_relays_role_inbox
-    }

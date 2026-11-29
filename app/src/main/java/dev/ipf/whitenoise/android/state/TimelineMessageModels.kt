@@ -10,7 +10,6 @@ enum class MessageStatus {
     Pending,
     Sent,
     Failed,
-    Streaming,
 }
 
 enum class OutgoingMessageIndicator {
@@ -32,6 +31,7 @@ fun ChatListMessageDeliveryStateFfi.outgoingIndicator(): OutgoingMessageIndicato
         ChatListMessageDeliveryStateFfi.FAILED -> OutgoingMessageIndicator.Failed
     }
 
+/** The delivery glyph an own bubble in this status shows. */
 fun MessageStatus.outgoingIndicator(): OutgoingMessageIndicator? =
     when (this) {
         MessageStatus.Pending -> OutgoingMessageIndicator.Sending
@@ -39,7 +39,6 @@ fun MessageStatus.outgoingIndicator(): OutgoingMessageIndicator? =
         MessageStatus.Sent,
         -> OutgoingMessageIndicator.Sent
         MessageStatus.Failed -> OutgoingMessageIndicator.Failed
-        MessageStatus.Streaming -> null
     }
 
 // Immutable so MessageBubble's `item` param is stable and bubbles can skip
@@ -55,11 +54,6 @@ data class TimelineMessage(
     /** Position supplied by MDK's authoritative bounded timeline window. */
     val authoritativeOrder: ULong? = null,
     /**
-     * Immediate durable stream parent whose rendered row this row must follow.
-     * Null for ordinary authoritative rows and unanchored local overlays.
-     */
-    val displayAfterMessageIdHex: String? = null,
-    /**
      * Immutable retention snapshot captured when this local send was accepted.
      * It keeps the waiting timer accurate and supplies the bounded local expiry
      * fallback only until MarmotKit projects the authoritative source-epoch
@@ -70,6 +64,11 @@ data class TimelineMessage(
     val presentationId: String = id,
     /** True when [status] shows an in-flight edit of this already-sent message rather than its own send. */
     val statusFromEdit: Boolean = false,
+    /**
+     * True for the account's own message that another of its devices sent. MDK records it as received, but it is not
+     * incoming chat: it is never unread, never an unread jump target, and expires like the account's own sends.
+     */
+    val fromOtherOwnDevice: Boolean = false,
 ) {
     /** A local send that is still unconfirmed, as opposed to a sent message whose edit is pending. */
     val isPendingSend: Boolean get() = status == MessageStatus.Pending && !statusFromEdit

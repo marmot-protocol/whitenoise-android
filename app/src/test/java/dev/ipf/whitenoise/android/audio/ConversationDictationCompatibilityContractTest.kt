@@ -81,18 +81,22 @@ class ConversationDictationCompatibilityContractTest {
     }
 
     @Test
-    fun manifestAndRunbookKeepBothAndroidSpeechContractsDiscoverable() {
+    fun manifestKeepsBothAndroidSpeechContractsDiscoverable() {
         val manifest = projectFile("app/src/main/AndroidManifest.xml").readText()
-        val matrix = projectFile("docs/composer-dictation-device-matrix.md").readText()
 
         assertTrue("android.speech.action.RECOGNIZE_SPEECH" in manifest)
         assertTrue("android.speech.RecognitionService" in manifest)
         assertTrue("<package android:name=\"app.offlinespeechtotext\" />" in manifest)
-        assertTrue("SpeechRecognizer" in matrix)
-        assertTrue("RecognitionService" in matrix)
-        assertTrue("Voice IME" in matrix)
-        assertTrue("GrapheneOS" in matrix)
-        assertTrue("no silent fallback" in matrix.lowercase())
+    }
+
+    @Test
+    fun inboundActivityRouteRevokesMicrophoneRecoveryBeforePublishingRoute() {
+        val activity = projectFile("app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt").readText()
+        val routing = activity.substringAfter("private fun applyInboundRouting(")
+        val revoke = routing.indexOf("appState.conversationDictation.clearMicrophoneRecovery()")
+        val publish = routing.indexOf("notificationInboundState.route(")
+        assertTrue(revoke >= 0 && publish > revoke)
+        assertTrue("target != null || share != null || data != null" in routing.substring(0, publish))
     }
 
     @Test
@@ -100,8 +104,7 @@ class ConversationDictationCompatibilityContractTest {
         val activity = projectFile("app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt").readText()
         val controller = conversationDictationControllerSource()
         val platform =
-            projectFile("app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt")
-                .readText()
+            androidConversationDictationPlatformSource()
 
         assertFalse("DICTATION_START_EXPERIMENT" in activity)
         assertFalse("ConversationDictationStartExperiment" in controller)
@@ -153,8 +156,7 @@ class ConversationDictationCompatibilityContractTest {
         }
 
         val platform =
-            projectFile("app/src/main/java/dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt")
-                .readText()
+            androidConversationDictationPlatformSource()
 
         // Capability detection must never open a recorder: it hands over a descriptor only.
         assertFalse("AudioRecord(" in platform)

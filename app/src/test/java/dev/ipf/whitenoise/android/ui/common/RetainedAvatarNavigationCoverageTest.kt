@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ChatListAvatarSource
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -51,6 +52,7 @@ class RetainedAvatarNavigationCoverageTest {
     private var account by mutableStateOf<String?>(ACCOUNT)
     private var surface by mutableStateOf(0)
     private var mounted by mutableStateOf(true)
+    private var destination by mutableStateOf<AvatarAssetFfi?>(null)
     private lateinit var owner: RetainedGroupAvatarPreparation
 
     /** Removes only synthetic process pixels after each fixture. */
@@ -110,14 +112,16 @@ class RetainedAvatarNavigationCoverageTest {
     fun compatibilityWindowDropsReplacedRowsAndRejectsAnotherSource() {
         val retained = RetainedGroupCompatibilityPixels()
         val source = ChatListAvatarSource.ENCRYPTED_GROUP
-        retained.select(setOf("visible"))
+        retained.select(listOf(CompatibilityAvatarSelection("visible", mapOf(source to "image-hash"))))
         retained.record("visible", source, "image-hash", image)
         retained.record("offscreen", source, "image-hash", image)
         assertSame(image, retained.imageFor("visible", source, "image-hash"))
         assertNull(retained.imageFor("visible", source, "replacement-hash"))
         assertNull(retained.imageFor("visible", ChatListAvatarSource.LEGACY_URL, "image-hash"))
         assertNull(retained.imageFor("offscreen", source, "image-hash"))
-        retained.select(setOf("offscreen"))
+        retained.select(listOf(CompatibilityAvatarSelection("visible", mapOf(source to "replacement-hash"))))
+        retained.record("visible", source, "image-hash", image)
+        retained.select(listOf(CompatibilityAvatarSelection("visible", mapOf(source to "image-hash"))))
         assertNull(retained.imageFor("visible", source, "image-hash"))
     }
 
@@ -129,7 +133,15 @@ class RetainedAvatarNavigationCoverageTest {
         rule.setContent {
             owner = rememberRetainedGroupAvatarPreparation(state, account, surface)
             SideEffect { ownerCommits++ }
-            ObserveRetainedAvatarPixels(owner) { shown = it.images.values.singleOrNull() }
+            ObserveRetainedAvatarPixels(owner) { pixels ->
+                val image =
+                    assets
+                        .take(2)
+                        .mapNotNull { asset ->
+                            pixels.imageFor(asset, checkNotNull(asset.cacheKey(ACCOUNT)))
+                        }.singleOrNull()
+                SideEffect { shown = image }
+            }
         }
         rule.waitForIdle()
         val initialCommits = ownerCommits
@@ -138,7 +150,7 @@ class RetainedAvatarNavigationCoverageTest {
         assertSame(image, shown)
         assertEquals("selecting a measured window must not restart the shell", initialCommits, ownerCommits)
 
-        select(assets.subList(1, 2))
+        select(assets.subList(1, 2), rows = assets.subList(1, 2))
         assertNull(shown)
         rule.runOnIdle { checkNotNull(owner.pixels.recordLoaded)(assets[1], image) }
         rule.waitForIdle()
@@ -173,8 +185,12 @@ class RetainedAvatarNavigationCoverageTest {
             }
         }
         rule.waitForIdle()
-        val expected = assets.subList(20, 36).map { checkNotNull(it.cacheKey(ACCOUNT)) }.toSet()
-        assertEquals(expected, owner.pixels.images.keys)
+        val expected =
+            avatarViewport(assets.size, listOf(20, 21))
+                .nearby
+                .map { checkNotNull(assets[it].cacheKey(ACCOUNT)) }
+                .toSet()
+        assertEquals(expected, retainedKeys(assets))
         rule.runOnIdle { mounted = false }
         rule.waitForIdle()
         evictDecodedPixels()
@@ -189,22 +205,43 @@ class RetainedAvatarNavigationCoverageTest {
         assertEquals(
             "empty layout must not replace the scrolled window with top rows",
             expected,
-            owner.pixels.images.keys,
+            retainedKeys(assets),
         )
     }
 
-    /** Window replacement releases older pins rather than accumulating every previously visited row. */
+    /** Bounded recency preserves both directions and eventually releases the oldest known pins. */
     @Test
-    fun replacingTheViewportKeepsOnlySixteenPins() {
+    fun recentRowsSurviveWindowChangesWithinTheRetentionBudget() {
+        val rows = (0 until 72).map(::asset)
         mountOwner()
-        seed(assets)
-        select(assets)
-        assertEquals(assets.take(16).map { it.cacheKey(ACCOUNT) }.toSet(), owner.pixels.images.keys)
+        seed(rows)
+        select(rows.take(16), rows = rows)
+        select(rows.subList(16, 32), rows = rows)
+        select(rows.subList(40, 56), rows = rows)
 
-        select(assets.drop(20))
+        assertEquals(
+            (rows.subList(16, 32) + rows.subList(40, 56)).map { it.cacheKey(ACCOUNT) }.toSet(),
+            retainedKeys(rows),
+        )
 
-        assertEquals(assets.subList(20, 36).map { it.cacheKey(ACCOUNT) }.toSet(), owner.pixels.images.keys)
-        assertEquals("revision fallback shares the same window bound", 16, owner.pixels.retained.size)
+        select(rows.subList(56, 72), rows = rows)
+        assertEquals(
+            rows.subList(40, 72).map { it.cacheKey(ACCOUNT) }.toSet(),
+            retainedKeys(rows),
+        )
+    }
+
+    /** Offscreen selections are checked against the current projection before they can return. */
+    @Test
+    fun changedOffscreenSelectionRetiresItsPreviousPixels() {
+        mountOwner()
+        seed(assets.take(1))
+        select(assets.take(1), rows = assets)
+        evictDecodedPixels()
+        val replacement = assets.first().copy(reference = "replacement")
+        select(assets.drop(20), rows = listOf(replacement) + assets.drop(1))
+        select(assets.take(1), rows = assets)
+        assertNull(owner.pixels.retainedFor(assets.first()))
     }
 
     /** A → B → A, sign-out, and a new list owner cannot revive a selection through an outgoing callback. */
@@ -213,23 +250,23 @@ class RetainedAvatarNavigationCoverageTest {
         mountOwner()
         seed(assets.take(1))
         select(assets.take(1))
-        val retired = owner.updateVisible
+        val retired = owner
         val retiredPixels = checkNotNull(owner.pixels.recordLoaded)
 
         listOf("other", null, ACCOUNT).forEach { next ->
             rule.runOnIdle { account = next }
             rule.waitForIdle()
             rule.runOnIdle {
-                retired(assets.take(1))
+                updateViewport(retired, assets.take(1), assets)
                 retiredPixels(assets.first(), image)
             }
             rule.waitForIdle()
-            assertTrue("a retired account callback cannot select pixels for $next", owner.pixels.images.isEmpty())
+            assertTrue("a retired account callback cannot select pixels for $next", retainedKeys(assets).isEmpty())
         }
         select(assets.take(1))
         rule.runOnIdle { surface++ }
         rule.waitForIdle()
-        assertTrue("a replacement list starts without the old list's pins", owner.pixels.images.isEmpty())
+        assertTrue("a replacement list starts without the old list's pins", retainedKeys(assets).isEmpty())
     }
 
     /** Runtime teardown and explicit cache clear retire pins even when the account label remains the same. */
@@ -238,27 +275,26 @@ class RetainedAvatarNavigationCoverageTest {
         mountOwner()
         seed(assets.take(1))
         select(assets.take(1))
-        val retired = owner.updateVisible
+        val retired = owner
 
         rule.runOnIdle {
             replaceRuntime()
         }
         rule.waitForIdle()
-        rule.runOnIdle { retired(assets.take(1)) }
+        rule.runOnIdle { updateViewport(retired, assets.take(1), assets) }
         rule.waitForIdle()
-        assertTrue(owner.pixels.images.isEmpty())
+        assertTrue(retainedKeys(assets).isEmpty())
         seed(assets.take(1))
         select(assets.take(1))
         assertSame(
             image,
-            owner.pixels.images.values
-                .single(),
+            owner.pixels.imageFor(assets.first(), checkNotNull(assets.first().cacheKey(ACCOUNT))),
         )
 
         rule.runOnIdle { AvatarImageLoader.clearStoredAvatars() }
         rule.waitForIdle()
 
-        assertTrue(owner.pixels.images.isEmpty())
+        assertTrue(retainedKeys(assets).isEmpty())
     }
 
     /** Changes the runtime owner without also changing the account label. */
@@ -298,6 +334,71 @@ class RetainedAvatarNavigationCoverageTest {
         }
     }
 
+    /**
+     * A conversation, its details or its edit screen opened from the list draws the list's retained picture on its
+     * own first commit, after the shared decoded cache has evicted it and before any local read could finish.
+     */
+    @Test
+    fun forwardDestinationDrawsTheListsPictureOnItsFirstCommitAfterEviction() {
+        seed(assets.take(1))
+        val commits = mountDestination()
+        select(assets.take(1))
+        evictDecodedPixels()
+        assertNull(AvatarImageLoader.cachedImage(checkNotNull(assets.first().cacheKey(ACCOUNT))))
+
+        rule.runOnIdle { destination = assets.first() }
+        rule.waitForIdle()
+
+        assertTrue("the destination must have committed", commits.isNotEmpty())
+        assertSame("the destination's first commit draws the list's picture", image, commits.first())
+    }
+
+    /** A destination showing another revision of the picture never starts from the list's older pixels. */
+    @Test
+    fun forwardDestinationNeverBorrowsAnotherRevision() {
+        seed(assets.take(1))
+        val commits = mountDestination()
+        select(assets.take(1))
+        evictDecodedPixels()
+
+        rule.runOnIdle { destination = assets.first().copy(contentRevision = 2uL) }
+        rule.waitForIdle()
+
+        assertTrue("the destination must have committed", commits.isNotEmpty())
+        assertNull("another revision's first commit has no borrowed pixels", commits.first())
+    }
+
+    /** The shell hands its retained window to the conversation route that hosts details and editing. */
+    @Test
+    fun shellProvidesItsRetainedWindowToTheConversationRoute() {
+        val shell = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
+        assertTrue(
+            "the conversation route must receive the list's retained pixels",
+            "LocalRetainedGroupAvatarPixels provides retainedAvatarPreparation," in shell,
+        )
+    }
+
+    /**
+     * Mounts the shell owner and, once [destination] is set, a destination preparing that one picture under the
+     * shell's retained window, recording every avatar it commits.
+     */
+    private fun mountDestination(): List<ImageBitmap?> {
+        val commits = mutableListOf<ImageBitmap?>()
+        rule.setContent {
+            owner = rememberRetainedGroupAvatarPreparation(state, account, surface)
+            destination?.let { shownAsset ->
+                CompositionLocalProvider(LocalRetainedGroupAvatarPixels provides owner) {
+                    PreparedGroupAvatarContent(state, listOf(shownAsset), account) {
+                        val shown = rememberDurableAvatar(state, shownAsset, account)
+                        SideEffect { commits += shown }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        return commits
+    }
+
     /** Mounts the shell-owned preparation without a list, as while a conversation is open. */
     private fun mountOwner() {
         rule.setContent { owner = rememberRetainedGroupAvatarPreparation(state, account, surface) }
@@ -305,10 +406,34 @@ class RetainedAvatarNavigationCoverageTest {
     }
 
     /** Delivers a measured viewport and waits for its cached pixels to be committed. */
-    private fun select(selected: List<AvatarAssetFfi>) {
-        rule.runOnIdle { owner.updateVisible(selected) }
+    private fun select(
+        selected: List<AvatarAssetFfi>,
+        rows: List<AvatarAssetFfi> = assets,
+    ) {
+        rule.runOnIdle { updateViewport(owner, selected, rows) }
         rule.waitForIdle()
     }
+
+    private fun updateViewport(
+        owner: RetainedGroupAvatarPreparation,
+        selected: List<AvatarAssetFfi>,
+        rows: List<AvatarAssetFfi>,
+    ) {
+        val indexes = selected.take(VISIBLE_GROUP_AVATAR_LIMIT).map(rows::indexOf)
+        owner.updateVisible(
+            AvatarViewport(visible = indexes, nearby = indexes),
+            keyAt = { rows[it].target },
+            indexFor = { key -> rows.indexOfFirst { it.target == key }.takeIf { it >= 0 } },
+            assetAt = rows::get,
+        )
+    }
+
+    private fun retainedKeys(rows: List<AvatarAssetFfi>): Set<String> =
+        rows
+            .mapNotNull { asset ->
+                val key = checkNotNull(asset.cacheKey(ACCOUNT))
+                key.takeIf { owner.pixels.imageFor(asset, key) != null }
+            }.toSet()
 
     /** Warms validated synthetic assets without native reads or network acquisition. */
     private fun seed(selected: List<AvatarAssetFfi>) {
@@ -341,8 +466,7 @@ class RetainedAvatarNavigationCoverageTest {
 @Suppress("FunctionNaming")
 private fun ObserveRetainedAvatarPixels(
     owner: RetainedGroupAvatarPreparation,
-    onCommit: (PreparedGroupAvatarPixels) -> Unit,
+    content: @Composable (PreparedGroupAvatarPixels) -> Unit,
 ) {
-    val pixels = owner.pixels
-    SideEffect { onCommit(pixels) }
+    content(owner.pixels)
 }
