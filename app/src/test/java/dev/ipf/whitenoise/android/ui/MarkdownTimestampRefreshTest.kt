@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -57,5 +59,36 @@ class MarkdownTimestampRefreshTest {
         // The seconds label must keep counting rather than sleep out the old hour-long wait.
         composeRule.mainClock.advanceTimeUntil(SECOND_TICK_TIMEOUT_MILLIS) { revision > corrected }
         assertTrue("the next second boundary refreshes the label", revision > corrected)
+    }
+
+    /** A leaf without timestamps registers no clock receiver; gaining one starts the refresh work. */
+    @Test
+    fun leafWithoutTimestampsRegistersNoClockWork() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+
+        fun clockReceivers() = shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(Intent.ACTION_TIMEZONE_CHANGED) }
+
+        val before = clockReceivers()
+        val timestamps = mutableStateOf(emptyList<MarkdownInlineFfi.Timestamp>())
+
+        val idleRuns =
+            countComposableRuns("TimestampRevisionEffects") {
+                composeRule.setContent { rememberTimestampRevision(timestamps.value) }
+                composeRule.waitForIdle()
+            }
+        assertEquals(0, idleRuns)
+        assertEquals(before, clockReceivers())
+
+        val activeRuns =
+            countComposableRuns("TimestampRevisionEffects") {
+                composeRule.runOnIdle { timestamps.value = relative }
+                composeRule.waitForIdle()
+            }
+        assertTrue("a timestamp mounts the refresh effects", activeRuns > 0)
+        assertEquals(before + 1, clockReceivers())
+
+        composeRule.runOnIdle { timestamps.value = emptyList() }
+        composeRule.waitForIdle()
+        assertEquals("losing the last timestamp unregisters the receiver", before, clockReceivers())
     }
 }

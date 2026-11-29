@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -106,16 +107,27 @@ internal fun rememberTimestampRevision(
     timestamps: List<MarkdownInlineFfi.Timestamp>,
     nowMillis: () -> Long = System::currentTimeMillis,
 ): Long {
+    val revision = remember { mutableLongStateOf(0L) }
+    // A leaf without timestamps has no label to refresh, so it registers no receiver or clock.
+    if (timestamps.isNotEmpty()) TimestampRevisionEffects(timestamps, nowMillis, revision)
+    return revision.longValue
+}
+
+@Composable
+private fun TimestampRevisionEffects(
+    timestamps: List<MarkdownInlineFfi.Timestamp>,
+    nowMillis: () -> Long,
+    revisionState: MutableLongState,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val enabled = timestamps.isNotEmpty()
     val relativeSeconds =
         remember(timestamps) {
             timestamps.filter { it.style == MarkdownTimestampStyleFfi.RELATIVE }.map { it.unixSeconds }
         }
-    var revision by remember { mutableLongStateOf(0L) }
+    var revision by revisionState
     var clockChanges by remember { mutableIntStateOf(0) }
-    DisposableEffect(context, enabled) {
+    DisposableEffect(context) {
         val receiver =
             object : BroadcastReceiver() {
                 override fun onReceive(
@@ -126,16 +138,14 @@ internal fun rememberTimestampRevision(
                     clockChanges++
                 }
             }
-        if (enabled) {
-            val filter =
-                IntentFilter().apply {
-                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
-                    addAction(Intent.ACTION_TIME_CHANGED)
-                    addAction(Intent.ACTION_LOCALE_CHANGED)
-                }
-            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        }
-        onDispose { if (enabled) context.unregisterReceiver(receiver) }
+        val filter =
+            IntentFilter().apply {
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_LOCALE_CHANGED)
+            }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
     }
     // A changed date/time format (#3602) re-renders the absolute labels.
     val display = DateTimeFormatState.display
@@ -160,7 +170,6 @@ internal fun rememberTimestampRevision(
             }
         }
     }
-    return revision
 }
 
 /** Visible timestamps in [inlines], in reading order, for display invalidation. */
@@ -242,14 +251,6 @@ internal fun MarkdownTimestampText(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val ranges = remember(text) { text.getStringAnnotations(TIMESTAMP_TAG, 0, text.length) }
-    val currentRanges by rememberUpdatedState(ranges)
-    val state = remember { TimestampTextState() }
-    LaunchedEffect(ranges) {
-        // A refreshed relative label keeps its token: hover and disclosure end only when the token leaves.
-        val tokens = ranges.mapTo(HashSet()) { it.item }
-        if (state.hovered !in tokens) state.hovered = null
-        if (state.tapped !in tokens) state.tapped = null
-    }
     if (ranges.isEmpty()) {
         Text(
             text = text,
@@ -263,6 +264,15 @@ internal fun MarkdownTimestampText(
             onTextLayout = { onTextLayout?.invoke(it) },
         )
     } else {
+        // Hover and disclosure state lives only while timestamps do, so leaving this branch resets it.
+        val currentRanges by rememberUpdatedState(ranges)
+        val state = remember { TimestampTextState() }
+        LaunchedEffect(ranges) {
+            // A refreshed relative label keeps its token: hover and disclosure end only when the token leaves.
+            val tokens = ranges.mapTo(HashSet()) { it.item }
+            if (state.hovered !in tokens) state.hovered = null
+            if (state.tapped !in tokens) state.tapped = null
+        }
         val clocks = rememberTimestampClocks(ranges, state)
         Box(modifier, propagateMinConstraints = true) {
             Text(
