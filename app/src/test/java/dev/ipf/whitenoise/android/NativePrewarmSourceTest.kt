@@ -13,7 +13,7 @@ class NativePrewarmSourceTest {
         assertTrue("onCreate must not prewarm", !onCreate.contains("prewarmNativeLibrary"))
     }
 
-    /** The prewarm runs once, on IO, and is triggered by the lazy runtime state, which only runtime-building paths touch. */
+    /** The prewarm runs once on IO, started by the lazy runtime state that only runtime-building paths touch. */
     @Test
     fun prewarmStartsOnceOffMainFromRuntimeStateInitialization() {
         val source = source("WhiteNoiseApplication.kt")
