@@ -32,7 +32,11 @@ private const val DELIVERY_PATH = "src/main/java/dev/ipf/whitenoise/android/stat
 private const val SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
 private const val RECORD_PATH = "src/main/java/dev/ipf/whitenoise/android/notifications/ConversationForegroundRecord.kt"
+private const val FALLBACK_RUNTIME_PATH = "src/main/java/dev/ipf/whitenoise/android/state/NativePushFallbackRuntime.kt"
 private const val EXTRA_START_TRIGGER = "dev.ipf.whitenoise.android.notifications.EXTRA_START_TRIGGER"
+private const val EXTRA_FALLBACK_GENERATION =
+    "dev.ipf.whitenoise.android.notifications.EXTRA_CAPABILITY_FALLBACK_GENERATION"
+private const val FALLBACK_GENERATION = 7L
 
 /**
  * App return must not re-enter `onStartCommand` (a blocking `startService` before the first frame and a
@@ -91,6 +95,80 @@ class BackgroundConnectionResumeCoverageTest {
         assertTrue("a language change must not call startForeground", publishedTypes.isEmpty())
         assertNull(shadowOf(context).nextStartedService)
         assertTrue(service.foreground.connectionPublished)
+    }
+
+    @Test
+    fun languageChangeAfterReleaseDoesNotRedrawTheCard() {
+        val service = publishedConnectionHost()
+        assertTrue(NotificationStreamForegroundService.stop(context))
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications.cancelAll()
+
+        service.onConfigurationChanged(Configuration(context.resources.configuration))
+
+        assertNull(shadowOf(notifications).getNotification(BackgroundConnectionNotification.NOTIFICATION_ID))
+    }
+
+    /** Delivery reconcile on app return asks for a capability fallback; it joins the published connection. */
+    @Test
+    fun capabilityFallbackJoinsPublishedConnectionWithoutStartCommandOrForegroundPublish() {
+        val service = publishedConnectionHost()
+        publishedTypes.clear()
+
+        assertTrue(NotificationStreamForegroundService.startCapabilityFallback(context, FALLBACK_GENERATION))
+
+        assertNull("a joined fallback must not queue startService", shadowOf(context).nextStartedService)
+        assertTrue("a joined fallback must not call startForeground", publishedTypes.isEmpty())
+        assertEquals(
+            "the fallback generation is attached to this instance",
+            setOf(FALLBACK_GENERATION),
+            service.capabilityFallbackRequests.reject(FALLBACK_GENERATION),
+        )
+        assertTrue(service.foreground.connectionPublished)
+    }
+
+    @Test
+    fun capabilityFallbackJoinsResumedBootstrapWithoutSecondStart() {
+        val service = publishedConnectionHost()
+        assertTrue(NotificationStreamForegroundService.resume(context))
+        publishedTypes.clear()
+
+        assertTrue(NotificationStreamForegroundService.startCapabilityFallback(context, FALLBACK_GENERATION))
+
+        assertNull(shadowOf(context).nextStartedService)
+        assertTrue(publishedTypes.isEmpty())
+        assertEquals(setOf(FALLBACK_GENERATION), service.capabilityFallbackRequests.reject(FALLBACK_GENERATION))
+    }
+
+    @Test
+    fun capabilityFallbackWithoutLiveHostQueuesItsOwnStart() {
+        assertTrue(NotificationStreamForegroundService.startCapabilityFallback(context, FALLBACK_GENERATION))
+
+        assertFallbackStartQueued()
+    }
+
+    @Test
+    fun capabilityFallbackAfterConnectionReleaseQueuesItsOwnStart() {
+        publishedConnectionHost()
+        assertTrue(NotificationStreamForegroundService.stop(context))
+
+        assertTrue(NotificationStreamForegroundService.startCapabilityFallback(context, FALLBACK_GENERATION))
+
+        assertFallbackStartQueued()
+    }
+
+    @Test
+    fun capabilityFallbackOffMainQueuesItsOwnStart() {
+        publishedConnectionHost()
+        val started = AtomicBoolean()
+        val worker =
+            Thread { started.set(NotificationStreamForegroundService.startCapabilityFallback(context, FALLBACK_GENERATION)) }
+        worker.start()
+        worker.join(5_000L)
+
+        assertFalse(worker.isAlive)
+        assertTrue(started.get())
+        assertFallbackStartQueued()
     }
 
     @Test
@@ -165,26 +243,33 @@ class BackgroundConnectionResumeCoverageTest {
         val delivery = appModuleSource(DELIVERY_PATH)
         assertTrue("startBackgroundConnectionService()" in delivery.functionBody("setBackgroundConnectionEnabled"))
         assertTrue(
+            "NotificationStreamForegroundService.startCapabilityFallback(appContext, requestGeneration)" in
+                appModuleSource(FALLBACK_RUNTIME_PATH),
+        )
+        assertTrue(
             "NotificationStreamForegroundService.resume(appContext)" in
                 delivery.functionBody("resumeBackgroundConnectionService"),
         )
     }
 
-    /** The reuse path never publishes or starts, and replays the user-owned start's ownership signals. */
+    /** The reuse path never publishes or starts, and replays the start's ownership signals. */
     @Test
     fun resumePathReplaysUserOwnedStartWithoutAndroidStartWork() {
-        val body = appModuleSource(SERVICE_PATH).functionBody("resumePublishedConnection")
+        val body = appModuleSource(SERVICE_PATH).functionBody("reusePublishedConnection")
         listOf("startForeground", "promoteConnection", "startForegroundService", "startService").forEach {
-            assertFalse("resumePublishedConnection must not call $it", it in body)
+            assertFalse("reusePublishedConnection must not call $it", it in body)
         }
         listOf(
+            "Looper.getMainLooper()",
             "activeHost !== this",
             "bootstrapJob?.isActive == true",
             "foreground.connectionPublished",
+            "capabilityFallbackRequests.register(capabilityFallbackGeneration)",
+            "notifyCapabilityFallbackStarted",
             "connectionStartEpoch.incrementAndGet()",
             "pendingUserOwnedStart = true",
             "ForegroundStartTrigger.UserToggle",
-        ).forEach { assertTrue("resumePublishedConnection must keep $it", it in body) }
+        ).forEach { assertTrue("reusePublishedConnection must keep $it", it in body) }
         // The replayed bootstrap cannot publish either: only onStartCommand promotes the connection.
         val service = appModuleSource(SERVICE_PATH)
         assertEquals(1, Regex("""\bpromoteConnection\(""").findAll(service).count())
@@ -226,6 +311,13 @@ class BackgroundConnectionResumeCoverageTest {
         val queued = shadowOf(context).nextStartedService
         assertNotNull("a full start must be queued", queued)
         assertEquals(ForegroundStartTrigger.UserToggle.extraValue, queued.getStringExtra(EXTRA_START_TRIGGER))
+    }
+
+    private fun assertFallbackStartQueued() {
+        val queued = shadowOf(context).nextStartedService
+        assertNotNull("a capability fallback start must be queued", queued)
+        assertEquals(ForegroundStartTrigger.CapabilityFallback.extraValue, queued.getStringExtra(EXTRA_START_TRIGGER))
+        assertEquals(FALLBACK_GENERATION, queued.getLongExtra(EXTRA_FALLBACK_GENERATION, 0L))
     }
 
     private companion object {

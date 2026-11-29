@@ -476,29 +476,55 @@ class NotificationStreamForegroundService : Service() {
                     }
             }
 
+        /** A capability fallback joins a published connection on Main; anything else queues the ordinary start. */
+        internal fun startCapabilityFallback(
+            context: Context,
+            generation: Long,
+        ): Boolean =
+            activeHost?.reusePublishedConnection(ForegroundStartTrigger.CapabilityFallback, generation) == true ||
+                start(context, ForegroundStartTrigger.CapabilityFallback, generation)
+
         /** App return reuses a published connection on Main; anything else queues the ordinary start. */
         internal fun resume(context: Context): Boolean =
-            (Looper.myLooper() == Looper.getMainLooper() && activeHost?.resumePublishedConnection() == true) ||
+            activeHost?.reusePublishedConnection(ForegroundStartTrigger.UserToggle, null) == true ||
                 start(context, ForegroundStartTrigger.UserToggle)
 
         /**
-         * Replays a user-owned start on this already published connection without a new Android
-         * start command, so app return does not block Main on startService/startForeground (#3780).
-         * Returns false whenever the ordinary start path is still required.
+         * Does what `onStartCommand` does for [trigger] on this already published connection, minus the
+         * Android start command, so app return does not block Main on startService/startForeground (#3780).
+         * A user-owned start replays the bootstrap; a capability fallback joins a running bootstrap or
+         * replays one. Returns false whenever the ordinary start path is still required.
          */
-        private fun NotificationStreamForegroundService.resumePublishedConnection(): Boolean {
-            if (activeHost !== this || bootstrapJob?.isActive == true || !foreground.connectionPublished) return false
-            connectionStartEpoch.incrementAndGet() // A user-owned start fences an older queued Stop.
-            pendingUserOwnedStart = true
-            bootstrapJob =
-                serviceScope.launch {
-                    runSupervisedBootstrap(
-                        initialTrigger = ForegroundStartTrigger.UserToggle,
-                        hasIntent = true,
-                        initialOneShotRequested = false,
-                        bootstrapStartId = latestStartId,
-                    )
-                }
+        private fun NotificationStreamForegroundService.reusePublishedConnection(
+            trigger: ForegroundStartTrigger,
+            capabilityFallbackGeneration: Long?,
+        ): Boolean {
+            val userOwned = trigger == ForegroundStartTrigger.UserToggle
+            val bootstrapRunning = bootstrapJob?.isActive == true
+            if (Looper.myLooper() != Looper.getMainLooper() ||
+                activeHost !== this ||
+                !foreground.connectionPublished ||
+                (userOwned && bootstrapRunning)
+            ) {
+                return false
+            }
+            val readyCapabilityFallbacks = capabilityFallbackRequests.register(capabilityFallbackGeneration)
+            application.notifyCapabilityFallbackStarted(readyCapabilityFallbacks)
+            if (userOwned) {
+                connectionStartEpoch.incrementAndGet() // A user-owned start fences an older queued Stop.
+                pendingUserOwnedStart = true
+            }
+            if (!bootstrapRunning) {
+                bootstrapJob =
+                    serviceScope.launch {
+                        runSupervisedBootstrap(
+                            initialTrigger = trigger,
+                            hasIntent = true,
+                            initialOneShotRequested = false,
+                            bootstrapStartId = latestStartId,
+                        )
+                    }
+            }
             return true
         }
 
@@ -696,7 +722,7 @@ internal fun foregroundServiceTypeForTrigger(trigger: ForegroundStartTrigger): I
         -> ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
     }
 
-/** Classifies null, legacy, and current service intents without trusting an unknown trigger. */
+/** Releases a push wake lock that is still held, logging a failed release. */
 private fun releaseWakeLock(wakeLock: PowerManager.WakeLock?) {
     if (wakeLock?.isHeld != true) return
     runCatching {
@@ -706,6 +732,7 @@ private fun releaseWakeLock(wakeLock: PowerManager.WakeLock?) {
     }
 }
 
+/** Classifies null, legacy, and current service intents without trusting an unknown trigger. */
 private fun foregroundStartTrigger(intent: Intent?): ForegroundStartTrigger {
     val raw = intent?.getStringExtra(EXTRA_START_TRIGGER)
     return when (raw) {
