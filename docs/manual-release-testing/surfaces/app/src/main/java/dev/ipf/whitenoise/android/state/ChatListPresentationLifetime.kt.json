@@ -11,6 +11,14 @@
           "CHL-001",
           "CHL-015"
         ]
+      },
+      {
+        "surface": "Stopped host defers chat-list publication until start",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListPresentationLifetime.kt",
+        "anchor": "fun setHostStarted(value: Boolean)",
+        "test_ids": [
+          "CHL-015"
+        ]
       }
     ]
   }

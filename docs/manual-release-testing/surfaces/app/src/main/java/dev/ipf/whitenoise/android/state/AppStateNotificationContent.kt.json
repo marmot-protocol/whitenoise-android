@@ -45,6 +45,22 @@
         "test_ids": [
           "NTF-044"
         ]
+      },
+      {
+        "surface": "Notification mute reads the live chat row while the list is paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
+        "anchor": "chatsController?.chatItemForGroup(update.groupIdHex)?.let { return it.engineMuted() }",
+        "test_ids": [
+          "NTF-028"
+        ]
+      },
+      {
+        "surface": "Notification avatars reuse the live chat row while the list is paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
+        "anchor": "internal fun WhiteNoiseAppState.notificationChatListItem(",
+        "test_ids": [
+          "NTF-042"
+        ]
       }
     ]
   }
