@@ -3,12 +3,17 @@ package dev.ipf.whitenoise.android.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -213,6 +218,8 @@ class UnreadRefreshSchedulerTest {
             val gate = FirstWindowGate()
             val refreshEntered = CompletableDeferred<Unit>()
             val neverReleased = CompletableDeferred<Unit>()
+            val cleanupEntered = CompletableDeferred<Unit>()
+            val cleanupReleased = CompletableDeferred<Unit>()
             val cancellationCleanedUp = AtomicBoolean(false)
             val scheduler =
                 UnreadRefreshScheduler(scope = scope, sleep = gate.sleep) {
@@ -220,6 +227,10 @@ class UnreadRefreshSchedulerTest {
                     try {
                         neverReleased.await()
                     } catch (cancelled: CancellationException) {
+                        withContext(NonCancellable) {
+                            cleanupEntered.complete(Unit)
+                            cleanupReleased.await()
+                        }
                         cancellationCleanedUp.set(true)
                         throw cancelled
                     }
@@ -231,10 +242,14 @@ class UnreadRefreshSchedulerTest {
             withTimeout(2_000) { refreshEntered.await() }
 
             // The pending set is already empty here, so only cancelling the
-            // active drain job can stop this refresh. cancelAndClear() must not
-            // return until that refresh has finished cancelling.
-            withTimeout(2_000) { scheduler.cancelAndClear() }
+            // active drain job can stop this refresh. Teardown runs undispatched,
+            // so without a join it would already be complete when cleanup starts.
+            val teardown = async(start = CoroutineStart.UNDISPATCHED) { scheduler.cancelAndClear() }
+            withTimeout(2_000) { cleanupEntered.await() }
+            assertFalse("teardown returned while the active refresh was still cancelling", teardown.isCompleted)
 
+            cleanupReleased.complete(Unit)
+            withTimeout(2_000) { teardown.await() }
             assertTrue("active refresh was not cancelled before teardown returned", cancellationCleanedUp.get())
             scope.cancel()
         }
