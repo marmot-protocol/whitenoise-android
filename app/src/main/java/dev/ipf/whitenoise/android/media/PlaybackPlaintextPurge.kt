@@ -42,9 +42,11 @@ private val PlaybackPlaintextNamePattern =
 /** Parses a [playbackPlaintextFileName] or its publication temp file; anything else is not a playback copy. */
 internal fun parsePlaybackPlaintextName(fileName: String): PlaybackPlaintextName? {
     val match = PlaybackPlaintextNamePattern.matchEntire(fileName) ?: return null
-    val (messageIdHex, index, epoch, hash) = match.destructured
-    val attachmentIndex = index.toIntOrNull()
-    val sourceEpoch = epoch.toULongOrNull()
+    val groups = match.groupValues
+    val messageIdHex = groups[1]
+    val hash = groups[4]
+    val attachmentIndex = groups[2].toIntOrNull()
+    val sourceEpoch = groups[3].toULongOrNull()
     return if (attachmentIndex != null && sourceEpoch != null) {
         PlaybackPlaintextName(messageIdHex, attachmentIndex, sourceEpoch, hash.lowercase().ifEmpty { null })
     } else {
