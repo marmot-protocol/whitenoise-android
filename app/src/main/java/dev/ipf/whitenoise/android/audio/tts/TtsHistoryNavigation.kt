@@ -8,7 +8,7 @@ internal class TtsHistoryNavigation(
 ) {
     fun navigate(
         targetSentence: TtsWindowSentenceTarget,
-        skip: (Boolean) -> TtsNavigationOutcome,
+        skip: (Boolean) -> TtsNavigationOutcome?,
     ) {
         if (!beforeNavigate()) return
         val convo = conversation()
@@ -18,8 +18,10 @@ internal class TtsHistoryNavigation(
         }
         // The edge decision happens inside the controller lock, so a racing
         // engine callback can never turn "try to load" into an early
-        // completion or an interior move into a bogus page request.
-        when (skip(true)) {
+        // completion or an interior move into a bogus page request. A null
+        // outcome is a jump whose message stopped playing first; it changes
+        // nothing, including the edge state.
+        when (skip(true) ?: return) {
             TtsNavigationOutcome.AtOlderEdge ->
                 startEdgeLoad(convo, TtsHistoryDirection.Older, targetSentence)
 

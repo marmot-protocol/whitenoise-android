@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryEdgeState
+import dev.ipf.whitenoise.android.audio.tts.TtsMessageCursor
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -80,8 +81,8 @@ internal fun TtsTransportBar(
         // the conversation instead of completing or clamping the queue.
         onPreviousSentence = { appState.ttsHistorySession.previousSentence() },
         onNextSentence = { appState.ttsHistorySession.nextSentence() },
-        onPreviousMessage = appState.ttsHistorySession::previousMessage,
-        onNextMessage = appState.ttsHistorySession::nextMessage,
+        onPreviousMessage = { chosenOn -> appState.ttsHistorySession.previousMessage(chosenOn) },
+        onNextMessage = { chosenOn -> appState.ttsHistorySession.nextMessage(chosenOn) },
         onRateSelected = appState::setTtsRateOverride,
         onStop = { appState.stopSpeaking() },
         remainingSeconds = remainingSeconds,
@@ -111,8 +112,8 @@ internal fun TtsTransportBarContent(
     onResume: () -> Unit,
     onPreviousSentence: () -> Unit,
     onNextSentence: () -> Unit,
-    onPreviousMessage: () -> Unit,
-    onNextMessage: () -> Unit,
+    onPreviousMessage: (TtsMessageCursor) -> Unit,
+    onNextMessage: (TtsMessageCursor) -> Unit,
     onRateSelected: (Float?) -> Unit,
     onStop: () -> Unit,
     remainingSeconds: Int? = null,
@@ -184,8 +185,8 @@ internal fun TtsTransportBarContent(
             key(state.sessionId, navigationEnabled) {
                 TtsMessageMenu(
                     enabled = navigationEnabled,
-                    onPreviousMessage = { if (canJumpMessage()) onPreviousMessage() },
-                    onNextMessage = { if (canJumpMessage()) onNextMessage() },
+                    onPreviousMessage = { if (canJumpMessage()) onPreviousMessage(TtsMessageCursor.of(state)) },
+                    onNextMessage = { if (canJumpMessage()) onNextMessage(TtsMessageCursor.of(state)) },
                 )
             }
             PlaybackStripCloseButton(stringResource(R.string.tts_bar_stop), onStop)
