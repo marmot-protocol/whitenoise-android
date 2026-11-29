@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.Dialog
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
@@ -46,7 +47,6 @@ class NotificationProfileTileChooserCoverageTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val systemUiCalls = CopyOnWriteArrayList<Pair<String, Array<Any?>?>>()
     private lateinit var controller: ServiceController<NotificationProfileTileService>
-    private var dialogTokenRevoked = false
 
     @Before
     fun setUp() {
@@ -132,20 +132,23 @@ class NotificationProfileTileChooserCoverageTest {
 
     /** Quick Settings closing as the load ends, before the tile hears it stopped, drops the tap without a crash. */
     @Test
+    @Config(shadows = [RevokedTokenTileService::class])
     fun quickSettingsClosingAsTheLoadEndsDropsTheTap() {
         val crashes = CopyOnWriteArrayList<Throwable>()
         val thread = Thread.currentThread()
         val previous = thread.uncaughtExceptionHandler
         thread.setUncaughtExceptionHandler { _, error -> crashes += error }
-        dialogTokenRevoked = true
+        RevokedTokenTileService.rejected = 0
         try {
             controller.get().onClick()
             awaitCatalog()
         } finally {
             thread.uncaughtExceptionHandler = previous
         }
+        assertEquals(1, RevokedTokenTileService.rejected)
         assertEquals(emptyList<Throwable>(), crashes)
-        assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertTrue(systemUiCalls.none { it.first == "onShowDialog" })
     }
 
     /** A tap from the lock screen opens the chooser even when the unlock callback runs before the keyguard is gone. */
@@ -182,8 +185,6 @@ class NotificationProfileTileChooserCoverageTest {
         val type = Class.forName("android.service.quicksettings.IQSService")
         return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, arguments ->
             systemUiCalls += method.name to arguments
-            // Android rejects a dialog whose Quick Settings token was already revoked.
-            if (method.name == "onShowDialog" && dialogTokenRevoked) throw WindowManager.BadTokenException()
             if (method.returnType == Boolean::class.javaPrimitiveType) false else null
         }
     }
@@ -191,12 +192,28 @@ class NotificationProfileTileChooserCoverageTest {
     /** System UI running the unlock callback while the keyguard is still going away. */
     @Implements(TileService::class)
     class KeyguardLeavingTileService {
+        private val keyguardShowing = true
+
         @Implementation
-        fun isLocked(): Boolean = true
+        fun isLocked(): Boolean = keyguardShowing
 
         @Implementation
         fun unlockAndRun(runnable: Runnable?) {
             runnable?.run()
+        }
+    }
+
+    /** Quick Settings closed before the chooser window was added, so Android rejects its token. */
+    @Implements(TileService::class)
+    class RevokedTokenTileService {
+        @Implementation
+        fun showDialog(dialog: Dialog) {
+            rejected++
+            throw WindowManager.BadTokenException("Unable to add window $dialog -- token is not valid")
+        }
+
+        companion object {
+            var rejected = 0
         }
     }
 
