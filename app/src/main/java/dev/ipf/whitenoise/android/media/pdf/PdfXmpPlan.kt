@@ -20,10 +20,10 @@ internal fun planMetadataStreams(
     plan: PdfMetadataPlan,
 ): List<IntRange> {
     val versions = layout.streams.filter { it.reference in named }.groupBy { it.reference }
-    if (versions.values.any { it.size > 1 && !it.all(::declaresMetadata) }) plan.refuse(PdfMetadataRefusal.Unsupported)
+    if (versions.values.any { it.size > 1 && !it.all(PdfStream::declaresMetadata) }) plan.refuse(PdfMetadataRefusal.Unsupported)
     if (plan.refusal != null) return emptyList()
     return layout.streams
-        .filter { declaresMetadata(it) || it.reference in named }
+        .filter { it.declaresMetadata() || it.reference in named }
         .map { stream ->
             val data = decodeStreamData(bytes, layout, stream)
             when {
@@ -46,8 +46,7 @@ internal fun planMetadataStreams(
         }
 }
 
-private fun declaresMetadata(stream: PdfStream): Boolean =
-    stream.dict.name("Type") == "Metadata" || stream.dict.name("Subtype") == "XML"
+private fun PdfStream.declaresMetadata() = dict.name("Type") == "Metadata" || dict.name("Subtype") == "XML"
 
 /**
  * Replaces any other XMP packet stored in an unfiltered stream, such as one in a stream that does not declare itself
