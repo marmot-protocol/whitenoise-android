@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -57,7 +58,7 @@ internal suspend fun materializeVideoAttachment(
         )
 
     return videoMaterializations.run(file.absolutePath) {
-        materializeVideoAttachmentOnce(attachmentKey, file, resolveBytes)
+        materializeVideoAttachmentOnce(attachmentKey, file, reference.ciphertextSha256, resolveBytes)
     }
 }
 
@@ -175,7 +176,13 @@ private suspend fun materializeVideoAttachmentSource(
         withContext(Dispatchers.IO) {
             file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
         } ?: run {
-            val published = AttachmentCachePublication.publishSourceAfterLoad(attachmentKey, file, resolveSource)
+            val published =
+                AttachmentCachePublication.publishSourceAfterLoad(
+                    attachmentKey,
+                    file,
+                    ciphertextSha256 = reference.ciphertextSha256,
+                    loadSource = resolveSource,
+                )
             if (!published) throw IOException("attachment cache publication aborted for ${file.name}")
             file
         }
@@ -185,6 +192,7 @@ private suspend fun materializeVideoAttachmentSource(
 private suspend fun materializeVideoAttachmentOnce(
     attachmentKey: String,
     file: java.io.File,
+    ciphertextSha256: String,
     resolveBytes: suspend () -> ByteArray,
 ): java.io.File {
     val cachedFile =
@@ -198,6 +206,7 @@ private suspend fun materializeVideoAttachmentOnce(
         AttachmentCachePublication.publishAfterLoad(
             attachmentKey = attachmentKey,
             finalFile = file,
+            ciphertextSha256 = ciphertextSha256,
             loadBytes = resolveBytes,
         )
     if (!published) {
@@ -376,6 +385,7 @@ internal fun ConversationController.isSendingFromStagedFile(
     mine: Boolean,
 ): Boolean = mine && pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.isFileBacked == true
 
+/** The stable playback copy path of one video attachment, named so a purge can find it by message or ciphertext. */
 private fun videoAttachmentCacheFile(
     context: android.content.Context,
     messageIdHex: String,
@@ -385,7 +395,13 @@ private fun videoAttachmentCacheFile(
     val dir = java.io.File(context.cacheDir, MediaCacheDirs.VIDEO)
     return java.io.File(
         dir,
-        "$messageIdHex-$attachmentIndex-${reference.sourceEpoch}.${videoAttachmentExtension(reference)}",
+        playbackPlaintextFileName(
+            messageIdHex,
+            attachmentIndex,
+            reference.sourceEpoch,
+            videoAttachmentExtension(reference),
+            reference.ciphertextSha256,
+        ),
     )
 }
 
