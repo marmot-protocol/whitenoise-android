@@ -420,15 +420,6 @@ class NotificationStreamForegroundService : Service() {
         }.getOrNull()
     }
 
-    private fun releaseWakeLock(wakeLock: PowerManager.WakeLock?) {
-        if (wakeLock?.isHeld != true) return
-        runCatching {
-            wakeLock.release()
-        }.onFailure {
-            foregroundServiceDebug(it) { "push wake-lock release failed" }
-        }
-    }
-
     companion object {
         private const val NOTIFICATION_ID = BackgroundConnectionNotification.NOTIFICATION_ID
         internal const val DICTATION_NOTIFICATION_ID = 1003
@@ -706,6 +697,15 @@ internal fun foregroundServiceTypeForTrigger(trigger: ForegroundStartTrigger): I
     }
 
 /** Classifies null, legacy, and current service intents without trusting an unknown trigger. */
+private fun releaseWakeLock(wakeLock: PowerManager.WakeLock?) {
+    if (wakeLock?.isHeld != true) return
+    runCatching {
+        wakeLock.release()
+    }.onFailure {
+        foregroundServiceDebug(it) { "push wake-lock release failed" }
+    }
+}
+
 private fun foregroundStartTrigger(intent: Intent?): ForegroundStartTrigger {
     val raw = intent?.getStringExtra(EXTRA_START_TRIGGER)
     return when (raw) {
