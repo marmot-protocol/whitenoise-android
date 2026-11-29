@@ -163,9 +163,54 @@ class PdfMetadataEdgeCaseTest {
             """<rdf:Description rdf:about="" xmlns:pdfaid="http://example.com/other/" pdfaid:part="4"/>"""
         assertFalse(replacement(foreign).contains("pdfaid"))
 
-        // A packet declaring a DTD is not parsed, so no entity can be expanded or fetched.
-        val withDoctype = "<!DOCTYPE x:xmpmeta [<!ENTITY four \"4\">]>\n$conventional"
-        assertFalse(PdfXmpPacket.replacing(withDoctype.toByteArray()).head.text().contains("pdfaid"))
+        // Text that only looks like a DTD, in a comment, does not hide the identification.
+        assertTrue(replacement("<!-- <!DOCTYPE x [<!ENTITY y \"z\">]> -->\n$conventional").contains(identification))
+
+        // A component's profile in the pantry is not the document's, even when it comes first.
+        val pantryFirst =
+            """
+            <rdf:Description rdf:about="" xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/">
+                <xmpMM:Pantry><rdf:Bag><rdf:li>
+                    <rdf:Description xmlns:c="$PDFA_NAMESPACE" c:part="1" c:conformance="B"/>
+                </rdf:li></rdf:Bag></xmpMM:Pantry>
+            </rdf:Description>
+            $conventional
+            """.trimIndent()
+        assertTrue(replacement(pantryFirst).contains(identification))
+        assertFalse(replacement(pantryFirst).contains("""pdfaid:part="1""""))
+    }
+
+    /** The identification is read in the packet's own encoding, and a DTD stops the read before any entity (#4374). */
+    @Test
+    fun archivalIdentificationHonorsEncodingAndRefusesDtds() {
+        val description =
+            """<rdf:Description rdf:about="" xmlns:a="$PDFA_NAMESPACE" a:part="2" a:conformance="u"/>"""
+        val packet = """<rdf:RDF xmlns:rdf="$RDF_NAMESPACE">$description</rdf:RDF>"""
+
+        val utf16 = PdfXmpPacket.replacing(packet.toByteArray(Charsets.UTF_16)).head.text()
+        assertTrue(utf16.contains("""pdfaid:part="2" pdfaid:conformance="U""""))
+
+        val withDtd =
+            """<!DOCTYPE rdf:RDF [<!ENTITY two "2">]>""" +
+                packet.replace("""a:part="2"""", """a:part="&two;"""")
+        assertFalse(
+            PdfXmpPacket
+                .replacing(withDtd.toByteArray())
+                .head
+                .text()
+                .contains("pdfaid"),
+        )
+
+        // Deep nesting after the identification ends the read without losing it.
+        val deep = "<x>".repeat(10_000) + "</x>".repeat(10_000)
+        val nested = packet.replace("</rdf:RDF>", "$deep</rdf:RDF>")
+        assertTrue(
+            PdfXmpPacket
+                .replacing(nested.toByteArray())
+                .head
+                .text()
+                .contains("pdfaid:part=\"2\""),
+        )
     }
 
     /** Information dictionaries nobody points to any more, and pdfTeX's copies of included files' ones, are emptied. */
