@@ -20,8 +20,10 @@ private const val LENGTH_SHIFT = 8
  * Whether [dict] is a JPEG photo's: any stream with DCT in its filter chain, such as an image or a page `/Thumb`
  * that names no subtype, and an image whose filters cannot be read.
  */
-internal fun isPhotoStream(dict: PdfDict): Boolean =
-    dict.filters()?.any { it == "DCTDecode" || it == "DCT" } ?: (dict.name("Subtype") == "Image")
+internal fun isPhotoStream(dict: PdfDict): Boolean {
+    val filters = dict.filters() ?: return dict.name("Subtype") == "Image"
+    return filters.any { it == "DCTDecode" || it == "DCT" }
+}
 
 /**
  * Finds the private segments of a JPEG embedded as a `/DCTDecode` image: EXIF and XMP (APP1), IPTC and

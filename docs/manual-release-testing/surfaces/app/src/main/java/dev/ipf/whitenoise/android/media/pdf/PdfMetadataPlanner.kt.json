@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/pdf/PdfMetadataPlanner.kt",
         "anchor": "internal fun planPdfMetadataRemoval(",
         "test_ids": [
-          "MED-069"
+          "MED-074"
         ]
       }
     ]

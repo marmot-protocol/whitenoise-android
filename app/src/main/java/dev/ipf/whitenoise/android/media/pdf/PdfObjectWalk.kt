@@ -106,19 +106,23 @@ internal class PdfObjectWalk(
             } catch (_: PdfSyntaxException) {
                 unreadable += number
                 if (!unreadableStructure && holdsStream(next)) unreadableStructure = true
-                return next
-            }
+                null
+            } ?: return next
         value.collectStringRanges(strings)
         value.collectMetadataReferences(metadataReferences)
         index.add(number, generation, value.start)
-        if (value !is PdfDict) return value.end
+        return if (value is PdfDict) visitDict(number to generation, value) else value.end
+    }
+
+    private fun visitDict(
+        reference: Pair<Int, Int>,
+        value: PdfDict,
+    ): Int {
         value.entries.forEach { (key, entry) -> if (key.startsWith("PTEX.")) embeddedInfo += entry }
         val streamKeyword = bytes.skipSpace(value.end)
-        if (!bytes.isKeywordAt(streamKeyword, STREAM)) {
-            if (isInfoLike(value)) infoLike += number to generation
-            return value.end
-        }
-        return visitStream(number to generation, value, streamKeyword)
+        if (bytes.isKeywordAt(streamKeyword, STREAM)) return visitStream(reference, value, streamKeyword)
+        if (isInfoLike(value)) infoLike += reference
+        return value.end
     }
 
     /** Whether the object whose value starts at [from] has a `stream` keyword before its `endobj`. */

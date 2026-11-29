@@ -111,25 +111,26 @@ class PdfMetadataHiddenStructureTest {
         )
     }
 
-    /** A value written as a name has no empty form of its length, so the PDF is refused; `/Trapped` stays as it is. */
+    /** A value written as a name, directly or through a reference, is emptied in place; `/Trapped` stays. */
     @Test
-    fun aNameValueIsRefusedButTheTrappedStateIsKept() {
-        assertRefusedUnchanged(
+    fun aNameValueIsEmptiedButTheTrappedStateIsKept() {
+        val named =
             pdf(
                 "1 0 obj << /Type /Catalog >> endobj",
-                "3 0 obj << /Author /HiddenAuthor /Trapped /False >> endobj",
-                trailer = "<< /Root 1 0 R /Info 3 0 R >>",
-            ),
-            "HiddenAuthor",
-        )
-        val trapped =
-            pdf(
-                "1 0 obj << /Type /Catalog >> endobj",
-                "3 0 obj << /Author (Hidden Author) /Trapped /False >> endobj",
+                "3 0 obj << /Author /HiddenAuthor /Custom [ /HiddenTag ] /Producer 4 0 R /Trapped /False >> endobj",
+                "4 0 obj /HiddenProducer endobj",
                 trailer = "<< /Root 1 0 R /Info 3 0 R >>",
             )
-        assertScrubbedClean(trapped, "Hidden Author")
-        assertTrue(trapped.text().contains("/Trapped /False"))
+        assertScrubbedClean(named, "HiddenAuthor", "HiddenTag", "HiddenProducer")
+        assertTrue(named.text().contains("/Trapped /False"))
+        val lowercase =
+            pdf(
+                "1 0 obj << /Type /Catalog >> endobj",
+                "3 0 obj << /Author (Hidden Author) /Trapped /false >> endobj",
+                trailer = "<< /Root 1 0 R /Info 3 0 R >>",
+            )
+        assertScrubbedClean(lowercase, "Hidden Author")
+        assertTrue(lowercase.text().contains("/Trapped /false"))
     }
 
     private fun assertRefusedUnchanged(
@@ -159,8 +160,10 @@ class PdfMetadataHiddenStructureTest {
     }
 
     /** Raw, inflated and UTF-16 text, so a marker cannot hide behind its encoding. */
-    private fun searchable(bytes: ByteArray): String =
-        pdfSearchableText(bytes).let { it + "\n" + it.replace("\u0000", "") }
+    private fun searchable(bytes: ByteArray): String {
+        val text = pdfSearchableText(bytes)
+        return text + "\n" + text.replace("\u0000", "")
+    }
 
     private fun xmpPacket(creator: String): String =
         "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
@@ -171,8 +174,11 @@ class PdfMetadataHiddenStructureTest {
             "xmp:CreatorTool=\"Example Writer 12.4 for Desktop\" xmp:CreateDate=\"2024-05-06T10:11:12+02:00\"/>" +
             "</rdf:RDF></x:xmpmeta>\n" + " ".repeat(64) + "\n<?xpacket end=\"w\"?>"
 
-    private fun flate(text: String): ByteArray =
-        ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(text.latin1()) } }.toByteArray()
+    private fun flate(text: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        DeflaterOutputStream(out).use { it.write(text.latin1()) }
+        return out.toByteArray()
+    }
 
     private fun document(
         head: String,

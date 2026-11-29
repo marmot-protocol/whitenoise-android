@@ -183,9 +183,9 @@ private fun planInfoDictionaries(
 }
 
 /**
- * Empties the strings of one stored document-information [value]: a dictionary, or a value named directly or
- * through a reference, however deeply nested. Returns false for a dictionary that marks other content, which a
- * reused object number can make it, and for a value written as a name, which cannot be emptied in place.
+ * Empties the strings and names of one stored document-information [value]: a dictionary, or a value named
+ * directly or through a reference, however deeply nested. Returns false for a dictionary that marks other content,
+ * which a reused object number can make it.
  */
 private fun blankInfoValue(
     value: PdfValue,
