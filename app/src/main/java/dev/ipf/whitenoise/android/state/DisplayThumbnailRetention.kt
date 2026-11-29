@@ -179,11 +179,13 @@ internal suspend fun ConversationController.deleteMessageForEveryone(
     target: String,
     deleteNative: suspend () -> Unit,
 ) {
+    // The fence drops the memory keys that name this message's encrypted originals, so read them first.
+    val residentKeys = appState.residentMessageMediaKeys(account, group.groupIdHex, target)
     appState.withGroupCommitLock(account, group.groupIdHex) {
         deleteNative()
         appState.fenceMessageDisplayThumbnails(account, group.groupIdHex, target)
     }
-    appState.mutationsScope.launch { appState.sweepRemovedMessageDisplayThumbnails() }
+    appState.mutationsScope.launch { appState.removeDeletedMessageMedia(account, group.groupIdHex, target, residentKeys) }
 }
 
 /** Recovers only the cache's own encrypted source descriptor; native state remains authoritative. */

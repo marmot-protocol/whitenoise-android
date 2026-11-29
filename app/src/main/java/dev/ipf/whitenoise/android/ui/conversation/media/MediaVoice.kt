@@ -70,6 +70,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -1058,7 +1059,7 @@ private fun voiceAttachmentCacheFile(
     val cacheDir = java.io.File(context.cacheDir, MediaCacheDirs.VOICE)
     return java.io.File(
         cacheDir,
-        "$messageIdHex-$attachmentIndex-${reference.sourceEpoch}.${voiceAttachmentExtension(reference)}",
+        playbackPlaintextFileName(messageIdHex, attachmentIndex, reference.sourceEpoch, voiceAttachmentExtension(reference)),
     )
 }
 

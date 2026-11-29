@@ -596,6 +596,7 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
         // including across process restarts. #674 review.
         appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
     }
+    purgeExpiredMessagePlayback(account, expiredCiphertextSha256)
 }
 
 /**

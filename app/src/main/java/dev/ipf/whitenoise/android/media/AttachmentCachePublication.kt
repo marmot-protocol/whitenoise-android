@@ -231,6 +231,12 @@ internal object AttachmentCachePublication {
         evictionError?.let { throw it }
     }
 
+    /** Rejects every publication of [attachmentKey] whose permit was captured before this call. */
+    fun fencePublications(attachmentKey: String) {
+        val stripe = stripeFor(attachmentKey)
+        synchronized(stripe) { stripe.lifetime.advance() }
+    }
+
     /** Creates the temp-file parent only while both captured publication lifetimes remain current. */
     private fun prepareParentForTempWrite(
         attachmentKey: String,

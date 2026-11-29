@@ -104,4 +104,6 @@ private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
     withContext(Dispatchers.IO) {
         removeMediaDiskCacheTags(expiredCiphertextSha256)
     }
+    // Playback copies are named by message id, which a closed group's outcome does not carry, so all of them go.
+    purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex, emptySet(), includeUnnamed = true)
 }

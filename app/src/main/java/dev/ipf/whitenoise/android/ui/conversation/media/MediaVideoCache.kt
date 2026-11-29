@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -385,7 +386,7 @@ private fun videoAttachmentCacheFile(
     val dir = java.io.File(context.cacheDir, MediaCacheDirs.VIDEO)
     return java.io.File(
         dir,
-        "$messageIdHex-$attachmentIndex-${reference.sourceEpoch}.${videoAttachmentExtension(reference)}",
+        playbackPlaintextFileName(messageIdHex, attachmentIndex, reference.sourceEpoch, videoAttachmentExtension(reference)),
     )
 }
 
