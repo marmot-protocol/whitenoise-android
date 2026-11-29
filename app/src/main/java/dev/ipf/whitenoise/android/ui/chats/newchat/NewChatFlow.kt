@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.profile.profileQrContentForNpub
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
+import dev.ipf.whitenoise.android.ui.settings.AgentKeyReviewRoute
 import dev.ipf.whitenoise.android.ui.settings.AiAgentsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsRouteMotion
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectScreen
@@ -329,6 +330,8 @@ private fun NewMessageAccountScreen(
     val query = queryState.text.toString()
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var agentSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    // AI Agents opened from a new chat has no Settings back stack, so its key review is a step of this flow.
+    var agentKeyReviewOpen by rememberSaveable { mutableStateOf(false) }
     var nextScannerSession by remember { mutableStateOf(0L) }
     var creatingHex by remember { mutableStateOf<String?>(null) }
     var inviteShareInProgress by remember { mutableStateOf(false) }
@@ -659,7 +662,17 @@ private fun NewMessageAccountScreen(
     }
     val connectSession = scannerSession
     if (agentSettingsOpen && session.isCurrent()) {
-        AiAgentsScreen(appState, onBack = { if (session.isCurrent()) agentSettingsOpen = false })
+        if (agentKeyReviewOpen) {
+            AgentKeyReviewRoute(appState, onBack = { agentKeyReviewOpen = false })
+        } else {
+            AiAgentsScreen(
+                appState,
+                onBack = {
+                    if (session.isCurrent()) agentSettingsOpen = false
+                },
+                onReviewKey = { agentKeyReviewOpen = true },
+            )
+        }
     } else if (connectSession != null && creatingHex == null && session.isCurrent()) {
         ShareConnectScreen(
             appState = appState,

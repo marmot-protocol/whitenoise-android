@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.ReplyNavigation
 import dev.ipf.whitenoise.android.core.TimelineRowKind
 import dev.ipf.whitenoise.android.core.timelineRowKind
@@ -52,7 +51,7 @@ internal class ConversationMessageNavigator(
      * centering offset for a row that has not been measured yet.
      */
     private fun visibleBubbleHeights(layoutInfo: LazyListLayoutInfo): List<Int> {
-        val rendered = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+        val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
         val trailingRows = controller.conversationTrailingRowCount(rendered.size)
         val messageRows = trailingRows..(trailingRows + rendered.size - 1)
         return layoutInfo.visibleItemsInfo
@@ -139,6 +138,7 @@ internal class ConversationMessageNavigator(
         return completed
     }
 
+    /** Highlights the message briefly, holding the highlight for the dwell period after it settles. */
     suspend fun showTransientMessageHighlight(messageId: String) {
         navigationState.targetHighlight.highlightWhile(
             messageId = messageId,
@@ -146,6 +146,10 @@ internal class ConversationMessageNavigator(
         ) { true }
     }
 
+    /**
+     * Cancels any search or reply navigation in progress, then loads and centres the message this reply quotes,
+     * highlighting it and telling the viewer when it is missing or could not be loaded.
+     */
     fun navigateToReplyTarget(item: TimelineMessage) {
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
@@ -178,7 +182,7 @@ internal class ConversationMessageNavigator(
                     // LazyColumn shows — an unfiltered index is off by the edits above it.
                     val timelineIndex =
                         controller.timeline
-                            .filterNot { MessageProjector.isEdit(it.record) }
+                            .filter(::conversationTimelineRowVisible)
                             .indexOfFirst { it.record.messageIdHex == targetMessageId }
                     if (timelineIndex < 0) {
                         appState.present(R.string.toast_original_message_unavailable)
@@ -270,7 +274,7 @@ internal class ConversationMessageNavigator(
         val navigationRequest = navigationState.targetNavigation.begin()
         navigationState.navigateReplyJob =
             scope.launch {
-                val visibleRows = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+                val visibleRows = controller.timeline.filter(::conversationTimelineRowVisible)
                 val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
                 if (timelineIndex < 0 || !navigationRequest.isCurrent()) return@launch
                 val centered =
@@ -295,7 +299,7 @@ internal class ConversationMessageNavigator(
         if (!navigationRequest.isCurrent()) return
         val timelineIndex =
             controller.timeline
-                .filterNot { MessageProjector.isEdit(it.record) }
+                .filter(::conversationTimelineRowVisible)
                 .indexOfFirst { it.record.messageIdHex == messageIdHex }
         if (timelineIndex >= 0 && navigationRequest.isCurrent()) {
             val centered =
