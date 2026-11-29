@@ -22,7 +22,8 @@ internal data class PlaybackPlaintextName(
     val attachmentIndex: Int,
     val sourceEpoch: ULong,
 ) {
-    val attachmentKey: String get() = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, sourceEpoch)
+    val attachmentKey: String
+        get() = AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, sourceEpoch)
 }
 
 // The message id stops at the first dot, so a publication temp suffix (`.cache-<n>-<nanos>.tmp`, nanos may be
@@ -31,13 +32,14 @@ private val PlaybackPlaintextNamePattern = Regex("""^([^.]+)-(\d+)-(\d+)\.[A-Za-
 
 /** Parses a [playbackPlaintextFileName] or its publication temp file; anything else is not a playback copy. */
 internal fun parsePlaybackPlaintextName(fileName: String): PlaybackPlaintextName? {
-    val match = PlaybackPlaintextNamePattern.matchEntire(fileName) ?: return null
-    val (messageIdHex, index, epoch) = match.destructured
-    return PlaybackPlaintextName(
-        messageIdHex = messageIdHex,
-        attachmentIndex = index.toIntOrNull() ?: return null,
-        sourceEpoch = epoch.toULongOrNull() ?: return null,
-    )
+    val (messageIdHex, index, epoch) = PlaybackPlaintextNamePattern.matchEntire(fileName)?.destructured ?: return null
+    val attachmentIndex = index.toIntOrNull()
+    val sourceEpoch = epoch.toULongOrNull()
+    return if (attachmentIndex != null && sourceEpoch != null) {
+        PlaybackPlaintextName(messageIdHex, attachmentIndex, sourceEpoch)
+    } else {
+        null
+    }
 }
 
 /**

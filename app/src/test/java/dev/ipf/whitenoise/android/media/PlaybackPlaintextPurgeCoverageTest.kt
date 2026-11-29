@@ -44,7 +44,8 @@ class PlaybackPlaintextPurgeCoverageTest {
     @Test
     fun playbackWritersUseTheSharedMessageIdName() {
         listOf("ui/conversation/media/MediaVoice.kt", "ui/conversation/media/MediaVideoCache.kt").forEach { path ->
-            assertTrue("$path names playback copies by message id", "playbackPlaintextFileName(" in appModuleSource("$root/$path"))
+            val source = appModuleSource("$root/$path")
+            assertTrue("$path names playback copies by message id", "playbackPlaintextFileName(" in source)
         }
         val purge = appModuleSource("$root/media/PlaybackPlaintextPurge.kt")
         assertTrue(purge.contains("listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO)"))
@@ -55,28 +56,33 @@ class PlaybackPlaintextPurgeCoverageTest {
 
     @Test
     fun expiryRetentionAndDeletePathsPurgePlaybackCopies() {
-        val expiry = appModuleSource("$root/state/ConversationControllerMedia.kt").functionBody("evictExpiredMediaCaches")
+        val expiry =
+            appModuleSource("$root/state/ConversationControllerMedia.kt").functionBody("evictExpiredMediaCaches")
         assertTrue("open-conversation expiry purges", "purgeExpiredMessagePlayback(" in expiry)
 
-        val retention = appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("processRetentionSweepOutcome")
+        val retention =
+            appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("processRetentionSweepOutcome")
         assertTrue("closed-group retention sweep purges", "purgeRemovedMessagePlayback(" in retention)
 
         val remoteDelete =
             appModuleSource("$root/state/AppStateNotificationContent.kt").functionBody("handleNotificationContentEvent")
         assertTrue("delete-for-everyone events purge", "removeDeletedMessageMedia(" in remoteDelete)
 
-        val localDelete = appModuleSource("$root/state/DisplayThumbnailRetention.kt").functionBody("deleteMessageForEveryone")
+        val localDelete =
+            appModuleSource("$root/state/DisplayThumbnailRetention.kt").functionBody("deleteMessageForEveryone")
         assertTrue("local delete-for-everyone purges", "removeDeletedMessageMedia(" in localDelete)
 
         val removal = appModuleSource("$root/state/RemovedMessagePlaybackPurge.kt")
         val deleted = removal.functionBody("removeDeletedMessageMedia")
-        listOf("purgeRemovedMessagePlayback(", "removeMediaDiskCacheEntry(", "removeMessageDisplayThumbnails(").forEach {
+        val cleanups =
+            listOf("purgeRemovedMessagePlayback(", "removeMediaDiskCacheEntry(", "removeMessageDisplayThumbnails(")
+        cleanups.forEach {
             assertTrue("deleted-message cleanup calls $it", it in deleted)
         }
         val expired = removal.functionBody("purgeExpiredMessagePlayback")
         assertTrue("expiry purge falls back to every copy when unresolved", "!expired.allResolved" in expired)
         val purge = removal.functionBody("purgeRemovedMessagePlayback")
-        assertTrue("a removed message's voice clip stops before its copy goes", "VoicePlaybackController.stop()" in purge)
+        assertTrue("a removed message's voice clip stops first", "VoicePlaybackController.stop()" in purge)
         assertTrue("file deletion runs off the main thread", "Dispatchers.IO" in purge)
     }
 }

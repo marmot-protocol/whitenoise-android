@@ -1059,7 +1059,12 @@ private fun voiceAttachmentCacheFile(
     val cacheDir = java.io.File(context.cacheDir, MediaCacheDirs.VOICE)
     return java.io.File(
         cacheDir,
-        playbackPlaintextFileName(messageIdHex, attachmentIndex, reference.sourceEpoch, voiceAttachmentExtension(reference)),
+        playbackPlaintextFileName(
+            messageIdHex,
+            attachmentIndex,
+            reference.sourceEpoch,
+            voiceAttachmentExtension(reference),
+        ),
     )
 }
 

@@ -185,7 +185,9 @@ internal suspend fun ConversationController.deleteMessageForEveryone(
         deleteNative()
         appState.fenceMessageDisplayThumbnails(account, group.groupIdHex, target)
     }
-    appState.mutationsScope.launch { appState.removeDeletedMessageMedia(account, group.groupIdHex, target, residentKeys) }
+    appState.mutationsScope.launch {
+        appState.removeDeletedMessageMedia(account, group.groupIdHex, target, residentKeys)
+    }
 }
 
 /** Recovers only the cache's own encrypted source descriptor; native state remains authoritative. */

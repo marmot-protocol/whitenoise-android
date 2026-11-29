@@ -61,7 +61,11 @@ class PlaybackPlaintextPurgeTest {
         assertTrue(otherId.exists())
         assertTrue(composerTemp.exists())
         assertEquals(
-            setOf(PlaybackPlaintextName("abc", 0, 1uL), PlaybackPlaintextName("abc", 1, 1uL), PlaybackPlaintextName("ABC", 2, 5uL)),
+            setOf(
+                PlaybackPlaintextName("abc", 0, 1uL),
+                PlaybackPlaintextName("abc", 1, 1uL),
+                PlaybackPlaintextName("ABC", 2, 5uL),
+            ),
             purged,
         )
     }

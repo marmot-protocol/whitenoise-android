@@ -195,15 +195,15 @@ internal object AttachmentPlaintextCache {
                 )
             evictInOrder(ordered, totalBytes, cap) { entry -> !pinned(entry) }
         }
-
-    private fun maximumDirectoryBytes(directory: File?): Long? =
-        when (directory?.name) {
-            MediaCacheDirs.VOICE -> VOICE_MAX_DIRECTORY_BYTES
-            MediaCacheDirs.VIDEO -> VIDEO_MAX_DIRECTORY_BYTES
-            MediaCacheDirs.SHARED -> SHARED_MAX_DIRECTORY_BYTES
-            else -> null
-        }
 }
+
+private fun maximumDirectoryBytes(directory: File?): Long? =
+    when (directory?.name) {
+        MediaCacheDirs.VOICE -> AttachmentPlaintextCache.VOICE_MAX_DIRECTORY_BYTES
+        MediaCacheDirs.VIDEO -> AttachmentPlaintextCache.VIDEO_MAX_DIRECTORY_BYTES
+        MediaCacheDirs.SHARED -> AttachmentPlaintextCache.SHARED_MAX_DIRECTORY_BYTES
+        else -> null
+    }
 
 // An interrupted publication's temp file, never a finished entry worth keeping beyond the budget.
 private const val TEMP_FILE_SUFFIX = ".tmp"

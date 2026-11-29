@@ -386,7 +386,12 @@ private fun videoAttachmentCacheFile(
     val dir = java.io.File(context.cacheDir, MediaCacheDirs.VIDEO)
     return java.io.File(
         dir,
-        playbackPlaintextFileName(messageIdHex, attachmentIndex, reference.sourceEpoch, videoAttachmentExtension(reference)),
+        playbackPlaintextFileName(
+            messageIdHex,
+            attachmentIndex,
+            reference.sourceEpoch,
+            videoAttachmentExtension(reference),
+        ),
     )
 }
 
