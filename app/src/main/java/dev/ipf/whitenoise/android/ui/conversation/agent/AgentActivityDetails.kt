@@ -53,6 +53,10 @@ internal fun AgentActivityDetails(
     }
 }
 
+/**
+ * Shows a tool call's command, path or query, its metadata, raw input, file diffs and output, falling back to the item
+ * text as code when the body names no subject.
+ */
 @Composable
 private fun AgentToolDetails(
     item: AgentItem,
@@ -78,6 +82,10 @@ private fun AgentToolDetails(
     AgentToolOutput(item, tool)
 }
 
+/**
+ * Shows the tool's output and truncation note, hiding the output of a successful edit whose diff already shows the
+ * change, and shows any reported error.
+ */
 @Composable
 private fun AgentToolOutput(
     item: AgentItem,
@@ -91,7 +99,7 @@ private fun AgentToolOutput(
         AgentCodeBlock(output.trimEnd())
     }
     item.outputCutLength?.let { length ->
-        AgentMeta(stringResource(R.string.agent_tool_output_cut, length.toInt()))
+        AgentMeta(stringResource(R.string.agent_tool_output_cut, length))
     }
     tool.error?.let { error ->
         Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -104,12 +112,13 @@ private fun toolMeta(tool: AgentItemBody.Tool): String? {
     val parts =
         buildList {
             tool.cwd?.let { add(stringResource(R.string.agent_tool_cwd, it)) }
-            tool.exitCode?.let { add(stringResource(R.string.agent_tool_exit_code, it.toInt())) }
+            tool.exitCode?.let { add(stringResource(R.string.agent_tool_exit_code, it)) }
             tool.durationMs?.takeIf { it >= MIN_SHOWN_DURATION_MS }?.let { add(agentDurationText(it)) }
         }
     return parts.joinToString(" · ").takeIf(String::isNotEmpty)
 }
 
+/** Shows a changed file's path followed by its diff, colouring added, removed and context lines. */
 @Composable
 private fun AgentFileDiff(change: AgentFileChange) {
     Text(
@@ -131,6 +140,7 @@ private fun AgentFileDiff(change: AgentFileChange) {
     }
 }
 
+/** Colours each diff line by its kind, giving hunk headers and context the quiet colour. */
 private fun styledDiff(
     diff: String,
     added: Color,
@@ -150,6 +160,7 @@ private fun styledDiff(
         }
     }
 
+/** Plain-text overload of the outlined monospace code block. */
 @Composable
 private fun AgentCodeBlock(text: String) = AgentCodeBlock(AnnotatedString(text))
 
@@ -179,6 +190,7 @@ private fun AgentCodeBlock(text: AnnotatedString) {
     }
 }
 
+/** Selectable secondary body text, rendering nothing for blank text. */
 @Composable
 internal fun AgentProse(text: String) {
     if (text.isBlank()) return
@@ -187,6 +199,7 @@ internal fun AgentProse(text: String) {
     }
 }
 
+/** Small secondary label for metadata such as exit codes and section headings. */
 @Composable
 private fun AgentMeta(text: String) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

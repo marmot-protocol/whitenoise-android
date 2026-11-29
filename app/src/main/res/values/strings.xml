@@ -834,7 +834,6 @@
     <string name="ai_agents_docs_opened">Opening the connector documentation.</string>
     <string name="ai_agents_docs_failed">Couldn’t open the connector docs.</string>
     <string name="ai_agents_manual_setup_title">Manual setup</string>
-    <string name="ai_agents_manual_setup_body">Then add the agent’s npub as a contact from %1$s.</string>
     <string name="ai_agents_connector_docs_title">Agent connector documentation</string>
     <string name="ai_agents_connector_docs_subtitle">Install scripts, health checks, troubleshooting</string>
     <string name="agent_connector_hermes_name">Hermes</string>

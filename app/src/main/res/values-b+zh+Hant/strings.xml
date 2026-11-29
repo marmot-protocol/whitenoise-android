@@ -1854,7 +1854,6 @@
     <string name="ai_agents_docs_opened">正在開啟連接器文件。</string>
     <string name="ai_agents_docs_failed">無法開啟連接器文件。</string>
     <string name="ai_agents_manual_setup_title">手動設定</string>
-    <string name="ai_agents_manual_setup_body">然後在 %1$s 中把代理的 npub 新增為聯絡人。</string>
     <string name="ai_agents_connector_docs_title">代理連接器文件</string>
     <string name="ai_agents_connector_docs_subtitle">安裝指令碼、健康檢查、疑難排解</string>
     <string name="agent_connector_hermes_name">Hermes</string>

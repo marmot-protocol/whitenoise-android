@@ -1854,7 +1854,6 @@
     <string name="ai_agents_docs_opened">正在打开连接器文档。</string>
     <string name="ai_agents_docs_failed">无法打开连接器文档。</string>
     <string name="ai_agents_manual_setup_title">手动设置</string>
-    <string name="ai_agents_manual_setup_body">然后在 %1$s 中把代理的 npub 添加为联系人。</string>
     <string name="ai_agents_connector_docs_title">代理连接器文档</string>
     <string name="ai_agents_connector_docs_subtitle">安装脚本、健康检查、故障排除</string>
     <string name="agent_connector_hermes_name">Hermes</string>

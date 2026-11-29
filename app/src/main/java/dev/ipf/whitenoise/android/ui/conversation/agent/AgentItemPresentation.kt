@@ -25,6 +25,7 @@ internal enum class AgentItemLayout {
     Activity,
 }
 
+/** Picks how an item renders, showing cards only for waiting approvals that offer choices and waiting questions. */
 internal fun agentItemLayout(item: AgentItem): AgentItemLayout =
     when (val body = item.body) {
         is AgentItemBody.Turn -> AgentItemLayout.Turn
@@ -47,6 +48,7 @@ internal data class AgentDuration(
     val seconds: Long,
 )
 
+/** Splits a duration, rounded to the nearest second and clamped at zero, into hours, minutes and seconds. */
 internal fun agentDuration(durationMs: Long): AgentDuration {
     val totalSeconds = (durationMs.coerceAtLeast(0L) + MILLIS_PER_SECOND / 2) / MILLIS_PER_SECOND
     return AgentDuration(
@@ -120,13 +122,14 @@ internal fun agentActivityExpandable(item: AgentItem): Boolean =
 /**
  * The answer a question card can send, or null while a question still lacks one. A question with
  * options needs a choice or, when it allows it, typed text; a question without options needs text.
+ * A card with no parsed questions has nothing to answer, so it never sends an empty `questions` list.
  */
 internal fun agentQuestionAnswers(
     questions: List<AgentQuestion>,
     selected: Map<String, Set<String>>,
     typed: Map<String, String>,
 ): List<AgentQuestionAnswer>? =
-    questions.map { question ->
+    questions.takeIf { it.isNotEmpty() }?.map { question ->
         val options = selected[question.id].orEmpty().filter { id -> question.options.any { it.id == id } }
         val text = typed[question.id]?.trim()?.takeIf { question.allowText && it.isNotEmpty() }
         if (options.isEmpty() && text == null) return null
@@ -148,6 +151,7 @@ internal fun agentAnswerSummary(
 /** Classifies a diff line for colouring. File headers are context, not changes. */
 internal enum class AgentDiffLine { Added, Removed, Hunk, Context }
 
+/** Classifies a unified diff line by its prefix, treating `+++` and `---` file headers as context. */
 internal fun agentDiffLine(line: String): AgentDiffLine =
     when {
         line.startsWith("+++") || line.startsWith("---") -> AgentDiffLine.Context

@@ -1889,7 +1889,6 @@
     <string name="ai_agents_docs_opened">Abriendo la documentación del conector.</string>
     <string name="ai_agents_docs_failed">No se pudo abrir la documentación del conector.</string>
     <string name="ai_agents_manual_setup_title">Configuración manual</string>
-    <string name="ai_agents_manual_setup_body">Luego añade la npub del agente como contacto en %1$s.</string>
     <string name="ai_agents_connector_docs_title">Documentación del conector de agentes</string>
     <string name="ai_agents_connector_docs_subtitle">Scripts de instalación, comprobaciones, solución de problemas</string>
     <string name="agent_connector_hermes_name">Hermes</string>

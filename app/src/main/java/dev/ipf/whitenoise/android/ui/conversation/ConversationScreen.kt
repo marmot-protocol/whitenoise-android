@@ -3110,7 +3110,10 @@ internal fun ConversationScreen(
             navigationState.searchOpen = true
         }
     val headerShortcuts = appState.headerShortcutPreferences.shortcuts
+    // Mute and Read aloud write through the active account, so like chat details they stay hidden while a
+    // notification-routed open is still waiting for its account switch.
     val headerSettingsOwner = controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)
+    // Read aloud mirrors the chat details auto-read choice and stays hidden without a usable speech engine.
     val headerReadAloudOn =
         if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts && appState.ttsHasUsableEngine) {
             val autoRead by appState.ttsAutoReadPreferences.state.collectAsState()

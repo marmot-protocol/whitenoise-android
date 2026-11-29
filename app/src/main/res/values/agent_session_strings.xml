@@ -97,7 +97,4 @@
     <string name="agent_refused_busy">The agent was busy</string>
     <!-- Opens the rest of a long command, output or diff from an AI agent. -->
     <string name="agent_text_show_all">Show all</string>
-    <!-- Opens the steps an AI agent took during one request, folded under its status line. -->
-    <!-- Folds the steps an AI agent took during one request back under its status line. -->
-    <!-- How many steps (commands, edits, reads) an AI agent took during one request. -->
 </resources>

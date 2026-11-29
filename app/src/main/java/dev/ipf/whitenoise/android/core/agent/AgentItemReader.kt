@@ -22,6 +22,7 @@ internal object AgentItemReader {
     /** Kind of an answer or a control a person sends to an agent. */
     const val REQUEST_KIND: ULong = 1202uL
 
+    /** True for chat messages tagged as the agent's `phase: commentary`, its narration between tool steps. */
     fun isCommentary(record: AppMessageRecordFfi): Boolean {
         val commentary = listOf("phase", "commentary")
         return record.kind == CHAT_MESSAGE_KIND && record.tags.any { it.values == commentary }
@@ -50,7 +51,8 @@ internal object AgentItemReader {
                 turn = item.turn,
                 body = AgentItemBodyParser.parse(fields),
                 outputCutLength = record.cutValue("output"),
-                diffsCut = record.cutValue("diffs")?.toInt() ?: 0,
+                // An agent-supplied count can exceed Int; clamp it rather than wrap it for the plural.
+                diffsCut = record.cutValue("diffs")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0,
                 firstEventMissing = projected.agentItemFirstEventMissing,
             )
         }

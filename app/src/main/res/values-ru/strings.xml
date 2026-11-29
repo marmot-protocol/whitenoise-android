@@ -1981,7 +1981,6 @@
     <string name="ai_agents_docs_opened">Открытие документации коннектора.</string>
     <string name="ai_agents_docs_failed">Не удалось открыть документацию коннектора.</string>
     <string name="ai_agents_manual_setup_title">Ручная настройка</string>
-    <string name="ai_agents_manual_setup_body">Затем добавьте npub агента как контакт в %1$s.</string>
     <string name="ai_agents_connector_docs_title">Документация коннектора агентов</string>
     <string name="ai_agents_connector_docs_subtitle">Скрипты установки, проверки, устранение неполадок</string>
     <string name="agent_connector_hermes_name">Hermes</string>

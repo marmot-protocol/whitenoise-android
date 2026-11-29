@@ -96,6 +96,7 @@ internal fun AgentActivityLine(
     }
 }
 
+/** Single-line title followed by an ellipsized subject, set in monospace when the subject is code. */
 @Composable
 private fun AgentActivityLabel(
     title: String,
@@ -163,11 +164,12 @@ private fun AgentActivityTrailing(
     }
 }
 
+/** Exit-code label for a tool that exited non-zero, otherwise null. */
 @Composable
 private fun agentFailureLabel(item: AgentItem): String? {
     // The title already turns the error colour; the label adds only what the title cannot say.
     val exitCode = (item.body as? AgentItemBody.Tool)?.exitCode?.takeIf { it != 0L } ?: return null
-    return stringResource(R.string.agent_tool_exit_code, exitCode.toInt())
+    return stringResource(R.string.agent_tool_exit_code, exitCode)
 }
 
 private val AgentLineMinHeight = 32.dp

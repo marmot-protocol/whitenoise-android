@@ -1893,7 +1893,6 @@
     <string name="ai_agents_docs_opened">Die Konnektor-Dokumentation wird geöffnet.</string>
     <string name="ai_agents_docs_failed">Die Konnektor-Dokumentation ließ sich nicht öffnen.</string>
     <string name="ai_agents_manual_setup_title">Manuelle Einrichtung</string>
-    <string name="ai_agents_manual_setup_body">Füge dann die npub des Agenten über %1$s als Kontakt hinzu.</string>
     <string name="ai_agents_connector_docs_title">Dokumentation der Agent-Konnektoren</string>
     <string name="ai_agents_connector_docs_subtitle">Installationsskripte, Funktionsprüfungen, Fehlerbehebung</string>
     <string name="agent_connector_hermes_name">Hermes</string>

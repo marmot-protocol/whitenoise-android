@@ -19,6 +19,7 @@ import org.junit.Test
 
 /** Reads real recorded sessions the way the transcript does: MDK's rows, with background work in activity. */
 class AgentItemTimelineTest {
+    /** A finished Codex turn reads each item at its final version: done turn, command output and chosen approval. */
     @Test
     fun finishedCodexTurnReadsEveryItemAtItsLatestVersion() {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", prompt = "Run greet.py")
@@ -38,6 +39,7 @@ class AgentItemTimelineTest {
         assertEquals(rows.single { it.record.messageIdHex == approval.rowId }.record.sender, approval.agentPubkeyHex)
     }
 
+    /** Mid-turn, the open approval and question render as action cards with their recorded choices. */
     @Test
     fun openApprovalAndQuestionStayWaitingMidTurn() {
         val approval =
@@ -64,6 +66,7 @@ class AgentItemTimelineTest {
         assertTrue(body.questions.single().allowText)
     }
 
+    /** Once answered, a question moves to activity and summarises the chosen option. */
     @Test
     fun answeredQuestionSummarisesTheChosenOption() {
         val question = question()
@@ -72,6 +75,7 @@ class AgentItemTimelineTest {
         assertEquals("Hello", agentAnswerSummary(body.questions, body.answers!!))
     }
 
+    /** A row whose agent item is missing, malformed or deleted reads as no item, so it keeps the generic row. */
     @Test
     fun rowsWithoutAReadableItemKeepTheGenericRow() {
         val row = AgentRecordingFixtures.load("claude_reasoning").first { it.projected?.agentItem != null }
@@ -86,6 +90,7 @@ class AgentItemTimelineTest {
         assertNull(AgentItemReader.read(deleted.record, deleted.projected))
     }
 
+    /** Completed tools, settled questions and the plan leave the chat and appear only in activity. */
     @Test
     fun completedWorkAndSettledQuestionsStayInActivity() {
         val rows = AgentRecordingFixtures.load("codex_plan_mode", prompt = "Plan it")
@@ -99,6 +104,7 @@ class AgentItemTimelineTest {
         )
     }
 
+    /** Only a waiting approval or a terminal failure stays in chat, and the failed run's tools stay in activity. */
     @Test
     fun waitingApprovalAndFailedTurnStayInChatWithoutToolRows() {
         val waiting = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
@@ -120,6 +126,7 @@ class AgentItemTimelineTest {
         assertTrue(AgentRecordingFixtures.activityRows(failed).mapNotNull(::read).any { it.body is AgentItemBody.Tool })
     }
 
+    /** Activity lists tool steps without their turn and drops items the viewer deleted. */
     @Test
     fun activityKeepsStepsWithoutTheTurnAndSkipsDeletedItems() {
         val rows = AgentRecordingFixtures.load("claude_file_edit").filter { read(it)?.body is AgentItemBody.Tool }
@@ -131,6 +138,7 @@ class AgentItemTimelineTest {
         )
     }
 
+    /** An explicit agent error item stays visible in the chat. */
     @Test
     fun explicitAgentErrorStaysInChat() {
         val turn = AgentRecordingFixtures.load("claude_failing_command").single { read(it)?.body is AgentItemBody.Turn }
@@ -140,6 +148,7 @@ class AgentItemTimelineTest {
         assertTrue(conversationTimelineRowVisible(turn.copy(projected = projected.copy(agentItem = error))))
     }
 
+    /** Choice, answer and interrupt requests carry the kind, content and single p, e and details tags MDK validates. */
     @Test
     fun requestsEncodeTheShapeMdkValidates() {
         val choice =
@@ -172,6 +181,7 @@ class AgentItemTimelineTest {
         }
     }
 
+    /** Answers exist only when every question has a chosen option or non-blank trimmed text. */
     @Test
     fun questionAnswersNeedEveryQuestionAnswered() {
         val question = question(events = 3).body as AgentItemBody.Question
@@ -188,6 +198,13 @@ class AgentItemTimelineTest {
         )
     }
 
+    /** A waiting question with nothing parsed keeps Send disabled instead of posting `"questions":[]`. */
+    @Test
+    fun questionWithoutParsedQuestionsHasNoAnswer() {
+        assertNull(agentQuestionAnswers(emptyList(), emptyMap(), emptyMap()))
+    }
+
+    /** Helpers unwrap shell commands, format durations, flatten plan Markdown and classify diff lines. */
     @Test
     fun presentationHelpersReadLikeAPerson() {
         assertEquals("python3 greet.py", agentDisplayCommand("/usr/bin/zsh -lc 'python3 greet.py'"))
@@ -208,13 +225,16 @@ class AgentItemTimelineTest {
         assertEquals(AgentDiffLine.Removed, agentDiffLine("-  return y"))
     }
 
+    /** Reads a timeline row's agent item the way the transcript does. */
     private fun read(row: TimelineMessage): AgentItem? = AgentItemReader.read(row.record, row.projected)
 
+    /** Loads the recorded Claude question, cut to its first [events], and returns its question item. */
     private fun question(events: Int = Int.MAX_VALUE): AgentItem =
         AgentRecordingFixtures
             .load("claude_question", events = events)
             .mapNotNull(::read)
             .single { it.body is AgentItemBody.Question }
 
+    /** Names an item body by its lowercase class, for compact type assertions. */
     private fun AgentItemBody.typeName(): String = javaClass.simpleName.lowercase()
 }
