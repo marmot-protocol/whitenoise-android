@@ -1,0 +1,38 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupMemberRosterRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "fun GroupMemberRosterRow(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-049"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "R.string.you",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "R.string.you",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

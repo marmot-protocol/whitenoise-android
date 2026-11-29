@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,7 +51,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -72,7 +73,6 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -114,7 +114,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
-import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.ErrorCallout
@@ -122,7 +121,6 @@ import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -158,7 +156,6 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -291,7 +288,7 @@ internal fun GroupDetailsScreen(
         val showHeaderIdentity by remember(detailsScrollState, controller) {
             derivedStateOf { detailsScrollState.value > 0 && headerBottom > 0f && nameBottom <= headerBottom }
         }
-        val membersScrollState = key(controller) { rememberScrollState() }
+        val membersListState = key(controller) { rememberLazyListState() }
         // Saved together so a recreated shortcut-opened Members page reopens with its Back-to-chat origin.
         var membersExpanded by rememberSaveable(controller.group.groupIdHex) {
             mutableStateOf(autoOpenMembers && !controller.isDm)
@@ -1317,6 +1314,170 @@ internal fun GroupDetailsScreen(
             }
             leaveBlockedNotice(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
+        val rosterLoadStatus: @Composable () -> Unit = {
+            GroupRosterLoadStatus(
+                state = controller.memberRosterState,
+                onRetry = {
+                    scope.launch { controller.retryMembers() }
+                },
+            )
+        }
+        // #612 order (groupMembersInDisplayOrder) over display names resolved once into a map, so the sort
+        // does pure reads. Prefetch member profiles here so the title map can stay a pure read
+        // (contactDisplayNameCached); the profile/nickname revision key rebuilds it once names or local
+        // aliases land, and an unchanged map skips the re-sort.
+        val memberRoster: @Composable () -> GroupMemberRosterLists = {
+            val presentedMembers = controller.presentedMembers
+            LaunchedEffect(presentedMembers, controller.pendingInviteMemberRefs) {
+                appState.requestProfiles(
+                    presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs,
+                )
+            }
+            val memberTitlesByHex =
+                remember(presentedMembers, appState.profileRevisionForCompose) {
+                    presentedMembers.associate {
+                        it.memberIdHex to appState.contactDisplayNameCached(it.memberIdHex)
+                    }
+                }
+            val displayedMembers =
+                remember(presentedMembers, activeAccountIdHex, memberTitlesByHex) {
+                    groupMembersInDisplayOrder(
+                        presentedMembers,
+                        memberTitlesByHex,
+                        isSelf = { GroupProjector.isActiveAccountMember(it, activeAccountIdHex) },
+                        isAdmin = controller::isAdmin,
+                    )
+                }
+            val memberNeedle = memberQuery.trim()
+            val visibleMembers =
+                when {
+                    memberNeedle.isNotEmpty() ->
+                        displayedMembers.filter {
+                            GroupMemberIdentitySearch.matches(
+                                memberNeedle,
+                                memberResolution.hex,
+                                it.memberIdHex,
+                                memberTitlesByHex[it.memberIdHex].orEmpty(),
+                            )
+                        }
+                    membersExpanded || displayedMembers.size <= GROUP_MEMBERS_PREVIEW_COUNT ->
+                        displayedMembers
+                    else -> displayedMembers.take(GROUP_MEMBERS_PREVIEW_COUNT)
+                }
+            GroupMemberRosterLists(displayedMembers, visibleMembers)
+        }
+        // The members heading with its search toggle and field, then the search status.
+        val memberHeader: @Composable (List<AppGroupMemberRecordFfi>) -> Unit = { visibleMembers ->
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    SettingsSection(stringResource(R.string.members))
+                }
+                IconButton(
+                    onClick = {
+                        memberSearchOpen = !memberSearchOpen
+                        if (!memberSearchOpen) memberQuery = ""
+                    },
+                    modifier = Modifier.padding(end = Dimens.spaceSm),
+                ) {
+                    Icon(
+                        painterResource(
+                            if (memberSearchOpen) R.drawable.ic_close else R.drawable.ic_search,
+                        ),
+                        contentDescription = stringResource(R.string.search_members),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            val memberSearchCollapse = rememberSearchCollapse(memberSearchOpen)
+            if (memberSearchOpen || memberSearchCollapse.closing) {
+                // The slot keeps its height while the closed field shrinks into the icon.
+                Box(Modifier.fillMaxWidth().searchCollapseHost(memberSearchCollapse)) {
+                    if (memberSearchOpen) {
+                        CompositionLocalProvider(LocalSearchCollapse provides memberSearchCollapse) {
+                            FlowSearchField(
+                                value = memberQuery,
+                                onValueChange = { memberQuery = it },
+                                placeholder = stringResource(R.string.search_members),
+                                clipboardInput = GroupMemberIdentitySearch::clipboardInput,
+                                modifier =
+                                    Modifier
+                                        .testTag("chat_info.member_search")
+                                        .padding(horizontal = Dimens.spaceLg)
+                                        .padding(bottom = Dimens.spaceSm)
+                                        .searchExpandReveal(memberQuery),
+                            )
+                        }
+                    } else {
+                        val heightDp =
+                            with(LocalDensity.current) { memberSearchCollapse.hostHeightPx.toDp() }
+                        Spacer(Modifier.fillMaxWidth().height(heightDp))
+                    }
+                }
+            }
+            val memberNeedle = memberQuery.trim()
+            if (memberResolution.resolving) {
+                val resolvingDescription = stringResource(R.string.recipient_preview_resolving)
+                CircularProgressIndicator(
+                    Modifier
+                        .padding(horizontal = Dimens.spaceLg)
+                        .semantics {
+                            contentDescription = resolvingDescription
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                )
+            } else if (memberNeedle.isNotEmpty() && visibleMembers.isEmpty()) {
+                Text(
+                    stringResource(R.string.no_matches),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Dimens.spaceLg),
+                )
+                if (memberResolution.canRetry) {
+                    TextButton(onClick = { memberSearchRetry++ }) { Text(stringResource(R.string.retry)) }
+                }
+            }
+        }
+        val memberRow: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit =
+            { index, member, count, roster ->
+                GroupMemberRosterRow(
+                    appState = appState,
+                    controller = controller,
+                    member = member,
+                    index = index,
+                    count = count,
+                    isSelfRow = GroupProjector.isActiveAccountMember(member, activeAccountIdHex),
+                    mutationPending =
+                        controller.isMemberMutationPending(member.memberIdHex) ||
+                            activeMutation?.target == member.memberIdHex,
+                    nativeGroup = roster.token,
+                    suppressChrome = roster.suppressChrome,
+                )
+            }
+        val pendingInviteRow: @Composable (String) -> Unit = { invite ->
+            val inviteNpub = appState.npubForDisplay(invite)
+            PendingGroupInviteRow(
+                title = appState.displayName(invite),
+                subtitle =
+                    stringResource(
+                        R.string.invite_pending,
+                        IdentityFormatter.short(inviteNpub),
+                    ),
+                avatarSeed = invite,
+                avatarUrl = appState.contactAvatarSource(invite),
+                onClick =
+                    if (inviteNpub.isBlank()) {
+                        {}
+                    } else {
+                        { clipboard.copy(inviteNpub) }
+                    },
+            )
+        }
         val memberContent: @Composable () -> Unit = {
             if (!isDm) {
                 // Keep the member header, identities, pending invitations and the
@@ -1324,212 +1485,15 @@ internal fun GroupDetailsScreen(
                 // already provides Material touch heights and internal padding.
                 Column(Modifier.testTag("chat_info.members")) {
                     if (!rosterReady) {
-                        GroupRosterLoadStatus(
-                            state = controller.memberRosterState,
-                            onRetry = {
-                                scope.launch { controller.retryMembers() }
-                            },
-                        )
+                        rosterLoadStatus()
                     } else {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f)) {
-                                SettingsSection(stringResource(R.string.members))
-                            }
-                            IconButton(
-                                onClick = {
-                                    memberSearchOpen = !memberSearchOpen
-                                    if (!memberSearchOpen) memberQuery = ""
-                                },
-                                modifier = Modifier.padding(end = Dimens.spaceSm),
-                            ) {
-                                Icon(
-                                    painterResource(
-                                        if (memberSearchOpen) R.drawable.ic_close else R.drawable.ic_search,
-                                    ),
-                                    contentDescription = stringResource(R.string.search_members),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        val memberSearchCollapse = rememberSearchCollapse(memberSearchOpen)
-                        if (memberSearchOpen || memberSearchCollapse.closing) {
-                            // The slot keeps its height while the closed field shrinks into the icon.
-                            Box(Modifier.fillMaxWidth().searchCollapseHost(memberSearchCollapse)) {
-                                if (memberSearchOpen) {
-                                    CompositionLocalProvider(LocalSearchCollapse provides memberSearchCollapse) {
-                                        FlowSearchField(
-                                            value = memberQuery,
-                                            onValueChange = { memberQuery = it },
-                                            placeholder = stringResource(R.string.search_members),
-                                            clipboardInput = GroupMemberIdentitySearch::clipboardInput,
-                                            modifier =
-                                                Modifier
-                                                    .testTag("chat_info.member_search")
-                                                    .padding(horizontal = Dimens.spaceLg)
-                                                    .padding(bottom = Dimens.spaceSm)
-                                                    .searchExpandReveal(memberQuery),
-                                        )
-                                    }
-                                } else {
-                                    val heightDp =
-                                        with(LocalDensity.current) { memberSearchCollapse.hostHeightPx.toDp() }
-                                    Spacer(Modifier.fillMaxWidth().height(heightDp))
-                                }
-                            }
-                        }
-                        // #612: render members in a deterministic order — you first,
-                        // then other admins alpha by display name, then non-admins
-                        // alpha by display name, with memberIdHex as a stable
-                        // tiebreaker. Display names are resolved once into a map so
-                        // the comparator does pure reads. lowercase(Locale.ROOT) keeps
-                        // ordering consistent across device locales (e.g. Turkish I).
-                        // Prefetch member profiles here so the title map below can stay a
-                        // pure read (contactDisplayNameCached); the profile/nickname
-                        // revision key recomposes the sort once names or local aliases land.
-                        val presentedMembers = controller.presentedMembers
-                        LaunchedEffect(presentedMembers, controller.pendingInviteMemberRefs) {
-                            appState.requestProfiles(
-                                presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs,
-                            )
-                        }
-                        val memberTitlesByHex =
-                            remember(presentedMembers, appState.profileRevisionForCompose) {
-                                presentedMembers.associate {
-                                    it.memberIdHex to appState.contactDisplayNameCached(it.memberIdHex)
-                                }
-                            }
-                        val displayedMembers =
-                            remember(
-                                presentedMembers,
-                                activeAccountIdHex,
-                                memberTitlesByHex,
-                            ) {
-                                presentedMembers.sortedWith(
-                                    compareBy(
-                                        { !GroupProjector.isActiveAccountMember(it, activeAccountIdHex) },
-                                        { !controller.isAdmin(it) },
-                                        { memberTitlesByHex[it.memberIdHex]?.lowercase(Locale.ROOT).orEmpty() },
-                                        { it.memberIdHex.lowercase(Locale.ROOT) },
-                                    ),
-                                )
-                            }
+                        val (displayedMembers, visibleMembers) = memberRoster()
+                        memberHeader(visibleMembers)
                         val memberNeedle = memberQuery.trim()
-                        val visibleMembers =
-                            when {
-                                memberNeedle.isNotEmpty() ->
-                                    displayedMembers.filter {
-                                        GroupMemberIdentitySearch.matches(
-                                            memberNeedle,
-                                            memberResolution.hex,
-                                            it.memberIdHex,
-                                            memberTitlesByHex[it.memberIdHex].orEmpty(),
-                                        )
-                                    }
-                                membersExpanded || displayedMembers.size <= GROUP_MEMBERS_PREVIEW_COUNT ->
-                                    displayedMembers
-                                else -> displayedMembers.take(GROUP_MEMBERS_PREVIEW_COUNT)
-                            }
-                        if (memberResolution.resolving) {
-                            val resolvingDescription = stringResource(R.string.recipient_preview_resolving)
-                            CircularProgressIndicator(
-                                Modifier
-                                    .padding(horizontal = Dimens.spaceLg)
-                                    .semantics {
-                                        contentDescription = resolvingDescription
-                                        liveRegion = LiveRegionMode.Polite
-                                    },
-                            )
-                        } else if (memberNeedle.isNotEmpty() && visibleMembers.isEmpty()) {
-                            Text(
-                                stringResource(R.string.no_matches),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                            )
-                            if (memberResolution.canRetry) {
-                                TextButton(onClick = { memberSearchRetry++ }) { Text(stringResource(R.string.retry)) }
-                            }
-                        }
-                        // Row taps route into the profile sheet, which carries the same
-                        // admin actions (grant/revoke admin, remove) the old per-row menu
-                        // exposed (#444/#635 scope rules).
-                        val rosterToken = remember(detailsMorph, membersExpanded) { Any() }
-                        val rosterBorder = amoledOutlineBorder()
-                        val roster =
-                            dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface(
-                                destination = if (membersExpanded) "members" else null,
-                                surface = "members-roster",
-                                horizontalInset = 16.dp,
-                                registrationToken = rosterToken,
-                                strokeColor = if (rosterBorder != null) Color.White else Color.Unspecified,
-                            )
-                        Column(Modifier.fillMaxWidth().then(roster.first)) {
+                        val roster = rememberGroupMemberRosterSurface(detailsMorph, membersExpanded)
+                        Column(Modifier.fillMaxWidth().then(roster.modifier)) {
                             GroupMemberIdentityRows(visibleMembers) { index, member ->
-                                val isSelfRow = GroupProjector.isActiveAccountMember(member, activeAccountIdHex)
-                                val rowMutationPending =
-                                    controller.isMemberMutationPending(member.memberIdHex) ||
-                                        activeMutation?.target == member.memberIdHex
-                                // Only another member with a presentable identity has a profile to
-                                // open, so self and unresolved rows stay inert and chevron-free.
-                                val profileNpub =
-                                    if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
-                                val opensProfile = profileNpub.isNotBlank()
-                                val memberTitle =
-                                    if (isSelfRow) {
-                                        stringResource(R.string.you)
-                                    } else {
-                                        controller.memberDisplayName(member)
-                                    }
-                                // The title actually shown decides: a member titled by their own key copies it (#3565).
-                                val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
-                                val profileLaunch =
-                                    rememberMeasuredControlClick { origin ->
-                                        appState.presentProfile(profileNpub, origin = origin)
-                                    }
-                                ChatInfoMemberCard(
-                                    index = index,
-                                    count = visibleMembers.size,
-                                    suppressChrome = roster.second,
-                                    nativeGroup = rosterToken,
-                                    nativeKey = member.memberIdHex,
-                                    modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
-                                ) {
-                                    PersonRow(
-                                        segmented = false,
-                                        title = memberTitle,
-                                        subtitle = memberRoleLabel(controller.isAdmin(member), rowMutationPending),
-                                        publicKey = profileNpub.takeIf { titleIsKey },
-                                        publicKeyInTitle = true,
-                                        avatarSeed = member.memberIdHex,
-                                        avatarUrl = controller.memberAvatarUrl(member),
-                                        followedAccount = member.memberIdHex,
-                                        modifier =
-                                            if (index == 0) {
-                                                profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
-                                            } else {
-                                                profileLaunch.first
-                                            },
-                                        onClick =
-                                            if (opensProfile) {
-                                                profileLaunch.second
-                                            } else {
-                                                null
-                                            },
-                                        trailing =
-                                            if (opensProfile) {
-                                                { ChatInfoRowChevron() }
-                                            } else {
-                                                null
-                                            },
-                                        avatarDomain = AvatarImageLoader.publicProfiles(),
-                                    )
-                                }
+                                memberRow(index, member, visibleMembers.size, roster)
                             }
                         }
                         val canExpandMembers =
@@ -1559,25 +1523,7 @@ internal fun GroupDetailsScreen(
                                 }
                             }
                         }
-                        controller.pendingInviteMemberRefs.forEach { invite ->
-                            val inviteNpub = appState.npubForDisplay(invite)
-                            PendingGroupInviteRow(
-                                title = appState.displayName(invite),
-                                subtitle =
-                                    stringResource(
-                                        R.string.invite_pending,
-                                        IdentityFormatter.short(inviteNpub),
-                                    ),
-                                avatarSeed = invite,
-                                avatarUrl = appState.contactAvatarSource(invite),
-                                onClick =
-                                    if (inviteNpub.isBlank()) {
-                                        {}
-                                    } else {
-                                        { clipboard.copy(inviteNpub) }
-                                    },
-                            )
-                        }
+                        controller.pendingInviteMemberRefs.forEach { pendingInviteRow(it) }
                     }
                 }
             }
@@ -1586,12 +1532,32 @@ internal fun GroupDetailsScreen(
             val closeMembers = { if (membersAutoOpened) onBack() else membersExpanded = false }
             BackHandler(onBack = closeMembers)
             detailsRoute {
+                // Lazy: opening a large group composes only the member rows on screen.
+                val lists = if (rosterReady) memberRoster() else null
+                val placedMembers = remember(membersListState) { { membersListState.placedMemberSpan() } }
+                val roster = rememberGroupMemberRosterSurface(detailsMorph, membersExpanded, placedMembers)
                 GroupMembersScreen(
                     onBack = closeMembers,
-                    scrollState = membersScrollState,
+                    listState = membersListState,
                     feedback = groupFeedback,
-                    content = memberContent,
-                )
+                    listModifier = roster.modifier,
+                ) {
+                    if (lists == null) {
+                        item(key = "roster-status") { rosterLoadStatus() }
+                    } else {
+                        val visibleMembers = lists.visible
+                        val keys = groupMemberRowKeys(visibleMembers)
+                        item(key = "roster-header") { Column { memberHeader(visibleMembers) } }
+                        items(
+                            count = visibleMembers.size,
+                            key = { keys[it] },
+                            contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
+                        ) { index ->
+                            memberRow(index, visibleMembers[index], visibleMembers.size, roster)
+                        }
+                        items(controller.pendingInviteMemberRefs) { pendingInviteRow(it) }
+                    }
+                }
             }
             return@PreparedGroupAvatarContent
         }

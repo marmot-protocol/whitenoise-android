@@ -467,14 +467,6 @@
         ]
       },
       {
-        "surface": "string:you",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.you",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
         "surface": "string:large_group_invite_confirm_message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
         "anchor": "R.string.large_group_invite_confirm_message",
@@ -670,14 +662,6 @@
           "GRP-001",
           "GRP-008",
           "GRP-010"
-        ]
-      },
-      {
-        "surface": "R.string.you",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.you",
-        "test_ids": [
-          "GRP-001"
         ]
       },
       {

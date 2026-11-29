@@ -103,7 +103,7 @@ internal fun rememberSettingsRouteClick(
 /** A caller declares the actual native group; absent outlines never acquire synthetic chrome. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 internal fun rememberSettingsNativeSurface(
     destination: Any?,
     fill: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -113,6 +113,7 @@ internal fun rememberSettingsNativeSurface(
     registrationToken: Any? = null,
     strokeColor: Color = if (isAmoledSurfaceTheme()) MaterialTheme.colorScheme.outline else Color.Unspecified,
     onMeasured: ((SurfaceMorphCard?) -> Unit)? = null,
+    verticalSpan: (() -> Pair<Float, Float>?)? = null,
 ): Pair<Modifier, () -> Boolean> {
     val morph = LocalSettingsCardMorph.current
     val page = morph?.page
@@ -133,6 +134,14 @@ internal fun rememberSettingsNativeSurface(
     if (page == null && onMeasured == null) return Modifier to { false }
     val modifier =
         Modifier.onGloballyPositioned { coordinates ->
+            // A lazy list reports the part of itself its group's rows occupy; none placed means no group on screen.
+            val span =
+                verticalSpan?.let {
+                    it() ?: run {
+                        page?.removeDestination(token)
+                        return@onGloballyPositioned
+                    }
+                }
             // boundsInWindow clips tall content; layout size and local origin retain the true perimeter.
             val clipped = coordinates.motionBoundsOnScreen(view)
             val local = coordinates.localToWindow(Offset.Zero)
@@ -145,7 +154,9 @@ internal fun rememberSettingsNativeSurface(
                     androidx.compose.ui.geometry
                         .Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()),
                 )
-            val rect = Rect(measured.left + inset, measured.top, measured.right - inset, measured.bottom)
+            val top = measured.top + (span?.first ?: 0f)
+            val bottom = if (span == null) measured.bottom else measured.top + span.second
+            val rect = Rect(measured.left + inset, top, measured.right - inset, bottom)
             val corners =
                 when (val native = shape.createOutline(rect.size, direction, density)) {
                     is Outline.Rounded -> native.roundRect
