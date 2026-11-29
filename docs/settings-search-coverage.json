@@ -1050,6 +1050,10 @@
     "EmojiSetPreview": {
       "owner": "One emoji set, an entity page reached from the Emoji sets browser",
       "catalog_id": "CustomEmoji.emoji_sets"
+    },
+    "AgentKeyReview": {
+      "owner": "The agent key check, a page reached from the AI Agents Review agent key row",
+      "catalog_id": "AiAgents.review_agent_key"
     }
   },
   "exclusions": {

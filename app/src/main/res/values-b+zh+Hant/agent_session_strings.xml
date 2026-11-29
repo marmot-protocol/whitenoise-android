@@ -6,12 +6,11 @@
     <string name="agent_activity_empty">這段聊天中沒有代理活動</string>
     <string name="agent_activity_older">更早</string>
     <string name="agent_activity_newer">較新</string>
-    <string name="agent_activity_retry">重新載入活動</string>
     <string name="agent_activity_page_failed">無法載入更多代理活動</string>
+    <string name="agent_activity_load_failed">無法載入代理活動</string>
     <string name="agent_activity_earlier">較早的活動</string>
     <string name="agent_thread_title">代理討論串</string>
     <string name="agent_thread_open">開啟討論串</string>
-    <string name="agent_thread_back">返回活動</string>
     <string name="agent_turn_working">工作中</string>
     <string name="agent_turn_worked_for">已工作 %1$s</string>
     <string name="agent_turn_finished">已完成</string>

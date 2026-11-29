@@ -8,12 +8,12 @@
     <string name="agent_activity_empty">No agent activity in this part of the chat</string>
     <string name="agent_activity_older">Older</string>
     <string name="agent_activity_newer">Newer</string>
-    <string name="agent_activity_retry">Retry loading activity</string>
     <string name="agent_activity_page_failed">Couldn\'t load more agent activity</string>
+    <!-- The Agent activity sheet could not load the chat's activity; a Retry button follows. -->
+    <string name="agent_activity_load_failed">Couldn\'t load agent activity</string>
     <string name="agent_activity_earlier">Earlier activity</string>
     <string name="agent_thread_title">Agent thread</string>
     <string name="agent_thread_open">Open thread</string>
-    <string name="agent_thread_back">Back to activity</string>
     <!-- Status line while an AI agent works on a request in a chat. -->
     <string name="agent_turn_working">Working</string>
     <!-- Status line after an AI agent finished a request. %1$s is a duration such as "1m 12s". -->

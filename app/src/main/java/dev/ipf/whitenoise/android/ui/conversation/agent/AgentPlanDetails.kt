@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentPlanEntryState
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
 import dev.ipf.whitenoise.android.ui.icons.filled.RadioButtonUnchecked
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** The opened part of a plan line: the plan's text and its steps with their progress. */
 @Composable
@@ -50,7 +51,7 @@ private fun AgentPlanEntryRow(entry: AgentPlanEntry) {
     Row(
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
         val glyph = Modifier.padding(top = 1.dp).size(14.dp)
         when (entry.state) {

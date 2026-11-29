@@ -2,18 +2,17 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,9 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
@@ -36,8 +36,10 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
-import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * An open question from the agent. Options look and behave like poll options; Send answer stays
@@ -133,7 +135,7 @@ private fun AgentAskedQuestion(
     answer: AgentAskedAnswer,
     controls: AgentAskedControls,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
         asked.header?.let { header ->
             Text(
                 text = header,
@@ -163,9 +165,12 @@ private fun AgentAskedQuestion(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        asked.options.forEach { option ->
-            AgentQuestionOptionRow(option, option.id in answer.options, asked.multiple, controls.enabled) {
-                controls.onSelect(option.id)
+        // Exclusive options are one radio group; independent ones are separate checkboxes.
+        Column(if (asked.multiple) Modifier else Modifier.selectableGroup()) {
+            asked.options.forEach { option ->
+                AgentQuestionOptionRow(option, option.id in answer.options, asked.multiple, controls.enabled) {
+                    controls.onSelect(option.id)
+                }
             }
         }
         if (asked.allowText && !asked.secret) {
@@ -173,14 +178,17 @@ private fun AgentAskedQuestion(
                 state = answer.text,
                 enabled = controls.enabled,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.agent_question_text_hint)) },
+                label = { Text(stringResource(R.string.agent_question_text_hint)) },
                 textStyle = MaterialTheme.typography.bodyMedium,
             )
         }
     }
 }
 
-/** A pill like a poll option: outlined, with a check and a thicker outline once chosen. */
+/**
+ * One answer option: a radio row for an exclusive choice, or a checkbox row when several options can be chosen,
+ * with the option's description beneath its label.
+ */
 @Composable
 private fun AgentQuestionOptionRow(
     option: AgentQuestionOption,
@@ -189,43 +197,63 @@ private fun AgentQuestionOptionRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(Radii.xl)
-    val selection =
-        if (multiple) {
-            Modifier.toggleable(value = selected, enabled = enabled, role = Role.Checkbox) { onClick() }
-        } else {
-            Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-        }
-    Column(
+    if (!multiple) {
+        WhiteNoiseChoiceRow(
+            title = option.label,
+            selected = selected,
+            onClick = onClick,
+            subtitle = option.description,
+            enabled = enabled,
+        )
+        return
+    }
+    Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .clip(shape)
-                .border(
-                    BorderStroke(
-                        if (selected) 2.dp else 1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    shape,
-                ).then(selection)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+                .heightIn(min = AgentOptionRowMinHeight)
+                .toggleable(value = selected, enabled = enabled, role = Role.Checkbox) { onClick() }
+                .padding(horizontal = WhiteNoiseSpacing.FormField),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = (if (selected) "✓  " else "") + option.label,
-            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
-            color = MaterialTheme.colorScheme.onSurface,
+        Checkbox(
+            checked = selected,
+            onCheckedChange = null,
+            enabled = enabled,
+            modifier = Modifier.clearAndSetSemantics {},
         )
-        option.description?.let { description ->
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = WhiteNoiseSpacing.FormField)
+                .padding(vertical = WhiteNoiseSpacing.Related),
+        ) {
             Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = option.label,
+                style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                color = optionLabelColor(enabled),
             )
+            option.description?.let { description ->
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
+
+/** Readable label colour, dimmed while the option cannot be chosen. */
+@Composable
+private fun optionLabelColor(enabled: Boolean): Color =
+    when {
+        enabled -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+/** Material's two-line list row height, matching the radio rows of exclusive options. */
+private val AgentOptionRowMinHeight = 56.dp
 
 /** Small secondary note shown beneath a question card. */
 @Composable
@@ -234,6 +262,6 @@ private fun AgentQuestionNote(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 2.dp),
+        modifier = Modifier.padding(top = Dimens.spaceXxs),
     )
 }

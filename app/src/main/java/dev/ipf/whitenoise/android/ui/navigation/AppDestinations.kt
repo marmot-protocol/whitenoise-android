@@ -76,6 +76,9 @@ internal enum class SettingsDetail {
 
     /** One emoji set's preview; its argument is the set's coordinate. */
     EmojiSetPreview,
+
+    /** Checks an AI agent's public key before opening its profile, opened from AI Agents. */
+    AgentKeyReview,
 }
 
 internal fun firstRunHelpDetail(team: Boolean) = if (team) SettingsDetail.Support else SettingsDetail.LearnWhiteNoise

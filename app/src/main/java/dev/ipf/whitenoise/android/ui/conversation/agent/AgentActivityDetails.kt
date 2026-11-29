@@ -33,6 +33,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.formatAgentOperationArguments
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** The opened part of an activity line: output, diffs, a plan, thinking or error details. */
 @Composable
@@ -40,7 +42,7 @@ internal fun AgentActivityDetails(
     item: AgentItem,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
         when (val body = item.body) {
             is AgentItemBody.Tool -> AgentToolDetails(item, body)
             is AgentItemBody.Plan -> AgentPlanDetails(body)
@@ -178,7 +180,7 @@ private fun AgentCodeBlock(text: AnnotatedString) {
             modifier =
                 Modifier
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = Dimens.spaceMd, vertical = WhiteNoiseSpacing.Related),
             style =
                 MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FontFamily.Monospace,

@@ -38,6 +38,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ExpandLess
 import dev.ipf.whitenoise.android.ui.icons.filled.ExpandMore
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * One step of the agent's work: a tool call, its thinking, a task, a notice, an error, or an
@@ -70,16 +72,16 @@ internal fun AgentActivityLine(
                         } else {
                             Modifier
                         },
-                    ).padding(horizontal = 4.dp),
+                    ).padding(horizontal = Dimens.spaceXs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
             val accent = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             Icon(
                 imageVector = agentActivityIcon(item),
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(AgentLineIconSize),
             )
             AgentActivityLabel(
                 title = title,
@@ -91,7 +93,15 @@ internal fun AgentActivityLine(
             AgentActivityTrailing(item, expandable, expanded)
         }
         if (expanded) {
-            AgentActivityDetails(item, Modifier.padding(start = 28.dp, top = 2.dp, bottom = 6.dp))
+            // Details start under the title: the line inset, its icon and the gap after it.
+            AgentActivityDetails(
+                item,
+                Modifier.padding(
+                    start = Dimens.spaceXs + AgentLineIconSize + WhiteNoiseSpacing.Related,
+                    top = Dimens.spaceXxs,
+                    bottom = WhiteNoiseSpacing.Related,
+                ),
+            )
         }
     }
 }
@@ -108,7 +118,7 @@ private fun AgentActivityLabel(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
         Text(
             text = title,
@@ -173,4 +183,7 @@ private fun agentFailureLabel(item: AgentItem): String? {
 }
 
 private val AgentLineMinHeight = 32.dp
+
+/** The kind icon at the start of an activity line; expanded details align past it. */
+private val AgentLineIconSize = 16.dp
 private val AgentTappableLineMinHeight = 48.dp

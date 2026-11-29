@@ -19,9 +19,9 @@
         ]
       },
       {
-        "surface": "AgentActivityStatus",
+        "surface": "AgentActivityHistoryState",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
-        "anchor": "fun AgentActivityStatus(",
+        "anchor": "fun AgentActivityHistoryState(",
         "test_ids": [
           "CON-060"
         ]
@@ -59,9 +59,17 @@
         ]
       },
       {
-        "surface": "R.string.agent_activity_retry",
+        "surface": "R.string.agent_activity_load_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
-        "anchor": "R.string.agent_activity_retry",
+        "anchor": "R.string.agent_activity_load_failed",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
+        "anchor": "R.string.retry",
         "test_ids": [
           "CON-060"
         ]

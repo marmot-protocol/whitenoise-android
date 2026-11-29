@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "AgentKeyReviewRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
+        "anchor": "fun AgentKeyReviewRoute(",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
         "surface": "AgentKeyReviewScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
         "anchor": "fun AgentKeyReviewScreen(",

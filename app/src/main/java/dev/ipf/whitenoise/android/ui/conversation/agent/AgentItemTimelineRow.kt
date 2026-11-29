@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
  * One agent item in the transcript, at the latest version MDK holds.
@@ -64,14 +65,14 @@ internal fun AgentItemTimelineRow(
                 Modifier
                     .fillMaxWidth()
                     .padding(start = if (groupChrome) AgentAvatarGutter else 0.dp, end = AgentTrailingGutter),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
         ) {
             if (groupChrome && context.showSenderName) {
                 EmojiLabel(
                     text = agentName,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(start = Dimens.spaceXs, bottom = Dimens.spaceXxs),
                 )
             }
             AgentItemContent(agentItem, actions, Modifier.widthIn(max = AgentContentMaxWidth))
@@ -110,7 +111,7 @@ internal fun AgentItemContent(
             text = stringResource(R.string.agent_activity_earlier),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier.padding(horizontal = 4.dp),
+            modifier = modifier.padding(horizontal = Dimens.spaceXs),
         )
     }
     when (agentItemLayout(item)) {

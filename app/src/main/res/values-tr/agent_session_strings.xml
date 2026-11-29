@@ -6,12 +6,11 @@
     <string name="agent_activity_empty">Sohbetin bu bölümünde ajan etkinliği yok</string>
     <string name="agent_activity_older">Daha eski</string>
     <string name="agent_activity_newer">Daha yeni</string>
-    <string name="agent_activity_retry">Etkinliği yeniden yükle</string>
     <string name="agent_activity_page_failed">Daha fazla ajan etkinliği yüklenemedi</string>
+    <string name="agent_activity_load_failed">Ajan etkinliği yüklenemedi</string>
     <string name="agent_activity_earlier">Önceki etkinlik</string>
     <string name="agent_thread_title">Ajanın ileti dizisi</string>
     <string name="agent_thread_open">İleti dizisini aç</string>
-    <string name="agent_thread_back">Etkinliğe dön</string>
     <string name="agent_turn_working">Çalışıyor</string>
     <string name="agent_turn_worked_for">%1$s çalıştı</string>
     <string name="agent_turn_finished">Bitti</string>

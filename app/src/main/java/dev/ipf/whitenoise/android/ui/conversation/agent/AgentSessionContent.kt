@@ -2,8 +2,11 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.input.TextFieldState
@@ -19,13 +22,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -69,10 +75,11 @@ private fun AgentSessionControls(
     val newSession = stringResource(R.string.agent_session_new)
     Column(modifier.fillMaxWidth()) {
         AgentRequestStatusLabel(actions)
+        // Settings read as rows with their current value; the session's actions follow as buttons.
+        session.settings.forEach { setting -> AgentSessionSettingControl(setting, actions) }
         TextButton(enabled = actions.canSend, onClick = { actions.onSend(AgentRequest.NewSession(newSession)) }) {
             Text(newSession)
         }
-        session.settings.forEach { setting -> AgentSessionSettingControl(setting, actions) }
         session.actions.forEach { action ->
             TextButton(
                 enabled = actions.canSend,
@@ -99,16 +106,7 @@ private fun AgentSessionSettingControl(
     actions: AgentItemActions,
 ) {
     var expanded by rememberSaveable(setting.id) { mutableStateOf(false) }
-    val label = listOfNotNull(setting.label, setting.value).joinToString(" · ")
-    val disclosureState =
-        stringResource(if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed)
-    TextButton(
-        enabled = actions.canSend,
-        onClick = { expanded = !expanded },
-        modifier = Modifier.semantics { stateDescription = disclosureState },
-    ) {
-        Text(label)
-    }
+    AgentSessionSettingRow(setting, expanded, actions.canSend) { expanded = !expanded }
     if (!expanded) return
     val apply: (String) -> Unit = { value ->
         expanded = false
@@ -130,6 +128,51 @@ private fun AgentSessionSettingControl(
     }
 }
 
+/**
+ * A setting as a disclosure row: its name, its current value beneath, and the shared chevron. The row carries the
+ * expanded or collapsed state for assistive technologies.
+ */
+@Composable
+private fun AgentSessionSettingRow(
+    setting: AgentSessionSetting,
+    expanded: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    val disclosureState =
+        stringResource(if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = AgentSettingRowMinHeight)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onToggle)
+                .semantics(mergeDescendants = true) { stateDescription = disclosureState }
+                .padding(horizontal = WhiteNoiseSpacing.Related, vertical = WhiteNoiseSpacing.Related),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = setting.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color =
+                    if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            setting.value?.let { value ->
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        DisclosureChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Material's two-line list row height for a setting and its value. */
+private val AgentSettingRowMinHeight = 56.dp
+
 /** Free-text editor for a setting, enabling Apply only for a non-blank value that differs from the current one. */
 @Composable
 private fun AgentSessionSettingInput(
@@ -143,7 +186,7 @@ private fun AgentSessionSettingInput(
         state = input,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text(setting.label) },
+        label = { Text(setting.label) },
     )
     TextButton(
         enabled = enabled && value.isNotEmpty() && value != setting.value,

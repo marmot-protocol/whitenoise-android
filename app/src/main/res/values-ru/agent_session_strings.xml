@@ -6,12 +6,11 @@
     <string name="agent_activity_empty">В этой части чата нет действий агента</string>
     <string name="agent_activity_older">Раньше</string>
     <string name="agent_activity_newer">Позже</string>
-    <string name="agent_activity_retry">Загрузить действия ещё раз</string>
     <string name="agent_activity_page_failed">Не удалось загрузить другие действия агента</string>
+    <string name="agent_activity_load_failed">Не удалось загрузить действия агента</string>
     <string name="agent_activity_earlier">Предыдущие действия</string>
     <string name="agent_thread_title">Ветка агента</string>
     <string name="agent_thread_open">Открыть ветку</string>
-    <string name="agent_thread_back">Вернуться к действиям</string>
     <string name="agent_turn_working">Работает</string>
     <string name="agent_turn_worked_for">Работал %1$s</string>
     <string name="agent_turn_finished">Готово</string>

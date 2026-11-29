@@ -18,7 +18,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,38 +59,19 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 internal fun AiAgentsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    onReviewKey: () -> Unit,
 ) {
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
     val active = appState.activeAccount
     val npub = active?.let { appState.npub(it.accountIdHex) }?.takeIf { it.startsWith(NPUB_PREFIX) }
-    val accountRef = appState.activeAccountRef
-    val generation = appState.runtimeGeneration
-    key(accountRef, generation) {
-        var reviewingKey by rememberSaveable { mutableStateOf(false) }
-        if (reviewingKey && npub != null) {
-            AgentKeyReviewScreen(
-                ownAccountId = active.accountIdHex,
-                normalizeReference = { reference ->
-                    runCatching { appState.marmotOrNull()?.normalizeMemberRef(reference) }.getOrNull()
-                },
-                onBack = { reviewingKey = false },
-                onOpenProfile = { agentNpub ->
-                    if (appState.activeAccountRef == accountRef && appState.runtimeGeneration == generation) {
-                        appState.presentProfile(agentNpub)
-                    }
-                },
-            )
-        } else {
-            AiAgentsContent(
-                npub = npub,
-                onBack = onBack,
-                onCopy = { label, value -> clipboard.copy(value, label) },
-                onOpenDocs = { openAgentConnectorDocs(context) },
-                onReviewKey = { reviewingKey = true },
-            )
-        }
-    }
+    AiAgentsContent(
+        npub = npub,
+        onBack = onBack,
+        onCopy = { label, value -> clipboard.copy(value, label) },
+        onOpenDocs = { openAgentConnectorDocs(context) },
+        onReviewKey = onReviewKey,
+    )
 }
 
 /**
@@ -350,7 +330,7 @@ private fun openAgentConnectorDocs(context: Context): Boolean {
     return runCatching { context.startActivity(intent) }.isSuccess
 }
 
-private const val NPUB_PREFIX = "npub1"
+internal const val NPUB_PREFIX = "npub1"
 private const val NPUB_PREFIX_CHARS = 12
 private const val NPUB_SUFFIX_CHARS = 5
 private val SetupCopyIconSize = 24.dp

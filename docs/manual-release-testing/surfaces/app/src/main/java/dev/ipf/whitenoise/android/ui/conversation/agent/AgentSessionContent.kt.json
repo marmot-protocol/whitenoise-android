@@ -28,6 +28,14 @@
         ]
       },
       {
+        "surface": "AgentSessionSettingRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionContent.kt",
+        "anchor": "fun AgentSessionSettingRow(",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
         "surface": "AgentSessionSettingControl",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionContent.kt",
         "anchor": "fun AgentSessionSettingControl(",

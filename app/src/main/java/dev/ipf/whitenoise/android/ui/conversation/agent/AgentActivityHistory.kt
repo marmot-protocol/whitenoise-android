@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,6 +40,8 @@ import dev.ipf.whitenoise.android.state.isUsableAgentSession
 import dev.ipf.whitenoise.android.state.latestAgentSession
 import dev.ipf.whitenoise.android.state.openTimelineWithFallback
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.common.StateAction
+import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -90,14 +91,12 @@ internal fun AgentActivityHistory(
             )
         }
     }
-    when {
-        history.disconnected ->
-            TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.agent_activity_retry)) }
-        page == null ->
-            AgentActivityStatus(R.string.agent_activity_loading)
-        rows.isEmpty() ->
-            AgentActivityEmpty()
-    }
+    AgentActivityHistoryState(
+        disconnected = history.disconnected,
+        loading = page == null,
+        empty = rows.isEmpty(),
+        onRetry = { attempt++ },
+    )
     if (!history.disconnected && page != null) {
         ActivityPagingControls(page, history.paging) { older ->
             scope.launch {
@@ -222,6 +221,35 @@ private fun TimelineMessageRecordFfi.mayChangeAgentSession(): Boolean {
     return kind == AgentItemReader.ITEM_KIND && (type == null || type == "session")
 }
 
+/**
+ * The sheet's non-list states through the shared state layout: a failure that says what went wrong with Retry,
+ * a labelled spinner while the first page loads, and the empty note. Draws nothing once rows are showing.
+ */
+@Composable
+internal fun AgentActivityHistoryState(
+    disconnected: Boolean,
+    loading: Boolean,
+    empty: Boolean,
+    onRetry: () -> Unit,
+) {
+    val stateModifier = Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.Section)
+    when {
+        disconnected ->
+            StateContent(
+                modifier = stateModifier,
+                message = stringResource(R.string.agent_activity_load_failed),
+                primary = StateAction(stringResource(R.string.retry), onClick = onRetry),
+            )
+        loading ->
+            StateContent(
+                modifier = stateModifier,
+                progress = true,
+                progressLabel = stringResource(R.string.agent_activity_loading),
+            )
+        empty -> AgentActivityEmpty()
+    }
+}
+
 private const val AGENT_SESSION_REFRESH_MS = 250L
 private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
 
@@ -243,14 +271,6 @@ private suspend fun openLatestAgentActivity(
             mode = ConversationOpenModeFfi.LATEST,
         )
     }
-
-/** Full-width status line for the activity sheet, such as the loading or disconnected message. */
-@Composable
-private fun AgentActivityStatus(
-    @StringRes label: Int,
-) {
-    Text(stringResource(label), Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.Section))
-}
 
 /**
  * Shows Older and Newer buttons only for directions the page can still extend, disabling both while a page request is

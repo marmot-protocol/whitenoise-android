@@ -62,7 +62,6 @@ class AgentSessionControlsScreenshotTest {
         val item = requireNotNull(AgentItemReader.read(row.record, row.projected))
         val session = item.body as AgentItemBody.Session
         val effort = session.settings.single { it.id == "effort" }
-        val settingLabel = "${effort.label} · ${effort.value}"
         val newValue = "medium"
         val settings =
             session.settings.map { setting ->
@@ -92,7 +91,8 @@ class AgentSessionControlsScreenshotTest {
         composeRule.onNodeWithText("Session controls").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_session_controls_$suffix.png")
         composeRule.onNodeWithText(newValue).assertDoesNotExist()
-        val disclosure = composeRule.onNodeWithText(settingLabel)
+        // The setting row merges its name and current value; it is found by the name.
+        val disclosure = composeRule.onNodeWithText(effort.label)
         val collapsed = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed")
         val expanded = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded")
         disclosure.assert(collapsed).performSemanticsAction(SemanticsActions.OnClick).assert(expanded)

@@ -14,7 +14,9 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,13 +32,49 @@ import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCanOfferPaste
+import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.withPrimaryClipForPaste
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+
+/**
+ * The Settings destination under AI Agents. It reviews keys for the account that was active when it opened, and
+ * returns to AI Agents when that account has no usable public key. A profile opens only while the same account and
+ * runtime are still active.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun AgentKeyReviewRoute(
+    appState: WhiteNoiseAppState,
+    onBack: () -> Unit,
+) {
+    val active = appState.activeAccount
+    val npub = active?.let { appState.npub(it.accountIdHex) }?.takeIf { it.startsWith(NPUB_PREFIX) }
+    val accountRef = appState.activeAccountRef
+    val generation = appState.runtimeGeneration
+    if (active == null || npub == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    key(accountRef, generation) {
+        AgentKeyReviewScreen(
+            ownAccountId = active.accountIdHex,
+            normalizeReference = { reference ->
+                runCatching { appState.marmotOrNull()?.normalizeMemberRef(reference) }.getOrNull()
+            },
+            onBack = onBack,
+            onOpenProfile = { agentNpub ->
+                if (appState.activeAccountRef == accountRef && appState.runtimeGeneration == generation) {
+                    appState.presentProfile(agentNpub)
+                }
+            },
+        )
+    }
+}
 
 /** Checks the public reference locally and shows its complete key before opening the normal profile flow. */
 @Suppress("FunctionNaming", "LongMethod")
@@ -94,7 +132,7 @@ internal fun AgentKeyReviewScreen(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
         ) {
             SettingsExplainer(stringResource(R.string.ai_agent_key_intro))
@@ -128,7 +166,8 @@ internal fun AgentKeyReviewScreen(
                 SettingsExplainer(stringResource(R.string.ai_agent_key_compare))
                 FullPublicKey(
                     npub = canonicalKey,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+                    // Aligned with the explainers and the field's text, not the field's outline.
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset),
                     testTag = "ai_agents.checked_key",
                     textAlign = TextAlign.Start,
                 )

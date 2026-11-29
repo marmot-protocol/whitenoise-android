@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ErrorOutline
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * The line at the start of a turn. While the agent works it says so and offers Stop; afterwards it
@@ -46,9 +49,9 @@ internal fun AgentTurnLine(
 ) {
     val failed = item.state == AgentItemState.Failed
     Row(
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = LineMinHeight).padding(start = 4.dp),
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = LineMinHeight).padding(start = Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
         when {
             item.state.isOpen ->
@@ -83,13 +86,19 @@ private fun AgentStopButton(actions: AgentItemActions) {
     val stopping = actions.status != AgentRequestStatus.Idle
     val stopWords = stringResource(R.string.agent_turn_stop)
     val description = stringResource(R.string.agent_turn_stop_description, actions.agentName)
+    val stoppingWords = stringResource(R.string.agent_turn_stopping)
     TextButton(
         onClick = { actions.onSend(AgentRequest.Interrupt(words = stopWords)) },
         enabled = actions.canSend,
-        modifier = Modifier.semantics { contentDescription = description },
+        // The description names the agent; while stopping, the visible state is announced with it.
+        modifier =
+            Modifier.semantics {
+                contentDescription = description
+                if (stopping) stateDescription = stoppingWords
+            },
     ) {
         Text(
-            text = if (stopping) stringResource(R.string.agent_turn_stopping) else stopWords,
+            text = if (stopping) stoppingWords else stopWords,
             style = MaterialTheme.typography.labelLarge,
         )
     }
@@ -136,7 +145,7 @@ internal fun AgentSessionDivider(
     val model = session?.settings?.firstOrNull { it.id == "model" }?.value
     val started = stringResource(R.string.agent_session_started, agentName)
     val label = model?.let { "$started · ${stringResource(R.string.agent_session_model, it)}" } ?: started
-    Box(modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related), contentAlignment = Alignment.Center) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

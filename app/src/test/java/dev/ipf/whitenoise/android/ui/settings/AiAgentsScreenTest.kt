@@ -385,13 +385,14 @@ class AiAgentsScreenTest {
         }
     }
 
-    /** The setup sheet copies the active account prompt and continues to the key review. */
+    /** The setup sheet copies the active account prompt, then asks Settings to open the key review page. */
     @Test
     fun screenCopiesTheReviewedPromptToTheSystemClipboard() {
         clearClipboard()
+        var reviewRequests = 0
         composeRule.setContent {
             WhiteNoiseTheme {
-                AiAgentsScreen(appState = appStateWithNpub(TEST_NPUB), onBack = {})
+                AiAgentsScreen(appState = appStateWithNpub(TEST_NPUB), onBack = {}, onReviewKey = { reviewRequests++ })
             }
         }
 
@@ -401,7 +402,7 @@ class AiAgentsScreenTest {
 
         assertEquals(app.getString(R.string.agent_connector_codex_prompt, TEST_NPUB), clipboardText())
         composeRule.onNodeWithTag("ai_agents.continue_setup").performClick()
-        composeRule.onNodeWithTag("ai_agents.key_input").assertExists()
+        composeRule.runOnIdle { assertEquals(1, reviewRequests) }
     }
 
     /** Composes the surface under test with the given fixture. */

@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,8 +12,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -20,10 +19,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
@@ -111,14 +109,8 @@ internal class ConversationAgentActivity(
                     open.value = false
                     threadPath.value = emptyList()
                 },
-                inThread = taskId != null,
+                onBack = taskId?.let { { threadPath.value = threadPath.value.dropLast(1) } },
             ) {
-                if (taskId != null) {
-                    TextButton(onClick = { threadPath.value = threadPath.value.dropLast(1) }) {
-                        val label = if (threadPath.value.size == 1) R.string.agent_thread_back else R.string.back
-                        Text(stringResource(label))
-                    }
-                }
                 AgentActivityHistory(appState, controller, readOnly || controller.group.pendingConfirmation, taskId)
             }
         }
@@ -148,17 +140,21 @@ internal fun SettingsGroupScope.agentActivityDetailsRow(onOpen: () -> Unit) {
     }
 }
 
-/** Presents the activity log without changing the chat's scroll position. */
+/**
+ * Presents the activity log without changing the chat's scroll position. Inside a subagent thread, [onBack] goes up
+ * one thread level from the header's Back and from system Back, and Close dismisses the whole sheet.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AgentActivitySheet(
     onClose: () -> Unit,
-    inThread: Boolean = false,
+    onBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     WhiteNoiseModalBottomSheet(onDismissRequest = onClose, containerColor = amoledSheetContainerColor()) {
-        val title = stringResource(if (inThread) R.string.agent_thread_title else R.string.agent_activity)
-        WhiteNoiseSheetHeader(title, onClose = onClose)
+        BackHandler(enabled = onBack != null) { onBack?.invoke() }
+        val title = stringResource(if (onBack != null) R.string.agent_thread_title else R.string.agent_activity)
+        WhiteNoiseSheetHeader(title, onClose = onClose, onBack = onBack)
         content()
     }
 }
@@ -181,7 +177,7 @@ internal fun AgentActivityList(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * SHEET_LIST_HEIGHT_SHARE),
+                .heightIn(max = LocalWindowInfo.current.containerDpSize.height * SHEET_LIST_HEIGHT_SHARE),
         contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related),
     ) {
         itemsIndexed(rows, key = { _, row -> row.presentationId }) { index, row ->

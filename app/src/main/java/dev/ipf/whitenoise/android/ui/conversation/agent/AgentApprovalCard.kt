@@ -8,12 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,9 +32,10 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
 import dev.ipf.whitenoise.android.ui.theme.Radii
-import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
-import dev.ipf.whitenoise.android.ui.theme.outlineButtonColors
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * An open approval: what the agent wants to do, and the choices the agent itself offers.
@@ -92,15 +91,15 @@ private fun AgentApprovalChoices(
     if (choices.size <= 2 && choices.all { it.label.length <= SIDE_BY_SIDE_LABEL_LENGTH }) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
             (choices.filterNot { it == primary } + listOfNotNull(primary)).forEach { choice ->
                 AgentChoiceButton(choice.label, choice == primary, actions.canSend) { send(choice) }
             }
         }
     } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
             val others = choices.filter { it.allows && it != primary } + choices.filterNot { it.allows }
             (listOfNotNull(primary) + others).forEach { choice ->
                 AgentChoiceButton(choice.label, choice == primary, actions.canSend, Modifier.fillMaxWidth()) {
@@ -112,8 +111,8 @@ private fun AgentApprovalChoices(
 }
 
 /**
- * The primary choice is a button; every other choice is a text button, so one action leads even on
- * AMOLED where filled buttons are drawn as outlines. All keep the 48 dp touch target.
+ * The primary choice is the shared task button; every other choice is a text button of the same height, so one
+ * action leads even on AMOLED where filled buttons are drawn as outlines. All keep at least the 48 dp touch target.
  */
 @Composable
 internal fun AgentChoiceButton(
@@ -123,22 +122,18 @@ internal fun AgentChoiceButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val sized = modifier.heightIn(min = AgentButtonHeight)
     val text: @Composable () -> Unit = {
         // A choice is read in full before it is sent: its scope can sit at the end of a long label.
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
     if (primary) {
-        Button(
+        WhiteNoiseButton(onClick = onClick, modifier = modifier, enabled = enabled) { text() }
+    } else {
+        TextButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = sized,
-            colors = outlineButtonColors(),
-            border = amoledOutlineBorder(enabled),
-            contentPadding = AgentButtonPadding,
-        ) { text() }
-    } else {
-        TextButton(onClick = onClick, enabled = enabled, modifier = sized, contentPadding = AgentButtonPadding) {
+            modifier = modifier.heightIn(min = WhiteNoiseButtonDefaults.TaskHeight),
+        ) {
             text()
         }
     }
@@ -173,8 +168,9 @@ internal fun AgentWaitingCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant),
     ) {
         Column(
+            // The same frame as poll and rejected-attachment cards, so in-chat cards line up.
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             content = content,
         )
     }
@@ -182,5 +178,3 @@ internal fun AgentWaitingCard(
 
 private const val APPROVAL_SUBJECT_MAX_LINES = 8
 private const val SIDE_BY_SIDE_LABEL_LENGTH = 14
-private val AgentButtonHeight = 40.dp
-private val AgentButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)

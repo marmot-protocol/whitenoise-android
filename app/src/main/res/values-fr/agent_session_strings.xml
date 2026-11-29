@@ -6,12 +6,11 @@
     <string name="agent_activity_empty">Aucune activité de l\'agent dans cette partie du chat</string>
     <string name="agent_activity_older">Plus ancienne</string>
     <string name="agent_activity_newer">Plus récente</string>
-    <string name="agent_activity_retry">Recharger l\'activité</string>
     <string name="agent_activity_page_failed">Impossible de charger la suite de l\'activité de l\'agent</string>
+    <string name="agent_activity_load_failed">Impossible de charger l\'activité de l\'agent</string>
     <string name="agent_activity_earlier">Activité précédente</string>
     <string name="agent_thread_title">Fil de l’agent</string>
     <string name="agent_thread_open">Ouvrir le fil</string>
-    <string name="agent_thread_back">Retour à l’activité</string>
     <string name="agent_turn_working">En cours</string>
     <string name="agent_turn_worked_for">A travaillé %1$s</string>
     <string name="agent_turn_finished">Terminé</string>
