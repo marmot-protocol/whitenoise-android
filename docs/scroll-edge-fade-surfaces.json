@@ -132,6 +132,17 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEmptyStates.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "chats",
+      "policy": "Keep the first-chat guidance and its actions reachable below fixed Chats controls in short windows.",
+      "test_ids": [
+        "CHL-001"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
       "calls": {
         "LazyColumn": 1

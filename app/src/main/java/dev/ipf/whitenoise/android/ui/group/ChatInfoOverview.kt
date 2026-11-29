@@ -42,7 +42,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeRow
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
-import dev.ipf.whitenoise.android.ui.theme.Typography
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.connectedRowBorder
@@ -83,7 +83,7 @@ internal fun QuickInfoAction(
             modifier = Modifier.clearAndSetSemantics {},
             color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
         )
     }
 }
@@ -102,6 +102,7 @@ internal fun ChatInfoQuickActions(
     onOpenSearch: (() -> Unit)?,
 ) {
     val gap = WhiteNoiseSpacing.Related
+    val columnGap = Dimens.spaceXs
     val profileLabel = stringResource(R.string.about)
     val addMembersLabel = stringResource(R.string.add_member)
     val muteLabel = stringResource(muteControl.labelRes)
@@ -116,10 +117,10 @@ internal fun ChatInfoQuickActions(
             searchLabel.takeIf { onOpenSearch != null },
         )
     BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = gap),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceMd, vertical = gap),
     ) {
-        val actionModifier = Modifier.width(quickActionWidth(maxWidth, gap, labels))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+        val actionModifier = Modifier.width(quickActionWidth(maxWidth, columnGap, labels))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(columnGap), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (onOpenProfile != null) {
                 val profileLaunch = rememberMeasuredControlClick(onOpenProfile)
                 QuickInfoAction(
@@ -176,12 +177,11 @@ private fun quickActionWidth(
     gap: Dp,
     labels: List<String>,
 ): Dp {
-    val captionStyle = MaterialTheme.typography.labelLarge
+    val captionStyle = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     val captionWidthPx = labels.maxOf { measurer.measure(it, captionStyle).multiParagraph.minIntrinsicWidth }
     return with(LocalDensity.current) {
-        val captionScale = captionStyle.fontSize.toDp().value / Typography.labelLarge.fontSize.value
-        val minimumWidthPx = ceil(maxOf((72.dp * captionScale.coerceAtLeast(1f)).toPx(), captionWidthPx)).toInt()
+        val minimumWidthPx = ceil(maxOf(48.dp.toPx(), captionWidthPx)).toInt()
         val availableWidthPx = availableWidth.roundToPx()
         // FlowRow rounds spacing up when deciding whether another action fits.
         val gapPx = ceil(gap.toPx()).toInt()

@@ -77,7 +77,6 @@ class NewMessageScreenshotTest {
             "new_message_address_pending_light.png",
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             resolving = true,
         )
 
@@ -87,7 +86,6 @@ class NewMessageScreenshotTest {
             dark = true,
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             resolving = true,
         )
 
@@ -98,17 +96,15 @@ class NewMessageScreenshotTest {
             amoled = true,
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             resolving = true,
         )
 
-    /** Failed address verification retains labeled directory results and retry, including large RTL. */
+    /** Failed address verification retains the directory results and retry, including large RTL. */
     @Test fun addressFailed() =
         capture(
             "new_message_address_failed.png",
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             lookupFailed = true,
         )
 
@@ -118,7 +114,6 @@ class NewMessageScreenshotTest {
             largeRtl = true,
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             lookupFailed = true,
         )
 
@@ -207,7 +202,6 @@ class NewMessageScreenshotTest {
         people: List<NewMessagePerson> = people(),
         search: RecipientUserSearchState = RecipientUserSearchState(),
         error: StartChatErrorUiState? = null,
-        identifier: Boolean = false,
         resolving: Boolean = false,
         lookupFailed: Boolean = false,
         clearQuery: Boolean = false,
@@ -221,7 +215,6 @@ class NewMessageScreenshotTest {
                         TextFieldState(query),
                         people,
                         search,
-                        identifier,
                         resolving,
                         true,
                         null,
@@ -230,7 +223,6 @@ class NewMessageScreenshotTest {
                         isValidNpub = { true },
                         startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
                         identifierLookupFailed = lookupFailed,
-                        addressFallback = identifier,
                     )
                 }
             }

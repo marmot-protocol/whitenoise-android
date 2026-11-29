@@ -10,6 +10,7 @@
 # golden-producing methods, which also supports focused local regeneration.
 
 *ScreenshotTest
+*.ChatListFirstRunInviteTest
 
 *.ConversationReverseDragSelectionTest.topEdgeHoldFromNewestRevealsOlderRowsAndExtendsSelection
 *.ConversationReverseDragSelectionTest.bottomEdgeHoldFromMiddleRevealsNewerRowsAndReversesAcrossAnchor

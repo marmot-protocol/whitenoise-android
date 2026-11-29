@@ -687,14 +687,12 @@ private fun NewMessageAccountScreen(
             queryState = queryState,
             people = people,
             search = userSearch,
-            identifierQuery = identifierQuery,
             resolvingIdentifier = identifierQuery && resolution.state == RecipientPreviewState.Resolving,
             connectQrEnabled = myQrContent != null,
             creatingHex = creatingHex,
             error = startChatError,
             retryableIdentifier = addressQuery,
             identifierLookupFailed = recipientAddressLookupFailed(query, resolution.state),
-            addressFallback = addressQuery && resolution.resolvedHex == null,
             actions =
                 NewMessageActions(
                     back = { leaveScreen(onBack) },

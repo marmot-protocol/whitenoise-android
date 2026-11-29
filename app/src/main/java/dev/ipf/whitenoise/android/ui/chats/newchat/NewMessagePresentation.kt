@@ -53,15 +53,6 @@ internal data class NewMessagePerson(
     val avatarUrl: String?,
 )
 
-/** Groups only established native provenance; radius never implies a following relationship. */
-internal fun newMessageSource(candidate: RecipientSearch.Candidate): Int =
-    when {
-        candidate.source != null -> R.string.new_message_source_chats
-        candidate.isFollowing -> R.string.new_message_source_following
-        candidate.searchProfile != null || candidate.searchRadius != null -> R.string.new_message_source_network
-        else -> R.string.new_message_source_local
-    }
-
 /** Screen callbacks stay with the existing flow owner, including QR and platform sharing. */
 internal data class NewMessageActions(
     val back: () -> Unit,
@@ -84,7 +75,6 @@ internal fun NewMessageContent(
     queryState: TextFieldState,
     people: List<NewMessagePerson>,
     search: RecipientUserSearchState,
-    identifierQuery: Boolean,
     resolvingIdentifier: Boolean,
     connectQrEnabled: Boolean,
     creatingHex: String?,
@@ -93,7 +83,6 @@ internal fun NewMessageContent(
     isValidNpub: (String) -> Boolean,
     retryableIdentifier: Boolean = false,
     identifierLookupFailed: Boolean = false,
-    addressFallback: Boolean = false,
     startingAs: StartingAccount? = null,
     inviteShareInProgress: Boolean = false,
 ) {
@@ -136,25 +125,17 @@ internal fun NewMessageContent(
                     lookupFailed = identifierLookupFailed,
                 )
             }
-            val groups =
-                if (query.isBlank() || (identifierQuery && !addressFallback)) {
-                    mapOf(R.string.new_message_people to people)
-                } else {
-                    people.groupBy { newMessageSource(it.candidate) }
-                }
-            groups.forEach { (heading, rows) ->
-                if (rows.isNotEmpty()) item { SettingsSection(stringResource(heading)) }
-                itemsIndexed(rows, key = { _, row -> row.candidate.accountIdHex }) { index, row ->
-                    NewMessagePersonRow(
-                        person = row,
-                        index = index,
-                        count = rows.size,
-                        enabled = !busy,
-                        creating = creatingHex == row.candidate.accountIdHex,
-                        onClick = { origin -> actions.person(row.candidate, origin) },
-                        onLongClick = { origin -> actions.profile(row.candidate, origin) },
-                    )
-                }
+            if (people.isNotEmpty()) item { SettingsSection(stringResource(R.string.new_message_people)) }
+            itemsIndexed(people, key = { _, row -> row.candidate.accountIdHex }) { index, row ->
+                NewMessagePersonRow(
+                    person = row,
+                    index = index,
+                    count = people.size,
+                    enabled = !busy,
+                    creating = creatingHex == row.candidate.accountIdHex,
+                    onClick = { origin -> actions.person(row.candidate, origin) },
+                    onLongClick = { origin -> actions.profile(row.candidate, origin) },
+                )
             }
         }
     }
