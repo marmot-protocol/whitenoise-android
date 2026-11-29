@@ -28,6 +28,7 @@ GUIDE = ROOT / GUIDE_PATH
 INVENTORY = ROOT / INVENTORY_PATH
 README = ROOT / "README.md"
 AGENTS = ROOT / "AGENTS.md"
+MARMOTKIT_PIN = "app/src/main/marmotkit/MARMOT_VERSION"
 CANDIDATE_RE = re.compile(r"^(?:\d+\.|[-*])\s*\[[^]]*]\s*\*\*|\*\*[A-Z]{3,4}-\d{3}")
 ANNOTATION_RE = re.compile(r"@[A-Za-z_][A-Za-z0-9_.]*")
 IDENTIFIER_RE = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)")
@@ -748,7 +749,34 @@ def validate_fragment_maintenance(base: str, changed: set[str], errors: list[str
         errors.append(finding(GUIDE, 0, "maintenance", str(exc)))
 
 
+def validate_marmotkit_upgrade(base: str, errors: list[str]) -> bool:
+    """Require candidate-specific INT-010 coverage when the MarmotKit version changes."""
+    versions = []
+    for revision in (base, None):
+        matches = re.findall(r"^artifact-id=(\S+)$", read_tree(ROOT, revision, MARMOTKIT_PIN), re.MULTILINE)
+        if len(matches) != 1:
+            raise FragmentError(f"{MARMOTKIT_PIN}: expected one artifact-id")
+        versions.append(matches[0])
+    previous, candidate = versions
+    if previous == candidate:
+        return False
+
+    case_id = "INT-010"
+    scenario = definitions(load_guide(ROOT)).get(case_id, "")
+    previous_scenario = historical_definitions(ROOT, base).get(case_id, "")
+    candidate_intro = rf"\bFor (?:official )?MarmotKit `?{re.escape(candidate)}`?(?=[,\s])"
+    if scenario == previous_scenario or not re.search(candidate_intro, scenario):
+        errors.append(finding(GUIDE, 0, case_id, f"update the upgrade instructions for MarmotKit {candidate}"))
+
+    coverage = source_inventory(load_inventory(ROOT), MARMOTKIT_PIN)
+    if not any(case_id in entry.get("test_ids", [])
+               for entries in coverage["categories"].values() for entry in entries):
+        errors.append(finding(INVENTORY, 0, case_id, f"map {MARMOTKIT_PIN} to the upgrade scenario"))
+    return True
+
+
 def validate_changed_surface_contract(base: str, errors: list[str]) -> None:
+    """Validate guide maintenance and inventory anchors against the tested base."""
     result = subprocess.run(
         ["git", "diff", "--name-only", "--diff-filter=ACDMRTUXB", base, "--"],
         cwd=ROOT,
@@ -759,6 +787,8 @@ def validate_changed_surface_contract(base: str, errors: list[str]) -> None:
         errors.append(finding(GUIDE, 0, "maintenance", f"cannot compare changed files with {base}"))
         return
     changed = set(result.stdout.splitlines())
+    if MARMOTKIT_PIN in changed and validate_marmotkit_upgrade(base, errors):
+        changed.remove(MARMOTKIT_PIN)
     missing = maintenance_files_missing(changed)
     for path in sorted(missing):
         errors.append(finding(GUIDE, 0, "maintenance", f"user-facing source changed without updating {path}"))
