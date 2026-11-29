@@ -557,7 +557,8 @@ class DocumentUploadPrivacyCoverageTest {
         const val MAX_INFLATED_BYTES = 4 * 1024 * 1024
         val LIMITS = FileBackedSendLimits(perFileBytes = 64L * MIB, batchCiphertextBytes = 900L * MIB)
         val PRIVATE_PATTERN = Regex("WNPrivate[A-Za-z0-9]*|Ghostscript")
-        val TAGGED = listOf("ghostscript", "object-streams", "flate-xmp", "incremental", "form-photo", "pdfa")
+        val TAGGED =
+            listOf("ghostscript", "object-streams", "flate-xmp", "incremental", "form-photo", "pdfa", "thumbnail-xmp")
         val STAGED = listOf("ghostscript", "object-streams", "incremental")
         val REFUSED =
             mapOf(
