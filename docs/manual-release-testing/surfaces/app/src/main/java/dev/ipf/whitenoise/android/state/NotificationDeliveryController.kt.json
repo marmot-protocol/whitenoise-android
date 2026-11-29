@@ -105,6 +105,14 @@
         "test_ids": [
           "SET-077"
         ]
+      },
+      {
+        "surface": "Held-back sign-in notices retry when White Noise's notifications are switched back on in system settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryController.kt",
+        "anchor": "notificationsAllowed(appContext)",
+        "test_ids": [
+          "SET-077"
+        ]
       }
     ]
   }
