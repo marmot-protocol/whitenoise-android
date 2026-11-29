@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.STARTUP_LOADING_TEST_TAG
@@ -118,6 +119,11 @@ class InboundLinkCoverageTest {
                     showChatLinkOutcome = {},
                     routeGenerations = inbound,
                 )
+            }
+            // The lookup reads only signed-in accounts, so a slow start must not answer "not found" before any read.
+            composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
+                ShadowLooper.idleMainLooper()
+                fixture.appState.phase == AppPhase.Ready && fixture.appState.accounts.isNotEmpty()
             }
             composeRule.runOnIdle { pending.value = inbound.route(null, null, LINKED_CHAT, null, null).profilePayload }
             composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
@@ -227,6 +233,6 @@ class InboundLinkCoverageTest {
         const val FIXTURE_ACCOUNT = "fixture"
         const val LINKED_GROUP = "0123456789abcdef0123456789abcdef"
         const val LINKED_CHAT = "marmot://chat/$LINKED_GROUP"
-        const val LOOKUP_TIMEOUT_SECONDS = 5L
+        const val LOOKUP_TIMEOUT_SECONDS = 15L
     }
 }
