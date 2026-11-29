@@ -276,6 +276,9 @@ jobs:
       - name: Test DEX method budget reporting
         run: python3 -m unittest scripts/test_dex_method_budget.py
 
+      - name: Test Baseline Profile drift reporting
+        run: python3 -m unittest scripts/test_baseline_profile_drift.py
+
       - name: Check Android translation resources
         shell: bash
         env:
@@ -522,6 +525,27 @@ jobs:
           merged=app/build/intermediates/merged_art_profile/devZapstoreBenchmarkRelease/mergeDevZapstoreBenchmarkReleaseArtProfile/baseline-prof.txt
           bash scripts/verify-baseline-profile.sh "$app_apk" "$merged"
           printf 'apk=%s\n' "$app_apk" >> "$GITHUB_OUTPUT"
+
+      # Profile rules name methods by exact signature, and Compose renames a composable when its
+      # parameters change, so the committed profile drifts as code changes. ART ignores the
+      # unmatched rules and runs that code interpreted, so warn before the drift reaches users.
+      - name: Check Baseline Profile drift
+        id: profile_drift
+        if: matrix.phase == 'baseline'
+        continue-on-error: true
+        env:
+          PROFILE_DRIFT_APK_PATH: ${{ steps.baseline_apk.outputs.apk }}
+        run: >-
+          python3 scripts/baseline_profile_drift.py
+          --apk "$PROFILE_DRIFT_APK_PATH"
+          --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn on Baseline Profile drift
+        if: ${{ always() && matrix.phase == 'baseline' && steps.profile_drift.outcome == 'failure' }}
+        run: >-
+          echo "::warning title=Baseline Profile drift::More than 10% of the app's method rules in the committed
+          Baseline Profile name no method in devZapstoreBenchmarkRelease. See the Check Baseline Profile drift
+          step log and summary, then regenerate the profiles as described in docs/performance.md."
 
       # benchmarkRelease is unminified D8 output. Its budget warns when a benchmarked
       # method reaches ART's compile limit but never blocks merges, the shipping R8

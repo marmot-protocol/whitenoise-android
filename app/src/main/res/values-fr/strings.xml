@@ -771,6 +771,8 @@
     <string name="diagnostic_sent_ping_to_self">Ping envoyé à soi-même dans %1$s</string>
     <string name="diagnostic_send_to_self_failed">Échec de l’envoi à soi-même : %1$s</string>
     <string name="clear">Effacer</string>
+    <string name="diagnostics_clear_title">Effacer les événements de diagnostic ?</string>
+    <string name="diagnostics_clear_detail">Les événements affichés ici seront perdus. Cette action est irréversible.</string>
     <string name="paste">Coller</string>
     <string name="paste_from_clipboard">Coller depuis le presse-papiers</string>
     <string name="paste_dictation_transcript">Coller la transcription</string>
@@ -1729,6 +1731,8 @@
     <string name="emoji_sets_not_found">Ensemble ou image introuvable. Vérifiez le lien ou réessayez.</string>
     <string name="emoji_sets_changed">Cet ensemble a changé. Vérifiez la nouvelle version avant de l’installer.</string>
     <string name="emoji_sets_cancelled">Installation annulée.</string>
+    <string name="emoji_sets_remove_title">Retirer %1$s ?</string>
+    <string name="emoji_sets_remove_detail">Retire l’ensemble et ses images de cet appareil. Pour l’utiliser à nouveau, vous devrez le télécharger de nouveau.</string>
     <string name="emoji_sets_discovery_incomplete">Certains relais sont injoignables. Les résultats peuvent être incomplets.</string>
     <plurals name="emoji_sets_skipped">
         <item quantity="one">Installé, %1$d entrée ignorée.</item>
@@ -1859,6 +1863,9 @@
     <string name="amber_signin_waiting_proof">Signez la preuve d\'identité dans votre signataire (étape 2 sur 2)…</string>
     <string name="tts_settings_engine_local">Moteur sur l\'appareil</string>
     <string name="tts_settings_engine_unknown">Peut utiliser la voix en réseau</string>
+    <string name="tts_settings_engine_system_default">Moteur par défaut du système. %1$s</string>
+    <string name="tts_settings_engine_not_chosen">Non choisi</string>
+    <string name="speech_choose_engine">Choisissez un moteur de synthèse vocale pour utiliser la lecture à voix haute.</string>
     <string name="mute">Muet</string>
     <string name="mute_dialog_title">Couper les notifications</string>
     <string name="mute_dialog_description">Les autres ne verront pas que vous avez mis ce chat en sourdine.</string>

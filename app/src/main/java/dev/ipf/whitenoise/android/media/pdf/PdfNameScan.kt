@@ -6,18 +6,20 @@ private const val ESCAPE_WIDTH = 3
 private const val HEX_RADIX = 16
 
 /**
- * Whether the name `/[name]` appears anywhere in [bytes], however its characters are escaped with `#xx`, inside an
- * object that parses or one that does not. It reads syntax and binary data alike; a false match only refuses, which
- * leaves the file unchanged.
+ * Whether the name `/[name]` appears in [bytes] from [from] until [until], however its characters are escaped with
+ * `#xx`, inside an object that parses or one that does not. It reads syntax and binary data alike; a false match
+ * only refuses, which leaves the file unchanged.
  */
 internal fun containsName(
     bytes: PdfBytes,
     name: String,
+    from: Int = 0,
+    until: Int = bytes.size,
 ): Boolean {
     val target = ascii(name)
-    var position = 0
+    var position = from
     var found = false
-    while (!found && position < bytes.size) {
+    while (!found && position < until) {
         found = bytes[position] == SLASH && nameAt(bytes, position + 1, target)
         position++
     }

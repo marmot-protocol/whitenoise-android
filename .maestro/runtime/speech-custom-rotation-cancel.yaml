@@ -34,8 +34,10 @@ name: speech-custom-rotation-cancel
     id: speech.custom_rate
     text: 2\.75
 - setOrientation: PORTRAIT
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel
 - assertVisible:
     id: speech.engine.group

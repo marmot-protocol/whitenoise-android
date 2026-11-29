@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 
@@ -23,10 +25,14 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             val outcome =
                 appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
             if (outcome != null) {
-                if (outcome.prunedMessages > 0uL) {
-                    appState.dismissConversationNotifications(account, group.groupIdHex)
+                // MDK has pruned these rows and will not report them again: leaving the chat now must not skip
+                // the notification dismissal or the eviction of their decrypted copies.
+                withContext(NonCancellable) {
+                    if (outcome.prunedMessages > 0uL) {
+                        appState.dismissConversationNotifications(account, group.groupIdHex)
+                    }
+                    evictExpiredMediaCaches(account, outcome.mediaCiphertextSha256.toSet())
                 }
-                evictExpiredMediaCaches(account, outcome.mediaCiphertextSha256.toSet())
             }
             publishTimelineFromIndexes()
         }

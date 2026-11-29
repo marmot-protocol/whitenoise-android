@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
         "anchor": "fun EmojiSetsScreen(",
         "test_ids": [
-          "SET-051"
+          "SET-051",
+          "SET-083"
         ]
       },
       {
@@ -166,6 +167,14 @@
         ]
       },
       {
+        "surface": "setting:emoji_sets_untitled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
+        "anchor": "R.string.emoji_sets_untitled",
+        "test_ids": [
+          "SET-075"
+        ]
+      },
+      {
         "surface": "setting:refresh",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
         "anchor": "R.string.refresh",
@@ -174,11 +183,11 @@
         ]
       },
       {
-        "surface": "setting:emoji_sets_untitled",
+        "surface": "string:retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetsScreen.kt",
-        "anchor": "R.string.emoji_sets_untitled",
+        "anchor": "R.string.retry",
         "test_ids": [
-          "SET-075"
+          "SET-051"
         ]
       }
     ],

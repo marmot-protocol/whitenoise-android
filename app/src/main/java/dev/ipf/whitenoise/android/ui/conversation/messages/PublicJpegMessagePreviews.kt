@@ -92,7 +92,6 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
  * Original Markdown links remain visible and usable whether this optional decoration succeeds or fails. The
  * linked images decode in a worker serving only [domain], the message's conversation.
  */
-@Suppress("LongMethod") // One lifecycle-owned acquisition and render pass.
 @Composable
 internal fun PublicJpegMessagePreviews(
     appState: WhiteNoiseAppState,
@@ -101,6 +100,20 @@ internal fun PublicJpegMessagePreviews(
     document: MarkdownDocumentFfi?,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain =
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+) {
+    // Most bubbles link no JPEG: they skip the preference and connectivity subscriptions entirely.
+    val urls = remember(document) { publicJpegPreviewUrls(document) }
+    if (urls.isNotEmpty()) PublicJpegLinkedPreviews(appState, accountRef, messageId, urls, domain)
+}
+
+@Suppress("LongMethod") // One lifecycle-owned acquisition and render pass.
+@Composable
+private fun PublicJpegLinkedPreviews(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    messageId: String,
+    urls: List<String>,
+    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
 ) {
     val preferences = appState.publicJpegPreviewPreferences
     val choices by preferences.state.collectAsStateWithLifecycle()
@@ -115,7 +128,6 @@ internal fun PublicJpegMessagePreviews(
         )
     val accountId = appState.accounts.firstOrNull { it.label == accountRef && !it.signedOut }?.accountIdHex
     val enabled = accountId != null && choices[accountId] == true
-    val urls = remember(document) { publicJpegPreviewUrls(document) }
     val generation = appState.runtimeGeneration
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var images by remember(accountRef, messageId, urls, enabled, generation, accountId, policy) {

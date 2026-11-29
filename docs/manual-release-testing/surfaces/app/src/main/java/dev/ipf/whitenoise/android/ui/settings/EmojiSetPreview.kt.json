@@ -4,19 +4,11 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "EmojiSetPreview",
+        "surface": "ConfirmEmojiSetRemoval",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "fun EmojiSetPreview(",
+        "anchor": "fun ConfirmEmojiSetRemoval(",
         "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "EmojiSetPreviewHeader",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "fun EmojiSetPreviewHeader(",
-        "test_ids": [
-          "SET-051"
+          "SET-086"
         ]
       },
       {
@@ -31,6 +23,14 @@
         "surface": "EmojiSetCover",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
         "anchor": "fun EmojiSetCover(",
+        "test_ids": [
+          "SET-076"
+        ]
+      },
+      {
+        "surface": "EmojiSetHostDisclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "fun EmojiSetHostDisclosure(",
         "test_ids": [
           "SET-076"
         ]
@@ -52,25 +52,42 @@
         ]
       },
       {
-        "surface": "emojiSetSummary",
+        "surface": "EmojiSetPreview",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "fun emojiSetSummary(",
+        "anchor": "fun EmojiSetPreview(",
         "test_ids": [
-          "SET-076"
+          "SET-051",
+          "SET-086"
         ]
       },
       {
-        "surface": "EmojiSetHostDisclosure",
+        "surface": "EmojiSetPreviewHeader",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "fun EmojiSetHostDisclosure(",
+        "anchor": "fun EmojiSetPreviewHeader(",
         "test_ids": [
-          "SET-076"
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "EmojiSetRemoveButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "fun EmojiSetRemoveButton(",
+        "test_ids": [
+          "SET-086"
         ]
       },
       {
         "surface": "Modifier.explain",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
         "anchor": "fun Modifier.explain(",
+        "test_ids": [
+          "SET-076"
+        ]
+      },
+      {
+        "surface": "emojiSetSummary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "fun emojiSetSummary(",
         "test_ids": [
           "SET-076"
         ]
@@ -94,62 +111,6 @@
         ]
       },
       {
-        "surface": "setting:emoji_sets_install",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_install",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_install_progress",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_install_progress",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_item_count",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.plurals.emoji_sets_item_count",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_preparing_install",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_preparing_install",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_update",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_update",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:remove",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.remove",
-        "test_ids": [
-          "SET-051"
-        ]
-      },
-      {
-        "surface": "setting:emoji_sets_load_emoji",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_load_emoji",
-        "test_ids": [
-          "SET-076"
-        ]
-      },
-      {
         "surface": "setting:emoji_sets_image_hosts",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
         "anchor": "R.plurals.emoji_sets_image_hosts",
@@ -166,11 +127,19 @@
         ]
       },
       {
-        "surface": "setting:emoji_sets_summary",
+        "surface": "setting:emoji_sets_install",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_summary",
+        "anchor": "R.string.emoji_sets_install",
         "test_ids": [
-          "SET-076"
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_install_progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_install_progress",
+        "test_ids": [
+          "SET-051"
         ]
       },
       {
@@ -182,9 +151,17 @@
         ]
       },
       {
-        "surface": "setting:emoji_sets_update_available",
+        "surface": "setting:emoji_sets_item_count",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
-        "anchor": "R.string.emoji_sets_update_available",
+        "anchor": "R.plurals.emoji_sets_item_count",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_load_emoji",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_load_emoji",
         "test_ids": [
           "SET-076"
         ]
@@ -195,6 +172,62 @@
         "anchor": "R.plurals.emoji_sets_more_hosts",
         "test_ids": [
           "SET-076"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_preparing_install",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_preparing_install",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_summary",
+        "test_ids": [
+          "SET-076"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_update",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_update",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "setting:emoji_sets_update_available",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_update_available",
+        "test_ids": [
+          "SET-076"
+        ]
+      },
+      {
+        "surface": "setting:remove",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.remove",
+        "test_ids": [
+          "SET-051"
+        ]
+      },
+      {
+        "surface": "string:emoji_sets_remove_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_remove_detail",
+        "test_ids": [
+          "SET-086"
+        ]
+      },
+      {
+        "surface": "string:emoji_sets_remove_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+        "anchor": "R.string.emoji_sets_remove_title",
+        "test_ids": [
+          "SET-086"
         ]
       }
     ],
