@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.common
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Magnifier
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
@@ -16,7 +17,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.kotlinBlockFrom
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerMagnifierShadow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -24,6 +24,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
 /**
  * Invariant gate for #4369: native text selection copies public text through the shared [ClipboardCopier], so
@@ -31,7 +34,8 @@ import org.robolectric.annotation.Config
  * and Android 13 and later leave the confirmation to the system.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(shadows = [ComposerMagnifierShadow::class])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(shadows = [SelectionMagnifierShadow::class])
 class PublicSelectionCopyCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -229,4 +233,29 @@ class PublicSelectionCopyCoverageTest {
                 "ui/settings/OpenSourceLicensesScreen.kt" to 1,
             )
     }
+}
+
+/** Robolectric has no Surface for the platform magnifier popup that a selection drag shows. */
+@Implements(Magnifier::class)
+@Suppress("UnusedParameter")
+class SelectionMagnifierShadow {
+    @Implementation
+    fun show(
+        sourceCenterX: Float,
+        sourceCenterY: Float,
+    ) = Unit
+
+    @Implementation
+    fun show(
+        sourceCenterX: Float,
+        sourceCenterY: Float,
+        magnifierCenterX: Float,
+        magnifierCenterY: Float,
+    ) = Unit
+
+    @Implementation
+    fun update() = Unit
+
+    @Implementation
+    fun dismiss() = Unit
 }
