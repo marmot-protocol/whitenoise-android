@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,7 +31,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
+import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -212,8 +213,14 @@ internal fun AgentActivityList(
 
 private const val SHEET_LIST_HEIGHT_SHARE = 0.7f
 
-/** The shared empty state for a stretch of the chat that holds no agent activity, as other sheets show it. */
+/**
+ * The shared state layout for a stretch of the chat that holds no agent activity. A centered, muted message
+ * rather than a headline, since it is a one-line note at the foot of a short sheet.
+ */
 @Composable
 internal fun AgentActivityEmpty(modifier: Modifier = Modifier) {
-    WhiteNoiseEmptyState(title = stringResource(R.string.agent_activity_empty), modifier = modifier.fillMaxWidth())
+    StateContent(
+        modifier = modifier.fillMaxWidth().padding(WhiteNoiseSpacing.Section),
+        message = stringResource(R.string.agent_activity_empty),
+    )
 }

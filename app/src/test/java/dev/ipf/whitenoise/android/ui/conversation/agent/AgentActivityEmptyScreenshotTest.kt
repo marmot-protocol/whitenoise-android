@@ -27,7 +27,7 @@ class AgentActivityEmptyScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** A chat stretch without agent activity shows the shared empty state in the light theme. */
+    /** A chat stretch without agent activity shows a centered, muted note in the light theme. */
     @Test
     fun emptyActivityLight() = record(dark = false, amoled = false, LayoutDirection.Ltr, fontScale = 1f, "light")
 
