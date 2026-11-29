@@ -58,13 +58,42 @@ internal fun PrivateKeyReminder(
     )
 }
 
-/** The reminder's title and reason above its two actions, which wrap below the text at any width or font size. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The private-key reminder in the shared chat-list reminder card. */
 @Composable
 internal fun PrivateKeyReminderBanner(
     onSaveKey: () -> Unit,
     onNotNow: () -> Unit,
     modifier: Modifier = Modifier,
+) {
+    ChatListReminderCard(
+        title = stringResource(R.string.private_key_reminder_title),
+        body = stringResource(R.string.private_key_reminder_body),
+        dismissLabel = stringResource(R.string.private_key_reminder_not_now),
+        actionLabel = stringResource(R.string.private_key_reminder_save),
+        onDismiss = onNotNow,
+        onAction = onSaveKey,
+        modifier = modifier,
+        tag = PRIVATE_KEY_REMINDER_TAG,
+        dismissTag = PRIVATE_KEY_REMINDER_NOT_NOW_TAG,
+        actionTag = PRIVATE_KEY_REMINDER_SAVE_TAG,
+    )
+}
+
+/** A chat-list reminder: title and reason above its two actions, which wrap below the text at any width or font size. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChatListReminderCard(
+    title: String,
+    body: String,
+    dismissLabel: String,
+    actionLabel: String,
+    onDismiss: () -> Unit,
+    onAction: () -> Unit,
+    tag: String,
+    dismissTag: String,
+    actionTag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     BoxWithConstraints(modifier) {
         Surface(
@@ -73,7 +102,7 @@ internal fun PrivateKeyReminderBanner(
                     .fillMaxWidth()
                     .heightIn(max = maxHeight * REMINDER_WINDOW_HEIGHT_FRACTION)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag(PRIVATE_KEY_REMINDER_TAG),
+                    .testTag(tag),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
             shape = MaterialTheme.shapes.medium,
@@ -86,12 +115,12 @@ internal fun PrivateKeyReminderBanner(
                     .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
             ) {
                 Text(
-                    stringResource(R.string.private_key_reminder_title),
+                    title,
                     modifier = Modifier.padding(end = 12.dp),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    stringResource(R.string.private_key_reminder_body),
+                    body,
                     modifier = Modifier.padding(top = 4.dp, end = 12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -100,11 +129,11 @@ internal fun PrivateKeyReminderBanner(
                     modifier = Modifier.align(Alignment.End),
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                 ) {
-                    TextButton(onClick = onNotNow, modifier = Modifier.testTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG)) {
-                        Text(stringResource(R.string.private_key_reminder_not_now))
+                    TextButton(onClick = onDismiss, enabled = enabled, modifier = Modifier.testTag(dismissTag)) {
+                        Text(dismissLabel)
                     }
-                    TextButton(onClick = onSaveKey, modifier = Modifier.testTag(PRIVATE_KEY_REMINDER_SAVE_TAG)) {
-                        Text(stringResource(R.string.private_key_reminder_save))
+                    TextButton(onClick = onAction, enabled = enabled, modifier = Modifier.testTag(actionTag)) {
+                        Text(actionLabel)
                     }
                 }
             }

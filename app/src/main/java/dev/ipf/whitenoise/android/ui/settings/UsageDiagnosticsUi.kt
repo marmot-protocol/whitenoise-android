@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.DiagnosticsExporterStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.state.retryUsageDiagnostics
 import dev.ipf.whitenoise.android.state.setTelemetryEnabled
 import dev.ipf.whitenoise.android.ui.common.AnimatedBasicAlertDialog
@@ -220,6 +221,12 @@ private fun ColumnScope.UsageDiagnosticsPromptBody(
             .fadingVerticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.ConversationCluster),
     ) {
+        Text(
+            stringResource(R.string.diagnostics_prompt_intro),
+            modifier = Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -263,6 +270,9 @@ private fun ColumnScope.UsageDiagnosticsPromptBody(
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (appState.auditUploadConsentRequired) {
                 Text(stringResource(R.string.audit_upload_renew), style = MaterialTheme.typography.bodySmall)
+            }
+            if (appState.diagnosticsInvitation.recording) {
+                Text(stringResource(R.string.diagnostics_unshared_logs_note), style = MaterialTheme.typography.bodySmall)
             }
             if (showFeedback) UsageDiagnosticsFeedback(appState)
         }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.state.setTelemetryEnabled
 
 /** The actual startup sheet owner remains mounted while its close writes finish. */
@@ -17,18 +18,34 @@ internal fun StartupUsageDiagnosticsPrompt(
         remember(appState, appState.runtimeGeneration) { StartupDiagnosticsCloseState() },
 ) {
     val generation = appState.runtimeGeneration
+    val invitation = appState.diagnosticsInvitation
     LaunchedEffect(
         generation,
         appState.diagnostics.snapshot,
         appState.diagnostics.failed,
         appState.auditUploadConsentRequired,
+        invitation.pending,
     ) {
         owner.prompt =
             owner.prompt.refreshed(
                 decisionLoaded = appState.diagnostics.snapshot != null || appState.diagnostics.failed,
-                choiceRequired = appState.diagnostics.requiresChoice || appState.auditUploadConsentRequired,
+                // A new install is asked later from the chat-list card, never at startup.
+                choiceRequired =
+                    (appState.diagnostics.requiresChoice && !invitation.pending) || appState.auditUploadConsentRequired,
                 readFailed = appState.diagnostics.failed,
             )
+    }
+    // The card's Review opens this sheet; the request ends once the sheet has closed and its writes settled.
+    LaunchedEffect(invitation.openRequested, owner.prompt, owner.busy) {
+        if (invitation.openRequested && !owner.prompt.visible && !owner.busy) {
+            if (owner.invitationShown) {
+                owner.invitationShown = false
+                invitation.openRequested = false
+            } else {
+                owner.invitationShown = true
+                owner.choiceStarted()
+            }
+        }
     }
 
     /** Saves the diagnostics opt-out for [attempt], applying it only while this runtime generation is current. */
@@ -48,7 +65,11 @@ internal fun StartupUsageDiagnosticsPrompt(
                 appState = appState,
                 onChoiceStarted = owner::choiceStarted,
                 onCloseStarted = {
-                    owner.begin(appState.auditUploadConsentRequired, appState.diagnostics.requiresChoice)?.let(::save)
+                    owner
+                        .begin(
+                            auditRequired = appState.auditUploadConsentRequired || invitation.pending,
+                            usageRequired = appState.diagnostics.requiresChoice,
+                        )?.let(::save)
                 },
                 closeFailed = owner.failed || owner.prompt == StartupDiagnosticsPromptState.CLOSE_ERROR,
                 closeBusy = owner.busy,

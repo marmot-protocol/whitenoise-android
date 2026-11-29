@@ -1,0 +1,74 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Chat list: R.string.diagnostics_invitation_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "R.string.diagnostics_invitation_body",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "Chat list: R.string.diagnostics_invitation_body_later",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "R.string.diagnostics_invitation_body_later",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "Chat list: R.string.diagnostics_invitation_decline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "R.string.diagnostics_invitation_decline",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "Chat list: R.string.diagnostics_invitation_review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "R.string.diagnostics_invitation_review",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "Chat list: R.string.diagnostics_invitation_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "R.string.diagnostics_invitation_title",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "ChatListReminders",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "fun ChatListReminders(",
+        "test_ids": [
+          "CHL-042",
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "DiagnosticsInvitationBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "fun DiagnosticsInvitationBanner(",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "DiagnosticsInvitationReminder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
+        "anchor": "fun DiagnosticsInvitationReminder(",
+        "test_ids": [
+          "SEC-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

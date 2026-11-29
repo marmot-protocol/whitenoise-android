@@ -1343,6 +1343,11 @@
     <string name="private_key_reminder_body">If you lose this phone, your key is the only way to keep this identity and your contacts.</string>
     <string name="private_key_reminder_save">Save key</string>
     <string name="private_key_reminder_not_now">Not now</string>
+    <string name="diagnostics_invitation_title">Help us make White Noise better</string>
+    <string name="diagnostics_invitation_body">Since setup, technical logs have stayed only on this phone, for up to a day. They never contain your messages, profile or group names, or keys. Share them so we can find and fix what breaks. Choose No thanks and we delete them.</string>
+    <string name="diagnostics_invitation_body_later">Share technical logs so we can find and fix what breaks. They never contain your messages, profile or group names, or keys.</string>
+    <string name="diagnostics_invitation_review">Review &amp; share</string>
+    <string name="diagnostics_invitation_decline">No thanks</string>
     <string name="history_notice_dismiss_failed">Couldn\'t dismiss the history notice. Try again.</string>
     <string name="group_rejoin_title">Rejoin group?</string>
     <string name="group_rejoin_invited_by">Invited by %1$s\n%2$s</string>
@@ -2687,8 +2692,8 @@
     <string name="audit_upload_disclosure">Group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation. Logs already stored may upload too. They can include group and message IDs, relay addresses, timestamps, pseudonymous account references, an installation ID, device model and app version, never message contents or private keys. They’re sensitive, used to investigate reliability, and separate from usage sharing. Turning off stops new recording and uploads; one in progress may finish. Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
     <string name="audit_upload_confirm">Enable automatic sharing</string>
     <string name="audit_upload_renew">Sharing details changed. Review them before turning logs back on.</string>
-    <string name="diagnostics_group_disclosure">Used to investigate reliability. Members appear as hashed references; logs carry technical IDs and timestamped membership changes. Never message contents, profile or group names, or private keys.</string>
-    <string name="diagnostics_existing_logs">Turning this on may upload logs already on this device.</string>
+    <string name="diagnostics_group_disclosure">We use these to trace failed sends, missing messages and sync problems. People appear only as hashed references. Logs do carry technical IDs and timestamped membership changes. They never include message contents, profile or group names, or private keys.</string>
+    <string name="diagnostics_existing_logs">Turning this on also uploads logs already on this device, so problems from your first minutes aren’t lost.</string>
     <string name="diagnostics_retention">Our servers delete group logs after 30 days, telemetry after 90 and analytics after 180.</string>
     <string name="diagnostics_disable_disclosure">Turning off stops new recording and uploads; one in progress may finish. Existing logs here or on our servers aren’t deleted.</string>
     <string name="diagnostics_storage_device">On This Device</string>
@@ -2701,9 +2706,11 @@
     <string name="toast_leave_not_confirmed_history_kept">Leave not confirmed. History kept.</string>
     <string name="delete_local_does_not_leave">This does not leave the chat.</string>
     <string name="onboarding_share_usage_title">Share usage</string>
-    <string name="onboarding_share_usage_summary">Feature use and app performance.</string>
+    <string name="onboarding_share_usage_summary">Which features get used and how fast they respond.</string>
     <string name="onboarding_share_logs_title">Share diagnostic logs</string>
-    <string name="onboarding_share_logs_summary">Technical data about messaging.</string>
+    <string name="onboarding_share_logs_summary">Records of sending, receiving and syncing that help us fix delivery bugs.</string>
+    <string name="diagnostics_prompt_intro">We built diagnostics with the same care for privacy as the rest of White Noise. They never include your messages, profile or group names, or private keys. They show us where the app fails or slows down, so we can fix it.</string>
+    <string name="diagnostics_unshared_logs_note">Logs from setup stay only on this phone. We delete them after a day, or as soon as you close without sharing them.</string>
     <string name="onboarding_details_accessibility">%1$s, %2$s</string>
     <string name="onboarding_details_expanded">Expanded</string>
     <string name="onboarding_details_collapsed">Collapsed</string>

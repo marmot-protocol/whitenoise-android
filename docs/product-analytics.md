@@ -56,15 +56,28 @@ or event persistence. Keys have not been provisioned as part of this change.
 
 ## Consent and event scope
 
-Pending first-launch and renewed receipts present a “Help Improve White Noise”
-bottom sheet only after signup/login and account setup finish, when Chats is
-visible. Welcome and onboarding never present the sheet. Conversation navigation,
-account switching, app lock, wiping, and other foreground flows or sheets defer
-it until the unobstructed Chats list returns. Existing signed-in users with a
-pending receipt can see it when they launch directly into Chats. Its details scroll while Close stays reachable. Sharing defaults off. Closing saves a decline unless the user
-has explicitly granted sharing. Technical logging has a separate switch and is
-never enabled by a usage choice. Failed reads/writes remain visible with Retry.
-The same disclosure and independent exporter status appear in Diagnostics & Improvements.
+A new install is not asked during signup, login or the first Chats screen. While
+neither question has been answered, Android records technical logs on the device
+with upload off, for at most 24 hours. Usage analytics is not collected. Once a
+conversation exists, or five minutes after the first ready account, Chats shows a
+card in the private key reminder's style (the key reminder comes first). Review
+& share opens the “Help Improve White Noise” sheet. No thanks, or closing the sheet
+without turning logs on, saves a decline for both choices, stops recording and
+deletes the kept logs, except MDK's key-reveal record. Turning logs on uploads the
+kept logs through MDK's normal backlog delivery. If 24 hours pass unanswered, the
+kept logs are deleted and recording stops, and the card stays with shorter text. A
+failed deletion is retried at the next start. The host flags in
+`DiagnosticsInvitation` never authorize an upload.
+
+Renewed receipts and installs that answered earlier present the sheet only after
+account setup finishes, when Chats is visible. Welcome and onboarding never present
+it. Conversation navigation, account switching, app lock, wiping, and other
+foreground flows or sheets defer it until the unobstructed Chats list returns. Its
+details scroll while Close stays reachable. Sharing defaults off. Closing saves a
+decline unless the user has explicitly granted sharing. Technical logging has a
+separate switch and is never enabled by a usage choice. Failed reads/writes remain
+visible with Retry. The same disclosure and independent exporter status appear in
+Diagnostics & Improvements.
 
 The registry now includes `app_android_entry` with only a notification/profile/share
 source. That meaningful scope expansion invalidates existing MDK receipts,

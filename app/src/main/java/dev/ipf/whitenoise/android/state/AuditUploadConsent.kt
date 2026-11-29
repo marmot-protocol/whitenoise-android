@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AuditLogSettingsFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import kotlinx.coroutines.CancellationException
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
 /** Android disclosure acknowledgement, not a copy of MDK's recording settings or protocol data. */
 internal class AuditUploadConsent(
     private val preferences: SharedPreferences,
+    val invitation: DiagnosticsInvitation = DiagnosticsInvitation(preferences),
 ) {
     private val currentDisclosureRevision = 2
     private val revisionKey = "audit_upload_disclosure_revision"
@@ -32,16 +34,46 @@ internal class AuditUploadConsent(
     fun choose(enabled: Boolean) {
         DictationDiagnostics.setEnabled(false)
         DmCreationDiagnostics.setEnabled(false)
-        check(
+        val editor =
             preferences
                 .edit()
                 .putInt(revisionKey, if (enabled) currentDisclosureRevision else 0)
                 .putBoolean(renewalKey, false)
-                .commit(),
-        ) {
+        check(invitation.settleInto(editor, shared = enabled).commit()) {
             "Could not save audit upload consent"
         }
+        invitation.settled()
         requiresChoice = false
+    }
+
+    /** Presents unshared invitation recording as off: only an acknowledged recorder is a sharing choice. */
+    fun presented(settings: AuditLogSettingsFfi): AuditLogSettingsFfi =
+        if (invitation.recording && !granted) settings.copy(enabled = false) else settings
+
+    /** Deletes logs kept before a decline or expiry; a failure keeps the mark so the next start retries. */
+    @Suppress("TooGenericExceptionCaught") // A failed deletion is retried later and must not fail the choice.
+    suspend fun purgeUnsharedLogs(purge: suspend () -> Unit) {
+        if (!invitation.purgePending) return
+        try {
+            purge()
+            invitation.purged()
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            Log.w("WhiteNoiseAudit", "Could not delete unshared diagnostic logs; retrying at next start", failure)
+        }
+    }
+
+    /**
+     * Ends unanswered recording once its window has passed and stops the recorder. The caller serializes this with
+     * other recorder updates and deletes the logs afterwards.
+     */
+    suspend fun expireUnansweredRecording(runtime: MarmotInterface): Boolean {
+        if (!invitation.recordingDue()) return false
+        invitation.expire()
+        val settings = runtime.auditLogSettings()
+        if (settings.enabled && !granted) runtime.setAuditLogSettings(settings.copy(enabled = false))
+        return true
     }
 
     /**
@@ -54,6 +86,7 @@ internal class AuditUploadConsent(
         settings: AuditLogSettingsFfi,
         configureUpload: suspend (Boolean) -> Unit,
         persistSettings: suspend (AuditLogSettingsFfi) -> AuditLogSettingsFfi,
+        purgeLogs: suspend () -> Unit = {},
     ): AuditLogSettingsFfi {
         DictationDiagnostics.setEnabled(false)
         DmCreationDiagnostics.setEnabled(false)
@@ -70,7 +103,7 @@ internal class AuditUploadConsent(
                 }
                 throw failure
             }
-            return persistSettings(settings)
+            return persistSettings(settings).also { purgeUnsharedLogs(purgeLogs) }
         }
         // Recording is configured without upload authorization. A failed recorder
         // write or receipt write cannot authorize a fresh grant.
@@ -112,6 +145,7 @@ internal class AuditUploadConsent(
             } else {
                 runtime.auditLogSettings()
             }
+        if (!acknowledged && prepareInvitation(runtime, settings)) return
         if (settings.enabled && !acknowledged) {
             if (!declined) {
                 check(preferences.edit().putBoolean(renewalKey, true).commit()) {
@@ -131,6 +165,32 @@ internal class AuditUploadConsent(
         }
         DictationDiagnostics.setEnabled(recording)
         DmCreationDiagnostics.setEnabled(recording)
+    }
+
+    /**
+     * Starts or continues unshared recording for a new install, returning true while the deferred question owns
+     * the recorder. Only an install that never answered either choice qualifies: no logs receipt, no renewal, the
+     * recorder still at MDK's default off, and MDK still waiting for the first usage choice.
+     */
+    private suspend fun prepareInvitation(
+        runtime: MarmotInterface,
+        settings: AuditLogSettingsFfi,
+    ): Boolean {
+        val unanswered = !preferences.contains(revisionKey) && !preferences.getBoolean(renewalKey, false)
+        if (!invitation.pending) {
+            if (!unanswered || settings.enabled) return false
+            // Only an install that has never answered either question; an earlier usage decline keeps logs off.
+            val firstChoice =
+                runCatchingCancellable {
+                    runtime.usageDiagnosticsSettings().decision == UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED
+                }.getOrDefault(false)
+            if (!firstChoice) return false
+            invitation.start()
+        }
+        if (invitation.recordingDue()) invitation.expire()
+        val keep = invitation.recording
+        if (settings.enabled != keep) runtime.setAuditLogSettings(settings.copy(enabled = keep))
+        return true
     }
 }
 

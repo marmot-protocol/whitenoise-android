@@ -11,6 +11,9 @@ internal class StartupDiagnosticsCloseState {
         private set
     var busy by mutableStateOf(false)
         private set
+
+    /** The chat-list invitation opened this sheet; its request ends when the sheet next closes. */
+    var invitationShown = false
     private var revision = 0L
     private var closing = false
     private var hideFinished = false

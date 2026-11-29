@@ -59,6 +59,7 @@ import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.ui.common.AppLockScreen
@@ -385,11 +386,13 @@ internal fun WhiteNoiseApp(
     LaunchedEffect(appState.phase, appState.activeAccountRef) {
         if (appState.phase == AppPhase.Ready && appState.activeAccountRef != null) {
             appState.notificationAskMoment.noteReady()
+            appState.diagnosticsInvitation.noteReady()
         }
     }
     val notificationChoiceReady =
         !diagnosticsPromptOpen &&
-            !appState.diagnostics.requiresChoice &&
+            // A new install's deferred diagnostics question is asked later from Chats and never holds this back.
+            (!appState.diagnostics.requiresChoice || appState.diagnosticsInvitation.pending) &&
             !appState.auditUploadConsentRequired &&
             appState.diagnostics.snapshot != null
     LaunchedEffect(
