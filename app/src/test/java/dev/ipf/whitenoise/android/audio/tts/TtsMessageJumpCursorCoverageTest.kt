@@ -162,10 +162,14 @@ class TtsMessageJumpCursorCoverageTest {
 
         val cursor = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsMessageCursor.kt")
         for (jump in listOf("skipNextMessageFrom", "skipPreviousMessageFrom")) {
-            val body = cursor.substringAfter("fun TtsController.$jump(").substringBefore("\n\n")
+            val body =
+                cursor
+                    .substringAfter("fun TtsController.$jump(")
+                    .substringBefore("\n\n")
+                    .replace(Regex("\\s+"), " ")
             assertTrue(
                 "$jump checks the cursor under the controller lock that speech completion holds",
-                "synchronized(this) { if (expected?.matches(state.value) == false) null else" in body.replace(Regex("\\s+"), " "),
+                "synchronized(this) { if (expected?.matches(state.value) == false) null else" in body,
             )
         }
         val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsController.kt")
