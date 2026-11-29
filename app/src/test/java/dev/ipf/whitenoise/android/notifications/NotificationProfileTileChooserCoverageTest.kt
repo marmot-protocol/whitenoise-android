@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
 import android.service.quicksettings.TileService
+import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -25,6 +26,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowTileService
@@ -43,6 +46,7 @@ class NotificationProfileTileChooserCoverageTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val systemUiCalls = CopyOnWriteArrayList<Pair<String, Array<Any?>?>>()
     private lateinit var controller: ServiceController<NotificationProfileTileService>
+    private var dialogTokenRevoked = false
 
     @Before
     fun setUp() {
@@ -126,6 +130,40 @@ class NotificationProfileTileChooserCoverageTest {
         assertEquals(emptyList<String>(), systemUiCalls.map { it.first })
     }
 
+    /** Quick Settings closing as the load ends, before the tile hears it stopped, drops the tap without a crash. */
+    @Test
+    fun quickSettingsClosingAsTheLoadEndsDropsTheTap() {
+        val crashes = CopyOnWriteArrayList<Throwable>()
+        val thread = Thread.currentThread()
+        val previous = thread.uncaughtExceptionHandler
+        thread.setUncaughtExceptionHandler { _, error -> crashes += error }
+        dialogTokenRevoked = true
+        try {
+            controller.get().onClick()
+            awaitCatalog()
+        } finally {
+            thread.uncaughtExceptionHandler = previous
+        }
+        assertEquals(emptyList<Throwable>(), crashes)
+        assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
+    }
+
+    /** A tap from the lock screen opens the chooser even when the unlock callback runs before the keyguard is gone. */
+    @Test
+    @Config(shadows = [KeyguardLeavingTileService::class])
+    fun unlockCallbackBeforeTheKeyguardLeavesOpensTheChooser() {
+        controller.get().onClick()
+
+        awaitCatalog()
+        val labels =
+            ShadowAlertDialog
+                .getLatestAlertDialog()
+                .let { checkNotNull(shadowOf(it).items) }
+                .map(CharSequence::toString)
+        assertTrue(labels.toString(), READABLE in labels)
+        assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
+    }
+
     /** Lets the held catalog result reach the main thread, then runs everything it scheduled. */
     private fun awaitCatalog() {
         val deadline = System.currentTimeMillis() + TIMEOUT_MILLIS
@@ -144,7 +182,21 @@ class NotificationProfileTileChooserCoverageTest {
         val type = Class.forName("android.service.quicksettings.IQSService")
         return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, arguments ->
             systemUiCalls += method.name to arguments
+            // Android rejects a dialog whose Quick Settings token was already revoked.
+            if (method.name == "onShowDialog" && dialogTokenRevoked) throw WindowManager.BadTokenException()
             if (method.returnType == Boolean::class.javaPrimitiveType) false else null
+        }
+    }
+
+    /** System UI running the unlock callback while the keyguard is still going away. */
+    @Implements(TileService::class)
+    class KeyguardLeavingTileService {
+        @Implementation
+        fun isLocked(): Boolean = true
+
+        @Implementation
+        fun unlockAndRun(runnable: Runnable?) {
+            runnable?.run()
         }
     }
 

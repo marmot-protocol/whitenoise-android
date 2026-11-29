@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.view.WindowManager
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineScope
@@ -82,18 +83,19 @@ class NotificationProfileTileService : TileService() {
         super.onClick()
         chooser?.cancel()
         if (currentModel() == NotificationProfileTileModel.Unavailable) return
-        if (isLocked) unlockAndRun(::openChooser) else openChooser()
+        if (isLocked) unlockAndRun { openChooser(afterUnlock = true) } else openChooser(afterUnlock = false)
     }
 
     /**
      * The chooser's labels are fixed when it opens, so device emoji are read first: a cold process may still be
-     * loading them (#4371). Only the latest tap opens anything, and sign-in, the device lock and App Lock are checked
-     * again after the wait. When App Lock protects profile names and controls, the tap hands off to the normal app
-     * entry point.
+     * loading them (#4371). Only the latest tap opens anything, and sign-in and App Lock are checked again after the
+     * wait. The device lock is checked again only for a tap made unlocked: System UI can run the unlock callback while
+     * the keyguard is still going away. When App Lock protects profile names and controls, the tap hands off to the
+     * normal app entry point.
      */
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @Suppress("DEPRECATION")
-    private fun openChooser() {
+    private fun openChooser(afterUnlock: Boolean) {
         chooser?.cancel()
         chooser =
             CoroutineScope(Dispatchers.Main.immediate).launch {
@@ -103,7 +105,8 @@ class NotificationProfileTileService : TileService() {
                     val profiles = store.state.value.profiles
                     context.prepareEmojiLabels(profiles.map { it.label })
                 }
-                if (isLocked || currentModel() == NotificationProfileTileModel.Unavailable) return@launch
+                val lockedSinceTap = isLocked && !afterUnlock
+                if (lockedSinceTap || currentModel() == NotificationProfileTileModel.Unavailable) return@launch
                 if (notificationProfileTileAppLockRequired(context)) {
                     val intent =
                         Intent(context, MainActivity::class.java)
@@ -152,7 +155,11 @@ class NotificationProfileTileService : TileService() {
                     }
                 }.setNegativeButton(R.string.cancel, null)
                 .create()
-        showDialog(dialog)
+        try {
+            showDialog(dialog)
+        } catch (ignored: WindowManager.BadTokenException) {
+            // Quick Settings closed while the labels loaded, before its stop reached the tile. The tap is dropped.
+        }
     }
 
     private fun write(change: () -> Boolean) {
