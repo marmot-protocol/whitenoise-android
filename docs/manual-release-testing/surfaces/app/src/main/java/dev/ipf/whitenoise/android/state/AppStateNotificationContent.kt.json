@@ -47,6 +47,22 @@
         ]
       },
       {
+        "surface": "Notification mute reads the live chat row while the list is paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
+        "anchor": "chatsController?.chatItemForGroup(update.groupIdHex)?.let { return it.engineMuted() }",
+        "test_ids": [
+          "NTF-028"
+        ]
+      },
+      {
+        "surface": "Notification avatars reuse the live chat row while the list is paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
+        "anchor": "internal fun WhiteNoiseAppState.notificationChatListItem(",
+        "test_ids": [
+          "NTF-042"
+        ]
+      },
+      {
         "surface": "Delete-for-everyone events remove the message's media",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt",
         "anchor": "removeDeletedMessageMedia(message.accountRef",
