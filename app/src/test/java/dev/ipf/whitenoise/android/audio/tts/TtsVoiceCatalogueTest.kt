@@ -58,6 +58,25 @@ class TtsVoiceCatalogueTest {
         assertNull(ConnectedTtsVoiceCatalogue(context, factory, "engine.a").voices())
     }
 
+    /**
+     * A catalogue connection that failed to start is replaced at the next check, so a handle Refresh keeps recovers
+     * once the engine does. The failed check itself still yields no catalogue, so its sentence stays in the app.
+     */
+    @Test
+    fun failedConnectionIsReplacedAtTheNextCheck() {
+        val handle = handle()
+        initStatus = TextToSpeech.ERROR
+        assertNull(handle.voiceCatalogue?.voices())
+
+        initStatus = TextToSpeech.SUCCESS
+        assertEquals(listOf(offlineVoice), handle.voiceCatalogue?.voices()?.toList())
+        assertEquals(2, connections.size)
+        assertTrue("the failed connection is closed", connections.first().shutDown)
+
+        handle.release()
+        assertTrue(connections.last().shutDown)
+    }
+
     /** A released connection is never read again. */
     @Test
     fun releasedConnectionIsNotRead() {
