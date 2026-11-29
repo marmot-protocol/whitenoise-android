@@ -151,6 +151,29 @@ class SignInAlertPermissionGrantCoverageTest {
         assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
     }
 
+    /**
+     * Below Android 13, switching notifications back on is itself the allowed transition: a sign-in and warning MDK
+     * holds that the app never read while they were off, so nothing is held back, are read and posted once by the
+     * first refresh after they are switched on.
+     */
+    @Test
+    @Config(sdk = [31])
+    fun switchingAppNotificationsOnReadsUnseenNoticesBelowAndroid13() {
+        val manager = shadowOf(context.getSystemService(NotificationManager::class.java))
+        manager.setNotificationsEnabled(false)
+        drainMutations { appState.refreshLocalNotificationPermission() }
+        assertFalse(appState.signInAlerts.noticesHeldBack)
+        val readsWhileOff = signInReads.get()
+
+        manager.setNotificationsEnabled(true)
+        appState.refreshLocalNotificationPermission()
+        awaitPosts(tag(REVIEW), tag(COMPROMISE))
+        assertTrue(signInReads.get() > readsWhileOff)
+
+        drainMutations { repeat(3) { appState.refreshLocalNotificationPermission() } }
+        assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
+    }
+
     /** MDK reported the security change while Android refused notifications, so nothing could be posted. */
     private fun refusedSecurityEvent() {
         appState.refreshLocalNotificationPermission()
