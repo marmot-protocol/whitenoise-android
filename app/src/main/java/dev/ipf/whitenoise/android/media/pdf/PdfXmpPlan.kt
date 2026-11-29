@@ -20,7 +20,8 @@ internal fun planMetadataStreams(
     plan: PdfMetadataPlan,
 ): List<IntRange> {
     val versions = layout.streams.filter { it.reference in named }.groupBy { it.reference }
-    if (versions.values.any { it.size > 1 && !it.all(PdfStream::declaresMetadata) }) plan.refuse(PdfMetadataRefusal.Unsupported)
+    val ambiguous = versions.values.any { it.size > 1 && !it.all(PdfStream::declaresMetadata) }
+    if (ambiguous) plan.refuse(PdfMetadataRefusal.Unsupported)
     if (plan.refusal != null) return emptyList()
     return layout.streams
         .filter { it.declaresMetadata() || it.reference in named }
