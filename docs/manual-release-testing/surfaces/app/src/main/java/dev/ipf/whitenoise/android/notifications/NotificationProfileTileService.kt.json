@@ -43,6 +43,16 @@
           "NTF-058"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Quick Settings chooser waits for device emoji before showing profile names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationProfileTileService.kt",
+        "anchor": "fun openChooser(",
+        "test_ids": [
+          "NTF-058"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

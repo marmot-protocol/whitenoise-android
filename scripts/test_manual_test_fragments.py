@@ -490,6 +490,40 @@ class FragmentTest(unittest.TestCase):
             checker.validate_changed_surface_contract(base, errors)
             self.assertEqual(errors, [])
 
+    def test_marmotkit_bump_requires_upgrade_instructions_for_the_new_pin(self):
+        """Changing a mapped scenario cannot stand in for qualifying a new MarmotKit pin."""
+        pin_path = "app/src/main/marmotkit/MARMOT_VERSION"
+        upgrade = (
+            "2. [ ] **INT-010 — Upgrade with retained data** — For MarmotKit 0.20.0-rc.5, "
+            "upgrade a populated fixture. → **Expected:** History survives a cold restart."
+        )
+        self.inventory["categories"]["source_coverage"] = [
+            {"source": pin_path, "surface": "MarmotKit upgrade", "anchor": "artifact-id=",
+             "test_ids": ["INT-010", "MSG-001"]},
+        ]
+        self.write(fragments.INVENTORY_PATH, json.dumps(self.inventory))
+        self.write(fragments.GUIDE_PATH, guide(FIRST + "\n" + upgrade))
+        self.write(pin_path, "artifact-id=0.20.0-rc.5\n")
+        base = self.init_git()
+        self.write(pin_path, "artifact-id=0.20.0-rc.6\n")
+        self.inventory["categories"]["source_coverage"][0]["surface"] = "MarmotKit candidate upgrade"
+        self.write(fragments.INVENTORY_PATH, json.dumps(self.inventory))
+        with (
+            mock.patch.object(checker, "ROOT", self.root),
+            mock.patch.object(checker, "GUIDE", self.root / fragments.GUIDE_PATH),
+            mock.patch.object(checker, "INVENTORY", self.root / fragments.INVENTORY_PATH),
+        ):
+            self.write(fragments.GUIDE_PATH, guide(FIRST.replace("Send hello", "Send twice") + "\n" + upgrade))
+            errors = []
+            checker.validate_changed_surface_contract(base, errors)
+            self.assertTrue(any("INT-010" in error and "0.20.0-rc.6" in error for error in errors), errors)
+
+            self.write(fragments.INVENTORY_PATH, self.git("show", f"{base}:{fragments.INVENTORY_PATH}"))
+            self.write(fragments.GUIDE_PATH, guide(FIRST + "\n" + upgrade.replace("rc.5", "rc.6")))
+            errors = []
+            checker.validate_changed_surface_contract(base, errors)
+            self.assertEqual(errors, [])
+
     def test_two_independent_changes_merge_without_a_shared_aggregate_edit(self):
         self.write(fragments.GUIDE_PATH, guide(FIRST + "\n" + SECOND.replace("1.", "2.", 1)))
         self.inventory["categories"]["composable_surfaces"][1]["test_ids"] = ["MSG-002"]

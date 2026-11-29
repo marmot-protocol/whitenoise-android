@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsError
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryDirection
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryEdgeState
+import dev.ipf.whitenoise.android.audio.tts.TtsMessageCursor
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.errorTts
 import dev.ipf.whitenoise.android.audio.tts.idleTts
@@ -623,8 +624,8 @@ class TtsTransportBarTest {
         onResume: () -> Unit = {},
         onPreviousSentence: () -> Unit = {},
         onNextSentence: () -> Unit = {},
-        onPreviousMessage: () -> Unit = {},
-        onNextMessage: () -> Unit = {},
+        onPreviousMessage: (TtsMessageCursor) -> Unit = {},
+        onNextMessage: (TtsMessageCursor) -> Unit = {},
         onRateSelected: (Float?) -> Unit = {},
         onStop: () -> Unit = {},
         historyEdge: TtsHistoryEdgeState? = null,

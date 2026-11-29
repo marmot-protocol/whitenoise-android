@@ -1734,6 +1734,7 @@ class WhiteNoiseAppState private constructor(
                     override val wipeInProgress get() = this@WhiteNoiseAppState.wipeInProgress
                     override val pushWakeServiceOwned get() = pushWakeRecovery.pushWakeServiceOwned
                     override val startupAccountListPending get() = !bootstrapCompleted && !accountListLoaded
+                    override val onLocalNotificationsAllowed = { newly: Boolean -> retryHeldBackSignInAlerts(newly) }
 
                     override fun nativePushAccountRefs(): List<String> =
                         accounts
@@ -6589,7 +6590,7 @@ class WhiteNoiseAppState private constructor(
         ContactNotesPreferences.writeNotes(preferences, account, accountIdHex, notes)
     }
 
-    private fun displayNameForAccount(
+    internal fun displayNameForAccount(
         accountRef: String?,
         accountIdHex: String,
     ): String {

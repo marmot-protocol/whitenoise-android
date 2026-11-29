@@ -1,0 +1,117 @@
+package dev.ipf.whitenoise.android.media
+
+import android.util.AtomicFile
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.spec.SecretKeySpec
+
+/** Keeps the Keystore cost of persistent media caches independent of how many entries they hold. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class EnvelopeDiskCacheKeysTest {
+    private val fixture = Files.createTempDirectory("envelope-disk-cache-test").toFile()
+    private val root = File(fixture, "entries")
+    private val keyFile = File(fixture, "wrapped")
+    private val kekUses = AtomicInteger()
+    private val kek = SecretKeySpec(ByteArray(32) { 3 }, "AES")
+    private val payload = ByteArray(2048) { it.toByte() }
+
+    @After
+    fun cleanUp() {
+        fixture.deleteRecursively()
+    }
+
+    @Test
+    fun coldStartTouchesTheKeystoreOnceRegardlessOfEntryCount() {
+        val writer = envelopeCache()
+        repeat(ENTRIES) { writer.put("account:blob-$it", payload) }
+        kekUses.set(0)
+
+        val reopened = envelopeCache()
+        reopened.prepare()
+        assertEquals(ENTRIES, reopened.size())
+        assertArrayEquals(payload, reopened.get("account:blob-0"))
+
+        println("keystore key uses at cold start, $ENTRIES entries, envelope: ${kekUses.get()}")
+        assertEquals(1, kekUses.get())
+    }
+
+    @Test
+    fun directKeystoreKeysPayOneOperationPerEntryAtColdStart() {
+        val uses = AtomicInteger()
+        val direct = DiskByteCacheKeyProvider { kek.also { uses.incrementAndGet() } }
+        val writer = DiskByteCache(root, keyProvider = direct, maxBytes = BUDGET)
+        repeat(ENTRIES) { writer.put("account:blob-$it", payload) }
+        uses.set(0)
+
+        DiskByteCache(root, keyProvider = direct, maxBytes = BUDGET).prepare()
+
+        println("keystore key uses at cold start, $ENTRIES entries, direct: ${uses.get()}")
+        assertTrue("expected at least one key use per entry, saw ${uses.get()}", uses.get() >= ENTRIES)
+    }
+
+    @Test
+    fun entriesSealedUnderARetiredKeyAreDeletedAtHydration() {
+        val old = DiskByteCache(root, keyProvider = { kek }, maxBytes = BUDGET)
+        repeat(ENTRIES) { old.put("account:blob-$it", payload) }
+        assertEquals(ENTRIES, root.listFiles().orEmpty().count { it.isFile })
+
+        val migrated = envelopeCache()
+        migrated.prepare()
+
+        assertEquals(0, migrated.size())
+        assertEquals(0, root.listFiles().orEmpty().count { it.isFile })
+        assertNull(migrated.get("account:blob-0"))
+    }
+
+    @Test
+    fun aLostWrappedKeyStrandsEntriesWhichThenAreDeleted() {
+        val writer = envelopeCache()
+        writer.put("account:blob-0", payload)
+        keyFile.delete()
+
+        val reopened = envelopeCache()
+        reopened.prepare()
+
+        assertEquals(0, reopened.size())
+        assertEquals(0, root.listFiles().orEmpty().count { it.isFile })
+        reopened.put("account:blob-1", payload)
+        assertArrayEquals(payload, envelopeCache().get("account:blob-1"))
+    }
+
+    @Test
+    fun clearDeletesEnvelopeSealedFiles() {
+        val cache = envelopeCache()
+        cache.put("account:blob-0", payload)
+        cache.clear()
+
+        assertEquals(0, root.listFiles().orEmpty().count { it.isFile })
+        assertEquals(0, cache.size())
+    }
+
+    private fun envelopeCache(): DiskByteCache {
+        val envelope =
+            EnvelopeCacheKeyProvider(
+                AtomicFile(keyFile),
+                { kek.also { kekUses.incrementAndGet() } },
+                {},
+                { true },
+            )
+        return DiskByteCache(root, keyProvider = { envelope.getOrCreate() }, maxBytes = BUDGET)
+    }
+
+    private companion object {
+        const val ENTRIES = 12
+        const val BUDGET = 1L shl 20
+    }
+}

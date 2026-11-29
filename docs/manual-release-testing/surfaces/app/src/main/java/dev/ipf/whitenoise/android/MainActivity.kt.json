@@ -65,6 +65,14 @@
         "test_ids": [
           "CHL-015"
         ]
+      },
+      {
+        "surface": "Bootstrap starts in onCreate before first composition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "lifecycleScope.launch { appState.bootstrap() }",
+        "test_ids": [
+          "INT-003"
+        ]
       }
     ]
   },

@@ -61,6 +61,12 @@ scenario emits `background-receipt-process-stop` metrics for its `ReceiptProcess
 stages. These are the last observed inputs, not a diagnosis of why they failed to settle. Deadlines and assertions
 are unchanged; the original timeout is rethrown, and the host retains the metric even without source frames.
 
+The background receipt runner points the disposable emulator's HTTP network
+validation probe at the fixture server on the host loopback alias. Android must
+still validate Wi-Fi, select it as the unmetered default, and notify the app.
+The host records the probe separately from attachment traffic and restores the
+previous Android settings and Wi-Fi radio state at cleanup.
+
 The optional `controller` sender mode configures only the generated group's loopback blob endpoint, then uses the shipping `ConversationController.sendAttachments` path without uploader, publisher or accepted-result fakes. Its reference comes from actual native history. The runner requires exact outgoing native lease bytes before and after native runtime reopen with acquisition unavailable; missing controller evidence fails even when transport and budgets pass. This remains a native-runtime lifecycle check, not full Android process restart or manual viewer/installer qualification.
 
 The `controller-restart` mode force-stops only the isolated emulator fixture package between two instrumentation runs. Generated identities remain in a private fixture directory, then the second process verifies the restored native history and reads exact sent/received bytes ten times each while acquisition is unavailable. It asserts a different process id, keeps the HTTP ledger across both processes, and removes only its generated session after readback. The received reopen timing covers one read; the nine additional received and ten outgoing reads are correctness/bandwidth checks, not additional latency samples. No personal-device app or user data is stopped or cleared.

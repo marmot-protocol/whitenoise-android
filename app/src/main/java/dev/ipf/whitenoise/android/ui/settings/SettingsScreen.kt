@@ -371,7 +371,8 @@ private fun SettingsDetailRoute(
             )
         SettingsDetail.BlockedUsers -> BlockedUsersScreen(appState, onBack = onBack)
         SettingsDetail.DiagnosticsImprovements -> DiagnosticsImprovementsScreen(appState, onBack = onBack)
-        SettingsDetail.AiAgents -> AiAgentsScreen(appState, onBack = onBack)
+        SettingsDetail.AiAgents -> AiAgentsScreen(appState, onBack) { onDetailChange(SettingsDetail.AgentKeyReview) }
+        SettingsDetail.AgentKeyReview -> AgentKeyReviewRoute(appState, onBack = onBack)
         SettingsDetail.Donate -> DonateScreen(onBack = onBack)
         SettingsDetail.VoiceNotes -> VoiceNoteSettingsScreen(appState, onBack)
         SettingsDetail.TextToSpeech -> TextToSpeechScreen(appState, onBack = onBack)

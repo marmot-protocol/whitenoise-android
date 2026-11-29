@@ -43,6 +43,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.SelectionCopyClipboard
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -163,7 +164,7 @@ class MessageTextSelectionTest {
                     confirmCopied = { confirmations++ },
                     reportNotCopied = { failures++ },
                 )
-            val clipboard = ExitOnCopyClipboard(delegate, copier) { copyCompletions++ }
+            val clipboard = SelectionCopyClipboard(delegate, copier) { copyCompletions++ }
             val selectedText = ClipEntry(ClipData.newPlainText("message selection", "partial text"))
 
             clipboard.setClipEntry(selectedText)

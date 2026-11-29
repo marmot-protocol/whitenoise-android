@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.ReplyNavigation
 import dev.ipf.whitenoise.android.core.TimelineRowKind
 import dev.ipf.whitenoise.android.core.timelineRowKind
@@ -52,7 +51,7 @@ internal class ConversationMessageNavigator(
      * centering offset for a row that has not been measured yet.
      */
     private fun visibleBubbleHeights(layoutInfo: LazyListLayoutInfo): List<Int> {
-        val rendered = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+        val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
         val trailingRows = controller.conversationTrailingRowCount(rendered.size)
         val messageRows = trailingRows..(trailingRows + rendered.size - 1)
         return layoutInfo.visibleItemsInfo
@@ -139,6 +138,7 @@ internal class ConversationMessageNavigator(
         return completed
     }
 
+    /** Highlights the message briefly, holding the highlight for the dwell period after it settles. */
     suspend fun showTransientMessageHighlight(messageId: String) {
         navigationState.targetHighlight.highlightWhile(
             messageId = messageId,
@@ -146,6 +146,10 @@ internal class ConversationMessageNavigator(
         ) { true }
     }
 
+    /**
+     * Cancels any search or reply navigation in progress, then loads and centres the message this reply quotes,
+     * highlighting it and telling the viewer when it is missing or could not be loaded.
+     */
     fun navigateToReplyTarget(item: TimelineMessage) {
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
@@ -178,7 +182,7 @@ internal class ConversationMessageNavigator(
                     // LazyColumn shows — an unfiltered index is off by the edits above it.
                     val timelineIndex =
                         controller.timeline
-                            .filterNot { MessageProjector.isEdit(it.record) }
+                            .filter(::conversationTimelineRowVisible)
                             .indexOfFirst { it.record.messageIdHex == targetMessageId }
                     if (timelineIndex < 0) {
                         appState.present(R.string.toast_original_message_unavailable)
@@ -228,34 +232,51 @@ internal class ConversationMessageNavigator(
             highlight = { showTransientMessageHighlight(target) },
             unavailable = { appState.present(R.string.search_result_unavailable) },
             failed = { navigationState.focusTargetRetry.failed(request) },
-            restoreAnchor = {
-                scrollCoordinator.restoreReaderAfterLanding(
-                    bookmark = before,
-                    ownsNavigation = { request.isCurrent() },
-                    resolveAnchorIndex = resolveScrollAnchorIndex,
-                    rematerialize = { id ->
-                        controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
-                    },
-                    returnToNewest = {
-                        loadConversationTimelineToNewest(
-                            hasMoreAfter = { controller.hasMoreAfterTimeline },
-                            loadNewer = controller::loadNewerTimelinePage,
-                            returnToLatest = controller::returnToLatestWindow,
-                        )
-                        withFrameNanos { }
-                        tailIndex.value
-                    },
-                )
-            },
+            restoreAnchor = { restoreReader(before) { request.isCurrent() } },
         )
     }
 
-    /** Centers and highlights a kept message when the open transcript still holds it. */
+    /**
+     * Puts the reader back at [bookmark] after a navigation moved the window and then found nothing to show, through
+     * [restoreReaderAfterLanding]. [ownsNavigation] is rechecked after every reload, so a drag, a newer jump or an
+     * account switch wins. Search-result landings and unread-mention jumps share it.
+     */
+    suspend fun restoreReader(
+        bookmark: ConversationScrollBookmark,
+        ownsNavigation: () -> Boolean,
+    ): Boolean =
+        scrollCoordinator.restoreReaderAfterLanding(
+            bookmark = bookmark,
+            ownsNavigation = ownsNavigation,
+            resolveAnchorIndex = resolveScrollAnchorIndex,
+            rematerialize = { id ->
+                controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
+            },
+            returnToNewest = {
+                loadConversationTimelineToNewest(
+                    hasMoreAfter = { controller.hasMoreAfterTimeline },
+                    loadNewer = controller::loadNewerTimelinePage,
+                    returnToLatest = controller::returnToLatestWindow,
+                )
+                withFrameNanos { }
+                tailIndex.value
+            },
+        )
+
+    /**
+     * Centers and highlights a kept message when the open transcript still holds it. It supersedes earlier
+     * navigation like a reply jump does, so a mention jump that fails afterwards cannot scroll the reader away.
+     */
     fun jumpToKeptMessage(messageIdHex: String) {
-        scope.launch {
-            val visibleRows = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
-            val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
-            if (timelineIndex >= 0) {
+        navigationState.searchJob?.cancel()
+        navigationState.targetHighlight.clear()
+        navigationState.navigateReplyJob?.cancel()
+        val navigationRequest = navigationState.targetNavigation.begin()
+        navigationState.navigateReplyJob =
+            scope.launch {
+                val visibleRows = controller.timeline.filter(::conversationTimelineRowVisible)
+                val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
+                if (timelineIndex < 0 || !navigationRequest.isCurrent()) return@launch
                 val centered =
                     centerTimelineItemAt(
                         messageIdHex,
@@ -266,9 +287,8 @@ internal class ConversationMessageNavigator(
                         ),
                         ConversationScrollReason.Search,
                     )
-                if (centered) showTransientMessageHighlight(messageIdHex)
+                if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)
             }
-        }
     }
 
     /** Centers and highlights a loaded search row only while its navigation request remains current. */
@@ -279,7 +299,7 @@ internal class ConversationMessageNavigator(
         if (!navigationRequest.isCurrent()) return
         val timelineIndex =
             controller.timeline
-                .filterNot { MessageProjector.isEdit(it.record) }
+                .filter(::conversationTimelineRowVisible)
                 .indexOfFirst { it.record.messageIdHex == messageIdHex }
         if (timelineIndex >= 0 && navigationRequest.isCurrent()) {
             val centered =

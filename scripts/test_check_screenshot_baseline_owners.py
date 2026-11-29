@@ -32,6 +32,17 @@ class HistoryBoundaryTest {
 }
 '''
 REGISTRY = '*ScreenshotTest\n*.HistoryBoundaryTest.lightBoundary\n'
+# The registered capture plus a newly added one that no method filter names and no golden backs.
+MIXED_OWNER_WITH_NEW_CAPTURE = MIXED_OWNER.replace(
+    '    private fun capture',
+    '    @Test\n    fun darkBoundary() = capture("dark")\n\n    private fun capture',
+)
+DIAGNOSTIC_CAPTURE = '''
+class DiagnosticCaptureTest {
+    @Test
+    fun layoutProbe() = composeRule.onRoot().captureRoboImage("build/diagnostics/layout_probe.png")
+}
+'''
 
 
 class ScreenshotOwnerFixture:
@@ -149,6 +160,57 @@ class ScreenshotBaselineOwnersTest(unittest.TestCase):
             out.splitlines(),
             ['--tests', '*ScreenshotTest', '--tests', '*.HistoryBoundaryTest.lightBoundary'],
         )
+
+    def test_touched_mixed_class_runs_whole_beside_the_registry_run(self):
+        """A capture added beside a registered one gets its own whole-class run."""
+        sources = {'ChatRowScreenshotTest': CAPTURING_SCREENSHOT, 'HistoryBoundaryTest': MIXED_OWNER_WITH_NEW_CAPTURE}
+        fixture = self.fixture(sources=sources)
+        # The static and comparison checks accept the uncovered capture: it has neither a filter nor a golden.
+        self.assertEqual(fixture.run()[0], 0)
+        results = fixture.root / 'summary.json'
+        results.write_text(json.dumps(fixture.summary('chat_row_light.png', 'light.png')))
+        self.assertEqual(fixture.run('--results', str(results))[0], 0)
+        touched = fixture.root / 'touched.txt'
+        touched.write_text('app/src/test/java/dev/example/HistoryBoundaryTest.kt\n')
+        status, out, err = fixture.run('--touched-class-args', str(touched))
+        self.assertEqual(status, 0, err)
+        self.assertEqual(out.splitlines(), ['--tests', '*.HistoryBoundaryTest'])
+        # The registry run, whose summary is the coverage evidence, keeps its method filters.
+        self.assertEqual(
+            fixture.run('--gradle-test-args')[1].splitlines(),
+            ['--tests', '*ScreenshotTest', '--tests', '*.HistoryBoundaryTest.lightBoundary'],
+        )
+
+    def test_touched_class_run_skips_classes_without_method_filters(self):
+        """Other source sets, whole-class owners and diagnostic classes add no run; test fixtures do."""
+        registry = (REGISTRY + '*.HistoryBoundaryTest.boundaryKeepsAccessibilityLabel\n'
+                    '*.WholeBoundaryTest\n*.WholeBoundaryTest.lightBoundary\ndiagnostic: DiagnosticCaptureTest\n')
+        sources = {'ChatRowScreenshotTest': CAPTURING_SCREENSHOT, 'HistoryBoundaryTest': MIXED_OWNER,
+                   'WholeBoundaryTest': MIXED_OWNER.replace('HistoryBoundaryTest', 'WholeBoundaryTest'),
+                   'DiagnosticCaptureTest': DIAGNOSTIC_CAPTURE}
+        self.assertEqual(self.fixture(registry=registry, sources=sources).run()[0], 0)
+        touched = [
+            'app/src/main/java/dev/example/HistoryBoundaryTest.kt',
+            'app/src/androidTest/java/dev/example/HistoryBoundaryTest.kt',
+            'app/src/test/java/dev/example/ChatRowScreenshotTest.kt',
+            'app/src/test/java/dev/example/WholeBoundaryTest.kt',
+            'app/src/test/java/dev/example/DiagnosticCaptureTest.kt',
+        ]
+        self.assertEqual(owners.touched_class_args(registry, touched), [])
+        self.assertEqual(
+            owners.touched_class_args(registry, ['app/src/testFixtures/java/dev/example/HistoryBoundaryTest.kt']),
+            ['--tests', '*.HistoryBoundaryTest'],
+        )
+
+    def test_touched_class_run_prints_nothing_when_no_class_qualifies(self):
+        """An empty result prints no line, so the workflow skips the extra run."""
+        fixture = self.fixture()
+        touched = fixture.root / 'touched.txt'
+        touched.write_text('README.md\n')
+        self.assertEqual(fixture.run('--touched-class-args', str(touched)), (0, '', ''))
+        status, _, err = self.fixture(registry='*ScreenshotTest\nbad filter\n').run('--touched-class-args', str(touched))
+        self.assertEqual(status, 1)
+        self.assertIn('unsupported filter', err)
 
     def test_gradle_arguments_refuse_an_empty_registry(self):
         """An empty selection must never fall back to running the whole unit suite."""
