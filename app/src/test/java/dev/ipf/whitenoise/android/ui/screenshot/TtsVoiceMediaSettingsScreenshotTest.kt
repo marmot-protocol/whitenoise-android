@@ -19,25 +19,32 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.tts.EngineTrust
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceKey
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceOption
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceUnavailableReason
+import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.SpeechChoicePage
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
+import dev.ipf.whitenoise.android.ui.settings.speechEngineChoices
+import dev.ipf.whitenoise.android.ui.settings.speechRateChoices
 import dev.ipf.whitenoise.android.ui.settings.speechVoiceChoice
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
-/** Pixel baselines for Read Aloud's preference rows and for the voice picker's available and blocked states. */
+/** Pixel baselines for Read Aloud's preference rows, the voice picker's states and the speech choice dialogs. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
@@ -91,6 +98,80 @@ class TtsVoiceMediaSettingsScreenshotTest {
     /** The voice page mirrored with 200 % text, so the locale and reason lines wrap. */
     @Test
     fun voicePageRtlLargeFont() = voicePage("tts_voice_page_rtl_large_font", rtlLarge = true)
+
+    /**
+     * Speech rate with nothing saved (#4347): the list stops part-way through a row, so the later rates and Custom
+     * visibly continue below.
+     */
+    @Test
+    fun rateDialogSystemLight() = rateDialog("tts_rate_dialog_system_light", rateOverride = null)
+
+    /** Speech rate opened with 2.5× saved: the selected row starts in view on the dark theme. */
+    @Test
+    fun rateDialogLateRateDark() = rateDialog("tts_rate_dialog_late_rate_dark", rateOverride = 2.5f, dark = true)
+
+    /** A custom rate selected, mirrored with 200 % text, so Custom opens in view despite the taller rows. */
+    @Test
+    fun rateDialogCustomRtlLargeFont() {
+        rateDialog("tts_rate_dialog_custom_rtl_large_font", rateOverride = 1.8f, rtlLarge = true)
+    }
+
+    /** The Engine dialog with no engine chosen: no row is selected and the vendor default says "System default". */
+    @Test
+    fun engineDialogSystemDefaultLight() {
+        val choice =
+            TtsEngineChoice(
+                defaultPackage = "com.example.vendor.tts",
+                engines =
+                    listOf(
+                        TtsEngineInfo("com.google.android.tts", "Speech Services", EngineTrust.Local),
+                        TtsEngineInfo("com.example.vendor.tts", "Vendor speech", EngineTrust.Unknown),
+                    ),
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                SpeechChoiceDialog(
+                    title = stringResource(R.string.tts_settings_engine_title),
+                    choices = speechEngineChoices(choice, resolvedPackage = null) {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/tts_engine_dialog_system_default_light.png")
+    }
+
+    /** Renders the Speech rate [SpeechChoiceDialog] with the production rows and captures its dialog window. */
+    private fun rateDialog(
+        name: String,
+        rateOverride: Float?,
+        dark: Boolean = false,
+        rtlLarge: Boolean = false,
+    ) {
+        // The dialog window takes its font scale from the configuration, not from a LocalDensity override.
+        RuntimeEnvironment.setFontScale(if (rtlLarge) 2f else 1f)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    WhiteNoiseTheme(darkTheme = dark) {
+                        SpeechChoiceDialog(
+                            title = stringResource(R.string.tts_settings_rate_title),
+                            choices = speechRateChoices(rateOverride, Locale.US, onPick = {}, onCustom = {}),
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(PAGE_SETTLE_MS)
+            composeRule.waitForIdle()
+            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
 
     /** Renders [SpeechChoicePage] with fixed voices and captures its page window. */
     private fun voicePage(
