@@ -1898,12 +1898,12 @@ class ChatsController private constructor(
     }
 
     /**
-     * Called by the shell when a conversation is foregrounded (`false`) or the
-     * chat list is back on screen (`true`). The subscription stays alive either
-     * way — returning shows the current list with no reload — only the
-     * recompute is paused while hidden and flushed once on return. See #6.
+     * Shell inputs: navigation shows the list or a conversation, and the host Activity is started or stopped. The
+     * subscription stays alive either way; only the recompute pauses while hidden and flushes once on return (#6).
      */
     fun setChatListVisible(visible: Boolean) = presentationLifetime.setVisible(visible)
+
+    fun setChatListHostStarted(started: Boolean) = presentationLifetime.setHostStarted(started)
 
     /**
      * A draft started, cleared, or received a newer coalesced MDK updatedAtMs,

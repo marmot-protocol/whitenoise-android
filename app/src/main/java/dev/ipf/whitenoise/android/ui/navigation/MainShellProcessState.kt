@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -47,6 +48,7 @@ internal class MainShellProcessState(
     private var initialConnectionPresentationAvailable = true
     private val conversationControllers = linkedMapOf<ConversationControllerKey, ConversationController>()
     private var conversationMediaUploadEpoch = appState.mediaUploadSessionEpoch()
+    private val chatListHosts = ChatListHostStarts { chatsEntry?.controller?.setChatListHostStarted(it) }
 
     /** The account the retained route owner is bound to, which a conversation without a pinned account belongs to. */
     val routeOwnerAccountRef: String?
@@ -85,6 +87,7 @@ internal class MainShellProcessState(
                 appState = appState,
                 initialConnectionAttemptClaim = ::claimInitialConnectionPresentation,
             )
+        chatListHosts.anyStarted?.let(controller::setChatListHostStarted)
         chatsEntry =
             RetainedChatsController(
                 accountRef = accountRef,
@@ -101,6 +104,9 @@ internal class MainShellProcessState(
         appState.bindBlockListMirror(accountRef)
         return controller
     }
+
+    /** Pauses the retained chat list's visible publication while no shell Activity is started. */
+    fun observeChatListHost(lifecycle: Lifecycle) = chatListHosts.observe(lifecycle)
 
     /** Grants the cold-process connection presentation exactly once. */
     private fun claimInitialConnectionPresentation(): Boolean {
