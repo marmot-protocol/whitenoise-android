@@ -65,6 +65,15 @@ internal class KeyFileExport(
         return unopened
     }
 
+    /** A failed save, or a save interrupted for this same [owner], shows the save failure. */
+    internal fun saveFailedFor(owner: KeyFileExportOwner?): Boolean =
+        feedback == KeyFileExportFeedback.SaveFailed || (interruptedOwner != null && interruptedOwner == owner)
+
+    internal fun clearFeedback() {
+        feedback = null
+        interruptedOwner = null
+    }
+
     /** Ends the admitted save; returns its document only when no write can open it any more. */
     internal fun releaseAdmitted(): AdmittedKeyFile? = admitted?.takeIf { it.claim() }.also { admitted = null }
 }
@@ -122,15 +131,10 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
             lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
             appState.keyFileExportUnlocked()
 
-    // An admitted document that was never opened stays empty; drop it and tell the same unlocked owner (#4372).
-    fun discardUnopened(file: AdmittedKeyFile?) {
-        file ?: return
-        appState.launchMutation { discardInterruptedCreatedDocument(context, file.uri) }
-        state.interruptedOwner = file.owner
-    }
+    val discardUnopened: (AdmittedKeyFile?) -> Unit = { discardUnopenedKeyFile(appState, context, state, it) }
 
     fun deliver() =
-        deliverKeyFile(state, scope, context, appState.keyFileExportOwner(), ::canDeliver, ::discardUnopened)
+        deliverKeyFile(state, scope, context, appState.keyFileExportOwner(), ::canDeliver, discardUnopened)
 
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -140,18 +144,14 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
             deliver()
         }
 
-    KeyFileExportEffects(appState, state, lifecycle, ::discardUnopened)
+    KeyFileExportEffects(appState, state, lifecycle, discardUnopened)
     RetryKeyFileDelivery(appState, state, lifecycle, ::deliver)
     if (appState.keyFileExportUnlocked() && lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
-        val dismiss = {
-            state.feedback = null
-            state.interruptedOwner = null
-        }
-        val interrupted = state.interruptedOwner?.let { it == appState.keyFileExportOwner() } == true
+        val dismiss = state::clearFeedback
         ProfileKeyFeedbackDialogs(
             nativeExportError = null,
             shareErrorDialog = false,
-            saveErrorDialog = interrupted || state.feedback == KeyFileExportFeedback.SaveFailed,
+            saveErrorDialog = state.saveFailedFor(appState.keyFileExportOwner()),
             expiredExportDialog = state.feedback == KeyFileExportFeedback.Expired,
             onNativeErrorDismiss = {},
             onShareErrorDismiss = {},
@@ -171,6 +171,18 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
             state.feedback = KeyFileExportFeedback.SaveFailed
         }
     }
+}
+
+/** An admitted document that was never opened stays empty; drop it and tell the same unlocked owner (#4372). */
+private fun discardUnopenedKeyFile(
+    appState: WhiteNoiseAppState,
+    context: Context,
+    state: KeyFileExport,
+    file: AdmittedKeyFile?,
+) {
+    file ?: return
+    appState.launchMutation { discardInterruptedCreatedDocument(context, file.uri) }
+    state.interruptedOwner = file.owner
 }
 
 /** Observe the returned URI, Activity and App Lock from the export host's lifetime. */
@@ -286,8 +298,7 @@ private fun KeyFileExportEffects(
     LaunchedEffect(state, owner) {
         if (state.request?.owner != owner) state.request = null
         discardUnopened(state.cancelSave())
-        state.feedback = null
-        state.interruptedOwner = null
+        state.clearFeedback()
     }
     DisposableEffect(state, lifecycle) {
         val observer =
