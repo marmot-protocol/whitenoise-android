@@ -263,7 +263,7 @@ class BackgroundConnectionResumeCoverageTest {
         }
         listOf(
             "Looper.getMainLooper()",
-            "activeHost !== this",
+            "activeHost === this",
             "bootstrapJob?.isActive == true",
             "foreground.connectionPublished",
             "capabilityFallbackRequests.register(capabilityFallbackGeneration)",

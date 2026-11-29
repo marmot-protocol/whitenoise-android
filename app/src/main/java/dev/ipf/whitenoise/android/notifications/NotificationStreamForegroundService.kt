@@ -500,13 +500,9 @@ class NotificationStreamForegroundService : Service() {
         ): Boolean {
             val userOwned = trigger == ForegroundStartTrigger.UserToggle
             val bootstrapRunning = bootstrapJob?.isActive == true
-            if (Looper.myLooper() != Looper.getMainLooper() ||
-                activeHost !== this ||
-                !foreground.connectionPublished ||
-                (userOwned && bootstrapRunning)
-            ) {
-                return false
-            }
+            val reusable =
+                Looper.myLooper() == Looper.getMainLooper() && activeHost === this && foreground.connectionPublished
+            if (!reusable || (userOwned && bootstrapRunning)) return false
             val readyCapabilityFallbacks = capabilityFallbackRequests.register(capabilityFallbackGeneration)
             application.notifyCapabilityFallbackStarted(readyCapabilityFallbacks)
             if (userOwned) {
