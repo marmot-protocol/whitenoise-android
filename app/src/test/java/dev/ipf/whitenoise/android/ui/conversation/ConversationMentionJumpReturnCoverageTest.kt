@@ -82,11 +82,80 @@ class ConversationMentionJumpReturnCoverageTest {
         }
 
     @Test
+    fun aLookupThatOnlyPagedNewerAlsoReturnsTheReader() =
+        runTest {
+            // The read boundary is in the reader's window, so only newer pages move it before history runs out.
+            val jump = MentionJumpHarness(boundary = "m8")
+
+            val search = jump.lookUp()
+
+            assertEquals(ConversationMentionSearch.Exhausted, search)
+            assertEquals(1, jump.unavailableNotices)
+            assertEquals(0, jump.transcript.start)
+            assertEquals(listOf(ScrollWrite.Snap(jump.readerListIndex, READER_OFFSET)), jump.writer.writes)
+        }
+
+    @Test
+    fun aRepeatTapAfterTheWindowMovedStillReturnsTheReaderToTheFirstTapsRow() =
+        runTest {
+            var carried: ConversationScrollBookmark? = null
+            val jump =
+                MentionJumpHarness(
+                    boundary = "m30",
+                    onNewerPage = {
+                        // The repeat tap reads the first jump's position before it supersedes it.
+                        if (carried == null) {
+                            carried = it.lastLookup?.unreturnedBookmark()
+                            it.navigation.begin()
+                            it.newerPagesFail = true
+                        }
+                    },
+                )
+
+            jump.lookUp()
+            assertEquals("the superseded first tap reports nothing", 0, jump.unavailableNotices)
+            assertEquals(25, jump.transcript.start)
+            val search = jump.lookUp(unreturned = requireNotNull(carried))
+
+            assertEquals(ConversationMentionSearch.Unavailable, search)
+            assertEquals(1, jump.unavailableNotices)
+            assertEquals("the first tap's window is loaded back", 0, jump.transcript.start)
+            assertEquals(listOf(ScrollWrite.Snap(jump.readerListIndex, READER_OFFSET)), jump.writer.writes)
+        }
+
+    @Test
+    fun onlyAnUnsettledJumpThatStillOwnsNavigationHandsItsPositionOn() =
+        runTest {
+            val navigation = MessageTargetNavigationOwner()
+            val saved =
+                ConversationScrollBookmark(
+                    anchor = ConversationScrollAnchor(listIndex = 3, pixelOffset = 0, itemId = "msg:m4", messageId = "m4"),
+                    settledMode = ConversationScrollMode.ReadingHistory("m4", 0),
+                    intentRevision = 0,
+                )
+
+            suspend fun lookup(request: MessageTargetNavigationOwner.Request) =
+                ConversationMentionLookup(request::isCurrent, { saved }, {}, {}).also { it.load { true } }
+
+            assertEquals(saved, lookup(navigation.begin()).unreturnedBookmark())
+            val unloaded = ConversationMentionLookup({ true }, { saved }, {}, {})
+            assertEquals("a jump that loaded nothing has nothing to hand on", null, unloaded.unreturnedBookmark())
+            val dragged = lookup(navigation.begin())
+            navigation.cancel()
+            assertEquals("a drag drops it", null, dragged.unreturnedBookmark())
+            val landed = lookup(navigation.begin()).apply { landed() }
+            assertEquals("a landed jump has nothing to return", null, landed.unreturnedBookmark())
+            val returned = lookup(navigation.begin()).apply { failed() }
+            assertEquals("a jump that put the reader back is done", null, returned.unreturnedBookmark())
+        }
+
+    @Test
     fun theMentionJumpRoutesEveryWindowLoadAndFailureThroughTheLookup() {
         val jump =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
         val search = jump.functionBody("nextUnreadMentionTarget")
         val visit = jump.functionBody("jumpToNextUnreadMention")
+        val lookup = jump.substringAfter("private fun mentionLookup(").substringBefore("\n\n")
 
         assertTrue(
             "the read-boundary load is a lookup load",
@@ -110,16 +179,23 @@ class ConversationMentionJumpReturnCoverageTest {
         )
         assertTrue(
             "the lookup is owned by this jump's request",
-            "ownsNavigation = navigationRequest::isCurrent" in visit,
+            "ownsNavigation = navigationRequest::isCurrent" in lookup,
         )
         assertTrue(
             "the reader returns through the shared landing restore, under the same request",
-            "inputs.messageNavigator.restoreReader(before, navigationRequest::isCurrent)" in visit,
+            "inputs.messageNavigator.restoreReader(before, navigationRequest::isCurrent)" in lookup,
         )
         assertTrue(
             "the position is the coordinator's bookmark of the current anchor",
-            "bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) }" in visit,
+            "bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) }" in lookup,
         )
+        val unreturned = visit.indexOf("val unreturned = activeLookup?.unreturnedBookmark()")
+        assertTrue(
+            "a repeat tap takes over the previous jump's position before superseding it",
+            unreturned >= 0 && unreturned < visit.indexOf("navigationState.targetNavigation.begin()"),
+        )
+        assertTrue("the new jump starts from it", "mentionLookup(inputs, navigationRequest, unreturned)" in visit)
+        assertTrue("a landed jump hands nothing on", "lookup.landed()" in visit)
 
         val navigator =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageNavigator.kt")
@@ -139,7 +215,7 @@ class ConversationMentionJumpReturnCoverageTest {
     private class MentionJumpHarness(
         private val boundary: String,
         historySize: Int = HISTORY,
-        private val newerPagesFail: Boolean = false,
+        var newerPagesFail: Boolean = false,
         private val onNewerPage: (MentionJumpHarness) -> Unit = {},
         private val onReload: (MentionJumpHarness) -> Unit = {},
     ) {
@@ -154,7 +230,10 @@ class ConversationMentionJumpReturnCoverageTest {
             )
         val readerListIndex: Int get() = requireNotNull(transcript.listIndexOf(READER))
 
-        suspend fun lookUp(): ConversationMentionSearch {
+        var lastLookup: ConversationMentionLookup? = null
+            private set
+
+        suspend fun lookUp(unreturned: ConversationScrollBookmark? = null): ConversationMentionSearch {
             val request = navigation.begin()
             val lookup =
                 ConversationMentionLookup(
@@ -173,7 +252,8 @@ class ConversationMentionJumpReturnCoverageTest {
                             returnToNewest = { error("the reader was reading history") },
                         )
                     },
-                )
+                    unreturned = unreturned,
+                ).also { lastLookup = it }
             val search =
                 resolveFirstUnreadMention(
                     readAnchorMessageId = boundary,

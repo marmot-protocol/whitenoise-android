@@ -93,6 +93,44 @@ internal class ConversationUnreadMentionJump(
         return (search as? ConversationMentionSearch.Found)?.messageId
     }
 
+    /** The latest jump's lookup, kept so a repeat tap can take over a position it has not returned yet. */
+    private var activeLookup: ConversationMentionLookup? = null
+
+    private fun mentionLookup(
+        inputs: Inputs,
+        navigationRequest: MessageTargetNavigationOwner.Request,
+        unreturned: ConversationScrollBookmark?,
+    ): ConversationMentionLookup =
+        ConversationMentionLookup(
+            ownsNavigation = navigationRequest::isCurrent,
+            bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) },
+            unavailable = { appState.present(R.string.toast_original_message_unavailable) },
+            restoreReader = { before -> inputs.messageNavigator.restoreReader(before, navigationRequest::isCurrent) },
+            unreturned = unreturned,
+        )
+
+    /** Scrolls to [targetMessageId]'s reading start and settles the landing while [navigationRequest] owns it. */
+    private suspend fun approachMention(
+        targetMessageId: String,
+        navigationRequest: MessageTargetNavigationOwner.Request,
+    ): Boolean =
+        scrollCoordinator.jumpToMentionReadingStart(
+            targetMessageId = targetMessageId,
+            resolveTargetIndex = { currentTimelineListIndex(targetMessageId) },
+            readLayout = { index -> mentionJumpLayout(targetMessageId, index) },
+            onCompleted = {
+                if (navigationRequest.isCurrent()) {
+                    scrollCoordinator.settleLandingAt(
+                        currentScrollAnchor(),
+                        conversationLandingAtNewestEdge(
+                            atNaturalTail = timelineViewport.isAtNaturalTail,
+                            hasMoreAfter = controller.hasMoreAfterTimeline,
+                        ),
+                    )
+                }
+            },
+        )
+
     /** Visits the oldest unread mention, marks it read and highlights it; a later navigation supersedes it. */
     fun jumpToNextUnreadMention() {
         val inputs = latest.value
@@ -101,16 +139,10 @@ internal class ConversationUnreadMentionJump(
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
         navigationState.navigateReplyJob?.cancel()
+        // Read before begin() supersedes it: a repeat tap still returns the reader to where the first tap found them.
+        val unreturned = activeLookup?.unreturnedBookmark()
         val navigationRequest = navigationState.targetNavigation.begin()
-        val lookup =
-            ConversationMentionLookup(
-                ownsNavigation = navigationRequest::isCurrent,
-                bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) },
-                unavailable = { appState.present(R.string.toast_original_message_unavailable) },
-                restoreReader = { before ->
-                    inputs.messageNavigator.restoreReader(before, navigationRequest::isCurrent)
-                },
-            )
+        val lookup = mentionLookup(inputs, navigationRequest, unreturned).also { activeLookup = it }
         navigationState.navigateReplyJob =
             scope.launch {
                 tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
@@ -134,24 +166,9 @@ internal class ConversationUnreadMentionJump(
                         return@launch
                     }
                     if (!navigationRequest.isCurrent()) return@launch
-                    val reached =
-                        scrollCoordinator.jumpToMentionReadingStart(
-                            targetMessageId = targetMessageId,
-                            resolveTargetIndex = { currentTimelineListIndex(targetMessageId) },
-                            readLayout = { index -> mentionJumpLayout(targetMessageId, index) },
-                            onCompleted = {
-                                if (navigationRequest.isCurrent()) {
-                                    scrollCoordinator.settleLandingAt(
-                                        currentScrollAnchor(),
-                                        conversationLandingAtNewestEdge(
-                                            atNaturalTail = timelineViewport.isAtNaturalTail,
-                                            hasMoreAfter = controller.hasMoreAfterTimeline,
-                                        ),
-                                    )
-                                }
-                            },
-                        )
+                    val reached = approachMention(targetMessageId, navigationRequest)
                     if (!reached || !navigationRequest.isCurrent()) return@launch
+                    lookup.landed()
                     // Keep the landing point on the same process-track family as the async approach.
                     tracedPagingSection(ConversationMentionJumpTrace.LANDED) { Unit }
                     // Mark read up to the visited mention so the count — and the
@@ -178,8 +195,21 @@ internal class ConversationMentionLookup(
     private val bookmark: () -> ConversationScrollBookmark,
     private val unavailable: () -> Unit,
     private val restoreReader: suspend (ConversationScrollBookmark) -> Unit,
+    unreturned: ConversationScrollBookmark? = null,
 ) {
-    private var before: ConversationScrollBookmark? = null
+    private var before: ConversationScrollBookmark? = unreturned
+    private var settled = false
+
+    /**
+     * The reader's position from before this jump moved the window, while the jump still owns navigation and has
+     * neither landed nor put the reader back. A repeat tap takes it over, so a drag or another navigation drops it.
+     */
+    fun unreturnedBookmark(): ConversationScrollBookmark? = before.takeIf { !settled && ownsNavigation() }
+
+    /** The jump reached its mention; the reader's old position no longer needs returning to. */
+    fun landed() {
+        settled = true
+    }
 
     /** Runs one window [load] of this jump, keeping the reader's position from before the first one. */
     suspend fun <T> load(load: suspend () -> T): T {
@@ -195,6 +225,7 @@ internal class ConversationMentionLookup(
         if (!ownsNavigation()) return
         unavailable()
         before?.let { restoreReader(it) }
+        settled = true
     }
 }
 

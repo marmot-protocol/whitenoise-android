@@ -1983,12 +1983,17 @@ class ConversationScrollCoordinatorTest {
             screen
                 .substringAfter("fun jumpToNextUnreadMention()")
                 .substringBefore("/** Remembers the jump")
-        val positioned = mention.indexOf("scrollCoordinator.jumpToMentionReadingStart(")
+        val positioned = mention.indexOf("val reached = approachMention(targetMessageId, navigationRequest)")
         val guard = mention.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launch")
         val read = mention.indexOf("controller.markReadUpTo(targetMessageId)")
         val highlight = mention.indexOf("showTransientMessageHighlight(targetMessageId)")
         assertTrue(positioned >= 0 && guard > positioned && read > guard && highlight > read)
-        assertTrue(mention.contains("resolveTargetIndex = { currentTimelineListIndex(targetMessageId) }"))
+        val approach =
+            screen
+                .substringAfter("private suspend fun approachMention(")
+                .substringBefore("fun jumpToNextUnreadMention()")
+        assertTrue(approach.contains("scrollCoordinator.jumpToMentionReadingStart("))
+        assertTrue(approach.contains("resolveTargetIndex = { currentTimelineListIndex(targetMessageId) }"))
     }
 
     /** Failed speech targets restart through the localized Retry; search landings: ConversationHistorySearchTest. */
