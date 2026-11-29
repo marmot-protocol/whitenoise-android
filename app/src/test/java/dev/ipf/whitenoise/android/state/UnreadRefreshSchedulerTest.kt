@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import org.junit.Test
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class UnreadRefreshSchedulerTest {
@@ -200,6 +202,40 @@ class UnreadRefreshSchedulerTest {
             gate.openFirstWindow()
 
             assertTrue(recorder.refreshes.isEmpty())
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelAndClearWaitsForActiveRefreshToCancel() {
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val gate = FirstWindowGate()
+            val refreshEntered = CompletableDeferred<Unit>()
+            val neverReleased = CompletableDeferred<Unit>()
+            val cancellationCleanedUp = AtomicBoolean(false)
+            val scheduler =
+                UnreadRefreshScheduler(scope = scope, sleep = gate.sleep) {
+                    refreshEntered.complete(Unit)
+                    try {
+                        neverReleased.await()
+                    } catch (cancelled: CancellationException) {
+                        cancellationCleanedUp.set(true)
+                        throw cancelled
+                    }
+                }
+
+            scheduler.schedule("alice")
+            gate.awaitFirstWindow()
+            gate.openFirstWindow()
+            withTimeout(2_000) { refreshEntered.await() }
+
+            // The pending set is already empty here, so only cancelling the
+            // active drain job can stop this refresh. cancelAndClear() must not
+            // return until that refresh has finished cancelling.
+            withTimeout(2_000) { scheduler.cancelAndClear() }
+
+            assertTrue("active refresh was not cancelled before teardown returned", cancellationCleanedUp.get())
             scope.cancel()
         }
     }
