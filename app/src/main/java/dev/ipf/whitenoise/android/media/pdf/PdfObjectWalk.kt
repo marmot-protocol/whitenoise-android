@@ -9,9 +9,9 @@ private val ENDOBJ = ascii("endobj")
  * Walks every `N G obj` and `trailer` in [bytes] in file order, which covers every revision an incremental update
  * left behind. Comments between objects are skipped. Stream data is skipped by its direct `/Length` when that is
  * exact, and by its `endstream` otherwise, so binary data is not read as syntax. An object that does not parse is
- * passed over but remembered, so the plan can refuse when it needed that object. A trailer, an object header or a
- * stream's dictionary that does not read marks the structure unreadable, because whatever it holds or names would go
- * unseen. All reads share one work budget.
+ * passed over but remembered, so the plan can refuse when it needed that object. A trailer, an object header, a
+ * stream's dictionary or an object that names a `/Metadata` stream that does not read marks the structure
+ * unreadable, because whatever it holds or names would go unseen. All reads share one work budget.
  */
 internal class PdfObjectWalk(
     private val bytes: PdfBytes,
@@ -105,7 +105,7 @@ internal class PdfObjectWalk(
                 parser.parse(next)
             } catch (_: PdfSyntaxException) {
                 unreadable += number
-                if (!unreadableStructure && holdsStream(next)) unreadableStructure = true
+                if (!unreadableStructure && (holdsStream(next) || namesMetadata(next))) unreadableStructure = true
                 null
             } ?: return next
         value.collectStringRanges(strings)
@@ -126,10 +126,15 @@ internal class PdfObjectWalk(
     }
 
     /** Whether the object whose value starts at [from] has a `stream` keyword before its `endobj`. */
-    private fun holdsStream(from: Int): Boolean {
-        val end = bytes.indexOf(ENDOBJ, from).takeIf { it >= 0 } ?: bytes.size
-        return bytes.indexOf(STREAM, from, end) >= 0
-    }
+    private fun holdsStream(from: Int): Boolean = bytes.indexOf(STREAM, from, objectEnd(from)) >= 0
+
+    /**
+     * Whether the object whose value starts at [from] has a `/Metadata` name before its `endobj`. The stream it names
+     * may declare no type, so losing the reference would leave its packet unseen.
+     */
+    private fun namesMetadata(from: Int): Boolean = containsName(bytes, "Metadata", from, objectEnd(from))
+
+    private fun objectEnd(from: Int): Int = bytes.indexOf(ENDOBJ, from).takeIf { it >= 0 } ?: bytes.size
 
     private fun visitStream(
         reference: Pair<Int, Int>,

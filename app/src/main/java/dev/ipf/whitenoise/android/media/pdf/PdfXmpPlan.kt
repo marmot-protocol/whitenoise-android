@@ -9,16 +9,21 @@ private const val MAX_PACKET_BYTES = 16 * 1024 * 1024
  * Replaces the content of every XMP metadata stream, document-level or attached to a page, image or font, with
  * [PdfXmpPacket] at the stream's exact length. A stream is XMP when it says so or when a `/Metadata` entry names it
  * in [named], whatever its own dictionary declares and however its packet is written. A stream this app cannot
- * decode, or re-encode at that length, refuses the plan. Returns the data ranges it covered.
+ * decode, or re-encode at that length, refuses the plan. So does a named object stored as several streams when one
+ * does not declare itself as metadata: an incremental update may have reused the number for page content, which
+ * must not be overwritten. Returns the data ranges it covered.
  */
 internal fun planMetadataStreams(
     bytes: PdfBytes,
     layout: PdfLayout,
     named: Set<Pair<Int, Int>>,
     plan: PdfMetadataPlan,
-): List<IntRange> =
-    layout.streams
-        .filter { it.dict.name("Type") == "Metadata" || it.dict.name("Subtype") == "XML" || it.reference in named }
+): List<IntRange> {
+    val versions = layout.streams.filter { it.reference in named }.groupBy { it.reference }
+    if (versions.values.any { it.size > 1 && !it.all(::declaresMetadata) }) plan.refuse(PdfMetadataRefusal.Unsupported)
+    if (plan.refusal != null) return emptyList()
+    return layout.streams
+        .filter { declaresMetadata(it) || it.reference in named }
         .map { stream ->
             val data = decodeStreamData(bytes, layout, stream)
             when {
@@ -39,6 +44,10 @@ internal fun planMetadataStreams(
             }
             stream.dataStart until stream.dataEnd
         }
+}
+
+private fun declaresMetadata(stream: PdfStream): Boolean =
+    stream.dict.name("Type") == "Metadata" || stream.dict.name("Subtype") == "XML"
 
 /**
  * Replaces any other XMP packet stored in an unfiltered stream, such as one in a stream that does not declare itself

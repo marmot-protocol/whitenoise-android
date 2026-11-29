@@ -36,7 +36,9 @@ internal fun planPdfMetadataRemoval(input: PdfBytes): PdfMetadataPlan {
     if (plan.refusal == null) planInfoDictionaries(sources, plan)
     if (plan.refusal == null) {
         encodeObjectStreams(objectStreams, plan)
-        val covered = planMetadataStreams(bytes, layout, sources.metadataReferences(), plan)
+        val named = sources.metadataReferences()
+        if (sources.lostMetadataOwner) plan.refuse(PdfMetadataRefusal.Unsupported)
+        val covered = planMetadataStreams(bytes, layout, named, plan)
         val photos = planEmbeddedPhotos(bytes, layout, plan)
         if (plan.refusal == null) planLoosePackets(bytes, layout.plainStreams, covered + photos, plan)
     }
@@ -73,10 +75,18 @@ private class PdfObjectSources(
         return plain + packed.map { (stream, offset) -> stream.valueAt(offset) to stream.editor() }
     }
 
+    /** Whether a compressed object that does not parse names a `/Metadata` stream, which would then go unseen. */
+    var lostMetadataOwner = false
+        private set
+
     // Every compressed value by object number, parsed once; one that does not parse is left out.
     private val packedValues: List<Pair<Int, PdfValue>> by lazy {
         compressed.flatMap { (number, members) ->
-            members.mapNotNull { (stream, offset) -> packedValueAt(stream, offset)?.let { number to it } }
+            members.mapNotNull { (stream, offset) ->
+                val value = packedValueAt(stream, offset)
+                if (value == null && stream.namesMetadata(offset)) lostMetadataOwner = true
+                value?.let { number to it }
+            }
         }
     }
 

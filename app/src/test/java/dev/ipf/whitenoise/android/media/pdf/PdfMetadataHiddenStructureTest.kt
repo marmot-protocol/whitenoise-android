@@ -92,6 +92,44 @@ class PdfMetadataHiddenStructureTest {
         assertArrayEquals(source, bytes)
     }
 
+    /**
+     * An incremental update that reuses an old metadata stream's number for page content leaves the role of that
+     * number ambiguous; overwriting the page with XMP would damage it, so the file is refused.
+     */
+    @Test
+    fun aMetadataNumberReusedForPageContentIsRefused() {
+        val xmp = xmpPacket("Hidden Creator")
+        val content = "BT /F1 12 Tf 72 720 Td (Visible page text) Tj ET"
+        val source =
+            (
+                "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >> endobj\n" +
+                    "4 0 obj << /Type /Metadata /Subtype /XML /Length ${xmp.length} >> " +
+                    "stream\n$xmp\nendstream endobj\n" +
+                    "trailer << /Root 1 0 R >>\n%%EOF\n" +
+                    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n" +
+                    "5 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj\n" +
+                    "4 0 obj << /Length ${content.length} >> stream\n$content\nendstream endobj\n" +
+                    "trailer << /Root 1 0 R >>\n%%EOF\n"
+            ).latin1()
+
+        assertRefusedUnchanged(source, "Hidden Creator")
+    }
+
+    /** An object that names a `/Metadata` stream but does not read could hide an untyped, compressed XMP packet. */
+    @Test
+    fun anUnreadableOwnerOfAnUntypedMetadataStreamIsRefused() {
+        val xmp = flate(xmpPacket("Hidden Creator"))
+        val stream = "4 0 obj << /Filter /FlateDecode /Length ${xmp.size} >>"
+        assertRefusedUnchanged(
+            document("1 0 obj << /Type /Catalog /Metadata 4 0 R /Bad#zz 1 >> endobj\n$stream", xmp),
+            "Hidden Creator",
+        )
+        val packed = "1 0 << /Type /Catalog /Metadata 4 0 R /Bad#zz 1 >>"
+        val objectStream =
+            "5 0 obj << /Type /ObjStm /N 1 /First 4 /Length ${packed.length} >> stream\n$packed\nendstream endobj"
+        assertRefusedUnchanged(document("$objectStream\n$stream", xmp), "Hidden Creator")
+    }
+
     /** A document-information value stored as an indirect array or dictionary loses every string inside it. */
     @Test
     fun anIndirectArrayOrDictionaryValueIsEmptied() {
