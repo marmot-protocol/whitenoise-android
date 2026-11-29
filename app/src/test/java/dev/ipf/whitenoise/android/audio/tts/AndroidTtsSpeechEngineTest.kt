@@ -525,6 +525,31 @@ class AndroidTtsSpeechEngineTest {
     }
 
     /**
+     * A catalogue that cannot prove it reached the playback engine never vouches for a voice, even one it lists as
+     * installed offline. Each sentence's check then reads the playback connection, so a voice withdrawn there keeps the
+     * next sentence in the app.
+     */
+    @Test
+    fun unverifiedCatalogueLeavesTheCheckToThePlaybackConnection() {
+        val offline = voice("Offline", Locale.US, 300)
+        val tts = CountingVoiceTextToSpeech(offline)
+        val catalogue = FakeCatalogue(listOf(offline))
+        val engine = catalogueEngine(tts, catalogue, holdHandOffs)
+        val refused = engine.recordRefusals()
+        val readsAfterSetup = tts.voiceReads
+        catalogue.engineVerified = false
+        repeat(3) { engine.speak("Sentence $it.", "u$it") }
+
+        held.removeFirst().run()
+        tts.activeVoice = voice("Offline", Locale.US, 300, networkRequired = true)
+        runHandOffs()
+
+        assertEquals(listOf("u0"), tts.spokenIds)
+        assertEquals(listOf("u1:${TextToSpeech.ERROR}"), refused)
+        assertEquals("both checks read the playback connection", readsAfterSetup + 2, tts.voiceReads)
+    }
+
+    /**
      * A language Android rejects with missing data leaves its current voice in place, so sentences already queued under
      * that voice still reach the engine instead of failing the queue the controller kept.
      */
@@ -792,13 +817,17 @@ class AndroidTtsSpeechEngineTest {
         var finished = false
             private set
 
-        /** Counts the read, then holds it on [gate] before returning [voices]. */
-        override fun voices(): Collection<Voice> {
+        /** False when Android could have bound another engine for this catalogue, so it cannot vouch for a voice. */
+        @Volatile
+        var engineVerified = true
+
+        /** Counts the read, then holds it on [gate] before listing [voices], unless the engine is unverified. */
+        override fun read(): TtsVoiceRead {
             reads.incrementAndGet()
             started.countDown()
             gate?.await(5, TimeUnit.SECONDS)
             finished = true
-            return voices
+            return if (engineVerified) TtsVoiceRead.Listed(voices) else TtsVoiceRead.EngineUnverified
         }
     }
 

@@ -321,7 +321,13 @@ class TtsEngineResolver(
                     voiceResolution = voiceResolution,
                     connectedPackageVerified = verifiedPackage != null,
                     openVoiceCatalogue = {
-                        ConnectedTtsVoiceCatalogue(appContext.applicationContext, ttsFactory, activePackage)
+                        ConnectedTtsVoiceCatalogue(
+                            context = appContext.applicationContext,
+                            factory = ttsFactory,
+                            enginePackage = activePackage,
+                            // Reads the package list and settings only, so it never waits for the playback engine.
+                            fallbackEngines = { engineCatalog.fallbackEnginePackages(tts) },
+                        )
                     },
                 ),
         )

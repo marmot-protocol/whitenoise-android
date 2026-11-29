@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * Android runs one call at a time per [TextToSpeech] instance, so the check reads [voiceCatalogue], a second connection
  * to the same engine, rather than [textToSpeech]. A slow lookup then never holds up [stop] or [setLanguage] on the
- * playback connection. Without a catalogue, the check falls back to the playback connection.
+ * playback connection. Without a catalogue, or when the catalogue cannot prove it reached the playback engine, the
+ * check reads the playback connection.
  */
 internal class AndroidTtsSpeechEngine(
     private val textToSpeech: TextToSpeech,
@@ -192,14 +193,9 @@ internal class AndroidTtsSpeechEngine(
                 // Read together under the gate, so a check never sees a language change half applied.
                 val (checkedVoice, voice) = handOffs.exclusive { voiceChanges.get() to appliedVoice }
                 // The lookup runs outside the gate, so a stop or a language change never waits for it.
-                val catalogue = voiceCatalogue
                 val allowed =
                     !(enforceOfflineVoice || selectedVoice() != null) ||
-                        if (catalogue != null) {
-                            catalogue.voices().confirms(voice)
-                        } else {
-                            currentFrameworkVoice()?.isInstalledOffline() == true
-                        }
+                        voiceCatalogue.stillListsOffline(voice, ::currentFrameworkVoice)
                 outcome =
                     handOffs.exclusive {
                         when {
@@ -237,10 +233,24 @@ private const val RECHECK_VOICE = Int.MIN_VALUE
 private fun Collection<Voice>.withKey(key: TtsVoiceKey?): Voice? =
     key?.let { firstOrNull { it.name == key.voiceName && it.locale.toLanguageTag() == key.localeTag } }
 
+/**
+ * Whether the playback engine still lists [applied] as an installed offline voice. This catalogue answers when it can
+ * only have reached the playback engine. Otherwise [playbackVoice], the playback connection's own voice, answers, and a
+ * stop or language change can then wait for that read.
+ */
+private fun TtsVoiceCatalogue?.stillListsOffline(
+    applied: Voice?,
+    playbackVoice: () -> Voice?,
+): Boolean =
+    when (val read = this?.read() ?: TtsVoiceRead.EngineUnverified) {
+        is TtsVoiceRead.Listed -> read.voices.confirms(applied)
+        TtsVoiceRead.EngineUnverified -> playbackVoice()?.isInstalledOffline() == true
+        TtsVoiceRead.Unreadable -> false
+    }
+
 /** Whether this catalogue still lists [applied] as an installed offline voice. */
-private fun Collection<Voice>?.confirms(applied: Voice?): Boolean =
-    applied != null &&
-        this?.any { it.name == applied.name && it.locale == applied.locale && it.isInstalledOffline() } == true
+private fun Collection<Voice>.confirms(applied: Voice?): Boolean =
+    applied != null && any { it.name == applied.name && it.locale == applied.locale && it.isInstalledOffline() }
 
 /**
  * A worker of one engine's own that hands its sentences to the speech service in order, off the main thread, so a voice

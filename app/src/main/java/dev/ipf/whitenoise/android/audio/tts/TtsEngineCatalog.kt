@@ -20,6 +20,16 @@ interface TtsEngineCatalog {
         tts: TextToSpeech,
         requestedPackage: String?,
     ): String?
+
+    /**
+     * Every engine Android may bind in place of a requested engine it cannot bind: its default engine and its
+     * first-ranked engine. Android takes the first-ranked one only if it is a system engine, so this may name one more
+     * engine than Android would use, never one fewer.
+     */
+    fun fallbackEnginePackages(tts: TextToSpeech): Set<String> {
+        val firstRanked = installedEngines(tts).firstOrNull()?.name
+        return setOfNotNull(defaultEnginePackage(tts), firstRanked)
+    }
 }
 
 object AndroidTtsEngineCatalog : TtsEngineCatalog {

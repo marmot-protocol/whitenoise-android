@@ -11,8 +11,25 @@ import java.util.concurrent.TimeUnit
 
 /** Reads a speech engine's current voices for the per-sentence offline-voice check. */
 fun interface TtsVoiceCatalogue {
-    /** The engine's voices now, or null when they cannot be read. May block, so call it off the main thread. */
-    fun voices(): Collection<Voice>?
+    /** What the playback engine's voice catalogue holds now. May block, so call it off the main thread. */
+    fun read(): TtsVoiceRead
+}
+
+/** The outcome of one catalogue read. */
+sealed interface TtsVoiceRead {
+    /** The voices the playback engine lists now. */
+    class Listed(
+        val voices: Collection<Voice>,
+    ) : TtsVoiceRead
+
+    /**
+     * Android could have bound another engine for the catalogue connection, so it cannot vouch for the playback
+     * engine's voices. Only the playback connection can.
+     */
+    data object EngineUnverified : TtsVoiceRead
+
+    /** The voices could not be read, so no sentence may leave the app on them. */
+    data object Unreadable : TtsVoiceRead
 }
 
 /**
@@ -20,11 +37,17 @@ fun interface TtsVoiceCatalogue {
  * runs one call at a time per [TextToSpeech] instance and a catalogue read is a long binder call, so reading over its
  * own connection keeps it from holding up the playback connection's stop and language change. A connection that fails
  * to start is replaced at the next check, so a transient failure does not refuse every later sentence.
+ *
+ * Android does not report which engine a connection reached: when the requested engine cannot be bound, it silently
+ * binds its default or first-ranked engine instead. So the connection is trusted only while [fallbackEngines], every
+ * engine Android could bind in its place, names no engine but [enginePackage]. That holds before it opens and after
+ * each read, or the connection is closed and the read reports [TtsVoiceRead.EngineUnverified].
  */
 class ConnectedTtsVoiceCatalogue(
     private val context: Context,
     private val factory: TtsFactory,
     private val enginePackage: String,
+    private val fallbackEngines: () -> Set<String>,
     private val readyTimeoutMs: Long = CATALOGUE_READY_TIMEOUT_MS,
     private val closeOn: Executor = Dispatchers.IO.asExecutor(),
 ) : TtsVoiceCatalogue {
@@ -34,26 +57,32 @@ class ConnectedTtsVoiceCatalogue(
     @Volatile
     private var released = false
 
-    /** Guarded by [lock]. Null after a failed start, until the next check reconnects. */
-    private var connection: CatalogueConnection? = connect()
+    /** Guarded by [lock]. Null after a failed or unverified start, until the next check reconnects. */
+    private var connection: CatalogueConnection? = if (reachesOnlyEnginePackage()) connect() else null
 
     /**
-     * Waits a bounded time for the connection, then reads its catalogue; null when it is not usable. A connection that
-     * failed to start yields null and is closed, and the next check opens a fresh one.
+     * Waits a bounded time for the connection, then reads its catalogue. A connection that failed to start, or that
+     * Android could have bound to another engine, is closed, and the next check opens a fresh one.
      */
-    override fun voices(): Collection<Voice>? {
+    override fun read(): TtsVoiceRead {
         val current =
-            synchronized(lock) {
-                if (released) return null
-                connection ?: connect().also { connection = it }
+            if (reachesOnlyEnginePackage()) {
+                synchronized(lock) { if (released) null else connection ?: connect().also { connection = it } }
+            } else {
+                discard(synchronized(lock) { connection })
+                null
             }
-        val voices = current.read(readyTimeoutMs)
-        if (current.failed) {
-            synchronized(lock) { if (connection === current) connection = null }
-            current.close()
+        val voices = current?.read(readyTimeoutMs)
+        // Rechecked after the read, so a connection survives only while no other engine could have been bound.
+        val verified = current != null && reachesOnlyEnginePackage()
+        if (current != null && (current.failed || !verified)) discard(current)
+        return when {
+            // A read that was in flight when its engine was replaced answers for a connection that is gone.
+            released -> TtsVoiceRead.Unreadable
+            !verified -> TtsVoiceRead.EngineUnverified
+            voices == null -> TtsVoiceRead.Unreadable
+            else -> TtsVoiceRead.Listed(voices)
         }
-        // A read that was in flight when its engine was replaced answers for a connection that is gone.
-        return voices.takeUnless { released }
     }
 
     /**
@@ -67,6 +96,19 @@ class ConnectedTtsVoiceCatalogue(
                 connection.also { connection = null }
             }
         last?.let { closeOn.execute(it::close) }
+    }
+
+    /** Whether Android can bind no engine but [enginePackage] for this connection. A failed lookup proves nothing. */
+    private fun reachesOnlyEnginePackage(): Boolean {
+        val possible = runCatching(fallbackEngines).getOrNull() ?: return false
+        return possible.all { it == enginePackage }
+    }
+
+    /** Stops using [stale], if it is still the current connection, and closes it off the caller's thread. */
+    private fun discard(stale: CatalogueConnection?) {
+        if (stale == null) return
+        synchronized(lock) { if (connection === stale) connection = null }
+        closeOn.execute(stale::close)
     }
 
     /** Opens one catalogue connection to [enginePackage]. */
