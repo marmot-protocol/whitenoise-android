@@ -12,7 +12,7 @@ import time
 import unittest
 
 from scripts.check_fuzz_pr_triggers import pr_paths
-from scripts.check_screenshot_baseline_owners import gradle_test_args
+from scripts.check_screenshot_baseline_owners import gradle_test_args, touched_class_args
 from scripts.check_runtime_listener_coverage import OWNER, check_coverage
 from scripts.select_instrumented_lanes import matches
 
@@ -1349,14 +1349,21 @@ class AndroidCiGateTest(unittest.TestCase):
             self.named_step(self.compile_tests, name)
         self.assertIn('android-ci-reports-compile-tests-${{ matrix.flavor }}', self.compile_tests)
 
-    def run_recorded_step(self, job, step_name, flavor, precheck, full, shard='0'):
-        """Run one workflow step with a Gradle wrapper that prints its arguments."""
+    def run_recorded_step(self, job, step_name, flavor, precheck, full, shard='0', touched=(), summaries=None):
+        """Run one workflow step with a Gradle wrapper that prints its arguments.
+
+        The checkout is a git repository whose head commit adds the touched paths to its base.
+        The wrapper writes its arguments as the flavor's Roborazzi summary; when given a list,
+        summaries receives the summary the step leaves behind.
+        """
         step = self.named_step(job, step_name)
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
         script = script.replace('${{ matrix.flavor }}', flavor)
+        summary = f'app/build/test-results/roborazzi/dev{flavor}Debug/results-summary.json'
         with tempfile.TemporaryDirectory() as directory:
             wrapper = Path(directory) / 'gradlew'
-            wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+            wrapper.write_text(f'#!/bin/bash\nmkdir -p {Path(summary).parent}\n'
+                               f'printf "%s\\n" "$@" | tee {summary}\n')
             wrapper.chmod(0o755)
             for relative in ('scripts/run_unit_tests_with_diagnostics.py',
                              'scripts/check_screenshot_baseline_owners.py',
@@ -1364,11 +1371,27 @@ class AndroidCiGateTest(unittest.TestCase):
                 copy = Path(directory) / relative
                 copy.parent.mkdir(exist_ok=True)
                 copy.write_bytes((ROOT / relative).read_bytes())
+            git = ['git', '-C', directory, '-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid',
+                   '-c', 'commit.gpgsign=false']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'base'], check=True)
+            base = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+            for relative in touched:
+                (Path(directory) / relative).parent.mkdir(parents=True, exist_ok=True)
+                (Path(directory) / relative).write_text('// touched\n')
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'pr', '--allow-empty'], check=True)
+            runner_temp = Path(directory) / 'runner-temp'
+            runner_temp.mkdir()
             result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
                 cwd=directory, capture_output=True, text=True,
                 env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
-                     'ORG_GRADLE_PROJECT_ciTestShard': shard,
+                     'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '4',
+                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp),
                      'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
+            if summaries is not None:
+                summaries.append((Path(directory) / summary).read_text().splitlines())
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.splitlines()
 
@@ -1383,6 +1406,26 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertEqual(arguments.count('--tests'), expected.count('--tests'))
             self.assertIn('-Proborazzi.test.verify=true', arguments)
             self.assertFalse([argument for argument in arguments if 'kover' in argument.lower()], shard)
+        # A touched class registered by method runs whole in a second, unsharded run on shard 0;
+        # the registry run's summary is restored as the coverage evidence.
+        mixed = 'app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseDragSelectionTest.kt'
+        whole = ['--tests', '*.ConversationReverseDragSelectionTest']
+        self.assertEqual(touched_class_args(registry, [mixed]), whole)
+        summaries = []
+        arguments = self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false',
+                                           touched=[mixed], summaries=summaries)
+        task = ':app:testDevZapstoreDebugUnitTest'
+        self.assertEqual(arguments.count(task), 2)
+        second = arguments[len(arguments) - arguments[::-1].index(task) - 1:]
+        self.assertEqual(second[1:3], whole)
+        self.assertEqual(second.count('--tests'), 1)
+        self.assertIn('-Proborazzi.test.verify=true', second)
+        self.assertEqual(len(summaries), 1)
+        self.assertEqual(summaries[0][:1 + len(expected)], [task, *expected])
+        self.assertNotIn(whole[1], summaries[0])
+        self.assertEqual(self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', '3',
+                                                touched=[mixed]).count(task), 1)
+        self.assertIn('fetch-depth: 2', self.named_step(self.tests_job, 'Checkout'))
         for flavor, full in (('Zapstore', 'false'), ('Zapstore', 'true'), ('Play', 'true')):
             arguments = self.run_recorded_step(self.tests_job, 'Unit tests', flavor, 'false', full)
             self.assertNotIn('--tests', arguments, (flavor, full))
