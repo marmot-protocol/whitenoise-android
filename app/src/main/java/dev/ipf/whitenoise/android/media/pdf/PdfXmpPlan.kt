@@ -47,6 +47,7 @@ internal fun planMetadataStreams(
         }
 }
 
+/** Whether this stream's own dictionary says it holds XMP metadata. */
 private fun PdfStream.declaresMetadata() = dict.name("Type") == "Metadata" || dict.name("Subtype") == "XML"
 
 /**
