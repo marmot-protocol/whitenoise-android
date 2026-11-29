@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotDiscovery.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "setting:friends_on_marmot_error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotDiscovery.kt",
+        "anchor": "R.string.friends_on_marmot_error",
+        "test_ids": [
+          "NCH-011"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

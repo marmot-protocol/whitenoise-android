@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import kotlinx.coroutines.CoroutineScope
 
 /** Static People you follow rows and states for screen and screenshot tests. */
 internal object FriendsOnMarmotFixtures {
@@ -14,6 +15,9 @@ internal object FriendsOnMarmotFixtures {
             "Chen Wei",
             "Dolores",
         )
+
+    /** A cancel queue private to one test, so tests never share the app-wide one. */
+    fun cleanup(scope: CoroutineScope) = FollowAvailabilityCleanup(scope, "test-account", mutableMapOf())
 
     fun hex(index: Int) = (index + 1).toString(16).padStart(64, 'b')
 
@@ -38,6 +42,7 @@ internal object FriendsOnMarmotFixtures {
         ready: Int,
         checked: Int = total,
         failed: Int = 0,
+        unchecked: Int = 0,
         error: Boolean = false,
     ) = FriendsOnMarmotState(
         phase = phase,
@@ -45,6 +50,7 @@ internal object FriendsOnMarmotFixtures {
         total = total,
         checked = checked,
         failed = failed,
+        unchecked = unchecked,
         readyIds = List(ready, ::hex),
         error =
             if (error) {

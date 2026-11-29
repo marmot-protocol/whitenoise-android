@@ -16,8 +16,8 @@
         <item quantity="other">%1$d von %2$d Leuten, denen du folgst, sind bereit zum Chatten</item>
     </plurals>
     <plurals name="friends_on_marmot_partial">
-        <item quantity="one">%d Person konnte nicht geprüft werden. Ihre Relays haben nicht geantwortet.</item>
-        <item quantity="other">%d Personen konnten nicht geprüft werden. Ihre Relays haben nicht geantwortet.</item>
+        <item quantity="one">%d Person konnte nicht geprüft werden.</item>
+        <item quantity="other">%d Personen konnten nicht geprüft werden.</item>
     </plurals>
     <string name="friends_on_marmot_try_again">Erneut versuchen</string>
     <string name="friends_on_marmot_error">Konnte nicht prüfen, wer zum Chatten bereit ist.</string>

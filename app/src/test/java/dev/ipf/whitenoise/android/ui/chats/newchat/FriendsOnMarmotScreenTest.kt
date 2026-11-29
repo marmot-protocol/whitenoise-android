@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.actions
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.cleanup
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.hex
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.people
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
@@ -43,7 +44,7 @@ class FriendsOnMarmotScreenTest {
         var entry: FriendsOnMarmotEntry? = FriendsOnMarmotEntry(null)
         rule.setContent {
             val scope = rememberCoroutineScope()
-            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, scope) }
+            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, cleanup(scope)) }
             LaunchedEffect(discovery) { discovery.load() }
             entry = friendsOnMarmotEntry(discovery)
         }
@@ -57,7 +58,7 @@ class FriendsOnMarmotScreenTest {
         val rows = listOf(row(0, FollowAvailabilityStateFfi.READY), row(1, FollowAvailabilityStateFfi.NOT_FOUND))
         rule.setContent {
             val scope = rememberCoroutineScope()
-            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(rows), scope, scope) }
+            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(rows), scope, cleanup(scope)) }
             LaunchedEffect(discovery) { discovery.load() }
             entry = friendsOnMarmotEntry(discovery)
         }
@@ -71,7 +72,7 @@ class FriendsOnMarmotScreenTest {
         rule.setContent {
             CompositionLocalProvider(LocalFollowedPeople provides FollowedPeople(setOf(hex(0)))) {
                 val scope = rememberCoroutineScope()
-                val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, scope) }
+                val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, cleanup(scope)) }
                 entry = friendsOnMarmotEntry(discovery)
             }
         }
@@ -157,10 +158,32 @@ class FriendsOnMarmotScreenTest {
         var retries = 0
         setScreen(actions(retry = { retries++ }), state(FriendsOnMarmotPhase.Done, total = 40, ready = 3, failed = 2))
 
-        rule.onNodeWithText("Couldn't check 2 people. Their relays didn't respond.").assertExists()
+        rule.onNodeWithText("Couldn't check 2 people.").assertExists()
         rule.onNodeWithTag("friends_on_marmot.retry").performClick()
 
         assertEquals(1, retries)
+    }
+
+    @Test
+    fun unansweredFollowsOfferTryAgainInsteadOfNoneReady() {
+        var retries = 0
+        setScreen(
+            actions(retry = { retries++ }),
+            state(FriendsOnMarmotPhase.Done, total = 12, ready = 0, failed = 9, unchecked = 3),
+        )
+
+        rule.onNodeWithTag("friends_on_marmot.none_ready").assertDoesNotExist()
+        rule.onNodeWithText("Couldn't check 12 people.").assertExists()
+        rule.onNodeWithTag("friends_on_marmot.retry").performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun completeCheckWithNobodyReadyShowsTheInvitePage() {
+        setScreen(actions(), state(FriendsOnMarmotPhase.Done, total = 12, ready = 0))
+
+        rule.onNodeWithTag("friends_on_marmot.none_ready").assertExists()
+        rule.onNodeWithTag("friends_on_marmot.retry").assertDoesNotExist()
     }
 
     @Test

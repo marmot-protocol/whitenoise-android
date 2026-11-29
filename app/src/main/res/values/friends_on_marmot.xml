@@ -22,10 +22,10 @@
         <item quantity="one">%1$d of %2$d people you follow is ready to chat</item>
         <item quantity="other">%1$d of %2$d people you follow are ready to chat</item>
     </plurals>
-    <!-- Partial result: %d follows could not be checked because their relays did not answer. -->
+    <!-- Incomplete result: %d follows got no answer this time (relays did not respond or the check ran out of time). -->
     <plurals name="friends_on_marmot_partial">
-        <item quantity="one">Couldn\'t check %d person. Their relays didn\'t respond.</item>
-        <item quantity="other">Couldn\'t check %d people. Their relays didn\'t respond.</item>
+        <item quantity="one">Couldn\'t check %d person.</item>
+        <item quantity="other">Couldn\'t check %d people.</item>
     </plurals>
     <string name="friends_on_marmot_try_again">Try again</string>
     <string name="friends_on_marmot_error">Couldn\'t check who\'s ready to chat.</string>

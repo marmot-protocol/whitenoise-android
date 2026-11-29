@@ -31,8 +31,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * Where the check stands: an indeterminate bar until MDK's rows are read, a determinate bar while checking, and the
- * muted ready summary once done. A failed check shows nothing here; its banner explains.
+ * Where the check stands: an indeterminate bar until the check starts and MDK's rows are read, a determinate bar while
+ * checking, and the muted ready summary once done. A failed check shows nothing here; its banner explains.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -57,7 +57,7 @@ internal fun FriendsOnMarmotStatus(
                     pluralStringResource(R.plurals.friends_on_marmot_done_summary, readyCount, readyCount, state.total)
                 Text(summary, color = muted, style = body)
             }
-            !state.loaded || state.total == 0 -> {
+            state.phase == FriendsOnMarmotPhase.Idle || !state.loaded || state.total == 0 -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(stringResource(R.string.friends_on_marmot_looking), color = muted, style = body)
             }
@@ -79,11 +79,11 @@ internal fun FriendsOnMarmotStatus(
     }
 }
 
-/** The follows whose relays did not answer this visit, with Try again starting a fresh check. */
+/** The follows this visit could not answer for, with Try again starting a fresh check. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun FriendsOnMarmotPartialCallout(
-    failed: Int,
+    missing: Int,
     onRetry: () -> Unit,
     busy: Boolean,
     modifier: Modifier = Modifier,
@@ -93,7 +93,7 @@ internal fun FriendsOnMarmotPartialCallout(
             modifier
                 .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Related)
                 .testTag("friends_on_marmot.partial"),
-        text = pluralStringResource(R.plurals.friends_on_marmot_partial, failed, failed),
+        text = pluralStringResource(R.plurals.friends_on_marmot_partial, missing, missing),
     ) {
         TextButton(onClick = onRetry, enabled = !busy, modifier = Modifier.testTag("friends_on_marmot.retry")) {
             Text(stringResource(R.string.friends_on_marmot_try_again))
@@ -160,22 +160,16 @@ internal fun FriendsOnMarmotNoFollows(onInvite: () -> Unit) {
     )
 }
 
-/** The check finished and none of the follows is ready; failed checks keep their Try again callout. */
+/** A complete check found none of the follows ready; inviting them is the next step. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun FriendsOnMarmotNoneReady(
-    failed: Int,
-    actions: FriendsOnMarmotActions,
-) {
+internal fun FriendsOnMarmotNoneReady(onInvite: () -> Unit) {
     StatePage(
         modifier = Modifier.testTag("friends_on_marmot.none_ready"),
         icon = R.drawable.ic_how_to_reg,
         title = stringResource(R.string.friends_on_marmot_none_ready_title),
         message = stringResource(R.string.friends_on_marmot_none_ready_message),
-        primary = friendsOnMarmotInvite(actions.invite),
-        extra = {
-            if (failed > 0) FriendsOnMarmotPartialCallout(failed, actions.retry, busy = false)
-        },
+        primary = friendsOnMarmotInvite(onInvite),
     )
 }
 

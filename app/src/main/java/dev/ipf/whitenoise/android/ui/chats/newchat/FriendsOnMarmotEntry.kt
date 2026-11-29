@@ -44,24 +44,29 @@ internal class AppStateFollowAvailabilityReader(
 }
 
 /**
- * Remembers the People you follow check for the active account, or null without one. The cached rows load once the
- * runtime is ready; a running MDK refresh is cancelled on the app's lifetime scope when the screen leaves.
+ * Remembers the People you follow check for the New message screen's pinned [accountRef], or null without one. The
+ * cached rows are reread, network-free, once the runtime is ready and whenever the account's follows change; a running
+ * MDK refresh is cancelled on the app's lifetime scope when the screen leaves.
  */
 @Composable
-internal fun rememberFriendsOnMarmot(appState: WhiteNoiseAppState): FriendsOnMarmotDiscovery? {
-    val accountRef = appState.activeAccountRef ?: return null
+internal fun rememberFriendsOnMarmot(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+): FriendsOnMarmotDiscovery? {
+    accountRef ?: return null
     val scope = rememberCoroutineScope()
     val discovery =
         remember(accountRef, scope) {
             FriendsOnMarmotDiscovery(
                 reader = AppStateFollowAvailabilityReader(appState, accountRef),
                 scope = scope,
-                cleanupScope = appState.mutationsScope,
+                cleanup = FollowAvailabilityCleanup(appState.mutationsScope, accountRef),
             )
         }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
     val ready = appState.phase == AppPhase.Ready
-    LaunchedEffect(discovery, ready) { if (ready) discovery.load() }
+    val follows = LocalFollowedPeople.current
+    LaunchedEffect(discovery, ready, appState.relationshipRevision, follows) { if (ready) discovery.load() }
     return discovery
 }
 

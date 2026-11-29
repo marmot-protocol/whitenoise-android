@@ -16,8 +16,8 @@
         <item quantity="other">Takip ettiğin %2$d kişiden %1$d kişi sohbete hazır</item>
     </plurals>
     <plurals name="friends_on_marmot_partial">
-        <item quantity="one">%d kişi kontrol edilemedi. Röleleri yanıt vermedi.</item>
-        <item quantity="other">%d kişi kontrol edilemedi. Röleleri yanıt vermedi.</item>
+        <item quantity="one">%d kişi kontrol edilemedi.</item>
+        <item quantity="other">%d kişi kontrol edilemedi.</item>
     </plurals>
     <string name="friends_on_marmot_try_again">Tekrar dene</string>
     <string name="friends_on_marmot_error">Kimin sohbete hazır olduğu kontrol edilemedi.</string>

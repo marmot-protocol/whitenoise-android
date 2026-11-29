@@ -19,9 +19,9 @@
         <item quantity="other">%1$d personnes suivies sur %2$d sont prêtes à discuter</item>
     </plurals>
     <plurals name="friends_on_marmot_partial">
-        <item quantity="one">Impossible de vérifier %d personne. Ses relais n\'ont pas répondu.</item>
-        <item quantity="many">Impossible de vérifier %d personnes. Leurs relais n\'ont pas répondu.</item>
-        <item quantity="other">Impossible de vérifier %d personnes. Leurs relais n\'ont pas répondu.</item>
+        <item quantity="one">Impossible de vérifier %d personne.</item>
+        <item quantity="many">Impossible de vérifier %d personnes.</item>
+        <item quantity="other">Impossible de vérifier %d personnes.</item>
     </plurals>
     <string name="friends_on_marmot_try_again">Réessayer</string>
     <string name="friends_on_marmot_error">Impossible de vérifier qui est prêt à discuter.</string>

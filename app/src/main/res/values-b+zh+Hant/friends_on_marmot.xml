@@ -13,7 +13,7 @@
         <item quantity="other">你追蹤的 %2$d 人中有 %1$d 人可以聊天</item>
     </plurals>
     <plurals name="friends_on_marmot_partial">
-        <item quantity="other">無法檢查 %d 人。他們的中繼站沒有回應。</item>
+        <item quantity="other">無法檢查 %d 人。</item>
     </plurals>
     <string name="friends_on_marmot_try_again">重試</string>
     <string name="friends_on_marmot_error">無法檢查誰可以聊天。</string>

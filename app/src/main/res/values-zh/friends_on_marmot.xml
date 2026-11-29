@@ -13,7 +13,7 @@
         <item quantity="other">你关注的 %2$d 人中有 %1$d 人可以聊天</item>
     </plurals>
     <plurals name="friends_on_marmot_partial">
-        <item quantity="other">无法检查 %d 人。他们的中继没有响应。</item>
+        <item quantity="other">无法检查 %d 人。</item>
     </plurals>
     <string name="friends_on_marmot_try_again">重试</string>
     <string name="friends_on_marmot_error">无法检查谁可以聊天。</string>

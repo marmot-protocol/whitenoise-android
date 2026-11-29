@@ -17,15 +17,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Drives one account's People you follow check from MDK's rows. [load] reads the cached rows once for the New message
- * entry. [start] begins a visit: it reads every row, then runs bounded MDK refresh rounds while follows still need a
- * check, polling the rows so partial results appear. [stop] ends the visit, ignores any later result and cancels a
- * running MDK refresh on [cleanupScope], because cancelling the await does not stop MDK's task. Nothing is persisted.
+ * Drives one account's People you follow check from MDK's rows. [load] rereads the cached rows, network-free, for the
+ * New message entry. [start] begins a visit: it reads every row, then runs bounded MDK refresh rounds while follows
+ * still need a check, polling the rows so partial results appear. [stop] ends the visit, ignores any later result and
+ * cancels the visit's MDK refresh through [cleanup], because cancelling the await does not stop MDK's task.
  */
 internal class FriendsOnMarmotDiscovery(
     private val reader: FollowAvailabilityReader,
     private val scope: CoroutineScope,
-    private val cleanupScope: CoroutineScope,
+    private val cleanup: FollowAvailabilityCleanup,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SECOND },
     private val timing: FriendsOnMarmotTiming = FriendsOnMarmotTiming(),
 ) {
@@ -33,18 +33,21 @@ internal class FriendsOnMarmotDiscovery(
     val state: StateFlow<FriendsOnMarmotState> = mutableState.asStateFlow()
     private var job: Job? = null
     private var run = 0L
-    private var refreshStarted = false
-    private var pendingCancel: Job? = null
+    private var visitStart: Long? = null
 
-    /** Reads the cached rows once, network-free, unless a visit or a read already supplied them. */
+    /** The live visit's MDK refresh call, with the operation MDK reported before it began. */
+    private var inFlight: InFlightRefresh? = null
+
+    /** Rereads the cached rows unless a visit is running; the last visit's counts and phase are kept. */
     @Suppress("TooGenericExceptionCaught") // An unreadable cache only leaves the entry's generic subtitle.
     fun load() {
-        if (job?.isActive == true || state.value.loaded) return
+        if (job?.isActive == true) return
         val current = ++run
+        val since = visitStart ?: nowSeconds()
         job =
             scope.launch {
                 try {
-                    readAndPublish(current, nowSeconds(), FriendsOnMarmotPhase.Idle)
+                    readAndPublish(current, since, phase = null)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -57,9 +60,10 @@ internal class FriendsOnMarmotDiscovery(
         job?.cancel()
         val current = ++run
         val sessionStart = nowSeconds()
+        visitStart = sessionStart
         update(current) {
             val phase = if (it.loaded) FriendsOnMarmotPhase.Checking else FriendsOnMarmotPhase.Loading
-            it.copy(phase = phase, failed = 0, error = null)
+            it.copy(phase = phase, failed = 0, unchecked = 0, error = null)
         }
         job = scope.launch { runVisit(current, sessionStart) }
     }
@@ -69,9 +73,9 @@ internal class FriendsOnMarmotDiscovery(
         run++
         job?.cancel()
         job = null
-        if (refreshStarted) {
-            refreshStarted = false
-            cancelNativeRefresh()
+        inFlight?.let { refresh ->
+            inFlight = null
+            cleanup.enqueue { cancelNativeRefresh(refresh.baseline) }
         }
         mutableState.update { state ->
             if (state.phase == FriendsOnMarmotPhase.Done || state.phase == FriendsOnMarmotPhase.Failed) {
@@ -90,7 +94,9 @@ internal class FriendsOnMarmotDiscovery(
         try {
             val first = readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
             val last = refreshRounds(current, sessionStart, first)
-            update(current) { it.copy(phase = FriendsOnMarmotPhase.Done, failed = last.failed) }
+            update(current) {
+                it.copy(phase = FriendsOnMarmotPhase.Done, failed = last.failed, unchecked = last.needsCheck)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -105,8 +111,10 @@ internal class FriendsOnMarmotDiscovery(
     }
 
     /**
-     * Continues while follows need a check, up to one round per hundred follows plus one. A throttled refresh is
-     * retried every few seconds within its budget and is not a round; a cancelled one may retry at once.
+     * Continues while follows need a check, up to one round per hundred follows plus one. The first round also runs
+     * when only this visit's failures remain, so Try again within the same second still asks MDK. A throttled refresh
+     * is retried every few seconds within its per-round budget, and a cancelled one is retried a bounded number of
+     * times; neither is a round.
      */
     private suspend fun refreshRounds(
         current: Long,
@@ -115,24 +123,32 @@ internal class FriendsOnMarmotDiscovery(
     ): FollowAvailabilitySummary {
         var summary = first
         var rounds = 0
+        var cancelled = 0
         var throttledMillis = 0L
-        var throttleSpent = false
-        while (!throttleSpent && summary.needsCheck > 0 && rounds < followAvailabilityRoundCap(summary.total)) {
+        var gaveUp = false
+        while (!gaveUp && followAvailabilityWantsRound(summary, rounds)) {
             val status = refreshOnce(current, sessionStart)
             when (status.phase) {
                 FollowAvailabilityRefreshPhaseFfi.THROTTLED -> {
-                    throttleSpent = throttledMillis >= timing.throttleBudgetMillis
-                    if (!throttleSpent) {
+                    gaveUp = throttledMillis >= timing.throttleBudgetMillis
+                    if (!gaveUp) {
                         delay(timing.throttleRetryMillis)
                         throttledMillis += timing.throttleRetryMillis
                     }
                 }
-                FollowAvailabilityRefreshPhaseFfi.FAILED -> error("follow availability refresh failed")
+                FollowAvailabilityRefreshPhaseFfi.FAILED -> {
+                    publishQuietly(current, sessionStart)
+                    throw FollowAvailabilityRefreshFailed()
+                }
+                FollowAvailabilityRefreshPhaseFfi.CANCELLED -> {
+                    summary = readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
+                    gaveUp = ++cancelled > MAX_CANCELLED_RETRIES
+                }
                 else -> {
                     rounds++
+                    throttledMillis = 0L
                     summary = readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
-                    val more = summary.needsCheck > 0 && rounds < followAvailabilityRoundCap(summary.total)
-                    if (more && status.phase != FollowAvailabilityRefreshPhaseFfi.CANCELLED) {
+                    if (followAvailabilityWantsRound(summary, rounds)) {
                         update(current) { it.copy(phase = FriendsOnMarmotPhase.Waiting) }
                         delay(timing.roundGapMillis)
                         update(current) { it.copy(phase = FriendsOnMarmotPhase.Checking) }
@@ -143,15 +159,17 @@ internal class FriendsOnMarmotDiscovery(
         return summary
     }
 
-    /** Awaits one MDK refresh while polling its committed rows; an earlier visit's cancel lands first. */
+    /** Awaits one MDK refresh while polling its committed rows; an earlier screen's cancel lands first. */
     private suspend fun refreshOnce(
         current: Long,
         sessionStart: Long,
     ): FollowAvailabilityRefreshStatusFfi {
-        pendingCancel?.join()
-        refreshStarted = true
-        val status =
-            coroutineScope {
+        cleanup.awaitPending()
+        val refresh = InFlightRefresh(baseline = reader.status().operationId)
+        if (current != run) throw CancellationException("visit ended")
+        inFlight = refresh
+        try {
+            return coroutineScope {
                 val poll = launch { pollRows(current, sessionStart) }
                 try {
                     reader.refresh()
@@ -159,39 +177,50 @@ internal class FriendsOnMarmotDiscovery(
                     poll.cancel()
                 }
             }
-        if (current == run) refreshStarted = false
-        return status
+        } finally {
+            if (inFlight === refresh) inFlight = null
+        }
     }
 
-    @Suppress("TooGenericExceptionCaught") // A missed poll is replaced by the next poll or the round's final read.
     private suspend fun pollRows(
         current: Long,
         sessionStart: Long,
     ) {
         while (true) {
             delay(timing.pollMillis)
-            try {
-                readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-            }
+            publishQuietly(current, sessionStart)
         }
     }
 
+    /** A best-effort read; a missed one is replaced by the next poll or the round's final read. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun publishQuietly(
+        current: Long,
+        sessionStart: Long,
+    ) {
+        try {
+            readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Reads every row and publishes the counts; a null [phase] keeps the current one. */
     private suspend fun readAndPublish(
         current: Long,
         sessionStart: Long,
-        phase: FriendsOnMarmotPhase,
+        phase: FriendsOnMarmotPhase?,
     ): FollowAvailabilitySummary {
         val summary = summarizeFollowAvailability(reader.pageAll(), sessionStart)
         update(current) {
             it.copy(
-                phase = phase,
+                phase = phase ?: it.phase,
                 loaded = true,
                 total = summary.total,
                 checked = summary.total - summary.needsCheck,
                 failed = summary.failed,
+                unchecked = summary.needsCheck,
                 readyIds = summary.readyIds,
             )
         }
@@ -206,24 +235,38 @@ internal class FriendsOnMarmotDiscovery(
         if (current == run) mutableState.update(transform)
     }
 
+    /**
+     * Cancels the left visit's refresh. MDK may not have admitted it yet, so this polls briefly until the refresh is
+     * running (cancel it) or an operation other than [baseline] has ended (nothing left to cancel).
+     */
     @Suppress("TooGenericExceptionCaught") // Best-effort: a finished or replaced refresh has nothing to cancel.
-    private fun cancelNativeRefresh() {
-        val previous = pendingCancel
-        pendingCancel =
-            cleanupScope.launch {
-                previous?.join()
-                try {
-                    val status = reader.status()
-                    val operationId = status.operationId
-                    if (status.phase == FollowAvailabilityRefreshPhaseFfi.RUNNING && operationId != null) {
-                        reader.cancel(operationId)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
+    private suspend fun cancelNativeRefresh(baseline: ULong?) {
+        try {
+            repeat(CANCEL_ATTEMPTS) { attempt ->
+                val status = reader.status()
+                val operationId = status.operationId
+                if (status.phase == FollowAvailabilityRefreshPhaseFfi.RUNNING && operationId != null) {
+                    reader.cancel(operationId)
+                    return
                 }
+                if (operationId != null && operationId != baseline) return
+                if (attempt < CANCEL_ATTEMPTS - 1) delay(CANCEL_POLL_MILLIS)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
     }
+
+    private class InFlightRefresh(
+        val baseline: ULong?,
+    )
 }
 
+/** MDK ended a refresh as FAILED; the visit shows the retryable check error. */
+internal class FollowAvailabilityRefreshFailed : IllegalStateException("follow availability refresh failed")
+
 private const val MILLIS_PER_SECOND = 1_000L
+private const val MAX_CANCELLED_RETRIES = 2
+private const val CANCEL_ATTEMPTS = 12
+private const val CANCEL_POLL_MILLIS = 250L

@@ -1,11 +1,17 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Rect
 import dev.ipf.marmotkit.FollowAvailabilityFfi
 import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
+import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * The selected account's direct-follow availability as MDK reports it: network-free keyset pages, the current
@@ -24,12 +30,24 @@ internal interface FollowAvailabilityReader {
     suspend fun cancel(operationId: ULong): Boolean
 }
 
+/** People you follow callbacks; chat and profile reuse the New message flow's guarded owners. */
+internal data class FriendsOnMarmotActions(
+    val back: () -> Unit,
+    val chat: (RecipientSearch.Candidate, Rect?) -> Unit,
+    val profile: (RecipientSearch.Candidate, Rect?) -> Unit,
+    val invite: () -> Unit,
+    val retry: () -> Unit,
+    val retryChat: () -> Unit,
+    val copyError: (String) -> Unit,
+)
+
 /** Where the People you follow check stands. [Waiting] sits between bounded MDK refresh rounds. */
 internal enum class FriendsOnMarmotPhase { Idle, Loading, Checking, Waiting, Done, Failed }
 
 /**
  * Transient screen state rendered from MDK rows. [checked] counts follows that need no further check this visit;
- * [failed] counts follows whose check this visit ended without an answer. [readyIds] keeps MDK's order.
+ * [failed] counts follows whose check this visit ended without an answer and [unchecked] those not checked yet, so a
+ * finished visit with either is incomplete. [readyIds] keeps MDK's order.
  */
 @Immutable
 internal data class FriendsOnMarmotState(
@@ -38,9 +56,13 @@ internal data class FriendsOnMarmotState(
     val total: Int = 0,
     val checked: Int = 0,
     val failed: Int = 0,
+    val unchecked: Int = 0,
     val readyIds: List<String> = emptyList(),
     val error: ErrorPresentation? = null,
-)
+) {
+    /** Follows a finished visit could not answer for: failed this visit or never reached. */
+    val missing: Int get() = failed + unchecked
+}
 
 /** Poll and retry cadence around MDK's 100-follow rounds and 60-second refresh cadence. */
 internal data class FriendsOnMarmotTiming(
@@ -60,7 +82,11 @@ internal data class FollowAvailabilitySummary(
 
 internal const val FOLLOW_AVAILABILITY_PAGE_LIMIT = 100
 
-/** Folds one complete read. A row checked at or after [sessionStartSec] that is still unknown failed this visit. */
+/**
+ * Folds one complete read. An unknown row MDK wrote as a failed check (no freshness or key package) at or after
+ * [sessionStartSec] failed this visit. Other unknown rows, never checked, checked earlier, or ready or not found
+ * evidence that has since expired, still need a check.
+ */
 internal fun summarizeFollowAvailability(
     rows: List<FollowAvailabilityFfi>,
     sessionStartSec: Long,
@@ -75,7 +101,8 @@ internal fun summarizeFollowAvailability(
             FollowAvailabilityStateFfi.NOT_FOUND -> Unit
             FollowAvailabilityStateFfi.UNKNOWN -> {
                 val checkedAt = row.checkedAt
-                if (checkedAt == null || checkedAt < start) needsCheck++ else failed++
+                val failedThisVisit = checkedAt != null && checkedAt >= start && row.freshUntil == null
+                if (failedThisVisit) failed++ else needsCheck++
             }
         }
     }
@@ -85,6 +112,19 @@ internal fun summarizeFollowAvailability(
 /** MDK checks at most 100 follows per refresh, so a visit runs one round per hundred follows plus one. */
 internal fun followAvailabilityRoundCap(total: Int): Int =
     (total + FOLLOW_AVAILABILITY_PAGE_LIMIT - 1) / FOLLOW_AVAILABILITY_PAGE_LIMIT + 1
+
+/**
+ * Whether a visit should run another refresh round: follows still need a check, or this is the first round and only
+ * this visit's failures remain, so Try again within the same second still asks MDK. [followAvailabilityRoundCap]
+ * bounds the rounds.
+ */
+internal fun followAvailabilityWantsRound(
+    summary: FollowAvailabilitySummary,
+    rounds: Int,
+): Boolean {
+    val unanswered = summary.needsCheck > 0 || (rounds == 0 && summary.failed > 0)
+    return unanswered && rounds < followAvailabilityRoundCap(summary.total)
+}
 
 /** Reads every keyset page; a repeated or empty-page cursor ends the walk instead of looping. */
 internal suspend fun FollowAvailabilityReader.pageAll(): List<FollowAvailabilityFfi> {
@@ -99,3 +139,35 @@ internal suspend fun FollowAvailabilityReader.pageAll(): List<FollowAvailability
     } while (advanced)
     return rows
 }
+
+/**
+ * Serializes one account's native refresh cancels across People you follow screens. A visit's refresh waits for an
+ * earlier screen's cancel, so the cancel never lands on the new refresh. [pending] is app-wide in production.
+ */
+internal class FollowAvailabilityCleanup(
+    val scope: CoroutineScope,
+    private val accountRef: String,
+    private val pending: MutableMap<String, Job> = appPendingFollowAvailabilityCancels,
+) {
+    suspend fun awaitPending() {
+        synchronized(pending) { pending[accountRef] }?.join()
+    }
+
+    fun enqueue(block: suspend () -> Unit) {
+        synchronized(pending) {
+            val previous = pending[accountRef]
+            val job =
+                scope.launch(start = CoroutineStart.LAZY) {
+                    previous?.join()
+                    block()
+                }
+            pending[accountRef] = job
+            job.invokeOnCompletion {
+                synchronized(pending) { if (pending[accountRef] === job) pending.remove(accountRef) }
+            }
+            job.start()
+        }
+    }
+}
+
+private val appPendingFollowAvailabilityCancels = HashMap<String, Job>()

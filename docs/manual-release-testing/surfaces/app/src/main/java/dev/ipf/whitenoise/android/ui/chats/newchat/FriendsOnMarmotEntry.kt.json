@@ -11,6 +11,24 @@
           "NCH-011"
         ]
       }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:friends_on_marmot_entry_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotEntry.kt",
+        "anchor": "R.string.friends_on_marmot_entry_subtitle",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotEntry.kt",
+        "anchor": "R.string.friends_on_marmot_title",
+        "test_ids": [
+          "NCH-011"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

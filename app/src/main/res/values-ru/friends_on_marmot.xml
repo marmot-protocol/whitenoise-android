@@ -22,10 +22,10 @@
         <item quantity="other">%1$d из %2$d ваших подписок готовы к чату</item>
     </plurals>
     <plurals name="friends_on_marmot_partial">
-        <item quantity="one">Не удалось проверить %d человека. Его реле не ответили.</item>
-        <item quantity="few">Не удалось проверить %d человек. Их реле не ответили.</item>
-        <item quantity="many">Не удалось проверить %d человек. Их реле не ответили.</item>
-        <item quantity="other">Не удалось проверить %d человека. Их реле не ответили.</item>
+        <item quantity="one">Не удалось проверить %d человека.</item>
+        <item quantity="few">Не удалось проверить %d человек.</item>
+        <item quantity="many">Не удалось проверить %d человек.</item>
+        <item quantity="other">Не удалось проверить %d человека.</item>
     </plurals>
     <string name="friends_on_marmot_try_again">Повторить</string>
     <string name="friends_on_marmot_error">Не удалось проверить, кто готов к чату.</string>

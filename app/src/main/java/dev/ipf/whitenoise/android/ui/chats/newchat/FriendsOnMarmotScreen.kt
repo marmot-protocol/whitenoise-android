@@ -10,12 +10,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -25,20 +25,10 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.text.Collator
 
-/** People you follow callbacks; chat and profile reuse the New message flow's guarded owners. */
-internal data class FriendsOnMarmotActions(
-    val back: () -> Unit,
-    val chat: (RecipientSearch.Candidate, Rect?) -> Unit,
-    val profile: (RecipientSearch.Candidate, Rect?) -> Unit,
-    val invite: () -> Unit,
-    val retry: () -> Unit,
-    val retryChat: () -> Unit,
-    val copyError: (String) -> Unit,
-)
-
 /**
- * Shows the active account's follows who are ready to chat. Entering starts a check and leaving stops it, cancelling
- * MDK's refresh; Back is ignored while a tapped person's chat is being created, as on New message.
+ * Shows the active account's follows who are ready to chat. Entering starts a check once the runtime is ready and
+ * leaving stops it, cancelling MDK's refresh; Back is ignored while a tapped person's chat is being created, as on
+ * New message.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -49,8 +39,9 @@ internal fun FriendsOnMarmotRoute(
     error: StartChatErrorUiState?,
     actions: NewMessageActions,
 ) {
-    DisposableEffect(discovery) {
-        discovery.start()
+    val ready = appState.phase == AppPhase.Ready
+    DisposableEffect(discovery, ready) {
+        if (ready) discovery.start()
         onDispose { discovery.stop() }
     }
     BackHandler { if (creatingHex == null) actions.back() }
@@ -98,9 +89,12 @@ private fun friendsOnMarmotPeople(
         }.sortedWith(compareBy(collator) { it.candidate.displayName })
 }
 
-/** Renders MDK's rows: empty states when nobody is followed or ready, else status, the ready list and an explainer. */
+/**
+ * Renders MDK's rows: empty states when nobody is followed or a complete check found no one ready, else status, a
+ * Try again callout for follows left unanswered, the ready list and an explainer.
+ */
 @Composable
-@Suppress("FunctionNaming", "LongMethod") // Declarative state sections and rows.
+@Suppress("FunctionNaming")
 internal fun FriendsOnMarmotContent(
     state: FriendsOnMarmotState,
     people: List<NewMessagePerson>,
@@ -115,34 +109,48 @@ internal fun FriendsOnMarmotContent(
         modifier = Modifier.testTag("friends_on_marmot.screen"),
     ) {
         val quiet = state.error == null && people.isEmpty()
+        val complete = state.phase == FriendsOnMarmotPhase.Done && state.missing == 0
         when {
             quiet && state.loaded && state.total == 0 -> FriendsOnMarmotNoFollows(actions.invite)
-            quiet && state.phase == FriendsOnMarmotPhase.Done -> FriendsOnMarmotNoneReady(state.failed, actions)
-            else ->
-                WhiteNoiseLazyColumn(
-                    modifier = Modifier.fillMaxSize().testTag("friends_on_marmot.list"),
-                    contentPadding = PaddingValues(bottom = WhiteNoiseSpacing.Section),
-                ) {
-                    state.error?.let { item { InlineErrorBanner(it, actions.retry) } }
-                    item { FriendsOnMarmotStatus(state, readyCount = people.size) }
-                    if (state.phase == FriendsOnMarmotPhase.Done && state.failed > 0) {
-                        item { FriendsOnMarmotPartialCallout(state.failed, actions.retry, busy) }
-                    }
-                    error?.let { item { StartChatErrorCard(it, actions.retryChat, actions.invite, actions.copyError) } }
-                    if (people.isNotEmpty()) {
-                        item { SettingsSection(stringResource(R.string.friends_on_marmot_section_ready, people.size)) }
-                    }
-                    itemsIndexed(people, key = { _, row -> row.candidate.accountIdHex }) { index, row ->
-                        FriendsOnMarmotPersonRow(
-                            person = row,
-                            index = index,
-                            count = people.size,
-                            creatingHex = creatingHex,
-                            actions = actions,
-                        )
-                    }
-                    if (state.total > 0) item { SettingsExplainer(stringResource(R.string.friends_on_marmot_footer)) }
-                }
+            quiet && complete -> FriendsOnMarmotNoneReady(actions.invite)
+            else -> FriendsOnMarmotList(state, people, creatingHex, error, actions)
         }
+    }
+}
+
+/** Status, any error or Try again callout, the ready rows and the explainer. */
+@Composable
+@Suppress("FunctionNaming")
+private fun FriendsOnMarmotList(
+    state: FriendsOnMarmotState,
+    people: List<NewMessagePerson>,
+    creatingHex: String?,
+    error: StartChatErrorUiState?,
+    actions: FriendsOnMarmotActions,
+) {
+    val busy = creatingHex != null
+    WhiteNoiseLazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("friends_on_marmot.list"),
+        contentPadding = PaddingValues(bottom = WhiteNoiseSpacing.Section),
+    ) {
+        state.error?.let { item { InlineErrorBanner(it, actions.retry) } }
+        item { FriendsOnMarmotStatus(state, readyCount = people.size) }
+        if (state.phase == FriendsOnMarmotPhase.Done && state.missing > 0) {
+            item { FriendsOnMarmotPartialCallout(state.missing, actions.retry, busy) }
+        }
+        error?.let { item { StartChatErrorCard(it, actions.retryChat, actions.invite, actions.copyError) } }
+        if (people.isNotEmpty()) {
+            item { SettingsSection(stringResource(R.string.friends_on_marmot_section_ready, people.size)) }
+        }
+        itemsIndexed(people, key = { _, row -> row.candidate.accountIdHex }) { index, row ->
+            FriendsOnMarmotPersonRow(
+                person = row,
+                index = index,
+                count = people.size,
+                creatingHex = creatingHex,
+                actions = actions,
+            )
+        }
+        if (state.total > 0) item { SettingsExplainer(stringResource(R.string.friends_on_marmot_footer)) }
     }
 }

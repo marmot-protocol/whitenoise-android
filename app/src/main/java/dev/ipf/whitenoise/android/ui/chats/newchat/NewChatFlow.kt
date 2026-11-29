@@ -333,7 +333,7 @@ private fun NewMessageAccountScreen(
     // AI Agents opened from a new chat has no Settings back stack, so its key review is a step of this flow.
     var agentKeyReviewOpen by rememberSaveable { mutableStateOf(false) }
     var friendsOpen by rememberSaveable { mutableStateOf(false) }
-    val friends = rememberFriendsOnMarmot(appState)
+    val friends = rememberFriendsOnMarmot(appState, accountRef)
     var nextScannerSession by remember { mutableStateOf(0L) }
     var creatingHex by remember { mutableStateOf<String?>(null) }
     var inviteShareInProgress by remember { mutableStateOf(false) }
@@ -349,7 +349,7 @@ private fun NewMessageAccountScreen(
     LaunchedEffect(creatingHex, appState.signOutInProgress, appState.wipeInProgress) {
         if (creatingHex != null || !session.isCurrent()) scannerSession = null
     }
-    LaunchedEffect(query) { startChatError = null }
+    LaunchedEffect(query, friendsOpen) { startChatError = null }
     val clipboard = rememberClipboardCopier()
     val context = LocalContext.current
     val invite = activeAccountInvite(appState)

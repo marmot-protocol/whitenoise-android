@@ -18,6 +18,40 @@
         "test_ids": [
           "NCH-011"
         ]
+      },
+      {
+        "surface": "FriendsOnMarmotList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
+        "anchor": "fun FriendsOnMarmotList(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:friends_on_marmot_footer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
+        "anchor": "R.string.friends_on_marmot_footer",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_section_ready",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
+        "anchor": "R.string.friends_on_marmot_section_ready",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
+        "anchor": "R.string.friends_on_marmot_title",
+        "test_ids": [
+          "NCH-011"
+        ]
       }
     ]
   },

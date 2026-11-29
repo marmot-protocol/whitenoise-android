@@ -70,6 +70,13 @@ class FriendsOnMarmotScreenshotTest {
 
     @Test fun partialLargeRtl() = capture("friends_on_marmot_partial_large_rtl", Partial, Theme.LargeRtl)
 
+    /** Nobody could be checked (offline): no claim that nobody is ready, only the summary and Try again. */
+    @Test fun unansweredLight() = capture("friends_on_marmot_unanswered_light", Unanswered)
+
+    @Test fun unansweredAmoled() = capture("friends_on_marmot_unanswered_amoled", Unanswered, Theme.Amoled)
+
+    @Test fun unansweredLargeRtl() = capture("friends_on_marmot_unanswered_large_rtl", Unanswered, Theme.LargeRtl)
+
     /** A host failure keeps the cached ready rows under the error banner. */
     @Test fun errorLight() = capture("friends_on_marmot_error_light", Error)
 
@@ -146,6 +153,8 @@ class FriendsOnMarmotScreenshotTest {
         val NoneReady = Fixture(state(FriendsOnMarmotPhase.Done, total = 12, ready = 0), emptyList())
         val NoFollows = Fixture(state(FriendsOnMarmotPhase.Done, total = 0, ready = 0), emptyList())
         val Partial = Fixture(state(FriendsOnMarmotPhase.Done, total = 40, ready = 3, failed = 3), people(3))
+        val Unanswered =
+            Fixture(state(FriendsOnMarmotPhase.Done, total = 12, ready = 0, failed = 9, unchecked = 3), emptyList())
         val Error =
             Fixture(state(FriendsOnMarmotPhase.Failed, total = 40, ready = 3, checked = 10, error = true), people(3))
     }
