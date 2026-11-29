@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** [onSaved] receives the account whose key file was written, plain or encrypted. */
 internal class KeyFileExport(
@@ -39,14 +40,39 @@ internal class KeyFileExport(
     internal var feedback by mutableStateOf<KeyFileExportFeedback?>(null)
     internal val saveOperation = ProfileKeyOperation()
 
+    /** The document handed to the current save, held until the save ends or is interrupted (#4372). */
+    private var admitted: AdmittedKeyFile? = null
+
     val idle: Boolean
         get() = !picking && destination == null && !saving
 
-    /** Drop in-flight provider feedback on stop while retaining the picker handoff. */
-    internal fun cancelSave() {
+    internal fun admit(file: AdmittedKeyFile) {
+        admitted = file
+    }
+
+    /**
+     * Drop in-flight provider feedback on stop while retaining the picker handoff. Returns the admitted document when
+     * its write never opened the provider, so the caller can discard it and report the failed save.
+     */
+    internal fun cancelSave(): AdmittedKeyFile? {
         saveOperation.cancel()
         saving = false
+        return releaseAdmitted()
     }
+
+    /** Ends the admitted save; returns its document only when no write can open it any more. */
+    internal fun releaseAdmitted(): AdmittedKeyFile? = admitted?.takeIf { it.claim() }.also { admitted = null }
+}
+
+/** A picked document that either the provider write or the interruption cleanup claims, never both. */
+internal class AdmittedKeyFile(
+    val uri: Uri,
+    val owner: KeyFileExportOwner,
+) {
+    private val claimed = AtomicBoolean(false)
+
+    /** True for the first caller only: the write just before opening the provider, or the cleanup. */
+    fun claim(): Boolean = claimed.compareAndSet(false, true)
 }
 
 internal enum class KeyFileExportFeedback { SaveFailed, Expired }
@@ -91,7 +117,15 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
             lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
             appState.keyFileExportUnlocked()
 
-    fun deliver() = deliverKeyFile(state, scope, context, appState.keyFileExportOwner(), ::canDeliver)
+    // An admitted document that was never opened stays empty; drop it and tell the same unlocked owner (#4372).
+    fun discardUnopened(file: AdmittedKeyFile?) {
+        file ?: return
+        appState.launchMutation { discardInterruptedCreatedDocument(context, file.uri) }
+        if (appState.keyFileExportOwner() == file.owner) state.feedback = KeyFileExportFeedback.SaveFailed
+    }
+
+    fun deliver() =
+        deliverKeyFile(state, scope, context, appState.keyFileExportOwner(), ::canDeliver, ::discardUnopened)
 
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -101,7 +135,7 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
             deliver()
         }
 
-    KeyFileExportEffects(appState, state, lifecycle)
+    KeyFileExportEffects(appState, state, lifecycle, ::discardUnopened)
     RetryKeyFileDelivery(appState, state, lifecycle, ::deliver)
     if (appState.keyFileExportUnlocked() && lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
         val dismiss = { state.feedback = null }
@@ -157,6 +191,7 @@ private fun deliverKeyFile(
     context: Context,
     owner: KeyFileExportOwner?,
     canDeliver: (KeyFileExportOwner) -> Boolean,
+    discardUnopened: (AdmittedKeyFile?) -> Unit,
 ) {
     val uri = state.destination ?: return
     val request = state.request
@@ -170,7 +205,7 @@ private fun deliverKeyFile(
         canDeliver(request.owner) -> {
             state.request = null
             state.destination = null
-            saveExport(state, scope, context, uri, request, canDeliver)
+            saveExport(state, scope, context, AdmittedKeyFile(uri, request.owner), request, canDeliver, discardUnopened)
         }
     }
 }
@@ -179,18 +214,30 @@ private fun saveExport(
     state: KeyFileExport,
     scope: CoroutineScope,
     context: Context,
-    uri: Uri,
+    file: AdmittedKeyFile,
     request: RequestedKeyFile,
     canDeliver: (KeyFileExportOwner) -> Boolean,
+    discardUnopened: (AdmittedKeyFile?) -> Unit,
 ) {
     state.saving = true
+    state.admit(file)
     val started =
         state.saveOperation.start(
             scope = scope,
             canDeliver = { canDeliver(request.owner) },
             load = {
-                val saved = writeKeyExport(request.export.content) { context.contentResolver.openOutputStream(uri) }
-                if (!saved) discardInterruptedCreatedDocument(context, uri)
+                var opened = false
+                var saved = false
+                try {
+                    saved =
+                        writeKeyExport(request.export.content) {
+                            opened = file.claim()
+                            if (opened) context.contentResolver.openOutputStream(file.uri) else null
+                        }
+                } finally {
+                    // Also runs when stop cancels the write after the provider opened; only an empty document goes.
+                    if (opened && !saved) discardInterruptedCreatedDocument(context, file.uri)
+                }
                 saved
             },
             onResult = { saved ->
@@ -200,9 +247,15 @@ private fun saveExport(
                     state.feedback = KeyFileExportFeedback.SaveFailed
                 }
             },
-            onFinished = { state.saving = false },
+            onFinished = {
+                state.saving = false
+                discardUnopened(state.releaseAdmitted())
+            },
         )
-    if (!started) state.saving = false
+    if (!started) {
+        state.saving = false
+        discardUnopened(state.releaseAdmitted())
+    }
 }
 
 @Composable
@@ -211,6 +264,7 @@ private fun KeyFileExportEffects(
     appState: WhiteNoiseAppState,
     state: KeyFileExport,
     lifecycle: Lifecycle,
+    discardUnopened: (AdmittedKeyFile?) -> Unit,
 ) {
     val context = LocalContext.current
     val owner = appState.keyFileExportOwner()
@@ -222,18 +276,18 @@ private fun KeyFileExportEffects(
     }
     LaunchedEffect(state, owner) {
         if (state.request?.owner != owner) state.request = null
-        state.cancelSave()
+        discardUnopened(state.cancelSave())
         state.feedback = null
     }
     DisposableEffect(state, lifecycle) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) state.cancelSave()
+                if (event == Lifecycle.Event.ON_STOP) discardUnopened(state.cancelSave())
             }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            state.cancelSave()
+            discardUnopened(state.cancelSave())
             state.request = null
             val uri = state.destination
             if (uri != null) appState.launchMutation { discardInterruptedCreatedDocument(context, uri) }

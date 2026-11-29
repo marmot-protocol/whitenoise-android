@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -48,6 +49,7 @@ import dev.ipf.whitenoise.android.state.PrivateKeyReminderStage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.reachSensitiveClipDeadline
 import dev.ipf.whitenoise.android.ui.common.useTestWorkManager
+import dev.ipf.whitenoise.android.ui.conversation.media.FixtureDocuments
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,7 +60,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -68,6 +72,7 @@ import org.robolectric.shadows.ShadowBiometricManager
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.lang.reflect.Proxy
@@ -83,6 +88,9 @@ import java.util.concurrent.atomic.AtomicInteger
 class AccountKeysExportDeliveryTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val temporary = TemporaryFolder()
 
     private var currentNative: NativeExports? = null
 
@@ -539,6 +547,59 @@ class AccountKeysExportDeliveryTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.couldnt_save_file)).assertDoesNotExist()
         composeRule.onNodeWithTag("profile_keys.export_raw").performScrollTo().assertIsEnabled()
+    }
+
+    /** Leaving after the picked document is admitted but before its provider opens discards the empty file (#4372). */
+    @Test
+    fun rawSaveStoppedBeforeProviderOpenDiscardsTheEmptyDocument() = assertStoppedBeforeProviderOpen(encrypted = false)
+
+    /** The encrypted backup shares the save path and its interruption cleanup. */
+    @Test
+    fun encryptedSaveStoppedBeforeProviderOpenDiscardsTheEmptyDocument() =
+        assertStoppedBeforeProviderOpen(encrypted = true)
+
+    /** The failure belongs to the original account; sign-out while stopped leaves only the cleanup. */
+    @Test
+    fun saveStoppedBeforeProviderOpenShowsNoFailureAfterSignOut() =
+        assertStoppedBeforeProviderOpen(encrypted = false, signOutWhileStopped = true)
+
+    /** Holds the admitted save on the main thread, stops the screen, and checks the cleanup and returned feedback. */
+    private fun assertStoppedBeforeProviderOpen(
+        encrypted: Boolean,
+        signOutWhileStopped: Boolean = false,
+    ) {
+        FixtureDocuments.directory = temporary.newFolder("documents")
+        Robolectric.buildContentProvider(FixtureDocuments::class.java).create(KEY_DOCUMENTS)
+        val document = File(FixtureDocuments.directory, "key.txt").apply { writeBytes(ByteArray(0)) }
+        val uri = Uri.parse("content://$KEY_DOCUMENTS/document/key.txt")
+        val fixture = render()
+        fixture.recordSignUp()
+        beginExport(encrypted)
+        composeRule.waitUntil(TIMEOUT_MILLIS) { fixture.picker.launchCount == 1 }
+        composeRule.runOnIdle {
+            fixture.owner.stop()
+            fixture.owner.resume()
+            fixture.picker.deliver(uri)
+            // The save is admitted but still queued on the main thread, so the provider has not been opened yet.
+            assertNull(fixture.exportState.destination)
+            assertTrue(fixture.exportState.saving)
+            fixture.owner.stop()
+            assertFalse(fixture.exportState.saving)
+            if (signOutWhileStopped) fixture.appState.signOutInProgress = true
+        }
+        composeRule.waitUntil("The unopened document is discarded", TIMEOUT_MILLIS) { !document.exists() }
+        composeRule.runOnIdle { fixture.owner.resume() }
+        composeRule.waitForIdle()
+        val failure = composeRule.onAllNodes(hasText(context.getString(R.string.couldnt_save_file)))
+        if (signOutWhileStopped) {
+            failure.assertCountEquals(0)
+        } else {
+            failure.assertCountEquals(1)
+            composeRule.runOnIdle { assertEquals(PrivateKeyReminderStage.Pending, fixture.reminderStage()) }
+        }
+        assertFalse("The canceled write must never recreate the document", document.exists())
+        assertEquals(if (encrypted) 1 else 0, fixture.native.encryptedCalls.get())
+        assertEquals(if (encrypted) 0 else 1, fixture.native.rawCalls.get())
     }
 
     /** Foreground departure clears an encrypted preview and resume does not reveal it again. */
@@ -1023,5 +1084,6 @@ class AccountKeysExportDeliveryTest {
         const val ENCRYPTED_KEY = "synthetic-encrypted-private-key-for-test"
         const val PASSPHRASE = "Long test passphrase 48!"
         const val TIMEOUT_MILLIS = 5_000L
+        const val KEY_DOCUMENTS = "dev.ipf.whitenoise.android.test.keydocuments"
     }
 }
