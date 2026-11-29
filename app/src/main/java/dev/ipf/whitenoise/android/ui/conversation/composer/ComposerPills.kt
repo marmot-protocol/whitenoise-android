@@ -510,7 +510,9 @@ internal fun ComposerPill(
     val compactToolRoom = (navigationSurfaceWidth - compactProtectedWidth - compactMinimumTextWidth).value
     val draftJumpsFit =
         !multilineControlsSuppressed || composerCompactRowFits(compactToolRoom, toolbar?.shortcuts?.size ?: 0)
-    val admittedToolbar = toolbar?.withDraftJumps(toolbarPreview || draftJumpsAdmitted && draftJumpsFit)
+    val draftJumpsShown = toolbarPreview || draftJumpsAdmitted && draftJumpsFit
+    // Kept across passes so the configured toolbars can skip while typing.
+    val admittedToolbar = remember(toolbar, draftJumpsShown) { toolbar?.withDraftJumps(draftJumpsShown) }
     val toolbarSeparateRow =
         admittedToolbar?.let {
             composerToolbarRequiresSeparateRow(
@@ -528,14 +530,9 @@ internal fun ComposerPill(
         } else {
             ComposerShortcutSide.Left
         }
-    val leadingToolbar =
-        admittedToolbar?.let { bindings ->
-            bindings.copy(shortcuts = bindings.shortcuts.filter { bindings.settings.side(it) == physicalStart })
-        }
-    val trailingToolbar =
-        admittedToolbar?.let { bindings ->
-            bindings.copy(shortcuts = bindings.shortcuts.filter { bindings.settings.side(it) != physicalStart })
-        }
+    val sideToolbars = remember(admittedToolbar, physicalStart) { admittedToolbar?.splitBySide(physicalStart) }
+    val leadingToolbar = sideToolbars?.first
+    val trailingToolbar = sideToolbars?.second
     val groupRoom =
         (navigationSurfaceWidth - toolbarGeometryPrimaryWidth - minimumDictationWidth - ComposerToolbarGutter)
             .coerceAtLeast(ComposerShortcutPitch)

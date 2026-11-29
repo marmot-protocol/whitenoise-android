@@ -1547,14 +1547,10 @@ internal fun ComposerBar(
                         }
                     }
                 val toolbarBindings =
-                    ComposerToolbarBindings(
+                    rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
-                        settings = renderedToolbar.first,
-                        shortcuts = renderedToolbar.second,
-                        attachmentActions =
-                            attachmentActions.mapValues { (_, action) ->
-                                { if (canActivateToolbar()) action() }
-                            },
+                        toolbar = renderedToolbar,
+                        attachmentActions = attachmentActions,
                         transactionActive = transactionActive,
                         onCustomize = beginCustomization,
                         canActivate = canActivateToolbar,
