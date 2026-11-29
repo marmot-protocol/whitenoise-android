@@ -84,15 +84,17 @@ class TtsMessageJumpCursorCoverageTest {
             harness.loadTimeline("m1", "m2", "m3")
             harness.speakConversation("m1", "m2", "m3")
 
+            var spoken = harness.engine.spoken.size
             harness.session.nextMessage(harness.cursor())
             advanceUntilIdle()
             assertEquals(1, harness.messageIndex())
-            assertEquals("Nm2: Text m2.", harness.engine.spoken.last().text)
+            assertTrue("m2 starts", harness.engine.spoken.drop(spoken).any { "Text m2." in it.text })
 
+            spoken = harness.engine.spoken.size
             harness.session.previousMessage(harness.cursor())
             advanceUntilIdle()
             assertEquals(0, harness.messageIndex())
-            assertEquals("Nm1: Text m1.", harness.engine.spoken.last().text)
+            assertTrue("m1 starts again", harness.engine.spoken.drop(spoken).any { "Text m1." in it.text })
         }
 
     @Test
@@ -161,6 +163,14 @@ class TtsMessageJumpCursorCoverageTest {
 
     private fun SessionHarness.messageIndex(): Int = (controller.state.value as TtsState.Speaking).messageIndex
 
-    /** The speech engine finishes the utterance it is speaking, the way a completion callback would. */
-    private fun SessionHarness.finishSpeaking() = engine.complete(engine.spoken.lastIndex)
+    /**
+     * The speech engine finishes the utterance of the message being read, the way a completion callback would. Later
+     * messages may already be submitted ahead of it, so this is the newest submission of the current message.
+     */
+    private fun SessionHarness.finishSpeaking() {
+        val current = controller.queuedMessageIds()[messageIndex()]
+        val utterance = engine.spoken.indexOfLast { "Text $current." in it.text }
+        check(utterance >= 0) { "no utterance for $current" }
+        engine.complete(utterance)
+    }
 }
