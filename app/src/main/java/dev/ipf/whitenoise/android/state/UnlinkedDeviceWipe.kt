@@ -4,15 +4,23 @@ import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.launch
 
 private const val WIPE_WHEN_UNLINKED_KEY = "wipe_when_unlinked"
+private const val KEPT_UNLINKED_ACCOUNTS_KEY = "wipe_when_unlinked_kept_accounts"
 
 /**
  * Whether an account another device unlinks is wiped from this device straight away (#4115). Off unless the user
  * turns it on, because the wipe cannot be undone. It is a device setting, so it still applies once MDK has signed
- * the account out.
+ * the account out. Turning it on leaves accounts that are already unlinked alone: the user kept those when the
+ * setting was off, so only later unlinks are wiped.
  */
 internal var WhiteNoiseAppState.wipeWhenUnlinked: Boolean
     get() = preferences.getBoolean(WIPE_WHEN_UNLINKED_KEY, false)
-    set(value) = preferences.edit().putBoolean(WIPE_WHEN_UNLINKED_KEY, value).apply()
+    set(value) {
+        val editor = preferences.edit().putBoolean(WIPE_WHEN_UNLINKED_KEY, value)
+        if (value && !wipeWhenUnlinked) {
+            editor.putStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, accounts.filter { it.unlinked }.map { it.label }.toSet())
+        }
+        editor.apply()
+    }
 
 /**
  * Starts wiping [accountRef] from this device after another device unlinked it, when the user chose that, and returns
@@ -35,14 +43,22 @@ internal fun WhiteNoiseAppState.startUnlinkedAccountWipeIfChosen(
 /**
  * Wipes, one after another, the accounts that were unlinked while this app was not running, when the user chose
  * that. Startup calls this once the account list is loaded, since the unlink event for such an account was never
- * handled: the app was closed, or stopped before the wipe could start.
+ * handled: the app was closed, or stopped before the wipe could start. Accounts that were already unlinked when the
+ * setting was turned on stay, and leave that kept list once they are linked again or removed.
  */
 internal fun WhiteNoiseAppState.wipeAccountsUnlinkedWhileAway() {
-    val unlinked = accounts.filter { it.unlinked }.takeIf { wipeWhenUnlinked }.orEmpty()
-    if (unlinked.isEmpty()) return
+    if (!wipeWhenUnlinked) return
+    val unlinked = accounts.filter { it.unlinked }
+    val kept = preferences.getStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, null).orEmpty()
+    val stillKept = unlinked.map { it.label }.filter { it in kept }.toSet()
+    if (stillKept != kept) preferences.edit().putStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, stillKept).apply()
+    val targets =
+        unlinked
+            .filterNot { it.label in stillKept }
+            .map { it to accountSession.copyLifetimes.capture(it.label) }
+    if (targets.isEmpty()) return
     mutationsScope.launch {
-        unlinked.forEach { account ->
-            val copy = accountSession.copyLifetimes.capture(account.label)
+        targets.forEach { (account, copy) ->
             if (claimUnlinkedAccountWipe(account.label, copy)) {
                 finishUnlinkedAccountWipe(account.label, copy, unlinkedAccountName(account.accountIdHex))
             }

@@ -214,7 +214,8 @@ class UnlinkedDeviceWipeTest {
 
     @Test
     fun withTheSettingOnAnAccountUnlinkedWhileTheAppWasClosedIsWipedAtStartup() {
-        val state = appState(active = UNLINKED, unlinkedAtStart = true).apply { wipeWhenUnlinked = true }
+        appState(active = UNLINKED).wipeWhenUnlinked = true
+        val state = appState(active = UNLINKED, unlinkedAtStart = true)
 
         state.wipeAccountsUnlinkedWhileAway()
         awaitMain { state.toast != null }
@@ -223,6 +224,31 @@ class UnlinkedDeviceWipeTest {
         assertFalse(state.accounts.any { it.label == UNLINKED })
         assertEquals(OTHER, state.activeAccountRef)
         assertEquals(R.string.device_unlinked_wiped_detail, (state.toast?.detail as? AppText.Resource)?.resId)
+    }
+
+    @Test
+    fun turningTheSettingOnKeepsAnAccountTheUserAlreadyKeptAfterItsUnlink() {
+        appState(active = OTHER, unlinkedAtStart = true).wipeWhenUnlinked = true
+        val state = appState(active = OTHER, unlinkedAtStart = true)
+
+        state.wipeAccountsUnlinkedWhileAway()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(wipeTarget)
+        assertTrue(state.accounts.any { it.label == UNLINKED })
+        assertFalse(state.wipeInProgress)
+    }
+
+    @Test
+    fun aKeptAccountThatIsLinkedAgainIsWipedWhenItIsUnlinkedLater() {
+        appState(active = UNLINKED, unlinkedAtStart = true).wipeWhenUnlinked = true
+        appState(active = UNLINKED).wipeAccountsUnlinkedWhileAway()
+        val state = appState(active = UNLINKED, unlinkedAtStart = true)
+
+        state.wipeAccountsUnlinkedWhileAway()
+        awaitMain { state.toast != null }
+
+        assertEquals(UNLINKED, wipeTarget)
     }
 
     @Test

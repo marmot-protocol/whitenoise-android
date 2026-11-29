@@ -3694,8 +3694,8 @@ class WhiteNoiseAppState private constructor(
                 check(activated || accountSetup.controller != null) { "startup account activation did not complete" }
             }
             bootstrapCompleted = true
-            wipeAccountsUnlinkedWhileAway()
             scheduleDisplayThumbnailReconciliation()
+            wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
