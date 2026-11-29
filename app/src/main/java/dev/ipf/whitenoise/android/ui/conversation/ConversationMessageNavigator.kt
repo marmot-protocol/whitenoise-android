@@ -228,34 +228,51 @@ internal class ConversationMessageNavigator(
             highlight = { showTransientMessageHighlight(target) },
             unavailable = { appState.present(R.string.search_result_unavailable) },
             failed = { navigationState.focusTargetRetry.failed(request) },
-            restoreAnchor = {
-                scrollCoordinator.restoreReaderAfterLanding(
-                    bookmark = before,
-                    ownsNavigation = { request.isCurrent() },
-                    resolveAnchorIndex = resolveScrollAnchorIndex,
-                    rematerialize = { id ->
-                        controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
-                    },
-                    returnToNewest = {
-                        loadConversationTimelineToNewest(
-                            hasMoreAfter = { controller.hasMoreAfterTimeline },
-                            loadNewer = controller::loadNewerTimelinePage,
-                            returnToLatest = controller::returnToLatestWindow,
-                        )
-                        withFrameNanos { }
-                        tailIndex.value
-                    },
-                )
-            },
+            restoreAnchor = { restoreReader(before) { request.isCurrent() } },
         )
     }
 
-    /** Centers and highlights a kept message when the open transcript still holds it. */
+    /**
+     * Puts the reader back at [bookmark] after a navigation moved the window and then found nothing to show, through
+     * [restoreReaderAfterLanding]. [ownsNavigation] is rechecked after every reload, so a drag, a newer jump or an
+     * account switch wins. Search-result landings and unread-mention jumps share it.
+     */
+    suspend fun restoreReader(
+        bookmark: ConversationScrollBookmark,
+        ownsNavigation: () -> Boolean,
+    ): Boolean =
+        scrollCoordinator.restoreReaderAfterLanding(
+            bookmark = bookmark,
+            ownsNavigation = ownsNavigation,
+            resolveAnchorIndex = resolveScrollAnchorIndex,
+            rematerialize = { id ->
+                controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
+            },
+            returnToNewest = {
+                loadConversationTimelineToNewest(
+                    hasMoreAfter = { controller.hasMoreAfterTimeline },
+                    loadNewer = controller::loadNewerTimelinePage,
+                    returnToLatest = controller::returnToLatestWindow,
+                )
+                withFrameNanos { }
+                tailIndex.value
+            },
+        )
+
+    /**
+     * Centers and highlights a kept message when the open transcript still holds it. It supersedes earlier
+     * navigation like a reply jump does, so a mention jump that fails afterwards cannot scroll the reader away.
+     */
     fun jumpToKeptMessage(messageIdHex: String) {
-        scope.launch {
-            val visibleRows = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
-            val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
-            if (timelineIndex >= 0) {
+        navigationState.searchJob?.cancel()
+        navigationState.targetHighlight.clear()
+        navigationState.navigateReplyJob?.cancel()
+        val navigationRequest = navigationState.targetNavigation.begin()
+        navigationState.navigateReplyJob =
+            scope.launch {
+                val visibleRows = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+                val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
+                if (timelineIndex < 0 || !navigationRequest.isCurrent()) return@launch
                 val centered =
                     centerTimelineItemAt(
                         messageIdHex,
@@ -266,9 +283,8 @@ internal class ConversationMessageNavigator(
                         ),
                         ConversationScrollReason.Search,
                     )
-                if (centered) showTransientMessageHighlight(messageIdHex)
+                if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)
             }
-        }
     }
 
     /** Centers and highlights a loaded search row only while its navigation request remains current. */
