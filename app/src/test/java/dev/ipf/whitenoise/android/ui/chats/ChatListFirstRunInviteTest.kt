@@ -119,7 +119,8 @@ class ChatListFirstRunInviteTest {
             }
             composeRule.onNodeWithText(activity.getString(R.string.first_run_chats_title)).assertIsDisplayed()
             composeRule.onNodeWithTag("chats.switchProfile").assertIsDisplayed()
-            composeRule.onNodeWithContentDescription(activity.getString(R.string.chat_list_search_open)).assertIsDisplayed()
+            val searchLabel = activity.getString(R.string.chat_list_search_open)
+            composeRule.onNodeWithContentDescription(searchLabel).assertIsDisplayed()
             composeRule.onNodeWithContentDescription(activity.getString(R.string.new_message)).assertIsDisplayed()
             composeRule.onRoot().captureRoboImage("src/test/snapshots/empty_chats_first_run_help_$name.png")
         } finally {

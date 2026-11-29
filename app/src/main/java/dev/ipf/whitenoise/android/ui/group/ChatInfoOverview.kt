@@ -120,7 +120,10 @@ internal fun ChatInfoQuickActions(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceMd, vertical = gap),
     ) {
         val actionModifier = Modifier.width(quickActionWidth(maxWidth, columnGap, labels))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(columnGap), verticalArrangement = Arrangement.spacedBy(gap)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(columnGap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
             if (onOpenProfile != null) {
                 val profileLaunch = rememberMeasuredControlClick(onOpenProfile)
                 QuickInfoAction(

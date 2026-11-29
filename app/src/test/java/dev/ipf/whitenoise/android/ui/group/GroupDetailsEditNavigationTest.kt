@@ -114,7 +114,7 @@ class GroupDetailsEditNavigationTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_edit_shared_fields_amoled_compact.png")
     }
 
-    /** At 360 dp, the four actions use two balanced rows to fit the longest caption. */
+    /** At 360 dp, all four group actions fit in one row with the default font size. */
     @Test
     fun unavailableCallActionsDoNotOccupyThePrimaryActionRow() {
         render(controller(group()), onOpenSearch = {})
@@ -128,14 +128,11 @@ class GroupDetailsEditNavigationTest {
         val actions = listOf(addMembers, mute, timer, search)
         actions.forEach { it.assertIsDisplayed().assertHeightIsAtLeast(56.dp) }
         val bounds = actions.map { it.fetchSemanticsNode().boundsInRoot }
-        val (addBounds, muteBounds, timerBounds) = bounds
-        val searchBounds = bounds.last()
-        assertEquals(addBounds.top, muteBounds.top, 1f)
-        assertEquals(timerBounds.top, searchBounds.top, 1f)
-        assertTrue(addBounds.bottom < timerBounds.top)
-        assertTrue(addBounds.right <= muteBounds.left)
-        assertTrue(timerBounds.right <= searchBounds.left)
-        listOf(muteBounds, timerBounds, searchBounds).forEach { assertEquals(addBounds.width, it.width, 1f) }
+        bounds.zipWithNext().forEach { (left, right) ->
+            assertEquals(left.top, right.top, 1f)
+            assertTrue(left.right <= right.left)
+            assertEquals(left.width, right.width, 1f)
+        }
         composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
     }
 

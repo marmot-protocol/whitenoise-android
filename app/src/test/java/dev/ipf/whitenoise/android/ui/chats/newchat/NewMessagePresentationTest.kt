@@ -254,7 +254,19 @@ class NewMessagePresentationTest {
                     connectQrEnabled = true,
                     creatingHex = null,
                     error = null,
-                    actions = NewMessageActions({}, {}, {}, {}, { calls += "retrySearch" }, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+                    actions =
+                        NewMessageActions(
+                            back = {},
+                            newGroup = {},
+                            scanQr = {},
+                            invite = {},
+                            retrySearch = { calls += "retrySearch" },
+                            retryChat = {},
+                            pasteRejected = {},
+                            person = { _, _ -> },
+                            profile = { _, _ -> },
+                            copyError = {},
+                        ),
                     isValidNpub = { true },
                 )
             }
