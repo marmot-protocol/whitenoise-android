@@ -514,7 +514,7 @@ class PushTokenStore(
             runCatching { context.deleteSharedPreferences(source) }
         }
 
-        /** Builds without [LOCK] so a locked Keystore cannot crash AppState init; the first operation imports under [LOCK]. */
+        /** Builds without [LOCK] so a locked Keystore cannot crash AppState; first use imports under [LOCK]. */
         @Suppress("LongMethod") // One serialized import and registration-safety boundary for three legacy sources.
         fun create(context: Context): PushTokenStore =
             run {
