@@ -5,7 +5,7 @@
     <string name="learn_share_title">Partager ton profil</string>
     <string name="learn_share_body">Ouvre Partager et se connecter pour montrer ton code QR ou partager ton lien de profil. Garde ta clé privée pour toi.</string>
     <string name="learn_actions_title">Répondre ou réagir</string>
-    <string name="learn_actions_body">Par défaut, faire glisser un message vers le centre de la discussion permet de répondre. Pour modifier ou désactiver les actions de balayage, ouvrez Paramètres → Discussions → Actions de balayage. Maintenez un message enfoncé pour voir les autres actions, dont les réactions.</string>
+    <string name="learn_actions_body">Par défaut, faire glisser un message vers le centre permet de répondre. Modifiez ce geste dans Paramètres → Discussions → Actions de balayage. Maintenez un message enfoncé pour les réactions et plus encore.</string>
     <string name="learn_example_question">On se voit demain ?</string>
     <string name="learn_example_message">À demain !</string>
     <string name="learn_show_actions">Afficher les actions du message</string>
