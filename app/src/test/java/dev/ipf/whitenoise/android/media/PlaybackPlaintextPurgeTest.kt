@@ -110,12 +110,63 @@ class PlaybackPlaintextPurgeTest {
     }
 
     @Test
+    fun purgeFencesAWriterThatHasNoTempFileYet() {
+        val finalFile = File(voice, playbackPlaintextFileName("abc", 0, 1uL, "m4a"))
+        val key = AttachmentCachePublication.attachmentKey("abc", 0, 1uL)
+        val permit = requireNotNull(AttachmentCachePublication.capturePermit(key))
+
+        purgeMessagePlaybackPlaintext(root, setOf("ABC"))
+        val published = AttachmentCachePublication.publishWithPermit(key, finalFile, byteArrayOf(1, 2, 3), permit)
+
+        assertFalse("a writer captured before the purge cannot land the removed message's copy", published)
+        assertFalse(finalFile.exists())
+        assertTrue("no temp file is left behind", voice.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun purgeKeepsPermitsOfOtherMessagesOnTheSameStripe() {
+        val removedKey = AttachmentCachePublication.attachmentKey("abc", 0, 1uL)
+        val keptId =
+            generateSequence(0) { it + 1 }
+                .map { "keep$it" }
+                .first { id ->
+                    AttachmentCachePublication.stripeIndex(AttachmentCachePublication.attachmentKey(id, 0, 1uL)) ==
+                        AttachmentCachePublication.stripeIndex(removedKey)
+                }
+        val keptKey = AttachmentCachePublication.attachmentKey(keptId, 0, 1uL)
+        val keptFile = File(voice, playbackPlaintextFileName(keptId, 0, 1uL, "m4a"))
+        val keptPermit = requireNotNull(AttachmentCachePublication.capturePermit(keptKey))
+        val removedCopy = file(voice, playbackPlaintextFileName("abc", 0, 1uL, "m4a"))
+
+        purgeMessagePlaybackPlaintext(root, setOf("abc"))
+
+        assertFalse(removedCopy.exists())
+
+        assertTrue(AttachmentCachePublication.publishWithPermit(keptKey, keptFile, byteArrayOf(1, 2, 3), keptPermit))
+        assertTrue(keptFile.exists())
+    }
+
+    @Test
+    fun anUnfilteredPurgeFencesEveryEarlierWriterButNotLaterOnes() {
+        val key = AttachmentCachePublication.attachmentKey("def", 0, 1uL)
+        val finalFile = File(video, playbackPlaintextFileName("def", 0, 1uL, "mp4"))
+        val earlier = requireNotNull(AttachmentCachePublication.capturePermit(key))
+
+        purgeAllPlaybackPlaintext(root)
+
+        assertFalse(AttachmentCachePublication.publishWithPermit(key, finalFile, byteArrayOf(1, 2, 3), earlier))
+        assertFalse(finalFile.exists())
+        val later = requireNotNull(AttachmentCachePublication.capturePermit(key))
+        assertTrue(AttachmentCachePublication.publishWithPermit(key, finalFile, byteArrayOf(1, 2, 3), later))
+    }
+
+    @Test
     fun anUnfilteredPurgeTakesEveryPlaybackCopyButNothingElse() {
         val first = file(voice, playbackPlaintextFileName("abc", 0, 1uL, "m4a"))
         val second = file(video, playbackPlaintextFileName("def", 0, 1uL, "mp4"))
         val composerTemp = file(video, "vidmeta-1.tmp")
 
-        purgePlaybackPlaintext(root) { true }
+        purgeAllPlaybackPlaintext(root)
 
         assertFalse(first.exists())
         assertFalse(second.exists())

@@ -6,7 +6,7 @@
       {
         "surface": "Expired or deleted messages leave no decrypted voice or video playback copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/PlaybackPlaintextPurge.kt",
-        "anchor": "internal fun purgePlaybackPlaintext(",
+        "anchor": "internal fun purgeMessagePlaybackPlaintext(",
         "test_ids": [
           "GRP-017",
           "MSG-008"

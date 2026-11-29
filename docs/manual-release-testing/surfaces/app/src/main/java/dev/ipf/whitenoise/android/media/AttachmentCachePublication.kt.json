@@ -6,7 +6,7 @@
       {
         "surface": "Purged playback copies fence in-flight publications",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/AttachmentCachePublication.kt",
-        "anchor": "fun fencePublications(",
+        "anchor": "fun fenceMessagePublications(",
         "test_ids": [
           "GRP-017",
           "MSG-008"

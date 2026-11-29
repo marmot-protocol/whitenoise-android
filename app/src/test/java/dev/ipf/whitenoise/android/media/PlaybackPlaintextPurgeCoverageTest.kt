@@ -49,9 +49,12 @@ class PlaybackPlaintextPurgeCoverageTest {
         }
         val purge = appModuleSource("$root/media/PlaybackPlaintextPurge.kt")
         assertTrue(purge.contains("listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO)"))
-        val purgeBody = purge.functionBody("purgePlaybackPlaintext")
-        assertTrue("purge fences in-flight publications", "fencePublications(" in purgeBody)
-        assertTrue("purge defers held copies to their release", "deleteNowOrOnRelease(" in purgeBody)
+        val named = purge.functionBody("purgeMessagePlaybackPlaintext")
+        assertTrue("a named purge fences its messages' publications", "fenceMessagePublications(" in named)
+        val unnamed = purge.functionBody("purgeAllPlaybackPlaintext")
+        assertTrue("an unnamed purge fences every publication", "fenceAllPublications(" in unnamed)
+        val deletion = purge.functionBody("deletePlaybackPlaintext")
+        assertTrue("purge defers held copies to their release", "deleteNowOrOnRelease(" in deletion)
     }
 
     @Test
@@ -59,6 +62,7 @@ class PlaybackPlaintextPurgeCoverageTest {
         val expiry =
             appModuleSource("$root/state/ConversationControllerMedia.kt").functionBody("evictExpiredMediaCaches")
         assertTrue("open-conversation expiry purges", "purgeExpiredMessagePlayback(" in expiry)
+        assertTrue("expiry eviction survives cancellation", "withContext(NonCancellable)" in expiry)
 
         val retention =
             appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("processRetentionSweepOutcome")

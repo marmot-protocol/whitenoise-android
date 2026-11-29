@@ -5,8 +5,8 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
+import dev.ipf.whitenoise.android.media.purgeAllPlaybackPlaintext
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
-import dev.ipf.whitenoise.android.media.purgePlaybackPlaintext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -51,7 +51,7 @@ internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
         withContext(Dispatchers.IO) {
             val cacheRoot = appContext.cacheDir
             if (includeUnnamed) {
-                purgePlaybackPlaintext(cacheRoot) { true }
+                purgeAllPlaybackPlaintext(cacheRoot)
             } else {
                 purgeMessagePlaybackPlaintext(cacheRoot, messageIdsHex)
             }

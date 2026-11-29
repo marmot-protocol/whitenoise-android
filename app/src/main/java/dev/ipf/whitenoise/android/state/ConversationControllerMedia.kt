@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.ConversationController.Companion.HEX_MES
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.albumExceedsRetainedCap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
@@ -550,53 +551,57 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
     expiredCiphertextSha256: Set<String>,
 ) {
     if (expiredCiphertextSha256.isEmpty()) return
-    // Map expired hashes to cache keys via the loaded projected rows.
-    // TimelineMessageRecordFfi.media is authoritative and already carries
-    // each attachment's real source epoch, so this needs no group-wide
-    // listMedia scan or parallel controller cache.
-    val loadedKeys =
-        timelineRecords.values.flatMap { record ->
-            MessageAttachments.accepted(record.media).mapNotNull { (index, reference) ->
-                if (reference.ciphertextSha256 in expiredCiphertextSha256) {
-                    mediaCacheKey(account, record.messageIdHex, index)
-                } else {
-                    null
+    // The engine already pruned these rows and never reports them again, so once eviction starts it runs
+    // through the playback purge even if the sweep is cancelled.
+    withContext(NonCancellable) {
+        // Map expired hashes to cache keys via the loaded projected rows.
+        // TimelineMessageRecordFfi.media is authoritative and already carries
+        // each attachment's real source epoch, so this needs no group-wide
+        // listMedia scan or parallel controller cache.
+        val loadedKeys =
+            timelineRecords.values.flatMap { record ->
+                MessageAttachments.accepted(record.media).mapNotNull { (index, reference) ->
+                    if (reference.ciphertextSha256 in expiredCiphertextSha256) {
+                        mediaCacheKey(account, record.messageIdHex, index)
+                    } else {
+                        null
+                    }
                 }
             }
+        // The bounded window can't map rows it has already trimmed: any L1
+        // key in this group's slice without a loaded or in-flight row is
+        // dropped fail-closed alongside the precise hits, so a pruned old
+        // attachment's decrypted bytes can't outlive the prune.
+        val loadedMessageIds =
+            buildSet {
+                addAll(timelineRecords.keys)
+                optimisticMessages.values.forEach { add(it.record.messageIdHex) }
+                addAll(optimisticMessages.keys)
+            }
+        val staleKeys =
+            withContext(Dispatchers.Main.immediate) {
+                staleGroupMediaCacheKeys(
+                    cachedKeys = appState.mediaMemoryCacheKeysSnapshot(),
+                    account = account,
+                    groupIdHex = group.groupIdHex,
+                    loadedMessageIds = loadedMessageIds,
+                )
+            }
+        val evictedKeys = loadedKeys + staleKeys
+        removeMediaMemoryCacheKeys(
+            cacheKeys = evictedKeys,
+            dispatcher = Dispatchers.Main.immediate,
+            removeEntry = appState::removeMediaMemoryCacheEntry,
+        )
+        withContext(Dispatchers.IO) {
+            loadedKeys.forEach { appState.removeMediaDiskCacheEntry(it) }
+            // Plus any disk entry stamped with an expired ciphertext tag — the
+            // only path that reaches media whose message isn't currently loaded,
+            // including across process restarts. #674 review.
+            appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
         }
-    // The bounded window can't map rows it has already trimmed: any L1
-    // key in this group's slice without a loaded or in-flight row is
-    // dropped fail-closed alongside the precise hits, so a pruned old
-    // attachment's decrypted bytes can't outlive the prune.
-    val loadedMessageIds =
-        buildSet {
-            addAll(timelineRecords.keys)
-            optimisticMessages.values.forEach { add(it.record.messageIdHex) }
-            addAll(optimisticMessages.keys)
-        }
-    val staleKeys =
-        withContext(Dispatchers.Main.immediate) {
-            staleGroupMediaCacheKeys(
-                cachedKeys = appState.mediaMemoryCacheKeysSnapshot(),
-                account = account,
-                groupIdHex = group.groupIdHex,
-                loadedMessageIds = loadedMessageIds,
-            )
-        }
-    val evictedKeys = loadedKeys + staleKeys
-    removeMediaMemoryCacheKeys(
-        cacheKeys = evictedKeys,
-        dispatcher = Dispatchers.Main.immediate,
-        removeEntry = appState::removeMediaMemoryCacheEntry,
-    )
-    withContext(Dispatchers.IO) {
-        loadedKeys.forEach { appState.removeMediaDiskCacheEntry(it) }
-        // Plus any disk entry stamped with an expired ciphertext tag — the
-        // only path that reaches media whose message isn't currently loaded,
-        // including across process restarts. #674 review.
-        appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
+        purgeExpiredMessagePlayback(account, expiredCiphertextSha256)
     }
-    purgeExpiredMessagePlayback(account, expiredCiphertextSha256)
 }
 
 /**
