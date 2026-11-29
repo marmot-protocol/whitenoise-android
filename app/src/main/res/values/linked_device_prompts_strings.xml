@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">Why aren’t all chats here?</string>
+    <string name="linked_chat_sync_title_not_syncing">Chats not syncing</string>
+    <string name="linked_chat_sync_how">How multi-device chats work</string>
+    <string name="linked_chat_sync_update_title">Everyone needs an updated app</string>
+    <string name="linked_chat_sync_update_detail">Older chats can’t add linked devices until every member updates to a version of White Noise that supports them.</string>
+    <string name="linked_chat_sync_admin_title">A chat admin allows it</string>
+    <string name="linked_chat_sync_admin_detail">Once everyone updates, chat admins see a prompt to allow linked devices, so members’ linked devices can join the chat.</string>
+    <string name="linked_chat_sync_new_title">New chats allow linked devices</string>
+    <string name="linked_chat_sync_new_detail">New chats you start with updated contacts take your linked devices from the start when Add to all my chats is on.</string>
+    <string name="linked_chats_adding_keep_open">Keep White Noise open while your chats sync.</string>
+    <string name="linked_chats_missing_title">Missing older chats?</string>
+    <string name="linked_chats_missing_detail">Older chats stay on your other device until everyone updates and a chat admin allows linked devices.</string>
+    <string name="linked_chats_why">Why?</string>
+    <string name="account_devices_ready_title">Ready for linked devices</string>
+    <string name="account_devices_ready_direct">Both of you updated. Allow linked devices to sync this chat across your devices.</string>
+    <string name="account_devices_ready_group">Everyone updated. Allow linked devices so members can add their other devices.</string>
+    <string name="account_devices_ready_turn_on">Allow</string>
+    <string name="closed_chats_ready_section">Ready for linked devices</string>
+    <string name="closed_chats_ready_value">Everyone updated</string>
+    <string name="closed_chats_waiting_members">Waiting for members to update</string>
+    <string name="closed_chats_waiting_admin">Waiting for an admin</string>
+    <string name="closed_chats_too_old">Too old for linked devices</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="one">%1$d chat on this device can’t add linked devices yet.</item>
+        <item quantity="other">%1$d chats on this device can’t add linked devices yet.</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="one">%1$d chat can’t add your other devices.</item>
+        <item quantity="other">%1$d chats can’t add your other devices.</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready">
+        <item quantity="one">Allow linked devices in %1$d chat</item>
+        <item quantity="other">Allow linked devices in %1$d chats</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready_confirm_title">
+        <item quantity="one">Allow linked devices in %1$d chat?</item>
+        <item quantity="other">Allow linked devices in %1$d chats?</item>
+    </plurals>
+    <plurals name="closed_chats_count">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+</resources>

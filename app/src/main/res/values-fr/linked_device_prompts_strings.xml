@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">Pourquoi toutes les discussions ne sont-elles pas là ?</string>
+    <string name="linked_chat_sync_title_not_syncing">Discussions non synchronisées</string>
+    <string name="linked_chat_sync_how">Fonctionnement des discussions sur plusieurs appareils</string>
+    <string name="linked_chat_sync_update_title">Tout le monde doit avoir une app à jour</string>
+    <string name="linked_chat_sync_update_detail">Les anciennes discussions ne peuvent pas ajouter d’appareils associés tant que chaque membre n’a pas installé une version de White Noise qui les prend en charge.</string>
+    <string name="linked_chat_sync_admin_title">Un administrateur de la discussion l’autorise</string>
+    <string name="linked_chat_sync_admin_detail">Une fois que tout le monde a mis à jour, les administrateurs voient une invitation à autoriser les appareils associés, pour que les appareils associés des membres puissent rejoindre la discussion.</string>
+    <string name="linked_chat_sync_new_title">Les nouvelles discussions autorisent les appareils associés</string>
+    <string name="linked_chat_sync_new_detail">Les nouvelles discussions que vous lancez avec des contacts à jour incluent vos appareils associés dès le départ si Ajouter à toutes mes discussions est activé.</string>
+    <string name="linked_chats_adding_keep_open">Gardez White Noise ouvert pendant la synchronisation de vos discussions.</string>
+    <string name="linked_chats_missing_title">Il manque d’anciennes discussions ?</string>
+    <string name="linked_chats_missing_detail">Les anciennes discussions restent sur votre autre appareil jusqu’à ce que tout le monde ait mis à jour et qu’un administrateur autorise les appareils associés.</string>
+    <string name="linked_chats_why">Pourquoi ?</string>
+    <string name="account_devices_ready_title">Prêt pour les appareils associés</string>
+    <string name="account_devices_ready_direct">Vous avez tous les deux mis à jour. Autorisez les appareils associés pour synchroniser cette discussion sur vos appareils.</string>
+    <string name="account_devices_ready_group">Tout le monde a mis à jour. Autorisez les appareils associés pour que les membres puissent ajouter leurs autres appareils.</string>
+    <string name="account_devices_ready_turn_on">Autoriser</string>
+    <string name="closed_chats_ready_section">Prêtes pour les appareils associés</string>
+    <string name="closed_chats_ready_value">Tout le monde a mis à jour</string>
+    <string name="closed_chats_waiting_members">En attente de la mise à jour des membres</string>
+    <string name="closed_chats_waiting_admin">En attente d’un administrateur</string>
+    <string name="closed_chats_too_old">Trop anciennes pour les appareils associés</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="one">%1$d discussion sur cet appareil ne peut pas encore ajouter d’appareils associés.</item>
+        <item quantity="other">%1$d discussions sur cet appareil ne peuvent pas encore ajouter d’appareils associés.</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="one">%1$d discussion ne peut pas ajouter vos autres appareils.</item>
+        <item quantity="other">%1$d discussions ne peuvent pas ajouter vos autres appareils.</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready">
+        <item quantity="one">Autoriser les appareils associés dans %1$d discussion</item>
+        <item quantity="other">Autoriser les appareils associés dans %1$d discussions</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready_confirm_title">
+        <item quantity="one">Autoriser les appareils associés dans %1$d discussion ?</item>
+        <item quantity="other">Autoriser les appareils associés dans %1$d discussions ?</item>
+    </plurals>
+    <plurals name="closed_chats_count">
+        <item quantity="one">%1$d discussion</item>
+        <item quantity="other">%1$d discussions</item>
+    </plurals>
+</resources>

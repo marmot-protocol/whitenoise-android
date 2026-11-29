@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">Почему здесь не все чаты?</string>
+    <string name="linked_chat_sync_title_not_syncing">Чаты не синхронизируются</string>
+    <string name="linked_chat_sync_how">Как работают чаты на нескольких устройствах</string>
+    <string name="linked_chat_sync_update_title">Всем нужна обновлённая версия</string>
+    <string name="linked_chat_sync_update_detail">В старые чаты нельзя добавить связанные устройства, пока все участники не обновят White Noise до версии с их поддержкой.</string>
+    <string name="linked_chat_sync_admin_title">Администратор чата разрешает их</string>
+    <string name="linked_chat_sync_admin_detail">Когда все обновятся, администраторы чата увидят предложение разрешить связанные устройства, чтобы связанные устройства участников могли войти в чат.</string>
+    <string name="linked_chat_sync_new_title">Новые чаты разрешают связанные устройства</string>
+    <string name="linked_chat_sync_new_detail">Новые чаты с обновлёнными контактами сразу включают ваши связанные устройства, если включено «Добавить во все мои чаты».</string>
+    <string name="linked_chats_adding_keep_open">Не закрывайте White Noise, пока чаты синхронизируются.</string>
+    <string name="linked_chats_missing_title">Не хватает старых чатов?</string>
+    <string name="linked_chats_missing_detail">Старые чаты остаются на другом вашем устройстве, пока все не обновятся и администратор чата не разрешит связанные устройства.</string>
+    <string name="linked_chats_why">Почему?</string>
+    <string name="account_devices_ready_title">Готов к связанным устройствам</string>
+    <string name="account_devices_ready_direct">Вы оба обновились. Разрешите связанные устройства, чтобы синхронизировать этот чат на ваших устройствах.</string>
+    <string name="account_devices_ready_group">Все обновились. Разрешите связанные устройства, чтобы участники могли добавить свои другие устройства.</string>
+    <string name="account_devices_ready_turn_on">Разрешить</string>
+    <string name="closed_chats_ready_section">Готовы к связанным устройствам</string>
+    <string name="closed_chats_ready_value">Все обновились</string>
+    <string name="closed_chats_waiting_members">Ждут обновления участников</string>
+    <string name="closed_chats_waiting_admin">Ждут администратора</string>
+    <string name="closed_chats_too_old">Слишком старые для связанных устройств</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="one">%1$d чат на этом устройстве пока не может добавить связанные устройства.</item>
+        <item quantity="few">%1$d чата на этом устройстве пока не могут добавить связанные устройства.</item>
+        <item quantity="many">%1$d чатов на этом устройстве пока не могут добавить связанные устройства.</item>
+        <item quantity="other">%1$d чата на этом устройстве пока не могут добавить связанные устройства.</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="one">%1$d чат не может добавить ваши другие устройства.</item>
+        <item quantity="few">%1$d чата не могут добавить ваши другие устройства.</item>
+        <item quantity="many">%1$d чатов не могут добавить ваши другие устройства.</item>
+        <item quantity="other">%1$d чата не могут добавить ваши другие устройства.</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready">
+        <item quantity="one">Разрешить связанные устройства в %1$d чате</item>
+        <item quantity="few">Разрешить связанные устройства в %1$d чатах</item>
+        <item quantity="many">Разрешить связанные устройства в %1$d чатах</item>
+        <item quantity="other">Разрешить связанные устройства в %1$d чата</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready_confirm_title">
+        <item quantity="one">Разрешить связанные устройства в %1$d чате?</item>
+        <item quantity="few">Разрешить связанные устройства в %1$d чатах?</item>
+        <item quantity="many">Разрешить связанные устройства в %1$d чатах?</item>
+        <item quantity="other">Разрешить связанные устройства в %1$d чата?</item>
+    </plurals>
+    <plurals name="closed_chats_count">
+        <item quantity="one">%1$d чат</item>
+        <item quantity="few">%1$d чата</item>
+        <item quantity="many">%1$d чатов</item>
+        <item quantity="other">%1$d чата</item>
+    </plurals>
+</resources>

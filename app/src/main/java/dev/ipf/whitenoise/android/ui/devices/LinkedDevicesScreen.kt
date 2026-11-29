@@ -42,9 +42,10 @@ internal const val LINKED_DEVICES_MOVE_FINISH_LINKING_TAG = "linked_devices.move
  * of the devices glyph and the line saying what linking does. This device heads the rows, other devices follow, and
  * devices whose removal the device group has not taken yet are listed apart. A failed read is announced above whatever
  * rows were already read, with a retry, and is never shown as an empty list. A row opens that device's page. Below the
- * rows come the chat counts, any moves MDK reports, then the linking actions: Link this device while it has no linked
- * sibling (or to return to a link under way), Move this device once it has, and what to do on another device to add
- * it. [showLoading] false holds the loading note back while a first read is expected at once.
+ * rows come the chat counts and, with [closedChats], which chats are not syncing and why, any moves MDK reports, then
+ * the linking actions: Link this device while it has no linked sibling (or to return to a link under way), Move this
+ * device once it has, and what to do on another device to add it. [showLoading] false holds the loading note back
+ * while a first read is expected at once.
  */
 @Composable
 internal fun LinkedDevicesContent(
@@ -54,6 +55,7 @@ internal fun LinkedDevicesContent(
     actions: LinkedDevicesActions = LinkedDevicesActions(),
     health: LinkedDevicesHealth = LinkedDevicesHealth(),
     showLoading: Boolean = true,
+    closedChats: LinkedDevicesClosedChats? = null,
 ) {
     SettingsScaffold(title = stringResource(R.string.linked_devices), onBack = onBack) {
         SettingsList(modifier = Modifier.testTag(LINKED_DEVICES_LIST_TAG)) {
@@ -69,6 +71,7 @@ internal fun LinkedDevicesContent(
             item(key = "detail") { LinkedDevicesIntro(stringResource(R.string.linked_devices_detail)) }
             linkedDevicesRoster(state, showLoading, actions.onOpenDevice)
             linkedDevicesChatCounts(health.counts)
+            closedChats?.let { linkedDevicesClosedChats(it) }
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
             val canLink = linking.availability == DeviceLinkAvailability.Available

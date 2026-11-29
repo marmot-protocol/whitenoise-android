@@ -15,6 +15,20 @@ name: settings-linked-devices
 - assertVisible:
     id: "linked_devices.empty"
 - assertVisible: "No devices are linked to this account yet."
+- scrollUntilVisible:
+    element:
+      id: "linked_devices.chat_sync_info_row"
+    direction: DOWN
+- tapOn:
+    id: "linked_devices.chat_sync_info_row"
+- assertVisible: "Everyone needs an updated app"
+- assertVisible:
+    id: "linked_devices.chat_sync_info"
+- back
+- assertNotVisible:
+    id: "linked_devices.chat_sync_info"
+- assertVisible:
+    id: "linked_devices.list"
 - back
 - assertVisible:
     id: "settings.account.group"

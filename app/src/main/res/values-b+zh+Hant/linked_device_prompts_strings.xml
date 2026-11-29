@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">為什麼這裡沒有全部聊天？</string>
+    <string name="linked_chat_sync_title_not_syncing">未同步的聊天</string>
+    <string name="linked_chat_sync_how">多裝置聊天如何運作</string>
+    <string name="linked_chat_sync_update_title">所有人都需要更新應用程式</string>
+    <string name="linked_chat_sync_update_detail">在每位成員都更新到支援已連結裝置的 White Noise 版本之前，舊聊天無法加入已連結裝置。</string>
+    <string name="linked_chat_sync_admin_title">由聊天管理員允許</string>
+    <string name="linked_chat_sync_admin_detail">所有人更新後，聊天管理員會看到允許已連結裝置的提示，讓成員的已連結裝置可以加入聊天。</string>
+    <string name="linked_chat_sync_new_title">新聊天允許已連結裝置</string>
+    <string name="linked_chat_sync_new_detail">開啟「加入我的所有聊天」後，你與已更新的聯絡人開始的新聊天會從一開始就包含你的已連結裝置。</string>
+    <string name="linked_chats_adding_keep_open">聊天同步期間請保持 White Noise 開啟。</string>
+    <string name="linked_chats_missing_title">缺少舊聊天？</string>
+    <string name="linked_chats_missing_detail">在所有人更新且聊天管理員允許已連結裝置之前，舊聊天會留在你的另一台裝置上。</string>
+    <string name="linked_chats_why">為什麼？</string>
+    <string name="account_devices_ready_title">可以使用已連結裝置</string>
+    <string name="account_devices_ready_direct">你們都已更新。允許已連結裝置，即可在你的各個裝置上同步此聊天。</string>
+    <string name="account_devices_ready_group">所有人都已更新。允許已連結裝置，成員就能加入自己的其他裝置。</string>
+    <string name="account_devices_ready_turn_on">允許</string>
+    <string name="closed_chats_ready_section">可以使用已連結裝置</string>
+    <string name="closed_chats_ready_value">所有人都已更新</string>
+    <string name="closed_chats_waiting_members">等待成員更新</string>
+    <string name="closed_chats_waiting_admin">等待管理員</string>
+    <string name="closed_chats_too_old">太舊，無法使用已連結裝置</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="other">此裝置上有 %1$d 個聊天暫時無法加入已連結裝置。</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="other">%1$d 個聊天無法加入你的其他裝置。</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready">
+        <item quantity="other">在 %1$d 個聊天中允許已連結裝置</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready_confirm_title">
+        <item quantity="other">要在 %1$d 個聊天中允許已連結裝置嗎？</item>
+    </plurals>
+    <plurals name="closed_chats_count">
+        <item quantity="other">%1$d 個聊天</item>
+    </plurals>
+</resources>

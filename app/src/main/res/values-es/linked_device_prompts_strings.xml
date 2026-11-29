@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">¿Por qué no están todos los chats aquí?</string>
+    <string name="linked_chat_sync_title_not_syncing">Chats sin sincronizar</string>
+    <string name="linked_chat_sync_how">Cómo funcionan los chats en varios dispositivos</string>
+    <string name="linked_chat_sync_update_title">Todos necesitan la app actualizada</string>
+    <string name="linked_chat_sync_update_detail">Los chats antiguos no pueden añadir dispositivos vinculados hasta que todos los miembros actualicen a una versión de White Noise que los admita.</string>
+    <string name="linked_chat_sync_admin_title">Un administrador del chat lo permite</string>
+    <string name="linked_chat_sync_admin_detail">Cuando todos actualizan, los administradores del chat ven un aviso para permitir dispositivos vinculados, de modo que los dispositivos vinculados de los miembros puedan unirse al chat.</string>
+    <string name="linked_chat_sync_new_title">Los chats nuevos permiten dispositivos vinculados</string>
+    <string name="linked_chat_sync_new_detail">Los chats nuevos que empieces con contactos actualizados incluyen tus dispositivos vinculados desde el principio si Añadir a todos mis chats está activado.</string>
+    <string name="linked_chats_adding_keep_open">Mantén White Noise abierto mientras se sincronizan tus chats.</string>
+    <string name="linked_chats_missing_title">¿Faltan chats antiguos?</string>
+    <string name="linked_chats_missing_detail">Los chats antiguos se quedan en tu otro dispositivo hasta que todos actualicen y un administrador del chat permita dispositivos vinculados.</string>
+    <string name="linked_chats_why">¿Por qué?</string>
+    <string name="account_devices_ready_title">Listo para dispositivos vinculados</string>
+    <string name="account_devices_ready_direct">Los dos habéis actualizado. Permite dispositivos vinculados para sincronizar este chat en tus dispositivos.</string>
+    <string name="account_devices_ready_group">Todos han actualizado. Permite dispositivos vinculados para que los miembros puedan añadir sus otros dispositivos.</string>
+    <string name="account_devices_ready_turn_on">Permitir</string>
+    <string name="closed_chats_ready_section">Listos para dispositivos vinculados</string>
+    <string name="closed_chats_ready_value">Todos han actualizado</string>
+    <string name="closed_chats_waiting_members">Esperando a que los miembros actualicen</string>
+    <string name="closed_chats_waiting_admin">Esperando a un administrador</string>
+    <string name="closed_chats_too_old">Demasiado antiguos para dispositivos vinculados</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="one">%1$d chat de este dispositivo aún no puede añadir dispositivos vinculados.</item>
+        <item quantity="other">%1$d chats de este dispositivo aún no pueden añadir dispositivos vinculados.</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="one">%1$d chat no puede añadir tus otros dispositivos.</item>
+        <item quantity="other">%1$d chats no pueden añadir tus otros dispositivos.</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready">
+        <item quantity="one">Permitir dispositivos vinculados en %1$d chat</item>
+        <item quantity="other">Permitir dispositivos vinculados en %1$d chats</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready_confirm_title">
+        <item quantity="one">¿Permitir dispositivos vinculados en %1$d chat?</item>
+        <item quantity="other">¿Permitir dispositivos vinculados en %1$d chats?</item>
+    </plurals>
+    <plurals name="closed_chats_count">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+</resources>

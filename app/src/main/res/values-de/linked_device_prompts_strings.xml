@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">Warum sind nicht alle Chats hier?</string>
+    <string name="linked_chat_sync_title_not_syncing">Chats werden nicht synchronisiert</string>
+    <string name="linked_chat_sync_how">So funktionieren Chats auf mehreren Geräten</string>
+    <string name="linked_chat_sync_update_title">Alle brauchen eine aktuelle App</string>
+    <string name="linked_chat_sync_update_detail">Ältere Chats können erst verknüpfte Geräte aufnehmen, wenn alle Mitglieder auf eine White-Noise-Version aktualisiert haben, die das unterstützt.</string>
+    <string name="linked_chat_sync_admin_title">Ein Chat-Admin lässt es zu</string>
+    <string name="linked_chat_sync_admin_detail">Sobald alle aktualisiert haben, sehen Chat-Admins einen Hinweis, verknüpfte Geräte zuzulassen, damit die verknüpften Geräte der Mitglieder dem Chat beitreten können.</string>
+    <string name="linked_chat_sync_new_title">Neue Chats lassen verknüpfte Geräte zu</string>
+    <string name="linked_chat_sync_new_detail">Neue Chats mit aktualisierten Kontakten nehmen deine verknüpften Geräte von Anfang an auf, wenn „Zu allen meinen Chats hinzufügen“ aktiviert ist.</string>
+    <string name="linked_chats_adding_keep_open">Lass White Noise geöffnet, während deine Chats synchronisiert werden.</string>
+    <string name="linked_chats_missing_title">Fehlen ältere Chats?</string>
+    <string name="linked_chats_missing_detail">Ältere Chats bleiben auf deinem anderen Gerät, bis alle aktualisiert haben und ein Chat-Admin verknüpfte Geräte zulässt.</string>
+    <string name="linked_chats_why">Warum?</string>
+    <string name="account_devices_ready_title">Bereit für verknüpfte Geräte</string>
+    <string name="account_devices_ready_direct">Ihr habt beide aktualisiert. Lass verknüpfte Geräte zu, um diesen Chat auf deinen Geräten zu synchronisieren.</string>
+    <string name="account_devices_ready_group">Alle haben aktualisiert. Lass verknüpfte Geräte zu, damit Mitglieder ihre anderen Geräte hinzufügen können.</string>
+    <string name="account_devices_ready_turn_on">Zulassen</string>
+    <string name="closed_chats_ready_section">Bereit für verknüpfte Geräte</string>
+    <string name="closed_chats_ready_value">Alle haben aktualisiert</string>
+    <string name="closed_chats_waiting_members">Wartet auf Updates der Mitglieder</string>
+    <string name="closed_chats_waiting_admin">Wartet auf einen Admin</string>
+    <string name="closed_chats_too_old">Zu alt für verknüpfte Geräte</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="one">%1$d Chat auf diesem Gerät kann noch keine verknüpften Geräte aufnehmen.</item>
+        <item quantity="other">%1$d Chats auf diesem Gerät können noch keine verknüpften Geräte aufnehmen.</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="one">%1$d Chat kann deine anderen Geräte nicht aufnehmen.</item>
+        <item quantity="other">%1$d Chats können deine anderen Geräte nicht aufnehmen.</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready">
+        <item quantity="one">Verknüpfte Geräte in %1$d Chat zulassen</item>
+        <item quantity="other">Verknüpfte Geräte in %1$d Chats zulassen</item>
+    </plurals>
+    <plurals name="closed_chats_allow_ready_confirm_title">
+        <item quantity="one">Verknüpfte Geräte in %1$d Chat zulassen?</item>
+        <item quantity="other">Verknüpfte Geräte in %1$d Chats zulassen?</item>
+    </plurals>
+    <plurals name="closed_chats_count">
+        <item quantity="one">%1$d Chat</item>
+        <item quantity="other">%1$d Chats</item>
+    </plurals>
+</resources>

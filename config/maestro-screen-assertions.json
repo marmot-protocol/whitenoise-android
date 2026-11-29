@@ -7228,6 +7228,35 @@
       "second_device": ["SET-065"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
+      "symbol": "LinkedDevicesChatSyncInfoSheet",
+      "bindings": [
+        {
+          "case": "settings-linked-devices",
+          "selector": {
+            "id": "linked_devices.chat_sync_info"
+          },
+          "scope": "Opens the explanation of how chats come to take linked devices from Devices and closes it with Back.",
+          "entry_assertion": {
+            "text": "Everyone needs an updated app"
+          },
+          "opened_by": {
+            "id": "linked_devices.chat_sync_info_row"
+          }
+        }
+      ],
+      "remaining": "SET-091 still exercises opening it from the chat list's missing-chats notice and its closed-chat count."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+      "symbol": "AllowReadyChatsDialog",
+      "bindings": [],
+      "remaining": "This surface opens only for an account with chats that every member's updated app lets take linked devices, which the single-emulator runner cannot provide. Its wording and actions are covered by JVM tests and SET-092; add a direct assertion when the runner can seed such a chat.",
+      "second_device": [
+        "SET-092"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
       "symbol": "LinkedDevicesScreen",
       "bindings": [

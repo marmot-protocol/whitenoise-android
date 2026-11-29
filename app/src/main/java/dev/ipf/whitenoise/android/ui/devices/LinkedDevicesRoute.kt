@@ -101,6 +101,7 @@ private fun LinkedDevicesPages(
                         reviewingSlot = page.reviewingSlot
                         repairing = page.repairing
                     },
+                closedChats = rememberLinkedDevicesClosedChats(appState, controller.accountRef, management),
                 health =
                     linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
                         .copy(

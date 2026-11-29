@@ -1,0 +1,24 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ClosedChatsBreakdown.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.group_account_devices_enable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ClosedChatsBreakdown.kt",
+        "anchor": "R.string.group_account_devices_enable",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_enable_account_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ClosedChatsBreakdown.kt",
+        "anchor": "R.string.toast_couldnt_enable_account_devices",
+        "test_ids": [
+          "SET-092"
+        ]
+      }
+    ]
+  }
+}

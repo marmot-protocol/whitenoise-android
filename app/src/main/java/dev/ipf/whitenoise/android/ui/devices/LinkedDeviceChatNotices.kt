@@ -1,0 +1,197 @@
+@file:Suppress("FunctionNaming") // Jetpack Compose functions intentionally use PascalCase.
+
+package dev.ipf.whitenoise.android.ui.devices
+
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
+import dev.ipf.marmotkit.LinkChatProgressFfi
+import dev.ipf.marmotkit.NewDeviceLinkStateFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
+import dev.ipf.whitenoise.android.state.LinkedDeviceNotices
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isJoiningChats
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.chats.rememberAwaitingChatCount
+
+internal const val LINKED_CHATS_ADDING_TAG = "linked_devices.adding_chats"
+internal const val LINKED_CHATS_ADDING_DEVICES_TAG = "linked_devices.adding_chats.devices"
+internal const val LINKED_CHATS_MISSING_TAG = "linked_devices.missing_chats"
+internal const val LINKED_CHATS_MISSING_WHY_TAG = "linked_devices.missing_chats.why"
+internal const val LINKED_CHATS_MISSING_DISMISS_TAG = "linked_devices.missing_chats.dismiss"
+
+/** The one chat-list notice about chats moving between this account's linked devices, besides joining progress. */
+internal sealed interface LinkedDeviceChatNotice {
+    /** This device is adding a newly linked device to its chats; MDK's count of how far it has got. */
+    data class AddingToChats(
+        val progress: LinkChatProgressFfi,
+    ) : LinkedDeviceChatNotice
+
+    /** This device was linked and has chats, so it says why some older chats may not be here. */
+    data object MissingOlderChats : LinkedDeviceChatNotice
+}
+
+/**
+ * The notice MDK's link [snapshot] calls for, or null. This device's own joining progress, or a link still [awaiting]
+ * its first count, has its own notice, so nothing shows beside it. Otherwise progress adding another device to this
+ * device's chats comes first, then, on a linked device with chats, the explanation of missing older chats until the
+ * user dismissed it for this link ([postLinkDismissed]).
+ */
+internal fun linkedDeviceChatNotice(
+    snapshot: DeviceLinkSnapshotFfi?,
+    hasChats: Boolean,
+    awaiting: Boolean,
+    postLinkDismissed: Boolean,
+): LinkedDeviceChatNotice? {
+    val active = snapshot?.chatProgress.orEmpty().filter { it.isJoiningChats() }
+    val adding = active.firstOrNull()
+    val linked = snapshot?.newDevice is NewDeviceLinkStateFfi.Linked
+    return when {
+        snapshot == null || awaiting || active.any { it.onNewDevice } -> null
+        adding != null -> LinkedDeviceChatNotice.AddingToChats(adding)
+        linked && hasChats && !postLinkDismissed -> LinkedDeviceChatNotice.MissingOlderChats
+        else -> null
+    }
+}
+
+/**
+ * Shows the chat list's [linkedDeviceChatNotice] for the active profile. Devices opens the device list over the app,
+ * Why? explains which chats reach linked devices, and Dismiss puts the missing-chats notice away for this link.
+ */
+@Composable
+internal fun LinkedDeviceChatNotices(
+    appState: WhiteNoiseAppState,
+    hasChats: Boolean,
+) {
+    val account = appState.activeAccountRef?.takeIf { linkedDevicesAvailable() } ?: return
+    AccountLinkedDeviceChatNotices(appState, account, hasChats)
+}
+
+/** The notices for [account], the active profile. */
+@Composable
+private fun AccountLinkedDeviceChatNotices(
+    appState: WhiteNoiseAppState,
+    account: String,
+    hasChats: Boolean,
+) {
+    val links = appState.deviceLinkRequests
+    val snapshot = links.snapshots[account]
+    val awaiting = rememberAwaitingChatCount(links.linkedAwaitingCount[account])
+    val store = remember { LinkedDeviceNotices.shared(appState.appContext) }
+    val linked = snapshot?.newDevice is NewDeviceLinkStateFfi.Linked
+    val slot = rememberThisDeviceSlot(appState, account, enabled = linked && hasChats)
+    // Until this device's slot is read, the notice cannot know whether it was dismissed, so it waits.
+    val dismissed = slot == null || store.postLinkNoticeDismissed(account, slot)
+    val notice = linkedDeviceChatNotice(snapshot, hasChats, awaiting, dismissed) ?: return
+    val closed = rememberClosedChats(appState, account, notice)
+    var infoOpen by rememberSaveable(account) { mutableStateOf(false) }
+    var devicesOpen by rememberSaveable(account) { mutableStateOf(false) }
+    when (notice) {
+        is LinkedDeviceChatNotice.AddingToChats ->
+            AddingToChatsBanner(notice.progress, closed, onDevices = { devicesOpen = true })
+        LinkedDeviceChatNotice.MissingOlderChats ->
+            MissingOlderChatsBanner(
+                onWhy = { infoOpen = true },
+                onDismiss = { slot?.let { store.dismissPostLinkNotice(account, it) } },
+            )
+    }
+    if (infoOpen) LinkedDevicesChatSyncInfoSheet(closed ?: 0, onDismiss = { infoOpen = false })
+    if (devicesOpen) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false })
+}
+
+/** Adding to chats with MDK's count, and why to keep the app open or how many chats cannot take the new device. */
+@Composable
+internal fun AddingToChatsBanner(
+    progress: LinkChatProgressFfi,
+    closedChats: Int?,
+    onDevices: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val detail =
+        if (closedChats != null && closedChats > 0) {
+            pluralStringResource(R.plurals.linked_chats_adding_closed, closedChats, closedChats)
+        } else {
+            stringResource(R.string.linked_chats_adding_keep_open)
+        }
+    DeviceLinkNoticeBanner(
+        text = linkChatProgressText(progress),
+        detail = detail,
+        announce = true,
+        modifier = modifier.testTag(LINKED_CHATS_ADDING_TAG),
+    ) {
+        TextButton(onClick = onDevices, modifier = Modifier.testTag(LINKED_CHATS_ADDING_DEVICES_TAG)) {
+            Text(stringResource(R.string.linked_devices))
+        }
+    }
+}
+
+/** Why older chats may be missing on this newly linked device, with Why? and Dismiss. */
+@Composable
+internal fun MissingOlderChatsBanner(
+    onWhy: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DeviceLinkNoticeBanner(
+        text = stringResource(R.string.linked_chats_missing_title),
+        detail = stringResource(R.string.linked_chats_missing_detail),
+        modifier = modifier.testTag(LINKED_CHATS_MISSING_TAG),
+    ) {
+        TextButton(onClick = onDismiss, modifier = Modifier.testTag(LINKED_CHATS_MISSING_DISMISS_TAG)) {
+            Text(stringResource(R.string.dismiss))
+        }
+        TextButton(onClick = onWhy, modifier = Modifier.testTag(LINKED_CHATS_MISSING_WHY_TAG)) {
+            Text(stringResource(R.string.linked_chats_why))
+        }
+    }
+}
+
+/** This device's slot in [account]'s linked devices, read from MDK while [enabled], or null until read. */
+@Composable
+private fun rememberThisDeviceSlot(
+    appState: WhiteNoiseAppState,
+    account: String,
+    enabled: Boolean,
+): String? {
+    val slot by produceState<String?>(null, account, enabled) {
+        value = null
+        if (!enabled) return@produceState
+        value =
+            runCatchingCancellable { appState.marmotIo { linkedDevices(account) } }
+                .getOrNull()
+                ?.firstOrNull { it.isThisDevice }
+                ?.slotIdHex
+    }
+    return slot
+}
+
+/**
+ * MDK's count of this device's chats that cannot take a linked device, read again as [notice] changes, or null
+ * while unread or after a failed read, so a count that could not be read is never shown as zero.
+ */
+@Composable
+private fun rememberClosedChats(
+    appState: WhiteNoiseAppState,
+    account: String,
+    notice: LinkedDeviceChatNotice,
+): Int? {
+    val closed by produceState<Int?>(null, account, notice) {
+        value =
+            runCatchingCancellable { appState.marmotIo { chatsClosedToLinkedDevices(account) } }
+                .getOrNull()
+                ?.toInt()
+    }
+    return closed
+}

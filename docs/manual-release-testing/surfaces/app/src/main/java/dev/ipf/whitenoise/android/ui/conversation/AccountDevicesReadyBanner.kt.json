@@ -1,0 +1,66 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AccountDevicesReadyNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "fun AccountDevicesReadyNotice(",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "AccountDevicesReadyBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "fun AccountDevicesReadyBanner(",
+        "test_ids": [
+          "CON-061"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.account_devices_ready_direct",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "R.string.account_devices_ready_direct",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "R.string.account_devices_ready_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "R.string.account_devices_ready_group",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "R.string.account_devices_ready_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "R.string.account_devices_ready_title",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "R.string.account_devices_ready_turn_on",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "R.string.account_devices_ready_turn_on",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "R.string.dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "CON-061"
+        ]
+      }
+    ]
+  }
+}

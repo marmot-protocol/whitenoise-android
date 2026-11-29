@@ -31,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 internal const val DEVICE_LINK_REQUEST_NOTICE_TAG = "device_link.request_notice"
@@ -94,7 +95,7 @@ internal fun DeviceLinkRequestBanner(
 
 /**
  * The chat list's linked-device notice: [text], after a warning [icon] in the error colour when there is one, above
- * its [actions], which wrap below the text at any width or font size.
+ * its [actions], which wrap below the text at any width or font size. With a [detail], [text] reads as its title.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,6 +104,7 @@ internal fun DeviceLinkNoticeBanner(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     announce: Boolean = false,
+    detail: String? = null,
     actions: @Composable () -> Unit,
 ) {
     Surface(
@@ -123,7 +125,21 @@ internal fun DeviceLinkNoticeBanner(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = textModifier)
+                if (detail == null) {
+                    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = textModifier)
+                } else {
+                    Column(
+                        textModifier.padding(end = Dimens.spaceMd),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
+                    ) {
+                        Text(text, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             FlowRow(
                 modifier = Modifier.align(Alignment.End),
