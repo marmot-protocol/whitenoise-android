@@ -13,17 +13,21 @@ class LearnActionsLessonLocalizationTest {
     @Test
     fun everyLocaleNamesTheSwipeSettingsPath() {
         val res = listOf(File("src/main/res"), File("app/src/main/res")).first { it.exists() }
-        val locales =
+        val directories =
             res
                 .listFiles { dir -> dir.isDirectory && dir.name.startsWith("values") }
                 .orEmpty()
-                .map(::strings)
-                .filter { it.containsKey("learn_actions_body") }
+                .associate { it.name to strings(it) }
+        val base = directories.getValue("values")
+        val keys = listOf("settings", "chats", "gestures_title", "learn_actions_body")
+        // A locale that translates any of these shows its own labels, falling back to English for the rest.
+        val locales = directories.filterValues { strings -> keys.any(strings::containsKey) }
         assertTrue("Expected English and translated lessons", locales.size > 1)
-        locales.forEach { strings ->
-            val path = listOf("settings", "chats", "gestures_title").joinToString(" → ") { strings.getValue(it) }
-            val body = strings.getValue("learn_actions_body")
-            assertTrue("Lesson must name $path: $body", body.contains(path))
+        locales.forEach { (name, strings) ->
+            val text = { key: String -> strings[key] ?: base.getValue(key) }
+            val path = keys.dropLast(1).joinToString(" → ", transform = text)
+            val body = text("learn_actions_body")
+            assertTrue("$name lesson must name $path: $body", body.contains(path))
         }
     }
 
