@@ -133,7 +133,9 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
 
     val discardUnopened: (AdmittedKeyFile?) -> Unit = { discardUnopenedKeyFile(appState, context, state, it) }
 
-    fun deliver() = deliverKeyFile(state, scope, context, appState.keyFileExportOwner(), ::canDeliver, discardUnopened)
+    fun deliver() {
+        deliverKeyFile(state, scope, context, appState.keyFileExportOwner(), ::canDeliver, discardUnopened)
+    }
 
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
