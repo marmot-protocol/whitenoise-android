@@ -36,7 +36,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceUnavailableReason
 import dev.ipf.whitenoise.android.audio.tts.shouldReportNoTtsEngine
 import dev.ipf.whitenoise.android.state.TtsMediaMixVolume
-import dev.ipf.whitenoise.android.state.TtsRatePreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resolvedTtsEnginePackage
 import dev.ipf.whitenoise.android.state.selectTtsVoice
@@ -292,23 +291,15 @@ internal fun TextToSpeechScreen(
             SpeechChoiceDialog(
                 title = stringResource(R.string.tts_settings_rate_title),
                 choices =
-                    listOf(
-                        SpeechChoice(stringResource(R.string.tts_settings_rate_system), rateOverride == null) {
+                    speechRateChoices(
+                        rateOverride = rateOverride,
+                        locale = locale,
+                        onPick = { rate ->
                             picker = null
-                            appState.setTtsRateOverride(null)
+                            appState.setTtsRateOverride(rate)
                         },
-                    ) +
-                        TtsRatePreferences.PRESET_RATES.map { rate ->
-                            SpeechChoice(ttsRateLabel(rate, locale), rateOverride == rate) {
-                                picker = null
-                                appState.setTtsRateOverride(rate)
-                            }
-                        } +
-                        SpeechChoice(
-                            stringResource(R.string.tts_rate_custom),
-                            isTtsCustomRate(rateOverride),
-                            keepOpen = true,
-                        ) { customRateOpen = true },
+                        onCustom = { customRateOpen = true },
+                    ),
                 onDismiss = {
                     picker = null
                     customRateOpen = false

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -180,6 +181,36 @@ class TtsVoiceMediaSettingsComposeTest {
         composeRule.onNodeWithTag("speech.custom_rate").assertDoesNotExist()
         composeRule.onNodeWithText("Custom").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(0, dismissed) }
+    }
+
+    /** A selected choice below the fold opens scrolled into view, so a saved 3× or custom rate is visible (#4347). */
+    @Test
+    fun selectedChoiceBelowTheFoldOpensInView() {
+        setRateRows(selectedIndex = 12)
+        composeRule.onNodeWithText("Rate 12").assertIsDisplayed()
+        composeRule.onNodeWithText("Rate 0").assertIsNotDisplayed()
+    }
+
+    /** A selected choice already in view leaves the list at its top. */
+    @Test
+    fun selectedChoiceInViewLeavesTheListAtTheTop() {
+        setRateRows(selectedIndex = 1)
+        composeRule.onNodeWithText("Rate 0").assertIsDisplayed()
+        composeRule.onNodeWithText("Rate 1").assertIsDisplayed()
+    }
+
+    /** Shows a speech dialog of fourteen rows, more than its height holds, with [selectedIndex] selected. */
+    private fun setRateRows(selectedIndex: Int) {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                SpeechChoiceDialog(
+                    title = "Speech rate",
+                    choices = List(14) { SpeechChoice("Rate $it", selected = it == selectedIndex) {} },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     /** A network-only voice announces its locale and reason and stays unselectable. */

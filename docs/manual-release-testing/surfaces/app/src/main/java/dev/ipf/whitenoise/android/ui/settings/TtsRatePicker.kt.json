@@ -20,6 +20,34 @@
           "TTS-001",
           "TTS-004"
         ]
+      },
+      {
+        "surface": "speechRateChoices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "fun speechRateChoices(",
+        "test_ids": [
+          "TTS-002"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:tts_rate_custom",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_rate_custom",
+        "test_ids": [
+          "TTS-001",
+          "TTS-002"
+        ]
+      },
+      {
+        "surface": "setting:tts_settings_rate_system",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt",
+        "anchor": "R.string.tts_settings_rate_system",
+        "test_ids": [
+          "TTS-001",
+          "TTS-002"
+        ]
       }
     ]
   },
