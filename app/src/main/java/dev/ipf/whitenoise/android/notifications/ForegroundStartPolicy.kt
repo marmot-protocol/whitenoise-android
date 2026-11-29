@@ -16,8 +16,7 @@ internal fun shouldStopAfterNativePushRegistrationSync(
         backgroundConnectionEnabled = backgroundConnectionEnabled,
     )
 
-internal fun shouldHoldPushWakeLock(trigger: ForegroundStartTrigger): Boolean =
-    trigger == ForegroundStartTrigger.PushWake
+internal fun shouldHoldPushWakeLock(trigger: ForegroundStartTrigger): Boolean = trigger == ForegroundStartTrigger.PushWake
 
 internal fun shouldRecordPendingPushWakeCatchUp(
     trigger: ForegroundStartTrigger,
@@ -71,8 +70,7 @@ internal fun decideForegroundStart(
         else -> ForegroundStartDecision.BootstrapAndKeep
     }
 
-internal fun shouldReconcileBackgroundConnectionRejection(trigger: ForegroundStartTrigger): Boolean =
-    trigger == ForegroundStartTrigger.UserToggle
+internal fun shouldReconcileBackgroundConnectionRejection(trigger: ForegroundStartTrigger): Boolean = trigger == ForegroundStartTrigger.UserToggle
 
 internal fun foregroundServiceTypeForTrigger(trigger: ForegroundStartTrigger): Int =
     when (trigger) {

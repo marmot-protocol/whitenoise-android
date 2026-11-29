@@ -807,6 +807,8 @@
     <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$return finalizeReplyFailure(action, containsLegacyPlaintext, completionStore, completionKey, retryStore, retryKey)</ID>
     <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$val reason = failureReason ?: if (containsLegacyPlaintext) "legacy plaintext cannot be retained" else "retry limit reached"</ID>
     <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker.Companion$internal fun notificationReplyActionFromInput: NotificationAction?</ID>
+    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldHoldPushWakeLock: Boolean</ID>
+    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldReconcileBackgroundConnectionRejection: Boolean</ID>
     <ID>MaxLineLength:NotificationStreamForegroundService.kt:null -&gt; if (intent?.action == ACTION_START) ForegroundStartTrigger.UserToggle else ForegroundStartTrigger.SystemWake</ID>
     <ID>MaxLineLength:NotificationTapTokens.kt:NotificationTapTokens.Companion$internal fun storageTimeKey: String</ID>
     <ID>MaxLineLength:NotificationTapTokens.kt:NotificationTapTokens.Companion$private fun isTokenStorageKey: Boolean</ID>
