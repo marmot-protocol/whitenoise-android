@@ -725,8 +725,6 @@ internal fun ConversationScreen(
         }
     var acceptedSendRevealedTranscript by
         remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
-    val transcriptPresentationCommitted =
-        transcriptVisibilityCommitted || acceptedSendRevealedTranscript
     // A completed empty page has no row to anchor. Commit that presentation
     // directly, but keep every loading, error, ownership, and roster gate.
     val authoritativeEmptyPresentationReady =
@@ -745,13 +743,15 @@ internal fun ConversationScreen(
                     !controller.group.pendingConfirmation,
             inviteAcceptanceResolutionPending = controller.inviteAcceptanceResolutionPending,
         )
-    val transcriptReadyToReveal =
+    // Draw calls this after the frame's measure, so rows already at their physical end paint in that frame.
+    val transcriptRevealReady = {
         conversationTranscriptReadyToReveal(
-            initialPresentationCommitted =
-                transcriptPresentationCommitted || authoritativeEmptyPresentationReady,
-            notificationOpenRequestId = notificationOpenRequestId,
-            transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
+            transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
+            notificationOpenRequestId,
+            controller.hasKnownTranscriptPresentation,
         )
+    }
+    val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
     SideEffect {
@@ -4067,7 +4067,7 @@ internal fun ConversationScreen(
                                             // final row or unknown notification roster therefore
                                             // cannot become observable before both owners commit.
                                             .drawWithContent {
-                                                if (transcriptReadyToReveal) {
+                                                if (transcriptRevealReady()) {
                                                     drawContent()
                                                     ConversationTranscriptDrawProbe.drawn(
                                                         controller,
@@ -4078,7 +4078,7 @@ internal fun ConversationScreen(
                                                     ConversationTranscriptDrawProbe.retire(controller)
                                                 }
                                             }.graphicsLayer {
-                                                alpha = if (transcriptReadyToReveal) 1f else 0f
+                                                alpha = if (transcriptRevealReady()) 1f else 0f
                                             }.semantics {
                                                 if (!transcriptReadyToReveal) hideFromAccessibility()
                                             }.performanceTestTag(
