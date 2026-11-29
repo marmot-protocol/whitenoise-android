@@ -17,7 +17,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
@@ -117,13 +116,11 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -191,101 +188,6 @@ private fun interpolateDp(
     end: Dp,
     fraction: Float,
 ): Dp = start + (end - start) * fraction
-
-internal data class ComposerSelectionLayout(
-    val top: Float,
-    val bottom: Float,
-    val activeCaretTop: Float,
-    val activeCaretBottom: Float,
-)
-
-private data class ComposerTextLayoutSnapshot(
-    val sourceText: String,
-    val transformedText: TransformedText,
-    val result: TextLayoutResult,
-)
-
-/** Maps the original selection into the current transformed text layout. */
-private fun composerSelectionLayout(
-    layout: TextLayoutResult,
-    value: TextFieldValue,
-    transformedText: TransformedText,
-): ComposerSelectionLayout {
-    /** Returns a cursor rectangle after clamping and transforming the original offset. */
-    fun cursorRect(originalOffset: Int) =
-        layout.getCursorRect(
-            transformedText.offsetMapping
-                .originalToTransformed(originalOffset.coerceIn(0, value.text.length))
-                .coerceIn(0, transformedText.text.length),
-        )
-
-    val start = cursorRect(value.selection.start)
-    val active = cursorRect(value.selection.end)
-    return ComposerSelectionLayout(
-        top = minOf(start.top, active.top),
-        bottom = maxOf(start.bottom, active.bottom),
-        activeCaretTop = active.top,
-        activeCaretBottom = active.bottom,
-    )
-}
-
-/** Applies the smallest scroll correction needed to expose [selection]. */
-private suspend fun ScrollState.keepComposerSelectionVisible(selection: ComposerSelectionLayout) {
-    val target =
-        composerCaretScrollTarget(
-            currentScroll = value,
-            viewportHeight = viewportSize,
-            maxScroll = maxValue,
-            selection = selection,
-        )
-    if (target != value) scrollTo(target)
-}
-
-/**
- * Reanchors the scroll before the measured editor is placed. The ordinary
- * effect remains the fallback for a layout result delivered after measure,
- * while this path prevents a newly pasted end caret from being painted off
- * screen for the first frame of a composer resize.
- */
-private fun Modifier.keepComposerSelectionVisibleDuringLayout(
-    scrollState: ScrollState,
-    correctionGate: ComposerLayoutCaretCorrectionGate,
-    anchoredGrowth: () -> Boolean,
-    selectionLayout: () -> ComposerSelectionLayout?,
-): Modifier =
-    layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        if (anchoredGrowth()) {
-            // The draft fits its destination height: hold the first line still while the row
-            // reveals the next one, instead of scrolling the caret line into a one-line viewport.
-            if (scrollState.value != 0) scrollState.dispatchRawDelta(-scrollState.value.toFloat())
-        } else {
-            selectionLayout()?.let { selection ->
-                val target =
-                    composerCaretScrollTarget(
-                        currentScroll = scrollState.value,
-                        viewportHeight = scrollState.viewportSize,
-                        maxScroll = scrollState.maxValue,
-                        selection = selection,
-                    )
-                val delta = target - scrollState.value
-                // One measure-time dispatch per distinct correction: this pass
-                // reads geometry that can be one frame stale, so re-dispatching the
-                // same correction against the settled effect-time value ping-pongs
-                // the scroll forever and Compose never goes idle. The ordinary
-                // effect owns steady-state convergence.
-                val correct =
-                    delta != 0 &&
-                        correctionGate.shouldCorrect(selection, scrollState.viewportSize, scrollState.maxValue)
-                if (correct) {
-                    scrollState.dispatchRawDelta(delta.toFloat())
-                }
-            }
-        }
-        layout(placeable.width, placeable.height) {
-            placeable.placeRelative(0, 0)
-        }
-    }
 
 private const val COMPOSER_PLACEHOLDER_FADE_MILLIS = 150
 

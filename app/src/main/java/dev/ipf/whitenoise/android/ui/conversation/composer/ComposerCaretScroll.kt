@@ -1,5 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -38,3 +44,98 @@ internal fun composerCaretScrollTarget(
         }
     return desired.coerceIn(0, maxScroll)
 }
+
+internal data class ComposerSelectionLayout(
+    val top: Float,
+    val bottom: Float,
+    val activeCaretTop: Float,
+    val activeCaretBottom: Float,
+)
+
+internal data class ComposerTextLayoutSnapshot(
+    val sourceText: String,
+    val transformedText: TransformedText,
+    val result: TextLayoutResult,
+)
+
+/** Maps the original selection into the current transformed text layout. */
+internal fun composerSelectionLayout(
+    layout: TextLayoutResult,
+    value: TextFieldValue,
+    transformedText: TransformedText,
+): ComposerSelectionLayout {
+    /** Returns a cursor rectangle after clamping and transforming the original offset. */
+    fun cursorRect(originalOffset: Int) =
+        layout.getCursorRect(
+            transformedText.offsetMapping
+                .originalToTransformed(originalOffset.coerceIn(0, value.text.length))
+                .coerceIn(0, transformedText.text.length),
+        )
+
+    val start = cursorRect(value.selection.start)
+    val active = cursorRect(value.selection.end)
+    return ComposerSelectionLayout(
+        top = minOf(start.top, active.top),
+        bottom = maxOf(start.bottom, active.bottom),
+        activeCaretTop = active.top,
+        activeCaretBottom = active.bottom,
+    )
+}
+
+/** Applies the smallest scroll correction needed to expose [selection]. */
+internal suspend fun ScrollState.keepComposerSelectionVisible(selection: ComposerSelectionLayout) {
+    val target =
+        composerCaretScrollTarget(
+            currentScroll = value,
+            viewportHeight = viewportSize,
+            maxScroll = maxValue,
+            selection = selection,
+        )
+    if (target != value) scrollTo(target)
+}
+
+/**
+ * Reanchors the scroll before the measured editor is placed. The ordinary
+ * effect remains the fallback for a layout result delivered after measure,
+ * while this path prevents a newly pasted end caret from being painted off
+ * screen for the first frame of a composer resize.
+ */
+internal fun Modifier.keepComposerSelectionVisibleDuringLayout(
+    scrollState: ScrollState,
+    correctionGate: ComposerLayoutCaretCorrectionGate,
+    anchoredGrowth: () -> Boolean,
+    selectionLayout: () -> ComposerSelectionLayout?,
+): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        if (anchoredGrowth()) {
+            // The draft fits its destination height: hold the first line still while the row
+            // reveals the next one, instead of scrolling the caret line into a one-line viewport.
+            if (scrollState.value != 0) scrollState.dispatchRawDelta(-scrollState.value.toFloat())
+        } else {
+            selectionLayout()?.let { selection ->
+                val target =
+                    composerCaretScrollTarget(
+                        currentScroll = scrollState.value,
+                        viewportHeight = scrollState.viewportSize,
+                        maxScroll = scrollState.maxValue,
+                        selection = selection,
+                    )
+                val delta = target - scrollState.value
+                // One measure-time dispatch per distinct correction: this pass
+                // reads geometry that can be one frame stale, so re-dispatching the
+                // same correction against the settled effect-time value ping-pongs
+                // the scroll forever and Compose never goes idle. The ordinary
+                // effect owns steady-state convergence.
+                val correct =
+                    delta != 0 &&
+                        correctionGate.shouldCorrect(selection, scrollState.viewportSize, scrollState.maxValue)
+                if (correct) {
+                    scrollState.dispatchRawDelta(delta.toFloat())
+                }
+            }
+        }
+        layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
