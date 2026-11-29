@@ -1,5 +1,6 @@
 """Host-only command-format/ownership controls; no radio or device calls."""
 import unittest
+import shlex
 import subprocess
 import sys
 import time
@@ -81,6 +82,45 @@ class AsyncCommands(Commands):
 
 
 class WifiTest(unittest.TestCase):
+    def test_local_probe_settings_are_applied_before_association_and_restored_after_partial_setup(self):
+        """The fixture changes only its probe settings, restores them on failure, and keeps the original radio."""
+        portal = ("settings", "global", "captive_portal_http_url")
+        https = ("device_config", "connectivity", "captive_portal_use_https")
+        private_dns = ("device_config", "connectivity", "dns_probe_private_ip_no_internet")
+        original = {portal: "http://example.test/204?a=1&b=2", https: "1"}
+        for refuse in (False, True):
+            with self.subTest(refuse=refuse):
+                commands = Commands()
+                settings = original.copy()
+
+                def shell(*args, timeout):
+                    """Model the emulator settings store and refuse one write during partial setup."""
+                    if args[0] not in ("settings", "device_config"):
+                        return commands(*args, timeout=timeout)
+                    tool, operation, namespace, name, *values = args
+                    key = (tool, namespace, name)
+                    if operation == "get":
+                        return settings.get(key, "null") + "\n"
+                    if operation == "put" and not (refuse and key == private_dns):
+                        settings[key] = shlex.split(values[0])[0]
+                    if operation == "delete":
+                        settings.pop(key, None)
+                    return ""
+
+                owner = WifiAssociation(shell)
+                try:
+                    if refuse:
+                        with self.assertRaisesRegex(WifiSetupError, "validation_setting_not_applied"):
+                            owner.prepare(8123)
+                    else:
+                        owner.prepare(8123)
+                        self.assertEqual("http://10.0.2.2:8123/__network-validation", settings[portal])
+                        self.assertEqual(("0", "0"), (settings[https], settings[private_dns]))
+                finally:
+                    owner.cleanup()
+                self.assertEqual(original, settings)
+                self.assertTrue(commands.enabled)
+
     def test_real_fixed_width_format_observes_unseen_name_and_passes_only_hex(self):
         self.assertEqual(open_access_point(scan("Different AP")), "Different AP")
         commands = Commands()
