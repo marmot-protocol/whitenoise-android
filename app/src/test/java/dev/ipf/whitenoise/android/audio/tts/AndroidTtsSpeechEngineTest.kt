@@ -483,6 +483,61 @@ class AndroidTtsSpeechEngineTest {
         assertEquals(listOf("u1:${TextToSpeech.ERROR}"), refused)
     }
 
+    /**
+     * A language Android rejects with missing data leaves its current voice in place, so sentences already queued under
+     * that voice still reach the engine instead of failing the queue the controller kept.
+     */
+    @Test
+    fun rejectedLanguageChangeKeepsTheQueuedSentencesSpeaking() {
+        val offline = voice("Offline", Locale.US, 300)
+        val tts = CountingVoiceTextToSpeech(offline)
+        val engine = catalogueEngine(tts, FakeCatalogue(listOf(offline)), holdHandOffs)
+        val refused = engine.recordRefusals()
+        engine.speak("First.", "u1")
+        engine.speak("Second.", "u2")
+
+        tts.languageStatus = TextToSpeech.LANG_MISSING_DATA
+        assertEquals(TextToSpeech.LANG_MISSING_DATA, engine.setLanguage(Locale.FRANCE))
+        runHandOffs()
+
+        assertEquals(listOf("u1", "u2"), tts.spokenIds)
+        assertEquals(emptyList<String>(), refused)
+    }
+
+    /**
+     * A sentence whose turn comes while a language change is applying its voice checks the voice that change leaves
+     * behind, never the half-applied state in between.
+     */
+    @Test
+    fun sentenceDuringALanguageChangeChecksTheVoiceItApplies() {
+        val offline = voice("Offline", Locale.US, 300)
+        val voicesRead = CountDownLatch(1)
+        val tts = CountingVoiceTextToSpeech(offline)
+        val catalogue = FakeCatalogue(listOf(offline))
+        onHandOffThread { thread ->
+            val engine = catalogueEngine(tts, catalogue, thread)
+            val refused = engine.recordRefusals()
+            tts.voicesStarted = CountDownLatch(1)
+            tts.voicesGate = voicesRead
+            val change = Executors.newSingleThreadExecutor()
+            try {
+                val status = change.submit<Int> { engine.setLanguage(Locale.US) }
+                assertTrue(tts.voicesStarted.await(5, TimeUnit.SECONDS))
+                engine.speak("First.", "u1")
+                // Gives an unguarded check time to read the voice mid-change, then lets the change finish.
+                catalogue.started.await(SETTLE_MS, TimeUnit.MILLISECONDS)
+                voicesRead.countDown()
+                assertEquals(TextToSpeech.LANG_AVAILABLE, status.get(5, TimeUnit.SECONDS))
+                thread.submit {}.get(5, TimeUnit.SECONDS)
+            } finally {
+                change.shutdownNow()
+            }
+
+            assertEquals(listOf("u1"), tts.spokenIds)
+            assertEquals(emptyList<String>(), refused)
+        }
+    }
+
     /** An offline engine whose voice checks read [catalogue], after the language change that applies its voice. */
     private fun catalogueEngine(
         tts: CountingVoiceTextToSpeech,
@@ -601,6 +656,18 @@ class AndroidTtsSpeechEngineTest {
         val lookupStarted = CountDownLatch(1)
         val rateStarted = CountDownLatch(1)
 
+        /** Opened by the next catalogue read on the playback connection. */
+        @Volatile
+        var voicesStarted = CountDownLatch(1)
+
+        /** What the engine answers to a language change. */
+        @Volatile
+        var languageStatus = TextToSpeech.LANG_AVAILABLE
+
+        /** When set, holds each catalogue read on the playback connection until a test releases it. */
+        @Volatile
+        var voicesGate: CountDownLatch? = null
+
         @Volatile
         var lookupFinished = false
             private set
@@ -634,11 +701,15 @@ class AndroidTtsSpeechEngineTest {
             return TextToSpeech.SUCCESS
         }
 
-        /** Models an engine that accepts the requested locale. */
-        override fun setLanguage(locale: Locale?): Int = TextToSpeech.LANG_AVAILABLE
+        /** Answers a language change with [languageStatus]. */
+        override fun setLanguage(locale: Locale?): Int = languageStatus
 
-        /** Offers only the active voice. */
-        override fun getVoices(): MutableSet<Voice> = mutableSetOf(activeVoice)
+        /** Offers only the active voice, optionally holding the read on [voicesGate]. */
+        override fun getVoices(): MutableSet<Voice> {
+            voicesStarted.countDown()
+            voicesGate?.await(5, TimeUnit.SECONDS)
+            return mutableSetOf(activeVoice)
+        }
 
         /** Accepts the active voice. */
         override fun setVoice(voice: Voice?): Int {
@@ -717,5 +788,10 @@ class AndroidTtsSpeechEngineTest {
             lastUtteranceId = utteranceId
             return speakResult
         }
+    }
+
+    private companion object {
+        /** How long a test waits for a hand-off that should stay blocked before it moves on. */
+        const val SETTLE_MS = 200L
     }
 }

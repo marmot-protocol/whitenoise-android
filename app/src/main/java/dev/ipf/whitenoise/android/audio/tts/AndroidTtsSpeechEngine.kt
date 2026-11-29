@@ -52,17 +52,21 @@ internal class AndroidTtsSpeechEngine(
     override var effectiveLocale: Locale? = null
         private set
 
-    /** Applies voice policy without reusing a framework object which may have silently reconnected. */
+    /**
+     * Applies voice policy without reusing a framework object which may have silently reconnected. A language Android
+     * rejects leaves its current voice, and the voice each queued sentence is checked against, unchanged.
+     */
     @Suppress("ReturnCount")
     override fun setLanguage(locale: Locale): Int =
         handOffs.exclusive {
             // Exclusive with hand-offs, so a sentence is never checked under one voice and spoken under the next.
             if (retired.get()) return@exclusive TextToSpeech.LANG_NOT_SUPPORTED
-            voiceChanges.incrementAndGet()
-            appliedVoice = null
             val status = textToSpeech.setLanguage(locale)
             if (status == TextToSpeech.LANG_NOT_SUPPORTED) return@exclusive retire(status)
+            // Android keeps its current voice when it rejects a language, so the queued sentences keep theirs too.
             if (status < TextToSpeech.LANG_AVAILABLE) return@exclusive status
+            voiceChanges.incrementAndGet()
+            appliedVoice = null
             effectiveLocale = locale
             if (enginePackage.isEmpty()) return@exclusive status
             val voices = textToSpeech.voices ?: return@exclusive retire(TextToSpeech.LANG_NOT_SUPPORTED)
@@ -183,13 +187,14 @@ internal class AndroidTtsSpeechEngine(
             rate?.let(textToSpeech::setSpeechRate)
             var outcome: Int? = RECHECK_VOICE
             while (outcome == RECHECK_VOICE) {
-                val checkedVoice = voiceChanges.get()
+                // Read together under the gate, so a check never sees a language change half applied.
+                val (checkedVoice, voice) = handOffs.exclusive { voiceChanges.get() to appliedVoice }
                 // The lookup runs outside the gate, so a stop or a language change never waits for it.
                 val catalogue = voiceCatalogue
                 val allowed =
                     !(enforceOfflineVoice || selectedVoice() != null) ||
                         if (catalogue != null) {
-                            catalogue.voices().confirms(appliedVoice)
+                            catalogue.voices().confirms(voice)
                         } else {
                             currentFrameworkVoice()?.isInstalledOffline() == true
                         }
