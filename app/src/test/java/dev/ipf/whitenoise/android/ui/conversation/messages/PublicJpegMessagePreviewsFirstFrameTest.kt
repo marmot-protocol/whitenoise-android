@@ -10,6 +10,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -21,6 +22,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -45,6 +47,7 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     val composeRule = createComposeRule()
 
     private val account = testAccount("alice", "aa".repeat(32))
+    private val other = testAccount("bob", "bb".repeat(32))
     private val notStarted = CreatedLifecycleOwner()
 
     @Before
@@ -70,6 +73,26 @@ class PublicJpegMessagePreviewsFirstFrameTest {
     @Test
     fun cachedPreviewStaysHiddenWithoutConsent() {
         val appState = previewState(consent = false)
+        val url = cachePreview(appState)
+
+        show(appState, url)
+
+        composeRule.onNodeWithTag(PREVIEW_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun cachedPreviewStaysHiddenOffAnAllowedNetwork() {
+        val appState = previewState(consent = true, network = false)
+        val url = cachePreview(appState)
+
+        show(appState, url)
+
+        composeRule.onNodeWithTag(PREVIEW_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun cachedPreviewStaysHiddenForAnAccountThatIsNotActive() {
+        val appState = previewState(consent = true, activeAccount = other)
         val url = cachePreview(appState)
 
         show(appState, url)
@@ -104,16 +127,22 @@ class PublicJpegMessagePreviewsFirstFrameTest {
         }
     }
 
-    /** An account on validated, unmetered Wi-Fi, with preview consent as given. */
-    private fun previewState(consent: Boolean): WhiteNoiseAppState {
-        val appState = emptyAppState(accounts = listOf(account), activeAccountRef = account.label)
+    /** The account, with [activeAccount] active, on validated unmetered Wi-Fi when [network], with consent as given. */
+    private fun previewState(
+        consent: Boolean,
+        network: Boolean = true,
+        activeAccount: AccountSummaryFfi = account,
+    ): WhiteNoiseAppState {
+        val appState = emptyAppState(accounts = listOf(account, other), activeAccountRef = activeAccount.label)
 
         fun field(name: String) = appState.javaClass.getDeclaredField(name).apply { isAccessible = true }
-        field("hasActiveNetworkSnapshot").setBoolean(appState, true)
-        field("activeNetworkTypesSnapshot").set(appState, setOf(MediaAutoDownloadNetwork.WiFi))
-        (field("validatedInternetNetworks").get(appState) as ValidatedInternetNetworkTracker)
-            .update(1L, available = true)
-        assertTrue(appState.publicJpegPreviewNetworkAllowed())
+        if (network) {
+            field("hasActiveNetworkSnapshot").setBoolean(appState, true)
+            field("activeNetworkTypesSnapshot").set(appState, setOf(MediaAutoDownloadNetwork.WiFi))
+            (field("validatedInternetNetworks").get(appState) as ValidatedInternetNetworkTracker)
+                .update(1L, available = true)
+        }
+        assertEquals(network, appState.publicJpegPreviewNetworkAllowed())
         if (consent) {
             assertTrue(runBlocking { appState.publicJpegPreviewPreferences.setEnabled(account.accountIdHex, true) })
         }
