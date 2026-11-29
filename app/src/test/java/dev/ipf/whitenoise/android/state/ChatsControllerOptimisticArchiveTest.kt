@@ -14,25 +14,28 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.notifications.notificationUpdate
 import dev.ipf.whitenoise.android.widget.widgetRefreshSignals
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -422,7 +425,7 @@ class ChatsControllerOptimisticArchiveTest {
     @Test
     fun storedDirectChatReadsTheCachedRowOnMainWhenCalledFromIo() =
         runBlocking {
-            val main = StandardTestDispatcher()
+            val main = ManualMainDispatcher()
             Dispatchers.setMain(main)
             val appState = testAppState()
             val controller =
@@ -438,10 +441,19 @@ class ChatsControllerOptimisticArchiveTest {
                     row(GROUP_A).copy(conversationKind = ChatConversationKindFfi.DIRECT, updatedAt = 2uL),
                 )
                 val update = notificationUpdate(accountRef = ACCOUNT_REF, groupIdHex = GROUP_A)
+                // Setup work stays parked, so the next Main task can only be the read's own handoff.
+                while (main.tasks.tryReceive().isSuccess) Unit
                 val read = async(Dispatchers.IO) { appState.isStoredDirectChat(update) }
-                delay(300)
-                assertFalse("the cached-row read must wait for Main", read.isCompleted)
-                main.scheduler.runCurrent()
+                val handoff =
+                    withTimeout(10_000) {
+                        select<Runnable?> {
+                            main.tasks.onReceive { it }
+                            read.onAwait { null }
+                        }
+                    }
+                assertNotNull("the cached-row read must wait for Main", handoff)
+                assertFalse(read.isCompleted)
+                handoff?.run()
                 assertTrue(withTimeout(10_000) { read.await() })
             } finally {
                 appState.attachChatsController(null)
@@ -604,6 +616,19 @@ class ChatsControllerOptimisticArchiveTest {
         ChatsController::class.java.getDeclaredField("accountRef").apply {
             isAccessible = true
             set(controller, accountRef)
+        }
+    }
+
+    /** Queues Main work for the test to run by hand, so a handoff to Main is observable without a timed wait. */
+    private class ManualMainDispatcher : CoroutineDispatcher() {
+        val tasks = Channel<Runnable>(Channel.UNLIMITED)
+
+        /** Parks [block] until the test runs it. */
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            tasks.trySend(block)
         }
     }
 
