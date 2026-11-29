@@ -491,7 +491,9 @@ private fun rememberMarkdownLayoutDisposal(
         DisposableEffect(linkReporter, leafId, text) { onDispose { linkReporter(leafId, text, null, null) } }
     }
     if (sentenceReporter != null) {
-        DisposableEffect(sentenceReporter, leafId, text) { onDispose { sentenceReporter(leafId, text.text, null, null) } }
+        DisposableEffect(sentenceReporter, leafId, text) {
+            onDispose { sentenceReporter(leafId, text.text, null, null) }
+        }
     }
 }
 

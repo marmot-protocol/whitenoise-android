@@ -26,9 +26,11 @@ class PublicJpegMessagePreviewsGateTest {
 
     private val jpegUrl = "https://images.example/${"ab".repeat(32)}.jpg"
 
-    private fun document(vararg inlines: MarkdownInlineFfi) = MarkdownDocumentFfi(listOf(MarkdownBlockFfi.Paragraph(inlines.toList())), false, byteArrayOf(0))
+    private fun document(vararg inlines: MarkdownInlineFfi) =
+        MarkdownDocumentFfi(listOf(MarkdownBlockFfi.Paragraph(inlines.toList())), false, byteArrayOf(0))
 
-    private fun autolink(url: String) = MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB)
+    private fun autolink(url: String) =
+        MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB)
 
     @Test
     fun onlyBubblesLinkingAnEligibleJpegComposeTheLinkedPreviews() {

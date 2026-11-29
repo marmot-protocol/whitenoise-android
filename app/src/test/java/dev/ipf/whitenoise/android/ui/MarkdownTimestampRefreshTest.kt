@@ -66,7 +66,8 @@ class MarkdownTimestampRefreshTest {
     fun leafWithoutTimestampsRegistersNoClockWork() {
         val app = ApplicationProvider.getApplicationContext<Application>()
 
-        fun clockReceivers() = shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(Intent.ACTION_TIMEZONE_CHANGED) }
+        fun clockReceivers() =
+            shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(Intent.ACTION_TIMEZONE_CHANGED) }
 
         val before = clockReceivers()
         val timestamps = mutableStateOf(emptyList<MarkdownInlineFfi.Timestamp>())

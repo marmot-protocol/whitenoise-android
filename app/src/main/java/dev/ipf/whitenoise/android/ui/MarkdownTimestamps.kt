@@ -1,5 +1,5 @@
 // Timestamp traversal, clock updates, and span interaction form one rendering feature.
-@file:Suppress("TooManyFunctions")
+@file:Suppress("TooManyFunctions", "FunctionNaming")
 
 package dev.ipf.whitenoise.android.ui
 
