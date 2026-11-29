@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerMagnifierShadow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -30,6 +31,7 @@ import org.robolectric.annotation.Config
  * and Android 13 and later leave the confirmation to the system.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(shadows = [ComposerMagnifierShadow::class])
 class PublicSelectionCopyCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -54,7 +56,9 @@ class PublicSelectionCopyCoverageTest {
             root
                 .walkTopDown()
                 .filter { it.extension == "kt" }
-                .associate { file -> file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(file.readText()) }
+                .associate { file ->
+                    file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(file.readText())
+                }
                 .filterValues { it > 0 }
                 .toSortedMap()
         assertEquals(UNROUTED_SELECTION_CONTAINERS, unrouted)
@@ -64,7 +68,10 @@ class PublicSelectionCopyCoverageTest {
         val routed =
             ROUTED_PROVIDER
                 .findAll(source)
-                .filter { match -> match.groupValues[1].let { it.isEmpty() || selectionClipboardVal(it).containsMatchIn(source) } }
+                .filter { match ->
+                    val name = match.groupValues[1]
+                    name.isEmpty() || selectionClipboardVal(name).containsMatchIn(source)
+                }
                 .map { match ->
                     val open = match.range.last
                     open until open + source.kotlinBlockFrom(open, "selection clipboard provider").length
@@ -138,7 +145,9 @@ class PublicSelectionCopyCoverageTest {
         val SELECTION_CONTAINER_CALL = Regex("""\bSelectionContainer\s*[({]""")
         val ROUTED_PROVIDER =
             Regex(
-                """CompositionLocalProvider\((?:publicSelectionClipboard\((?:onCopyCompleted = \w+)?\)|LocalClipboard provides (\w+))\)\s*\{""",
+                """CompositionLocalProvider\(""" +
+                    """(?:publicSelectionClipboard\((?:onCopyCompleted = \w+)?\)|LocalClipboard provides (\w+))""" +
+                    """\)\s*\{""",
             )
 
         /** A named provider counts only when it holds the copier's selection clipboard. */
