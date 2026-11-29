@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import dev.ipf.marmotkit.OnboardingActionFfi
+import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
+import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -57,6 +60,53 @@ class AccountSetupAutomaticRetryCoverageTest {
                 assertTrue(client.requests.isEmpty())
                 controller.close()
             }
+        }
+
+    /** A Save refused for a changed or invalid record keeps its explanation until the user taps Retry. */
+    @Test
+    fun refusedChangedRecordWaitsForTheUsersRetry() =
+        runTest {
+            mapOf(
+                OnboardingCheckPurposeFfi.SOURCE_FRESHNESS to R.string.setup_problem_save_record_changed,
+                OnboardingCheckPurposeFfi.DECLARATION_VALIDATION to R.string.setup_problem_save_not_published,
+            ).forEach { (purpose, problem) ->
+                val client = FakeSetupClient(refusedSaveSnapshot(OnboardingIssueFfi.RECORD_CHANGED, purpose))
+                val restored = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+                val controller = connectivityController(client, restored)
+                controller.reconnect()
+                runCurrent()
+
+                restored.tryEmit(1L)
+                controller.foregroundRetry.onBackgrounded()
+                controller.foregroundRetry.onForegrounded()
+                runCurrent()
+                assertTrue(client.requests.isEmpty())
+                assertEquals(problem, controller.state.value.stepGuidance()?.problem)
+
+                val retry = SetupRequest(3uL, OnboardingStepFfi.INBOX_RELAYS, OnboardingActionFfi.RETRY)
+                assertEquals(listOf(OnboardingActionFfi.RETRY to true), controller.state.value.decisionButtons())
+                controller.submit(retry)
+                runCurrent()
+                assertEquals(listOf(retry), client.requests)
+                controller.close()
+            }
+        }
+
+    /** A Save refused because a relay did not answer the freshness check is transient and still retries. */
+    @Test
+    fun refusedSaveForAnUnreachableRelayRetriesOnRecovery() =
+        runTest {
+            val client = FakeSetupClient(refusedSaveSnapshot())
+            val restored = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+            val controller = connectivityController(client, restored)
+            controller.reconnect()
+            runCurrent()
+
+            restored.tryEmit(1L)
+            runCurrent()
+
+            assertEquals(OnboardingActionFfi.RETRY, client.requests.single().action)
+            controller.close()
         }
 
     /** A proposal installed before the authoritative reread is shown without retrying it. */
