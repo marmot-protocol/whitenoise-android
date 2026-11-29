@@ -20,9 +20,7 @@ internal class NostrEntityAccountIdCache(
 ) {
     private val entries =
         object : LinkedHashMap<String, String?>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?): Boolean {
-                return size > maxEntries
-            }
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?) = size > maxEntries
         }
 
     /** Returns the cached hex for [key], or runs [convert] once and keeps its answer. */
