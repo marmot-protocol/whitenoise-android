@@ -74,6 +74,14 @@ internal suspend fun WhiteNoiseAppState.refreshSignInAlerts(accountRef: String) 
 }
 
 /**
+ * Once Android allows notifications, re-reads every account when it refused them at the last check or a notice is
+ * still held back, which also covers notifications turned off and on while the app kept its cached state (#4375).
+ */
+internal fun WhiteNoiseAppState.retryHeldBackSignInAlerts(newlyGranted: Boolean) {
+    if (newlyGranted || signInAlerts.noticesHeldBack) launchMutation { refreshAllSignInAlerts() }
+}
+
+/**
  * Re-reads every signed-in account, so a sign-in found while no event stream listened, or while Android refused
  * notifications, is still announced.
  */

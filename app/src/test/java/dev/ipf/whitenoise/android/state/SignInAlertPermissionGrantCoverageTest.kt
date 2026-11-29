@@ -26,8 +26,9 @@ import java.lang.reflect.Proxy
 
 /**
  * Android's notification permission boundary retries sign-in notices it held back (#4375). A sign-in or compromise
- * warning found while notifications were refused is posted once Android grants them, through the same refresh the
- * Notifications settings prompt and the default permission prompt call, while the event stream stays open.
+ * warning found while notifications were refused is posted once Android allows them, through the same refresh the
+ * Notifications settings prompt, the default permission prompt and a return to the app call, while the event stream
+ * stays open. The retry follows the held-back notice, not only a refused-to-allowed change in the cached state.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [ReactionWriteRecordingNotificationManager::class])
@@ -88,6 +89,30 @@ class SignInAlertPermissionGrantCoverageTest {
         repeat(2) { appState.refreshLocalNotificationPermission() }
         idle()
         assertEquals(listOf(tag(REVIEW)), postedTags())
+    }
+
+    /**
+     * Notifications turned off and on again while the app kept its cached "allowed": the sign-in that arrived in
+     * between is posted on the next refresh, once, though that refresh sees no refused-to-allowed change.
+     */
+    @Test
+    fun allowedRefreshPostsANoticeHeldBackWhileTheAppThoughtThemAllowed() {
+        grantAndRefresh()
+        awaitPosts(tag(REVIEW), tag(COMPROMISE))
+
+        shadowOf(context as Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        signIns[ACTIVE] = listOf(alertSignIn("a"), alertSignIn("e"))
+        runBlocking { appState.refreshSignInAlerts(ACTIVE) }
+        idle()
+        assertTrue(appState.localNotificationPermissionGranted)
+        assertEquals(listOf(tag(REVIEW), tag(COMPROMISE)), postedTags())
+
+        grantAndRefresh()
+        awaitPosts(tag(REVIEW), tag(COMPROMISE), tag(REVIEW))
+
+        repeat(3) { appState.refreshLocalNotificationPermission() }
+        idle()
+        assertEquals(listOf(tag(REVIEW), tag(COMPROMISE), tag(REVIEW)), postedTags())
     }
 
     /** MDK reported the security change while Android refused notifications, so nothing could be posted. */
