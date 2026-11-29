@@ -263,7 +263,7 @@ class LocalizationResourceTest {
         assertEquals(AGENT_CONNECTOR_DOCS_URL, WhiteNoiseUrls.AGENT_CONNECTOR_DOCS)
         assertTrue(
             "Agent connector copy must explain the tap-copy-paste flow. Prompts must link " +
-                "the evergreen MDK connector guide once, include one %1\$s placeholder, explain " +
+                "the Marmot Agents installation guide once, include one %1\$s placeholder, explain " +
                 "the connector before requesting pre-change approval, and avoid operational " +
                 "mechanics. Offenders:\n" +
                 offenders.joinToString("\n"),
@@ -284,17 +284,30 @@ class LocalizationResourceTest {
                 if (value == null) {
                     add("${file.path}: missing $key")
                 } else {
-                    val violations =
-                        agentConnectorPromptViolations(value, requirements) +
-                            if (key == AGENT_CONNECTOR_HERMES_PROMPT_KEY) {
-                                hermesConnectorPromptTokenViolations(value)
-                            } else {
-                                emptyList()
-                            }
+                    val violations = agentConnectorPromptViolations(value, requirements)
                     if (violations.isNotEmpty()) {
                         add("${file.path}: $key (${violations.joinToString(", ")})")
                     }
+                    if (!value.contains("--name")) {
+                        add("${file.path}: $key omits the new agent name")
+                    }
                 }
+            }
+            val gooseFile = File(file.parentFile, "agent_goose.xml")
+            val goosePrompt =
+                if (gooseFile.exists()) {
+                    stringValues(gooseFile)[AGENT_CONNECTOR_GOOSE_PROMPT_KEY]
+                } else {
+                    strings[AGENT_CONNECTOR_GOOSE_PROMPT_KEY]
+                }
+            if (
+                goosePrompt == null ||
+                agentConnectorGuideViolations(goosePrompt).isNotEmpty() ||
+                !goosePrompt.contains("install/goose.sh --from-source --owner") ||
+                !goosePrompt.contains("--goose-mode approve") ||
+                !goosePrompt.contains("--name")
+            ) {
+                add("${file.path}: missing current Goose installation or approval instructions")
             }
             val codexPrompt = strings[AGENT_CONNECTOR_CODEX_PROMPT_KEY]
             if (codexPrompt == null) {
@@ -344,13 +357,14 @@ class LocalizationResourceTest {
             }
         }
 
-    /** The Hermes prompt guard requires the harness guide URL exactly once. */
+    /** Each setup prompt links once to the current guide and avoids the legacy installation path. */
     @Test
-    fun hermesPromptGuardRejectsMissingOrAmbiguousHarnessGuides() {
-        val prompt = "Read the Hermes harness guide at $HERMES_HARNESS_README_URL."
-        assertTrue(hermesConnectorPromptTokenViolations(prompt).isEmpty())
-        assertTrue(hermesConnectorPromptTokenViolations(prompt.replace(HERMES_HARNESS_README_URL, "")).isNotEmpty())
-        assertTrue(hermesConnectorPromptTokenViolations("$prompt $HERMES_HARNESS_README_URL").isNotEmpty())
+    fun agentConnectorGuideGuardRejectsMissingDuplicateAndLegacyLinks() {
+        val prompt = "Read the Marmot Agents installation guide at $AGENT_CONNECTOR_DOCS_URL. My npub is %1\$s."
+        assertTrue(agentConnectorGuideViolations(prompt).isEmpty())
+        assertTrue(agentConnectorGuideViolations(prompt.replace(AGENT_CONNECTOR_DOCS_URL, "")).isNotEmpty())
+        assertTrue(agentConnectorGuideViolations("$prompt $AGENT_CONNECTOR_DOCS_URL").isNotEmpty())
+        assertTrue(agentConnectorGuideViolations("$prompt https://github.com/marmot-protocol/mdk").isNotEmpty())
     }
 
     /** The Codex prompt guard accepts required install details but flags curl, pipe-to-bash and home paths. */
@@ -359,7 +373,7 @@ class LocalizationResourceTest {
         val requirements = requireNotNull(agentConnectorCopyRequirements["values"])
         val codexPrompt =
             "This is an installation prompt for connecting this Codex setup to White Noise through Marmot. " +
-                "Read the Marmot Agents installation guide at $CODEX_HARNESS_README_URL. " +
+                "Read the Marmot Agents installation guide at $AGENT_CONNECTOR_DOCS_URL. " +
                 "Explain to me how the connector works and what the installation will change. " +
                 "Confirm that the Codex CLI is installed, signed in and available on PATH. " +
                 "Use my public npub %1\$s and ask for my approval before making any changes. " +
@@ -741,33 +755,18 @@ class LocalizationResourceTest {
         Claude,
     }
 
-    /** Flags a Hermes prompt that does not name the harness README URL exactly once. */
-    private fun hermesConnectorPromptTokenViolations(prompt: String): List<String> =
-        if (prompt.windowed(HERMES_HARNESS_README_URL.length).count { it == HERMES_HARNESS_README_URL } == 1) {
-            emptyList()
-        } else {
-            listOf("missing single Hermes harness README URL")
-        }
-
-    /** Lists missing Claude installer details, approval before host changes and round-trip verification. */
+    /** Lists missing Claude installer details and approval before prerequisite host changes. */
     private fun claudeConnectorPromptTokenViolations(prompt: String): List<String> {
         val required =
             listOf(
-                CLAUDE_HARNESS_README_URL,
-                CLAUDE_INSTALLER_SCRIPT,
-                "wn-claude --version",
-                "wn-agent",
+                "$CLAUDE_INSTALLER_SCRIPT --from-source --owner",
+                "--cwd",
+                "--name",
                 "https://code.claude.com/docs/en/setup",
                 "wss://relay.eu.whitenoise.chat",
                 "wss://relay.us.whitenoise.chat",
-                "/Claude",
-                "\$HOME/Claude",
-                "bash install-claude-marmot.sh",
             )
         val violations = required.filterNot(prompt::contains).map { "missing $it" }.toMutableList()
-        if (prompt.windowed(CLAUDE_HARNESS_README_URL.length).count { it == CLAUDE_HARNESS_README_URL } != 1) {
-            violations += "missing single Claude harness README URL"
-        }
         val prerequisiteStart = prompt.indexOf("https://code.claude.com/docs/en/setup")
         val phoneCheck = prompt.indexOf("wss://relay.eu.whitenoise.chat")
         val prerequisiteApprovalPatterns =
@@ -790,9 +789,6 @@ class LocalizationResourceTest {
         ) {
             violations += "missing approval before prerequisite host changes"
         }
-        if (Regex("""\bwn-claude\b""").findAll(prompt).count() < 2) {
-            violations += "missing connector round-trip verification"
-        }
         return violations
     }
 
@@ -810,24 +806,30 @@ class LocalizationResourceTest {
         return violations
     }
 
-    /** Lists docs URL, placeholder, install-order and forbidden-pattern violations in [prompt] for [mode]. */
+    /** Checks the installation guide, legacy references and public-key placeholder. */
+    private fun agentConnectorGuideViolations(prompt: String): List<String> =
+        buildList {
+            if (prompt.windowed(AGENT_CONNECTOR_DOCS_URL.length).count { it == AGENT_CONNECTOR_DOCS_URL } != 1) {
+                add("missing single Marmot Agents installation guide URL")
+            }
+            if (legacyAgentConnectorPattern.containsMatchIn(prompt)) {
+                add("references legacy MDK connector setup")
+            }
+            if (prompt.windowed(AGENT_CONNECTOR_NPUB_PLACEHOLDER.length).count {
+                    it == AGENT_CONNECTOR_NPUB_PLACEHOLDER
+                } != 1
+            ) {
+                add("missing single %1\$s placeholder")
+            }
+        }
+
+    /** Lists guide, install-order and forbidden-pattern violations in [prompt] for [mode]. */
     private fun agentConnectorPromptViolations(
         prompt: String,
         requirements: AgentConnectorCopyRequirements,
         mode: AgentConnectorPromptGuardMode = AgentConnectorPromptGuardMode.Generic,
     ): List<String> {
-        val violations = mutableListOf<String>()
-        val docsUrl =
-            if (mode == AgentConnectorPromptGuardMode.Codex) CODEX_HARNESS_README_URL else AGENT_CONNECTOR_DOCS_URL
-        if (prompt.windowed(docsUrl.length).count { it == docsUrl } != 1) {
-            violations += "missing evergreen docs URL"
-        }
-        if (prompt.windowed(AGENT_CONNECTOR_NPUB_PLACEHOLDER.length).count {
-                it == AGENT_CONNECTOR_NPUB_PLACEHOLDER
-            } != 1
-        ) {
-            violations += "missing single %1\$s placeholder"
-        }
+        val violations = agentConnectorGuideViolations(prompt).toMutableList()
         violations += agentConnectorInstallationFlowViolations(prompt, requirements, mode)
         val forbiddenPatterns =
             when (mode) {
@@ -913,21 +915,18 @@ class LocalizationResourceTest {
                 "values-b+zh+Hant" to "恢復跟隨朗讀",
             )
 
-        const val AGENT_CONNECTOR_HERMES_PROMPT_KEY = "agent_connector_hermes_prompt"
-        const val HERMES_HARNESS_README_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/integrations/hermes/marmot/README.md"
+        const val AGENT_CONNECTOR_GOOSE_PROMPT_KEY = "agent_connector_goose_prompt"
         const val AGENT_CONNECTOR_CODEX_PROMPT_KEY = "agent_connector_codex_prompt"
         const val AGENT_CONNECTOR_CLAUDE_PROMPT_KEY = "agent_connector_claude_prompt"
         const val AGENT_CONNECTOR_NPUB_PLACEHOLDER = "%1\$s"
         const val AGENT_CONNECTOR_DOCS_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md"
-        const val CODEX_HARNESS_README_URL =
             "https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent"
         const val CODEX_PREREQUISITES_MARKER = "PATH"
         const val CODEX_INSTALLER_SCRIPT = "install/codex.sh"
-        const val CLAUDE_HARNESS_README_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/integrations/claude/marmot/README.md"
-        const val CLAUDE_INSTALLER_SCRIPT = "install-claude-marmot.sh"
+        const val CLAUDE_INSTALLER_SCRIPT = "install/claude-code.sh"
+
+        val legacyAgentConnectorPattern =
+            Regex("""github\.com/marmot-protocol/mdk|\bwn-(?:agent|codex|claude|goose|opencode)\b|install-[a-z-]+-marmot\.sh""")
 
         val agentConnectorPromptKeys =
             listOf(

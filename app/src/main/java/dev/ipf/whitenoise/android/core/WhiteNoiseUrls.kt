@@ -16,5 +16,5 @@ internal object WhiteNoiseUrls {
 
     // Follow the latest reviewed connector guidance without requiring an Android release.
     const val AGENT_CONNECTOR_DOCS =
-        "https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md"
+        "https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent"
 }

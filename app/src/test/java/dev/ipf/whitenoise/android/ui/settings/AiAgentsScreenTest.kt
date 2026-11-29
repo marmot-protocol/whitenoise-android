@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -112,13 +113,15 @@ class AiAgentsScreenTest {
         assertEquals("goose", agentConnectors[5].id)
     }
 
-    /** Every connector prompt carries the account's npub and leaves no placeholder behind. */
+    /** Every connector prompt carries the account's npub and links to the current documentation. */
     @Test
-    fun everyConnectorPromptInterpolatesNpubWithoutPlaceholder() {
+    fun everyConnectorPromptIncludesPublicKeyAndMarmotAgentsGuide() {
         agentConnectors.forEach { connector ->
             val prompt = app.getString(connector.promptRes, TEST_NPUB)
-            assertTrue(prompt.contains(TEST_NPUB))
+            assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
             assertFalse(prompt.contains("<USER_NPUB>"))
+            assertTrue(prompt.contains(WhiteNoiseUrls.AGENT_CONNECTOR_DOCS))
+            assertTrue(prompt.contains("Choose an unused --name."))
         }
     }
 
@@ -129,7 +132,6 @@ class AiAgentsScreenTest {
 
         assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
         assertFalse(prompt.contains("<USER_NPUB>"))
-        assertTrue(prompt.contains(CODEX_HARNESS_README_URL))
         assertTrue(prompt.contains("install/codex.sh --from-source --owner"))
         assertTrue(prompt.contains("git rev-parse HEAD"))
         assertTrue(prompt.contains("--cwd"))
@@ -145,7 +147,6 @@ class AiAgentsScreenTest {
     fun hermesPromptRequiresProfileConfirmationAndPhoneVerification() {
         val prompt = app.getString(R.string.agent_connector_hermes_prompt, TEST_NPUB)
 
-        assertTrue(prompt.contains("integrations/hermes/marmot/README.md"))
         assertTrue(prompt.contains("confirm the intended Hermes profile"))
         assertTrue(prompt.contains("do not assume the default profile or overwrite another installation"))
         assertTrue(prompt.contains("Distinguish invite authorization from message-sender authorization"))
@@ -168,15 +169,12 @@ class AiAgentsScreenTest {
             assertEquals(listOf(app.getString(R.string.ai_agents_setup_title, name) to prompt), copies)
         }
         assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        assertTrue(prompt.contains("integrations/claude/marmot/README.md"))
-        assertTrue(prompt.contains("install-claude-marmot.sh"))
-        assertTrue(prompt.contains("wn-claude --version"))
         composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
     }
 
     /** First-time setup identifies the real host and preserves approval and pairing boundaries. */
     @Test
-    fun claudePromptExplainsHostPrerequisitesAndHomeRelativeFolder() {
+    fun claudePromptExplainsHostPrerequisitesAndSourceSetup() {
         val prompt = app.getString(R.string.agent_connector_claude_prompt, TEST_NPUB)
 
         assertTrue(prompt.contains("Claude Code in a terminal on the computer where the agent will run"))
@@ -188,15 +186,14 @@ class AiAgentsScreenTest {
         assertTrue(prompt.contains("changing PATH or sign-in setup"))
         assertTrue(prompt.contains("check on my phone"))
         assertFalse(prompt.contains("this machine uses the same public relay set as my phone"))
-        assertTrue(prompt.contains("/Claude selects \$HOME/Claude, not /Users/me/Claude"))
-        assertTrue(prompt.contains("bash install-claude-marmot.sh"))
-        assertTrue(prompt.contains("that npub as the only allowed welcomer"))
-        assertTrue(prompt.indexOf("bash install-claude-marmot.sh") < prompt.indexOf("invite it from White Noise"))
-        assertTrue(prompt.indexOf("invite it from White Noise") < prompt.indexOf("/Claude selects"))
-        assertTrue(prompt.indexOf("/Claude selects") < prompt.indexOf("send a test message"))
-        assertTrue(prompt.indexOf("send a test message") < prompt.indexOf("Do not report setup complete"))
-        assertTrue(prompt.contains("ask for my approval before making any changes"))
-        assertTrue(prompt.contains("Do not report setup complete until wn-claude returns a reply through White Noise"))
+        val approval = prompt.indexOf("ask for my approval before making any changes")
+        val install = prompt.indexOf("install/claude-code.sh --from-source --owner")
+        val invite = prompt.indexOf("invite it and send a test message from White Noise")
+        assertTrue(approval > prerequisiteApproval)
+        assertTrue(install > approval)
+        assertTrue(invite > install)
+        assertTrue(prompt.contains("--cwd to the project folder we chose"))
+        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
     }
 
     /** Goose copies only the active public key and explains the harness's execution limitations. */
@@ -208,15 +205,14 @@ class AiAgentsScreenTest {
         val prompt = app.getString(R.string.agent_connector_goose_prompt, TEST_NPUB)
         composeRule.runOnIdle { assertEquals(prompt, copies.single().second) }
         assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        assertTrue(prompt.contains("integrations/goose/marmot/README.md"))
-        assertTrue(prompt.contains("install-goose-marmot.sh"))
-        assertTrue(prompt.contains("Check the current harness guide for prerequisites"))
+        assertTrue(prompt.contains("Check the current installation guide for prerequisites"))
         assertFalse(Regex("""\b\d+\.\d+(?:\.\d+)?\b""").containsMatchIn(prompt))
-        assertTrue(prompt.contains("wn-goose"))
-        assertTrue(prompt.contains("ask for approval before changing anything"))
-        assertTrue(prompt.contains("explicit acknowledgement and external isolation"))
-        assertTrue(prompt.contains("Non-empty attachment batches are unsupported"))
-        assertTrue(prompt.contains("Do not report setup complete until wn-goose returns a reply through White Noise"))
+        val approval = prompt.indexOf("ask for approval before changing anything")
+        val install = prompt.indexOf("install/goose.sh --from-source --owner")
+        assertTrue(approval >= 0)
+        assertTrue(install > approval)
+        assertTrue(prompt.contains("--goose-mode approve"))
+        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
     }
 
     /** An account change closes the old setup sheet before its public-key prompt can be copied. */
@@ -491,8 +487,6 @@ class AiAgentsScreenTest {
 
     companion object {
         private const val ACCOUNT_REF = "test-account"
-        private const val CODEX_HARNESS_README_URL =
-            "https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent"
         private val ACCOUNT_HEX = "ab".repeat(32)
         private val TEST_NPUB = "npub1" + "a".repeat(58)
         private val ABBREVIATED_NPUB = TEST_NPUB.take(12) + "…" + TEST_NPUB.takeLast(5)
