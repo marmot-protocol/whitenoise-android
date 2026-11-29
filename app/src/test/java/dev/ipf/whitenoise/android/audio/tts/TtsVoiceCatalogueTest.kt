@@ -11,6 +11,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** The catalogue connection opens only when used, reads voices once ready, and closes with its engine handle. */
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +80,31 @@ class TtsVoiceCatalogueTest {
         assertTrue(connections.last().shutDown)
     }
 
+    /**
+     * Releasing a catalogue while a read holds its connection, as engine replacement on the main thread can, returns at
+     * once. The read in flight then yields no catalogue, and the connection closes once that read lets go of it.
+     */
+    @Test
+    fun releaseDuringAReadReturnsAtOnceAndVoidsTheRead() {
+        val readGate = CountDownLatch(1)
+        val catalogue = ConnectedTtsVoiceCatalogue(context, factory, "engine.a")
+        val connection = connections.single()
+        connection.readGate = readGate
+        val threads = Executors.newFixedThreadPool(2)
+        try {
+            val read = threads.submit<Collection<Voice>?> { catalogue.voices() }
+            assertTrue(connection.readStarted.await(5, TimeUnit.SECONDS))
+
+            threads.submit(catalogue::release).get(1, TimeUnit.SECONDS)
+            readGate.countDown()
+
+            assertNull("a read in flight at release is void", read.get(5, TimeUnit.SECONDS))
+            assertTrue(connection.closed.await(5, TimeUnit.SECONDS))
+        } finally {
+            threads.shutdownNow()
+        }
+    }
+
     /** A released connection is never read again. */
     @Test
     fun releasedConnectionIsNotRead() {
@@ -93,27 +121,46 @@ class TtsVoiceCatalogueTest {
             textToSpeech = CatalogueTextToSpeech {},
             enginePackage = "engine.a",
             trust = EngineTrust.Local,
-            openVoiceCatalogue = { ConnectedTtsVoiceCatalogue(context, factory, "engine.a") },
+            openVoiceCatalogue = {
+                // Closes in place, so a test sees the shutdown as soon as the handle is released.
+                ConnectedTtsVoiceCatalogue(context, factory, "engine.a", closeOn = Runnable::run)
+            },
         )
 
-    /** A connection that lists one installed voice and records reads and shutdown. */
+    /**
+     * A connection that lists one installed voice and records reads and shutdown. Like Android, it runs one call at a
+     * time, so a shutdown waits for a read in flight.
+     */
     private inner class CatalogueTextToSpeech(
         listener: OnInitListener,
     ) : TextToSpeech(RuntimeEnvironment.getApplication(), listener) {
         var reads = 0
             private set
+
+        @Volatile
         var shutDown = false
             private set
 
-        /** Counts the catalogue read. */
-        override fun getVoices(): MutableSet<Voice> {
-            reads++
-            return mutableSetOf(offlineVoice)
-        }
+        /** When set, holds each read, and with it this connection, until a test releases it. */
+        @Volatile
+        var readGate: CountDownLatch? = null
+        val readStarted = CountDownLatch(1)
+        val closed = CountDownLatch(1)
 
-        /** Records the shutdown without a framework connection. */
-        override fun shutdown() {
-            shutDown = true
-        }
+        /** Counts the catalogue read, holding the connection on [readGate]. */
+        override fun getVoices(): MutableSet<Voice> =
+            synchronized(this) {
+                reads++
+                readStarted.countDown()
+                readGate?.await(5, TimeUnit.SECONDS)
+                mutableSetOf(offlineVoice)
+            }
+
+        /** Records the shutdown without a framework connection, once no read holds the connection. */
+        override fun shutdown() =
+            synchronized(this) {
+                shutDown = true
+                closed.countDown()
+            }
     }
 }

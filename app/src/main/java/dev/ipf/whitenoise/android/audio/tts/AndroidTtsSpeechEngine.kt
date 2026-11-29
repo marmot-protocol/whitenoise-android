@@ -6,7 +6,9 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
 import java.util.concurrent.Executor
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -29,7 +31,7 @@ internal class AndroidTtsSpeechEngine(
     private val requireOfflineVoice: Boolean = false,
     private val onConnectionUncertain: () -> Unit = {},
     private val voiceCatalogue: TtsVoiceCatalogue? = null,
-    handOff: Executor = ttsHandOffThread,
+    handOff: Executor = newHandOffWorker(),
 ) : TtsSpeechEngine {
     private val retired = AtomicBoolean()
 
@@ -240,9 +242,17 @@ private fun Collection<Voice>?.confirms(applied: Voice?): Boolean =
     applied != null &&
         this?.any { it.name == applied.name && it.locale == applied.locale && it.isInstalledOffline() } == true
 
-/** One process-wide thread hands read-aloud sentences to the speech service, off the main thread. */
-private val ttsHandOffThread: Executor =
-    Executors.newSingleThreadExecutor { task -> Thread(task, "tts-hand-off").apply { isDaemon = true } }
+/**
+ * A worker of one engine's own that hands its sentences to the speech service in order, off the main thread, so a voice
+ * lookup stuck on a replaced engine never holds up the next one. Its thread ends once idle.
+ */
+private fun newHandOffWorker(): Executor =
+    ThreadPoolExecutor(0, 1, HAND_OFF_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
+        Thread(task, "tts-hand-off").apply { isDaemon = true }
+    }
+
+/** How long an idle hand-off worker keeps its thread. */
+private const val HAND_OFF_IDLE_SECONDS = 30L
 
 /**
  * Runs hand-offs in submission order on [executor]. [stop] drops every hand-off not yet handed over, and a refused

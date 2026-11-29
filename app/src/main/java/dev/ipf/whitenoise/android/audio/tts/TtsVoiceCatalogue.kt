@@ -3,7 +3,10 @@ package dev.ipf.whitenoise.android.audio.tts
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 /** Reads a speech engine's current voices for the per-sentence offline-voice check. */
@@ -23,10 +26,12 @@ class ConnectedTtsVoiceCatalogue(
     private val factory: TtsFactory,
     private val enginePackage: String,
     private val readyTimeoutMs: Long = CATALOGUE_READY_TIMEOUT_MS,
+    private val closeOn: Executor = Dispatchers.IO.asExecutor(),
 ) : TtsVoiceCatalogue {
     private val lock = Any()
 
-    /** Guarded by [lock]. */
+    /** Written under [lock]. */
+    @Volatile
     private var released = false
 
     /** Guarded by [lock]. Null after a failed start, until the next check reconnects. */
@@ -47,17 +52,21 @@ class ConnectedTtsVoiceCatalogue(
             synchronized(lock) { if (connection === current) connection = null }
             current.close()
         }
-        return voices
+        // A read that was in flight when its engine was replaced answers for a connection that is gone.
+        return voices.takeUnless { released }
     }
 
-    /** Closes the connection with the playback engine it belongs to. */
+    /**
+     * Closes the connection with the playback engine it belongs to, voiding any read in flight. It returns at once,
+     * even on the main thread: Android makes the shutdown wait for that read, so the shutdown runs on [closeOn].
+     */
     fun release() {
         val last =
             synchronized(lock) {
                 released = true
                 connection.also { connection = null }
             }
-        last?.close()
+        last?.let { closeOn.execute(it::close) }
     }
 
     /** Opens one catalogue connection to [enginePackage]. */

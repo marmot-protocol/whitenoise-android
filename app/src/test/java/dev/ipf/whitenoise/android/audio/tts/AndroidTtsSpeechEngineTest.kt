@@ -449,6 +449,47 @@ class AndroidTtsSpeechEngineTest {
         }
     }
 
+    /**
+     * An engine that replaces one whose voice lookup is stuck hands its sentences off on a worker of its own, so it
+     * speaks without waiting for the old lookup.
+     */
+    @Test
+    fun replacementEngineSpeaksWhileTheOldLookupIsBlocked() {
+        val offline = voice("Offline", Locale.US, 300)
+        val stuck = CountDownLatch(1)
+        val oldCatalogue = FakeCatalogue(listOf(offline), gate = stuck)
+        // Both engines use the production hand-off worker, not a test executor.
+        val old =
+            AndroidTtsSpeechEngine(
+                CountingVoiceTextToSpeech(offline),
+                enginePackage = "engine.a",
+                requireOfflineVoice = true,
+                voiceCatalogue = oldCatalogue,
+            )
+        assertEquals(TextToSpeech.LANG_AVAILABLE, old.setLanguage(Locale.US))
+        try {
+            old.speak("Old engine.", "u1")
+            assertTrue(oldCatalogue.started.await(5, TimeUnit.SECONDS))
+            old.stop()
+
+            val tts = CountingVoiceTextToSpeech(offline, expectedSpeaks = 1)
+            val replacement =
+                AndroidTtsSpeechEngine(
+                    tts,
+                    enginePackage = "engine.b",
+                    requireOfflineVoice = true,
+                    voiceCatalogue = FakeCatalogue(listOf(offline)),
+                )
+            assertEquals(TextToSpeech.LANG_AVAILABLE, replacement.setLanguage(Locale.US))
+            replacement.speak("New engine.", "u2")
+
+            assertTrue("the replacement waited for the old lookup", tts.allSpoken.await(2, TimeUnit.SECONDS))
+            assertEquals(listOf("u2"), tts.spokenIds)
+        } finally {
+            stuck.countDown()
+        }
+    }
+
     /** Each sentence's check reads the catalogue connection, never the playback connection's voice. */
     @Test
     fun voiceChecksReadTheCatalogueConnectionNotPlayback() {
