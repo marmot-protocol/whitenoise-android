@@ -4457,7 +4457,12 @@ internal fun ConversationScreen(
                                                 unreadMentionJump.jumpToNextUnreadMention()
                                             }
                                         }
-                                        val showNewestJump = !nearBottom || controller.hasMoreAfterTimeline
+                                        val showNewestJump =
+                                            conversationJumpToNewestVisible(
+                                                nearBottom = nearBottom,
+                                                hasMoreAfterTimeline = controller.hasMoreAfterTimeline,
+                                                scrollCoordinator = scrollCoordinator,
+                                            )
                                         ConversationNavigationControl(
                                             visible = !selectionMode && showNewestJump,
                                         ) {
