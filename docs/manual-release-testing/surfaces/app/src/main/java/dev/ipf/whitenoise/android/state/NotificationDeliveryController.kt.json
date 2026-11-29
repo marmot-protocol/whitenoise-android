@@ -97,6 +97,14 @@
           "NTF-003",
           "NTF-022"
         ]
+      },
+      {
+        "surface": "Sign-in notices held back while notifications were refused post once Android allows them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryController.kt",
+        "anchor": "fun refreshLocalNotificationPermission(",
+        "test_ids": [
+          "SET-077"
+        ]
       }
     ]
   }

@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.dictationFailureRecov
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -7379,7 +7380,10 @@ class ConversationDictationControllerTest {
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         }
 
-    /** The exact final draft goes through translation before one origin-fenced send. */
+    /**
+     * The exact final draft goes through translation before one origin-fenced send. Translation keeps
+     * its own provider deadline, so a result after the 20-second handoff bound is still sent.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun sendOnFinishWaitsForOneTranslationOfTheCombinedDraft() =
@@ -7410,6 +7414,11 @@ class ConversationDictationControllerTest {
             f.platform.listener.onResult("dictated")
             runCurrent()
             assertEquals(listOf("Draft dictated"), translatedSources)
+            assertTrue(sent.isEmpty())
+            assertEquals("Draft", f.drafts.getValue(key()).text)
+
+            advanceTimeBy(21_000L)
+            runCurrent()
             assertTrue(sent.isEmpty())
             assertEquals("Draft", f.drafts.getValue(key()).text)
 

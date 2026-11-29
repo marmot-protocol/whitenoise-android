@@ -93,6 +93,13 @@ internal class SignInAlerts(
     private val accountIds = mutableMapOf<String, String>()
     private var requests = 0L
 
+    // Accounts whose last announcement wanted to alert but Android posted nothing (#4375).
+    @Volatile
+    private var heldBack = emptySet<String>()
+
+    /** True while a sign-in or warning notice is waiting for Android to allow notifications. */
+    val noticesHeldBack: Boolean get() = heldBack.isNotEmpty()
+
     /** The snapshot for [accountRef], or null before its first read. */
     fun snapshot(accountRef: String?): SignInAlertSnapshot? = accountRef?.let { snapshots[it] }
 
@@ -114,6 +121,7 @@ internal class SignInAlerts(
     fun forget(accountRef: String) =
         synchronized(lock) {
             accountIds.remove(accountRef)
+            heldBack = heldBack - accountRef
             if (snapshots.containsKey(accountRef)) snapshots = snapshots - accountRef
             notifications.withdrawReview(accountRef)
             notifications.withdrawCompromise(accountRef)
@@ -209,6 +217,9 @@ internal class SignInAlerts(
         if (plan.withdrawReview) notifications.withdrawReview(accountRef)
         val warningPosted = plan.postCompromise && notifications.postCompromise(accountRef)
         if (plan.withdrawCompromise) notifications.withdrawCompromise(accountRef)
+        val reviewHeld = plan.reviewAlerts && plan.reviewCount != null && !reviewPosted
+        val held = reviewHeld || (plan.postCompromise && !warningPosted)
+        heldBack = if (held) heldBack + accountRef else heldBack - accountRef
         val updated =
             record.copy(
                 announcedSignIns = if (reviewPosted) plan.announcedSignIns else record.announcedSignIns,

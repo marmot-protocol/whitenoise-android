@@ -2,13 +2,18 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,6 +35,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -408,6 +414,128 @@ class ChatFolderEditScreenTest {
         assertTrue(closed)
     }
 
+    /** An empty group added just before Back, with no recomposition between, keeps the last valid stored rule. */
+    @Test
+    fun invalidAdvancedEditBeforeBackKeepsLastValidRule() {
+        val appState = appState()
+        val saved = saveValidSmartRule(appState)
+        var closed = false
+        renderEditor(appState, onClose = { closed = true })
+        addEmptyGroupWithoutRecomposing()
+        composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        assertTrue(closed)
+        assertEquals(saved, ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+    }
+
+    /** Leaving the screen in the same frame as an invalid advanced edit keeps the last valid stored rule. */
+    @Test
+    fun invalidAdvancedEditBeforeDisposalKeepsLastValidRule() {
+        val appState = appState()
+        val saved = saveValidSmartRule(appState)
+        val shown = mutableStateOf(true)
+        renderEditor(appState, onClose = {}, shown = shown)
+        addEmptyGroupWithoutRecomposing()
+        // The edit and the removal reach the same frame, so the editor leaves without recomposing the edit.
+        Snapshot.withMutableSnapshot { shown.value = false }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).assertDoesNotExist()
+        assertEquals(saved, ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+    }
+
+    /**
+     * Removing an incomplete group just before Back saves the complete draft it leaves, even though the last
+     * composition still saw the incomplete one.
+     */
+    @Test
+    fun validAdvancedEditBeforeBackStillSaves() {
+        val appState = appState()
+        val saved = saveValidSmartRule(appState)
+        var closed = false
+        renderEditor(appState, onClose = { closed = true })
+        openAdvancedGroupOptions()
+        // An incomplete draft, composed: an empty subgroup, then excluding matching chats.
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.not."))
+        composeRule.onNodeWithTag("folder.not.").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_not_hint)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(saved, ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+        scrollToEmptyGroupRemoval()
+        // Removing the subgroup completes the draft, then Back runs before that recomposes.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_remove_group)).performClick()
+        composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        assertTrue(closed)
+        val stored = ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)
+        assertNotEquals(saved, stored)
+        val root = SmartFolderCodec.decode(stored?.smartFilter!!)
+        assertEquals(true, root?.not)
+        assertEquals(defaultSmartFolder().children, root?.children)
+    }
+
+    /** Once a repaired rule is saved, putting back the invalid rule the editor opened with does not overwrite it. */
+    @Test
+    fun restoringTheOpeningInvalidRuleKeepsTheSavedRepair() {
+        val appState = appState()
+        val store = appState.chatFolderPreferences
+        store.foldersFor(ACCOUNT_REF)
+        val repaired = defaultSmartFolder()
+        val broken = repaired.copy(children = repaired.children + SmartFolderFilter.Group())
+        val brokenRule = ChatFolderRule(smartFilter = SmartFolderCodec.encode(broken))
+        store.commitFolderDraft(ACCOUNT_REF, SYSTEM_UNREAD, null, "", emptySet(), brokenRule)
+        renderEditor(appState, onClose = {})
+        if (composeRule.onAllNodesWithTag("folder.quick.advanced").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("folder.quick.advanced").performClick()
+        }
+        scrollToEmptyGroupRemoval()
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_remove_group)).performClick()
+        composeRule.waitForIdle()
+        val storedFilter = { ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)?.smartFilter }
+        assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
+        // The repaired rule fits the quick filters again, so Advanced collapses and has to be reopened.
+        openAdvancedGroupOptions()
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
+    }
+
+    /** Expands the only empty subgroup and scrolls to its Remove group action. */
+    private fun scrollToEmptyGroupRemoval() {
+        val emptyGroup = app.resources.getQuantityString(R.plurals.smart_folder_group_items, 0, 0)
+        val header = hasText(emptyGroup, substring = true) and hasClickAction()
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(header)
+        composeRule.onNode(header).performClick()
+        val removeGroup = app.getString(R.string.smart_folder_remove_group)
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(removeGroup))
+    }
+
+    private fun saveValidSmartRule(appState: WhiteNoiseAppState): ChatFolderRule {
+        val store = appState.chatFolderPreferences
+        store.foldersFor(ACCOUNT_REF)
+        val saved = ChatFolderRule(smartFilter = SmartFolderCodec.encode(defaultSmartFolder()))
+        store.commitFolderDraft(ACCOUNT_REF, SYSTEM_UNREAD, null, "", emptySet(), saved)
+        return requireNotNull(store.folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+    }
+
+    private fun openAdvancedGroupOptions() {
+        composeRule
+            .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
+            .performScrollToNode(hasTestTag("folder.quick.advanced"))
+        composeRule.onNodeWithTag("folder.quick.advanced").performClick()
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.options."))
+        composeRule.onNodeWithTag("folder.options.").performClick()
+        val addGroup = app.getString(R.string.smart_folder_group)
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(addGroup))
+    }
+
+    /** Adds an empty, invalid subgroup and stops the clock so no recomposition observes it. */
+    private fun addEmptyGroupWithoutRecomposing() {
+        openAdvancedGroupOptions()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
+    }
+
     /** A new folder's first filter opens quick controls, and the condition tree appears only behind Advanced. */
     @Test
     fun newFolderEntersAutomaticRulesOnlyAfterExplicitChoice() {
@@ -442,17 +570,20 @@ class ChatFolderEditScreenTest {
         onClose: () -> Unit,
         folderId: String? = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID,
         initialManualChatIds: Set<String> = emptySet(),
+        shown: State<Boolean> = mutableStateOf(true),
     ) {
         composeRule.setContent {
             WhiteNoiseTheme {
                 Surface {
-                    ChatFolderEditScreen(
-                        appState = appState,
-                        accountRef = ACCOUNT_REF,
-                        folderId = folderId,
-                        onClose = onClose,
-                        initialManualChatIds = initialManualChatIds,
-                    )
+                    if (shown.value) {
+                        ChatFolderEditScreen(
+                            appState = appState,
+                            accountRef = ACCOUNT_REF,
+                            folderId = folderId,
+                            onClose = onClose,
+                            initialManualChatIds = initialManualChatIds,
+                        )
+                    }
                 }
             }
         }
@@ -491,6 +622,7 @@ class ChatFolderEditScreenTest {
 
     private companion object {
         const val ACCOUNT_REF = "acct-a"
+        const val SYSTEM_UNREAD = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
         val ACCOUNT_HEX = "a".repeat(64)
     }
 }

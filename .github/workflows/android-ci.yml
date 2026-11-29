@@ -1165,9 +1165,11 @@ jobs:
         run: |
           python3 -c 'import time; print("UNIT_TEST_DEADLINE_MONOTONIC=" + str(time.monotonic() + 28 * 60))' >> "$GITHUB_ENV"
 
+      # Depth 2 keeps the PR merge's base parent, which the precheck diffs against.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 2
           persist-credentials: false
           ref: ${{ github.sha }}
 
@@ -1230,16 +1232,22 @@ jobs:
 
       # Shard 0 also compiles androidTest sources on full runs and, for Zapstore, writes
       # the Kover artifact that names the class directories the coverage job needs.
-      # Prechecks select only the registered golden owners and skip Kover.
+      # Prechecks select only the registered golden owners and skip Kover. Shard 0 then runs
+      # whole each mixed-purpose class the PR touched, outside the shard split, so a capture
+      # added beside its registered methods fails while its golden is missing. The registry
+      # run's summary stays the coverage evidence: the whole-class run would also compare a
+      # golden whose method the registry lacks.
       - name: Unit tests
         timeout-minutes: 30
         id: unit_tests
         env:
           CI_FULL_MATRIX: ${{ needs.changes.outputs.full_matrix }}
           CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
+          PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
         run: |
           extra_tasks=()
           test_filters=()
+          touched_filters=()
           if [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "$CI_FULL_MATRIX" == true ]]; then
             extra_tasks+=(:app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin)
           fi
@@ -1252,6 +1260,26 @@ jobs:
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
             ./gradlew "${extra_tasks[@]}" :app:testDev${{ matrix.flavor }}DebugUnitTest "${test_filters[@]}" \
             -Proborazzi.test.verify=true --build-cache --profile --no-daemon --stacktrace
+          if [[ "$CI_PRECHECK" == true && "$ORG_GRADLE_PROJECT_ciTestShard" == 0 ]]; then
+            git diff --name-only --no-renames "$PR_BASE_SHA" HEAD > "$RUNNER_TEMP/pr-touched-paths.txt"
+            touched_args=$(python3 scripts/check_screenshot_baseline_owners.py \
+              --touched-class-args "$RUNNER_TEMP/pr-touched-paths.txt")
+            if [[ -n "$touched_args" ]]; then
+              mapfile -t touched_filters <<< "$touched_args"
+            fi
+          fi
+          if (( ${#touched_filters[@]} > 0 )); then
+            summary=app/build/test-results/roborazzi/dev${{ matrix.flavor }}Debug/results-summary.json
+            saved="$RUNNER_TEMP/registry-results-summary.json"
+            rm -f "$saved"
+            [[ ! -f "$summary" ]] || cp "$summary" "$saved"
+            env -u ORG_GRADLE_PROJECT_ciTestShard -u ORG_GRADLE_PROJECT_ciTestShardCount \
+              python3 scripts/run_unit_tests_with_diagnostics.py -- \
+              ./gradlew :app:testDev${{ matrix.flavor }}DebugUnitTest "${touched_filters[@]}" \
+              -Proborazzi.test.verify=true --build-cache --no-daemon --stacktrace
+            rm -f "$summary"
+            [[ ! -f "$saved" ]] || cp "$saved" "$summary"
+          fi
 
       # Upload before later gates: a timed-out child must not lose its actual PNGs.
       # Hard runner/job cancellation remains best effort; keep the 40-minute job cap.

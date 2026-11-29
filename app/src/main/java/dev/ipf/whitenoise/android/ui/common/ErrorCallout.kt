@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -40,7 +41,9 @@ internal fun ErrorCallout(
         isError = true,
         content = {
             if (message != null) {
-                SelectionContainer(messageModifier) { Text(message, style = MaterialTheme.typography.bodyMedium) }
+                CompositionLocalProvider(publicSelectionClipboard()) {
+                    SelectionContainer(messageModifier) { Text(message, style = MaterialTheme.typography.bodyMedium) }
+                }
             }
             if (report != null || onRetry != null || onDismiss != null) {
                 FlowRow {

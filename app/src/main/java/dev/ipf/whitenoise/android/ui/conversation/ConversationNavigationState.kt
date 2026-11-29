@@ -58,6 +58,15 @@ internal class ConversationNavigationState(
     val timelineItemHeightsPx = mutableStateMapOf<String, Int>()
     val searchFocusRequester = FocusRequester()
 
+    /**
+     * The reader moved the transcript: ends the current navigation and stops the job running it, so a window load or
+     * a failed jump's return still in flight cannot replace the window under the reader.
+     */
+    fun cancelForReaderScroll() {
+        navigateReplyJob?.cancel()
+        targetNavigation.cancel()
+    }
+
     /** Cancels navigation work whose lifetime is owned by this remembered route state. */
     fun cancelJobs() {
         searchJob?.cancel()

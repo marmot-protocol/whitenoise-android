@@ -299,12 +299,14 @@ class TtsHistorySession internal constructor(
         return deferred
     }
 
-    fun nextMessage() {
-        navigation.navigate(TtsWindowSentenceTarget.First) { defer -> controller.skipNextMessage(defer) }
+    /** Moves to the next message; with [from], only while that message is still the one playing. */
+    fun nextMessage(from: TtsMessageCursor? = null) {
+        navigation.navigate(TtsWindowSentenceTarget.First) { defer -> controller.skipNextMessageFrom(from, defer) }
     }
 
-    fun previousMessage() {
-        navigation.navigate(TtsWindowSentenceTarget.First) { defer -> controller.skipPreviousMessage(defer) }
+    /** Moves to the previous message; with [from], only while that message is still the one playing. */
+    fun previousMessage(from: TtsMessageCursor? = null) {
+        navigation.navigate(TtsWindowSentenceTarget.First) { defer -> controller.skipPreviousMessageFrom(from, defer) }
     }
 
     fun nextSentence() {

@@ -598,7 +598,7 @@ internal fun ConversationScreen(
         dev.ipf.whitenoise.android.translation.rememberConversationTranslation(
             appState,
             conversationAccountRef,
-            controller.group.groupIdHex,
+            controller,
             translationPreferences,
             routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
         )
@@ -1052,7 +1052,7 @@ internal fun ConversationScreen(
         reconciled.forEach { (messageId, selection) ->
             if (selectedMessages[messageId] != selection) selectedMessages[messageId] = selection
         }
-        controller.acknowledgeTimelineRemovals(pendingTimelineRemovals)
+        translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
         if (selectedMessages.isEmpty()) {
             batchForwardSnapshot = null
             showBatchDeleteConfirm = false
@@ -1201,7 +1201,7 @@ internal fun ConversationScreen(
 
     /** The reader moved the transcript: cancel navigation and take over reading intent and older paging. */
     fun onReaderScrollStarted() {
-        navigationState.targetNavigation.cancel()
+        navigationState.cancelForReaderScroll()
         navigationState.targetHighlight.clear()
         readAloudFollow.suspendForDirectDrag()
         scrollCoordinator.onUserGestureStarted(currentScrollAnchor())
