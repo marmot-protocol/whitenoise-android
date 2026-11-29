@@ -274,7 +274,7 @@ class MainActivity : AppCompatActivity() {
                         onProfilePayloadHandled = { if (inboundProfilePayload == it) inboundProfilePayload = null },
                         inboundNotificationTarget = inboundNotificationTarget,
                         inboundNotificationRequestId = inboundNotificationRequestId,
-                        currentRouteGeneration = { notificationInboundState.routeGeneration },
+                        routeGenerations = notificationInboundState,
                         onNotificationTargetHandled = ::handleNotificationTarget,
                         inboundShareRequest = inboundShareRequest,
                         onShareRequestHandled = ::handleShareRequest,

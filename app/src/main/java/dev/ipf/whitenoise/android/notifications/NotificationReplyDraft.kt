@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import dev.ipf.whitenoise.android.share.ShareRequest
 import java.security.MessageDigest
@@ -45,18 +46,37 @@ private fun notificationDraftReceiptId(
     return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
 }
 
+/**
+ * The generation every chat link takes when it is accepted and checks before it applies its result, so the newest
+ * route or link wins (#4186).
+ */
+interface InboundRouteGenerations {
+    /** Advances for every accepted route or link. */
+    val routeGeneration: Long
+
+    /** Records a newer route or link: one that bypasses intent routing, or a chat link tapped inside the app. */
+    fun supersede()
+}
+
 /** Retains an accepted tap through unlock and Activity recreation without serializing its text. */
-class NotificationInboundState : ViewModel() {
+class NotificationInboundState(
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+) : ViewModel(),
+    InboundRouteGenerations {
     var target by mutableStateOf<NotificationTarget?>(null)
     var requestId by mutableLongStateOf(0L)
 
-    /** Advances for every routed intent, so an in-app chat link lookup can tell newer navigation arrived (#4186). */
-    var routeGeneration by mutableLongStateOf(0L)
+    /**
+     * Advances for every routed intent and accepted link. It is saved with the Activity, so a chooser restored after
+     * process death still matches the generation it was offered under.
+     */
+    override var routeGeneration by mutableLongStateOf(savedState[ROUTE_GENERATION_KEY] ?: 0L)
         private set
 
-    /** Records a newer inbound route that bypasses [route]: a sign-in alert, a profile chooser or an update tap. */
-    fun supersede() {
+    /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */
+    override fun supersede() {
         routeGeneration += 1
+        savedState[ROUTE_GENERATION_KEY] = routeGeneration
     }
 
     /** Merges a parsed inbound route into the pending routes, keeping the notification half here. */
@@ -77,6 +97,8 @@ class NotificationInboundState : ViewModel() {
 }
 
 private const val MAX_REMOTE_DRAFT_CHARS = 65_536
+
+private const val ROUTE_GENERATION_KEY = "inbound_route_generation"
 
 internal const val NOTIFICATION_BOUND_ROUTE_QUERY = "bound"
 

@@ -6203,6 +6203,9 @@ class WhiteNoiseAppState private constructor(
         mutationsScope.launch { draftWriter.flush() }
     }
 
+    /** Holds automatic reads while an inbound route resolves over the conversation left on screen (#4186). */
+    fun holdConversationReads(held: Boolean) = updateNotificationSuppression(suppression.copy(readsHeld = held))
+
     private fun applyActiveConversationTransition(
         accountRef: String?,
         groupIdHex: String?,
@@ -6223,13 +6226,10 @@ class WhiteNoiseAppState private constructor(
     ) {
         applyActiveConversationTransition(accountRef, groupIdHex)
         if (groupIdHex != null) {
-            // Clear the conversation's tray cards on the first open, regardless
-            // of whether mark-read later advances the read watermark. The
-            // mark-read-driven dismissal in the conversation controllers stays
-            // as-is; this is additive defense against the cold-open race where
-            // the read anchor isn't ready yet or the mark-read is deduped, so a
-            // reaction/message notification could otherwise survive until the
-            // second open (issue #803).
+            // Clear the conversation's tray cards on the first open, regardless of whether mark-read later advances the
+            // read watermark. The mark-read-driven dismissal in the conversation controllers stays as-is; this is
+            // additive defense against the cold-open race where the read anchor isn't ready yet or the mark-read is
+            // deduped, so a reaction/message notification could otherwise survive until the second open (issue #803).
             dismissConversationNotificationsOnOpen(accountRef, groupIdHex, ::dismissConversationNotifications)
         }
         appStateDebug {

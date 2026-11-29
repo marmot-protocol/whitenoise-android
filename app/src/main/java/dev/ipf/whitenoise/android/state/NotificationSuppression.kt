@@ -23,6 +23,8 @@ internal data class NotificationSuppression(
     val inForeground: Boolean = false,
     val activeConversationGroupIdHex: String? = null,
     val activeConversationAccountRef: String? = null,
+    /** An inbound chat link or notification route is still resolving, so the chat left on screen reads nothing. */
+    val readsHeld: Boolean = false,
 ) {
     /** The app entered the foreground. The UI re-arms the active conversation when a chat is actually visible. */
     fun onForeground(): NotificationSuppression = copy(inForeground = true)

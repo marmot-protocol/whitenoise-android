@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
+import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.AppPhase
@@ -196,8 +197,7 @@ internal fun WhiteNoiseApp(
     onProfilePayloadHandled: (String) -> Unit = {},
     inboundNotificationTarget: NotificationTarget? = null,
     inboundNotificationRequestId: Long = 0L,
-    // The Activity's live inbound route generation, read when an in-app chat link lookup finishes (#4186).
-    currentRouteGeneration: () -> Long = { 0L },
+    routeGenerations: InboundRouteGenerations? = null,
     onNotificationTargetHandled: (NotificationTarget, Long) -> Unit = { _, _ -> },
     inboundShareRequest: ShareRequest? = null,
     onShareRequestHandled: (ShareRequest) -> Unit = {},
@@ -259,9 +259,10 @@ internal fun WhiteNoiseApp(
             null
         }
     val visiblePickerRequest = visibleShareRequest.takeUnless { visibleShareDirectGroupId != null }
-    // A chat link resolves over the current screen; only a profile payload swaps in the loading screen (#4186).
+    // A chat link resolves over the current screen, which reads nothing until the link's route settles (#4186).
     val payloadShowsRootLoading = remember(inboundProfilePayload) { inboundProfilePayload.showsRootLoading() }
     val chatLinkPending = inboundProfilePayload != null && !payloadShowsRootLoading
+    SideEffect { appState.holdConversationReads(chatLinkPending || inboundNotificationTarget != null) }
     val inboundRoutePending =
         inboundNotificationTarget != null ||
             inboundProfilePayload != null ||
@@ -420,19 +421,19 @@ internal fun WhiteNoiseApp(
     // cannot pause the clock and show a confirmation for its full length a second time.
     TopNoticeSnackbarTimeoutEffect(snackbarHostState)
     var chatLinkChoice by rememberSaveable(stateSaver = ChatLinkAccountChoiceSaver) { mutableStateOf(null) }
-    val routeGeneration by rememberUpdatedState(currentRouteGeneration)
+    val currentRouteGenerations by rememberUpdatedState(routeGenerations)
     // Inbound and in-app chat links share this, so both offer the same chooser and notices.
     val showChatLinkOutcome: (ChatLinkOutcome) -> Unit = { outcome ->
         when (outcome) {
             is ChatLinkOutcome.Open -> Unit
-            is ChatLinkOutcome.Choose -> chatLinkChoice = outcome.choice.copy(routeGeneration = routeGeneration())
+            is ChatLinkOutcome.Choose -> chatLinkChoice = outcome.choice.offeredUnder(currentRouteGenerations)
             is ChatLinkOutcome.Notice -> appState.present(outcome.messageRes)
         }
     }
     val currentOnChatLinkResolved by rememberUpdatedState(onChatLinkResolved)
-    val inAppChatLinks = remember(scope) { InAppChatLinkLookups(scope) { routeGeneration() } }
-    val composedRouteGeneration = currentRouteGeneration()
-    ChatLinkChoiceSupersededEffect(chatLinkChoice, composedRouteGeneration) { chatLinkChoice = null }
+    val inAppChatLinks = remember(scope) { InAppChatLinkLookups(scope) { currentRouteGenerations } }
+    val routeGeneration = routeGenerations?.routeGeneration ?: 0L
+    ChatLinkChoiceSupersededEffect(chatLinkChoice, routeGeneration) { chatLinkChoice = null }
     val inAppLinkHandler =
         remember(appState) {
             InAppLinkHandler(
@@ -460,9 +461,9 @@ internal fun WhiteNoiseApp(
         onProfilePayloadHandled,
         onChatLinkResolved,
         showChatLinkOutcome,
+        routeGenerations,
     )
-    val currentChatLinkChoice = chatLinkChoice?.takeIf { it.routeGeneration == composedRouteGeneration }
-    currentChatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
+    chatLinkChoice?.takeIf { it.routeGeneration == routeGeneration && !appState.appLock.screenVisible }?.let { choice ->
         ChatLinkAccountChooserDialog(
             choice = choice,
             accountLabel = { accountRef ->

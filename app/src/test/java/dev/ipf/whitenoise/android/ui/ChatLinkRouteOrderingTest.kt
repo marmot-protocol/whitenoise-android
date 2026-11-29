@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.lifecycle.SavedStateHandle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import kotlinx.coroutines.CompletableDeferred
@@ -22,8 +23,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * A chat link resolves in the order the user navigated (#4186). An in-app lookup that finishes after a newer
- * notification route, or after a newer in-app link, drops its result. A newer route also clears a pending account
+ * A chat link resolves in the order the user navigated (#4186). A lookup, in-app or from another app, that finishes
+ * after a newer route or a newer link was accepted drops its result. A newer route also clears a pending account
  * chooser, and a chat link never swaps the shell for the root loading screen while it resolves.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -36,14 +37,14 @@ class ChatLinkRouteOrderingTest {
     @Test
     fun notificationRouteDuringLookupDropsTheLinkResult() =
         runTest {
-            var routeGeneration = 4L
-            val lookups = InAppChatLinkLookups(this) { routeGeneration }
+            val inbound = NotificationInboundState()
+            val lookups = InAppChatLinkLookups(this) { inbound }
             val holdersRead = CompletableDeferred<ChatLinkOutcome>()
             val applied = mutableListOf<ChatLinkOutcome>()
 
             lookups.launch(resolve = { holdersRead.await() }, apply = applied::add)
             runCurrent()
-            routeGeneration += 1
+            inbound.route(OPEN.target, null, null, null, null)
             holdersRead.complete(OPEN)
             runCurrent()
 
@@ -54,7 +55,8 @@ class ChatLinkRouteOrderingTest {
     @Test
     fun currentLookupAppliesItsOutcome() =
         runTest {
-            val lookups = InAppChatLinkLookups(this) { 4L }
+            val inbound = NotificationInboundState()
+            val lookups = InAppChatLinkLookups(this) { inbound }
             val applied = mutableListOf<ChatLinkOutcome>()
 
             lookups.launch(resolve = { OPEN }, apply = applied::add)
@@ -67,7 +69,8 @@ class ChatLinkRouteOrderingTest {
     @Test
     fun newerInAppLinkSupersedesTheOlderLookup() =
         runTest {
-            val lookups = InAppChatLinkLookups(this) { 4L }
+            val inbound = NotificationInboundState()
+            val lookups = InAppChatLinkLookups(this) { inbound }
             val firstRead = CompletableDeferred<ChatLinkOutcome>()
             val applied = mutableListOf<ChatLinkOutcome>()
 
@@ -79,6 +82,41 @@ class ChatLinkRouteOrderingTest {
 
             assertEquals(listOf(NOTICE), applied)
         }
+
+    /**
+     * A link tapped inside the app while a link from another app is still being looked up wins: the tap advances the
+     * shared generation when it is accepted, so the older external result is dropped even if it finishes first.
+     */
+    @Test
+    fun newerInAppTapWinsOverAnOlderExternalLookup() =
+        runTest {
+            val inbound = NotificationInboundState()
+            inbound.route(null, null, CHAT_LINK, null, null)
+            val externalAcceptedAt = inbound.routeGeneration
+            val lookups = InAppChatLinkLookups(this) { inbound }
+            val tapRead = CompletableDeferred<ChatLinkOutcome>()
+            val applied = mutableListOf<ChatLinkOutcome>()
+
+            lookups.launch(resolve = { tapRead.await() }, apply = applied::add)
+            runCurrent()
+            assertNull(OPEN.ifStillCurrent(inbound, externalAcceptedAt))
+            tapRead.complete(NOTICE)
+            runCurrent()
+
+            assertEquals(listOf(NOTICE), applied)
+        }
+
+    /** The route generation is saved with the Activity, so a chooser restored after process death still matches. */
+    @Test
+    fun routeGenerationSurvivesProcessDeath() {
+        val saved = SavedStateHandle()
+        NotificationInboundState(saved).route(null, null, CHAT_LINK, null, null)
+        val restored = NotificationInboundState(saved)
+        val choice = ChatLinkAccountChoice("group", listOf("a", "b")).offeredUnder(NotificationInboundState(saved))
+
+        assertEquals(1L, restored.routeGeneration)
+        assertEquals(restored.routeGeneration, choice.routeGeneration)
+    }
 
     /** A newer inbound route closes the account chooser that was offered under an older one. */
     @Test
@@ -144,6 +182,7 @@ class ChatLinkRouteOrderingTest {
     private companion object {
         val OPEN = ChatLinkOutcome.Open(chatLinkTarget("account", "group"))
         val NOTICE = ChatLinkOutcome.Notice(R.string.chat_link_not_found)
+        const val CHAT_LINK = "marmot://chat/0123456789abcdef0123456789abcdef"
         const val PROFILE_LINK = "marmot://profile/npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m"
     }
 }

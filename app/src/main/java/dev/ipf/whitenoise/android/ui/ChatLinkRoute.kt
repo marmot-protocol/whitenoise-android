@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLinkDestination
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.core.resolveChatLinkDestination
+import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -100,13 +101,14 @@ internal fun chatLinkOutcome(
 }
 
 /**
- * Runs the chat lookups of links tapped inside the app, latest first (#4186). A newer tap cancels an older lookup,
- * and a lookup that finishes after [routeGeneration] moved, because a notification tap or another route arrived
- * while it read, drops its result so the newer navigation keeps the screen.
+ * Runs the chat lookups of links tapped inside the app, latest first (#4186). Each tap advances the shared
+ * [generations] when it is accepted, so an older lookup, in-app or from another app, drops its result. A newer tap
+ * also cancels an older in-app lookup, and a lookup that finishes after a notification tap or another route arrived
+ * drops its result, so the newer navigation keeps the screen.
  */
 internal class InAppChatLinkLookups(
     private val scope: CoroutineScope,
-    private val routeGeneration: () -> Long,
+    private val generations: () -> InboundRouteGenerations?,
 ) {
     private var current: Job? = null
 
@@ -116,14 +118,25 @@ internal class InAppChatLinkLookups(
         apply: (ChatLinkOutcome) -> Unit,
     ) {
         current?.cancel()
-        val startedAt = routeGeneration()
+        generations()?.supersede()
+        val startedAt = generations()?.routeGeneration
         current =
             scope.launch {
                 val outcome = resolve()
-                if (outcome != null && routeGeneration() == startedAt) apply(outcome)
+                outcome.ifStillCurrent(generations(), startedAt)?.let(apply)
             }
     }
 }
+
+/** This choice, stamped with the route generation it is offered under so a newer route closes it (#4186). */
+internal fun ChatLinkAccountChoice.offeredUnder(generations: InboundRouteGenerations?): ChatLinkAccountChoice =
+    copy(routeGeneration = generations?.routeGeneration ?: 0L)
+
+/** This outcome, unless a newer route or link advanced [generations] past [acceptedAt] while it resolved (#4186). */
+internal fun ChatLinkOutcome?.ifStillCurrent(
+    generations: InboundRouteGenerations?,
+    acceptedAt: Long?,
+): ChatLinkOutcome? = takeIf { generations?.routeGeneration == acceptedAt }
 
 /**
  * Clears a pending chat-link account [choice] with [clear] once the inbound route generation has moved past the one
