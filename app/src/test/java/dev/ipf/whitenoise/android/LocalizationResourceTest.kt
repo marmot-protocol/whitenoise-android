@@ -293,22 +293,7 @@ class LocalizationResourceTest {
                     }
                 }
             }
-            val gooseFile = File(file.parentFile, "agent_goose.xml")
-            val goosePrompt =
-                if (gooseFile.exists()) {
-                    stringValues(gooseFile)[AGENT_CONNECTOR_GOOSE_PROMPT_KEY]
-                } else {
-                    strings[AGENT_CONNECTOR_GOOSE_PROMPT_KEY]
-                }
-            if (
-                goosePrompt == null ||
-                agentConnectorGuideViolations(goosePrompt).isNotEmpty() ||
-                !goosePrompt.contains("install/goose.sh --from-source --owner") ||
-                !goosePrompt.contains("--goose-mode approve") ||
-                !goosePrompt.contains("--name")
-            ) {
-                add("${file.path}: missing current Goose installation or approval instructions")
-            }
+            addAll(gooseConnectorCopyOffenders(file, strings[AGENT_CONNECTOR_GOOSE_PROMPT_KEY]))
             val codexPrompt = strings[AGENT_CONNECTOR_CODEX_PROMPT_KEY]
             if (codexPrompt == null) {
                 add("${file.path}: missing $AGENT_CONNECTOR_CODEX_PROMPT_KEY")
@@ -339,6 +324,21 @@ class LocalizationResourceTest {
                 }
             }
         }
+    }
+
+    /** Checks the Goose prompt, which is stored separately outside the default locale. */
+    private fun gooseConnectorCopyOffenders(
+        file: File,
+        inlinePrompt: String?,
+    ): List<String> {
+        val gooseFile = File(file.parentFile, "agent_goose.xml")
+        val prompt =
+            if (gooseFile.exists()) stringValues(gooseFile)[AGENT_CONNECTOR_GOOSE_PROMPT_KEY] else inlinePrompt
+        if (prompt == null) return listOf("${file.path}: missing $AGENT_CONNECTOR_GOOSE_PROMPT_KEY")
+        val requiredTokens = listOf("install/goose.sh --from-source --owner", "--goose-mode approve", "--name")
+        val violations =
+            agentConnectorGuideViolations(prompt) + requiredTokens.filterNot(prompt::contains).map { "missing $it" }
+        return violations.map { "${file.path}: $AGENT_CONNECTOR_GOOSE_PROMPT_KEY ($it)" }
     }
 
     /** Reports a locale file whose clipboard disclosure is missing or omits the choose-copy-paste flow. */
@@ -926,7 +926,10 @@ class LocalizationResourceTest {
         const val CLAUDE_INSTALLER_SCRIPT = "install/claude-code.sh"
 
         val legacyAgentConnectorPattern =
-            Regex("""github\.com/marmot-protocol/mdk|\bwn-(?:agent|codex|claude|goose|opencode)\b|install-[a-z-]+-marmot\.sh""")
+            Regex(
+                """github\.com/marmot-protocol/mdk|\bwn-(?:agent|codex|claude|goose|opencode)\b|""" +
+                    """install-[a-z-]+-marmot\.sh""",
+            )
 
         val agentConnectorPromptKeys =
             listOf(
