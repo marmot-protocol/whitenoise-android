@@ -1,0 +1,107 @@
+package dev.ipf.whitenoise.android.ui.chats.newchat
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.FollowAvailabilityPageFfi
+import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
+import dev.ipf.whitenoise.android.ui.settings.SettingsLink
+import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
+
+/** Reads [accountRef]'s follow availability through the app's MDK runtime, off the main thread. */
+internal class AppStateFollowAvailabilityReader(
+    private val appState: WhiteNoiseAppState,
+    private val accountRef: String,
+) : FollowAvailabilityReader {
+    override suspend fun page(
+        after: String?,
+        limit: UInt,
+    ): FollowAvailabilityPageFfi = appState.marmotIo { followAvailabilityPage(accountRef, after, limit) }
+
+    override suspend fun status(): FollowAvailabilityRefreshStatusFfi =
+        appState.marmotIo { followAvailabilityStatus(accountRef) }
+
+    override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi =
+        appState.marmotIo { refreshFollowAvailability(accountRef) }
+
+    override suspend fun cancel(operationId: ULong): Boolean =
+        appState.marmotIo { cancelFollowAvailability(accountRef, operationId) }
+}
+
+/**
+ * Remembers the People you follow check for the active account, or null without one. The cached rows load once the
+ * runtime is ready; a running MDK refresh is cancelled on the app's lifetime scope when the screen leaves.
+ */
+@Composable
+internal fun rememberFriendsOnMarmot(appState: WhiteNoiseAppState): FriendsOnMarmotDiscovery? {
+    val accountRef = appState.activeAccountRef ?: return null
+    val scope = rememberCoroutineScope()
+    val discovery =
+        remember(accountRef, scope) {
+            FriendsOnMarmotDiscovery(
+                reader = AppStateFollowAvailabilityReader(appState, accountRef),
+                scope = scope,
+                cleanupScope = appState.mutationsScope,
+            )
+        }
+    DisposableEffect(discovery) { onDispose { discovery.stop() } }
+    val ready = appState.phase == AppPhase.Ready
+    LaunchedEffect(discovery, ready) { if (ready) discovery.load() }
+    return discovery
+}
+
+/** The New message row: shown while the account follows anyone, with the last known ready count once read. */
+@Immutable
+internal data class FriendsOnMarmotEntry(
+    val readyCount: Int?,
+)
+
+@Composable
+internal fun friendsOnMarmotEntry(discovery: FriendsOnMarmotDiscovery?): FriendsOnMarmotEntry? {
+    discovery ?: return null
+    val state by discovery.state.collectAsState()
+    val followsSomeone =
+        if (state.loaded) state.total > 0 else LocalFollowedPeople.current != FollowedPeople.None
+    return if (followsSomeone) FriendsOnMarmotEntry(state.readyIds.size.takeIf { state.loaded && it > 0 }) else null
+}
+
+/** The People you follow row of the New message action group. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun FriendsOnMarmotEntryLink(
+    context: SettingsRowContext,
+    entry: FriendsOnMarmotEntry,
+    onClick: () -> Unit,
+    enabled: Boolean,
+) {
+    val count = entry.readyCount
+    SettingsLink(
+        context,
+        stringResource(R.string.friends_on_marmot_title),
+        onClick,
+        modifier = Modifier.testTag("new_message.friends"),
+        subtitle =
+            if (count != null) {
+                pluralStringResource(R.plurals.friends_on_marmot_entry_ready_count, count, count)
+            } else {
+                stringResource(R.string.friends_on_marmot_entry_subtitle)
+            },
+        enabled = enabled,
+        leading = { SettingsLeadingIcon(R.drawable.ic_how_to_reg) },
+    )
+}

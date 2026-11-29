@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_on_marmot_title">Leute, denen du folgst</string>
+    <string name="friends_on_marmot_entry_subtitle">Sieh, wer zum Chatten bereit ist</string>
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="one">%d bereit zum Chatten</item>
+        <item quantity="other">%d bereit zum Chatten</item>
+    </plurals>
+    <plurals name="friends_on_marmot_checking">
+        <item quantity="one">%1$d von %2$d Person, der du folgst, geprüft</item>
+        <item quantity="other">%1$d von %2$d Leuten, denen du folgst, geprüft</item>
+    </plurals>
+    <string name="friends_on_marmot_continuing">Der Rest wird in einer Minute geprüft</string>
+    <plurals name="friends_on_marmot_done_summary">
+        <item quantity="one">%1$d von %2$d Leuten, denen du folgst, ist bereit zum Chatten</item>
+        <item quantity="other">%1$d von %2$d Leuten, denen du folgst, sind bereit zum Chatten</item>
+    </plurals>
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="one">%d Person konnte nicht geprüft werden. Ihre Relays haben nicht geantwortet.</item>
+        <item quantity="other">%d Personen konnten nicht geprüft werden. Ihre Relays haben nicht geantwortet.</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">Erneut versuchen</string>
+    <string name="friends_on_marmot_error">Konnte nicht prüfen, wer zum Chatten bereit ist.</string>
+    <string name="friends_on_marmot_section_ready">Bereit zum Chatten (%1$d)</string>
+    <string name="friends_on_marmot_looking">Suche nach Leuten, denen du schreiben kannst…</string>
+    <string name="friends_on_marmot_no_follows_title">Du folgst noch niemandem</string>
+    <string name="friends_on_marmot_no_follows_message">Leute, denen du auf Nostr folgst, erscheinen hier, sobald sie zum Chatten bereit sind.</string>
+    <string name="friends_on_marmot_none_ready_title">Noch niemand, dem du folgst, ist bereit</string>
+    <string name="friends_on_marmot_none_ready_message">Sie können mit White Noise oder einer anderen Marmot-App beitreten.</string>
+    <string name="friends_on_marmot_footer">Bereit heißt, dass sie White Noise oder eine andere Marmot-App eingerichtet haben und du ihnen jetzt schreiben kannst.</string>
+</resources>

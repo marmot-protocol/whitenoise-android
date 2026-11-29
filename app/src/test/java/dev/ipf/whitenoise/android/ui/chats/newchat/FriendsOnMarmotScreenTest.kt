@@ -1,0 +1,235 @@
+package dev.ipf.whitenoise.android.ui.chats.newchat
+
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import dev.ipf.marmotkit.FollowAvailabilityFfi
+import dev.ipf.marmotkit.FollowAvailabilityPageFfi
+import dev.ipf.marmotkit.FollowAvailabilityRefreshPhaseFfi
+import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
+import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
+import dev.ipf.marmotkit.FollowAvailabilityStateFfi
+import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.actions
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.hex
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.people
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class FriendsOnMarmotScreenTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun entryIsHiddenWhenTheAccountFollowsNobody() {
+        var entry: FriendsOnMarmotEntry? = FriendsOnMarmotEntry(null)
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, scope) }
+            LaunchedEffect(discovery) { discovery.load() }
+            entry = friendsOnMarmotEntry(discovery)
+        }
+        rule.waitForIdle()
+        assertNull(entry)
+    }
+
+    @Test
+    fun entryShowsTheCachedReadyCount() {
+        var entry: FriendsOnMarmotEntry? = null
+        val rows = listOf(row(0, FollowAvailabilityStateFfi.READY), row(1, FollowAvailabilityStateFfi.NOT_FOUND))
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(rows), scope, scope) }
+            LaunchedEffect(discovery) { discovery.load() }
+            entry = friendsOnMarmotEntry(discovery)
+        }
+        rule.waitForIdle()
+        assertEquals(FriendsOnMarmotEntry(readyCount = 1), entry)
+    }
+
+    @Test
+    fun entryUsesTheFollowListBeforeRowsAreRead() {
+        var entry: FriendsOnMarmotEntry? = null
+        rule.setContent {
+            CompositionLocalProvider(LocalFollowedPeople provides FollowedPeople(setOf(hex(0)))) {
+                val scope = rememberCoroutineScope()
+                val discovery = remember { FriendsOnMarmotDiscovery(RowsReader(emptyList()), scope, scope) }
+                entry = friendsOnMarmotEntry(discovery)
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(FriendsOnMarmotEntry(readyCount = null), entry)
+    }
+
+    @Test
+    fun entryRowShowsTheCountAndOpensTheScreen() {
+        var opened = 0
+        val actions =
+            NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, friends = { opened++ })
+        rule.setContent {
+            WhiteNoiseTheme {
+                NewMessageContent(
+                    TextFieldState(""),
+                    emptyList(),
+                    RecipientUserSearchState(),
+                    identifierQuery = false,
+                    resolvingIdentifier = false,
+                    connectQrEnabled = true,
+                    creatingHex = null,
+                    error = null,
+                    actions = actions,
+                    isValidNpub = { true },
+                    friendsEntry = FriendsOnMarmotEntry(readyCount = 3),
+                )
+            }
+        }
+        rule.onNodeWithText("3 ready to chat").assertExists()
+        rule.onNodeWithTag("new_message.friends").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun entryRowIsAbsentWithoutAnEntry() {
+        rule.setContent {
+            WhiteNoiseTheme {
+                NewMessageContent(
+                    TextFieldState(""),
+                    emptyList(),
+                    RecipientUserSearchState(),
+                    identifierQuery = false,
+                    resolvingIdentifier = false,
+                    connectQrEnabled = true,
+                    creatingHex = null,
+                    error = null,
+                    actions = NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+                    isValidNpub = { true },
+                )
+            }
+        }
+        rule.onNodeWithTag("new_message.friends").assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingAReadyFollowStartsTheirChat() {
+        val chats = mutableListOf<RecipientSearch.Candidate>()
+        val profiles = mutableListOf<RecipientSearch.Candidate>()
+        setScreen(actions(chat = { chats += it }, profile = { profiles += it }))
+
+        rule.onNodeWithTag("friends_on_marmot.person.${hex(2)}").performClick()
+
+        assertEquals(listOf(hex(2)), chats.map { it.accountIdHex })
+        assertEquals(true, chats.single().isFollowing)
+        assertEquals(emptyList<RecipientSearch.Candidate>(), profiles)
+    }
+
+    @Test
+    fun longPressingAReadyFollowOpensTheirProfile() {
+        val chats = mutableListOf<RecipientSearch.Candidate>()
+        val profiles = mutableListOf<RecipientSearch.Candidate>()
+        setScreen(actions(chat = { chats += it }, profile = { profiles += it }))
+
+        rule.onNodeWithTag("friends_on_marmot.person.${hex(1)}").performTouchInput { longClick() }
+
+        assertEquals(listOf(hex(1)), profiles.map { it.accountIdHex })
+        assertEquals(emptyList<RecipientSearch.Candidate>(), chats)
+    }
+
+    @Test
+    fun tryAgainRestartsThePartialCheck() {
+        var retries = 0
+        setScreen(actions(retry = { retries++ }), state(FriendsOnMarmotPhase.Done, total = 40, ready = 3, failed = 2))
+
+        rule.onNodeWithText("Couldn't check 2 people. Their relays didn't respond.").assertExists()
+        rule.onNodeWithTag("friends_on_marmot.retry").performClick()
+
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun errorBannerRetriesAndKeepsCachedRows() {
+        var retries = 0
+        setScreen(
+            actions(retry = { retries++ }),
+            state(FriendsOnMarmotPhase.Failed, total = 40, ready = 3, error = true),
+        )
+
+        rule.onNodeWithTag("friends_on_marmot.person.${hex(0)}").assertExists()
+        rule.onNodeWithText("Retry").performClick()
+
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun finishedWithNobodyReadyOffersInvite() {
+        var invites = 0
+        setScreen(actions(invite = { invites++ }), state(FriendsOnMarmotPhase.Done, total = 12, ready = 0), 0)
+
+        rule.onNodeWithText("No one you follow is ready yet").assertExists()
+        rule.onNodeWithTag("friends_on_marmot.invite").performClick()
+
+        assertEquals(1, invites)
+    }
+
+    private fun setScreen(
+        actions: FriendsOnMarmotActions,
+        state: FriendsOnMarmotState = state(FriendsOnMarmotPhase.Done, total = 10, ready = 3),
+        count: Int = state.readyIds.size,
+    ) {
+        rule.setContent {
+            WhiteNoiseTheme {
+                FriendsOnMarmotContent(state, people(count), creatingHex = null, error = null, actions = actions)
+            }
+        }
+    }
+
+    private class RowsReader(
+        private val rows: List<FollowAvailabilityFfi>,
+    ) : FollowAvailabilityReader {
+        override suspend fun page(
+            after: String?,
+            limit: UInt,
+        ) = FollowAvailabilityPageFfi(rows, null)
+
+        override suspend fun status() = idle()
+
+        override suspend fun refresh() = idle()
+
+        override suspend fun cancel(operationId: ULong) = false
+
+        private fun idle() =
+            FollowAvailabilityRefreshStatusFfi(
+                null,
+                FollowAvailabilityRefreshPhaseFfi.IDLE,
+                0u,
+                0u,
+                0u,
+                0u,
+                0u,
+                0u,
+                false,
+            )
+    }
+
+    private fun row(
+        index: Int,
+        state: FollowAvailabilityStateFfi,
+    ) = FollowAvailabilityFfi(hex(index), state, 1uL, null, null, FollowAvailabilitySourceFfi.NETWORK)
+}

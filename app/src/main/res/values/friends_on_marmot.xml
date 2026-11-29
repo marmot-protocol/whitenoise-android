@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "People you follow" lists the account's direct follows that can receive Marmot messages right now.
+         "Ready" means MDK found their current White Noise or other Marmot app setup; never say they installed White Noise. -->
+    <string name="friends_on_marmot_title">People you follow</string>
+    <!-- Subtitle of the New message row before any availability result is known. -->
+    <string name="friends_on_marmot_entry_subtitle">See who\'s ready to chat</string>
+    <!-- Subtitle of the New message row with the last known count of follows who are ready to chat. -->
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="one">%d ready to chat</item>
+        <item quantity="other">%d ready to chat</item>
+    </plurals>
+    <!-- Progress line while checking; %1$d people checked so far out of %2$d followed. Quantity follows %2$d. -->
+    <plurals name="friends_on_marmot_checking">
+        <item quantity="one">Checking %1$d of %2$d person you follow</item>
+        <item quantity="other">Checking %1$d of %2$d people you follow</item>
+    </plurals>
+    <!-- Shown under the progress line while the next batch waits for its turn. -->
+    <string name="friends_on_marmot_continuing">Checking the rest in a minute</string>
+    <!-- Finished summary; %1$d ready out of %2$d followed. Quantity follows %1$d. -->
+    <plurals name="friends_on_marmot_done_summary">
+        <item quantity="one">%1$d of %2$d people you follow is ready to chat</item>
+        <item quantity="other">%1$d of %2$d people you follow are ready to chat</item>
+    </plurals>
+    <!-- Partial result: %d follows could not be checked because their relays did not answer. -->
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="one">Couldn\'t check %d person. Their relays didn\'t respond.</item>
+        <item quantity="other">Couldn\'t check %d people. Their relays didn\'t respond.</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">Try again</string>
+    <string name="friends_on_marmot_error">Couldn\'t check who\'s ready to chat.</string>
+    <!-- Section heading above the list; %1$d is the number of people listed. -->
+    <string name="friends_on_marmot_section_ready">Ready to chat (%1$d)</string>
+    <string name="friends_on_marmot_looking">Looking for people you can message…</string>
+    <string name="friends_on_marmot_no_follows_title">You\'re not following anyone yet</string>
+    <string name="friends_on_marmot_no_follows_message">People you follow on Nostr appear here when they\'re ready to chat.</string>
+    <string name="friends_on_marmot_none_ready_title">No one you follow is ready yet</string>
+    <string name="friends_on_marmot_none_ready_message">They can join with White Noise or another Marmot app.</string>
+    <string name="friends_on_marmot_footer">Ready means they\'ve set up White Noise or another Marmot app, so you can message them now.</string>
+</resources>

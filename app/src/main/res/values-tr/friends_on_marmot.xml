@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_on_marmot_title">Takip ettiğin kişiler</string>
+    <string name="friends_on_marmot_entry_subtitle">Kimin sohbete hazır olduğunu gör</string>
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="one">%d kişi sohbete hazır</item>
+        <item quantity="other">%d kişi sohbete hazır</item>
+    </plurals>
+    <plurals name="friends_on_marmot_checking">
+        <item quantity="one">Takip ettiğin %2$d kişiden %1$d kontrol edildi</item>
+        <item quantity="other">Takip ettiğin %2$d kişiden %1$d kontrol edildi</item>
+    </plurals>
+    <string name="friends_on_marmot_continuing">Kalanlar bir dakika içinde kontrol edilecek</string>
+    <plurals name="friends_on_marmot_done_summary">
+        <item quantity="one">Takip ettiğin %2$d kişiden %1$d kişi sohbete hazır</item>
+        <item quantity="other">Takip ettiğin %2$d kişiden %1$d kişi sohbete hazır</item>
+    </plurals>
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="one">%d kişi kontrol edilemedi. Röleleri yanıt vermedi.</item>
+        <item quantity="other">%d kişi kontrol edilemedi. Röleleri yanıt vermedi.</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">Tekrar dene</string>
+    <string name="friends_on_marmot_error">Kimin sohbete hazır olduğu kontrol edilemedi.</string>
+    <string name="friends_on_marmot_section_ready">Sohbete hazır (%1$d)</string>
+    <string name="friends_on_marmot_looking">Mesaj gönderebileceğin kişiler aranıyor…</string>
+    <string name="friends_on_marmot_no_follows_title">Henüz kimseyi takip etmiyorsun</string>
+    <string name="friends_on_marmot_no_follows_message">Nostr\'da takip ettiğin kişiler sohbete hazır olduklarında burada görünür.</string>
+    <string name="friends_on_marmot_none_ready_title">Takip ettiğin kimse henüz hazır değil</string>
+    <string name="friends_on_marmot_none_ready_message">White Noise veya başka bir Marmot uygulamasıyla katılabilirler.</string>
+    <string name="friends_on_marmot_footer">Hazır, White Noise veya başka bir Marmot uygulamasını kurdukları ve onlara hemen mesaj gönderebileceğin anlamına gelir.</string>
+</resources>

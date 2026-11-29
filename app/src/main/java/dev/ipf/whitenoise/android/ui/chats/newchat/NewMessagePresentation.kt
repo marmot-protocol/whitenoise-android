@@ -75,6 +75,7 @@ internal data class NewMessageActions(
     val profile: (RecipientSearch.Candidate, Rect?) -> Unit,
     val copyError: (String) -> Unit,
     val agentSettings: () -> Unit = {},
+    val friends: () -> Unit = {},
 )
 
 /** Prototype discovery hierarchy driven exclusively by the caller's current native result state. */
@@ -96,6 +97,7 @@ internal fun NewMessageContent(
     addressFallback: Boolean = false,
     startingAs: StartingAccount? = null,
     inviteShareInProgress: Boolean = false,
+    friendsEntry: FriendsOnMarmotEntry? = null,
 ) {
     val query = queryState.text.toString()
     val busy = creatingHex != null
@@ -120,7 +122,7 @@ internal fun NewMessageContent(
                 )
             }
             if (query.isBlank()) {
-                item { NewMessageActionGroup(actions, connectQrEnabled, busy, inviteShareInProgress) }
+                item { NewMessageActionGroup(actions, connectQrEnabled, busy, inviteShareInProgress, friendsEntry) }
             }
             error?.let { item { StartChatErrorCard(it, actions.retryChat, actions.invite, actions.copyError) } }
             item {
@@ -160,7 +162,7 @@ internal fun NewMessageContent(
     }
 }
 
-/** Prototype quick links open group creation, the shared QR connection route and platform invitation. */
+/** Prototype quick links open People you follow, group creation, the shared QR connection route and invitation. */
 @Composable
 @Suppress("FunctionNaming")
 private fun NewMessageActionGroup(
@@ -168,6 +170,7 @@ private fun NewMessageActionGroup(
     connectQrEnabled: Boolean,
     busy: Boolean,
     inviteShareInProgress: Boolean,
+    friendsEntry: FriendsOnMarmotEntry?,
 ) {
     val pen = LocalMeasuredPenDialog.current
     val reportLanding = remember(pen) { pen?.let { it::reportLanding } }
@@ -175,6 +178,9 @@ private fun NewMessageActionGroup(
         modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
         onMeasured = reportLanding,
     ) {
+        if (friendsEntry != null) {
+            row("friends") { context -> FriendsOnMarmotEntryLink(context, friendsEntry, actions.friends, !busy) }
+        }
         row("new_group") { context ->
             SettingsLink(
                 context,

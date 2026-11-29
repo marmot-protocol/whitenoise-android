@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_on_marmot_title">Personas que sigues</string>
+    <string name="friends_on_marmot_entry_subtitle">Mira quién está listo para chatear</string>
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="one">%d lista para chatear</item>
+        <item quantity="many">%d listas para chatear</item>
+        <item quantity="other">%d listas para chatear</item>
+    </plurals>
+    <plurals name="friends_on_marmot_checking">
+        <item quantity="one">Comprobando %1$d de %2$d persona que sigues</item>
+        <item quantity="many">Comprobando %1$d de %2$d personas que sigues</item>
+        <item quantity="other">Comprobando %1$d de %2$d personas que sigues</item>
+    </plurals>
+    <string name="friends_on_marmot_continuing">El resto se comprobará en un minuto</string>
+    <plurals name="friends_on_marmot_done_summary">
+        <item quantity="one">%1$d de %2$d personas que sigues está lista para chatear</item>
+        <item quantity="many">%1$d de %2$d personas que sigues están listas para chatear</item>
+        <item quantity="other">%1$d de %2$d personas que sigues están listas para chatear</item>
+    </plurals>
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="one">No se pudo comprobar a %d persona. Sus relés no respondieron.</item>
+        <item quantity="many">No se pudo comprobar a %d personas. Sus relés no respondieron.</item>
+        <item quantity="other">No se pudo comprobar a %d personas. Sus relés no respondieron.</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">Intentar de nuevo</string>
+    <string name="friends_on_marmot_error">No se pudo comprobar quién está listo para chatear.</string>
+    <string name="friends_on_marmot_section_ready">Listas para chatear (%1$d)</string>
+    <string name="friends_on_marmot_looking">Buscando personas a las que puedes escribir…</string>
+    <string name="friends_on_marmot_no_follows_title">Aún no sigues a nadie</string>
+    <string name="friends_on_marmot_no_follows_message">Las personas que sigues en Nostr aparecen aquí cuando están listas para chatear.</string>
+    <string name="friends_on_marmot_none_ready_title">Nadie a quien sigues está listo todavía</string>
+    <string name="friends_on_marmot_none_ready_message">Pueden unirse con White Noise u otra app de Marmot.</string>
+    <string name="friends_on_marmot_footer">Lista significa que han configurado White Noise u otra app de Marmot, así que puedes escribirles ya.</string>
+</resources>

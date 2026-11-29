@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_on_marmot_title">你关注的人</string>
+    <string name="friends_on_marmot_entry_subtitle">看看谁可以聊天</string>
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="other">%d 人可以聊天</item>
+    </plurals>
+    <plurals name="friends_on_marmot_checking">
+        <item quantity="other">正在检查你关注的 %2$d 人中的 %1$d 人</item>
+    </plurals>
+    <string name="friends_on_marmot_continuing">一分钟后检查其余的人</string>
+    <plurals name="friends_on_marmot_done_summary">
+        <item quantity="other">你关注的 %2$d 人中有 %1$d 人可以聊天</item>
+    </plurals>
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="other">无法检查 %d 人。他们的中继没有响应。</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">重试</string>
+    <string name="friends_on_marmot_error">无法检查谁可以聊天。</string>
+    <string name="friends_on_marmot_section_ready">可以聊天（%1$d）</string>
+    <string name="friends_on_marmot_looking">正在查找你可以发消息的人…</string>
+    <string name="friends_on_marmot_no_follows_title">你还没有关注任何人</string>
+    <string name="friends_on_marmot_no_follows_message">你在 Nostr 上关注的人可以聊天后会显示在这里。</string>
+    <string name="friends_on_marmot_none_ready_title">你关注的人都还不能聊天</string>
+    <string name="friends_on_marmot_none_ready_message">他们可以通过 White Noise 或其他 Marmot 应用加入。</string>
+    <string name="friends_on_marmot_footer">可以聊天表示对方已设置 White Noise 或其他 Marmot 应用，你现在就能给他们发消息。</string>
+</resources>

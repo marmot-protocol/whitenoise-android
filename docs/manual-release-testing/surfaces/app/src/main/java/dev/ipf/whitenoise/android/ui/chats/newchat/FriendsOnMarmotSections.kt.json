@@ -1,0 +1,49 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FriendsOnMarmotStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotStatus(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotPartialCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotPartialCallout(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotPersonRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotPersonRow(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotNoFollows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotNoFollows(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotNoneReady",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotNoneReady(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_on_marmot_title">Ваши подписки</string>
+    <string name="friends_on_marmot_entry_subtitle">Узнайте, с кем можно начать чат</string>
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="one">%d готов к чату</item>
+        <item quantity="few">%d готовы к чату</item>
+        <item quantity="many">%d готовы к чату</item>
+        <item quantity="other">%d готовы к чату</item>
+    </plurals>
+    <plurals name="friends_on_marmot_checking">
+        <item quantity="one">Проверено %1$d из %2$d подписки</item>
+        <item quantity="few">Проверено %1$d из %2$d подписок</item>
+        <item quantity="many">Проверено %1$d из %2$d подписок</item>
+        <item quantity="other">Проверено %1$d из %2$d подписок</item>
+    </plurals>
+    <string name="friends_on_marmot_continuing">Остальных проверим через минуту</string>
+    <plurals name="friends_on_marmot_done_summary">
+        <item quantity="one">%1$d из %2$d ваших подписок готов к чату</item>
+        <item quantity="few">%1$d из %2$d ваших подписок готовы к чату</item>
+        <item quantity="many">%1$d из %2$d ваших подписок готовы к чату</item>
+        <item quantity="other">%1$d из %2$d ваших подписок готовы к чату</item>
+    </plurals>
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="one">Не удалось проверить %d человека. Его реле не ответили.</item>
+        <item quantity="few">Не удалось проверить %d человек. Их реле не ответили.</item>
+        <item quantity="many">Не удалось проверить %d человек. Их реле не ответили.</item>
+        <item quantity="other">Не удалось проверить %d человека. Их реле не ответили.</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">Повторить</string>
+    <string name="friends_on_marmot_error">Не удалось проверить, кто готов к чату.</string>
+    <string name="friends_on_marmot_section_ready">Готовы к чату (%1$d)</string>
+    <string name="friends_on_marmot_looking">Ищем людей, которым можно написать…</string>
+    <string name="friends_on_marmot_no_follows_title">Вы пока ни на кого не подписаны</string>
+    <string name="friends_on_marmot_no_follows_message">Люди, на которых вы подписаны в Nostr, появятся здесь, когда будут готовы к чату.</string>
+    <string name="friends_on_marmot_none_ready_title">Пока никто из ваших подписок не готов</string>
+    <string name="friends_on_marmot_none_ready_message">Они могут присоединиться через White Noise или другое приложение Marmot.</string>
+    <string name="friends_on_marmot_footer">«Готов» значит, что человек настроил White Noise или другое приложение Marmot и ему можно написать прямо сейчас.</string>
+</resources>
