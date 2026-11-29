@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -32,6 +33,8 @@ class DialogWindowMotionFrameTest {
     private var window: Window? = null
     private var attributeWrites = 0
     private var compositions = 0
+    private var surface: PopupSurfaceMotion? = null
+    private val presence get() = checkNotNull(surface).presence.value
 
     private fun render(content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
@@ -63,9 +66,12 @@ class DialogWindowMotionFrameTest {
 
     @Composable
     private fun FullScreenBody() {
-        val surface = rememberPopupSurfaceMotion(true, {})
-        SideEffect { compositions++ }
-        Box(Modifier.fillMaxSize().then(fullScreenSurfaceMotion(surface)))
+        val motion = rememberPopupSurfaceMotion(true, {})
+        SideEffect {
+            surface = motion
+            compositions++
+        }
+        Box(Modifier.fillMaxSize().then(fullScreenSurfaceMotion(motion)))
     }
 
     @Test fun fullScreenFadeNeitherRewritesTheWindowNorRecomposesPerFrame() {
@@ -78,19 +84,23 @@ class DialogWindowMotionFrameTest {
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
         countAttributeWrites()
-        val settledCompositions = compositions
+        val openingCompositions = compositions
         // Mid-fade frames of the 280 ms open curve.
         repeat(8) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
+            assertTrue("mid-fade presence $presence", presence > 0f && presence < 1f)
             assertEquals(0, attributeWrites)
-            assertEquals(settledCompositions, compositions)
+            assertEquals(openingCompositions, compositions)
             assertEquals(0f, checkNotNull(window).attributes.dimAmount)
+            assertEquals(0, checkNotNull(window).attributes.windowAnimations)
         }
         rule.mainClock.advanceTimeBy(400)
         rule.runOnIdle {
+            assertEquals(1f, presence)
             assertEquals(0, attributeWrites)
-            // One recomposition when the fade settles and input opens.
-            assertTrue(compositions - settledCompositions <= 1)
+            // The fade settling and input opening recompose the body, at most once each.
+            val settling = compositions - openingCompositions
+            assertTrue("settling compositions $settling", settling in 1..2)
         }
     }
 
