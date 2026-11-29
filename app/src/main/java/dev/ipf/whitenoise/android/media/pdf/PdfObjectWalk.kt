@@ -105,7 +105,7 @@ internal class PdfObjectWalk(
                 parser.parse(next)
             } catch (_: PdfSyntaxException) {
                 unreadable += number
-                if (!unreadableStructure && (holdsStream(next) || namesMetadata(next))) unreadableStructure = true
+                if (!unreadableStructure && hidesStructure(next)) unreadableStructure = true
                 null
             } ?: return next
         value.collectStringRanges(strings)
@@ -125,16 +125,14 @@ internal class PdfObjectWalk(
         return value.end
     }
 
-    /** Whether the object whose value starts at [from] has a `stream` keyword before its `endobj`. */
-    private fun holdsStream(from: Int): Boolean = bytes.indexOf(STREAM, from, objectEnd(from)) >= 0
-
     /**
-     * Whether the object whose value starts at [from] has a `/Metadata` name before its `endobj`. The stream it names
-     * may declare no type, so losing the reference would leave its packet unseen.
+     * Whether the object whose value starts at [from] has a `stream` keyword or a `/Metadata` name before its
+     * `endobj`. Its stream would go unread, and the metadata stream it names may declare no type of its own.
      */
-    private fun namesMetadata(from: Int): Boolean = containsName(bytes, "Metadata", from, objectEnd(from))
-
-    private fun objectEnd(from: Int): Int = bytes.indexOf(ENDOBJ, from).takeIf { it >= 0 } ?: bytes.size
+    private fun hidesStructure(from: Int): Boolean {
+        val end = bytes.indexOf(ENDOBJ, from).takeIf { it >= 0 } ?: bytes.size
+        return bytes.indexOf(STREAM, from, end) >= 0 || containsName(bytes, "Metadata", from, end)
+    }
 
     private fun visitStream(
         reference: Pair<Int, Int>,
