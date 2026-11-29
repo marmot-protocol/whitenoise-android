@@ -48,6 +48,7 @@ class ComposerKeystrokeRecompositionTest {
         Composer.setTracer(null)
     }
 
+    /** Checks that a character typed on the same line recomposes the pill once and each toolbar slot at most once. */
     @Test
     fun sameLineCharacterRecomposesThePillAndToolbarOnce() {
         render()
@@ -75,6 +76,7 @@ class ComposerKeystrokeRecompositionTest {
         )
     }
 
+    /** Checks that the automatic composer still grows for a second and a third line. */
     @Test
     fun newLinesStillGrowTheAutomaticComposer() {
         render()
@@ -95,12 +97,14 @@ class ComposerKeystrokeRecompositionTest {
         assertTrue("a third line must grow the composer ($twoLines -> $threeLines)", threeLines > twoLines)
     }
 
+    /** Returns the composer's rendered height in pixels. */
     private fun composerHeight(): Float =
         composeRule
             .onNodeWithTag(COMPOSER_TAG)
             .fetchSemanticsNode()
             .boundsInRoot.height
 
+    /** Renders a ComposerBar with a three-shortcut toolbar and a fresh text state. */
     private fun render() {
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
@@ -136,6 +140,7 @@ class ComposerKeystrokeRecompositionTest {
         composeRule.waitForIdle()
     }
 
+    /** Counts composable runs by simple name while [block] executes. */
     @OptIn(InternalComposeTracingApi::class)
     private fun countComposableRuns(
         counts: MutableMap<String, Int>,

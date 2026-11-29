@@ -350,6 +350,7 @@ internal fun ComposerPill(
     val pasteImageReceiver =
         remember(context) {
             object : ReceiveContentListener {
+                /** Claims the URIs of an image clip as attachments and returns everything else to the text field. */
                 override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
                     if (!latestCanReceiveContent()) return transferableContent
                     val onPaste = latestOnPasteImageUris ?: return transferableContent
@@ -1077,7 +1078,6 @@ internal fun ComposerPill(
     val draftTopAction: @Composable () -> Unit = { ComposerLegacyDraftTop(draftTopWidth) { jumpDraft(false) } }
 
     /** Applies the one-line/three-line hysteresis to the measured editor line count. */
-
     fun updateMultilineControls(lineCount: Int) {
         val nextMultilineControls =
             when {
