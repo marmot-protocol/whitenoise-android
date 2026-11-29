@@ -7,6 +7,7 @@ import androidx.work.Operation
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
@@ -133,6 +134,8 @@ open class WhiteNoiseApplication :
         DateTimeFormatState.refreshSystem(this)
         VoicePlaybackController.attach(this)
         AttachmentTransfers.install(this)
+        // Load the native library off Main so the first MarmotClient does not pay for it.
+        applicationScope.launch(Dispatchers.IO) { prewarmNativeLibrary(this@WhiteNoiseApplication) }
         applicationScope.launch(Dispatchers.IO) {
             recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
