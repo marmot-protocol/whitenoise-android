@@ -49,7 +49,8 @@ class ChatListHostStartsTest {
     }
 
     private class TestHost : LifecycleOwner {
-        private val registry = LifecycleRegistry.createUnsafe(this).apply { handleLifecycleEvent(Lifecycle.Event.ON_CREATE) }
+        private val registry =
+            LifecycleRegistry.createUnsafe(this).apply { handleLifecycleEvent(Lifecycle.Event.ON_CREATE) }
         override val lifecycle: Lifecycle = registry
 
         fun move(vararg events: Lifecycle.Event) = events.forEach(registry::handleLifecycleEvent)
