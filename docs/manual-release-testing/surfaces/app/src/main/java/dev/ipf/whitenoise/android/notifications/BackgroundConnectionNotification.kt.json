@@ -1,0 +1,54 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "R.string.background_connection_notification_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "R.string.background_connection_notification_title",
+        "test_ids": [
+          "NTF-003",
+          "DIC-022"
+        ]
+      },
+      {
+        "surface": "R.string.background_connection_notification_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "R.string.background_connection_notification_text",
+        "test_ids": [
+          "NTF-003",
+          "DIC-022"
+        ]
+      },
+      {
+        "surface": "R.string.background_connection_notification_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "R.string.background_connection_notification_hint",
+        "test_ids": [
+          "NTF-003",
+          "DIC-022"
+        ]
+      },
+      {
+        "surface": "R.string.notification_channel_background_connection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "R.string.notification_channel_background_connection",
+        "test_ids": [
+          "NTF-003",
+          "DIC-022"
+        ]
+      },
+      {
+        "surface": "R.string.notification_channel_background_connection_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/BackgroundConnectionNotification.kt",
+        "anchor": "R.string.notification_channel_background_connection_description",
+        "test_ids": [
+          "NTF-003",
+          "DIC-022"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
