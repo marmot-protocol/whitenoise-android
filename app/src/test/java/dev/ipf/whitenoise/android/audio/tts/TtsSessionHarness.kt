@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Session-level fixture shared by the read-aloud paging tests: the real
@@ -253,7 +255,24 @@ internal class FakeSessionEngine : TtsSpeechEngine {
     val spoken = CopyOnWriteArrayList<Spoken>()
     private var onDone: ((String?) -> Unit)? = null
 
-    override fun setLanguage(locale: Locale): Int = TextToSpeech.LANG_AVAILABLE
+    /** The thread of each language change, in order. */
+    val languageThreads = CopyOnWriteArrayList<Thread>()
+
+    /** Opened by the next language change. */
+    @Volatile
+    var languageStarted = CountDownLatch(1)
+
+    /** When set, holds each language change until a test opens it, as a slow engine connection would. */
+    @Volatile
+    var languageGate: CountDownLatch? = null
+
+    /** Accepts every language, recording the calling thread and waiting on [languageGate]. */
+    override fun setLanguage(locale: Locale): Int {
+        languageThreads += Thread.currentThread()
+        languageStarted.countDown()
+        languageGate?.await(5, TimeUnit.SECONDS)
+        return TextToSpeech.LANG_AVAILABLE
+    }
 
     override fun setSpeechRate(rate: Float) = Unit
 

@@ -3,12 +3,18 @@ package dev.ipf.whitenoise.android.audio.tts
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class TtsAsyncPreparationTest {
     /** Rejects invalid rendered coordinates rather than speaking a guessed fallback sentence. */
@@ -226,5 +232,49 @@ class TtsAsyncPreparationTest {
 
             assertTrue(harness.spokenTexts().first().contains("Then stop"))
             assertFalse(harness.spokenTexts().first().contains("foo"))
+        }
+
+    /** A prepared start applies its language once, on the preparation dispatcher, never on the caller's thread. */
+    @Test
+    fun preparedStartAppliesItsLanguageOnceOffTheCaller() =
+        runTest {
+            val harness = SessionHarness(this)
+            val caller = Thread.currentThread()
+
+            assertTrue(harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true })
+
+            assertEquals(1, harness.engine.languageThreads.size)
+            assertNotSame(caller, harness.engine.languageThreads.single())
+        }
+
+    /**
+     * While a new start's language change waits on the engine, as it does behind a slow voice check on the playback
+     * connection, the caller's thread stays free and a stop goes through at once. The superseded start never speaks.
+     */
+    @Test
+    fun slowLanguagePreflightNeverHoldsTheCallerOrTheControllerLock() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.speakConversation("old")
+            val caller = Thread.currentThread()
+            val gate = CountDownLatch(1)
+            harness.engine.languageStarted = CountDownLatch(1)
+            harness.engine.languageGate = gate
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            assertNotSame("language change on the caller", caller, harness.engine.languageThreads.last())
+            val stopper = Executors.newSingleThreadExecutor()
+            try {
+                stopper.submit(harness.controller::stop).get(1, TimeUnit.SECONDS)
+            } finally {
+                stopper.shutdownNow()
+            }
+            gate.countDown()
+
+            assertFalse(start.await())
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertEquals(1, harness.spokenTexts().size)
         }
 }
