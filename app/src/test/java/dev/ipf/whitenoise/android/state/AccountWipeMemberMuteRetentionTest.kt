@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHORTCUT_PREFIX
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter.conversationDismissalKey
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountExtras
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
@@ -512,12 +513,17 @@ class AccountWipeMemberMuteRetentionTest {
             val legacy = "$parent:conv:${CONVERSATION_SHORTCUT_PREFIX}ffee0011"
             val importance = NotificationManager.IMPORTANCE_DEFAULT
             manager.createNotificationChannel(NotificationChannel(legacy, "Chat", importance))
+            manager.createNotificationChannel(NotificationChannel(parent, "Messages", importance))
             postInviteCard(manager, legacy, id = 41, account = WIPED_ACCOUNT)
             postInviteCard(manager, legacy, id = 42, account = SURVIVING_ACCOUNT)
+            // A message card on the shared channel names its account and another group only in its tag.
+            val messageKeys = listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).map { conversationDismissalKey(it, "cc33dd44") }
+            messageKeys.forEach { manager.notify(it.tag, it.id, card(parent)) }
 
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
 
-            assertEquals(listOf(42), manager.activeNotifications.map { it.id })
+            val left = manager.activeNotifications.map { it.tag to it.id }.toSet()
+            assertEquals(setOf("invite-42" to 42, messageKeys[1].tag to messageKeys[1].id), left)
         }
 
     /** Posts an invite card for [GROUP] that names [account] in its dismissal metadata. */
@@ -532,15 +538,18 @@ class AccountWipeMemberMuteRetentionTest {
                 putString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF, account)
                 putString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID, GROUP)
             }
-        val card =
-            NotificationCompat
-                .Builder(context, channel)
-                .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle("Invite")
-                .addExtras(extras)
-                .build()
-        manager.notify("invite-$id", id, card)
+        manager.notify("invite-$id", id, card(channel, extras))
     }
+
+    private fun card(
+        channel: String,
+        extras: Bundle = Bundle(),
+    ) = NotificationCompat
+        .Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle("Chat")
+        .addExtras(extras)
+        .build()
 
     /** Publishes [account]'s conversation shortcut for [GROUP] the way notifications scope it, and returns its id. */
     private fun publishConversationShortcut(account: String): String {

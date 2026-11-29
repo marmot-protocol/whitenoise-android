@@ -69,20 +69,26 @@ private suspend fun WhiteNoiseAppState.clearUnlinkedAccountNotifications(
     listed: Boolean,
 ) {
     val copies = accountSession.copyLifetimes
-    val unlinked = accounts.firstOrNull { it.label == accountRef }?.unlinked
-    if (!unlinkedNotificationsClearable(listed, unlinked) || !copies.isCurrent(accountRef, copy)) return
-    // MDK has already signed the account out, so its group inventory may be incomplete: every group still identified,
-    // from that inventory or from the account named on an active card, is cleared. Recording the departing channel
-    // owners lets startup retention finish if the process dies part way.
-    val inventory = runCatchingCancellable { captureAccountKnownGroupIds(accountRef, revoked = true) }.getOrNull()
-    val carded = withContext(Dispatchers.IO) { activeNotificationGroupIds(appContext, accountRef) }
-    val knownGroupIds = inventory.orEmpty() + carded
-    if (!copies.isCurrent(accountRef, copy)) return
-    clearRevokedConversationShortcutsForAccount(
-        accountRef = accountRef,
-        includeUnscopedLegacy = accounts.none { it.label != accountRef && it.isSignedInSigningAccount() },
-        knownGroupIds = knownGroupIds,
-    )
+
+    fun clearable() =
+        copies.isCurrent(accountRef, copy) &&
+            unlinkedNotificationsClearable(listed, accounts.firstOrNull { it.label == accountRef }?.unlinked)
+
+    if (!clearable()) return
+    // Removing the account and signing it in again hold the account lifetime, so neither can land part way through.
+    withAccountLifetime {
+        // MDK has already signed the account out, so its group inventory may be incomplete: every group still
+        // identified, from that inventory or from an active card of the account, is cleared. Recording the departing
+        // channel owners lets startup retention finish if the process dies part way.
+        val inventory = runCatchingCancellable { captureAccountKnownGroupIds(accountRef, revoked = true) }.getOrNull()
+        val carded = withContext(Dispatchers.IO) { activeNotificationGroupIds(appContext, accountRef) }
+        if (!clearable()) return@withAccountLifetime
+        clearRevokedConversationShortcutsForAccount(
+            accountRef = accountRef,
+            includeUnscopedLegacy = accounts.none { it.label != accountRef && it.isSignedInSigningAccount() },
+            knownGroupIds = inventory.orEmpty() + carded,
+        )
+    }
 }
 
 /**

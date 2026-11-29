@@ -4,9 +4,9 @@ import android.app.NotificationManager
 import android.content.Context
 
 /**
- * The groups of this app's active cards that name [accountRef] in their dismissal metadata. An account that was
- * revoked elsewhere may no longer list every group it had, and a card still showing one of them must come down too.
- * An unreadable tray yields no ids.
+ * The groups of this app's active cards that belong to [accountRef]: invites name it in their dismissal metadata, and
+ * message, mention, reaction and membership cards in their tag. An account that was revoked elsewhere may no longer
+ * list every group it had, and a card still showing one of them must come down too. An unreadable tray yields no ids.
  */
 internal fun activeNotificationGroupIds(
     context: Context,
@@ -16,8 +16,15 @@ internal fun activeNotificationGroupIds(
     val active = manager?.let { runCatching { it.activeNotifications }.getOrNull() }.orEmpty()
     return active.mapNotNullTo(mutableSetOf()) { card ->
         val extras = card.notification?.extras
-        val owner = extras?.getString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF)
-        val groupIdHex = extras?.getString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID)
-        groupIdHex?.takeIf { owner == accountRef && it.isNotBlank() }
+        val invite =
+            extras
+                ?.getString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID)
+                ?.takeIf { extras.getString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF) == accountRef }
+        val scoped =
+            LocalNotificationFormatter
+                .conversationScopeOfCard(card.tag, card.id)
+                ?.takeIf { (owner, _) -> owner == accountRef }
+                ?.second
+        (invite ?: scoped)?.takeIf { it.isNotBlank() }
     }
 }
