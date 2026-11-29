@@ -51,6 +51,9 @@ class NotificationProfileTileService : TileService() {
     override fun onStopListening() {
         listening?.cancel()
         listening = null
+        // Quick Settings closed: a chooser still waiting for the device's emoji would open over another screen.
+        chooser?.cancel()
+        chooser = null
         handler.removeCallbacks(refresh)
         super.onStopListening()
     }
@@ -77,14 +80,16 @@ class NotificationProfileTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        chooser?.cancel()
         if (currentModel() == NotificationProfileTileModel.Unavailable) return
         if (isLocked) unlockAndRun(::openChooser) else openChooser()
     }
 
     /**
      * The chooser's labels are fixed when it opens, so device emoji are read first: a cold process may still be
-     * loading them (#4371). Only the latest tap opens anything, and it is decided again after the wait. When App
-     * Lock protects profile names and controls, the tap hands off to the normal app entry point.
+     * loading them (#4371). Only the latest tap opens anything, and sign-in, the device lock and App Lock are checked
+     * again after the wait. When App Lock protects profile names and controls, the tap hands off to the normal app
+     * entry point.
      */
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @Suppress("DEPRECATION")
@@ -97,7 +102,7 @@ class NotificationProfileTileService : TileService() {
                 if (!notificationProfileTileAppLockRequired(context)) {
                     context.prepareEmojiLabels(store.state.value.profiles.map { it.label })
                 }
-                if (currentModel() == NotificationProfileTileModel.Unavailable) return@launch
+                if (isLocked || currentModel() == NotificationProfileTileModel.Unavailable) return@launch
                 if (notificationProfileTileAppLockRequired(context)) {
                     val intent =
                         Intent(context, MainActivity::class.java)

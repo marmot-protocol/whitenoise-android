@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,7 +23,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowTileService
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -95,6 +98,29 @@ class NotificationProfileTileChooserCoverageTest {
         assertNull(ShadowAlertDialog.getLatestAlertDialog())
         val opened = systemUiCalls.single { it.first == "startActivity" }.second!![1] as PendingIntent
         assertEquals(NotificationProfileTileRoute.ACTION_OPEN, shadowOf(opened).savedIntent.action)
+    }
+
+    /** Closing Quick Settings while the catalog loads drops the tap; nothing opens over the next screen. */
+    @Test
+    fun closingQuickSettingsDuringTheLoadOpensNothing() {
+        controller.get().onClick()
+        controller.get().onStopListening()
+
+        runBlocking { context.prepareEmojiLabels(listOf(AUTHORED)) }
+        awaitCatalog()
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertEquals(emptyList<String>(), systemUiCalls.map { it.first })
+    }
+
+    /** The device locking while the catalog loads shows no profile names on the lock screen. */
+    @Test
+    fun deviceLockDuringTheLoadOpensNothing() {
+        controller.get().onClick()
+        Shadow.extract<ShadowTileService>(controller.get()).setLocked(true)
+
+        awaitCatalog()
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        assertEquals(emptyList<String>(), systemUiCalls.map { it.first })
     }
 
     /** Lets the held catalog result reach the main thread, then runs everything it scheduled. */
