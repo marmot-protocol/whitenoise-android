@@ -260,6 +260,22 @@
         ]
       },
       {
+        "surface": "string:diagnostics_prompt_intro",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
+        "anchor": "R.string.diagnostics_prompt_intro",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
+        "surface": "string:diagnostics_unshared_logs_note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
+        "anchor": "R.string.diagnostics_unshared_logs_note",
+        "test_ids": [
+          "SEC-019"
+        ]
+      },
+      {
         "surface": "retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
         "anchor": "R.string.retry",

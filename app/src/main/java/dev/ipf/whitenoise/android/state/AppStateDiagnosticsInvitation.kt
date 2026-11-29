@@ -46,8 +46,8 @@ internal suspend fun WhiteNoiseAppState.expireUnansweredDiagnosticsRecording() {
         marmotIo {
             val runtime = this
             auditLogSettingsMutex.withLock {
+                // Settings already presents unshared recording as off, so only the files change.
                 if (auditUploadConsent.expireUnansweredRecording(runtime)) {
-                    auditLogSettings = auditUploadConsent.presented(runtime.auditLogSettings())
                     auditUploadConsent.purgeUnsharedLogs { runtime.deleteUnsharedAuditLogs() }
                 }
             }
