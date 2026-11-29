@@ -190,6 +190,15 @@
         "test_ids": [
           "SET-057"
         ]
+      },
+      {
+        "surface": "Smart rule save validation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditParts.kt",
+        "anchor": "internal fun smartPayloadSavable(",
+        "test_ids": [
+          "FLD-009",
+          "FLD-004"
+        ]
       }
     ]
   },
