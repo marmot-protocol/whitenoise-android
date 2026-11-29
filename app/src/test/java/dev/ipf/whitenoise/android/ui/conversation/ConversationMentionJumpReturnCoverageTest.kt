@@ -6,6 +6,8 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -79,6 +81,33 @@ class ConversationMentionJumpReturnCoverageTest {
 
             assertEquals(1, jump.unavailableNotices)
             assertTrue("nothing scrolls over the newer jump", jump.writer.writes.isEmpty())
+        }
+
+    @Test
+    fun aDragDuringTheReturnStopsItsReloadBeforeItReplacesTheWindow() =
+        runTest {
+            val reloading = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val jump =
+                MentionJumpHarness(
+                    boundary = "m30",
+                    newerPagesFail = true,
+                    reloadPause = {
+                        reloading.complete(Unit)
+                        release.await()
+                    },
+                )
+            val state = jump.navigationState
+            state.navigateReplyJob = launch { jump.lookUp() }
+
+            reloading.await()
+            state.cancelForReaderScroll()
+            release.complete(Unit)
+            state.navigateReplyJob?.join()
+
+            assertEquals(1, jump.unavailableNotices)
+            assertEquals("the reload stops before it replaces the dragged window", 25, jump.transcript.start)
+            assertTrue(jump.writer.writes.isEmpty())
         }
 
     @Test
@@ -232,6 +261,26 @@ class ConversationMentionJumpReturnCoverageTest {
         )
     }
 
+    @Test
+    fun aDragStopsTheJobAndAKeptMessageJumpSupersedesAnUnfinishedMentionJump() {
+        val dir = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        val started = appModuleSource("$dir/ConversationScreen.kt").functionBody("onReaderScrollStarted")
+        assertTrue("a reader scroll stops the navigation job", "navigationState.cancelForReaderScroll()" in started)
+        val visit = appModuleSource("$dir/ConversationUnreadMentionJump.kt").functionBody("jumpToNextUnreadMention")
+        assertTrue("the mention jump runs as that job", "navigationState.navigateReplyJob =" in visit)
+        val kept = appModuleSource("$dir/ConversationMessageNavigator.kt").functionBody("jumpToKeptMessage")
+        val claim = kept.indexOf("navigationState.targetNavigation.begin()")
+        assertTrue(
+            "a kept-message jump cancels the earlier job and claims navigation first",
+            kept.indexOf("navigationState.navigateReplyJob?.cancel()") in 0 until claim,
+        )
+        assertTrue("it runs as the navigation job", kept.indexOf("navigationState.navigateReplyJob =") > claim)
+        assertTrue(
+            "it centers and highlights only while it still owns navigation",
+            "if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)" in kept,
+        )
+    }
+
     /**
      * A reader in the oldest window of a [historySize]-row transcript, reading [READER] at [READER_OFFSET], taps the
      * jump. The read [boundary] sits in a later window and no row mentions them.
@@ -242,10 +291,12 @@ class ConversationMentionJumpReturnCoverageTest {
         var newerPagesFail: Boolean = false,
         private val onNewerPage: (MentionJumpHarness) -> Unit = {},
         private val onReload: (MentionJumpHarness) -> Unit = {},
+        private val reloadPause: suspend () -> Unit = {},
     ) {
         val transcript = PagedTranscript(List(historySize) { "m$it" })
         val writer = RecordingScrollWriter()
-        val navigation = MessageTargetNavigationOwner()
+        val navigationState = ConversationNavigationState(null, false, ConversationSurfaceState())
+        val navigation = navigationState.targetNavigation
         var unavailableNotices = 0
         private val coordinator =
             ConversationScrollCoordinator(
@@ -271,6 +322,7 @@ class ConversationMentionJumpReturnCoverageTest {
                             resolveAnchorIndex = { saved -> saved.messageId?.let(transcript::listIndexOf) },
                             rematerialize = { id ->
                                 onReload(this)
+                                reloadPause()
                                 transcript.loadAround(id)
                             },
                             returnToNewest = { error("the reader was reading history") },
