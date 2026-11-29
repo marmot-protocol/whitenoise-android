@@ -69,7 +69,7 @@ open class WhiteNoiseApplication :
         }
     open val appState: WhiteNoiseAppState by appStateDelegate
 
-    private val nativePrewarmStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val nativePrewarmStarted = AtomicBoolean(false)
 
     /**
      * Loads the native library off Main, once, on the first [appState] access (the launcher
