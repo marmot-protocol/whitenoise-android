@@ -1,0 +1,173 @@
+package dev.ipf.whitenoise.android.state
+
+import android.app.Application
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Wipe when unlinked (#4115): an account another device unlinks is wiped here only when the user turned the setting
+ * on, and a wipe that does not delete the copy falls back to the notice that asks the user to remove it.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UnlinkedDeviceWipeTest {
+    private val context: Application = RuntimeEnvironment.getApplication()
+    private var wipeTarget: Any? = null
+    private var localCleanupCompleted = true
+
+    private fun account(
+        label: String,
+        unlinked: Boolean = false,
+    ) = AccountSummaryFfi(
+        label = label,
+        accountIdHex =
+            label
+                .hashCode()
+                .toUInt()
+                .toString(16)
+                .padStart(8, '0'),
+        localSigning = true,
+        externalSigning = false,
+        signedOut = unlinked,
+        running = !unlinked,
+        unlinked = unlinked,
+    )
+
+    private fun listing() =
+        listOfNotNull(
+            account(UNLINKED, unlinked = true).takeUnless { wipeTarget != null && localCleanupCompleted },
+            account(OTHER),
+        )
+
+    @Suppress("UNCHECKED_CAST")
+    private val marmot =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "signOutAndWipe" -> {
+                    wipeTarget = arguments?.firstOrNull()
+                    WipeOutcomeFfi(
+                        groupsLeft = 0u,
+                        groupLeaveFailures = emptyList(),
+                        keyPackagesDeleted = 1u,
+                        keyPackageFailures = emptyList(),
+                        localCleanup = LocalCleanupReportFfi(completed = localCleanupCompleted, reason = null),
+                        groupsLeftToSiblings = 0u,
+                        siblingsNotReached = false,
+                    )
+                }
+                "listAccounts" -> listing()
+                "signInAccount" -> Unit
+                "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                "accountUnreadSummary", "chatList" -> emptyList<Any>()
+                "toString" -> "UnlinkedDeviceWipeMarmotFake"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === arguments?.firstOrNull()
+                else -> {
+                    val failure = UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                    val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+                    continuation.resumeWithException(failure)
+                    COROUTINE_SUSPENDED
+                }
+            }
+        } as MarmotInterface
+
+    private fun appState(active: String): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { null },
+            accounts = listOf(account(UNLINKED), account(OTHER)),
+            activeAccountRef = active,
+        ).also { state ->
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+        }
+
+    @Test
+    fun theSettingIsOffUntilTurnedOnAndRemembered() {
+        assertFalse(appState(active = OTHER).wipeWhenUnlinked)
+        appState(active = OTHER).wipeWhenUnlinked = true
+        assertTrue(appState(active = OTHER).wipeWhenUnlinked)
+    }
+
+    @Test
+    fun withTheSettingOffTheUnlinkedAccountStaysUntilRemovedByHand() =
+        runBlocking {
+            val state = appState(active = OTHER)
+
+            state.presentDeviceUnlinked(UNLINKED)
+
+            assertNull(wipeTarget)
+            assertTrue(state.accounts.any { it.label == UNLINKED })
+            assertEquals(UNLINKED, state.toast?.unlinkedAccount)
+        }
+
+    @Test
+    fun withTheSettingOnAnInactiveUnlinkedAccountIsWipedAndTheUserIsTold() =
+        runBlocking {
+            val state = appState(active = OTHER).apply { wipeWhenUnlinked = true }
+
+            state.presentDeviceUnlinked(UNLINKED)
+
+            assertEquals(UNLINKED, wipeTarget)
+            assertFalse(state.accounts.any { it.label == UNLINKED })
+            assertEquals(OTHER, state.activeAccountRef)
+            val detail = state.toast?.detail as? AppText.Resource
+            assertEquals(R.string.device_unlinked_wiped_detail, detail?.resId)
+            assertNull(state.toast?.unlinkedAccount)
+            assertFalse(state.wipeInProgress)
+        }
+
+    @Test
+    fun withTheSettingOnTheActiveUnlinkedAccountIsWipedAndTheOtherProfileOpens() =
+        runBlocking {
+            val state = appState(active = UNLINKED).apply { wipeWhenUnlinked = true }
+
+            state.presentDeviceUnlinked(UNLINKED)
+
+            assertEquals(UNLINKED, wipeTarget)
+            assertFalse(state.accounts.any { it.label == UNLINKED })
+            assertEquals(OTHER, state.activeAccountRef)
+        }
+
+    @Test
+    fun aWipeThatDoesNotDeleteTheCopyFallsBackToTheNotice() =
+        runBlocking {
+            localCleanupCompleted = false
+            val state = appState(active = OTHER).apply { wipeWhenUnlinked = true }
+
+            state.presentDeviceUnlinked(UNLINKED)
+
+            assertEquals(UNLINKED, wipeTarget)
+            assertEquals(UNLINKED, state.toast?.unlinkedAccount)
+            assertFalse(state.wipeInProgress)
+        }
+
+    private companion object {
+        const val UNLINKED = "unlinked"
+        const val OTHER = "other"
+    }
+}
