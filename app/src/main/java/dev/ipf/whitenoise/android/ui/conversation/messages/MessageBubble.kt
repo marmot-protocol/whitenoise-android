@@ -1436,8 +1436,8 @@ internal fun MessageBubble(
                             } else {
                                 Modifier
                             },
-                        ).absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) }
-                        .swipeBubble(replySwipe),
+                        ).swipeBubble(replySwipe)
+                        .absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) },
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             ) {
                 val replyReceivedEmoji =

@@ -291,6 +291,8 @@ class ComposeHotPathCoverageTest {
         val placementOnlyCallbacks =
             mapOf(
                 "ChatRow open-motion origin" to (chatRow to ".onGloballyPositioned { activatingCoordinates[0] = it },"),
+                "ChatRow drag-selection row" to
+                    (chatRow to "}.onGloballyPositioned { rowCoordinates[0] = it } } else {"),
                 "measured control" to (control to "Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
                 "reply-swipe row" to
                     (
@@ -326,7 +328,11 @@ class ComposeHotPathCoverageTest {
         )
         assertTrue(
             "reply-swipe bounds must be sampled when the drag leaves rest",
-            "if (atRest) sampleBoundsAtRest()" in swipe,
+            "if (atRest && next > 0f) sampleBoundsAtRest()" in swipe,
+        )
+        assertTrue(
+            "the bubble placement must sit outside the swipe offset so a sample never includes the drag",
+            ".swipeBubble(replySwipe) .absoluteOffset {" in bubble,
         )
     }
 

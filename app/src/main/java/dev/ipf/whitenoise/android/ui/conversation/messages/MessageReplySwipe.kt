@@ -102,8 +102,9 @@ internal class MessageReplySwipeState(
     fun dragTo(distance: Float) {
         settleJob?.cancel()
         settleJob = null
-        if (atRest) sampleBoundsAtRest()
-        rawDistance = distance.coerceAtLeast(0f)
+        val next = distance.coerceAtLeast(0f)
+        if (atRest && next > 0f) sampleBoundsAtRest()
+        rawDistance = next
         val nowArmed = rawDistance >= thresholdPx
         if (nowArmed == armed) return
         armed = nowArmed
@@ -166,7 +167,7 @@ internal class MessageReplySwipeState(
 /** Records the row placement; bounds are read from it only when a drag starts. */
 internal fun Modifier.swipeRow(state: MessageReplySwipeState) = onGloballyPositioned { state.rowCoordinates = it }
 
-/** Records the bubble placement; bounds are read from it only when a drag starts. */
+/** Records the bubble placement before the swipe offset, so a sample never includes the drag. */
 internal fun Modifier.swipeBubble(state: MessageReplySwipeState) = onGloballyPositioned { state.bubbleCoordinates = it }
 
 /** Remembers one [MessageReplySwipeState] per message, resolving the thresholds in pixels. */

@@ -57,9 +57,11 @@ class ScrollGeometrySamplingTest {
             ) {
                 Box(
                     Modifier
-                        .offset { IntOffset(10 + swipe.displayedDistance.toInt(), 0) }
+                        .offset { IntOffset(10, 0) }
                         .size(100.dp, 40.dp)
+                        // Same order as MessageBubble: the placement is recorded outside the swipe offset.
                         .swipeBubble(swipe)
+                        .offset { IntOffset(swipe.displayedDistance.toInt(), 0) }
                         .onGloballyPositioned { bubbleRoot = it.boundsInRoot() },
                 )
             }
@@ -106,6 +108,23 @@ class ScrollGeometrySamplingTest {
         rule.waitForIdle()
         assertNotEquals(restBubble, bubbleRoot)
         assertEquals(restRow, swipe.rowBoundsInRoot)
+        assertEquals(restBubble, swipe.bubbleBoundsInRoot)
+    }
+
+    /** A drag that returns to zero and leaves rest again before layout still samples the at-rest bubble. */
+    @Test
+    fun reversalBeforeLayoutKeepsTheAtRestBubbleBounds() {
+        renderSwipeRow()
+        rule.waitForIdle()
+        val restBubble = bubbleRoot
+
+        rule.runOnIdle { swipe.dragTo(30f) }
+        rule.waitForIdle()
+        assertNotEquals(restBubble, bubbleRoot)
+        rule.runOnIdle {
+            swipe.dragTo(0f)
+            swipe.dragTo(30f)
+        }
         assertEquals(restBubble, swipe.bubbleBoundsInRoot)
     }
 
