@@ -98,13 +98,15 @@ internal class GlobalSearchResultsController(
 
     /**
      * Starts a generation for [next] unless it is already the current query. [debounceMillis] delays only the
-     * first read, so typing does not read a page per keystroke.
+     * first read, so typing does not read a page per keystroke. When only the text changed, the rows on screen stay
+     * listed until the first batch lands ([keepsShownRows]).
      */
     fun search(
         next: GlobalSearchResultsQuery,
         debounceMillis: Long = 0L,
     ) {
         if (closed || (next == query && state.generation > 0)) return
+        val keepRows = !stale && !recheckFailed && keepsShownRows(query, next)
         job?.cancel()
         refreshPending = false
         loadPending = false
@@ -114,7 +116,7 @@ internal class GlobalSearchResultsController(
         pagingToVerify = false
         verifyTarget = null
         query = next
-        val restarted = GlobalSearchResultsReducer.restart(state)
+        val restarted = GlobalSearchResultsReducer.restart(state, keepRows)
         // A scope with no chats cannot match, so it ends at once instead of reading the whole account.
         val opened = if (next.matchesNothing) restarted.copy(endReached = true) else restarted
         // Withdrawn keys and changes still queued carry over, so a removal the store has not caught up with never
@@ -583,16 +585,3 @@ internal fun shouldProbeAfterFirstPage(state: GlobalSearchResultsState): Boolean
 internal const val GLOBAL_SEARCH_REFRESH_MAX_BATCHES = 5
 
 private const val MILLIS_PER_SECOND = 1_000L
-
-/**
- * What the screen may show of this session for the [asked] query: nothing until the session adopted the query, nothing
- * while a held session's rows await their first recheck after a return, and a failure boundary with no rows when
- * that recheck failed — never rows that were not verified since the reader came back (#1945).
- */
-internal fun GlobalSearchResultsController.shownState(asked: GlobalSearchResultsQuery): GlobalSearchResultsState? =
-    when {
-        query != asked -> null
-        recheckFailed -> GlobalSearchResultsState(generation = state.generation, batches = 1, failed = true)
-        stale -> null
-        else -> state
-    }

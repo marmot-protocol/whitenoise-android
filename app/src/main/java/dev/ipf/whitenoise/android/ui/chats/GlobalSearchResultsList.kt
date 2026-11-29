@@ -147,6 +147,8 @@ private fun GlobalSearchResultsBoundary(
             BoundaryMessage(stringResource(R.string.search_message_content_failed))
             TextButton(onClick = content.actions.onRetry) { Text(stringResource(R.string.retry)) }
         }
+        // The previous query's rows stay listed while the new one reads, without a progress row under them.
+        state.showsCarried -> Unit
         reading -> BoundaryProgress(announce = state.batches == 0)
         empty -> {
             WhiteNoiseEmptyState(
