@@ -89,15 +89,14 @@ class ConversationJumpToNewestIntentCoverageTest {
         return probe
     }
 
-    /** Appends one row and runs [follow] frame by frame, as the screen does when the row is published. */
+    /**
+     * Appends one row and runs [follow] once that row has been laid out, as the screen does: its follow effect is
+     * keyed on the newest row, so it starts only after the composition that inserted it.
+     */
     private fun Probe.appendAndFollow(follow: suspend ConversationScrollCoordinator.() -> Unit) {
-        composeRule.mainClock.autoAdvance = false
-        composeRule.runOnIdle {
-            rows += "m${rows.size}"
-            scope.launch { coordinator.follow() }
-        }
-        repeat(FOLLOW_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
-        composeRule.mainClock.autoAdvance = true
+        composeRule.runOnIdle { rows += "m${rows.size}" }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { scope.launch { coordinator.follow() } }
         composeRule.waitForIdle()
     }
 
@@ -223,7 +222,6 @@ class ConversationJumpToNewestIntentCoverageTest {
     }
 
     private companion object {
-        const val FOLLOW_FRAMES = 30
         const val READER_SCROLL_PX = 1200f
         const val CONVERSATION_SOURCE = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
     }
