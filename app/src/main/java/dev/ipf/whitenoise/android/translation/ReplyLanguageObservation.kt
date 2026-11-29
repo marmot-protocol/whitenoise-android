@@ -24,13 +24,15 @@ internal sealed interface ObservedMessage {
     data object Removed : ObservedMessage
 }
 
-/** How the conversation sees [messageId]: at a revision, removed, or null outside the loaded window. */
+/** How the conversation sees [messageId]: at a revision, removed or expired, or null outside the loaded window. */
 internal fun ConversationController.observedMessage(messageId: String): ObservedMessage? {
     val item = timeline.firstOrNull { it.record.messageIdHex == messageId }
+    // An expired disappearing row leaves the timeline without an engine removal; the retained row still knows.
     val removed =
         messageId in pendingTimelineRemovedMessageIds ||
             MessageProjector.isDeleted(messageId, deletedMessageIds) ||
-            item?.projected?.deleted == true
+            item?.projected?.deleted == true ||
+            isRetainedRowGone(messageId)
     return when {
         removed -> ObservedMessage.Removed
         item == null -> null

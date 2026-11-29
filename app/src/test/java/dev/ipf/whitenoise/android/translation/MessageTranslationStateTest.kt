@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.publishTimelineFromIndexes
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.CompletableDeferred
@@ -227,6 +228,56 @@ class MessageTranslationStateTest {
                 )
                 Snapshot.sendApplyNotifications()
                 runCurrent()
+                assertNull(session.suggestedTarget(replyId, now))
+            } finally {
+                controller.onCleared()
+            }
+        }
+
+    /**
+     * A disappearing reply that expires leaves the timeline without an engine removal. The observer retires its
+     * language then, while the same reply leaving the loaded window before expiry keeps it.
+     */
+    @Test
+    fun replyObserverRetiresTheSelectedReplyWhenItExpires() =
+        runTest {
+            val now = 100_000uL
+            var clockMillis = 10_000_000L
+            val reply =
+                timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
+                    .copy(retentionSeconds = 60uL, retentionExpiresAt = 20_000uL)
+            val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            val controller = conversationController(clockMillis = { clockMillis })
+            try {
+                controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
+                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val replyId = reply.messageIdHex
+                val replySource = controller.translationSource(replyId, now)
+                session.replyLanguage.select(replyId)
+                session.request(replySource)
+                runCurrent()
+                session.remove(replySource)
+                backgroundScope.launch { session.observeReplyLanguage(controller) }
+                controller.replyingTo = controller.timeline.first { it.record.messageIdHex == replyId }.record
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+                controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                // The foreground sweep republishes the timeline once the reply's deadline passes.
+                clockMillis = 30_000_000L
+                controller.publishTimelineFromIndexes()
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals(ObservedMessage.Removed, controller.observedMessage(replyId))
                 assertNull(session.suggestedTarget(replyId, now))
             } finally {
                 controller.onCleared()
@@ -501,7 +552,7 @@ class MessageTranslationStateTest {
     }
 
     /** A controller over a fake core for driving live timeline changes. */
-    private fun conversationController(): ConversationController {
+    private fun conversationController(clockMillis: () -> Long = System::currentTimeMillis): ConversationController {
         val group = conversationTimelineTestGroup()
         val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
         return ConversationController(
@@ -512,6 +563,7 @@ class MessageTranslationStateTest {
             accountRefOverride = ConversationTimelineTestIds.ACCOUNT_REF,
             startOnConstruction = false,
             groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+            clockMillis = clockMillis,
         )
     }
 
