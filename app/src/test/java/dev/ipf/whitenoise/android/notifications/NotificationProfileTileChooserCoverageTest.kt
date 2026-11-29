@@ -108,7 +108,7 @@ class NotificationProfileTileChooserCoverageTest {
         controller.get().onClick()
         controller.get().onStopListening()
 
-        // Another load on the main thread, as the tile listener makes; it waits for the dropped tap to release the catalog.
+        // The tile listener loads again on the main thread, after the dropped tap releases the catalog.
         CoroutineScope(Dispatchers.Main.immediate).launch { context.prepareEmojiLabels(listOf(AUTHORED)) }
         awaitCatalog()
         assertNull(ShadowAlertDialog.getLatestAlertDialog())
