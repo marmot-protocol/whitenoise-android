@@ -3735,10 +3735,6 @@ class WhiteNoiseAppState private constructor(
             migrateLegacyMutePreferences()
         }
 
-    /** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
-    private fun bootstrapFailure(error: Throwable): ErrorPresentation =
-        privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
-
     /** Restores only a native signed-in profile; retained signed-out identities require an explicit selection. */
     private fun startupAccount(): AccountSummaryFfi? =
         accounts.firstOrNull { it.label == activeAccountRef && !it.signedOut }
