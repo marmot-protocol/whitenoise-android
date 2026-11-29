@@ -239,6 +239,43 @@ class UnlinkedDeviceWipeTest {
         assertFalse(state.wipeInProgress)
     }
 
+    /** The user kept the account when its unlink was announced, though the list in memory still shows it linked. */
+    @Test
+    fun anUnlinkAnnouncedWithTheSettingOffStaysKeptWhenTheSettingIsTurnedOnFromAStaleList() =
+        runBlocking {
+            appState(active = OTHER).presentDeviceUnlinked(UNLINKED)
+            appState(active = OTHER).wipeWhenUnlinked = true
+            val state = appState(active = OTHER, unlinkedAtStart = true)
+
+            state.wipeAccountsUnlinkedWhileAway()
+            shadowOf(Looper.getMainLooper()).idle()
+            state.presentDeviceUnlinked(UNLINKED)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull("neither the startup sweep nor a later unlink event wipes a kept account", wipeTarget)
+            assertTrue(state.accounts.any { it.label == UNLINKED })
+            assertEquals(UNLINKED, state.toast?.unlinkedAccount)
+        }
+
+    /** A wipe the user chose but that could not start yet is not kept, so the next startup sweep tries again. */
+    @Test
+    fun aChosenWipeThatCouldNotStartIsRetriedAtStartup() {
+        runBlocking {
+            appState(active = OTHER).apply {
+                wipeWhenUnlinked = true
+                wipeInProgress = true
+                presentDeviceUnlinked(UNLINKED)
+            }
+        }
+        assertNull(wipeTarget)
+        val state = appState(active = OTHER, unlinkedAtStart = true)
+
+        state.wipeAccountsUnlinkedWhileAway()
+        awaitMain { state.toast != null }
+
+        assertEquals(UNLINKED, wipeTarget)
+    }
+
     @Test
     fun aKeptAccountThatIsLinkedAgainIsWipedWhenItIsUnlinkedLater() {
         appState(active = UNLINKED, unlinkedAtStart = true).apply {

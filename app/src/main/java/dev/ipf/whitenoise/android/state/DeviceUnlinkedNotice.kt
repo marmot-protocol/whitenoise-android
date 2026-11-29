@@ -31,7 +31,11 @@ internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
     copy: Long = accountSession.copyLifetimes.capture(accountRef),
 ) {
     val name = accounts.firstOrNull { it.label == accountRef }?.accountIdHex?.let(::unlinkedAccountName)
-    if (!startUnlinkedAccountWipeIfChosen(accountRef, copy, name)) announceDeviceUnlinked(accountRef, copy, name)
+    if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name)) return
+    // With the setting off the user keeps the account, so turning it on later leaves it. With it on, a wipe that
+    // could not start yet stays due, and the next startup sweep tries again.
+    if (!wipeWhenUnlinked) keepUnlinkedAccount(accountRef)
+    announceDeviceUnlinked(accountRef, copy, name)
 }
 
 /** The notice, account switch and notification cleanup of [presentDeviceUnlinked] for a copy that stays here. */
