@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/media/PlaybackPlaintextPurge.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Expired or deleted messages leave no decrypted voice or video playback copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/PlaybackPlaintextPurge.kt",
+        "anchor": "internal fun purgePlaybackPlaintext(",
+        "test_ids": [
+          "GRP-017",
+          "MSG-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

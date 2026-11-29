@@ -43,6 +43,16 @@
           "CHL-028"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Open-conversation expiry purges playback copies",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMedia.kt",
+        "anchor": "purgeExpiredMessagePlayback(account, expiredCiphertextSha256)",
+        "test_ids": [
+          "GRP-017"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
