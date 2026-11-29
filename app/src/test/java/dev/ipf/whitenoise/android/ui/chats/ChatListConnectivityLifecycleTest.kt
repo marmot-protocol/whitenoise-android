@@ -21,9 +21,12 @@ import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
 import dev.ipf.whitenoise.android.state.beginReadinessRefresh
+import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -259,9 +262,10 @@ class ChatListConnectivityLifecycleTest {
     }
 
     /**
-     * The chat list leaves composition while a conversation is open. Coming back within the same
-     * foreground must not read as a resume, because each foreground revalidation starts an account
-     * catch-up; a real STOP/START while the list was away still revalidates once on its return.
+     * The chat list leaves composition while a conversation is open and returns in a new shell scene
+     * with its own lifecycle. Coming back within the same foreground must not read as a resume,
+     * because each foreground revalidation starts an account catch-up; a real STOP/START while the
+     * list was away still revalidates once on its return.
      */
     @Test
     fun returningToTheListRevalidatesOnlyAfterARealForeground() {
@@ -269,24 +273,29 @@ class ChatListConnectivityLifecycleTest {
         val owner = Any()
         var listShown by mutableStateOf(true)
         var foregroundCount = 0
+        var sceneOwner: LifecycleOwner? = null
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                 if (listShown) {
-                    ConnectivityEdgeRefreshEffects(
-                        effectOwner = owner,
-                        activeAccountRef = ACCOUNT,
-                        runtimeGeneration = RUNTIME_GENERATION,
-                        hasValidatedInternet = true,
-                        relaysConnected = true,
-                        foregroundEpoch = rememberConnectivityForegroundEpoch(),
-                        revalidateConnectionReadiness = { error("explicit sources must be used") },
-                        revalidateOnForeground = { foregroundCount += 1 },
-                        revalidateOnRelaySample = {},
-                    )
+                    ShellNavDisplay(stack = listOf(ShellRoute.Chats)) {
+                        sceneOwner = LocalLifecycleOwner.current
+                        ConnectivityEdgeRefreshEffects(
+                            effectOwner = owner,
+                            activeAccountRef = ACCOUNT,
+                            runtimeGeneration = RUNTIME_GENERATION,
+                            hasValidatedInternet = true,
+                            relaysConnected = true,
+                            foregroundEpoch = rememberConnectivityForegroundEpoch(),
+                            revalidateConnectionReadiness = { error("explicit sources must be used") },
+                            revalidateOnForeground = { foregroundCount += 1 },
+                            revalidateOnRelaySample = {},
+                        )
+                    }
                 }
             }
         }
         composeRule.waitForIdle()
+        assertNotSame("the shell gives the list its own scene lifecycle", lifecycleOwner, sceneOwner)
         assertEquals("the first composition revalidates the foreground it starts in", 1, foregroundCount)
 
         repeat(2) {

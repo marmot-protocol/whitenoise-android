@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.navigation.LocalShellHostLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -31,10 +32,11 @@ import java.util.WeakHashMap
  * The host's `ON_START` count and the last foreground it revalidated, kept per host lifecycle rather
  * than per composition.
  *
- * The chat list leaves composition while a conversation is open. A count it remembered itself
- * restarted at zero on every return, and the `ON_START` replayed to its new observer read as a
- * foreground resume, so each Back from a conversation started a full account catch-up that held
- * native storage while the next conversation opened.
+ * The chat list leaves composition while a conversation is open, and inside the shell it gets a new
+ * scene lifecycle each time it returns. A count it remembered itself restarted at zero on every
+ * return, and the `ON_START` replayed to its new observer read as a foreground resume, so each Back
+ * from a conversation started a full account catch-up that held native storage while the next
+ * conversation opened.
  */
 private class HostForegroundEpoch {
     var epoch by mutableIntStateOf(0)
@@ -54,7 +56,7 @@ private val hostForegroundEpochs = WeakHashMap<Lifecycle, HostForegroundEpoch>()
 
 @Composable
 private fun rememberHostForegroundEpoch(): HostForegroundEpoch {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle = (LocalShellHostLifecycleOwner.current ?: LocalLifecycleOwner.current).lifecycle
     val host = remember(lifecycle) { hostForegroundEpochs.getOrPut(lifecycle, ::HostForegroundEpoch) }
     DisposableEffect(host, lifecycle) {
         host.observe(lifecycle)
