@@ -72,9 +72,9 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
-import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     private val activityCreatedAtElapsedMs = SystemClock.elapsedRealtime()
