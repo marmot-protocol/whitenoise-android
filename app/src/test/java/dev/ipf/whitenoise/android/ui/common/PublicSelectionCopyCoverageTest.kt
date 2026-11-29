@@ -91,7 +91,7 @@ class PublicSelectionCopyCoverageTest {
                 "{ SelectionContainer { Text(a) } }\n}"
         val unparsed =
             "CompositionLocalProvider(publicSelectionClipboard()) {\n" +
-                "CompositionLocalProvider(LocalClipboard provides other) /* a /* b */ c */\n" +
+                "CompositionLocalProvider(LocalClipboard provides other) /* a /* b */ {} */\n" +
                 "{ SelectionContainer { Text(a) } }\n}"
         val bare = "SelectionContainer(Modifier) { }"
         val fixtures =
@@ -126,7 +126,7 @@ class PublicSelectionCopyCoverageTest {
         val scope =
             when {
                 source.getOrNull(body) == '{' -> body until body + source.kotlinBlockFrom(body, "provider body").length
-                copier -> openParen until afterArguments
+                copier -> IntRange.EMPTY
                 else -> openParen until source.length
             }
         return scope to copier
@@ -208,8 +208,8 @@ class PublicSelectionCopyCoverageTest {
         val COPIER_PROVIDER = Regex("""publicSelectionClipboard\((?:onCopyCompleted\s*=\s*\w+)?\)""")
         val NAMED_PROVIDER = Regex("""LocalClipboard\s+provides\s+(\w+)""")
 
-        /** Whitespace, comments and a lambda label that may sit between a call's `)` and its trailing `{`. */
-        val TRAILING_GAP = Regex("""^(?:\s+|/\*.*?\*/|//[^\n]*|\w+@)*""", RegexOption.DOT_MATCHES_ALL)
+        /** Whitespace, unnested comments and a lambda label between a call's `)` and its trailing `{`. */
+        val TRAILING_GAP = Regex("""^(?:\s+|/\*(?:(?!/\*).)*?\*/|//[^\n]*|\w+@)*""", RegexOption.DOT_MATCHES_ALL)
 
         /** A named provider counts only when it holds the copier's selection clipboard. */
         fun copierVal(name: String) = Regex("""\bval $name\s*=\s*remember(?:ExitOnCopy|SelectionCopy)Clipboard\b""")
