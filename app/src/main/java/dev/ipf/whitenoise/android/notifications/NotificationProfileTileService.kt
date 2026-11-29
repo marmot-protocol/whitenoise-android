@@ -31,6 +31,7 @@ class NotificationProfileTileService : TileService() {
     private val refresh = Runnable { updateTile() }
     private val writes: ExecutorService = Executors.newSingleThreadExecutor()
     private var listening: Job? = null
+    private var chooser: Job? = null
     private val store get() = NotificationProfilePreferences.forContext(this)
 
     override fun onStartListening() {
@@ -67,6 +68,8 @@ class NotificationProfileTileService : TileService() {
     override fun onDestroy() {
         listening?.cancel()
         listening = null
+        chooser?.cancel()
+        chooser = null
         handler.removeCallbacks(refresh)
         writes.shutdown()
         super.onDestroy()
@@ -78,10 +81,28 @@ class NotificationProfileTileService : TileService() {
         if (isLocked) unlockAndRun(::openChooser) else openChooser()
     }
 
+    /**
+     * The chooser's labels are fixed when it opens, so device emoji are read first: a cold process may still be
+     * loading them (#4371). Only the latest tap opens anything, and it is decided again after the wait.
+     */
+    private fun openChooser() {
+        chooser?.cancel()
+        chooser =
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                val context = this@NotificationProfileTileService
+                if (currentModel() != NotificationProfileTileModel.Unavailable &&
+                    !notificationProfileTileAppLockRequired(context)
+                ) {
+                    context.prepareEmojiLabels(store.state.value.profiles.map { it.label })
+                }
+                presentChooser()
+            }
+    }
+
     /** Hand off to the normal app entry point when its lock protects profile names and controls. */
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @Suppress("DEPRECATION")
-    private fun openChooser() {
+    private fun presentChooser() {
         if (currentModel() == NotificationProfileTileModel.Unavailable) return
         if (notificationProfileTileAppLockRequired(this)) {
             val intent =
