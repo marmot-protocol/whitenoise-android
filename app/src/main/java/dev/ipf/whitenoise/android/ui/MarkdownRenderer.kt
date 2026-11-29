@@ -1450,7 +1450,7 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
                 } else if (parsedLink != null) {
-                    val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, TextLinkStyles(style = ctx.linkStyle), ctx.linkListener)
+                    val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, ctx.linkStyle, ctx.linkListener)
                     withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
                     // Non-allowlisted URIs stay visible but inert.

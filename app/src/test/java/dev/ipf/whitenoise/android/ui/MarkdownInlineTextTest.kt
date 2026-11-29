@@ -411,7 +411,7 @@ class MarkdownInlineTextTest {
         }
     }
 
-    /** A non-ASCII autolink host (homoglyph risk) opens only through the confirm dialog, with the punycode destination. */
+    /** A non-ASCII autolink host (homoglyph risk) opens only through the confirm dialog with its punycode host. */
     @Test
     fun nonAsciiHostAutolinksRouteThroughConfirmation() {
         listOf(

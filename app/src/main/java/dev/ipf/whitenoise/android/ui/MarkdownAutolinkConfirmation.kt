@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 
 private const val ASCII_LIMIT = 0x7F
@@ -23,11 +24,13 @@ internal fun markdownAutolinkHostIsNonAscii(typed: String): Boolean {
 internal fun markdownAutolinkAnnotation(
     parsedLink: ParsedOpenableMarkdownLink,
     typed: String,
-    styles: TextLinkStyles,
+    linkStyle: SpanStyle,
     listener: LinkInteractionListener?,
-): LinkAnnotation =
-    if (parsedLink.effectiveAuthority != null && markdownAutolinkHostIsNonAscii(typed)) {
+): LinkAnnotation {
+    val styles = TextLinkStyles(style = linkStyle)
+    return if (parsedLink.effectiveAuthority != null && markdownAutolinkHostIsNonAscii(typed)) {
         LinkAnnotation.Clickable(CONFIRM_LINK_TAG_PREFIX + parsedLink.destination, styles, listener)
     } else {
         LinkAnnotation.Url(parsedLink.destination, styles, listener)
     }
+}
