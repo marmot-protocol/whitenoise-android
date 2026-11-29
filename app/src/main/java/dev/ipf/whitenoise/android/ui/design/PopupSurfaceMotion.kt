@@ -114,7 +114,7 @@ internal fun rememberPopupSurfaceMotion(
     dismissEnabled: () -> Boolean = { true },
     onDismissStart: () -> Unit = {},
     presentationReady: Boolean = true,
-    inputDuringEntry: Boolean = true,
+    inputDuringEntry: Boolean = false,
 ): PopupSurfaceMotion {
     val motion = rememberSystemAnimationsEnabled() && animate
     var completion by remember(ownerKey, expanded) { mutableStateOf<PopupCloseRequest?>(null) }
@@ -135,8 +135,8 @@ internal fun rememberPopupSurfaceMotion(
             label = "popup presence",
         ) { if (it) 1f else 0f }
     val ready = rememberUpdatedState(presentationReady)
-    // A surface that grows in place hit-tests through its scale, so taps reach the control drawn under the finger
-    // once it is half grown. A measured morph reveals controls at their final places, so it waits for settlement.
+    // A surface that opts in grows in place and hit-tests through its scale, so taps reach the control drawn under
+    // the finger once it is half grown. Other surfaces, such as a measured morph, wait for settlement.
     val entryInput = rememberUpdatedState(inputDuringEntry)
     val grown = remember(presence) { derivedStateOf { presence.value >= POPUP_INPUT_PRESENCE } }
     val inputAllowed =

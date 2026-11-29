@@ -224,7 +224,13 @@ internal fun AnimatedBasicAlertDialog(
 ) {
     val appWindowWidth = LocalWindowInfo.current.containerDpSize.width
     val surface =
-        rememberPopupSurfaceMotion(true, onDismissRequest, ownerKey = ownerKey, dismissEnabled = dismissEnabled)
+        rememberPopupSurfaceMotion(
+            true,
+            onDismissRequest,
+            ownerKey = ownerKey,
+            dismissEnabled = dismissEnabled,
+            inputDuringEntry = true,
+        )
     if (!surface.visible) return
     androidx.compose.material3.BasicAlertDialog(
         onDismissRequest = surface.dismiss,

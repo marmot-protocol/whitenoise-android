@@ -77,11 +77,14 @@ internal fun AnimatedDropdownMenu(
             ) { content(surface) }
         }
     }
-    val surface = rememberPopupSurfaceMotion(expanded, onDismissRequest)
+    val surface = rememberPopupSurfaceMotion(expanded, onDismissRequest, inputDuringEntry = true)
     if (surface.visible) {
+        // Once the owner closes the menu, as a row that acts on the tap does, the exit only draws: keys, Back, focus
+        // and outside taps return to the screen the action may have opened.
+        val modal = expanded
         // A keyboard-preserving menu leaves keys with the activity, so its shortcuts wait for the menu.
-        HardwareShortcutBlocker()
-        if (keyboardPreserving) {
+        if (modal) HardwareShortcutBlocker()
+        if (keyboardPreserving && modal) {
             if (platformBackCallbacksEnabled()) {
                 KeyboardSafePopupPlatformBackHandler(
                     priority = OnBackInvokedDispatcher.PRIORITY_OVERLAY,
@@ -112,8 +115,8 @@ internal fun AnimatedDropdownMenu(
             onDismissRequest = surface.dismiss,
             properties =
                 PopupProperties(
-                    focusable = !keyboardPreserving,
-                    dismissOnClickOutside = !keyboardPreserving,
+                    focusable = modal && !keyboardPreserving,
+                    dismissOnClickOutside = modal && !keyboardPreserving,
                     excludeFromSystemGesture = !keyboardPreserving,
                 ),
         ) {

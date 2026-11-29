@@ -79,14 +79,14 @@ class PopupSurfaceLifetimeTest {
         }
     }
 
-    @Test fun growingSurfaceTakesInputHalfGrownButAMeasuredMorphWaitsForSettlement() {
+    @Test fun growingSurfaceTakesInputHalfGrownButOtherSurfacesWaitForSettlement() {
         lateinit var grown: PopupSurfaceMotion
         lateinit var measured: PopupSurfaceMotion
         rule.mainClock.autoAdvance = false
         rule.setContent {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                grown = rememberPopupSurfaceMotion(true, {})
-                measured = rememberPopupSurfaceMotion(true, {}, inputDuringEntry = false)
+                grown = rememberPopupSurfaceMotion(true, {}, inputDuringEntry = true)
+                measured = rememberPopupSurfaceMotion(true, {})
             }
         }
         rule.mainClock.advanceTimeByFrame()

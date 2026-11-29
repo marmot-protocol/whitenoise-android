@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +66,27 @@ class WhiteNoiseMenuInstantActionTest {
         rule.mainClock.advanceTimeBy(800)
         rule.onAllNodes(isRoot()).assertCountEquals(1)
         rule.runOnIdle { assertEquals(listOf("dismiss", "archive"), calls) }
+    }
+
+    /** The menu popup's window flags; the activity window is the other root. */
+    private fun menuWindowFlags(): Int =
+        rule
+            .onAllNodes(isRoot())
+            .fetchSemanticsNodes()
+            .map { ((it.root as ViewRootForTest).view.rootView.layoutParams as WindowManager.LayoutParams) }
+            .single { it.type == WindowManager.LayoutParams.TYPE_APPLICATION_PANEL }
+            .flags
+
+    @Test fun exitingMenuReturnsFocusAndTouchesToTheScreen() {
+        show()
+        open()
+        rule.mainClock.advanceTimeBy(400)
+        assertEquals(0, menuWindowFlags() and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        rule.onNodeWithText("Archive").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        // The action already runs, so a field it focuses must not wait 230 ms for the fading menu's window.
+        rule.onAllNodes(isRoot()).assertCountEquals(2)
+        assertTrue(menuWindowFlags() and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
     }
 
     @Test fun tapDuringTheOpenAnimationReachesTheRow() {

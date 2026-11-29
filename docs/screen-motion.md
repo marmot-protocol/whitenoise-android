@@ -18,7 +18,7 @@ Chat/list transitions use `rememberConversationRouteTransition` and `Conversatio
 
 ## Popups and terminal actions
 
-Use `PopupSurfaceMotion` through the shared alert or keyboard-safe popup boundary. It owns growth, visibility, input retirement and completion. A surface that grows in place takes taps once it is half grown; a measured morph keeps input closed until it settles. Only the first accepted terminal action runs. A dropdown menu stays composed through its exit, so its row uses `closeNow { ... }` and acts on the tap while the menu animates out. A dialog's caller removes the dialog in the same callback that acts, so dialogs use `close { ... }`, which runs the action after exit completes; a replacement presentation cancels it.
+Use `PopupSurfaceMotion` through the shared alert or keyboard-safe popup boundary. It owns growth, visibility, input retirement and completion. Menus and alert dialogs grow in place and take taps once half grown; a measured morph and other surfaces keep input closed until they settle. Only the first accepted terminal action runs. A dropdown menu stays composed through its exit, so its row uses `closeNow { ... }` and acts on the tap while the menu animates out. The exiting menu gives up focus, keys, Back and outside taps at once. A dialog's caller removes the dialog in the same callback that acts, so dialogs use `close { ... }`, which runs the action after exit completes; a replacement presentation cancels it.
 
 Submission that can fail and leave a dialog open remains with the business owner. Busy dismissals must be rejected before starting exit. Bind destructive or consent callbacks to the exact owner and request accepted by the button; capture its selection before exit starts.
 
