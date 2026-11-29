@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-040"
         ]
+      },
+      {
+        "surface": "PublicJpegLinkedPreviews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt",
+        "anchor": "fun PublicJpegLinkedPreviews(",
+        "test_ids": [
+          "MED-040"
+        ]
       }
     ],
     "string_resources": [

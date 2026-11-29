@@ -59,6 +59,14 @@
         ]
       },
       {
+        "surface": "Shell Activity lifecycle pauses chat-list publication in the background",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "mainShellProcessState.observeChatListHost(lifecycle)",
+        "test_ids": [
+          "CHL-015"
+        ]
+      },
+      {
         "surface": "Bootstrap starts in onCreate before first composition",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
         "anchor": "lifecycleScope.launch { appState.bootstrap() }",

@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,10 +25,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +55,7 @@ import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlin.math.roundToInt
 
 private object ChoiceDialogDefaults {
     /** AlertDialog owns a 24 dp content inset; rows extend 16 dp into it and keep an 8 dp gutter. */
@@ -151,7 +160,10 @@ internal fun WhiteNoiseDialogChoiceRow(
     }
 }
 
-/** A rounded choice with wrapping text and one radio accessibility target across the whole row. */
+/**
+ * A rounded choice with wrapping text and one radio accessibility target across the whole row. [leading] is an
+ * optional decorative cue drawn between the radio and the text, such as a language flag; it stays out of semantics.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseChoiceRow(
@@ -164,6 +176,7 @@ internal fun WhiteNoiseChoiceRow(
     enabled: Boolean = true,
     accessibilityLabel: String? = null,
     highlightSelected: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier =
@@ -187,6 +200,9 @@ internal fun WhiteNoiseChoiceRow(
             enabled = enabled,
             modifier = Modifier.clearAndSetSemantics {},
         )
+        if (leading != null) {
+            Box(Modifier.padding(start = ChoiceDialogDefaults.RowOverhang).clearAndSetSemantics {}) { leading() }
+        }
         Column(
             Modifier
                 .weight(1f)
@@ -376,50 +392,135 @@ internal data class SpeechChoice(
     val subtitle: String? = null,
     val enabled: Boolean = true,
     val accessibilityLabel: String? = null,
+    val keepOpen: Boolean = false,
     val onClick: () -> Unit,
 )
 
 /**
- * Dialog of speech options. Unlike [ChoiceDialog] each row carries its own availability and action, because an
- * engine or voice can be listed while it cannot be chosen (not installed, network-only, ambiguous identity).
+ * An editor that [SpeechChoiceDialog] shows in place of its rows, such as the custom speech rate: [title] replaces
+ * the dialog title, [content] is the editor, [confirm] applies it, and Back (the button or system Back) runs
+ * [onBack] to return to the rows. No second dialog opens (docs/ui-patterns.md, single-choice pickers).
  */
-@Suppress("FunctionNaming")
+internal class SpeechChoiceEditor(
+    val title: String,
+    val onBack: () -> Unit,
+    val content: @Composable PopupSurfaceMotion.() -> Unit,
+    val confirm: @Composable PopupSurfaceMotion.() -> Unit,
+)
+
+/**
+ * Dialog of speech options. Unlike [ChoiceDialog] each row carries its own availability and action, because an
+ * engine or voice can be listed while it cannot be chosen (not installed, network-only, ambiguous identity). A tap
+ * applies and closes, except a [SpeechChoice.keepOpen] row, which opens [editor] in the same dialog.
+ */
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun SpeechChoiceDialog(
     title: String,
     choices: List<SpeechChoice>,
     onDismiss: () -> Unit,
+    editor: SpeechChoiceEditor? = null,
 ) {
+    // The dialog keeps its first dismissal check, so the check reads the current editor, not the first one.
+    val currentEditor by rememberUpdatedState(editor)
+    // Held outside the editor branch, so Back from the editor returns to the rows where they were.
+    val choicesScroll = rememberScrollState()
+    val rows = remember { SpeechChoiceRows() }
+    val density = LocalDensity.current
+    val budget = with(density) { SpeechChoiceDialogMaxHeight.roundToPx() }
+    val peek = with(density) { SpeechChoicePeek.roundToPx() }
+    val listHeight =
+        with(density) { choiceListHeightCap(rows.bounds.filterKeys { it < choices.size }.values, budget, peek).toDp() }
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        // With the editor open, Back returns to the rows rather than closing the dialog.
+        dismissEnabled = { currentEditor == null },
+        title = { Text(editor?.title ?: title) },
         text = {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = SpeechChoiceDialogMaxHeight)
-                    .fadingVerticalScroll(rememberScrollState())
-                    .selectableGroup(),
-            ) {
-                choices.forEachIndexed { index, choice ->
-                    WhiteNoiseDialogChoiceRow(
-                        title = choice.title,
-                        selected = choice.selected,
-                        onClick = { close(choice.onClick) },
-                        modifier = Modifier.testTag("speech.choice.$index"),
-                        subtitle = choice.subtitle,
-                        enabled = choice.enabled && acceptsInput,
-                        accessibilityLabel = choice.accessibilityLabel,
-                    )
+            if (editor != null) {
+                BackHandler(onBack = editor.onBack)
+                editor.content(this)
+            } else {
+                val selectedIndex = choices.indexOfFirst { it.selected }
+                RevealSelectedRowOnce(rows, choices.size, selectedIndex, choicesScroll, budget, peek)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = listHeight)
+                        .fadingVerticalScroll(choicesScroll)
+                        .selectableGroup(),
+                ) {
+                    choices.forEachIndexed { index, choice ->
+                        // The box's parent is the list content, so its position is the row's place in the list.
+                        Box(
+                            Modifier.onPlaced { placed ->
+                                val top = placed.positionInParent().y.roundToInt()
+                                val bounds = top until top + placed.size.height
+                                if (rows.bounds[index] != bounds) rows.bounds[index] = bounds
+                            },
+                        ) {
+                            WhiteNoiseDialogChoiceRow(
+                                title = choice.title,
+                                selected = choice.selected,
+                                onClick = { if (choice.keepOpen) choice.onClick() else close(choice.onClick) },
+                                modifier = Modifier.testTag("speech.choice.$index"),
+                                subtitle = choice.subtitle,
+                                enabled = choice.enabled && acceptsInput,
+                                accessibilityLabel = choice.accessibilityLabel,
+                            )
+                        }
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = dismiss,
-                enabled = acceptsInput,
-            ) { Text(stringResource(R.string.cancel)) }
+            if (editor != null) {
+                editor.confirm(this)
+            } else {
+                TextButton(onClick = dismiss, enabled = acceptsInput) { Text(stringResource(R.string.cancel)) }
+            }
         },
+        dismissButton =
+            editor?.let {
+                {
+                    TextButton(
+                        onClick = it.onBack,
+                        enabled = acceptsInput,
+                        modifier = Modifier.testTag("speech.editor.back"),
+                    ) { Text(stringResource(R.string.back)) }
+                }
+            },
+    )
+}
+
+/**
+ * The catalog form of [SpeechChoiceDialog] for a list someone browses, such as the read-aloud voices: the same
+ * choices on a [WhiteNoiseChoicePage] with Back, where a tap runs the choice and returns to the opener. Rows keep
+ * the dialog's `speech.choice.<index>` tags.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun SpeechChoicePage(
+    title: String,
+    choices: List<SpeechChoice>,
+    onDismiss: () -> Unit,
+) {
+    WhiteNoiseChoicePage(
+        title = title,
+        choices =
+            choices.map { choice ->
+                WhiteNoisePageChoice(
+                    value = choice,
+                    title = choice.title,
+                    subtitle = choice.subtitle,
+                    accessibilityLabel = choice.accessibilityLabel,
+                    enabled = choice.enabled,
+                )
+            },
+        selected = choices.firstOrNull { it.selected },
+        onSelect = { it.onClick() },
+        onDismiss = onDismiss,
+        rowTag = { index, _ -> "speech.choice.$index" },
     )
 }
 

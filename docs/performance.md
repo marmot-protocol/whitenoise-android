@@ -1189,9 +1189,23 @@ hot path: startup through the chat list, inbound share routing or the recipient
 picker, conversation open, transcript rendering or scrolling, or the member
 roster. Also regenerate after a MarmotKit, Compose or AGP upgrade that changes
 those paths, and add a generator journey when a new hot path deserves coverage.
-Profile age alone does not justify regeneration. Compare matching release-like
-runs of `StartupBenchmark` and `ConversationScrollBenchmark` with and without the
-update, and report neutral or adverse results as well.
+Profile age alone does not justify regeneration, but drift does. Rules name methods
+by exact signature, and Compose appends a hash of the parameter types to a
+composable that takes inline-class parameters (`ComposerBar-uw92nbY`), so a
+parameter change renames the method and its rule stops matching. ART ignores
+such rules and runs that code interpreted. CI's `Check Baseline Profile drift`
+step runs `scripts/baseline_profile_drift.py` on `devZapstoreBenchmarkRelease`
+and warns when more than 10% of the app's method rules (excluding
+`$$ExternalSynthetic` lambdas) name no method in it:
+
+```bash
+python3 scripts/baseline_profile_drift.py \
+  --apk app/build/outputs/apk/devZapstore/benchmarkRelease/app-dev-zapstore-universal-benchmarkRelease.apk
+```
+
+Compare matching release-like runs of `StartupBenchmark` and
+`ConversationScrollBenchmark` with and without the update, and report neutral or
+adverse results as well.
 
 ## Compose compiler reports
 

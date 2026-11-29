@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -261,6 +262,9 @@ internal class ComposerTextState(
         val textChanged = value.text != valueState.value.text
         updateValue(value)
         if (textChanged) userTextEditRevision += 1L
+        // Without this the recomposer hears of the write only after some unrelated one, and an insert built on the
+        // still-composed value drops this edit.
+        Snapshot.sendApplyNotifications()
         return textChanged
     }
 
@@ -1065,14 +1069,13 @@ internal fun ComposerBar(
         val automaticComposerCeilingPx = with(density) { automaticComposerCeiling.toPx() }
         val composerHeightTransitionActive =
             composerHeightTransitionEpoch != completedComposerHeightTransitionEpoch
-        val currentAutomaticEstimate = automaticLayoutEstimate?.takeIf { it.first == textFieldValue }
         val sizingEstimateNeeded =
             composerExpansion.mode != ComposerExpansionMode.Automatic || composerHeightTransitionActive
+        // Read only when used: the pill writes a new estimate per edit, which would recompose this content again.
+        val currentAutomaticEstimate =
+            if (sizingEstimateNeeded) automaticLayoutEstimate?.takeIf { it.first == textFieldValue } else null
         val automaticHeightPx =
-            if (sizingEstimateNeeded &&
-                currentAutomaticEstimate != null &&
-                currentAutomaticEstimate != measuredAutomaticLayoutEstimate
-            ) {
+            if (currentAutomaticEstimate != null && currentAutomaticEstimate != measuredAutomaticLayoutEstimate) {
                 currentAutomaticEstimate.second
             } else {
                 automaticComposerHeightPx
@@ -1547,14 +1550,10 @@ internal fun ComposerBar(
                         }
                     }
                 val toolbarBindings =
-                    ComposerToolbarBindings(
+                    rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
-                        settings = renderedToolbar.first,
-                        shortcuts = renderedToolbar.second,
-                        attachmentActions =
-                            attachmentActions.mapValues { (_, action) ->
-                                { if (canActivateToolbar()) action() }
-                            },
+                        toolbar = renderedToolbar,
+                        attachmentActions = attachmentActions,
                         transactionActive = transactionActive,
                         onCustomize = beginCustomization,
                         canActivate = canActivateToolbar,
