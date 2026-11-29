@@ -16,7 +16,10 @@ import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -200,6 +203,38 @@ class PublicJpegPreviewsTest {
             val restored = requireNotNull(loader.load("alice", url, { true }, fetch = fetch))
             org.junit.Assert.assertSame(restored, loader.load("alice", url, { true }, fetch = fetch))
             assertEquals(2, calls)
+        }
+
+    /** A memory hit never queues behind another preview's download, and keeps the owner key and consent gate. */
+    @Test
+    fun cachedPreviewReturnsWhileAnotherDownloadHoldsTheWorker() =
+        runBlocking {
+            val output = ByteArrayOutputStream()
+            val seed = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+            assertTrue(seed.compress(Bitmap.CompressFormat.JPEG, 80, output))
+            val bytes = output.toByteArray()
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val url = "https://images.example/$hash.jpg"
+            val loader = PublicJpegPreviewLoader()
+            val cached = requireNotNull(loader.load("alice", url, { true }) { _, _ -> bytes })
+            val started = CompletableDeferred<Unit>()
+            val download =
+                async {
+                    loader.load("alice", "https://images.example/$digest.jpg", { true }) { _, _ ->
+                        started.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+            started.await()
+            val hit =
+                withTimeout(1_000) {
+                    loader.load("alice", url, { true }) { _, _ -> error("a cached preview is not fetched again") }
+                }
+            org.junit.Assert.assertSame(cached, hit)
+            org.junit.Assert.assertSame(cached, loader.cached("alice", url) { true })
+            assertNull("consent still gates a memory hit", loader.cached("alice", url) { false })
+            assertNull("pixels stay scoped to their owner", loader.cached("bob", url) { true })
+            download.cancelAndJoin()
         }
 
     @Test

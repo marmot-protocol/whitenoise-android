@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -130,8 +131,22 @@ private fun PublicJpegLinkedPreviews(
     val enabled = accountId != null && choices[accountId] == true
     val generation = appState.runtimeGeneration
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // A preview already decoded in memory is in the first frame, behind the same gate the loader applies; only
+    // a miss waits for the effect below.
     var images by remember(accountRef, messageId, urls, enabled, generation, accountId, policy) {
-        mutableStateOf<List<ImageBitmap>>(emptyList())
+        val cached: List<Bitmap> =
+            if (!enabled || accountRef == null) {
+                emptyList()
+            } else {
+                val allowed = {
+                    preferences.enabled(accountId) &&
+                        publicJpegPreviewOwnerCurrent(appState, accountRef, accountId, generation) &&
+                        appState.publicJpegPreviewNetworkAllowed()
+                }
+                val owner = "$generation:$accountId"
+                urls.mapNotNull { url -> appState.publicJpegPreviewLoader.cached(owner, url, allowed) }
+            }
+        mutableStateOf(cached)
     }
     LaunchedEffect(accountRef, messageId, urls, enabled, generation, accountId, lifecycle, policy) {
         if (!enabled || accountRef == null || urls.isEmpty()) return@LaunchedEffect
@@ -155,13 +170,14 @@ private fun PublicJpegLinkedPreviews(
                                 fetch = { target, maxBytes ->
                                     appState.marmot().downloadProfileImage(target, maxBytes)
                                 },
-                            )?.asImageBitmap()
+                            )
                     }
+                // The same cached bitmaps compare equal, so a fully seeded bubble does not recompose here.
                 if (allowed()) images = loaded
             }
         }
     }
-    images.forEach { image -> PublicJpegPreviewImage(image) }
+    images.forEach { bitmap -> PublicJpegPreviewImage(remember(bitmap) { bitmap.asImageBitmap() }) }
 }
 
 @Composable
