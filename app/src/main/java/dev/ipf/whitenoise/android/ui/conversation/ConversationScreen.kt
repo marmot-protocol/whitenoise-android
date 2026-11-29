@@ -1058,7 +1058,7 @@ internal fun ConversationScreen(
         reconciled.forEach { (messageId, selection) ->
             if (selectedMessages[messageId] != selection) selectedMessages[messageId] = selection
         }
-        translator.acknowledgeTimelineRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
+        translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
         if (selectedMessages.isEmpty()) {
             batchForwardSnapshot = null
             showBatchDeleteConfirm = false

@@ -136,7 +136,7 @@ class MessageTranslationStateTest {
                 )
                 assertEquals(ObservedMessage.Removed, controller.observedMessage(other.messageIdHex))
                 // The screen acknowledges the removal; that path retires the language even before any observation.
-                session.acknowledgeTimelineRemovals(
+                session.replyLanguage.retireRemovals(
                     controller.pendingTimelineRemovedMessageIds,
                     controller::acknowledgeTimelineRemovals,
                 )

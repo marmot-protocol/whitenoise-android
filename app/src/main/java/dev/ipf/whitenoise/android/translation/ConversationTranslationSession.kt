@@ -135,15 +135,6 @@ internal class ConversationTranslationSession(
         capacityRevision += 1L
     }
 
-    /** An authoritative removal can name the selected reply after its bubble left composition; retire it first. */
-    fun acknowledgeTimelineRemovals(
-        messageIds: Set<String>,
-        acknowledge: (Set<String>) -> Unit,
-    ) {
-        messageIds.forEach { replyLanguage.revisionObserved(it, null) }
-        acknowledge(messageIds)
-    }
-
     fun toggle(source: TranslationSource) {
         renditions[source]?.let { renditions[source] = it.copy(showTranslation = !it.showTranslation) }
     }
@@ -231,6 +222,15 @@ internal class ReplyLanguageEvidence {
         observedRevision = observed
         observedRemoved = observed == null
         if (observed != revision) clear()
+    }
+
+    /** An authoritative removal can name the selected reply after its bubble left composition; retire it first. */
+    fun retireRemovals(
+        messageIds: Set<String>,
+        acknowledge: (Set<String>) -> Unit,
+    ) {
+        messageIds.forEach { revisionObserved(it, null) }
+        acknowledge(messageIds)
     }
 
     /** Offer retained evidence only to the same selected reply. */
