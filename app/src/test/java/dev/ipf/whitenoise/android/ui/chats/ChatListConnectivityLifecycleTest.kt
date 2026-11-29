@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -317,6 +318,50 @@ class ChatListConnectivityLifecycleTest {
         }
         composeRule.waitForIdle()
         assertEquals("a resume while the list was away revalidates once on return", 2, foregroundCount)
+    }
+
+    /**
+     * Settings keeps the shell in place and replaces only the list's content, so the list leaves
+     * composition and returns under the same host. That return is not a resume either.
+     */
+    @Test
+    fun returningFromSettingsInTheSameShellDoesNotRevalidate() {
+        val lifecycleOwner = StartedLifecycleOwner()
+        val owner = Any()
+        var stack by mutableStateOf(listOf<ShellRoute>(ShellRoute.Chats))
+        var foregroundCount = 0
+        var listCompositions = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                ShellNavDisplay(stack = stack) { route ->
+                    if (route == ShellRoute.Chats) {
+                        remember { listCompositions += 1 }
+                        ConnectivityEdgeRefreshEffects(
+                            effectOwner = owner,
+                            activeAccountRef = ACCOUNT,
+                            runtimeGeneration = RUNTIME_GENERATION,
+                            hasValidatedInternet = true,
+                            relaysConnected = true,
+                            foregroundEpoch = rememberConnectivityForegroundEpoch(),
+                            revalidateConnectionReadiness = { error("explicit sources must be used") },
+                            revalidateOnForeground = { foregroundCount += 1 },
+                            revalidateOnRelaySample = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first composition revalidates the foreground it starts in", 1, foregroundCount)
+
+        repeat(2) {
+            composeRule.runOnUiThread { stack = listOf(ShellRoute.Chats, ShellRoute.Settings(detail = null)) }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { stack = listOf(ShellRoute.Chats) }
+            composeRule.waitForIdle()
+        }
+        assertEquals("the list left composition under Settings and returned each time", 3, listCompositions)
+        assertEquals("returning from Settings within the same foreground is not a resume", 1, foregroundCount)
     }
 
     /** Retained readiness and source counters around the production lifecycle effects. */

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /**
@@ -40,8 +41,25 @@ import java.util.WeakHashMap
  */
 private class HostForegroundEpoch {
     var epoch by mutableIntStateOf(0)
-    var revalidated: Any? = null
+    private var revalidated: ForegroundRevalidation? = null
     private var observed = false
+
+    /**
+     * Records foreground [epoch] for [owner], [accountRef] and [runtimeGeneration] and returns true when
+     * it was not already revalidated for them. The owner is held weakly, so a replaced controller is
+     * not kept alive for the rest of the host's life.
+     */
+    fun claimRevalidation(epoch: Int, owner: Any, accountRef: String?, runtimeGeneration: Int): Boolean {
+        val previous = revalidated
+        val claimed =
+            previous == null ||
+                previous.owner.get() != owner ||
+                previous.accountRef != accountRef ||
+                previous.runtimeGeneration != runtimeGeneration ||
+                previous.epoch != epoch
+        if (claimed) revalidated = ForegroundRevalidation(WeakReference(owner), accountRef, runtimeGeneration, epoch)
+        return claimed
+    }
 
     /** Counts every later `ON_START`. The registration replay counts the start already under way. */
     fun observe(lifecycle: Lifecycle) {
@@ -51,9 +69,20 @@ private class HostForegroundEpoch {
     }
 }
 
+private class ForegroundRevalidation(
+    val owner: WeakReference<Any>,
+    val accountRef: String?,
+    val runtimeGeneration: Int,
+    val epoch: Int,
+)
+
 // Main thread only, like the lifecycles it is keyed by. Weak keys let a destroyed host go.
 private val hostForegroundEpochs = WeakHashMap<Lifecycle, HostForegroundEpoch>()
 
+/**
+ * The foreground count of the shell's host lifecycle, or of the local lifecycle outside the shell.
+ * Scene lifecycles are skipped because the shell recreates them on every return to the list.
+ */
 @Composable
 private fun rememberHostForegroundEpoch(): HostForegroundEpoch {
     val lifecycle = (LocalShellHostLifecycleOwner.current ?: LocalLifecycleOwner.current).lifecycle
@@ -210,11 +239,13 @@ internal fun ConnectivityEdgeRefreshEffects(
 ) {
     val host = rememberHostForegroundEpoch()
     LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch) {
-        val foreground = listOf(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch)
         // Returning from a conversation re-enters composition within the same foreground, which this
         // owner, account and runtime already revalidated.
-        if (foregroundEpoch > 0 && hasValidatedInternet && host.revalidated != foreground) {
-            host.revalidated = foreground
+        if (
+            foregroundEpoch > 0 &&
+            hasValidatedInternet &&
+            host.claimRevalidation(foregroundEpoch, effectOwner, activeAccountRef, runtimeGeneration)
+        ) {
             revalidateOnForeground()
         }
     }
