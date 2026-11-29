@@ -37,12 +37,18 @@ class IncomingLanguageDetectorTest {
         assertNull(detector.detect("অসমীয়া ভাষা অসমৰ মানুহে ব্যৱহাৰ কৰা এটা ভাৰতীয় ভাষা।"))
     }
 
-    /** Nynorsk is ranked with its neighbours, wins as a source only and never becomes a Danish or Bokmål reply. */
+    /** Nynorsk is ranked with its neighbours and wins as a source only, never as a Danish or Bokmål reply. */
     @Test
     fun nynorskIsRankedAsSourceOnlyAndNotSuggestedAsDanish() {
         val nynorsk = "Eg har ikkje høyrt noko frå dei enno, men eg vonar at dei kjem heim i morgon."
         assertEquals("nn", detector.detect(nynorsk))
-        assertEquals("nn", detector.detect("Eg trur ikkje vi rekk det i dag, men vi kan prøve igjen i morgon ettermiddag om du har tid."))
+        assertEquals(
+            "nn",
+            detector.detect(
+                "Eg trur ikkje vi rekk det i dag, men vi kan prøve igjen i morgon ettermiddag " +
+                    "om du har tid.",
+            ),
+        )
         assertTrue(OfflineTranslatorLanguageCatalog.supportsSource("nn"))
         assertFalse(OfflineTranslatorLanguageCatalog.supportsTarget("nn"))
 
@@ -52,7 +58,10 @@ class IncomingLanguageDetectorTest {
         )
         assertEquals(
             "nb",
-            detector.detect("Hvis du vil, kan vi spise middag sammen etter jobben i morgen. Jeg vet om en hyggelig restaurant i sentrum."),
+            detector.detect(
+                "Hvis du vil, kan vi spise middag sammen etter jobben i morgen. " +
+                    "Jeg vet om en hyggelig restaurant i sentrum.",
+            ),
         )
     }
 
