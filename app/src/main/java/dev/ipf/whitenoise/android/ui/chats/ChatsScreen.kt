@@ -1779,7 +1779,7 @@ internal fun ChatsScreen(
                     menuActionsCurrent() && swipeEnabled && visible && appState.swipePreferences.state == swipeSettings
                 }
                 ChatSwipeActions(
-                    owner = listOf(controller, rowId, menuAccount, menuRuntime, item.actions, item.projection),
+                    owner = rememberOwner(controller, rowId, menuAccount, menuRuntime, item.actions, item.projection),
                     settings = swipeSettings,
                     enabled = swipeEnabled,
                     leftAllowed = chatSwipeAllowed(swipeSettings.chatLeft, item, appState.activeAccount?.accountIdHex),

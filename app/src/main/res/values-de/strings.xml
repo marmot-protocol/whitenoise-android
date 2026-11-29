@@ -1856,6 +1856,9 @@
     <string name="amber_signin_waiting_proof">Identitätsnachweis im Signer signieren (Schritt 2 von 2)…</string>
     <string name="tts_settings_engine_local">Sprachausgabe auf dem Gerät</string>
     <string name="tts_settings_engine_unknown">Kann Netzwerk-Sprache nutzen</string>
+    <string name="tts_settings_engine_system_default">Systemstandard. %1$s</string>
+    <string name="tts_settings_engine_not_chosen">Nicht ausgewählt</string>
+    <string name="speech_choose_engine">Wähle eine Sprachausgabe-Engine, um Vorlesen zu nutzen.</string>
     <string name="mute">Stumm</string>
     <string name="mute_dialog_title">Nachrichten stummschalten</string>
     <string name="mute_dialog_description">Andere sehen nicht, dass du diesen Chat stummgeschaltet hast.</string>

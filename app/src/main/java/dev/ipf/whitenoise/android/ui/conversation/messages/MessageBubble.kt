@@ -702,8 +702,8 @@ internal fun MessageBubble(
     val openForwardPayload =
         surfaces.forwardSnapshot?.takeIf { it is ForwardMessagePayload.Text || forwardPayload != null }
     val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
-    LaunchedEffect(surfaces.forwardSheetOpen, openForwardPayload) {
-        if (surfaces.forwardSheetOpen && openForwardPayload == null) {
+    if (surfaces.forwardSheetOpen && openForwardPayload == null) {
+        LaunchedEffect(Unit) {
             surfaces.forwardSheetOpen = false
             surfaces.forwardSnapshot = null
             onActionMenuOpenChange(false)
@@ -753,8 +753,8 @@ internal fun MessageBubble(
     }
     // A deleted message is inert: tear down every live-message surface if the
     // message is deleted out from under it (optimistic or remote delete).
-    LaunchedEffect(deleted) {
-        if (deleted) {
+    if (deleted) {
+        LaunchedEffect(Unit) {
             surfaces.messageShareJob?.cancel()
             surfaces.messageShareJob = null
             onActionMenuOpenChange(false)
@@ -770,8 +770,8 @@ internal fun MessageBubble(
             surfaces.messageShareInFlight = false
         }
     }
-    LaunchedEffect(actionsReadOnly, isPollRecord) {
-        if (isPollRecord && actionsReadOnly) {
+    if (isPollRecord && actionsReadOnly) {
+        LaunchedEffect(Unit) {
             if (isActionMenuOpen) onActionMenuOpenChange(false)
             surfaces.emojiPickerOpen = false
             surfaces.reactionSheetOpen = false
@@ -781,8 +781,8 @@ internal fun MessageBubble(
     LaunchedEffect(deleteCapability.canDeleteAtAll) {
         if (!deleteCapability.canDeleteAtAll) surfaces.deleteDialogOpen = false
     }
-    LaunchedEffect(selectionMode) {
-        if (selectionMode) {
+    if (selectionMode) {
+        LaunchedEffect(Unit) {
             onActionMenuOpenChange(false)
             onTextSelectionModeChange(false)
             surfaces.forwardSheetOpen = false

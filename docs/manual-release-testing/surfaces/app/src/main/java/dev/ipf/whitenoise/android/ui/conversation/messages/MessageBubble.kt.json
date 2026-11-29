@@ -257,6 +257,15 @@
         "test_ids": [
           "MSG-010"
         ]
+      },
+      {
+        "surface": "Idle bubble skips selection, deletion, poll and forward effects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
+        "anchor": "if (selectionMode) {",
+        "test_ids": [
+          "MSG-004",
+          "MSG-010"
+        ]
       }
     ],
     "message_rendering_contracts": [
