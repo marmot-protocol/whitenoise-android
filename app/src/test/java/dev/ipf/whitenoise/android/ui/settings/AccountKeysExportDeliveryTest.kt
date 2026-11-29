@@ -555,13 +555,15 @@ class AccountKeysExportDeliveryTest {
 
     /** The encrypted backup shares the save path and its interruption cleanup. */
     @Test
-    fun encryptedSaveStoppedBeforeProviderOpenDiscardsTheEmptyDocument() =
+    fun encryptedSaveStoppedBeforeProviderOpenDiscardsTheEmptyDocument() {
         assertStoppedBeforeProviderOpen(encrypted = true)
+    }
 
     /** The failure belongs to the original account; sign-out while stopped leaves only the cleanup. */
     @Test
-    fun saveStoppedBeforeProviderOpenShowsNoFailureAfterSignOut() =
+    fun saveStoppedBeforeProviderOpenShowsNoFailureAfterSignOut() {
         assertStoppedBeforeProviderOpen(encrypted = false, signOutWhileStopped = true)
+    }
 
     /** Holds the admitted save on the main thread, stops the screen, and checks the cleanup and returned feedback. */
     private fun assertStoppedBeforeProviderOpen(
