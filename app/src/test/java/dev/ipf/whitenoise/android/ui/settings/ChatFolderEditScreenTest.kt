@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -408,6 +410,77 @@ class ChatFolderEditScreenTest {
         assertTrue(closed)
     }
 
+    /** An empty group added just before Back, with no recomposition between, keeps the last valid stored rule. */
+    @Test
+    fun invalidAdvancedEditBeforeBackKeepsLastValidRule() {
+        val appState = appState()
+        val saved = saveValidSmartRule(appState)
+        var closed = false
+        renderEditor(appState, onClose = { closed = true })
+        addEmptyGroupWithoutRecomposing()
+        composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        assertTrue(closed)
+        assertEquals(saved, ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+    }
+
+    /** Leaving the screen in the same frame as an invalid advanced edit keeps the last valid stored rule. */
+    @Test
+    fun invalidAdvancedEditBeforeDisposalKeepsLastValidRule() {
+        val appState = appState()
+        val saved = saveValidSmartRule(appState)
+        val shown = mutableStateOf(true)
+        renderEditor(appState, onClose = {}, shown = shown)
+        addEmptyGroupWithoutRecomposing()
+        shown.value = false
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).assertDoesNotExist()
+        assertEquals(saved, ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+    }
+
+    /** A complete advanced edit made just before Back still autosaves. */
+    @Test
+    fun validAdvancedEditBeforeBackStillSaves() {
+        val appState = appState()
+        val saved = saveValidSmartRule(appState)
+        var closed = false
+        renderEditor(appState, onClose = { closed = true })
+        openAdvancedGroupOptions()
+        composeRule.onNodeWithTag("folder.not.").performClick()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_not_hint)).performClick()
+        composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        assertTrue(closed)
+        val stored = ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)
+        assertTrue(stored != saved)
+        assertEquals(true, SmartFolderCodec.decode(stored?.smartFilter!!)?.not)
+    }
+
+    private fun saveValidSmartRule(appState: WhiteNoiseAppState): ChatFolderRule {
+        val store = appState.chatFolderPreferences
+        store.foldersFor(ACCOUNT_REF)
+        val saved = ChatFolderRule(smartFilter = SmartFolderCodec.encode(defaultSmartFolder()))
+        store.commitFolderDraft(ACCOUNT_REF, SYSTEM_UNREAD, null, "", emptySet(), saved)
+        return requireNotNull(store.folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+    }
+
+    private fun openAdvancedGroupOptions() {
+        composeRule
+            .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
+            .performScrollToNode(hasTestTag("folder.quick.advanced"))
+        composeRule.onNodeWithTag("folder.quick.advanced").performClick()
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.options."))
+        composeRule.onNodeWithTag("folder.options.").performClick()
+        val addGroup = app.getString(R.string.smart_folder_group)
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(addGroup))
+    }
+
+    /** Adds an empty, invalid subgroup and stops the clock so no recomposition observes it. */
+    private fun addEmptyGroupWithoutRecomposing() {
+        openAdvancedGroupOptions()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
+    }
+
     /** A new folder's first filter opens quick controls, and the condition tree appears only behind Advanced. */
     @Test
     fun newFolderEntersAutomaticRulesOnlyAfterExplicitChoice() {
@@ -442,17 +515,20 @@ class ChatFolderEditScreenTest {
         onClose: () -> Unit,
         folderId: String? = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID,
         initialManualChatIds: Set<String> = emptySet(),
+        shown: State<Boolean> = mutableStateOf(true),
     ) {
         composeRule.setContent {
             WhiteNoiseTheme {
                 Surface {
-                    ChatFolderEditScreen(
-                        appState = appState,
-                        accountRef = ACCOUNT_REF,
-                        folderId = folderId,
-                        onClose = onClose,
-                        initialManualChatIds = initialManualChatIds,
-                    )
+                    if (shown.value) {
+                        ChatFolderEditScreen(
+                            appState = appState,
+                            accountRef = ACCOUNT_REF,
+                            folderId = folderId,
+                            onClose = onClose,
+                            initialManualChatIds = initialManualChatIds,
+                        )
+                    }
                 }
             }
         }
@@ -491,6 +567,7 @@ class ChatFolderEditScreenTest {
 
     private companion object {
         const val ACCOUNT_REF = "acct-a"
+        const val SYSTEM_UNREAD = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
         val ACCOUNT_HEX = "a".repeat(64)
     }
 }

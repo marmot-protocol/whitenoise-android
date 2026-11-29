@@ -17,6 +17,8 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatFolderSort
+import dev.ipf.whitenoise.android.state.SmartFolderCodec
+import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -166,3 +168,14 @@ internal fun folderSortLabel(sort: ChatFolderSort): Int =
         ChatFolderSort.NAME -> R.string.folder_sort_name
         ChatFolderSort.UNREAD -> R.string.folder_sort_unread
     }
+
+/**
+ * Whether the editor may store [payload]: no automatic rule, the untouched payload it opened with (future or invalid
+ * payloads survive metadata edits while automatic matching stays disabled), or a complete valid tree. [root] is
+ * decoded only when needed.
+ */
+internal fun smartPayloadSavable(
+    payload: String?,
+    initial: String?,
+    root: () -> SmartFolderFilter.Group? = { payload?.let(SmartFolderCodec::decode) },
+): Boolean = payload == null || payload == initial || root()?.let(SmartFolderCodec::valid) == true
