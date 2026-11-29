@@ -11,6 +11,7 @@ internal class ChatListPresentationLifetime(
     private val publish: () -> Unit,
 ) {
     private var visible = true
+    private var hostStarted = true
     private var pending = false
     private var scheduled: Job? = null
     private var cleared = false
@@ -30,7 +31,17 @@ internal class ChatListPresentationLifetime(
     fun setVisible(value: Boolean) {
         if (cleared || visible == value) return
         visible = value
-        if (visible && (pending || scheduled != null)) publish()
+        flushIfShown()
+    }
+
+    /**
+     * A stopped or destroyed host Activity hides the list like navigation does, so background updates skip
+     * visible publication and enrichment. Starting again publishes before the first resumed frame.
+     */
+    fun setHostStarted(value: Boolean) {
+        if (cleared || hostStarted == value) return
+        hostStarted = value
+        flushIfShown()
     }
 
     /** Called after account unread publication, which must continue while the list is hidden. */
@@ -38,8 +49,8 @@ internal class ChatListPresentationLifetime(
         if (cleared) return false
         scheduled?.cancel()
         scheduled = null
-        pending = !visible
-        return visible
+        pending = !shown
+        return shown
     }
 
     /** Retires queued work from an old binding while preserving whether the screen is visible. */
@@ -53,6 +64,14 @@ internal class ChatListPresentationLifetime(
     fun clear() {
         cleared = true
         reset()
+    }
+
+    private val shown: Boolean
+        get() = visible && hostStarted
+
+    /** Publishes once on becoming shown when updates were folded or queued while hidden. */
+    private fun flushIfShown() {
+        if (shown && (pending || scheduled != null)) publish()
     }
 
     private companion object {
