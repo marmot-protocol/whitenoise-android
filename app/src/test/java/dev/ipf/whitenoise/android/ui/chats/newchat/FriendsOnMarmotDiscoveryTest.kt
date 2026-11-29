@@ -266,7 +266,7 @@ class FriendsOnMarmotDiscoveryTest {
         }
 
     @Test
-    fun loadAfterAVisitKeepsItsPhaseAndIsSkippedWhileOneRuns() =
+    fun loadAfterAVisitKeepsItsPhaseAndIsDeferredWhileOneRuns() =
         runTest {
             val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
             val gate = CompletableDeferred<Unit>()
@@ -552,6 +552,98 @@ class FriendsOnMarmotDiscoveryTest {
         }
 
     /** Visits and cleanup run in the test scope, so advancing the scheduler drives them and the test awaits them. */
+    @Test
+    fun thrownRefreshFailurePublishesCommittedRows() =
+        runTest {
+            val reader = FakeReader(List(2) { row(it, UNKNOWN, checkedAt = null) })
+            reader.onRefresh = {
+                reader.rows = listOf(row(0, READY, checkedAt = now()), reader.rows[1])
+                throw MarmotKitException.Runtime("relay unreachable")
+            }
+            val discovery = discovery(reader)
+
+            discovery.start()
+            advanceUntilIdle()
+
+            val state = discovery.state.value
+            assertEquals(FriendsOnMarmotPhase.Failed, state.phase)
+            assertEquals(listOf(hex(0)), state.readyIds)
+            assertTrue(state.error!!.retryable)
+        }
+
+    @Test
+    fun newerLoadReplacesAReadThatCapturedOldRows() =
+        runTest {
+            val reader = FakeReader(listOf(row(0, READY, checkedAt = 1uL)))
+            val gate = CompletableDeferred<Unit>()
+            reader.onPage = { captured ->
+                gate.await()
+                captured
+            }
+            val discovery = discovery(reader)
+
+            discovery.load()
+            runCurrent()
+            reader.onPage = { it }
+            reader.rows = emptyList()
+            discovery.load()
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertTrue(discovery.state.value.loaded)
+            assertEquals(0, discovery.state.value.total)
+        }
+
+    @Test
+    fun loadDuringAVisitRereadsWhenTheVisitEnds() =
+        runTest {
+            val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
+            val gate = CompletableDeferred<Unit>()
+            reader.onRefresh = {
+                gate.await()
+                reader.rows = listOf(row(0, READY, checkedAt = now()))
+                status(FollowAvailabilityRefreshPhaseFfi.COMPLETE)
+            }
+            val discovery = discovery(reader)
+            var unfollowed = false
+            reader.onPage = { captured ->
+                if (unfollowed && discovery.state.value.phase == FriendsOnMarmotPhase.Done) emptyList() else captured
+            }
+
+            discovery.start()
+            runCurrent()
+            unfollowed = true
+            discovery.load()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(FriendsOnMarmotPhase.Done, discovery.state.value.phase)
+            assertEquals(0, discovery.state.value.total)
+        }
+
+    @Test
+    fun stopDuringARereadStartsItAgain() =
+        runTest {
+            val reader = FakeReader(listOf(row(0, READY, checkedAt = 1uL)))
+            val gate = CompletableDeferred<Unit>()
+            reader.onPage = { captured ->
+                gate.await()
+                captured
+            }
+            val discovery = discovery(reader)
+
+            discovery.load()
+            runCurrent()
+            reader.onPage = { it }
+            reader.rows = reader.rows + row(1, READY, checkedAt = 1uL)
+            discovery.stop()
+            advanceUntilIdle()
+
+            assertEquals(2, discovery.state.value.total)
+            assertEquals(listOf(hex(0), hex(1)), discovery.state.value.readyIds)
+        }
+
     private fun TestScope.discovery(
         reader: FakeReader,
         pending: MutableMap<String, Job> = mutableMapOf(),
@@ -574,6 +666,9 @@ class FriendsOnMarmotDiscoveryTest {
         var refreshes = 0
         var statusReads = 0
         var onCancel: suspend () -> Unit = {}
+
+        /** Receives the rows a page read captured and returns the rows it reports. */
+        var onPage: suspend (List<FollowAvailabilityFfi>) -> List<FollowAvailabilityFfi> = { it }
         var pageFailure: Exception? = null
         var statusValue = status(FollowAvailabilityRefreshPhaseFfi.IDLE)
         var onRefresh: suspend (Int) -> FollowAvailabilityRefreshStatusFfi = {
@@ -586,9 +681,10 @@ class FriendsOnMarmotDiscoveryTest {
         ): FollowAvailabilityPageFfi {
             pageFailure?.let { throw it }
             pageCursors += after
+            val visible = onPage(rows)
             val start = after?.toInt() ?: 0
-            val end = minOf(rows.size, start + limit.toInt())
-            return FollowAvailabilityPageFfi(rows.subList(start, end), end.takeIf { it < rows.size }?.toString())
+            val end = minOf(visible.size, start + limit.toInt())
+            return FollowAvailabilityPageFfi(visible.subList(start, end), end.takeIf { it < visible.size }?.toString())
         }
 
         override suspend fun status(): FollowAvailabilityRefreshStatusFfi {

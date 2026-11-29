@@ -33,14 +33,17 @@ internal class AppStateFollowAvailabilityReader(
         limit: UInt,
     ): FollowAvailabilityPageFfi = appState.marmotIo { followAvailabilityPage(accountRef, after, limit) }
 
-    override suspend fun status(): FollowAvailabilityRefreshStatusFfi =
-        appState.marmotIo { followAvailabilityStatus(accountRef) }
+    override suspend fun status(): FollowAvailabilityRefreshStatusFfi {
+        return appState.marmotIo { followAvailabilityStatus(accountRef) }
+    }
 
-    override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi =
-        appState.marmotIo { refreshFollowAvailability(accountRef) }
+    override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi {
+        return appState.marmotIo { refreshFollowAvailability(accountRef) }
+    }
 
-    override suspend fun cancel(operationId: ULong): Boolean =
-        appState.marmotIo { cancelFollowAvailability(accountRef, operationId) }
+    override suspend fun cancel(operationId: ULong): Boolean {
+        return appState.marmotIo { cancelFollowAvailability(accountRef, operationId) }
+    }
 }
 
 /**

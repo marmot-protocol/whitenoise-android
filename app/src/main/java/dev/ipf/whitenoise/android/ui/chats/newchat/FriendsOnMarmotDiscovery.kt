@@ -9,7 +9,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,20 +33,31 @@ internal class FriendsOnMarmotDiscovery(
 ) {
     private val mutableState = MutableStateFlow(FriendsOnMarmotState())
     val state: StateFlow<FriendsOnMarmotState> = mutableState.asStateFlow()
-    private var job: Job? = null
+    private var visitJob: Job? = null
+    private var readJob: Job? = null
     private var run = 0L
+
+    /** A follow change arrived while a visit was running; the visit rereads the rows when it ends. */
+    private var reloadPending = false
     private var visitStart: Long? = null
 
     /** The live visit's MDK refresh call, with the operation MDK reported before it began. */
     private var inFlight: InFlightRefresh? = null
 
-    /** Rereads the cached rows unless a visit is running; the last visit's counts and phase are kept. */
+    /**
+     * Rereads the cached rows; the last visit's counts and phase are kept. A newer call replaces an unfinished reread,
+     * and a call during a visit is deferred until the visit ends, so a follow change is never lost.
+     */
     @Suppress("TooGenericExceptionCaught") // An unreadable cache only leaves the entry's generic subtitle.
     fun load() {
-        if (job?.isActive == true) return
+        if (visitJob?.isActive == true) {
+            reloadPending = true
+            return
+        }
+        readJob?.cancel()
         val current = ++run
         val since = visitStart ?: nowSeconds()
-        job =
+        readJob =
             scope.launch {
                 try {
                     readAndPublish(current, since, phase = null)
@@ -57,7 +70,9 @@ internal class FriendsOnMarmotDiscovery(
 
     /** Begins a fresh visit; Try again calls this too, so earlier failures are checked again. */
     fun start() {
-        job?.cancel()
+        readJob?.cancel()
+        visitJob?.cancel()
+        reloadPending = false
         val current = ++run
         val sessionStart = nowSeconds()
         visitStart = sessionStart
@@ -65,14 +80,18 @@ internal class FriendsOnMarmotDiscovery(
             val phase = if (it.loaded) FriendsOnMarmotPhase.Checking else FriendsOnMarmotPhase.Loading
             it.copy(phase = phase, failed = 0, unchecked = 0, error = null)
         }
-        job = scope.launch { runVisit(current, sessionStart) }
+        visitJob = scope.launch { runVisit(current, sessionStart) }
     }
 
     /** Ends the visit. The ready rows stay for the entry count; later results are discarded. */
     fun stop() {
+        val reread = reloadPending || readJob?.isActive == true
         run++
-        job?.cancel()
-        job = null
+        visitJob?.cancel()
+        visitJob = null
+        readJob?.cancel()
+        readJob = null
+        reloadPending = false
         inFlight?.let { refresh ->
             inFlight = null
             cleanup.enqueue { cancelNativeRefresh(refresh.baseline) }
@@ -84,6 +103,7 @@ internal class FriendsOnMarmotDiscovery(
                 state.copy(phase = FriendsOnMarmotPhase.Idle)
             }
         }
+        if (reread) load()
     }
 
     @Suppress("TooGenericExceptionCaught") // Host and runtime failures keep the cached ready rows with a retry.
@@ -107,6 +127,10 @@ internal class FriendsOnMarmotDiscovery(
                     AppText.Resource(R.string.friends_on_marmot_error),
                 )
             update(current) { it.copy(phase = FriendsOnMarmotPhase.Failed, error = error) }
+        }
+        if (reloadPending && current == run) {
+            reloadPending = false
+            publishQuietly(current, sessionStart, phase = null)
         }
     }
 
@@ -137,7 +161,7 @@ internal class FriendsOnMarmotDiscovery(
                     }
                 }
                 FollowAvailabilityRefreshPhaseFfi.FAILED -> {
-                    publishQuietly(current, sessionStart)
+                    publishQuietly(current, sessionStart, FriendsOnMarmotPhase.Checking)
                     throw FollowAvailabilityRefreshFailed()
                 }
                 FollowAvailabilityRefreshPhaseFfi.CANCELLED -> {
@@ -159,20 +183,29 @@ internal class FriendsOnMarmotDiscovery(
         return summary
     }
 
-    /** Awaits one MDK refresh while polling its committed rows; an earlier screen's cancel lands first. */
+    /**
+     * Awaits one MDK refresh while polling its committed rows; an earlier screen's cancel lands first. A thrown failure
+     * still publishes the rows MDK committed before it.
+     */
+    @Suppress("TooGenericExceptionCaught") // Rethrown after the reread.
     private suspend fun refreshOnce(
         current: Long,
         sessionStart: Long,
     ): FollowAvailabilityRefreshStatusFfi {
         cleanup.awaitPending()
         val refresh = InFlightRefresh(baseline = reader.status().operationId)
-        if (current != run) throw CancellationException("visit ended")
+        currentCoroutineContext().ensureActive() // A visit that ended during the status read never begins a refresh.
         inFlight = refresh
         try {
             return coroutineScope {
                 val poll = launch { pollRows(current, sessionStart) }
                 try {
                     reader.refresh()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    publishQuietly(current, sessionStart, FriendsOnMarmotPhase.Checking)
+                    throw failure
                 } finally {
                     poll.cancel()
                 }
@@ -188,7 +221,7 @@ internal class FriendsOnMarmotDiscovery(
     ) {
         while (true) {
             delay(timing.pollMillis)
-            publishQuietly(current, sessionStart)
+            publishQuietly(current, sessionStart, FriendsOnMarmotPhase.Checking)
         }
     }
 
@@ -197,9 +230,10 @@ internal class FriendsOnMarmotDiscovery(
     private suspend fun publishQuietly(
         current: Long,
         sessionStart: Long,
+        phase: FriendsOnMarmotPhase?,
     ) {
         try {
-            readAndPublish(current, sessionStart, FriendsOnMarmotPhase.Checking)
+            readAndPublish(current, sessionStart, phase)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

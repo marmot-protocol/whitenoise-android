@@ -110,8 +110,10 @@ internal fun summarizeFollowAvailability(
 }
 
 /** MDK checks at most 100 follows per refresh, so a visit runs one round per hundred follows plus one. */
-internal fun followAvailabilityRoundCap(total: Int): Int =
-    (total + FOLLOW_AVAILABILITY_PAGE_LIMIT - 1) / FOLLOW_AVAILABILITY_PAGE_LIMIT + 1
+internal fun followAvailabilityRoundCap(total: Int): Int {
+    val pages = (total + FOLLOW_AVAILABILITY_PAGE_LIMIT - 1) / FOLLOW_AVAILABILITY_PAGE_LIMIT
+    return pages + 1
+}
 
 /**
  * Whether a visit should run another refresh round: follows still need a check, or this is the first round and only
