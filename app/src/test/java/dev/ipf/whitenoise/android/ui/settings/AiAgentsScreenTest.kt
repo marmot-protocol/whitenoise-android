@@ -47,6 +47,7 @@ class AiAgentsScreenTest {
     private var documentationOpens = true
     private var documentationHandOffs = 0
     private var backCount = 0
+    private var copySucceeds = true
 
     /** Claude Code joins the existing connectors without changing the Codex row's position. */
     @Test
@@ -173,7 +174,7 @@ class AiAgentsScreenTest {
                     onBack = {},
                     onCopy = { label, value ->
                         copies += label to value
-                        true
+                        copySucceeds
                     },
                     onOpenDocs = { true },
                 )
@@ -218,6 +219,37 @@ class AiAgentsScreenTest {
         }
         composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
+    }
+
+    /** A refused retry clears the earlier Copied label while still attempting the copy. */
+    @Test
+    fun failedPromptCopyAfterSuccessClearsTheCopiedLabel() {
+        render()
+
+        openSetupSheet("codex")
+        composeRule.onNodeWithTag("ai_agents.copy.codex").performClick()
+        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
+
+        copySucceeds = false
+        composeRule.onNodeWithTag("ai_agents.copy.codex").performClick()
+
+        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(2, copies.size) }
+    }
+
+    /** A refused public key copy clears the earlier Public key copied confirmation. */
+    @Test
+    fun failedPublicKeyCopyAfterSuccessClearsTheCopiedConfirmation() {
+        render()
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
+        composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertExists()
+
+        copySucceeds = false
+        composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
+
+        composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(2, copies.size) }
     }
 
     /** The prompt card is itself a copy button: one tap hands over the exact prompt and shows the same feedback. */
@@ -358,7 +390,7 @@ class AiAgentsScreenTest {
                     onBack = { backCount++ },
                     onCopy = { label, value ->
                         copies += label to value
-                        true
+                        copySucceeds
                     },
                     onOpenDocs = {
                         documentationHandOffs++

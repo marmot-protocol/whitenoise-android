@@ -133,7 +133,8 @@ internal fun AiAgentsContent(
                             title = stringResource(R.string.copy_public_key),
                             onClick = {
                                 npub?.let {
-                                    if (onCopy(publicKeyLabel, it)) feedback = R.string.public_key_copied
+                                    // A refused copy clears an earlier confirmation; the copier reports the refusal.
+                                    feedback = if (onCopy(publicKeyLabel, it)) R.string.public_key_copied else null
                                 }
                             },
                             modifier = Modifier.testTag("ai_agents.copy_public_key"),
@@ -204,9 +205,8 @@ private fun AgentSetupSheet(
     var copied by rememberSaveable(connector.id, npub) { mutableStateOf(false) }
     val manualSetup = stringResource(R.string.ai_agents_manual_setup_body, stringResource(R.string.new_message))
     val copyLabel = stringResource(R.string.ai_agents_copy_prompt)
-    val copyPrompt = {
-        if (onCopy(title, prompt)) copied = true
-    }
+    // The label reflects the latest attempt: a refused copy clears it, and the copier reports the refusal.
+    val copyPrompt = { copied = onCopy(title, prompt) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheet)
     val close = { terminal.close(onDismiss) }
