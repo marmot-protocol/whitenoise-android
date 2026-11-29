@@ -81,7 +81,12 @@ class AccountSetupAutomaticRetryCoverageTest {
                 controller.foregroundRetry.onForegrounded()
                 runCurrent()
                 assertTrue(client.requests.isEmpty())
-                assertEquals(problem, controller.state.value.stepGuidance()?.problem)
+                assertEquals(
+                    problem,
+                    controller.state.value
+                        .stepGuidance()
+                        ?.problem,
+                )
 
                 val retry = SetupRequest(3uL, OnboardingStepFfi.INBOX_RELAYS, OnboardingActionFfi.RETRY)
                 assertEquals(listOf(OnboardingActionFfi.RETRY to true), controller.state.value.decisionButtons())
