@@ -591,7 +591,6 @@ internal fun ConversationScreen(
                 initialRoutePresentationFrozen = routeTransitionInProgress,
             )
         }
-    var measuredBottomChromeHeightPx by bottomInsetState.measuredBottomChromeHeightPx
     var bottomInputRevision by bottomInsetState.bottomInputRevision
     var routePresentationFrozen by bottomInsetState.routePresentationFrozen
     val translator =
@@ -3900,9 +3899,6 @@ internal fun ConversationScreen(
                         onBottomChromeMeasured = { heightPx ->
                             timelineViewport.onBottomChromeMeasured(heightPx)
                             bottomChromeHeightObserver.onMeasured(heightPx)
-                            if (measuredBottomChromeHeightPx != heightPx) {
-                                measuredBottomChromeHeightPx = heightPx
-                            }
                         },
                     )
                 }
@@ -3926,7 +3922,10 @@ internal fun ConversationScreen(
                         ?.let { ConversationSearchMarking(it, effectiveSearchMatchIds.toSet()) },
             ) {
                 agentActivity.ActivitySheet(appState, readOnly = composerGate != ComposerGate.COMPOSER)
-                val overlayPadding = timelineViewport.overlayPadding(density, timelineUnderlayEnabled)
+                // The bottom chrome height moves every keyboard frame; the overlap it caps usually does not.
+                val overlayPadding by remember(timelineViewport, density, timelineUnderlayEnabled) {
+                    derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
+                }
                 ConversationTransientNoticeLayout(
                     notice = appState.transientNotice,
                     accountRef = conversationAccountRef,

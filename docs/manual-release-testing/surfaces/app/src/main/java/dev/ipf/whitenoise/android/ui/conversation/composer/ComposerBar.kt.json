@@ -208,6 +208,15 @@
         "test_ids": [
           "CON-041"
         ]
+      },
+      {
+        "surface": "Keyboard animation frames reach the composer through derived heights",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "val renderedEmojiPaneHeight by remember(imeInsets, density)",
+        "test_ids": [
+          "CON-010",
+          "CON-013"
+        ]
       }
     ]
   },

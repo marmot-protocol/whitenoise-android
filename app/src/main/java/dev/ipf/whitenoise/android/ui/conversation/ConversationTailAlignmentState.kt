@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 internal class ConversationBottomInsetState(
     initialRoutePresentationFrozen: Boolean,
 ) {
-    val measuredBottomChromeHeightPx = mutableStateOf<Int?>(null)
     val bottomInputRevision = mutableLongStateOf(0L)
     val routePresentationFrozen = mutableStateOf(initialRoutePresentationFrozen)
 }

@@ -1,0 +1,254 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.graphics.Insets
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
+import android.view.animation.LinearInterpolator
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.awaitConversationCondition
+import dev.ipf.whitenoise.android.state.chatRow
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Job
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * A keyboard animation changes the IME inset on every frame. The composer and the transcript host only
+ * use values that stay fixed while it runs, so mid-animation frames must not recompose either of them.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationImeMotionRecompositionTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private var controller: ConversationController? = null
+
+    /** Removes any active composition tracer and cancels conversation and app-state jobs. */
+    @After
+    @OptIn(InternalComposeTracingApi::class)
+    fun releaseFixture() {
+        Composer.setTracer(null)
+        controller?.let { conversation ->
+            conversation.onCleared()
+            conversation.appState.mutationsScope.coroutineContext[Job]
+                ?.cancel()
+        }
+    }
+
+    /**
+     * Plays a keyboard show through the same window-insets animation callbacks the platform drives. The
+     * animation target lands before the first frame and the visibility edge lands on the first frame; the
+     * frames after that only move the live inset and must run no ComposerBar or ConversationScreen scope.
+     */
+    @Test
+    fun midAnimationKeyboardFramesDoNotRecomposeComposerOrTranscriptHost() {
+        val composeView = mountScreen()
+        composeRule.mainClock.autoAdvance = false
+        dispatchStaticIme(composeView, bottomPx = 0)
+        settleCompositions()
+
+        val animation = WindowInsetsAnimation(WindowInsets.Type.ime(), LinearInterpolator(), ANIMATION_MS)
+        composeRule.runOnIdle {
+            composeView.dispatchWindowInsetsAnimationPrepare(animation)
+            composeView.dispatchApplyWindowInsets(imeInsets(IME_FRAMES.last()))
+            composeView.dispatchWindowInsetsAnimationStart(
+                animation,
+                WindowInsetsAnimation.Bounds(Insets.NONE, Insets.of(0, 0, 0, IME_FRAMES.last())),
+            )
+        }
+        dispatchProgress(composeView, animation, frame = 0)
+        settleCompositions()
+
+        val traceCounts = mutableMapOf<String, Int>()
+        val runs =
+            countCompositions(traceCounts) {
+                for (frame in 1 until IME_FRAMES.lastIndex) dispatchProgress(composeView, animation, frame)
+            }
+
+        dispatchProgress(composeView, animation, frame = IME_FRAMES.lastIndex)
+        composeRule.runOnIdle { composeView.dispatchWindowInsetsAnimationEnd(animation) }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        assertEquals("Keyboard animation frames recomposed the composer or transcript host: $traceCounts", 0, runs)
+    }
+
+    /** Sends one animation frame at [IME_FRAMES] index [frame] and renders it. */
+    private fun dispatchProgress(
+        view: View,
+        animation: WindowInsetsAnimation,
+        frame: Int,
+    ) {
+        composeRule.runOnIdle {
+            animation.fraction = (frame + 1f) / IME_FRAMES.size
+            view.dispatchWindowInsetsAnimationProgress(imeInsets(IME_FRAMES[frame]), listOf(animation))
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
+    /** Applies a resting IME inset outside any animation and renders it. */
+    private fun dispatchStaticIme(
+        view: View,
+        bottomPx: Int,
+    ) {
+        composeRule.runOnIdle { view.dispatchApplyWindowInsets(imeInsets(bottomPx)) }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
+    private fun imeInsets(bottomPx: Int): WindowInsets =
+        WindowInsets
+            .Builder()
+            .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, bottomPx))
+            .setVisible(WindowInsets.Type.ime(), bottomPx > 0)
+            .build()
+
+    /** Mounts the production ConversationScreen over two scripted messages and returns its compose view. */
+    private fun mountScreen(): View {
+        val group = conversationTimelineTestGroup()
+        val records =
+            listOf(
+                timelineRecord("a1".repeat(32), 1uL, "First message"),
+                timelineRecord("a2".repeat(32), 2uL, "Second message"),
+            )
+        val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
+        val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
+        val conversation =
+            ConversationController(
+                appState = conversationTimelineTestAppState(scripted.subscriptions),
+                initialGroup = group,
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                startOnConstruction = true,
+            )
+        controller = conversation
+        awaitConversationCondition { conversation.timeline.size == records.size }
+        val latest = conversation.timeline.last().record
+        val projection =
+            chatRow(group.groupIdHex).copy(
+                groupName = group.name,
+                unreadCount = 0uL,
+                hasUnread = false,
+                firstUnreadMessageIdHex = null,
+                lastReadMessageIdHex = latest.messageIdHex,
+                lastReadTimelineAt = latest.recordedAt,
+            )
+        lateinit var composeView: View
+        composeRule.setContent {
+            composeView = LocalView.current
+            WhiteNoiseTheme {
+                ConversationScreen(
+                    appState = conversation.appState,
+                    chat =
+                        ChatListItem(
+                            group = group,
+                            latest = null,
+                            otherMemberAccount = null,
+                            memberCount = 1,
+                            memberSnapshot = conversationTimelineMemberSnapshot(),
+                            projection = projection,
+                        ),
+                    controller = conversation,
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodesWithTag("performance.conversation_transcript_visible")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        return composeView
+    }
+
+    /** Advances frames until [QUIET_FRAMES] consecutive frames run no counted scope. */
+    private fun settleCompositions() {
+        var quiet = 0
+        repeat(MAX_SETTLE_FRAMES) {
+            Thread.sleep(SETTLE_PAUSE_MS)
+            val runs =
+                countCompositions {
+                    composeRule.runOnIdle { }
+                    composeRule.mainClock.advanceTimeByFrame()
+                    composeRule.waitForIdle()
+                }
+            quiet = if (runs == 0) quiet + 1 else 0
+            if (quiet == QUIET_FRAMES) return
+        }
+        fail("The conversation never stopped recomposing")
+    }
+
+    /** Counts composable scopes from ComposerBar.kt or ConversationScreen.kt during [block]. */
+    @OptIn(InternalComposeTracingApi::class)
+    private fun countCompositions(
+        traceCounts: MutableMap<String, Int>? = null,
+        block: () -> Unit,
+    ): Int {
+        var runs = 0
+        Composer.setTracer(
+            object : CompositionTracer {
+                /** Traces every composable scope while installed. */
+                override fun isTraceInProgress() = true
+
+                /** Records scopes originating in the counted sources. */
+                override fun traceEventStart(
+                    key: Int,
+                    dirty1: Int,
+                    dirty2: Int,
+                    info: String,
+                ) {
+                    if (COUNTED_SOURCES.any { it in info }) {
+                        runs++
+                        traceCounts?.let { it[info] = it.getOrDefault(info, 0) + 1 }
+                    }
+                }
+
+                /** Scope exits need no bookkeeping. */
+                override fun traceEventEnd() = Unit
+            },
+        )
+        try {
+            block()
+        } finally {
+            Composer.setTracer(null)
+        }
+        return runs
+    }
+
+    private companion object {
+        val COUNTED_SOURCES = listOf("(ComposerBar.kt:", "(ConversationScreen.kt:")
+        val IME_FRAMES = listOf(30, 75, 120, 165, 210, 250, 280, 300)
+        const val ANIMATION_MS = 250L
+        const val QUIET_FRAMES = 4
+        const val MAX_SETTLE_FRAMES = 80
+        const val SETTLE_PAUSE_MS = 25L
+    }
+}

@@ -323,6 +323,14 @@
         "test_ids": [
           "CON-002"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "surface": "Transcript overlap follows the bottom chrome only when its value changes",
+        "anchor": "derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }",
+        "test_ids": [
+          "CON-010"
+        ]
       }
     ]
   },
