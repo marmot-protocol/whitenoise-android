@@ -246,7 +246,7 @@ internal fun ProfileSheet(
     val contentScrollState = rememberScrollState()
     var fullBannerOpen by remember(npub) { mutableStateOf(false) }
     var copied by remember(npub) { mutableStateOf(false) }
-    var blocked by remember(npub) { mutableStateOf<Boolean?>(null) }
+    var blocked by remember(npub) { mutableStateOf(mirroredProfileBlocked(appState, hex)) }
     var blockBusy by remember(npub) { mutableStateOf(false) }
     var feedback by remember(npub) { mutableStateOf<ToastMessage?>(null) }
     var promotionNotice by remember(owner) { mutableStateOf<TransientNotice?>(null) }
@@ -348,10 +348,10 @@ internal fun ProfileSheet(
                 senderIdHex = hex?.takeUnless { targetIsSelf },
             )
         }
-    // Keyed by account as well as profile: the failure path deliberately keeps the
-    // previous value, which would otherwise carry one account's relationship into
-    // the next and offer the wrong follow/unfollow.
-    var following by remember(npub, appState.activeAccountRef) { mutableStateOf<Boolean?>(null) }
+    // Keyed by account as well as profile: a failed read keeps the previous value, which must not carry one account's
+    // relationship into the next. The held follow list answers the first frame; the read below only confirms it.
+    val cachedFollowing = cachedProfileFollowing(appState, hex?.takeUnless { targetIsSelf })
+    var following by remember(npub, appState.activeAccountRef) { mutableStateOf(cachedFollowing) }
     var followLoading by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
     var followBusy by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
     LaunchedEffect(hex, appState.activeAccountRef, appState.relationshipRevision) {
@@ -361,7 +361,7 @@ internal fun ProfileSheet(
             followLoading = false
             return@LaunchedEffect
         }
-        followLoading = true
+        followLoading = following == null
         try {
             following = loadProfileFollowing(following) { appState.isFollowingProfile(target) }
         } finally {

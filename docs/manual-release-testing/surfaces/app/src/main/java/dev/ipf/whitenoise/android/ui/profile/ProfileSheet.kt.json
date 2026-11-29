@@ -197,6 +197,22 @@
           "ACC-002",
           "SEC-014"
         ]
+      },
+      {
+        "surface": "Profile Follow row opens on the held follow list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "cachedProfileFollowing(",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
+        "surface": "Profile Block row opens on the block-list mirror",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "mirroredProfileBlocked(",
+        "test_ids": [
+          "ACC-001"
+        ]
       }
     ]
   },

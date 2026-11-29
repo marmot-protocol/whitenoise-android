@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
+import java.util.Locale
 
 /**
  * The people the active account follows, as canonical lowercase public-key hex. MDK owns the list; this is the
@@ -45,14 +46,29 @@ import kotlinx.coroutines.flow.merge
 @Immutable
 internal class FollowedPeople(
     private val accountIdsHex: Set<String>,
+    /** The account whose list was read; null when no list was read, so the snapshot answers nobody's relationship. */
+    private val accountRef: String? = null,
 ) {
     /** Whether [accountIdHex] is followed; null, npub and non-canonical references are never matched. */
     fun contains(accountIdHex: String?): Boolean = accountIdHex != null && accountIdHex in accountIdsHex
 
-    // Equal lists compare equal, so a re-read that finds nothing new does not recompose every avatar.
-    override fun equals(other: Any?): Boolean = other is FollowedPeople && other.accountIdsHex == accountIdsHex
+    /**
+     * Whether [accountRef] follows [accountIdHex] according to this read, or null when the snapshot holds no list for
+     * that account. Unlike [contains], a read list answers "not followed" too.
+     */
+    fun followingOrNull(
+        accountRef: String?,
+        accountIdHex: String?,
+    ): Boolean? {
+        if (accountRef == null || accountRef != this.accountRef || accountIdHex == null) return null
+        return accountIdHex.lowercase(Locale.ROOT) in accountIdsHex
+    }
 
-    override fun hashCode(): Int = accountIdsHex.hashCode()
+    // Equal lists compare equal, so a re-read that finds nothing new does not recompose every avatar.
+    override fun equals(other: Any?): Boolean =
+        other is FollowedPeople && other.accountIdsHex == accountIdsHex && other.accountRef == accountRef
+
+    override fun hashCode(): Int = 31 * accountIdsHex.hashCode() + accountRef.hashCode()
 
     companion object {
         val None = FollowedPeople(emptySet())
@@ -61,10 +77,11 @@ internal class FollowedPeople(
         fun of(
             follows: Collection<String>,
             ownAccountIdHex: String?,
+            accountRef: String? = null,
         ): FollowedPeople {
             val ids = follows.toHashSet()
             ownAccountIdHex?.let(ids::remove)
-            return if (ids.isEmpty()) None else FollowedPeople(ids)
+            return if (ids.isEmpty() && accountRef == null) None else FollowedPeople(ids, accountRef)
         }
     }
 }
@@ -118,7 +135,7 @@ internal fun rememberFollowedPeople(appState: WhiteNoiseAppState): FollowedPeopl
                 } catch (_: Exception) {
                     return@collect
                 }
-            followed = FollowedPeople.of(follows, ownAccountIdHex)
+            followed = FollowedPeople.of(follows, ownAccountIdHex, accountRef)
         }
     }
     return followed
