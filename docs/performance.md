@@ -801,11 +801,11 @@ are identical for A/A. The `scenarios` object maps each measured scenario to:
   `receipt_before_window_end`, and `recovery_attempts`. For idle, record
   zero received and a false receipt flag. When the disabled fixture is in
   effect, record Push mode and the revoked notification permission.
-  Idle reports average power using each sample's measured duration. Push
-  burst and reconnect compare total energy over one fixed slice of
+  Idle reports average power using each sample's measured duration, which
+  must be within 5% of `window_ms`. Push burst and reconnect compare total energy over one fixed slice of
   `window_ms` from the start of the measured window, the same length in
   both arms and in A/A. Each trace must reach the slice end, so
-  `duration_ms` is at least `window_ms`. Count `received`, `duplicates`,
+  `duration_ms` is at least `window_ms`, with no upper limit. Count `received`, `duplicates`,
   `receipt_before_window_end` and `recovery_attempts` within that slice.
 - For Macrobenchmark, set each sample's `benchmark_json` to the path of its
   unmodified one-iteration `*-benchmarkData.json` relative to the campaign
@@ -822,8 +822,11 @@ are identical for A/A. The `scenarios` object maps each measured scenario to:
   Use a digest of the retained failure evidence if a capture was unavailable.
 
 The A/A noise floor is the largest absolute paired percentage change observed
-on that scenario. Each capture digest may appear once across both campaigns.
-A scenario that is rejected does not reserve its digests. A/A requires a
+on that scenario. Each capture digest may appear once among the scenarios
+that reach a result: a calibration, a verdict or a delivery failure. A verdict
+counts its A/A captures as well. Inconclusive scenarios, including unstable or
+unmatched calibrations, hold no digests. When two scenarios with results share
+a digest, both become inconclusive, so scenario order never matters. A/A requires a
 temperature spread of at most 2°C and a total-power or energy range of at
 most 25% of its median. A/B checks the combined temperature range against
 the same limit and reports the paired median and range against the floor.

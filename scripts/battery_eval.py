@@ -45,19 +45,23 @@ class EvidenceError(ValueError):
 
 
 def require(condition, code):
+    """Raise the fixed reason code when the condition does not hold."""
     if not condition:
         raise EvidenceError(code)
 
 
 def fields(value, expected):
+    """Return whether the value is an object with exactly the expected keys."""
     return isinstance(value, dict) and value.keys() == expected
 
 
 def hex_digest(value, length):
+    """Return whether the value is a lowercase hex digest of the given length."""
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{%d}" % length, value)
 
 
 def read_json(path, capture_sha256=None):
+    """Read bounded JSON, checking its SHA-256 first when a digest is given."""
     with path.open("rb") as stream:
         data = stream.read(MAX_INPUT_BYTES + 1)
     require(len(data) <= MAX_INPUT_BYTES, "input_too_large")
@@ -94,9 +98,10 @@ def benchmark_energy(path, capture_sha256, device, scenario):
 def sample_energy(sample, scenario, config, campaign, directory):
     """Check control evidence and normalize energy to the scenario unit.
 
-    Idle energy covers the whole trace and becomes average power over its measured duration.
-    Event energy must cover one fixed slice of `window_ms` from the window start, so the
-    trace has to reach the slice end and delivery is judged within that slice.
+    Idle energy covers the whole trace and becomes average power over its measured duration,
+    so an idle trace must last within 5% of `window_ms`. Event energy covers one fixed slice
+    of `window_ms` from the window start, so an event trace only has to reach the slice end,
+    however much longer it runs, and delivery is judged within that slice.
     """
     macrobenchmark = campaign["method"] == "macrobenchmark"
     source = "benchmark_json" if macrobenchmark else "energy_uws"
@@ -114,13 +119,12 @@ def sample_energy(sample, scenario, config, campaign, directory):
     )
     duration = sample["duration_ms"]
     window = config["window_ms"]
-    require(
-        number(duration) and abs(duration - window) <= window * .05
-        and number(sample["temperature_decicelsius"]),
-        "invalid_measurement_window",
-    )
+    require(number(duration) and number(sample["temperature_decicelsius"]), "invalid_measurement_window")
     event = not scenario.endswith("_idle")
-    require(not event or duration >= window, "slice_not_covered")
+    if event:
+        require(duration >= window, "slice_not_covered")
+    else:
+        require(abs(duration - window) <= window * .05, "invalid_measurement_window")
     require(
         all(integer(sample[key]) for key in ("received", "duplicates", "recovery_attempts"))
         and type(sample["receipt_before_window_end"]) is bool,
@@ -151,11 +155,11 @@ def sample_energy(sample, scenario, config, campaign, directory):
     return {rail: value / divisor for rail, value in energy.items()}, True
 
 
-def summarize_scenario(scenario, config, campaign, directory, used_captures):
-    """Summarize alternating pairs, reserving capture digests only for a scenario with a result.
+def summarize_scenario(scenario, config, campaign, directory):
+    """Summarize alternating pairs and return them with the capture digests the scenario used.
 
-    Digests are tracked locally and join `used_captures` once the scenario yields a result,
-    so a rejected scenario cannot make a valid one report `reused_capture`.
+    Reuse within the scenario is rejected here. Reuse across scenarios is judged by
+    `reject_shared_captures` once every scenario has its final status.
     """
     require(fields(config, SCENARIO_FIELDS), "invalid_scenario_config")
     require(integer(config["window_ms"], MIN_WINDOW[scenario]), "invalid_measurement_window")
@@ -175,7 +179,7 @@ def summarize_scenario(scenario, config, campaign, directory, used_captures):
     samples = {"a": [], "b": []}
     temperatures = []
     failed_deliveries = {"a": 0, "b": 0}
-    scenario_captures = set()
+    captures = set()
     for pair in pairs:
         require(
             isinstance(pair, list) and len(pair) == 2
@@ -190,16 +194,16 @@ def summarize_scenario(scenario, config, campaign, directory, used_captures):
         for sample in pair:
             energy, delivery_ok = sample_energy(sample, scenario, config, campaign, directory)
             digest = sample["capture_sha256"]
-            require(digest not in used_captures and digest not in scenario_captures, "reused_capture")
-            scenario_captures.add(digest)
+            require(digest not in captures, "reused_capture")
+            captures.add(digest)
             arm = sample["arm"]
             samples[arm].append(energy)
             temperatures.append(sample["temperature_decicelsius"])
             failed_deliveries[arm] += not delivery_ok
     require(max(temperatures) - min(temperatures) <= 20, "temperature_spread")
     if any(failed_deliveries.values()):
-        used_captures.update(scenario_captures)
-        return {"status": "delivery_failed", "pairs": len(pairs), "delivery_failures": failed_deliveries}
+        summary = {"status": "delivery_failed", "pairs": len(pairs), "delivery_failures": failed_deliveries}
+        return {"summary": summary, "captures": captures}
     total_a = [sample["total"] for sample in samples["a"]]
     total_b = [sample["total"] for sample in samples["b"]]
     deltas = [100 * (b - a) / a for a, b in zip(total_a, total_b)]
@@ -215,11 +219,10 @@ def summarize_scenario(scenario, config, campaign, directory, used_captures):
         "max_change_percent": max(deltas),
     }
     total_spread = 100 * (max(totals) - min(totals)) / statistics.median(totals)
-    used_captures.update(scenario_captures)
-    return summary, total_spread, temperature_range
+    return {"summary": summary, "spread": total_spread, "temperatures": temperature_range, "captures": captures}
 
 
-def read_campaign(path, same_apk, used_captures):
+def read_campaign(path, same_apk):
     """Validate metadata and summarize available scenarios independently."""
     campaign = read_json(path)
     require(fields(campaign, CAMPAIGN_FIELDS), "invalid_campaign")
@@ -249,12 +252,17 @@ def read_campaign(path, same_apk, used_captures):
     results = {}
     for scenario, config in scenarios.items():
         try:
-            results[scenario] = summarize_scenario(scenario, config, campaign, path.resolve().parent, used_captures)
+            results[scenario] = summarize_scenario(scenario, config, campaign, path.resolve().parent)
         except EvidenceError as exc:
-            results[scenario] = {"status": "inconclusive", "reason": str(exc)}
+            results[scenario] = inconclusive(str(exc))
         except (OSError, TypeError, ValueError, KeyError, OverflowError, RuntimeError):
-            results[scenario] = {"status": "inconclusive", "reason": "missing_or_invalid_sample"}
+            results[scenario] = inconclusive("missing_or_invalid_sample")
     return campaign, results
+
+
+def inconclusive(reason):
+    """Return a scenario outcome that has no result and therefore holds no capture digests."""
+    return {"summary": {"status": "inconclusive", "reason": reason}, "captures": set()}
 
 
 def report(campaign_path, calibration_path=None):
@@ -266,11 +274,10 @@ def report(campaign_path, calibration_path=None):
         "energy_scope": "system_wide_measured_rails",
         "scenarios": {},
     }
-    used_captures = set()
     try:
-        campaign, scenarios = read_campaign(campaign_path, calibration_path is None, used_captures)
+        campaign, scenarios = read_campaign(campaign_path, calibration_path is None)
         if calibration_path:
-            calibration, calibration_scenarios = read_campaign(calibration_path, True, used_captures)
+            calibration, calibration_scenarios = read_campaign(calibration_path, True)
             require(
                 all(campaign[k] == calibration[k] for k in ("device", "fixture_sha256", "network", "method", "a")),
                 "calibration_mismatch",
@@ -281,28 +288,34 @@ def report(campaign_path, calibration_path=None):
         return {**result, "reason": "missing_or_invalid_campaign"}
 
     result["artifacts"] = {"a": campaign["a"], "b": campaign["b"]}
-    for scenario, sample in scenarios.items():
-        if isinstance(sample, dict):
-            result["scenarios"][scenario] = sample
-            continue
-        summary, spread, temperatures = sample
+    evidence = {}
+    for scenario, outcome in scenarios.items():
+        summary = outcome["summary"]
         result["scenarios"][scenario] = summary
+        evidence[scenario] = outcome["captures"]
+        if "spread" not in outcome:
+            continue
         if not calibration_path:
-            set_calibration(summary, spread)
+            set_calibration(summary, outcome["spread"])
         else:
             match = calibration_scenarios.get(scenario)
             options = ("window_ms", "expected_messages", "max_recovery_attempts")
-            if not isinstance(match, tuple) or any(
+            if match is None or "spread" not in match or any(
                 campaign["scenarios"][scenario][k] != calibration["scenarios"][scenario][k] for k in options
             ):
                 summary.update(status="inconclusive", reason="missing_or_mismatched_calibration")
                 continue
-            calibrated, aa_spread, aa_temperatures = match
-            set_calibration(calibrated, aa_spread)
-            temperatures = temperatures + aa_temperatures
+            calibrated = match["summary"]
+            set_calibration(calibrated, match["spread"])
+            temperatures = outcome["temperatures"] + match["temperatures"]
             if calibrated["status"] != "calibrated" or max(temperatures) - min(temperatures) > 20:
                 summary.update(status="inconclusive", reason="unusable_calibration")
                 continue
+            if outcome["captures"] & match["captures"]:
+                result["scenarios"][scenario] = {"status": "inconclusive", "reason": "reused_capture"}
+                continue
+            # A verdict rests on its A/A captures too, so they count toward this scenario's evidence.
+            evidence[scenario] = outcome["captures"] | match["captures"]
             floor = calibrated["noise_floor_percent"]
             summary["noise_floor_percent"] = floor
             change = summary["median_change_percent"]
@@ -312,7 +325,24 @@ def report(campaign_path, calibration_path=None):
                 summary["status"] = "higher_energy"
             else:
                 summary["status"] = "within_noise"
+    reject_shared_captures(result["scenarios"], evidence)
     return result
+
+
+def reject_shared_captures(scenarios, evidence):
+    """Mark every scenario with a result that shares a capture digest with another as reused.
+
+    Only scenarios that reached a final status take part, after calibration stability and
+    matching, so an inconclusive scenario never reserves a digest. Both sides of a shared
+    digest lose their result, so the outcome does not depend on scenario order.
+    """
+    eligible = {
+        scenario: captures for scenario, captures in evidence.items()
+        if scenarios[scenario]["status"] != "inconclusive"
+    }
+    for scenario, captures in eligible.items():
+        if any(captures & other for name, other in eligible.items() if name != scenario):
+            scenarios[scenario] = {"status": "inconclusive", "reason": "reused_capture"}
 
 
 def set_calibration(summary, spread):
@@ -326,6 +356,7 @@ def set_calibration(summary, spread):
 
 
 def main():
+    """Print the JSON report for the campaign named on the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("campaign", type=Path, help="paired A/A campaign, or A/B with --calibration")
     parser.add_argument("--calibration", type=Path, help="raw A/A campaign with matching baseline and setup")

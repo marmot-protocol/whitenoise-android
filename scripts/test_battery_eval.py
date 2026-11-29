@@ -14,6 +14,13 @@ from scripts.battery_eval import METRICS, report
 BASELINE = {"source_sha": "a" * 40, "target_apk_sha256": "b" * 64, "mdk_sha": "c" * 40}
 
 
+def combined(comparison, order, **scenarios):
+    """Build one campaign whose scenarios appear in the given key order."""
+    value = campaign(comparison)
+    value["scenarios"] = {name: scenarios[name] for name in order}
+    return value
+
+
 def campaign(comparison=False, scenario="push_idle", changes=(0, 2, -1, 1, -2)):
     """Build five synthetic pairs in alternating acquisition order."""
     idle = scenario.endswith("_idle")
@@ -47,17 +54,22 @@ def campaign(comparison=False, scenario="push_idle", changes=(0, 2, -1, 1, -2)):
 
 
 class BatteryEvalTest(unittest.TestCase):
+    """Report contract for paired battery campaigns."""
+
     def setUp(self):
+        """Give each test a private directory for campaign and evidence files."""
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name)
 
     def write(self, value, name="campaign.json"):
+        """Write a campaign or evidence file as JSON and return its path."""
         path = self.directory / name
         path.write_text(json.dumps(value), encoding="utf-8")
         return path
 
     def test_same_apk_calibrates_and_comparison_uses_paired_noise(self):
+        """A/A sets the noise floor and A/B changes are classified against it."""
         aa = self.write(campaign(), "calibration.json")
         calibration = report(aa)["scenarios"]["push_idle"]
         self.assertEqual("calibrated", calibration["status"])
@@ -109,6 +121,17 @@ class BatteryEvalTest(unittest.TestCase):
                 result = report(self.write(value))["scenarios"][scenario]
                 self.assertEqual({"status": "inconclusive", "reason": "slice_not_covered"}, result)
 
+    def test_event_traces_may_run_past_the_slice_by_more_than_five_percent(self):
+        """Only idle traces get the 5% duration limit, event traces just have to cover the slice."""
+        value = campaign(scenario="push_burst")
+        value["scenarios"]["push_burst"]["pairs"][0][0].update(duration_ms=31501)
+        self.assertEqual("calibrated", report(self.write(value))["scenarios"]["push_burst"]["status"])
+
+        value = campaign()
+        value["scenarios"]["push_idle"]["pairs"][0][0].update(duration_ms=63001)
+        result = report(self.write(value))["scenarios"]["push_idle"]
+        self.assertEqual({"status": "inconclusive", "reason": "invalid_measurement_window"}, result)
+
     def test_macrobenchmark_event_energy_must_span_exactly_the_slice(self):
         """Whole-trace benchmark energy is a fixed slice only when the trace equals the window."""
         value = campaign(scenario="push_burst")
@@ -136,7 +159,59 @@ class BatteryEvalTest(unittest.TestCase):
                 self.assertEqual("calibrated", result["push_idle"]["status"])
                 self.assertEqual("inconclusive", result["push_burst"]["status"])
 
+    def test_unstable_calibration_does_not_reserve_captures_of_a_valid_one(self):
+        """An A/A scenario that fails calibration stability never invalidates another, in either order."""
+        idle = campaign()["scenarios"]["push_idle"]
+        burst = campaign(scenario="push_burst", changes=(0, 1, 2, 0, 90))["scenarios"]["push_burst"]
+        burst["pairs"][0][0]["capture_sha256"] = idle["pairs"][0][0]["capture_sha256"]
+        for order in (("push_burst", "push_idle"), ("push_idle", "push_burst")):
+            with self.subTest(order=order):
+                value = combined(False, order, push_burst=burst, push_idle=idle)
+
+                result = report(self.write(value))["scenarios"]
+                self.assertEqual("calibrated", result["push_idle"]["status"])
+                self.assertEqual("unstable_calibration", result["push_burst"]["reason"])
+
+    def test_uncalibrated_comparison_does_not_reserve_captures_of_a_valid_one(self):
+        """An A/B scenario without a matching calibration never invalidates another, in either order."""
+        calibration = self.write(campaign(), "calibration.json")
+        idle = campaign(True, changes=(10,) * 5)["scenarios"]["push_idle"]
+        burst = campaign(True, "push_burst")["scenarios"]["push_burst"]
+        burst["pairs"][0][0]["capture_sha256"] = idle["pairs"][0][0]["capture_sha256"]
+        for order in (("push_burst", "push_idle"), ("push_idle", "push_burst")):
+            with self.subTest(order=order):
+                value = combined(True, order, push_burst=burst, push_idle=idle)
+
+                result = report(self.write(value), calibration)["scenarios"]
+                self.assertEqual("higher_energy", result["push_idle"]["status"])
+                self.assertEqual("missing_or_mismatched_calibration", result["push_burst"]["reason"])
+
+    def test_capture_shared_by_two_results_rejects_both_in_either_order(self):
+        """When two scenarios with results share a capture, neither keeps its result."""
+        idle = campaign()["scenarios"]["push_idle"]
+        burst = campaign(scenario="push_burst")["scenarios"]["push_burst"]
+        burst["pairs"][0][0]["capture_sha256"] = idle["pairs"][0][0]["capture_sha256"]
+        reused = {"status": "inconclusive", "reason": "reused_capture"}
+        for order in (("push_burst", "push_idle"), ("push_idle", "push_burst")):
+            with self.subTest(order=order):
+                value = combined(False, order, push_burst=burst, push_idle=idle)
+
+                result = report(self.write(value))["scenarios"]
+                self.assertEqual({"push_burst": reused, "push_idle": reused}, result)
+
+    def test_comparison_rejects_a_capture_shared_with_its_calibration(self):
+        """An A/B verdict cannot reuse a capture from the A/A run it is measured against."""
+        aa = campaign()
+        calibration = self.write(aa, "calibration.json")
+        ab = campaign(True, changes=(10,) * 5)
+        shared = aa["scenarios"]["push_idle"]["pairs"][0][0]["capture_sha256"]
+        ab["scenarios"]["push_idle"]["pairs"][0][0]["capture_sha256"] = shared
+
+        result = report(self.write(ab), calibration)["scenarios"]["push_idle"]
+        self.assertEqual({"status": "inconclusive", "reason": "reused_capture"}, result)
+
     def test_delivery_failure_surfaces_without_a_rail_sample(self):
+        """A failed delivery is reported with per-arm counts and no energy verdict."""
         aa = self.write(campaign(scenario="push_burst"), "calibration.json")
         ab = campaign(True, "push_burst", (-10,) * 5)
         sample = ab["scenarios"]["push_burst"]["pairs"][0][1]
@@ -147,12 +222,14 @@ class BatteryEvalTest(unittest.TestCase):
         self.assertNotIn("median_change_percent", result)
 
     def test_calibration_must_share_apk_and_be_repeatable(self):
+        """A/A needs one APK in both arms and a repeatable energy range."""
         self.assertEqual("artifact_mismatch", report(self.write(campaign(True)))["reason"])
         unstable = self.write(campaign(changes=(0, 1, 2, 0, 90)), "calibration.json")
         ab = self.write(campaign(True))
         self.assertEqual("unusable_calibration", report(ab, unstable)["scenarios"]["push_idle"]["reason"])
 
     def test_rejects_confounders_and_capture_reuse(self):
+        """Posture, reuse, window, rail and temperature problems make a scenario inconclusive."""
         for code, mutate in (
             ("invalid_device_posture", lambda a, b: b.update(charging=True)),
             ("reused_capture", lambda a, b: b.update(capture_sha256=a["capture_sha256"])),
@@ -167,6 +244,7 @@ class BatteryEvalTest(unittest.TestCase):
                 self.assertEqual({"status": "inconclusive", "reason": code}, result)
 
     def test_calibration_rejects_a_different_fixture_or_workload(self):
+        """A/B is compared only against an A/A run with the same fixture and workload."""
         aa = self.write(campaign(), "calibration.json")
         ab = campaign(True)
         ab["fixture_sha256"] = "e" * 64
@@ -177,6 +255,7 @@ class BatteryEvalTest(unittest.TestCase):
         self.assertEqual("missing_or_mismatched_calibration", result["reason"])
 
     def test_reads_and_verifies_macrobenchmark_iteration_values(self):
+        """Macrobenchmark energy is read from digest-verified one-iteration benchmark files."""
         value = campaign()
         value["method"] = "macrobenchmark"
         device = value["device"]
@@ -205,6 +284,7 @@ class BatteryEvalTest(unittest.TestCase):
         self.assertEqual("capture_digest_mismatch", report(manifest)["scenarios"]["push_idle"]["reason"])
 
     def test_cli_is_report_only_even_for_unusable_evidence(self):
+        """The command reports unusable evidence without failing or echoing private input."""
         sample = self.write({"private": "fixture text"})
         run = subprocess.run(
             [sys.executable, str(Path(__file__).with_name("battery_eval.py")), str(sample)],
