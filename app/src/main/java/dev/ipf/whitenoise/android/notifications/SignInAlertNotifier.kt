@@ -36,7 +36,7 @@ internal class SignInAlertNotifier(
         count: Int,
         alert: Boolean,
     ): Boolean {
-        if (!notificationPermissionGranted(context) || (!alert && liveReview(accountRef) == null)) return false
+        if (!notificationsAllowed(context) || (!alert && liveReview(accountRef) == null)) return false
         val title = context.resources.getQuantityString(R.plurals.sign_in_alert_review_title, count, count)
         val body = context.getString(R.string.sign_in_alert_review_body)
         val channel = NotificationChannelSpec.SIGN_IN_REVIEW
@@ -69,7 +69,7 @@ internal class SignInAlertNotifier(
 
     @SuppressLint("MissingPermission")
     override fun postCompromise(accountRef: String): Boolean {
-        if (!notificationPermissionGranted(context)) return false
+        if (!notificationsAllowed(context)) return false
         val body = context.getString(R.string.sign_in_alert_compromise_body)
         val channel = NotificationChannelSpec.ACCOUNT_SECURITY
         return post(
