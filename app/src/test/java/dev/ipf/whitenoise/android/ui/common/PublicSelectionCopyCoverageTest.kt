@@ -2,13 +2,19 @@ package dev.ipf.whitenoise.android.ui.common
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Looper
 import android.widget.Magnifier
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -18,11 +24,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
@@ -147,7 +155,7 @@ class PublicSelectionCopyCoverageTest {
         val clipboard =
             ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
         clipboard.clearPrimaryClip()
-        val toolbar = CopyToolbar()
+        val menu = CapturingTextContextMenuProvider()
         val notices = mutableListOf<Int>()
         val host =
             TopNoticeHost(
@@ -157,16 +165,29 @@ class PublicSelectionCopyCoverageTest {
             )
         composeRule.setContent {
             WhiteNoiseTheme {
-                CompositionLocalProvider(LocalTextToolbar provides toolbar, LocalTopNoticeHost provides host) {
+                CompositionLocalProvider(
+                    LocalTextContextMenuToolbarProvider provides menu,
+                    LocalTopNoticeHost provides host,
+                ) {
                     ErrorCallout(message = MESSAGE, report = null)
                 }
             }
         }
 
         composeRule.onNodeWithText(MESSAGE).performTouchInput { longClick() }
-        composeRule.waitUntil(5_000) { toolbar.status == TextToolbarStatus.Shown }
-        composeRule.runOnIdle { toolbar.selectCopy() }
-        composeRule.waitUntil(5_000) { clipboard.hasPrimaryClip() }
+        composeRule.waitUntil(5_000) { menu.dataProvider != null }
+        composeRule.runOnIdle {
+            checkNotNull(menu.dataProvider)
+                .data()
+                .components
+                .filterIsInstance<TextContextMenuItem>()
+                .single { it.key == TextContextMenuKeys.CopyKey }
+                .onClick(MENU_SESSION)
+        }
+        composeRule.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            clipboard.hasPrimaryClip()
+        }
         composeRule.runOnIdle {
             assertEquals(
                 MESSAGE,
@@ -179,33 +200,22 @@ class PublicSelectionCopyCoverageTest {
         return composeRule.runOnIdle { notices.toList() }
     }
 
-    private class CopyToolbar : TextToolbar {
-        private var copy: (() -> Unit)? = null
-        override var status = TextToolbarStatus.Hidden
+    private class CapturingTextContextMenuProvider : TextContextMenuProvider {
+        var dataProvider by mutableStateOf<TextContextMenuDataProvider?>(null)
+            private set
 
-        override fun showMenu(
-            rect: Rect,
-            onCopyRequested: (() -> Unit)?,
-            onPasteRequested: (() -> Unit)?,
-            onCutRequested: (() -> Unit)?,
-            onSelectAllRequested: (() -> Unit)?,
-        ) {
-            copy = onCopyRequested
-            status = TextToolbarStatus.Shown
-        }
-
-        override fun hide() {
-            copy = null
-            status = TextToolbarStatus.Hidden
-        }
-
-        fun selectCopy() {
-            checkNotNull(copy) { "The selection toolbar offers no Copy" }.invoke()
+        override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider): Nothing {
+            this.dataProvider = dataProvider
+            awaitCancellation()
         }
     }
 
     private companion object {
         const val MESSAGE = "Unreachable"
+        val MENU_SESSION =
+            object : TextContextMenuSession {
+                override fun close() = Unit
+            }
         val SELECTION_CONTAINER_CALL = Regex("""\bSelectionContainer\s*[({]""")
         val PROVIDER_CALL = Regex("""\bCompositionLocalProvider\s*\(""")
         val CLIPBOARD_VALUE = Regex("""\bLocalClipboard\b|\bpublicSelectionClipboard\s*\(""")
