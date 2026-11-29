@@ -327,7 +327,7 @@ private val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighli
 /** Marks this leaf's own search matches, or nothing at all when search is closed. */
 @Composable
 private fun rememberMessageSearchHighlightModifier(
-    layoutResult: TextLayoutResult?,
+    layoutResult: () -> TextLayoutResult?,
     leafText: String,
 ): Modifier {
     val highlight = LocalMessageSearchHighlight.current
@@ -335,7 +335,9 @@ private fun rememberMessageSearchHighlightModifier(
         remember(highlight?.needle, leafText) {
             highlight?.let { messageSearchMatchRanges(leafText, it.needle) }.orEmpty()
         }
-    return Modifier.messageSearchHighlight(layoutResult, ranges, highlight)
+    // Read the layout only for a match, so an unmarked leaf does not recompose after every measurement.
+    val layout = if (highlight != null && ranges.isNotEmpty()) layoutResult() else null
+    return Modifier.messageSearchHighlight(layout, ranges, highlight)
 }
 
 private val LocalTtsLeafHighlightResolver =
@@ -413,7 +415,8 @@ private fun MarkdownBodyText(
 
     val sentenceOwner = LocalTtsSentenceActions.current
     val speech = ttsSentenceLeafAndRowActions(leafId, text.text, sentenceOwner)
-    LaunchedEffect(sentenceLayoutReporter) { reportIfReady() }
+    // A newly attached read-aloud reporter needs the layout that was already measured.
+    if (sentenceLayoutReporter != null) LaunchedEffect(sentenceLayoutReporter) { reportIfReady() }
     val linkActions =
         if (onCopyLink == null) {
             emptyList()
@@ -440,8 +443,8 @@ private fun MarkdownBodyText(
         modifier =
             modifier
                 .then(accessibilityModifier)
-                .ttsReadAloudHighlight(layoutResult, highlight, highlightStyle)
-                .then(rememberMessageSearchHighlightModifier(layoutResult, text.text))
+                .ttsReadAloudHighlight(if (highlight != null) layoutResult else null, highlight, highlightStyle)
+                .then(rememberMessageSearchHighlightModifier({ layoutResult }, text.text))
                 .onGloballyPositioned { coordinates ->
                     tracker.coordinates = coordinates
                     reportIfReady()
@@ -481,14 +484,16 @@ private fun rememberMarkdownLayoutDisposal(
     linkReporter: MarkdownLinkTextLayoutReporter?,
     sentenceReporter: TtsSentenceLayoutReporter?,
 ) {
-    DisposableEffect(reporter, leafId, text) {
-        onDispose { reporter?.invoke(leafId, null, null) }
+    if (reporter != null) {
+        DisposableEffect(reporter, leafId, text) { onDispose { reporter(leafId, null, null) } }
     }
-    DisposableEffect(linkReporter, leafId, text) {
-        onDispose { linkReporter?.invoke(leafId, text, null, null) }
+    if (linkReporter != null) {
+        DisposableEffect(linkReporter, leafId, text) { onDispose { linkReporter(leafId, text, null, null) } }
     }
-    DisposableEffect(sentenceReporter, leafId, text) {
-        onDispose { sentenceReporter?.invoke(leafId, text.text, null, null) }
+    if (sentenceReporter != null) {
+        DisposableEffect(sentenceReporter, leafId, text) {
+            onDispose { sentenceReporter(leafId, text.text, null, null) }
+        }
     }
 }
 
