@@ -220,12 +220,15 @@ internal class WhiteNoiseJourneys {
         }
     }
 
-    /** Requires a known persisted row on the useful list, excluding loading and false-empty checkpoints. */
+    /**
+     * Requires a known persisted row on the useful list, excluding loading and false-empty checkpoints.
+     * The name must sit inside a `chat.row.<group id>` row: the empty-list heading can carry the same text.
+     */
     fun requirePopulatedLocalList(groupName: String) {
         requireStartupChatList()
         checkNotNull(
             device.onElementOrNull(timeoutMs = STARTUP_TIMEOUT_MS) {
-                textAsString() == groupName && isVisibleOnDisplay()
+                textAsString() == groupName && isVisibleOnDisplay() && isInsideChatRow()
             },
         ) { "The populated local fixture row is absent after startup." }
         listOf("startup-loading", "full-screen-loading", "startup-failure").forEach { tag ->
@@ -1106,6 +1109,14 @@ internal class WhiteNoiseJourneys {
             contentDescription?.toString()?.startsWith(prefix) == true ||
             extras.getCharSequence(COMPOSE_TEST_TAG_KEY)?.toString()?.startsWith(prefix) == true
 
+    private fun AccessibilityNodeInfo.isInsideChatRow(): Boolean =
+        generateSequence(parent) { it.parent }.any { ancestor ->
+            sequenceOf(
+                ancestor.viewIdResourceName,
+                ancestor.extras.getCharSequence(COMPOSE_TEST_TAG_KEY)?.toString(),
+            ).filterNotNull().any(CHAT_ROW_TAG::matches)
+        }
+
     private fun AccessibilityNodeInfo.isVisibleOnDisplay(): Boolean {
         if (!isVisibleToUser) return false
         val nodeBounds = Rect()
@@ -1117,6 +1128,9 @@ internal class WhiteNoiseJourneys {
 
     private companion object {
         const val COMPOSE_TEST_TAG_KEY = "androidx.compose.ui.semantics.testTag"
+
+        /** The app tags each chat-list row `chat.row.<group id hex>`; nested row status tags never match. */
+        val CHAT_ROW_TAG = Regex("chat\\.row\\.[0-9A-Fa-f]+")
         const val BENCHMARK_RECREATE_ACTIVITY_EXTRA =
             "dev.ipf.whitenoise.android.extra.BENCHMARK_RECREATE_ACTIVITY"
         const val PERFORMANCE_TAG_PREFIX = "performance."
