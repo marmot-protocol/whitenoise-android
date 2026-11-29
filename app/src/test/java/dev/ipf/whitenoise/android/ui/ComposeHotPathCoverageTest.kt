@@ -277,6 +277,43 @@ class ComposeHotPathCoverageTest {
         return substring(start + parameters.length)
     }
 
+    /** Per-frame placement callbacks store coordinates only; bounds are computed when a gesture needs them. */
+    @Test
+    fun scrollPlacementCallbacksDoNotComputeOrWriteGeometryState() {
+        val chatRow = source("chats/ChatRow.kt").motionOwnerSource()
+        val control = source("common/MeasuredControlClick.kt").motionOwnerSource()
+        val swipe = source("conversation/messages/MessageReplySwipe.kt").motionOwnerSource()
+        val bubble = source("conversation/messages/MessageBubble.kt").motionOwnerSource()
+        val demo = source("settings/LearnMessageDemo.kt").motionOwnerSource()
+
+        assertFalse(
+            "ChatRow must not compute screen bounds on every placement",
+            Regex("""onGloballyPositioned\s*\{[^}]*motionBoundsOnScreen""").containsMatchIn(chatRow),
+        )
+        assertFalse(
+            "rememberMeasuredControlClick must not compute screen bounds on every placement",
+            Regex("""onGloballyPositioned\s*\{[^}]*motionBoundsOnScreen""").containsMatchIn(control),
+        )
+        assertFalse(
+            "reply-swipe bounds must not be snapshot state",
+            Regex("""var (row|bubble)BoundsInRoot by mutableStateOf""").containsMatchIn(swipe),
+        )
+        assertTrue(
+            "reply-swipe bounds must be sampled when the drag leaves rest",
+            "if (atRest) sampleBoundsAtRest()" in swipe,
+        )
+        listOf(bubble, demo).forEach { caller ->
+            assertFalse(
+                "bubble placement must not call boundsInRoot",
+                Regex("""onGloballyPositioned\s*\{[^}]*boundsInRoot""").containsMatchIn(caller),
+            )
+        }
+        assertFalse(
+            "the action anchor must not compute window bounds on every placement",
+            Regex("""onGloballyPositioned\s*\{[^}]*coordinates\.boundsInWindow""").containsMatchIn(bubble),
+        )
+    }
+
     /** Resolves a main UI source file relative to `ui/`. */
     private fun source(relativePath: String): File =
         listOf(

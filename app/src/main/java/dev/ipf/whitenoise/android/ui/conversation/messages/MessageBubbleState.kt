@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import dev.ipf.marmotkit.ContentReportFfi
@@ -25,6 +26,7 @@ import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownLinkTextLayoutReporter
 import dev.ipf.whitenoise.android.ui.SelectableTextLayoutReporter
 import kotlinx.coroutines.Job
+import kotlin.math.roundToInt
 
 // MessageBubble groups its per-message state by reset key instead of remembering each value separately (#3150).
 // Every separately remembered value added about 100 bytecode units to the bubble, and at 16,383 units
@@ -160,7 +162,23 @@ internal class MessageBubblePressState {
     var initiatingMenuHoldActive by mutableStateOf(false)
     var focusedMediaSize by mutableStateOf(IntSize.Zero)
     val rowCoordinates = arrayOfNulls<LayoutCoordinates>(1)
-    val messageBoundsInWindow = arrayOfNulls<IntRect>(1)
+    val messageCoordinates = arrayOfNulls<LayoutCoordinates>(1)
+    private var lastMessageBounds: IntRect? = null
+
+    /** Window bounds read when a gesture opens the menu; a detached bubble keeps the last read. */
+    fun messageBoundsInWindow(): IntRect? {
+        messageCoordinates[0]?.takeIf { it.isAttached }?.let {
+            val bounds = it.boundsInWindow()
+            lastMessageBounds =
+                IntRect(
+                    left = bounds.left.roundToInt(),
+                    top = bounds.top.roundToInt(),
+                    right = bounds.right.roundToInt(),
+                    bottom = bounds.bottom.roundToInt(),
+                )
+        }
+        return lastMessageBounds
+    }
 }
 
 /** Rendered text-layout registries and selection seeding for one message, reset when the message id changes. */

@@ -16,8 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -34,6 +32,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageReplySwipeGlyp
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleTimestampColor
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageReplySwipeState
+import dev.ipf.whitenoise.android.ui.conversation.messages.swipeBubble
+import dev.ipf.whitenoise.android.ui.conversation.messages.swipeRow
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 
@@ -116,7 +116,7 @@ private fun LearnDemoBubble(
     Box(
         Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { if (swipe.atRest) swipe.rowBoundsInRoot = it.boundsInRoot() }
+            .swipeRow(swipe)
             .directionalSwipe(
                 owner = DEMO_MESSAGE_ID,
                 settings = rtl,
@@ -134,7 +134,7 @@ private fun LearnDemoBubble(
             mine = false,
             modifier =
                 Modifier
-                    .onGloballyPositioned { if (swipe.atRest) swipe.bubbleBoundsInRoot = it.boundsInRoot() }
+                    .swipeBubble(swipe)
                     .graphicsLayer { translationX = if (rtl) -swipe.displayedDistance else swipe.displayedDistance }
                     .combinedClickable(
                         onClickLabel = showActions,
