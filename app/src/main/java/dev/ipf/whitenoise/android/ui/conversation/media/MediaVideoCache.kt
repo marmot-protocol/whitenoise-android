@@ -176,12 +176,13 @@ private suspend fun materializeVideoAttachmentSource(
         withContext(Dispatchers.IO) {
             file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
         } ?: run {
-            val published = AttachmentCachePublication.publishSourceAfterLoad(
-                attachmentKey,
-                file,
-                ciphertextSha256 = reference.ciphertextSha256,
-                loadSource = resolveSource,
-            )
+            val published =
+                AttachmentCachePublication.publishSourceAfterLoad(
+                    attachmentKey,
+                    file,
+                    ciphertextSha256 = reference.ciphertextSha256,
+                    loadSource = resolveSource,
+                )
             if (!published) throw IOException("attachment cache publication aborted for ${file.name}")
             file
         }
