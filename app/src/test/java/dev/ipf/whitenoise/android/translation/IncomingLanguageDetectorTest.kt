@@ -68,12 +68,12 @@ class IncomingLanguageDetectorTest {
     /** A close Scandinavian runner-up, Nynorsk included, leaves the picker to the user. */
     @Test
     fun closeScandinavianNeighboursGiveNoSuggestion() {
-        for (
-            text in listOf(
+        val texts =
+            listOf(
                 "Jeg har ikke hørt noget fra dem endnu, men jeg håber, at de kommer hjem i morgen.",
                 "Takk for i går, det var veldig hyggelig å se deg igjen etter så lang tid.",
             )
-        ) {
+        for (text in texts) {
             assertNull(text, detector.detect(text))
         }
     }
