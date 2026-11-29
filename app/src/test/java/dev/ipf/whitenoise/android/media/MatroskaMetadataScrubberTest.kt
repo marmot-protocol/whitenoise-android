@@ -147,6 +147,71 @@ class MatroskaMetadataScrubberTest {
         PRIVATE.forEach { assertFalse(it, chained.containsAscii(it)) }
     }
 
+    /**
+     * An open-ended Cluster keeps every element a Cluster may hold, and ends at the first element that cannot be one
+     * of its children, which is then voided at the Segment level instead of being kept inside the Cluster.
+     */
+    @Test
+    fun anyNonClusterChildEndsAnOpenClusterAndIsVoided() {
+        val cluster =
+            ebmlUnknown(
+                CLUSTER,
+                ebml(TIMESTAMP, byteArrayOf(0)),
+                ebml(0xA7L, byteArrayOf(0)),
+                ebml(0xABL, byteArrayOf(4)),
+                ebml(0x5854L, ebml(0x58D7L, byteArrayOf(2))),
+                ebml(SIMPLE_BLOCK, ascii("frame-one")),
+                ebml(0xA0L, ebml(0xA1L, ascii("frame-two"))),
+                ebml(0xAFL, ascii("frame-three")),
+                ebml(VOID, ByteArray(2)),
+                ebml(CRC32, ByteArray(4)),
+            )
+        val file =
+            concat(
+                ebmlHeader("matroska"),
+                ebml(SEGMENT, tracks(), cluster, ebml(0x1B538667L, ascii("WNPrivateAfterCluster"))),
+            )
+        val scrubbed = file.copyOf()
+
+        assertTrue(VideoMetadataScrubber.scrub(scrubbed) is VideoScrubResult.Scrubbed)
+
+        assertFalse(scrubbed.containsAscii("WNPrivateAfterCluster"))
+        val start = file.indexOf(cluster)
+        assertArrayEquals(cluster, scrubbed.sliceArray(start until start + cluster.size))
+        val voided = scrubbed.sliceArray(start + cluster.size until scrubbed.size)
+        assertEquals(VOID, voided[0].toLong() and 0xFF)
+        assertTrue(voided.drop(2).all { it == 0.toByte() })
+        val again = scrubbed.copyOf()
+        assertTrue(VideoMetadataScrubber.scrub(again) is VideoScrubResult.Scrubbed)
+        assertArrayEquals(scrubbed, again)
+    }
+
+    /** Deprecated codec strings and URLs, and the name of a block addition mapping, are voided from a TrackEntry. */
+    @Test
+    fun deprecatedTrackEntryStringsAndBlockAdditionNamesAreVoided() {
+        val additionValue = ebml(0x41F0L, byteArrayOf(4))
+        val entry =
+            ebml(
+                0xAEL,
+                ebml(0xD7L, byteArrayOf(1)),
+                ebml(0x83L, byteArrayOf(1)),
+                ebml(0x3A9697L, ascii("WNPrivateCodecSettings")),
+                ebml(0x3B4040L, ascii("https://WNPrivateCodecInfo.example")),
+                ebml(0x26B240L, ascii("https://WNPrivateCodecDownload.example")),
+                ebml(0x41E4L, additionValue, ebml(0x41A4L, ascii("WNPrivateBlockAddition"))),
+            )
+        val file = concat(ebmlHeader("matroska"), ebml(SEGMENT, ebml(0x1654AE6BL, entry)))
+        val scrubbed = file.copyOf()
+
+        val result = VideoMetadataScrubber.scrub(scrubbed)
+
+        assertTrue(result is VideoScrubResult.Scrubbed)
+        assertEquals(1, (result as VideoScrubResult.Scrubbed).summary.videoTracks)
+        assertFalse(scrubbed.containsAscii("WNPrivate"))
+        assertEquals("the mapping's value stays", file.indexOf(additionValue), scrubbed.indexOf(additionValue))
+        assertEquals(file.size, scrubbed.size)
+    }
+
     /** An Info element carrying every private field the policy names. */
     private fun info(): ByteArray =
         ebml(

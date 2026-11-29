@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Invalidation generation is tracked per stripe, not per attachment key: a bump
  * on one stripe may conservatively reject an unrelated in-flight publish that
  * hashes to the same stripe; callers can retry after invalidation completes.
+ * Playback purges of removed messages fence by message id instead (#674).
  */
 internal object AttachmentCachePublication {
     private const val STRIPE_COUNT = 64
@@ -25,6 +26,7 @@ internal object AttachmentCachePublication {
     private val stripes = Array(STRIPE_COUNT) { Stripe() }
 
     private val wipeLifetime = StalenessGuard()
+    private val messageFence = MessagePublicationFence()
 
     @Volatile
     private var wipesInProgress = 0
@@ -44,6 +46,9 @@ internal object AttachmentCachePublication {
     data class Permit(
         val wipeGeneration: Long,
         val stripeGeneration: Long,
+        val messageGeneration: Long,
+        /** The attachment's ciphertext hash, so a purge that knows only the hash can fence this publication. */
+        val ciphertextSha256: String? = null,
     )
 
     private class Stripe {
@@ -74,7 +79,10 @@ internal object AttachmentCachePublication {
      * Capture a publication permit before any retained/controller plaintext load.
      * Returns null when the stripe is mid-invalidation.
      */
-    fun capturePermit(attachmentKey: String): Permit? {
+    fun capturePermit(
+        attachmentKey: String,
+        ciphertextSha256: String? = null,
+    ): Permit? {
         if (wipesInProgress > 0) return null
         val stripe = stripeFor(attachmentKey)
         synchronized(stripe) {
@@ -83,7 +91,12 @@ internal object AttachmentCachePublication {
             synchronized(this) {
                 if (wipesInProgress > 0) return null
                 if (stripe.invalidatingCount > 0) return null
-                return Permit(wipeLifetime.capture(), stripe.lifetime.capture())
+                return Permit(
+                    wipeLifetime.capture(),
+                    stripe.lifetime.capture(),
+                    messageFence.capture(),
+                    ciphertextSha256,
+                )
             }
         }
     }
@@ -95,9 +108,10 @@ internal object AttachmentCachePublication {
     suspend fun publishAfterLoad(
         attachmentKey: String,
         finalFile: File,
+        ciphertextSha256: String? = null,
         loadBytes: suspend () -> ByteArray,
     ): Boolean {
-        val permit = capturePermit(attachmentKey) ?: return false
+        val permit = capturePermit(attachmentKey, ciphertextSha256) ?: return false
         return withContext(Dispatchers.IO) {
             val bytes = loadBytes()
             publishWithPermit(attachmentKey, finalFile, bytes, permit)
@@ -112,9 +126,10 @@ internal object AttachmentCachePublication {
     suspend fun publishSourceAfterLoad(
         attachmentKey: String,
         finalFile: File,
+        ciphertextSha256: String? = null,
         loadSource: suspend () -> AttachmentPlaintext,
     ): Boolean {
-        val permit = capturePermit(attachmentKey) ?: return false
+        val permit = capturePermit(attachmentKey, ciphertextSha256) ?: return false
         return withContext(Dispatchers.IO) {
             loadSource().use { source -> publishSourceWithPermit(attachmentKey, finalFile, source, permit) }
         }
@@ -140,7 +155,7 @@ internal object AttachmentCachePublication {
                 synchronized(stripe) {
                     var accepted = false
                     wipeLifetime.runIfCurrent(permit.wipeGeneration) {
-                        if (!permitStillValid(stripe, permit)) {
+                        if (!permitStillValid(attachmentKey, stripe, permit)) {
                             runCatching { tmp.delete() }
                             return@runIfCurrent
                         }
@@ -153,10 +168,10 @@ internal object AttachmentCachePublication {
                             }
                         if (!renamed) {
                             runCatching { tmp.delete() }
-                            if (!permitStillValid(stripe, permit)) return@runIfCurrent
+                            if (!permitStillValid(attachmentKey, stripe, permit)) return@runIfCurrent
                             throw IOException("failed to publish attachment cache ${finalFile.name}")
                         }
-                        if (!permitStillValid(stripe, permit)) {
+                        if (!permitStillValid(attachmentKey, stripe, permit)) {
                             deleteFinalFile(finalFile)
                             return@runIfCurrent
                         }
@@ -231,6 +246,15 @@ internal object AttachmentCachePublication {
         evictionError?.let { throw it }
     }
 
+    /**
+     * Rejects every publication of [messageIdsHex], or of an attachment with one of [ciphertextSha256], whose permit
+     * was captured before this call, file or not.
+     */
+    fun fenceMessagePublications(
+        messageIdsHex: Collection<String>,
+        ciphertextSha256: Collection<String> = emptyList(),
+    ) = messageFence.fence(messageIdsHex + ciphertextSha256.map(MessagePublicationFence::ciphertextId))
+
     /** Creates the temp-file parent only while both captured publication lifetimes remain current. */
     private fun prepareParentForTempWrite(
         attachmentKey: String,
@@ -240,9 +264,9 @@ internal object AttachmentCachePublication {
         val parent = finalFile.parentFile ?: return false
         val stripe = stripeFor(attachmentKey)
         synchronized(stripe) {
-            if (!permitStillValid(stripe, permit)) return false
+            if (!permitStillValid(attachmentKey, stripe, permit)) return false
             parent.mkdirs()
-            return permitStillValid(stripe, permit)
+            return permitStillValid(attachmentKey, stripe, permit)
         }
     }
 
@@ -262,14 +286,23 @@ internal object AttachmentCachePublication {
         }
     }
 
-    /** Verifies that neither a wipe nor same-stripe invalidation superseded [permit]. */
+    /** Verifies that no wipe, same-stripe invalidation or purge of the key's message superseded [permit]. */
     private fun permitStillValid(
+        attachmentKey: String,
         stripe: Stripe,
         permit: Permit,
     ): Boolean =
         wipeLifetime.isCurrent(permit.wipeGeneration) &&
             stripe.lifetime.isCurrent(permit.stripeGeneration) &&
-            stripe.invalidatingCount == 0
+            stripe.invalidatingCount == 0 &&
+            messageFence.isCurrent(attachmentKey.substringBefore('#'), permit.messageGeneration) &&
+            (
+                permit.ciphertextSha256 == null ||
+                    messageFence.isCurrent(
+                        MessagePublicationFence.ciphertextId(permit.ciphertextSha256),
+                        permit.messageGeneration,
+                    )
+            )
 
     /** Exposes deterministic stripe selection for concurrency regression tests. */
     @VisibleForTesting

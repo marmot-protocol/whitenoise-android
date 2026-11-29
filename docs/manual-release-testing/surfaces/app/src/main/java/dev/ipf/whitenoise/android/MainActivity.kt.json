@@ -57,6 +57,14 @@
         "test_ids": [
           "AXY-021"
         ]
+      },
+      {
+        "surface": "Shell Activity lifecycle pauses chat-list publication in the background",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "mainShellProcessState.observeChatListHost(lifecycle)",
+        "test_ids": [
+          "CHL-015"
+        ]
       }
     ]
   },

@@ -2155,6 +2155,10 @@
     <string name="amber_signin_waiting_proof">Sign the identity proof in your signer (step 2 of 2)…</string>
     <string name="tts_settings_engine_local">On-device engine</string>
     <string name="tts_settings_engine_unknown">May use network speech</string>
+    <!-- %1$s is the engine's trust line, for example “May use network speech” or “On-device engine”. -->
+    <string name="tts_settings_engine_system_default">System default. %1$s</string>
+    <string name="tts_settings_engine_not_chosen">Not chosen</string>
+    <string name="speech_choose_engine">Choose a speech engine to use Read Aloud.</string>
     <string name="mute">Mute</string>
     <string name="mute_dialog_title">Mute message notifications</string>
     <string name="mute_dialog_description">Others won\'t see that you muted this chat.</string>

@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.ref.WeakReference
 
 /**
  * Enables the native worker in a HOST_MANAGED runtime, which starts denied and never discovers attachments
@@ -20,11 +21,60 @@ internal suspend fun enforceAppOwnedAttachmentAcquisitionPolicy(
     accountRefs: Iterable<String>,
     readPolicy: suspend (String) -> AttachmentDownloadPolicyFfi,
     writePolicy: suspend (String, AttachmentDownloadPolicyFfi) -> Unit,
+    onEnforced: (String) -> Unit = {},
 ) {
     accountRefs.distinct().forEach { accountRef ->
         val current = readPolicy(accountRef)
         if (!current.automatic) writePolicy(accountRef, current.copy(automatic = true))
+        onEnforced(accountRef)
     }
+}
+
+/**
+ * Accounts one runtime has already confirmed at automatic acquisition. Android is the only writer of this policy,
+ * so a confirmed account stays enforced while that runtime lives, and each native policy read (one account store
+ * query, hundreds of milliseconds on a cold start) runs once per account instead of on every account refresh.
+ * Only full account lists use it: an account missing from one is forgotten, so a re-created account is read again.
+ * Identity creation paths always read, since they may reuse the label of a removed account.
+ */
+internal class EnforcedAttachmentPolicyAccounts {
+    private var owner = WeakReference<Any>(null)
+    private val accounts = mutableSetOf<String>()
+
+    /** The accounts of the complete list [accountRefs] that [runtime] has not confirmed yet. */
+    @Synchronized
+    fun pending(
+        runtime: Any,
+        accountRefs: List<String>,
+    ): List<String> {
+        if (owner.get() !== runtime) {
+            owner = WeakReference(runtime)
+            accounts.clear()
+        }
+        accounts.retainAll(accountRefs.toSet())
+        return accountRefs.filterNot(accounts::contains)
+    }
+
+    /** Records that [runtime] holds [accountRef] at automatic acquisition. */
+    @Synchronized
+    fun confirm(
+        runtime: Any,
+        accountRef: String,
+    ) {
+        if (owner.get() === runtime) accounts += accountRef
+    }
+}
+
+private val enforcedAttachmentPolicyAccounts = EnforcedAttachmentPolicyAccounts()
+
+/** Enforces the policy for the complete account list [accountRefs], skipping accounts this runtime confirmed. */
+private suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionForAccountList(accountRefs: List<String>) {
+    enforceAppOwnedAttachmentAcquisitionPolicy(
+        accountRefs = enforcedAttachmentPolicyAccounts.pending(this, accountRefs),
+        readPolicy = { accountRef -> attachmentDownloadPolicy(accountRef) },
+        writePolicy = { accountRef, policy -> setAttachmentDownloadPolicy(accountRef, policy) },
+        onEnforced = { accountRef -> enforcedAttachmentPolicyAccounts.confirm(this, accountRef) },
+    )
 }
 
 /** Enables host-managed native demand without changing native numeric limits. */
@@ -38,13 +88,13 @@ internal suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionPolicy(
 
 /** Migrates existing accounts before runtime start, while host permission is still denied. */
 internal suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionForKnownAccounts() {
-    enforceAppOwnedAttachmentAcquisitionPolicy(listAccounts().map(AccountSummaryFfi::label))
+    enforceAppOwnedAttachmentAcquisitionForAccountList(listAccounts().map(AccountSummaryFfi::label))
 }
 
 /** Returns accounts after enabling host-managed demand for newly discovered identities. */
 internal suspend fun MarmotInterface.listAccountsWithAppAttachmentPolicy(): List<AccountSummaryFfi> {
     val accounts = listAccounts()
-    enforceAppOwnedAttachmentAcquisitionPolicy(accounts.map(AccountSummaryFfi::label))
+    enforceAppOwnedAttachmentAcquisitionForAccountList(accounts.map(AccountSummaryFfi::label))
     return accounts
 }
 
