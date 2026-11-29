@@ -183,6 +183,23 @@
           "SET-051",
           "MSG-023"
         ]
+      },
+      {
+        "surface": "Automatic height estimate is read only when sizing uses it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "if (sizingEstimateNeeded) automaticLayoutEstimate",
+        "test_ids": [
+          "CON-024",
+          "CON-017"
+        ]
+      },
+      {
+        "surface": "Toolbar bindings are remembered across composer passes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "rememberComposerToolbarBindings(",
+        "test_ids": [
+          "CON-041"
+        ]
       }
     ]
   },
