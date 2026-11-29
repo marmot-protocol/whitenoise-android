@@ -444,6 +444,7 @@ class PushTokenStore(
         // an instance lock would serialize nothing across them. See #167.
         private val LOCK = Any()
         private const val KEYSTORE_ALIAS = "whitenoise.push.tokens.keystore.key"
+
         @Volatile
         private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEYSTORE_ALIAS)
 
@@ -513,11 +514,7 @@ class PushTokenStore(
             runCatching { context.deleteSharedPreferences(source) }
         }
 
-        /**
-         * Constructs lazily so a locked Keystore cannot crash AppState initialization. Construction
-         * touches no shared state, so it never waits on [LOCK], which a concurrent first operation
-         * may hold across the Keystore open and legacy import.
-         */
+        /** Builds without [LOCK] so a locked Keystore cannot crash AppState init; the first operation imports under [LOCK]. */
         @Suppress("LongMethod") // One serialized import and registration-safety boundary for three legacy sources.
         fun create(context: Context): PushTokenStore =
             run {
