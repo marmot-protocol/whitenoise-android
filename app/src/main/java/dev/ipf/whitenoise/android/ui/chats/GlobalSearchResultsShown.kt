@@ -1,14 +1,16 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 /**
- * Whether the rows shown for [previous] stay on screen while [next] reads its first batch: only the text changed and
- * it is not empty. A cleared field, a filter or scope change, or a session with no adopted query starts empty.
+ * Whether the rows shown for [previous] stay on screen while [next] reads its first batch: only the typed text changed,
+ * from text to text. Clearing the field, typing into a cleared field, a filter or scope change, or a session with no
+ * adopted query starts empty.
  */
 internal fun keepsShownRows(
     previous: GlobalSearchResultsQuery?,
     next: GlobalSearchResultsQuery,
 ): Boolean =
     previous != null &&
+        previous.needle.isNotBlank() &&
         next.needle.isNotBlank() &&
         previous.groups == next.groups &&
         previous.constraints == next.constraints

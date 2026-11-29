@@ -71,6 +71,24 @@ class GlobalSearchCarriedRowsTest {
             assertTrue(shown.results.isEmpty())
         }
 
+    /** Rows listed for a cleared field by its filters alone stay out of the first typed letter's search. */
+    @Test
+    fun typingIntoAClearedFieldStartsEmpty() =
+        runTest {
+            val filters = MessageSearchConstraints(senderIds = setOf(SENDER))
+            val controller = controller(store())
+            controller.search(GlobalSearchResultsQuery(needle = "", constraints = filters))
+            advanceUntilIdle()
+            assertEquals(3, controller.state.results.size)
+
+            val typed = GlobalSearchResultsQuery(needle = "h", constraints = filters)
+            assertNull(controller.shownState(typed))
+            controller.search(typed, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            val shown = controller.shownState(typed)
+            assertFalse(shown!!.showsCarried)
+            assertTrue(shown.results.isEmpty())
+        }
+
     /** Rows of a session the screen left are rechecked first (#1945); a new text never carries them. */
     @Test
     fun aSessionTheScreenLeftNeverCarriesItsRows() =
