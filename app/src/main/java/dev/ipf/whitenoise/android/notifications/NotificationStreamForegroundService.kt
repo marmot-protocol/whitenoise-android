@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -365,6 +366,12 @@ class NotificationStreamForegroundService : Service() {
     private fun recordPendingPushWakeCatchUpAfterStop() {
         val application = application as? WhiteNoiseApplication ?: return
         application.applicationScope.launch { PushWakeRecoveryScheduler.schedule(applicationContext) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // App return no longer restarts this service, so a language change redraws the card here.
+        foreground.refreshConnectionPresentation()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

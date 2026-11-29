@@ -85,6 +85,11 @@ internal class ConversationForegroundRecord(
                 publishedServiceType == connectionServiceType &&
                 publishedNotificationId == BackgroundConnectionNotification.NOTIFICATION_ID
 
+    /** Redraws a published connection card, for example in a new language, without a foreground start (#3780). */
+    fun refreshConnectionPresentation() {
+        if (connectionPublished) notifyPresentation(connectionNotification)
+    }
+
     /** Publishes or updates the active foreground notification and clears any pending start deadline. */
     @Suppress("TooGenericExceptionCaught") // Android foreground rejection subclasses RuntimeException.
     private fun publishForeground(

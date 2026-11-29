@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.Application
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Looper
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
@@ -73,6 +75,22 @@ class BackgroundConnectionResumeCoverageTest {
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service.foreground.connectionServiceType)
         assertTrue(service.foreground.connectionPublished)
         assertFalse(shadowOf(service as Service).isForegroundStopped)
+    }
+
+    /** App return no longer redraws the card, so a language change redraws it without a foreground start. */
+    @Test
+    fun languageChangeRedrawsPublishedCardWithoutForegroundStart() {
+        val service = publishedConnectionHost()
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications.cancelAll()
+        publishedTypes.clear()
+
+        service.onConfigurationChanged(Configuration(context.resources.configuration))
+
+        assertNotNull(shadowOf(notifications).getNotification(BackgroundConnectionNotification.NOTIFICATION_ID))
+        assertTrue("a language change must not call startForeground", publishedTypes.isEmpty())
+        assertNull(shadowOf(context).nextStartedService)
+        assertTrue(service.foreground.connectionPublished)
     }
 
     @Test
