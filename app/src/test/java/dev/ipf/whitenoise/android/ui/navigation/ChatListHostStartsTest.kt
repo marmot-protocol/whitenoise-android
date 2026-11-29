@@ -12,12 +12,14 @@ class ChatListHostStartsTest {
     private val reported = mutableListOf<Boolean>()
     private val hosts = ChatListHostStarts { reported += it }
 
+    /** A shell with no Activity host never reports a stop, so it keeps publishing. */
     @Test
     fun noHostLeavesTheInputUnsetSoShellsWithoutAnActivityKeepPublishing() {
         assertNull(hosts.anyStarted)
         assertEquals(emptyList<Boolean>(), reported)
     }
 
+    /** One host reports stopped on registration, started at ON_START and stopped again at ON_STOP. */
     @Test
     fun followsStopAndStartOfOneHostBeforeItResumes() {
         val host = TestHost()
@@ -34,6 +36,7 @@ class ChatListHostStartsTest {
         assertEquals(listOf(false, true, false, true, false), reported)
     }
 
+    /** An old host stopping after its replacement started does not hide the list. */
     @Test
     fun aFinishingHostThatStopsAfterItsReplacementStartsKeepsTheListShown() {
         val old = TestHost().apply { move(Lifecycle.Event.ON_START) }
@@ -53,6 +56,7 @@ class ChatListHostStartsTest {
             LifecycleRegistry.createUnsafe(this).apply { handleLifecycleEvent(Lifecycle.Event.ON_CREATE) }
         override val lifecycle: Lifecycle = registry
 
+        /** Applies lifecycle [events] in order. */
         fun move(vararg events: Lifecycle.Event) = events.forEach(registry::handleLifecycleEvent)
     }
 }

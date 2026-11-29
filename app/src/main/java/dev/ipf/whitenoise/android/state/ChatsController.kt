@@ -1893,16 +1893,15 @@ class ChatsController private constructor(
         )
     }
 
+    /** Requests the profile of the row's last-message sender. */
     internal fun requestChatRowProfiles(row: ChatListRowFfi) {
         row.lastMessage?.sender?.let(appState::requestProfile)
     }
 
-    /**
-     * Shell inputs: navigation shows the list or a conversation, and the host Activity is started or stopped. The
-     * subscription stays alive either way; only the recompute pauses while hidden and flushes once on return (#6).
-     */
+    /** Navigation input: the list or a conversation is shown; hidden, only the recompute pauses and flushes on return (#6). */
     fun setChatListVisible(visible: Boolean) = presentationLifetime.setVisible(visible)
 
+    /** Host input: with no shell Activity started the list skips visible publication and enrichment, then flushes on start. */
     fun setChatListHostStarted(started: Boolean) = presentationLifetime.setHostStarted(started)
 
     /**

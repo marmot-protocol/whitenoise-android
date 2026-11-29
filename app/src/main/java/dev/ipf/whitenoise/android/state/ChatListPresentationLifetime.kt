@@ -69,6 +69,7 @@ internal class ChatListPresentationLifetime(
     private val shown: Boolean
         get() = visible && hostStarted
 
+    /** Publishes once on becoming shown when updates were folded or queued while hidden. */
     private fun flushIfShown() {
         if (shown && (pending || scheduled != null)) publish()
     }

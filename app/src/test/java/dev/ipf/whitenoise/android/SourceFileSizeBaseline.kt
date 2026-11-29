@@ -38,7 +38,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt" to 1819,
         "dev/ipf/whitenoise/android/state/AttachmentDownloadWorker.kt" to 624,
         "dev/ipf/whitenoise/android/state/ChatFolderPreferences.kt" to 742,
-        "dev/ipf/whitenoise/android/state/ChatsController.kt" to 2152,
+        "dev/ipf/whitenoise/android/state/ChatsController.kt" to 2151,
         "dev/ipf/whitenoise/android/state/ChatsControllerOptimisticPreview.kt" to 643,
         "dev/ipf/whitenoise/android/state/ConversationController.kt" to 3459,
         "dev/ipf/whitenoise/android/state/ConversationControllerMedia.kt" to 662,

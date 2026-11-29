@@ -12,13 +12,22 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.notifications.notificationUpdate
+import dev.ipf.whitenoise.android.widget.widgetRefreshSignals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -403,6 +412,65 @@ class ChatsControllerOptimisticArchiveTest {
                 assertTrue(controller.items.single().engineMuted())
                 assertFalse(appState.engineNotificationMuted(update))
                 assertFalse(appState.notificationChatListItem(update)?.engineMuted() ?: true)
+            } finally {
+                appState.attachChatsController(null)
+                controller.onCleared()
+            }
+        }
+
+    /** The first-post resolver runs on IO; its cached-row read must hop to Main, which owns the backing rows. */
+    @Test
+    fun storedDirectChatReadsTheCachedRowOnMainWhenCalledFromIo() =
+        runBlocking {
+            val main = StandardTestDispatcher()
+            Dispatchers.setMain(main)
+            val appState = testAppState()
+            val controller =
+                ChatsController(
+                    appState = appState,
+                    initialAccountRef = ACCOUNT_REF,
+                    memberSnapshotLoader = { _, _ -> emptyList() },
+                )
+            appState.attachChatsController(controller)
+            try {
+                seed(controller, GROUP_A)
+                controller.applyChatListRow(
+                    row(GROUP_A).copy(conversationKind = ChatConversationKindFfi.DIRECT, updatedAt = 2uL),
+                )
+                val update = notificationUpdate(accountRef = ACCOUNT_REF, groupIdHex = GROUP_A)
+                val read = async(Dispatchers.IO) { appState.isStoredDirectChat(update) }
+                delay(300)
+                assertFalse("the cached-row read must wait for Main", read.isCompleted)
+                main.scheduler.runCurrent()
+                assertTrue(withTimeout(10_000) { read.await() })
+            } finally {
+                appState.attachChatsController(null)
+                controller.onCleared()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** A recompute the paused list does not publish still changes the widget's content signal. */
+    @Test
+    fun widgetSignalChangesWhenAHiddenRecomputeLeavesTheListFrozen() =
+        runBlocking {
+            val appState = testAppState()
+            val controller =
+                ChatsController(
+                    appState = appState,
+                    initialAccountRef = ACCOUNT_REF,
+                    memberSnapshotLoader = { _, _ -> emptyList() },
+                )
+            appState.attachChatsController(controller)
+            try {
+                seed(controller, GROUP_A)
+                controller.setChatListHostStarted(false)
+                val before = widgetRefreshSignals(appState).first()
+                controller.applyChatListRow(row(GROUP_A).copy(groupName = "renamed", updatedAt = 2uL))
+                controller.recompute()
+                val after = widgetRefreshSignals(appState).first()
+                assertEquals("the paused list stays frozen", before.content[1], after.content[1])
+                assertNotEquals(before.content, after.content)
             } finally {
                 appState.attachChatsController(null)
                 controller.onCleared()
