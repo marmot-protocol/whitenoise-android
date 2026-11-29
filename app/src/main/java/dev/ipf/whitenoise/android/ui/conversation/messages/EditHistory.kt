@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -128,15 +130,17 @@ private fun EditHistoryVersionRow(row: EditHistoryRow) {
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        SelectionContainer {
-            Text(
-                row.text,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(WhiteNoiseSpacing.CompactScreenMargin)
-                        .testTag("message.history.body.${row.versionNumber}"),
-            )
+        CompositionLocalProvider(publicSelectionClipboard()) {
+            SelectionContainer {
+                Text(
+                    row.text,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(WhiteNoiseSpacing.CompactScreenMargin)
+                            .testTag("message.history.body.${row.versionNumber}"),
+                )
+            }
         }
     }
 }

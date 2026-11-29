@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
+import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
@@ -476,14 +478,16 @@ private fun TextAttachmentFilenameDialog(
             Column(
                 modifier = Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
             ) {
-                SelectionContainer {
-                    Text(
-                        text = filename,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag(TEXT_ATTACHMENT_READER_FULL_FILENAME_TAG),
-                    )
+                CompositionLocalProvider(publicSelectionClipboard()) {
+                    SelectionContainer {
+                        Text(
+                            text = filename,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag(TEXT_ATTACHMENT_READER_FULL_FILENAME_TAG),
+                        )
+                    }
                 }
             }
         },
