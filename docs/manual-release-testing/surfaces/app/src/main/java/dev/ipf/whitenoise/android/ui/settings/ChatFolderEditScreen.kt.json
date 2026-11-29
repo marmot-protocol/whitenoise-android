@@ -476,7 +476,7 @@
       {
         "surface": "Autosave checks the smart rule it commits",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
-        "anchor": "smartPayloadSavable(current.rule.smartFilter, initialSmart)",
+        "anchor": "current.rule.autosavedOver(store.folderRule(accountRef, folderId))",
         "test_ids": [
           "FLD-009",
           "FLD-004"

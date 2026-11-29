@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -452,22 +453,18 @@ class ChatFolderEditScreenTest {
         var closed = false
         renderEditor(appState, onClose = { closed = true })
         openAdvancedGroupOptions()
-        // A complete edit, composed: exclude matching chats.
+        // An incomplete draft, composed: an empty subgroup, then excluding matching chats.
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.not."))
         composeRule.onNodeWithTag("folder.not.").performClick()
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_not_hint)).performClick()
         composeRule.waitForIdle()
-        // An incomplete edit, composed: an empty subgroup.
-        val addGroup = app.getString(R.string.smart_folder_group)
-        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(addGroup))
-        composeRule.onNodeWithText(addGroup).performClick()
-        composeRule.waitForIdle()
-        val emptyGroup = app.resources.getQuantityString(R.plurals.smart_folder_group_items, 0, 0)
-        composeRule.onNode(hasText(emptyGroup, substring = true) and hasClickAction()).performScrollTo().performClick()
-        val removeGroup = app.getString(R.string.smart_folder_remove_group)
-        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(removeGroup))
-        // Removing it makes the draft complete again, then Back runs before that recomposes.
+        assertEquals(saved, ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
+        scrollToEmptyGroupRemoval()
+        // Removing the subgroup completes the draft, then Back runs before that recomposes.
         composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithText(removeGroup).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_remove_group)).performClick()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
         assertTrue(closed)
         val stored = ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)
@@ -475,6 +472,44 @@ class ChatFolderEditScreenTest {
         val root = SmartFolderCodec.decode(stored?.smartFilter!!)
         assertEquals(true, root?.not)
         assertEquals(defaultSmartFolder().children, root?.children)
+    }
+
+    /** Once a repaired rule is saved, putting back the invalid rule the editor opened with does not overwrite it. */
+    @Test
+    fun restoringTheOpeningInvalidRuleKeepsTheSavedRepair() {
+        val appState = appState()
+        val store = appState.chatFolderPreferences
+        store.foldersFor(ACCOUNT_REF)
+        val repaired = defaultSmartFolder()
+        val broken = repaired.copy(children = repaired.children + SmartFolderFilter.Group())
+        val brokenRule = ChatFolderRule(smartFilter = SmartFolderCodec.encode(broken))
+        store.commitFolderDraft(ACCOUNT_REF, SYSTEM_UNREAD, null, "", emptySet(), brokenRule)
+        renderEditor(appState, onClose = {})
+        if (composeRule.onAllNodesWithTag("folder.quick.advanced").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("folder.quick.advanced").performClick()
+        }
+        scrollToEmptyGroupRemoval()
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_remove_group)).performClick()
+        composeRule.waitForIdle()
+        val storedFilter = { ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)?.smartFilter }
+        assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.options."))
+        composeRule.onNodeWithTag("folder.options.").performClick()
+        val addGroup = app.getString(R.string.smart_folder_group)
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(addGroup))
+        composeRule.onNodeWithText(addGroup).performClick()
+        composeRule.waitForIdle()
+        assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
+    }
+
+    /** Expands the only empty subgroup and scrolls to its Remove group action. */
+    private fun scrollToEmptyGroupRemoval() {
+        val emptyGroup = app.resources.getQuantityString(R.plurals.smart_folder_group_items, 0, 0)
+        val header = hasText(emptyGroup, substring = true) and hasClickAction()
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(header)
+        composeRule.onNode(header).performClick()
+        val removeGroup = app.getString(R.string.smart_folder_remove_group)
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(removeGroup))
     }
 
     private fun saveValidSmartRule(appState: WhiteNoiseAppState): ChatFolderRule {

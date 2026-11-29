@@ -221,12 +221,7 @@ private fun ChatFolderEditSession(
         if (!canMutate() || submitted) return
         val trimmedName = current.name.trim()
         // Check the payload being committed: an edit made just before Back or disposal has not recomposed yet.
-        val savedRule =
-            if (smartPayloadSavable(current.rule.smartFilter, initialSmart)) {
-                current.rule.takeIf { it != ChatFolderRule() }
-            } else {
-                store.folderRule(accountRef, folderId)
-            }
+        val savedRule = current.rule.autosavedOver(store.folderRule(accountRef, folderId))
         // An untouched prefill on an un-renamed default is not a rename: persisting it would freeze the
         // localized label into the store and the folder would stop following locale changes.
         val renamed = existing?.name.orEmpty().isNotEmpty() || trimmedName != prefillName

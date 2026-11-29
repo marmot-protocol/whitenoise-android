@@ -170,7 +170,7 @@ internal fun folderSortLabel(sort: ChatFolderSort): Int =
     }
 
 /**
- * Whether the editor may store [payload]: no automatic rule, the untouched payload it opened with (future or invalid
+ * Whether the editor may store [payload]: no automatic rule, the unchanged [initial] payload (future or invalid
  * payloads survive metadata edits while automatic matching stays disabled), or a complete valid tree. [root] is
  * decoded only when needed.
  */
@@ -179,3 +179,11 @@ internal fun smartPayloadSavable(
     initial: String?,
     root: () -> SmartFolderFilter.Group? = { payload?.let(SmartFolderCodec::decode) },
 ): Boolean = payload == null || payload == initial || root()?.let(SmartFolderCodec::valid) == true
+
+/**
+ * The rule an existing folder's autosave writes over [stored]: this rule when its smart payload is savable against
+ * the stored one, else [stored]. Comparing with the stored payload rather than the opening one means an invalid
+ * opening payload cannot overwrite a repair that was already saved.
+ */
+internal fun ChatFolderRule.autosavedOver(stored: ChatFolderRule?): ChatFolderRule? =
+    if (smartPayloadSavable(smartFilter, stored?.smartFilter)) takeIf { it != ChatFolderRule() } else stored
