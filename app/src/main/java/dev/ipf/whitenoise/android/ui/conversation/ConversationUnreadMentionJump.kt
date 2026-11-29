@@ -57,10 +57,12 @@ internal class ConversationUnreadMentionJump(
 
     /**
      * The oldest unread mention, waiting for entry positioning and searching past the window if needed. Null when the
-     * request was superseded or nothing was found; a search that ran out of history retires the seed.
+     * request was superseded or nothing was found; a search that ran out of history retires the seed. Every window
+     * the search loads goes through [lookup], so a search that fails puts the reader back.
      */
     private suspend fun nextUnreadMentionTarget(
         inputs: Inputs,
+        lookup: ConversationMentionLookup,
         isCurrent: () -> Boolean,
     ): String? {
         var readAnchorMessageId by inputs.readAnchor
@@ -74,11 +76,11 @@ internal class ConversationUnreadMentionJump(
                     firstUnreadMessageId = inputs.entryFirstUnreadMessageId,
                     timeline = { controller.timeline },
                     mentionsActiveAccount = inputs.mentionsSelf,
-                    loadMessage = { controller.loadUntilMessageAvailable(it) },
+                    loadMessage = { lookup.load { controller.loadUntilMessageAvailable(it) } },
                     hasMoreAfter = { controller.hasMoreAfterTimeline },
                     loadNewer = {
                         snapshotFlow { controller.isLoadingPage }.first { !it }
-                        isCurrent() && controller.loadNewerTimelinePage()
+                        isCurrent() && lookup.load { controller.loadNewerTimelinePage() }
                     },
                     isCurrent = isCurrent,
                 )
@@ -86,7 +88,7 @@ internal class ConversationUnreadMentionJump(
         if (!isCurrent()) return null
         if (search !is ConversationMentionSearch.Found) {
             if (search == ConversationMentionSearch.Exhausted) mentionSeed.retire()
-            appState.present(R.string.toast_original_message_unavailable)
+            lookup.failed()
         }
         return (search as? ConversationMentionSearch.Found)?.messageId
     }
@@ -100,18 +102,27 @@ internal class ConversationUnreadMentionJump(
         navigationState.targetHighlight.clear()
         navigationState.navigateReplyJob?.cancel()
         val navigationRequest = navigationState.targetNavigation.begin()
+        val lookup =
+            ConversationMentionLookup(
+                ownsNavigation = navigationRequest::isCurrent,
+                bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) },
+                unavailable = { appState.present(R.string.toast_original_message_unavailable) },
+                restoreReader = { before ->
+                    inputs.messageNavigator.restoreReader(before, navigationRequest::isCurrent)
+                },
+            )
         navigationState.navigateReplyJob =
             scope.launch {
                 tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
                     val targetMessageId =
-                        nextUnreadMentionTarget(inputs) { navigationRequest.isCurrent() } ?: return@launch
+                        nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() } ?: return@launch
                     val available =
                         tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
-                            controller.loadUntilMessageAvailable(targetMessageId)
+                            lookup.load { controller.loadUntilMessageAvailable(targetMessageId) }
                         }
                     if (!navigationRequest.isCurrent()) return@launch
                     if (!available) {
-                        appState.present(R.string.toast_original_message_unavailable)
+                        lookup.failed()
                         return@launch
                     }
                     val timelineIndex =
@@ -119,7 +130,7 @@ internal class ConversationUnreadMentionJump(
                             .filterNot { MessageProjector.isEdit(it.record) }
                             .indexOfFirst { it.record.messageIdHex == targetMessageId }
                     if (timelineIndex < 0) {
-                        appState.present(R.string.toast_original_message_unavailable)
+                        lookup.failed()
                         return@launch
                     }
                     if (!navigationRequest.isCurrent()) return@launch
@@ -154,6 +165,36 @@ internal class ConversationUnreadMentionJump(
                     }
                 }
             }
+    }
+}
+
+/**
+ * The windows one mention jump loads, so a lookup that fails can put the reader back where the tap found them
+ * (#4373). The reader's position is taken right before the jump first loads a window: a load can recenter the window
+ * on the read boundary or page newer rows, while a jump that loaded nothing never moved the reader.
+ */
+internal class ConversationMentionLookup(
+    private val ownsNavigation: () -> Boolean,
+    private val bookmark: () -> ConversationScrollBookmark,
+    private val unavailable: () -> Unit,
+    private val restoreReader: suspend (ConversationScrollBookmark) -> Unit,
+) {
+    private var before: ConversationScrollBookmark? = null
+
+    /** Runs one window [load] of this jump, keeping the reader's position from before the first one. */
+    suspend fun <T> load(load: suspend () -> T): T {
+        if (before == null) before = bookmark()
+        return load()
+    }
+
+    /**
+     * Reports a lookup that found nothing to show, then returns the reader if a load moved the window. A superseded
+     * jump reports and restores nothing, and the restore itself yields to a drag, newer jump or account switch.
+     */
+    suspend fun failed() {
+        if (!ownsNavigation()) return
+        unavailable()
+        before?.let { restoreReader(it) }
     }
 }
 

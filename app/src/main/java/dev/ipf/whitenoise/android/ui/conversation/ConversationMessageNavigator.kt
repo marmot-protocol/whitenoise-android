@@ -228,27 +228,36 @@ internal class ConversationMessageNavigator(
             highlight = { showTransientMessageHighlight(target) },
             unavailable = { appState.present(R.string.search_result_unavailable) },
             failed = { navigationState.focusTargetRetry.failed(request) },
-            restoreAnchor = {
-                scrollCoordinator.restoreReaderAfterLanding(
-                    bookmark = before,
-                    ownsNavigation = { request.isCurrent() },
-                    resolveAnchorIndex = resolveScrollAnchorIndex,
-                    rematerialize = { id ->
-                        controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
-                    },
-                    returnToNewest = {
-                        loadConversationTimelineToNewest(
-                            hasMoreAfter = { controller.hasMoreAfterTimeline },
-                            loadNewer = controller::loadNewerTimelinePage,
-                            returnToLatest = controller::returnToLatestWindow,
-                        )
-                        withFrameNanos { }
-                        tailIndex.value
-                    },
-                )
-            },
+            restoreAnchor = { restoreReader(before) { request.isCurrent() } },
         )
     }
+
+    /**
+     * Puts the reader back at [bookmark] after a navigation moved the window and then found nothing to show, through
+     * [restoreReaderAfterLanding]. [ownsNavigation] is rechecked after every reload, so a drag, a newer jump or an
+     * account switch wins. Search-result landings and unread-mention jumps share it.
+     */
+    suspend fun restoreReader(
+        bookmark: ConversationScrollBookmark,
+        ownsNavigation: () -> Boolean,
+    ): Boolean =
+        scrollCoordinator.restoreReaderAfterLanding(
+            bookmark = bookmark,
+            ownsNavigation = ownsNavigation,
+            resolveAnchorIndex = resolveScrollAnchorIndex,
+            rematerialize = { id ->
+                controller.loadMessageAvailability(id) == MessageAvailability.AVAILABLE
+            },
+            returnToNewest = {
+                loadConversationTimelineToNewest(
+                    hasMoreAfter = { controller.hasMoreAfterTimeline },
+                    loadNewer = controller::loadNewerTimelinePage,
+                    returnToLatest = controller::returnToLatestWindow,
+                )
+                withFrameNanos { }
+                tailIndex.value
+            },
+        )
 
     /** Centers and highlights a kept message when the open transcript still holds it. */
     fun jumpToKeptMessage(messageIdHex: String) {

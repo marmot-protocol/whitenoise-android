@@ -1,0 +1,304 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #4373: an unread-mention jump whose lookup loaded another window and then found nothing to show puts the reader
+ * back on their row and offset, unless a drag, a newer jump or an account switch took navigation first. The
+ * behavioural cases drive the production lookup, mention search, navigation owner and scroll coordinator over a
+ * paged transcript; the source checks pin how the jump and the navigator wire them.
+ */
+class ConversationMentionJumpReturnCoverageTest {
+    @Test
+    fun aLookupThatPagedAwayAndFailedReturnsTheReaderToTheirRowAndOffset() =
+        runTest {
+            val jump = MentionJumpHarness(boundary = "m30", newerPagesFail = true)
+
+            val search = jump.lookUp()
+
+            assertEquals(ConversationMentionSearch.Unavailable, search)
+            assertEquals(1, jump.unavailableNotices)
+            assertEquals("the reader's window is loaded back", 0, jump.transcript.start)
+            assertEquals(listOf(ScrollWrite.Snap(jump.readerListIndex, READER_OFFSET)), jump.writer.writes)
+        }
+
+    @Test
+    fun aLookupThatRanOutOfHistoryAfterMovingTheWindowAlsoReturnsTheReader() =
+        runTest {
+            val jump = MentionJumpHarness(boundary = "m55")
+
+            val search = jump.lookUp()
+
+            assertEquals(ConversationMentionSearch.Exhausted, search)
+            assertEquals(1, jump.unavailableNotices)
+            assertEquals(0, jump.transcript.start)
+            assertEquals(listOf(ScrollWrite.Snap(jump.readerListIndex, READER_OFFSET)), jump.writer.writes)
+        }
+
+    @Test
+    fun aLookupThatLoadedNoWindowLeavesTheReaderAlone() =
+        runTest {
+            // The read boundary is already in the reader's window and no newer history exists.
+            val jump = MentionJumpHarness(boundary = "m8", historySize = WINDOW)
+
+            val search = jump.lookUp()
+
+            assertEquals(ConversationMentionSearch.Exhausted, search)
+            assertEquals(1, jump.unavailableNotices)
+            assertTrue(jump.writer.writes.isEmpty())
+        }
+
+    @Test
+    fun aDragDuringTheLookupWinsOverTheReturn() =
+        runTest {
+            val jump = MentionJumpHarness(boundary = "m30", onNewerPage = { it.navigation.cancel() })
+
+            jump.lookUp()
+
+            assertEquals("a superseded jump reports nothing", 0, jump.unavailableNotices)
+            assertTrue(jump.writer.writes.isEmpty())
+            assertEquals("the window the reader scrolled is not reloaded", 25, jump.transcript.start)
+        }
+
+    @Test
+    fun aNewerJumpDuringTheReturnWinsOverIt() =
+        runTest {
+            val jump =
+                MentionJumpHarness(boundary = "m30", newerPagesFail = true, onReload = { it.navigation.begin() })
+
+            jump.lookUp()
+
+            assertEquals(1, jump.unavailableNotices)
+            assertTrue("nothing scrolls over the newer jump", jump.writer.writes.isEmpty())
+        }
+
+    @Test
+    fun theMentionJumpRoutesEveryWindowLoadAndFailureThroughTheLookup() {
+        val jump =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
+        val search = jump.functionBody("nextUnreadMentionTarget")
+        val visit = jump.functionBody("jumpToNextUnreadMention")
+
+        assertTrue(
+            "the read-boundary load is a lookup load",
+            "loadMessage = { lookup.load { controller.loadUntilMessageAvailable(it) } }" in search,
+        )
+        assertTrue(
+            "every newer page is a lookup load",
+            "isCurrent() && lookup.load { controller.loadNewerTimelinePage() }" in search,
+        )
+        assertTrue("the target load is a lookup load", "lookup.load { controller.loadUntilMessageAvailable(" in visit)
+        assertTrue("a failed search goes through the lookup", "lookup.failed()" in search)
+        assertEquals(
+            "each failed visit step goes through the lookup",
+            2,
+            Regex("""lookup\.failed\(\)""").findAll(visit).count(),
+        )
+        assertTrue(
+            "no failure path reports without the lookup",
+            "toast_original_message_unavailable" !in search &&
+                visit.split("toast_original_message_unavailable").size == 2,
+        )
+        assertTrue(
+            "the lookup is owned by this jump's request",
+            "ownsNavigation = navigationRequest::isCurrent" in visit,
+        )
+        assertTrue(
+            "the reader returns through the shared landing restore, under the same request",
+            "inputs.messageNavigator.restoreReader(before, navigationRequest::isCurrent)" in visit,
+        )
+        assertTrue(
+            "the position is the coordinator's bookmark of the current anchor",
+            "bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) }" in visit,
+        )
+
+        val navigator =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageNavigator.kt")
+        val marker = "suspend fun restoreReader("
+        assertTrue("the navigator owns the shared restore", marker in navigator)
+        val restore = navigator.substringAfter(marker).substringBefore("\n    /**")
+        assertTrue(
+            "the shared restore is the search-result landing restore",
+            "scrollCoordinator.restoreReaderAfterLanding(" in restore,
+        )
+    }
+
+    /**
+     * A reader in the oldest window of a [historySize]-row transcript, reading [READER] at [READER_OFFSET], taps the
+     * jump. The read [boundary] sits in a later window and no row mentions them.
+     */
+    private class MentionJumpHarness(
+        private val boundary: String,
+        historySize: Int = HISTORY,
+        private val newerPagesFail: Boolean = false,
+        private val onNewerPage: (MentionJumpHarness) -> Unit = {},
+        private val onReload: (MentionJumpHarness) -> Unit = {},
+    ) {
+        val transcript = PagedTranscript(List(historySize) { "m$it" })
+        val writer = RecordingScrollWriter()
+        val navigation = MessageTargetNavigationOwner()
+        var unavailableNotices = 0
+        private val coordinator =
+            ConversationScrollCoordinator(
+                writer = writer,
+                initialMode = ConversationScrollMode.ReadingHistory(READER, READER_OFFSET),
+            )
+        val readerListIndex: Int get() = requireNotNull(transcript.listIndexOf(READER))
+
+        suspend fun lookUp(): ConversationMentionSearch {
+            val request = navigation.begin()
+            val lookup =
+                ConversationMentionLookup(
+                    ownsNavigation = request::isCurrent,
+                    bookmark = { coordinator.bookmark(readerAnchor()) },
+                    unavailable = { unavailableNotices++ },
+                    restoreReader = { before ->
+                        coordinator.restoreReaderAfterLanding(
+                            bookmark = before,
+                            ownsNavigation = request::isCurrent,
+                            resolveAnchorIndex = { saved -> saved.messageId?.let(transcript::listIndexOf) },
+                            rematerialize = { id ->
+                                onReload(this)
+                                transcript.loadAround(id)
+                            },
+                            returnToNewest = { error("the reader was reading history") },
+                        )
+                    },
+                )
+            val search =
+                resolveFirstUnreadMention(
+                    readAnchorMessageId = boundary,
+                    firstUnreadMessageId = null,
+                    timeline = transcript::rows,
+                    mentionsActiveAccount = { false },
+                    loadMessage = { id -> lookup.load { transcript.loadAround(id) } },
+                    hasMoreAfter = transcript::hasMoreAfter,
+                    loadNewer = {
+                        onNewerPage(this)
+                        request.isCurrent() && lookup.load { !newerPagesFail && transcript.pageNewer() }
+                    },
+                    isCurrent = request::isCurrent,
+                )
+            if (request.isCurrent() && search !is ConversationMentionSearch.Found) lookup.failed()
+            return search
+        }
+
+        private fun readerAnchor() =
+            ConversationScrollAnchor(
+                listIndex = readerListIndex,
+                pixelOffset = READER_OFFSET,
+                itemId = "msg:$READER",
+                messageId = READER,
+            )
+    }
+
+    /** A bounded window of [WINDOW] rows over [ids], starting at [start]. */
+    private class PagedTranscript(
+        private val ids: List<String>,
+    ) {
+        var start = 0
+            private set
+
+        fun rows(): List<TimelineMessage> = ids.drop(start).take(WINDOW).map(::message)
+
+        fun hasMoreAfter(): Boolean = start + WINDOW < ids.size
+
+        /** The reversed list index of a loaded row, or null when the window does not hold it. */
+        fun listIndexOf(id: String): Int? {
+            val position = ids.indexOf(id) - start
+            return if (position in 0 until WINDOW && start + position < ids.size) WINDOW - 1 - position else null
+        }
+
+        /** A window jump that recenters on [id]. */
+        fun loadAround(id: String): Boolean {
+            val index = ids.indexOf(id)
+            if (index < 0) return false
+            start = (index - WINDOW / 2).coerceIn(0, (ids.size - WINDOW).coerceAtLeast(0))
+            return true
+        }
+
+        fun pageNewer(): Boolean {
+            if (!hasMoreAfter()) return false
+            start = (start + WINDOW / 2).coerceAtMost(ids.size - WINDOW)
+            return true
+        }
+    }
+
+    private sealed interface ScrollWrite {
+        data class Snap(
+            val index: Int,
+            val offset: Int,
+        ) : ScrollWrite
+
+        data class Animate(
+            val index: Int,
+            val offset: Int,
+        ) : ScrollWrite
+    }
+
+    private class RecordingScrollWriter : ConversationScrollWriter {
+        val writes = mutableListOf<ScrollWrite>()
+        override var firstVisibleItemIndex = 0
+
+        override suspend fun scrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) {
+            writes += ScrollWrite.Snap(index, scrollOffset)
+            firstVisibleItemIndex = index
+        }
+
+        override suspend fun animateScrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) {
+            writes += ScrollWrite.Animate(index, scrollOffset)
+            firstVisibleItemIndex = index
+        }
+    }
+
+    private companion object {
+        const val HISTORY = 60
+        const val WINDOW = 10
+        const val READER = "m4"
+        const val READER_OFFSET = 48
+
+        fun message(id: String): TimelineMessage =
+            TimelineMessage(
+                id = "msg:$id",
+                record =
+                    AppMessageRecordFfi(
+                        invalidated = false,
+                        messageIdHex = id,
+                        direction = "received",
+                        groupIdHex = "group",
+                        sender = "peer",
+                        plaintext = "body-$id",
+                        contentTokens =
+                            MarkdownDocumentFfi(
+                                truncated = false,
+                                blocks = emptyList(),
+                                blankLinesBefore = ByteArray(0),
+                            ),
+                        kind = 9uL,
+                        tags = emptyList(),
+                        sourceEpoch = null,
+                        retentionSeconds = null,
+                        retentionExpiresAt = null,
+                        recordedAt = 1uL,
+                        receivedAt = 1uL,
+                        sticker = null,
+                    ),
+                status = MessageStatus.Received,
+            )
+    }
+}
