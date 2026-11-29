@@ -244,6 +244,22 @@
         "test_ids": [
           "SET-057"
         ]
+      },
+      {
+        "surface": "Copy prompt label follows the latest copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "val copyPrompt = { copied = onCopy(title, prompt) }",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
+        "surface": "Public key confirmation follows the latest copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
+        "anchor": "feedback = if (onCopy(publicKeyLabel, it)) R.string.public_key_copied else null",
+        "test_ids": [
+          "SET-016"
+        ]
       }
     ]
   },
