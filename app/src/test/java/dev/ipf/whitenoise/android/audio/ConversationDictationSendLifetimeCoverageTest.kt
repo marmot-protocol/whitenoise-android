@@ -107,6 +107,55 @@ class ConversationDictationSendLifetimeCoverageTest {
             assertTrue(closed)
         }
 
+    /** The handoff deadline starts after a slow prepare, and its timeout still reaches the owner as unknown. */
+    @Test
+    fun handoffTimeoutAfterASlowPrepareIsRetainedAsUnknown() =
+        runTest {
+            val draft = TextFieldValue("draft")
+            val target = ConversationDictationTarget("account", "group", draft, 1L, ConversationDictationMode.InApp)
+            val recovery =
+                ConversationDictationDraftRecovery(
+                    { _, _ -> ConversationDictationDraftSnapshot(draft, 1L) },
+                    { _, _, _, _ -> 2L },
+                )
+            val owner = ConversationDictationCompletionDispatchOwner { recovery }
+            val retained = mutableListOf<Boolean?>()
+            owner.launchDispatch(
+                this,
+                ConversationDictationCompletionDispatchOwner.DispatchContext(1L, target, request, target),
+                ConversationDictationCompletionDispatchOwner.Transport(20_000L) {
+                    delay(25_000L)
+                    val send: ConversationDictationSend = { admitted ->
+                        assertTrue(admitted.beginDispatch())
+                        awaitCancellation()
+                    }
+                    send
+                },
+                ConversationDictationCompletionDispatchOwner.DispatchCallbacks(
+                    ConversationDictationCompletionDispatchOwner.DispatchGuards(
+                        currentSessionId = { 1L },
+                        processing = { true },
+                        emptyDraft = { 2L },
+                        restoreDraft = { _, _ -> 3L },
+                    ),
+                    ConversationDictationCompletionDispatchOwner.DispatchOutcomes(
+                        onPending = {},
+                        onAccepted = { error("nothing was handed off") },
+                        onRetained = { _, accepted ->
+                            retained += accepted
+                            owner.finishDispatch()
+                        },
+                    ),
+                ),
+            )
+            advanceTimeBy(44_999L)
+            runCurrent()
+            assertTrue(retained.isEmpty())
+            advanceTimeBy(2L)
+            runCurrent()
+            assertEquals(listOf<Boolean?>(null), retained)
+        }
+
     @Test
     fun ownerTeardownAndResetLeavePendingTransportAliveWithoutAnotherOutcome() =
         runTest {

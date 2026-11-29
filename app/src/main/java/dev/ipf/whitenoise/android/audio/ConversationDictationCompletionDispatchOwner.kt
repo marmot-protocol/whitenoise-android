@@ -102,8 +102,13 @@ internal class ConversationDictationCompletionDispatchOwner(
                 if (callbacks.guards.currentSessionId() != context.sessionId) return@launch
                 try {
                     val send = prepareDispatch(transport, guardedRequest)
+                    // A handoff timeout stays null (unknown); only a prepare that admits nothing is a plain refusal.
                     val accepted =
-                        send?.let { sendDictationUntilHandoff(transport.timeoutMillis, guardedRequest, it) } ?: false
+                        if (send == null) {
+                            false
+                        } else {
+                            sendDictationUntilHandoff(transport.timeoutMillis, guardedRequest, send)
+                        }
                     if (dispatchClaim !== claim ||
                         callbacks.guards.currentSessionId() != context.sessionId ||
                         !callbacks.guards.processing()
