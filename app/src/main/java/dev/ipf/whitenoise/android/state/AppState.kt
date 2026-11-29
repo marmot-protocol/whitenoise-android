@@ -4854,7 +4854,7 @@ class WhiteNoiseAppState private constructor(
     private val contactClearGuard = Any()
     private val contactRefsBeingCleared = mutableSetOf<String>()
 
-    private fun isContactRefBeingCleared(accountRef: String): Boolean =
+    internal fun isContactRefBeingCleared(accountRef: String): Boolean =
         synchronized(contactClearGuard) {
             contactRefsBeingCleared.any { it.equals(accountRef.trim(), ignoreCase = true) }
         }

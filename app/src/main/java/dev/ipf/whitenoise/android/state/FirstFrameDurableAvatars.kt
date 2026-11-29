@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -54,12 +55,27 @@ internal fun firstFrameDurableAvatarSelections(
     accountRef: String?,
     draftedAtSeconds: (groupIdHex: String) -> ULong? = { null },
 ): List<FirstFrameAvatarSelection> =
+    durableAvatarSelectionsOf(firstFrameChatListItems(rows, draftedAtSeconds), accountRef)
+
+/** The rows the restored chat list draws first, in first-frame order; archived rows are not on it. */
+private fun firstFrameChatListItems(
+    rows: List<PresentedChatRowFfi>,
+    draftedAtSeconds: (groupIdHex: String) -> ULong? = { null },
+): List<ChatListItem> =
     sortChatListItems(
         rows.map { chatListItemFromProjection(it.row, it.presentation, it.avatarAsset) },
     ) { item -> draftedAtSeconds(item.group.groupIdHex) }
         .asSequence()
         .filterNot { it.group.archived }
         .take(FIRST_FRAME_DURABLE_AVATAR_ROWS)
+        .toList()
+
+private fun durableAvatarSelectionsOf(
+    items: List<ChatListItem>,
+    accountRef: String?,
+): List<FirstFrameAvatarSelection> =
+    items
+        .asSequence()
         .mapNotNull { item ->
             item.selectedAvatarAsset
                 ?.takeIf(AvatarAssetFfi::isRenderable)
@@ -109,16 +125,18 @@ internal suspend fun WhiteNoiseAppState.prewarmFirstFrameDurableAvatars(
     preparation: FirstFrameAvatarPreparation = FirstFrameAvatarPreparation(),
     onPrepared: ((renderableAssets: Int, decodedAssets: Int) -> Unit)? = null,
 ): List<FirstFrameDurableAvatar> {
-    val selections =
-        firstFrameDurableAvatarSelections(rows, accountRef) { groupIdHex ->
-            draftStore.draftedAtSecondsFor(accountRef, groupIdHex)
-        }
+    val items =
+        firstFrameChatListItems(rows) { groupIdHex -> draftStore.draftedAtSecondsFor(accountRef, groupIdHex) }
+    val selections = durableAvatarSelectionsOf(items, accountRef)
+    val privatePictures = firstFramePrivateContactPictures(items, accountRef)
     val diskGeneration = displayAvatars.generation(accountRef)
     val publishIfCurrent: (() -> Unit) -> Unit = { displayAvatars.publishIfCurrent(diskGeneration, it) }
-    if (preparation.decode) prepareFirstFrameAvatarPixels(accountRef, selections, diskGeneration, preparation)
+    if (preparation.decode) {
+        prepareFirstFrameAvatarPixels(accountRef, selections, privatePictures, diskGeneration, preparation)
+    }
+    val keys = selections.mapNotNull { it.asset.cacheKey(accountRef) } + privatePictures.map { it.cacheKey }
     val decoded =
-        selections.map { it.asset }.mapNotNull { asset ->
-            val key = asset.cacheKey(accountRef) ?: return@mapNotNull null
+        keys.mapNotNull { key ->
             AvatarImageLoader.cachedImage(key)?.let { image ->
                 FirstFrameDurableAvatar(
                     key,
@@ -129,13 +147,14 @@ internal suspend fun WhiteNoiseAppState.prewarmFirstFrameDurableAvatars(
                 )
             }
         }
-    onPrepared?.invoke(selections.size, decoded.size)
+    onPrepared?.invoke(selections.size + privatePictures.size, decoded.size)
     return decoded
 }
 
 private suspend fun WhiteNoiseAppState.prepareFirstFrameAvatarPixels(
     accountRef: String,
     selections: List<FirstFrameAvatarSelection>,
+    privatePictures: List<ContactPictureReference>,
     diskGeneration: DisplayAvatarGeneration,
     preparation: FirstFrameAvatarPreparation,
 ) {
@@ -144,17 +163,21 @@ private suspend fun WhiteNoiseAppState.prepareFirstFrameAvatarPixels(
     var rebuildPack = false
     var packHit = false
     withTimeoutOrNull(FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS) {
-        restoreStartupDisplayAvatars(displayKeys, diskGeneration, preparation.stillCurrent) { key, fromPoint ->
-            restored.add(key)
-            rebuildPack = rebuildPack || fromPoint
-            packHit = packHit || !fromPoint
+        coroutineScope {
+            // A private override replaces the public picture on its row, so it shares the same budget.
+            launch { decodeFirstFramePrivateContactPictures(privatePictures, accountRef, preparation) }
+            restoreStartupDisplayAvatars(displayKeys, diskGeneration, preparation.stillCurrent) { key, fromPoint ->
+                restored.add(key)
+                rebuildPack = rebuildPack || fromPoint
+                packHit = packHit || !fromPoint
+            }
+            if (!preparation.stillCurrent()) return@coroutineScope
+            val workers = selections.map { it.asset to it.domain }
+            decodeDurableAvatarsWithinBudget(
+                if (preparation.awaitColdWorkers) workers else selectionsServableNow(workers, accountRef),
+                accountRef,
+            )
         }
-        if (!preparation.stillCurrent()) return@withTimeoutOrNull
-        val workers = selections.map { it.asset to it.domain }
-        decodeDurableAvatarsWithinBudget(
-            if (preparation.awaitColdWorkers) workers else selectionsServableNow(workers, accountRef),
-            accountRef,
-        )
     }
     if (BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS && packHit) {
         Log.i("WNStartupAvatars", "group pixels restored from startup pack")

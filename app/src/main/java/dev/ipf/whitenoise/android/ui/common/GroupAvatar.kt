@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
@@ -59,17 +60,24 @@ internal fun rememberGroupAvatarPresentation(
             ?.takeUnless { groupOwnsPicture }
             ?.takeIf(dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader::isPrivate)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val privateImage by key(appState, accountRef, privateSource, lifetime) {
-        rememberRecoverableAvatar(
-            initialImage = privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef) },
-            enabled = privateSource != null,
-            awaitCached = { PrivateContactAvatarLoader.awaitCached(checkNotNull(privateSource), accountRef, lifetime) },
-        ) {
-            PrivateContactAvatarLoader.load(checkNotNull(privateSource), accountRef)
+    val (privateImage, privateStoredMissing) =
+        key(appState, accountRef, privateSource, lifetime) {
+            val storedMissing = remember { mutableStateOf(false) }
+            val image by rememberRecoverableAvatar(
+                initialImage = privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef) },
+                enabled = privateSource != null,
+                awaitCached = {
+                    PrivateContactAvatarLoader.awaitCached(checkNotNull(privateSource), accountRef, lifetime)
+                },
+            ) {
+                PrivateContactAvatarLoader.load(checkNotNull(privateSource), accountRef) { storedMissing.value = true }
+            }
+            image to storedMissing.value
         }
-    }
-    // A missing/corrupt local image may still use this account's native public-avatar selection.
     if (privateSource != null && privateImage != null) return GroupAvatarPresentation(privateImage, privateSource)
+    // Until the stored override is read, the row shows its monogram: the public picture it replaces never flashes.
+    if (privateSource != null && !privateStoredMissing) return GroupAvatarPresentation(null, privateSource)
+    // A missing/corrupt local image may still use this account's native public-avatar selection.
     val ownedSeed = firstFrameAvatar?.takeIf { it.matchesAvatarPresentationOwner(accountRef) }
     if (durableAvatar != null) {
         return rememberSelectedDurableGroupAvatar(
