@@ -493,11 +493,9 @@ class ChatFolderEditScreenTest {
         composeRule.waitForIdle()
         val storedFilter = { ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)?.smartFilter }
         assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
-        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.options."))
-        composeRule.onNodeWithTag("folder.options.").performClick()
-        val addGroup = app.getString(R.string.smart_folder_group)
-        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(addGroup))
-        composeRule.onNodeWithText(addGroup).performClick()
+        // The repaired rule fits the quick filters again, so Advanced collapses and has to be reopened.
+        openAdvancedGroupOptions()
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
         composeRule.waitForIdle()
         assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
     }
