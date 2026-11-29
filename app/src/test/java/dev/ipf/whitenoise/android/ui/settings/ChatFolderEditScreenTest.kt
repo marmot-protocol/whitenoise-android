@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -431,8 +432,9 @@ class ChatFolderEditScreenTest {
         val shown = mutableStateOf(true)
         renderEditor(appState, onClose = {}, shown = shown)
         addEmptyGroupWithoutRecomposing()
-        shown.value = false
-        composeRule.mainClock.advanceTimeByFrame()
+        // The edit and the removal reach the same frame, so the editor leaves without recomposing the edit.
+        Snapshot.withMutableSnapshot { shown.value = false }
+        composeRule.mainClock.autoAdvance = true
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).assertDoesNotExist()
         assertEquals(saved, ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
     }
@@ -446,6 +448,7 @@ class ChatFolderEditScreenTest {
         renderEditor(appState, onClose = { closed = true })
         openAdvancedGroupOptions()
         composeRule.onNodeWithTag("folder.not.").performClick()
+        composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_not_hint)).performClick()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
