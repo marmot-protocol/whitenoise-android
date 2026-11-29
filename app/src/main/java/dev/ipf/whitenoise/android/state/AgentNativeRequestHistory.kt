@@ -30,18 +30,14 @@ internal class AgentNativeRequestHistory(
             .flatMap { row -> row.tags.agentSettlementIds().map { row.sender to it } }
             .toSet()
 
-    fun outstanding(target: AgentRequestTarget): AgentRequestAdmission? {
-        val matched = requests.filter { it.matchesTarget(target) }
-        val newest = matched.maxWithOrNull(compareBy({ it.recordedAt }, { it.receivedAt })) ?: return null
+    /** The newest unsettled, valid request this device sent for [target], or null when none is waiting. */
+    fun outstanding(target: AgentRequestTarget): AgentRequestAdmission? =
         // Retention can prune the settlement for a previous request independently of the request.
-        return matched
+        newestWithTies(requests.filter { it.matchesTarget(target) })
             .asSequence()
-            .filter { request ->
-                request.recordedAt == newest.recordedAt && request.receivedAt == newest.receivedAt
-            }.filterNot { it.invalidated || (target.agent to it.messageIdHex) in confirmations }
+            .filterNot { it.invalidated || (target.agent to it.messageIdHex) in confirmations }
             .maxByOrNull { it.messageIdHex }
             ?.let { AgentRequestAdmission(it.messageIdHex) }
-    }
 }
 
 /** The native send transaction records the raw request before returning durable acceptance. */
@@ -53,11 +49,16 @@ internal fun MarmotInterface.agentNativeRequestHistory(
 ): AgentNativeRequestHistory {
     val requests = ownAgentRequests(account, group)
     val targetsById = targets.associateBy(AgentRequestTarget::rowId)
-    val relevant =
-        requests.filter { request ->
-            val target = targetsById[request.singleTag("e")]
-            request.messageIdHex in admittedIds || (target != null && request.matchesTarget(target))
-        }
+    // Only each target's newest request, with its ties, can be outstanding. Older ones would make the
+    // settlement replay page back to the session's first control, or the whole chat once one is pruned.
+    val newestPerTarget =
+        requests
+            .mapNotNull { request ->
+                targetsById[request.singleTag("e")]?.takeIf(request::matchesTarget)?.let { it to request }
+            }.groupBy({ it.first }, { it.second })
+            .values
+            .flatMap(::newestWithTies)
+    val relevant = (requests.filter { it.messageIdHex in admittedIds } + newestPerTarget).distinctBy { it.messageIdHex }
     val awaiting =
         relevant
             .filterNot { it.invalidated }
@@ -70,6 +71,7 @@ internal fun MarmotInterface.agentNativeRequestHistory(
     return AgentNativeRequestHistory(relevant + settlements)
 }
 
+/** Reads every agent request this account sent in the group, as a blocking native call. */
 internal fun MarmotInterface.ownAgentRequests(
     account: String,
     group: String,
@@ -100,6 +102,16 @@ internal fun readAgentSettlements(
     }
 }
 
+/** The most recently recorded requests; equal timestamps all count, so ties resolve by event ID later. */
+private fun newestWithTies(requests: List<AppMessageRecordFfi>): List<AppMessageRecordFfi> {
+    val newest = requests.maxWithOrNull(compareBy({ it.recordedAt }, { it.receivedAt })) ?: return emptyList()
+    return requests.filter { it.recordedAt == newest.recordedAt && it.receivedAt == newest.receivedAt }
+}
+
+/**
+ * True when the request addresses this target's agent and row with an action of the target's kind — a session action
+ * for session rows, an answer or interrupt otherwise.
+ */
 private fun AppMessageRecordFfi.matchesTarget(target: AgentRequestTarget): Boolean {
     val details =
         singleTag("details")?.takeIf { singleTag("p") == target.agent && singleTag("e") == target.rowId }
@@ -108,11 +120,13 @@ private fun AppMessageRecordFfi.matchesTarget(target: AgentRequestTarget): Boole
     return action in if (target.isSession) SESSION_ACTIONS else ITEM_ACTIONS
 }
 
+/** Returns the value of the tag named `name`, or null when the tag is missing or appears more than once. */
 private fun AppMessageRecordFfi.singleTag(name: String): String? {
     val tag = tags.singleOrNull { it.values.firstOrNull() == name }
     return tag?.values?.getOrNull(1)
 }
 
+/** Event ids named by the `settles` tags, in tag order. */
 internal fun List<MessageTagFfi>.agentSettlementIds(): Sequence<String> =
     asSequence().mapNotNull { tag ->
         tag.values.getOrNull(1)?.takeIf { tag.values.firstOrNull() == "settles" }

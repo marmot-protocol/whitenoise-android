@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.marmotkit.AgentItemStateFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -53,8 +54,10 @@ internal suspend fun ConversationController.sendAgentRequest(
  * Admits [event] under [token] and returns the request event MDK now owns.
  *
  * When admission ends ambiguously and MDK recovers ownership of the token, the recovered summary
- * carries no event ID. The native send records the raw request before durable acceptance, so the
- * request is read back from native history instead of reporting a failure for a send MDK will deliver.
+ * carries no event ID. MDK's token status still names the owned event, so the request keeps its ID
+ * even when the agent's confirmation already reached history, and the settlement observer clears it.
+ * Callers must hold the group's commit lock, as [sendAgentRequest] does: the `outstanding ?: admit`
+ * pairing relies on it.
  */
 internal suspend fun MarmotInterface.admitAgentRequest(
     account: String,
@@ -67,11 +70,24 @@ internal suspend fun MarmotInterface.admitAgentRequest(
         admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
             sendCustomEventWithClientToken(account, groupId, event.kind, event.tags, event.content, token)
         }
-    accepted.messageIds.singleOrNull()?.let { return AgentRequestAdmission(it) }
-    return checkNotNull(agentNativeRequestHistory(account, groupId, listOf(target)).outstanding(target)) {
-        "MDK owns the agent request, but native history has no matching request"
-    }
+    val eventId = accepted.messageIds.singleOrNull() ?: ownedLocalSendEventId(account, groupId, token)
+    return AgentRequestAdmission(
+        checkNotNull(eventId) { "MDK owns the agent request for ${target.rowId}, but names no event" },
+    )
 }
+
+/** The event MDK owns for [token], read from its status rather than from message history. */
+private fun MarmotInterface.ownedLocalSendEventId(
+    account: String,
+    groupId: String,
+    token: String,
+): String? =
+    when (val status = localSendStatus(account, groupId, token)) {
+        is LocalSendStatusFfi.Queued -> status.messageIdHex
+        is LocalSendStatusFfi.EngineOwned -> status.messageIdHex
+        is LocalSendStatusFfi.Completed -> status.summary.messageIds.singleOrNull()
+        LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers, null -> null
+    }
 
 /** Prevents a control from an older activity page acting on a session the UI has since replaced. */
 private fun MarmotInterface.isCurrentAgentSession(
@@ -86,6 +102,10 @@ private fun MarmotInterface.isCurrentAgentSession(
     return currentSession?.messageIdHex == target.rowId && open && !item?.session.isNullOrBlank()
 }
 
+/**
+ * Returns the agent's newest usable session row in the group, paging back through the native timeline, or null when it
+ * has none — a blocking call.
+ */
 internal fun MarmotInterface.latestAgentSession(
     account: String,
     group: String,
@@ -111,6 +131,7 @@ internal fun readLatestAgentSession(
     }
 }
 
+/** True for session items that are neither deleted nor invalidated. */
 internal fun TimelineMessageRecordFfi.isUsableAgentSession(): Boolean {
     val isSession = agentItem?.itemType == "session"
     return isSession && !deleted && invalidationStatus == null
