@@ -118,4 +118,58 @@ class ChatsControllerListVisibilityTest {
             assertFalse(lifetime.beginVisiblePublication())
             assertTrue(otherWorkFinished)
         }
+
+    /** A stopped host keeps unread live but skips visible publication until it starts again, before its first frame. */
+    @Test
+    fun stoppedHostDefersVisiblePublicationAndStartingFlushesSynchronously() =
+        runTest {
+            var backing = 1
+            var visible = 0
+            var unread = 0
+            lateinit var lifetime: ChatListPresentationLifetime
+            lifetime =
+                ChatListPresentationLifetime(this) {
+                    unread = backing
+                    if (lifetime.beginVisiblePublication()) visible = backing
+                }
+            lifetime.setHostStarted(false)
+            backing = 2
+            lifetime.schedule()
+            advanceUntilIdle()
+            assertEquals(2, unread)
+            assertEquals(0, visible)
+            backing = 3
+            lifetime.schedule()
+            lifetime.setHostStarted(true)
+            assertEquals(3, visible)
+            assertEquals(3, unread)
+            advanceUntilIdle()
+            assertEquals(3, visible)
+        }
+
+    /** The list publishes only once navigation shows it and the host is started, whichever comes last. */
+    @Test
+    fun publicationWaitsForBothNavigationVisibilityAndAStartedHost() =
+        runTest {
+            var publications = 0
+            lateinit var lifetime: ChatListPresentationLifetime
+            lifetime =
+                ChatListPresentationLifetime(this) {
+                    if (lifetime.beginVisiblePublication()) publications += 1
+                }
+            lifetime.setVisible(false)
+            lifetime.setHostStarted(false)
+            lifetime.schedule()
+            advanceUntilIdle()
+            lifetime.setHostStarted(true)
+            assertEquals(0, publications)
+            lifetime.setHostStarted(false)
+            lifetime.setVisible(true)
+            assertEquals(0, publications)
+            lifetime.setHostStarted(true)
+            assertEquals(1, publications)
+            lifetime.setHostStarted(false)
+            lifetime.setHostStarted(true)
+            assertEquals(1, publications)
+        }
 }

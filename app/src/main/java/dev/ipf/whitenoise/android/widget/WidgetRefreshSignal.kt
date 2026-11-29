@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.widget
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountUnreadCounts
+import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -25,7 +26,8 @@ internal fun widgetRefreshSignals(state: WhiteNoiseAppState): Flow<WidgetRefresh
                     state.accounts.map { it.label }.toSet(),
                     state.activeAccountRef,
                 ),
-            content = listOf(state.accountUnreadCounts, state.chatListItems),
+            // The revision advances on every recompute, including those the paused list does not publish.
+            content = listOf(state.accountUnreadCounts, state.chatListItems, state.forwardTargetsRevision),
         )
     }
 

@@ -146,6 +146,7 @@ class MainActivity : AppCompatActivity() {
         mainShellStateHolder.clearPendingShareRequest(requestId)
     }
 
+    /** Classifies this launch, binds the shell state and registers this Activity as a chat list host. */
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         val splashInstalledAtMs = SystemClock.elapsedRealtime()
@@ -164,10 +165,9 @@ class MainActivity : AppCompatActivity() {
                     activeAccountRef = appState.activeAccountRef,
                     runtimeGeneration = appState.runtimeGeneration,
                 )
-        // Resolve the ViewModel before classifying this Activity. The factory
-        // runs only for a genuinely fresh ViewModelStore; retained recreation
-        // returns the existing holder without invoking it.
+        // Resolve the ViewModel before classifying this Activity; its factory runs only for a fresh ViewModelStore.
         mainShellStateHolder
+        (application as WhiteNoiseApplication).mainShellProcessState.observeChatListHost(lifecycle)
         warmResumeLifecycleClass =
             warmResumeActivityLifecycleClass(
                 holderCreatedForActivity = mainShellHolderCreatedForActivity,

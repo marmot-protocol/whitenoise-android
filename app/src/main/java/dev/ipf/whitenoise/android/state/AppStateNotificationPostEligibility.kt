@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Rechecks synchronous app and content fences at every platform write. A reaction's own event id cannot verify
@@ -80,9 +82,13 @@ internal fun WhiteNoiseAppState.isQueuedReactionQuoteCurrent(
         update.reactedToPreview.isNullOrBlank() ||
         notificationContentInvalidations.removalVersion(update.accountRef) == firstPost.contentRemovalVersion
 
-/** Uses the receiver's stored chat classification even when its chat list is cold. */
+/**
+ * Uses the receiver's stored chat classification even when its chat list is cold. The cached row is read on Main,
+ * the only thread that mutates the controller's backing rows; callers such as the first-post resolver run on IO.
+ */
 internal suspend fun WhiteNoiseAppState.isStoredDirectChat(update: NotificationUpdateFfi): Boolean {
-    val cachedKind = notificationChatListItem(update)?.projection?.conversationKind
+    val cachedKind =
+        withContext(Dispatchers.Main.immediate) { notificationChatListItem(update)?.projection?.conversationKind }
     val kind =
         cachedKind?.takeUnless { it == ChatConversationKindFfi.UNKNOWN }
             ?: presentedNotificationChatRow(update)?.row?.conversationKind
