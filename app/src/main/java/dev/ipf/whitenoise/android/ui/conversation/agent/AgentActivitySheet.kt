@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -210,3 +211,9 @@ internal fun AgentActivityList(
 }
 
 private const val SHEET_LIST_HEIGHT_SHARE = 0.7f
+
+/** The shared empty state for a stretch of the chat that holds no agent activity, as other sheets show it. */
+@Composable
+internal fun AgentActivityEmpty(modifier: Modifier = Modifier) {
+    WhiteNoiseEmptyState(title = stringResource(R.string.agent_activity_empty), modifier = modifier.fillMaxWidth())
+}

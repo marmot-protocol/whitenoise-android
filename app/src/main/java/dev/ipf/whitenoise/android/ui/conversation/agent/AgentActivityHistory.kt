@@ -96,7 +96,7 @@ internal fun AgentActivityHistory(
         page == null ->
             AgentActivityStatus(R.string.agent_activity_loading)
         rows.isEmpty() ->
-            AgentActivityStatus(R.string.agent_activity_empty)
+            AgentActivityEmpty()
     }
     if (!history.disconnected && page != null) {
         ActivityPagingControls(page, history.paging) { older ->

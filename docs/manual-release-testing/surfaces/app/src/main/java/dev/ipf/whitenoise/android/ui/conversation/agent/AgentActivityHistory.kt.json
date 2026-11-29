@@ -27,14 +27,6 @@
         ]
       },
       {
-        "surface": "R.string.agent_activity_empty",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
-        "anchor": "R.string.agent_activity_empty",
-        "test_ids": [
-          "CON-060"
-        ]
-      },
-      {
         "surface": "R.string.agent_activity_loading",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityHistory.kt",
         "anchor": "R.string.agent_activity_loading",

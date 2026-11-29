@@ -30,6 +30,14 @@
         ]
       },
       {
+        "surface": "AgentActivityEmpty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+        "anchor": "fun AgentActivityEmpty(",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
         "surface": "AgentActivityList",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
         "anchor": "fun AgentActivityList(",
@@ -54,6 +62,14 @@
         "test_ids": [
           "CON-060",
           "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_activity_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+        "anchor": "R.string.agent_activity_empty",
+        "test_ids": [
+          "CON-060"
         ]
       },
       {
