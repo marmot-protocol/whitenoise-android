@@ -214,6 +214,9 @@
     "EmojiSetPreview": [
       "advanced-emoji-sets",
       "presentation-extra-modal-emojiset-remove-cancel"
+    ],
+    "AgentKeyReview": [
+      "settings-connectors"
     ]
   },
   "main_routes": {
