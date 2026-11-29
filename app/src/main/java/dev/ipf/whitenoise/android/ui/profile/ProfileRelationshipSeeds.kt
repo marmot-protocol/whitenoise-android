@@ -22,3 +22,29 @@ internal fun mirroredProfileBlocked(
     appState: WhiteNoiseAppState,
     accountIdHex: String?,
 ): Boolean? = appState.runtimeMirrors.blocks.blockedOrNull(appState.activeAccountRef, accountIdHex)
+
+/**
+ * Reads whether the active account follows [target] and hands the answer to [apply], unless a follow change landed
+ * while the read was out: that change has set the row itself and its revision bump reads again (see
+ * [confirmFollowingRead]).
+ */
+internal suspend fun WhiteNoiseAppState.confirmProfileFollowing(
+    target: String,
+    previous: Boolean?,
+    apply: (Boolean?) -> Unit,
+) = confirmFollowingRead(previous, { relationshipRevision }, { isFollowingProfile(target) }, apply)
+
+/**
+ * Applies [read]'s answer, or [previous] when it fails, only if [revision] did not move meanwhile. A seeded row can be
+ * tapped while its confirmation is still reading; the older answer must not undo a follow change that succeeded.
+ */
+internal suspend fun confirmFollowingRead(
+    previous: Boolean?,
+    revision: () -> Long,
+    read: suspend () -> Boolean?,
+    apply: (Boolean?) -> Unit,
+) {
+    val started = revision()
+    val confirmed = loadProfileFollowing(previous, read)
+    if (revision() == started) apply(confirmed)
+}

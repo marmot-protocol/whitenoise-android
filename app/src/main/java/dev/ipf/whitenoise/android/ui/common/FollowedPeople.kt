@@ -65,8 +65,10 @@ internal class FollowedPeople(
     }
 
     // Equal lists compare equal, so a re-read that finds nothing new does not recompose every avatar.
-    override fun equals(other: Any?): Boolean =
-        other is FollowedPeople && other.accountIdsHex == accountIdsHex && other.accountRef == accountRef
+    override fun equals(other: Any?): Boolean {
+        if (other !is FollowedPeople) return false
+        return other.accountIdsHex == accountIdsHex && other.accountRef == accountRef
+    }
 
     override fun hashCode(): Int = 31 * accountIdsHex.hashCode() + accountRef.hashCode()
 

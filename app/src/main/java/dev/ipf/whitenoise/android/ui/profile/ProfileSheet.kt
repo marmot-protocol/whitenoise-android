@@ -363,7 +363,7 @@ internal fun ProfileSheet(
         }
         followLoading = following == null
         try {
-            following = loadProfileFollowing(following) { appState.isFollowingProfile(target) }
+            appState.confirmProfileFollowing(target, following) { following = it }
         } finally {
             followLoading = false
         }
