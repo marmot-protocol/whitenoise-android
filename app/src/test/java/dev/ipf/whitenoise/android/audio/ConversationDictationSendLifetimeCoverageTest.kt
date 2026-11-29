@@ -127,12 +127,14 @@ class ConversationDictationSendLifetimeCoverageTest {
                 this,
                 ConversationDictationCompletionDispatchOwner.DispatchContext(1L, target, request, target),
                 ConversationDictationCompletionDispatchOwner.Transport(20_000L) {
-                    attempts += 1
-                    assertTrue(it.beginDispatch())
-                    it.onPendingShown()
-                    delay(60_000L)
-                    finished = true
-                    true
+                    { admitted ->
+                        attempts += 1
+                        assertTrue(admitted.beginDispatch())
+                        admitted.onPendingShown()
+                        delay(60_000L)
+                        finished = true
+                        true
+                    }
                 },
                 ConversationDictationCompletionDispatchOwner.DispatchCallbacks(
                     ConversationDictationCompletionDispatchOwner.DispatchGuards(

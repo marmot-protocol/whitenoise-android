@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -44,9 +45,13 @@ internal class ConversationDictationCompletionDispatchOwner(
         val admissionTarget: ConversationDictationTarget,
     )
 
+    /**
+     * [prepare] runs before the [timeoutMillis] handoff deadline starts, under its own bounds such as
+     * the translation provider's, and returns the send it admits. Null or a failure retains the draft.
+     */
     internal data class Transport(
         val timeoutMillis: Long,
-        val send: suspend (ConversationDictationSendRequest) -> Boolean,
+        val prepare: suspend (ConversationDictationSendRequest) -> (suspend (ConversationDictationSendRequest) -> Boolean)?,
     )
 
     internal data class DispatchGuards(
@@ -93,7 +98,8 @@ internal class ConversationDictationCompletionDispatchOwner(
             scope.launch(start = CoroutineStart.LAZY) {
                 if (callbacks.guards.currentSessionId() != context.sessionId) return@launch
                 try {
-                    val accepted = sendDictationUntilHandoff(transport.timeoutMillis, guardedRequest, transport.send)
+                    val send = prepareDispatch(transport, guardedRequest)
+                    val accepted = send?.let { sendDictationUntilHandoff(transport.timeoutMillis, guardedRequest, it) } ?: false
                     if (dispatchClaim !== claim ||
                         callbacks.guards.currentSessionId() != context.sessionId ||
                         !callbacks.guards.processing()
@@ -116,6 +122,18 @@ internal class ConversationDictationCompletionDispatchOwner(
             }
         sendJob?.start()
     }
+
+    private suspend fun prepareDispatch(
+        transport: Transport,
+        request: ConversationDictationSendRequest,
+    ): (suspend (ConversationDictationSendRequest) -> Boolean)? =
+        try {
+            transport.prepare(request)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
 
     private fun guardedRequest(
         context: DispatchContext,
