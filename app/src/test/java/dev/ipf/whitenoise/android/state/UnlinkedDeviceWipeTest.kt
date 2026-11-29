@@ -8,6 +8,8 @@ import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -102,12 +104,15 @@ class UnlinkedDeviceWipeTest {
             }
         } as MarmotInterface
 
-    private fun appState(active: String): WhiteNoiseAppState =
+    private fun appState(
+        active: String,
+        unlinkedAtStart: Boolean = false,
+    ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts = listOf(account(UNLINKED), account(OTHER)),
+            accounts = listOf(account(UNLINKED, unlinked = unlinkedAtStart), account(OTHER)),
             activeAccountRef = active,
         ).also { state ->
             WhiteNoiseAppState::class.java
@@ -208,6 +213,39 @@ class UnlinkedDeviceWipeTest {
         }
 
     @Test
+    fun withTheSettingOnAnAccountUnlinkedWhileTheAppWasClosedIsWipedAtStartup() {
+        val state = appState(active = UNLINKED, unlinkedAtStart = true).apply { wipeWhenUnlinked = true }
+
+        state.wipeAccountsUnlinkedWhileAway()
+        awaitMain { state.toast != null }
+
+        assertEquals(UNLINKED, wipeTarget)
+        assertFalse(state.accounts.any { it.label == UNLINKED })
+        assertEquals(OTHER, state.activeAccountRef)
+        assertEquals(R.string.device_unlinked_wiped_detail, (state.toast?.detail as? AppText.Resource)?.resId)
+    }
+
+    @Test
+    fun withTheSettingOffStartupLeavesAnAccountUnlinkedWhileTheAppWasClosed() {
+        val state = appState(active = OTHER, unlinkedAtStart = true)
+
+        state.wipeAccountsUnlinkedWhileAway()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(wipeTarget)
+        assertTrue(state.accounts.any { it.label == UNLINKED })
+        assertFalse(state.wipeInProgress)
+    }
+
+    @Test
+    fun startupLooksForAccountsUnlinkedWhileTheAppWasClosedOnceTheAccountListIsLoaded() {
+        val bootstrap = appModuleSource(APP_STATE_PATH).functionBody("bootstrapLocked")
+        val loaded = bootstrap.indexOf("refreshAccountSnapshot")
+        val sweep = bootstrap.indexOf("wipeAccountsUnlinkedWhileAway()")
+        assertTrue("bootstrap must wipe accounts unlinked while away", sweep > loaded && loaded >= 0)
+    }
+
+    @Test
     fun aWipeThatThrowsAfterTheCopyLeftTheListCountsAsWipedWithUnfinishedCleanup() {
         fun outcome(
             failed: Boolean,
@@ -223,5 +261,6 @@ class UnlinkedDeviceWipeTest {
     private companion object {
         const val UNLINKED = "unlinked"
         const val OTHER = "other"
+        const val APP_STATE_PATH = "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"
     }
 }

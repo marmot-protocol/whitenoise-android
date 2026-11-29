@@ -34,6 +34,14 @@
         "test_ids": [
           "SET-090"
         ]
+      },
+      {
+        "surface": "Linked devices: an account unlinked while the app was closed is wiped at startup when the user chose it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/UnlinkedDeviceWipe.kt",
+        "anchor": "fun WhiteNoiseAppState.wipeAccountsUnlinkedWhileAway(",
+        "test_ids": [
+          "SET-090"
+        ]
       }
     ]
   },

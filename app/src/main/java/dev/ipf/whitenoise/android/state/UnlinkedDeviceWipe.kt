@@ -27,11 +27,36 @@ internal fun WhiteNoiseAppState.startUnlinkedAccountWipeIfChosen(
     copy: Long,
     name: String?,
 ): Boolean {
-    val chosen = wipeWhenUnlinked && !wipeInProgress && accountSession.copyLifetimes.isCurrent(accountRef, copy)
-    if (chosen) {
-        wipeInProgress = true
-        mutationsScope.launch { finishUnlinkedAccountWipe(accountRef, copy, name) }
+    val chosen = claimUnlinkedAccountWipe(accountRef, copy)
+    if (chosen) mutationsScope.launch { finishUnlinkedAccountWipe(accountRef, copy, name) }
+    return chosen
+}
+
+/**
+ * Wipes, one after another, the accounts that were unlinked while this app was not running, when the user chose
+ * that. Startup calls this once the account list is loaded, since the unlink event for such an account was never
+ * handled: the app was closed, or stopped before the wipe could start.
+ */
+internal fun WhiteNoiseAppState.wipeAccountsUnlinkedWhileAway() {
+    val unlinked = accounts.filter { it.unlinked }.takeIf { wipeWhenUnlinked }.orEmpty()
+    if (unlinked.isEmpty()) return
+    mutationsScope.launch {
+        unlinked.forEach { account ->
+            val copy = accountSession.copyLifetimes.capture(account.label)
+            if (claimUnlinkedAccountWipe(account.label, copy)) {
+                finishUnlinkedAccountWipe(account.label, copy, unlinkedAccountName(account.accountIdHex))
+            }
+        }
     }
+}
+
+/** Marks a wipe of [accountRef] as running when the setting is on, no other wipe runs and [copy] is current. */
+private fun WhiteNoiseAppState.claimUnlinkedAccountWipe(
+    accountRef: String,
+    copy: Long,
+): Boolean {
+    val chosen = wipeWhenUnlinked && !wipeInProgress && accountSession.copyLifetimes.isCurrent(accountRef, copy)
+    if (chosen) wipeInProgress = true
     return chosen
 }
 
