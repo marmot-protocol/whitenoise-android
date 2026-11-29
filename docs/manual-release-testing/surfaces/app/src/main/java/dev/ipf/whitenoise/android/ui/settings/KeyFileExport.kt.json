@@ -37,6 +37,14 @@
           "ACC-010",
           "ACC-011"
         ]
+      },
+      {
+        "surface": "Key file save interrupted before its provider opens removes the empty file and reports the failure to the same account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyFileExport.kt",
+        "anchor": "fun discardUnopened(",
+        "test_ids": [
+          "ACC-011"
+        ]
       }
     ]
   },
