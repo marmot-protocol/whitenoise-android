@@ -11,12 +11,14 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.notifications.notificationUpdate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -376,6 +378,36 @@ class ChatsControllerOptimisticArchiveTest {
             controller.onCleared()
         }
     }
+
+    /** A timed mute that expires while no shell Activity is started stops suppressing its chat's notifications. */
+    @Test
+    fun muteExpiredWhileTheHostIsStoppedNoLongerSuppressesTheNotification() =
+        runBlocking {
+            val appState = testAppState()
+            val controller =
+                ChatsController(
+                    appState = appState,
+                    initialAccountRef = ACCOUNT_REF,
+                    memberSnapshotLoader = { _, _ -> emptyList() },
+                )
+            appState.attachChatsController(controller)
+            try {
+                seed(controller, GROUP_A)
+                controller.setChatListHostStarted(false)
+                controller.applyChatListRow(row(GROUP_A).copy(muted = true, mutedUntilMs = 2_000L, updatedAt = 2uL))
+                controller.setChatListHostStarted(true)
+                assertTrue(controller.items.single().engineMuted())
+                controller.setChatListHostStarted(false)
+                controller.applyChatListRow(row(GROUP_A).copy(muted = false, mutedUntilMs = 2_000L, updatedAt = 3uL))
+                val update = notificationUpdate(accountRef = ACCOUNT_REF, groupIdHex = GROUP_A)
+                assertTrue(controller.items.single().engineMuted())
+                assertFalse(appState.engineNotificationMuted(update))
+                assertFalse(appState.notificationChatListItem(update)?.engineMuted() ?: true)
+            } finally {
+                appState.attachChatsController(null)
+                controller.onCleared()
+            }
+        }
 
     /** Seeds the real controller projection without starting profile enrichment for each row. */
     private fun seed(
