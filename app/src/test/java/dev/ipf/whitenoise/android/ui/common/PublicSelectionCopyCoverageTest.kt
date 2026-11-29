@@ -73,37 +73,57 @@ class PublicSelectionCopyCoverageTest {
         val unbound = "CompositionLocalProvider(LocalClipboard provides other) { SelectionContainer { Text(a) } }"
         val restored =
             "CompositionLocalProvider(publicSelectionClipboard(onCopyCompleted = close)) {\n" +
-                "CompositionLocalProvider(LocalClipboard provides platform) { SelectionContainer { Text(a) } }\n" +
+                "CompositionLocalProvider(\nLocalClipboard provides remember { platform },\n" +
+                "LocalX provides X(y) { z },\n) {\n" +
+                "SelectionContainer { Text(a) }\n}\n" +
                 "SelectionContainer { Text(b) }\n}"
+        val afterBraceFree =
+            "CompositionLocalProvider(LocalContentColor provides color, content = content)\n" +
+                "CompositionLocalProvider(publicSelectionClipboard()) { SelectionContainer { Text(a) } }"
+        val namedContent =
+            "CompositionLocalProvider(LocalClipboard provides other, content = { SelectionContainer { Text(a) } })"
         val bare = "SelectionContainer(Modifier) { }"
-        val counts = listOf(routed, bound, unbound, restored, bare).map(::unroutedSelectionContainers)
-        assertEquals(listOf(0, 0, 1, 1, 1), counts)
+        val fixtures = listOf(routed, bound, unbound, restored, afterBraceFree, namedContent, bare)
+        val counts = fixtures.map(::unroutedSelectionContainers)
+        assertEquals(listOf(0, 0, 1, 1, 0, 1, 1), counts)
     }
 
     private fun unroutedSelectionContainers(source: String): Int {
-        val providers =
-            CLIPBOARD_PROVIDER
-                .findAll(source)
-                .map { match ->
-                    val open = match.range.last
-                    val block = open until open + source.kotlinBlockFrom(open, "clipboard provider").length
-                    block to isCopierProvider(match.groupValues[1].trim(), source)
-                }.toList()
+        val providers = PROVIDER_CALL.findAll(source).mapNotNull { clipboardProvider(source, it.range.last) }.toList()
         return SELECTION_CONTAINER_CALL.findAll(source).count { call ->
             val nearest =
                 providers
-                    .filter { (block, _) -> call.range.first in block }
-                    .maxByOrNull { (block, _) -> block.first }
+                    .filter { (scope, _) -> call.range.first in scope }
+                    .maxByOrNull { (scope, _) -> scope.first }
             nearest?.second != true
         }
     }
 
+    /** The scope a clipboard-providing call covers, paired with whether it provides the copier's clipboard. */
+    private fun clipboardProvider(
+        source: String,
+        openParen: Int,
+    ): Pair<IntRange, Boolean>? {
+        val arguments = source.kotlinBlockFrom(openParen, "provider arguments", opening = '(', closing = ')')
+        val values = arguments.substring(1, arguments.length - 1).trim()
+        if (!CLIPBOARD_VALUE.containsMatchIn(values)) return null
+        val afterArguments = openParen + arguments.length
+        val body = (afterArguments until source.length).firstOrNull { !source[it].isWhitespace() }
+        val scope =
+            if (body != null && source[body] == '{') {
+                body until body + source.kotlinBlockFrom(body, "provider content").length
+            } else {
+                openParen until afterArguments
+            }
+        return scope to isCopierProvider(values, source)
+    }
+
     private fun isCopierProvider(
-        arguments: String,
+        values: String,
         source: String,
     ): Boolean {
-        if (COPIER_PROVIDER.matches(arguments)) return true
-        val name = NAMED_PROVIDER.matchEntire(arguments)?.groupValues?.get(1) ?: return false
+        if (COPIER_PROVIDER.matches(values)) return true
+        val name = NAMED_PROVIDER.matchEntire(values)?.groupValues?.get(1) ?: return false
         return copierVal(name).containsMatchIn(source)
     }
 
@@ -171,13 +191,10 @@ class PublicSelectionCopyCoverageTest {
     private companion object {
         const val MESSAGE = "Unreachable"
         val SELECTION_CONTAINER_CALL = Regex("""\bSelectionContainer\s*[({]""")
-        val CLIPBOARD_PROVIDER =
-            Regex(
-                """CompositionLocalProvider\(([^{}]*?(?:LocalClipboard provides|publicSelectionClipboard\()[^{}]*?)""" +
-                    """\)\s*\{""",
-            )
-        val COPIER_PROVIDER = Regex("""publicSelectionClipboard\((?:onCopyCompleted = \w+)?\)""")
-        val NAMED_PROVIDER = Regex("""LocalClipboard provides (\w+)""")
+        val PROVIDER_CALL = Regex("""\bCompositionLocalProvider\s*\(""")
+        val CLIPBOARD_VALUE = Regex("""\bLocalClipboard\b|\bpublicSelectionClipboard\s*\(""")
+        val COPIER_PROVIDER = Regex("""publicSelectionClipboard\((?:onCopyCompleted\s*=\s*\w+)?\)""")
+        val NAMED_PROVIDER = Regex("""LocalClipboard\s+provides\s+(\w+)""")
 
         /** A named provider counts only when it holds the copier's selection clipboard. */
         fun copierVal(name: String) = Regex("""\bval $name\s*=\s*remember(?:ExitOnCopy|SelectionCopy)Clipboard\b""")
