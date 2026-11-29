@@ -183,16 +183,20 @@ internal fun ConversationDictationController.launchGuardedDispatch(
 private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
-): (suspend (ConversationDictationSendRequest) -> Boolean)? {
+): ConversationDictationSend? {
     val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
     val binding = composerTranslationBinding?.takeIf { it.matches(target) }
-    val translation = binding?.resolve()?.takeIf { it.choice == choice } ?: return null
-    val epoch = translation.currentEpoch() ?: return null
-    val outgoing = translation.translate(request.payload)?.takeIf { it.isNotBlank() } ?: return null
-    return { admitted ->
-        composerTranslationBinding === binding &&
-            translation.currentEpoch() == epoch &&
-            sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+    val translation = binding?.resolve()?.takeIf { it.choice == choice }
+    val epoch = translation?.currentEpoch()
+    val outgoing = translation?.takeIf { epoch != null }?.translate(request.payload)
+    return if (outgoing.isNullOrBlank()) {
+        null
+    } else {
+        { admitted ->
+            composerTranslationBinding === binding &&
+                translation?.currentEpoch() == epoch &&
+                sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+        }
     }
 }
 

@@ -9,6 +9,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** One admitted dictation send; true once the transport accepts it. */
+internal typealias ConversationDictationSend = suspend (ConversationDictationSendRequest) -> Boolean
+
 /** Owns the immutable send claim until admission, rejection or pending transport. */
 internal class ConversationDictationCompletionDispatchOwner(
     private val recovery: () -> ConversationDictationDraftRecovery,
@@ -51,7 +54,7 @@ internal class ConversationDictationCompletionDispatchOwner(
      */
     internal data class Transport(
         val timeoutMillis: Long,
-        val prepare: suspend (ConversationDictationSendRequest) -> (suspend (ConversationDictationSendRequest) -> Boolean)?,
+        val prepare: suspend (ConversationDictationSendRequest) -> ConversationDictationSend?,
     )
 
     internal data class DispatchGuards(
@@ -99,7 +102,8 @@ internal class ConversationDictationCompletionDispatchOwner(
                 if (callbacks.guards.currentSessionId() != context.sessionId) return@launch
                 try {
                     val send = prepareDispatch(transport, guardedRequest)
-                    val accepted = send?.let { sendDictationUntilHandoff(transport.timeoutMillis, guardedRequest, it) } ?: false
+                    val accepted =
+                        send?.let { sendDictationUntilHandoff(transport.timeoutMillis, guardedRequest, it) } ?: false
                     if (dispatchClaim !== claim ||
                         callbacks.guards.currentSessionId() != context.sessionId ||
                         !callbacks.guards.processing()
@@ -126,7 +130,7 @@ internal class ConversationDictationCompletionDispatchOwner(
     private suspend fun prepareDispatch(
         transport: Transport,
         request: ConversationDictationSendRequest,
-    ): (suspend (ConversationDictationSendRequest) -> Boolean)? =
+    ): ConversationDictationSend? =
         try {
             transport.prepare(request)
         } catch (cancelled: CancellationException) {
