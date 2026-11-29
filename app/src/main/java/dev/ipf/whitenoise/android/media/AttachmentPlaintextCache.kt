@@ -197,6 +197,7 @@ internal object AttachmentPlaintextCache {
         }
 }
 
+/** The byte cap of a playback copy [directory] (voice or video), or null for any other directory. */
 private fun maximumDirectoryBytes(directory: File?): Long? =
     when (directory?.name) {
         MediaCacheDirs.VOICE -> AttachmentPlaintextCache.VOICE_MAX_DIRECTORY_BYTES

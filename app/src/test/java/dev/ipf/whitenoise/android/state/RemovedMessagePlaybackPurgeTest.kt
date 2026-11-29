@@ -16,38 +16,31 @@ import org.junit.Test
 class RemovedMessagePlaybackPurgeTest {
     private val playing = VoicePlaybackSource("acct", "GRP", "abcd", title = "clip")
 
+    /** Playback stops only for a removed message in its own conversation. */
     @Test
     fun voicePlaybackStopsOnlyForTheRemovedMessageInItsOwnConversation() {
-        assertTrue(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp", setOf("ABCD"), includeUnnamed = false))
-        assertFalse(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp", setOf("abc"), includeUnnamed = false))
-        assertFalse(shouldStopVoicePlaybackOnRemoval(playing, "other", "grp", setOf("abcd"), includeUnnamed = false))
-        assertFalse(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp2", setOf("abcd"), includeUnnamed = true))
-        assertFalse(shouldStopVoicePlaybackOnRemoval(null, "acct", "grp", setOf("abcd"), includeUnnamed = true))
+        assertTrue(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp", setOf("ABCD")))
+        assertFalse(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp", setOf("abc")))
+        assertFalse(shouldStopVoicePlaybackOnRemoval(playing, "other", "grp", setOf("abcd")))
+        assertFalse(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp2", setOf("abcd")))
+        assertFalse(shouldStopVoicePlaybackOnRemoval(null, "acct", "grp", setOf("abcd")))
+        assertFalse(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp", emptySet()))
     }
 
+    /** Expired hashes resolve to the loaded messages that carry them. */
     @Test
-    fun anUnnamedRemovalStopsAnyClipOfThatConversation() {
-        assertTrue(shouldStopVoicePlaybackOnRemoval(playing, "acct", "grp", emptySet(), includeUnnamed = true))
-    }
-
-    @Test
-    fun expiredAttachmentsResolveToTheMessagesCarryingThem() {
+    fun expiredAttachmentsResolveToTheLoadedMessagesCarryingThem() {
         val records = listOf(record("m1", "aa"), record("m2", "bb"), record("m3", "cc"))
 
-        assertEquals(
-            ExpiredPlaybackMessages(setOf("m1", "m3"), allResolved = true),
-            expiredPlaybackMessages(records, setOf("aa", "cc")),
-        )
+        assertEquals(setOf("m1", "m3"), expiredPlaybackMessageIds(records, setOf("aa", "cc")))
     }
 
+    /** An expired hash outside the loaded rows names no other message. */
     @Test
-    fun anExpiredAttachmentMissingFromTheLoadedWindowIsReportedUnresolved() {
-        val records = listOf(record("m1", "aa"))
+    fun anExpiredAttachmentOutsideTheLoadedRowsNamesNoOtherMessage() {
+        val records = listOf(record("playing", "bb"))
 
-        assertEquals(
-            ExpiredPlaybackMessages(setOf("m1"), allResolved = false),
-            expiredPlaybackMessages(records, setOf("aa", "dd")),
-        )
+        assertEquals(emptySet<String>(), expiredPlaybackMessageIds(records, setOf("aa")))
     }
 
     private fun record(

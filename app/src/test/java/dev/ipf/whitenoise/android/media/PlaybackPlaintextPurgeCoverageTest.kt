@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,6 +15,7 @@ import org.junit.Test
 class PlaybackPlaintextPurgeCoverageTest {
     private val root = "src/main/java/dev/ipf/whitenoise/android"
 
+    /** Every code user of a playback directory is reviewed against the purge. */
     @Test
     fun everyPlaybackDirectoryUserIsReviewed() {
         val users =
@@ -41,22 +43,24 @@ class PlaybackPlaintextPurgeCoverageTest {
         )
     }
 
+    /** Playback writers share one name format and the purge fences and defers as designed. */
     @Test
     fun playbackWritersUseTheSharedMessageIdName() {
         listOf("ui/conversation/media/MediaVoice.kt", "ui/conversation/media/MediaVideoCache.kt").forEach { path ->
             val source = appModuleSource("$root/$path")
             assertTrue("$path names playback copies by message id", "playbackPlaintextFileName(" in source)
+            assertTrue("$path names playback copies by ciphertext hash", "reference.ciphertextSha256" in source)
         }
         val purge = appModuleSource("$root/media/PlaybackPlaintextPurge.kt")
         assertTrue(purge.contains("listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO)"))
         val named = purge.functionBody("purgeMessagePlaybackPlaintext")
-        assertTrue("a named purge fences its messages' publications", "fenceMessagePublications(" in named)
-        val unnamed = purge.functionBody("purgeAllPlaybackPlaintext")
-        assertTrue("an unnamed purge fences every publication", "fenceAllPublications(" in unnamed)
+        assertTrue("a purge fences its messages' publications", "fenceMessagePublications(" in named)
+        assertFalse("no purge removes every copy", "purgeAllPlaybackPlaintext" in purge)
         val deletion = purge.functionBody("deletePlaybackPlaintext")
         assertTrue("purge defers held copies to their release", "deleteNowOrOnRelease(" in deletion)
     }
 
+    /** Expiry, retention and delete paths each reach the playback purge. */
     @Test
     fun expiryRetentionAndDeletePathsPurgePlaybackCopies() {
         val expiry =
@@ -84,7 +88,8 @@ class PlaybackPlaintextPurgeCoverageTest {
             assertTrue("deleted-message cleanup calls $it", it in deleted)
         }
         val expired = removal.functionBody("purgeExpiredMessagePlayback")
-        assertTrue("expiry purge falls back to every copy when unresolved", "!expired.allResolved" in expired)
+        assertTrue("expiry purge matches copies by ciphertext hash", "expiredCiphertextSha256" in expired)
+        assertFalse("expiry purge has no wide fallback", "includeUnnamed" in removal)
         val purge = removal.functionBody("purgeRemovedMessagePlayback")
         assertTrue("a removed message's voice clip stops first", "VoicePlaybackController.stop()" in purge)
         assertTrue("file deletion runs off the main thread", "Dispatchers.IO" in purge)

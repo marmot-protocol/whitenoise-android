@@ -47,6 +47,8 @@ internal object AttachmentCachePublication {
         val wipeGeneration: Long,
         val stripeGeneration: Long,
         val messageGeneration: Long,
+        /** The attachment's ciphertext hash, so a purge that knows only the hash can fence this publication. */
+        val ciphertextSha256: String? = null,
     )
 
     private class Stripe {
@@ -77,7 +79,10 @@ internal object AttachmentCachePublication {
      * Capture a publication permit before any retained/controller plaintext load.
      * Returns null when the stripe is mid-invalidation.
      */
-    fun capturePermit(attachmentKey: String): Permit? {
+    fun capturePermit(
+        attachmentKey: String,
+        ciphertextSha256: String? = null,
+    ): Permit? {
         if (wipesInProgress > 0) return null
         val stripe = stripeFor(attachmentKey)
         synchronized(stripe) {
@@ -86,7 +91,12 @@ internal object AttachmentCachePublication {
             synchronized(this) {
                 if (wipesInProgress > 0) return null
                 if (stripe.invalidatingCount > 0) return null
-                return Permit(wipeLifetime.capture(), stripe.lifetime.capture(), messageFence.capture())
+                return Permit(
+                    wipeLifetime.capture(),
+                    stripe.lifetime.capture(),
+                    messageFence.capture(),
+                    ciphertextSha256,
+                )
             }
         }
     }
@@ -98,9 +108,10 @@ internal object AttachmentCachePublication {
     suspend fun publishAfterLoad(
         attachmentKey: String,
         finalFile: File,
+        ciphertextSha256: String? = null,
         loadBytes: suspend () -> ByteArray,
     ): Boolean {
-        val permit = capturePermit(attachmentKey) ?: return false
+        val permit = capturePermit(attachmentKey, ciphertextSha256) ?: return false
         return withContext(Dispatchers.IO) {
             val bytes = loadBytes()
             publishWithPermit(attachmentKey, finalFile, bytes, permit)
@@ -115,9 +126,10 @@ internal object AttachmentCachePublication {
     suspend fun publishSourceAfterLoad(
         attachmentKey: String,
         finalFile: File,
+        ciphertextSha256: String? = null,
         loadSource: suspend () -> AttachmentPlaintext,
     ): Boolean {
-        val permit = capturePermit(attachmentKey) ?: return false
+        val permit = capturePermit(attachmentKey, ciphertextSha256) ?: return false
         return withContext(Dispatchers.IO) {
             loadSource().use { source -> publishSourceWithPermit(attachmentKey, finalFile, source, permit) }
         }
@@ -234,11 +246,14 @@ internal object AttachmentCachePublication {
         evictionError?.let { throw it }
     }
 
-    /** Rejects every publication of [messageIdsHex] whose permit was captured before this call, file or not. */
-    fun fenceMessagePublications(messageIdsHex: Collection<String>) = messageFence.fence(messageIdsHex)
-
-    /** Rejects every publication whose permit was captured before this call. */
-    fun fenceAllPublications() = messageFence.fenceAll()
+    /**
+     * Rejects every publication of [messageIdsHex], or of an attachment with one of [ciphertextSha256], whose permit
+     * was captured before this call, file or not.
+     */
+    fun fenceMessagePublications(
+        messageIdsHex: Collection<String>,
+        ciphertextSha256: Collection<String> = emptyList(),
+    ) = messageFence.fence(messageIdsHex + ciphertextSha256.map(MessagePublicationFence::ciphertextId))
 
     /** Creates the temp-file parent only while both captured publication lifetimes remain current. */
     private fun prepareParentForTempWrite(
@@ -280,7 +295,14 @@ internal object AttachmentCachePublication {
         wipeLifetime.isCurrent(permit.wipeGeneration) &&
             stripe.lifetime.isCurrent(permit.stripeGeneration) &&
             stripe.invalidatingCount == 0 &&
-            messageFence.isCurrent(attachmentKey.substringBefore('#'), permit.messageGeneration)
+            messageFence.isCurrent(attachmentKey.substringBefore('#'), permit.messageGeneration) &&
+            (
+                permit.ciphertextSha256 == null ||
+                    messageFence.isCurrent(
+                        MessagePublicationFence.ciphertextId(permit.ciphertextSha256),
+                        permit.messageGeneration,
+                    )
+            )
 
     /** Exposes deterministic stripe selection for concurrency regression tests. */
     @VisibleForTesting

@@ -542,10 +542,11 @@ private fun ConversationController.mediaUploadSessionStillCurrent(account: Strin
         appState.mediaUploadSessionEpoch(),
     )
 
-// Evict decrypted media (L1 plaintext, decoded thumbnails, L2 disk) for the
-// attachments the engine just secure-deleted on expiry, matched by ciphertext
-// hash through the cached references. Without this the decrypted bytes stay
-// recoverable from the local caches after the row is gone (#674 review).
+/**
+ * Evicts decrypted media (L1 plaintext, decoded thumbnails, L2 disk, playback copies) for the attachments the
+ * engine just secure-deleted on expiry, matched by ciphertext hash through the cached references. Without this the
+ * decrypted bytes stay recoverable from the local caches after the row is gone (#674 review).
+ */
 internal suspend fun ConversationController.evictExpiredMediaCaches(
     account: String,
     expiredCiphertextSha256: Set<String>,
@@ -558,8 +559,9 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
         // TimelineMessageRecordFfi.media is authoritative and already carries
         // each attachment's real source epoch, so this needs no group-wide
         // listMedia scan or parallel controller cache.
+        val loadedRecords = timelineRecords.values.toList()
         val loadedKeys =
-            timelineRecords.values.flatMap { record ->
+            loadedRecords.flatMap { record ->
                 MessageAttachments.accepted(record.media).mapNotNull { (index, reference) ->
                     if (reference.ciphertextSha256 in expiredCiphertextSha256) {
                         mediaCacheKey(account, record.messageIdHex, index)
@@ -600,7 +602,7 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
             // including across process restarts. #674 review.
             appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
         }
-        purgeExpiredMessagePlayback(account, expiredCiphertextSha256)
+        purgeExpiredMessagePlayback(account, expiredCiphertextSha256, loadedRecords)
     }
 }
 

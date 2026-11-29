@@ -48,7 +48,7 @@
       {
         "surface": "Open-conversation expiry purges playback copies",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMedia.kt",
-        "anchor": "purgeExpiredMessagePlayback(account, expiredCiphertextSha256)",
+        "anchor": "purgeExpiredMessagePlayback(account, expiredCiphertextSha256, loadedRecords)",
         "test_ids": [
           "GRP-017"
         ]

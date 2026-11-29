@@ -78,6 +78,10 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     return handledOutcome
 }
 
+/**
+ * Evicts the media caches of one swept group's pruned rows: the group's in-memory slice, disk entries and playback
+ * copies by ciphertext hash, and dismisses its notifications. Groups the open conversation already handled skip it.
+ */
 private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
     accountRef: String,
     outcome: RetentionSweepGroupOutcomeFfi,
@@ -104,6 +108,6 @@ private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
     withContext(Dispatchers.IO) {
         removeMediaDiskCacheTags(expiredCiphertextSha256)
     }
-    // Playback copies are named by message id, which a closed group's outcome does not carry, so all of them go.
-    purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex, emptySet(), includeUnnamed = true)
+    // Playback copies carry their ciphertext hash, so exactly the expired attachments' copies go, in any group.
+    purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex, emptySet(), expiredCiphertextSha256)
 }

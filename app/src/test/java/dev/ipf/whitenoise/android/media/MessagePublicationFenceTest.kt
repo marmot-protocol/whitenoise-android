@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessagePublicationFenceTest {
+    /** A fence rejects earlier permits of the fenced messages and no others. */
     @Test
     fun aFenceRejectsOnlyEarlierPermitsOfItsMessages() {
         val fence = MessagePublicationFence()
@@ -17,6 +18,7 @@ class MessagePublicationFenceTest {
         assertTrue("a permit captured after the purge is current", fence.isCurrent("abc", fence.capture()))
     }
 
+    /** Past its tracking limit the fence rejects every earlier permit. */
     @Test
     fun pastItsLimitTheFenceCollapsesToRejectingEveryEarlierPermit() {
         val fence = MessagePublicationFence(maxTrackedMessages = 2)

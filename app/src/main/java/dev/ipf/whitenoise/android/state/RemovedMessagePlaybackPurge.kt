@@ -5,92 +5,81 @@ import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
-import dev.ipf.whitenoise.android.media.purgeAllPlaybackPlaintext
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/**
- * Whether the voice clip playing from [source] belongs to a removed message: one of [messageIdsHex] in this account
- * and group, or any of the group's clips when [includeUnnamed] says a removed message could not be named.
- */
+/** Whether the voice clip playing from [source] is one of [messageIdsHex] in this account and group. */
 internal fun shouldStopVoicePlaybackOnRemoval(
     source: VoicePlaybackSource?,
     accountRef: String,
     groupIdHex: String,
     messageIdsHex: Set<String>,
-    includeUnnamed: Boolean,
 ): Boolean {
     if (source == null || source.accountRef != accountRef || !source.groupIdHex.equals(groupIdHex, ignoreCase = true)) {
         return false
     }
-    return includeUnnamed || messageIdsHex.any { it.equals(source.messageIdHex, ignoreCase = true) }
+    return messageIdsHex.any { it.equals(source.messageIdHex, ignoreCase = true) }
 }
 
 /**
- * Stops a removed message's voice playback and deletes its decrypted playback copies, so a disappearing or
- * deleted message leaves no recoverable plaintext behind (#674). Playback copies carry only a message id, so when
- * [includeUnnamed] says some removed message could not be named, every playback copy goes: each is a disposable
- * copy of an encrypted original. Copies still held by a player or reader go when released. Returns the copies found.
+ * Deletes the decrypted playback copies of removed messages, so a disappearing or deleted message leaves no
+ * recoverable plaintext behind (#674), and stops the voice clip playing from one of them. Copies are matched
+ * exactly: by [messageIdsHex], or by [ciphertextSha256] when only the expired attachment is known (retention
+ * sweeps). A clip stops only when its own message is among [messageIdsHex] or owned one of the deleted copies, so
+ * other messages keep playing. Copies still held by a player or reader go when released. Returns the copies found.
  */
 internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
     accountRef: String,
     groupIdHex: String,
     messageIdsHex: Set<String>,
-    includeUnnamed: Boolean = false,
+    ciphertextSha256: Set<String> = emptySet(),
 ): Set<PlaybackPlaintextName> {
-    if (messageIdsHex.isEmpty() && !includeUnnamed) return emptySet()
+    if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return emptySet()
     return withContext(NonCancellable) {
+        val purged =
+            withContext(Dispatchers.IO) {
+                purgeMessagePlaybackPlaintext(appContext.cacheDir, messageIdsHex, ciphertextSha256)
+            }
         withContext(Dispatchers.Main.immediate) {
             val source = VoicePlaybackController.state.value.source
-            if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, messageIdsHex, includeUnnamed)) {
+            val removed = messageIdsHex + purged.map { it.messageIdHex }
+            if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, removed)) {
                 VoicePlaybackController.stop()
             }
         }
-        withContext(Dispatchers.IO) {
-            val cacheRoot = appContext.cacheDir
-            if (includeUnnamed) {
-                purgeAllPlaybackPlaintext(cacheRoot)
-            } else {
-                purgeMessagePlaybackPlaintext(cacheRoot, messageIdsHex)
-            }
-        }
+        purged
     }
 }
 
-/** The loaded messages carrying an expired attachment, and whether every expired attachment was found among them. */
-internal data class ExpiredPlaybackMessages(
-    val messageIdsHex: Set<String>,
-    val allResolved: Boolean,
-)
-
-/** Maps [expiredCiphertextSha256] to the loaded [records] that carry them. */
-internal fun expiredPlaybackMessages(
+/** The loaded messages among [records] that carry an attachment with one of [expiredCiphertextSha256]. */
+internal fun expiredPlaybackMessageIds(
     records: Collection<TimelineMessageRecordFfi>,
     expiredCiphertextSha256: Set<String>,
-): ExpiredPlaybackMessages {
-    val resolved = HashSet<String>()
-    val messageIds = HashSet<String>()
-    records.forEach { record ->
-        MessageAttachments.acceptedReferences(record.media).forEach { reference ->
-            if (reference.ciphertextSha256 in expiredCiphertextSha256) {
-                resolved += reference.ciphertextSha256
-                messageIds += record.messageIdHex
-            }
-        }
-    }
-    return ExpiredPlaybackMessages(messageIds, allResolved = resolved.containsAll(expiredCiphertextSha256))
-}
+): Set<String> =
+    records
+        .filter { record ->
+            MessageAttachments.acceptedReferences(record.media).any { it.ciphertextSha256 in expiredCiphertextSha256 }
+        }.mapTo(HashSet()) { it.messageIdHex }
 
-/** Purges the playback copies of this conversation's expired attachments, every copy when one is not loaded. */
+/**
+ * Purges the playback copies of this conversation's expired attachments. Copies are matched by ciphertext hash, so
+ * an expired attachment outside the loaded [records] is still found; the loaded rows only add their message ids,
+ * which also reach copies written before names carried the hash.
+ */
 internal suspend fun ConversationController.purgeExpiredMessagePlayback(
     account: String,
     expiredCiphertextSha256: Set<String>,
+    records: Collection<TimelineMessageRecordFfi> = timelineRecords.values.toList(),
 ) {
     if (expiredCiphertextSha256.isEmpty()) return
-    val expired = expiredPlaybackMessages(timelineRecords.values.toList(), expiredCiphertextSha256)
-    appState.purgeRemovedMessagePlayback(account, group.groupIdHex, expired.messageIdsHex, !expired.allResolved)
+    appState.purgeRemovedMessagePlayback(
+        account,
+        group.groupIdHex,
+        expiredPlaybackMessageIds(records, expiredCiphertextSha256),
+        expiredCiphertextSha256,
+    )
 }
 
 /** The in-memory original keys of [messageIdHex]; read them before a fence drops them. */

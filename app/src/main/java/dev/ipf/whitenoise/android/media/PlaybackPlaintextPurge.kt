@@ -8,70 +8,82 @@ import java.io.File
  */
 internal val PlaybackPlaintextDirectories: List<String> = listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO)
 
-/** The one name format every voice and video playback copy uses, so a purge can find a message's copies by id. */
+private val CiphertextSha256Pattern = Regex("^[0-9a-fA-F]{64}$")
+
+/**
+ * The one name format every voice and video playback copy uses, so a purge can find copies by message id or, when
+ * it knows only an expired attachment, by [ciphertextSha256] (written lowercase; ignored unless 64 hex digits).
+ */
 internal fun playbackPlaintextFileName(
     messageIdHex: String,
     attachmentIndex: Int,
     sourceEpoch: ULong,
     extension: String,
-): String = "$messageIdHex-$attachmentIndex-$sourceEpoch.$extension"
+    ciphertextSha256: String? = null,
+): String {
+    val hash = ciphertextSha256?.takeIf(CiphertextSha256Pattern::matches)?.lowercase()
+    return "$messageIdHex-$attachmentIndex-$sourceEpoch${hash?.let { "-$it" }.orEmpty()}.$extension"
+}
 
 /** One playback copy, or a publication's temp file for it, identified from its name. */
 internal data class PlaybackPlaintextName(
     val messageIdHex: String,
     val attachmentIndex: Int,
     val sourceEpoch: ULong,
+    /** Lowercase ciphertext hash; null for a copy written before names carried it. */
+    val ciphertextSha256: String? = null,
 )
 
 // The message id stops at the first dot, so a publication temp suffix (`.cache-<n>-<nanos>.tmp`, nanos may be
 // negative) can never be read back as part of the id.
-private val PlaybackPlaintextNamePattern = Regex("""^([^.]+)-(\d+)-(\d+)\.[A-Za-z0-9]+(?:\.cache-[0-9-]+\.tmp)?$""")
+private val PlaybackPlaintextNamePattern =
+    Regex("""^([^.]+)-(\d+)-(\d+)(?:-([0-9a-fA-F]{64}))?\.[A-Za-z0-9]+(?:\.cache-[0-9-]+\.tmp)?$""")
 
 /** Parses a [playbackPlaintextFileName] or its publication temp file; anything else is not a playback copy. */
 internal fun parsePlaybackPlaintextName(fileName: String): PlaybackPlaintextName? {
-    val (messageIdHex, index, epoch) = PlaybackPlaintextNamePattern.matchEntire(fileName)?.destructured ?: return null
+    val match = PlaybackPlaintextNamePattern.matchEntire(fileName) ?: return null
+    val (messageIdHex, index, epoch, hash) = match.destructured
     val attachmentIndex = index.toIntOrNull()
     val sourceEpoch = epoch.toULongOrNull()
     return if (attachmentIndex != null && sourceEpoch != null) {
-        PlaybackPlaintextName(messageIdHex, attachmentIndex, sourceEpoch)
+        PlaybackPlaintextName(messageIdHex, attachmentIndex, sourceEpoch, hash.lowercase().ifEmpty { null })
     } else {
         null
     }
 }
 
 /**
- * Deletes exactly the playback copies of [messageIdsHex], compared case-insensitively. Another message whose id
- * merely starts with one of them (`abc` and `abcd`) keeps its copies. Publications of these messages captured
- * before the purge are fenced first, even ones with no file yet, so none can land after it. Returns the copies found.
+ * Deletes exactly the playback copies of [messageIdsHex] (compared case-insensitively) and of attachments with one
+ * of [ciphertextSha256]. Another message whose id merely starts with one of them (`abc` and `abcd`) keeps its
+ * copies. Publications captured before the purge are fenced first, even ones with no file yet, so none can land
+ * after it. Returns the copies found.
  */
 internal fun purgeMessagePlaybackPlaintext(
     cacheRoot: File,
     messageIdsHex: Set<String>,
+    ciphertextSha256: Set<String> = emptySet(),
 ): Set<PlaybackPlaintextName> {
-    if (messageIdsHex.isEmpty()) return emptySet()
-    val wanted = messageIdsHex.mapTo(HashSet()) { it.lowercase() }
-    AttachmentCachePublication.fenceMessagePublications(wanted)
-    return deletePlaybackPlaintext(cacheRoot) { it.lowercase() in wanted }
-}
-
-/** Deletes every playback copy after fencing every earlier publication, for a purge that cannot name its messages. */
-internal fun purgeAllPlaybackPlaintext(cacheRoot: File): Set<PlaybackPlaintextName> {
-    AttachmentCachePublication.fenceAllPublications()
-    return deletePlaybackPlaintext(cacheRoot) { true }
+    if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return emptySet()
+    val wantedIds = messageIdsHex.mapTo(HashSet()) { it.lowercase() }
+    val wantedHashes = ciphertextSha256.mapTo(HashSet()) { it.lowercase() }
+    AttachmentCachePublication.fenceMessagePublications(wantedIds, wantedHashes)
+    return deletePlaybackPlaintext(cacheRoot) { name ->
+        name.messageIdHex.lowercase() in wantedIds || name.ciphertextSha256 in wantedHashes
+    }
 }
 
 /**
- * Deletes the playback copies under [cacheRoot] whose message id [matches]; callers fence publications first. A copy
+ * Deletes the playback copies under [cacheRoot] that [matches]; callers fence publications first. A copy
  * a player or reader holds goes when its last hold is released. Returns the copies found. Call it off the main thread.
  */
 private fun deletePlaybackPlaintext(
     cacheRoot: File,
-    matches: (messageIdHex: String) -> Boolean,
+    matches: (PlaybackPlaintextName) -> Boolean,
 ): Set<PlaybackPlaintextName> {
     val purged = HashSet<PlaybackPlaintextName>()
     PlaybackPlaintextDirectories.forEach { name ->
         File(cacheRoot, name).listFiles()?.forEach { file ->
-            val parsed = parsePlaybackPlaintextName(file.name)?.takeIf { matches(it.messageIdHex) }
+            val parsed = parsePlaybackPlaintextName(file.name)?.takeIf(matches)
             if (parsed != null && file.isFile) {
                 runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(file) }
                 purged += parsed
