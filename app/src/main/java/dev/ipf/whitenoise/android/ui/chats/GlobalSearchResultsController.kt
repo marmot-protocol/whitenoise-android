@@ -213,6 +213,7 @@ internal class GlobalSearchResultsController(
         state.inFlight?.let { state = GlobalSearchResultsReducer.cancel(state, it) }
         if (firstPage) {
             // A dropped first page leaves no rows, so the return searches again from the start.
+            state = state.copy(carried = emptyList())
             query = null
             return
         }

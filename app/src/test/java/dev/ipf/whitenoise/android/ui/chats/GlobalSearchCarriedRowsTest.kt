@@ -49,6 +49,43 @@ class GlobalSearchCarriedRowsTest {
             assertTrue(landed.carried.isEmpty())
         }
 
+    /** A first batch with no match replaces the carried rows with the empty state. */
+    @Test
+    fun aFirstBatchWithNoMatchClearsTheCarriedRows() =
+        runTest {
+            val controller = controller(store())
+            controller.search(GlobalSearchResultsQuery(needle = "he"))
+            advanceUntilIdle()
+
+            val next = GlobalSearchResultsQuery(needle = "hex")
+            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            assertTrue(controller.shownState(next)!!.showsCarried)
+            advanceUntilIdle()
+
+            val landed = controller.shownState(next)!!
+            assertFalse(landed.showsCarried)
+            assertFalse(landed.failed)
+            assertTrue(landed.endReached)
+            assertTrue(landed.shownRows.isEmpty())
+        }
+
+    /** The screen leaving during a carried first read drops the carried rows; the return starts empty. */
+    @Test
+    fun leavingDuringACarriedFirstReadDropsTheRows() =
+        runTest {
+            val controller = controller(store())
+            controller.search(GlobalSearchResultsQuery(needle = "he"))
+            advanceUntilIdle()
+            val next = GlobalSearchResultsQuery(needle = "hel")
+            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            controller.detach()
+
+            assertTrue(controller.state.carried.isEmpty())
+            assertNull(controller.shownState(next))
+            controller.search(next, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
+            assertTrue(controller.shownState(next)!!.shownRows.isEmpty())
+        }
+
     /** A cleared field, a filter change or a scope change shows nothing of the previous query. */
     @Test
     fun clearedTextOrChangedFiltersStartEmpty() =
