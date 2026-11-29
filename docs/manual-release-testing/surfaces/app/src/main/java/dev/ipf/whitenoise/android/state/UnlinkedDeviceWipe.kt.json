@@ -30,7 +30,7 @@
       {
         "surface": "Linked devices: an unlinked account is wiped when the user chose it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/UnlinkedDeviceWipe.kt",
-        "anchor": "fun WhiteNoiseAppState.wipeUnlinkedAccountIfChosen(",
+        "anchor": "fun WhiteNoiseAppState.startUnlinkedAccountWipeIfChosen(",
         "test_ids": [
           "SET-090"
         ]

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.launch
 
 private const val WIPE_WHEN_UNLINKED_KEY = "wipe_when_unlinked"
 
@@ -14,23 +15,38 @@ internal var WhiteNoiseAppState.wipeWhenUnlinked: Boolean
     set(value) = preferences.edit().putBoolean(WIPE_WHEN_UNLINKED_KEY, value).apply()
 
 /**
- * Wipes [accountRef] from this device after another device unlinked it, when the user chose that, and says so.
- * Returns true once this device's copy is deleted, and false when the setting is off, another wipe is running, the
- * reported [copy] was already removed, or the wipe did not delete it. The caller then shows the usual notice so the
- * user can remove the account by hand. Stages that did not finish are reported as a manual removal reports them.
+ * Starts wiping [accountRef] from this device after another device unlinked it, when the user chose that, and returns
+ * whether it started. It does not start when the setting is off, another wipe is running, or the reported [copy] was
+ * already removed. The wipe runs on the app's mutation scope, as a manual removal does, never on the event stream
+ * that reported the unlink: wiping the active profile stops that stream and waits for it, so a wipe running inside
+ * it would wait for itself. Once done it says so, or shows the usual notice when the copy is still here so the user
+ * can remove it by hand. Stages that did not finish are reported as a manual removal reports them.
  */
-internal suspend fun WhiteNoiseAppState.wipeUnlinkedAccountIfChosen(
+internal fun WhiteNoiseAppState.startUnlinkedAccountWipeIfChosen(
     accountRef: String,
     copy: Long,
     name: String?,
 ): Boolean {
     val chosen = wipeWhenUnlinked && !wipeInProgress && accountSession.copyLifetimes.isCurrent(accountRef, copy)
-    val wipe = if (chosen) wipeUnlinkedAccount(accountRef) else UnlinkedWipe.KEPT
+    if (chosen) {
+        wipeInProgress = true
+        mutationsScope.launch { finishUnlinkedAccountWipe(accountRef, copy, name) }
+    }
+    return chosen
+}
+
+/** Runs the wipe [startUnlinkedAccountWipeIfChosen] started and tells the user what it did. */
+private suspend fun WhiteNoiseAppState.finishUnlinkedAccountWipe(
+    accountRef: String,
+    copy: Long,
+    name: String?,
+) {
     val detail =
-        when (wipe) {
+        when (wipeUnlinkedAccount(accountRef)) {
+            UnlinkedWipe.KEPT -> return announceDeviceUnlinked(accountRef, copy, name)
             UnlinkedWipe.WIPED -> R.string.device_unlinked_wiped_detail
             UnlinkedWipe.WIPED_CLEANUP_UNFINISHED -> R.string.device_unlinked_wiped_partial_detail
-            UnlinkedWipe.KEPT, UnlinkedWipe.WIPED_WITH_REPORT -> null
+            UnlinkedWipe.WIPED_WITH_REPORT -> null
         }
     detail?.let {
         presentText(
@@ -40,7 +56,6 @@ internal suspend fun WhiteNoiseAppState.wipeUnlinkedAccountIfChosen(
             ),
         )
     }
-    return wipe != UnlinkedWipe.KEPT
 }
 
 /** What an automatic wipe did to this device's copy of the unlinked account. */
@@ -64,7 +79,6 @@ internal enum class UnlinkedWipe {
  */
 private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): UnlinkedWipe {
     val wasListed = accounts.any { it.label == accountRef }
-    wipeInProgress = true
     val result =
         try {
             runCatchingCancellable { removeUnlinkedAccountForOutcome(accountRef) }

@@ -30,9 +30,17 @@ internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
     accountRef: String,
     copy: Long = accountSession.copyLifetimes.capture(accountRef),
 ) {
-    val copies = accountSession.copyLifetimes
     val name = accounts.firstOrNull { it.label == accountRef }?.accountIdHex?.let(::unlinkedAccountName)
-    if (wipeUnlinkedAccountIfChosen(accountRef, copy, name)) return
+    if (!startUnlinkedAccountWipeIfChosen(accountRef, copy, name)) announceDeviceUnlinked(accountRef, copy, name)
+}
+
+/** The notice, account switch and notification cleanup of [presentDeviceUnlinked] for a copy that stays here. */
+internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
+    accountRef: String,
+    copy: Long,
+    name: String?,
+) {
+    val copies = accountSession.copyLifetimes
     val listed = readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
     val active = activeAccountRef == accountRef
     val next = signOutOutcome(accounts, accountRef).nextActiveRef

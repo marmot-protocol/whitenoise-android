@@ -1,13 +1,16 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.os.Looper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -17,8 +20,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
@@ -33,6 +38,8 @@ class UnlinkedDeviceWipeTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private var wipeTarget: Any? = null
     private var localCleanupCompleted = true
+    private var eventStream: Job? = null
+    private var wipeRanInEventStream: Boolean? = null
 
     private fun account(
         label: String,
@@ -67,6 +74,8 @@ class UnlinkedDeviceWipeTest {
             when (method.name) {
                 "signOutAndWipe" -> {
                     wipeTarget = arguments?.firstOrNull()
+                    val wipeJob = (arguments?.lastOrNull() as? Continuation<*>)?.context?.get(Job)
+                    wipeRanInEventStream = eventStream?.let { stream -> wipeJob?.descendsFrom(stream) }
                     WipeOutcomeFfi(
                         groupsLeft = 0u,
                         groupLeaveFailures = emptyList(),
@@ -107,6 +116,18 @@ class UnlinkedDeviceWipeTest {
                 .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
         }
 
+    private fun Job.descendsFrom(ancestor: Job): Boolean = ancestor.children.any { it == this || descendsFrom(it) }
+
+    /** Runs the main looper until [done], since the wipe runs on the app's main-thread mutation scope. */
+    private fun awaitMain(done: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!done()) {
+            shadowOf(Looper.getMainLooper()).idle()
+            check(System.nanoTime() < deadline) { "the automatic wipe did not finish" }
+            Thread.sleep(2)
+        }
+    }
+
     @Test
     fun theSettingIsOffUntilTurnedOnAndRemembered() {
         assertFalse(appState(active = OTHER).wipeWhenUnlinked)
@@ -132,6 +153,7 @@ class UnlinkedDeviceWipeTest {
             val state = appState(active = OTHER).apply { wipeWhenUnlinked = true }
 
             state.presentDeviceUnlinked(UNLINKED)
+            awaitMain { state.toast != null }
 
             assertEquals(UNLINKED, wipeTarget)
             assertFalse(state.accounts.any { it.label == UNLINKED })
@@ -148,6 +170,7 @@ class UnlinkedDeviceWipeTest {
             val state = appState(active = UNLINKED).apply { wipeWhenUnlinked = true }
 
             state.presentDeviceUnlinked(UNLINKED)
+            awaitMain { state.toast != null }
 
             assertEquals(UNLINKED, wipeTarget)
             assertFalse(state.accounts.any { it.label == UNLINKED })
@@ -161,11 +184,27 @@ class UnlinkedDeviceWipeTest {
             val state = appState(active = OTHER).apply { wipeWhenUnlinked = true }
 
             state.presentDeviceUnlinked(UNLINKED)
+            awaitMain { state.toast != null }
 
             assertEquals(UNLINKED, wipeTarget)
             assertEquals(UNLINKED, state.toast?.unlinkedAccount)
             assertNotNull(state.pendingWipeReport)
             assertFalse(state.wipeInProgress)
+        }
+
+    @Test
+    fun theWipeRunsOutsideTheEventStreamThatReportedTheUnlink() =
+        runBlocking {
+            // Wiping the active profile stops the event stream and waits for it, so a wipe inside it waits forever.
+            val state = appState(active = UNLINKED).apply { wipeWhenUnlinked = true }
+            val stream = Job().also { eventStream = it }
+
+            withContext(stream) { state.presentDeviceUnlinked(UNLINKED) }
+            awaitMain { state.toast != null }
+
+            assertEquals(UNLINKED, wipeTarget)
+            assertEquals(false, wipeRanInEventStream)
+            stream.cancel()
         }
 
     @Test
