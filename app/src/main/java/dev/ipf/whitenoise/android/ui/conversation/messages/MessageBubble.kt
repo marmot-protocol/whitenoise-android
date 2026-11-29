@@ -566,9 +566,7 @@ internal fun MessageBubble(
             automaticEligible = !mine && !readOnly,
             selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
-            sourceRevision =
-                listOf(record.sourceEpoch, editState?.count, editState?.versions?.lastOrNull()?.messageIdHex)
-                    .joinToString(":"),
+            sourceRevision = dev.ipf.whitenoise.android.translation.translationSourceRevision(record, editState),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current

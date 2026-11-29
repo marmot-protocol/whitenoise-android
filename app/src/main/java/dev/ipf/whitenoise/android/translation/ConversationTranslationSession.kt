@@ -202,8 +202,14 @@ internal class ReplyLanguageEvidence {
     fun sourceChanged(
         messageId: String,
         source: TranslationSource?,
+    ) = revisionObserved(messageId, source?.revision)
+
+    /** The conversation saw this message at [observed], or removed it when null; any other revision is stale. */
+    fun revisionObserved(
+        messageId: String,
+        observed: String?,
     ) {
-        if (messageId == replyId && (source == null || source.revision != revision)) clear()
+        if (messageId == replyId && (observed == null || observed != revision)) clear()
     }
 
     /** Offer retained evidence only to the same selected reply. */

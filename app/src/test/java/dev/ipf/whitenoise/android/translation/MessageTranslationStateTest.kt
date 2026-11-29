@@ -1,6 +1,20 @@
 package dev.ipf.whitenoise.android.translation
 
+import dev.ipf.marmotkit.TimelineEditSummaryFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -12,7 +26,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
 class MessageTranslationStateTest {
     private val source = TranslationSource("message", "original", "de")
 
@@ -58,6 +77,69 @@ class MessageTranslationStateTest {
             assertEquals("fr", session.suggestedTarget(old.messageId, now))
             current = false
             assertNull(session.suggestedTarget(old.messageId, now))
+        }
+
+    /**
+     * The conversation's own edit or removal of the selected reply retires its retained language while the bubble is
+     * not composed. Scrolling, an unchanged republish and the reply leaving the loaded window keep it.
+     */
+    @Test
+    fun observedEditOrRemovalOfAnUncomposedReplyRetiresItsLanguage() =
+        runTest {
+            val now = 100_000uL
+            val reply = timelineRecord(ConversationTimelineTestIds.MESSAGE_A, timelineAt = 10uL, plaintext = "fr")
+            val other = timelineRecord(ConversationTimelineTestIds.MESSAGE_B, timelineAt = 20uL, plaintext = "de")
+            val controller = conversationController()
+            try {
+                controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
+                val session = session(backgroundScope, detectIncoming = { it }) { "English rendition" }
+                val replyId = reply.messageIdHex
+                val replySource = controller.translationSource(replyId, now)
+                session.replyLanguage.select(replyId)
+                session.request(replySource)
+                runCurrent()
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                // The bubble leaves composition; nothing about the message changed.
+                session.remove(replySource)
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+                controller.applyTimelinePage(timelinePage(other), replaceWindow = true, updatePagination = true)
+                assertNull(controller.observedMessage(replyId))
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+                controller.applyTimelinePage(timelinePage(reply, other), replaceWindow = true, updatePagination = true)
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
+                assertEquals("fr", session.suggestedTarget(replyId, now))
+
+                // The sender edits it into another language while it is still uncomposed.
+                val edited = reply.copy(plaintext = "de", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 30uL))
+                controller.applyTimelineChanges(
+                    listOf(
+                        TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED, edited),
+                    ),
+                )
+                session.replyLanguage.observe(replyId, controller.observedMessage(replyId))
+                assertNull(session.suggestedTarget(replyId, now))
+
+                // An authoritative removal retires a retained reply the same way.
+                val otherSource = controller.translationSource(other.messageIdHex, now)
+                session.replyLanguage.select(other.messageIdHex)
+                session.request(otherSource)
+                runCurrent()
+                session.remove(otherSource)
+                assertEquals("de", session.suggestedTarget(other.messageIdHex, now))
+                controller.applyTimelineChanges(
+                    listOf(TimelineMessageChangeFfi.Remove(other.messageIdHex, TimelineRemoveReasonFfi.INVALIDATED)),
+                )
+                assertEquals(ObservedMessage.Removed, controller.observedMessage(other.messageIdHex))
+                // The screen acknowledges the removal; that path retires the language even before any observation.
+                session.acknowledgeTimelineRemovals(controller, controller.pendingTimelineRemovedMessageIds)
+                assertTrue(controller.pendingTimelineRemovedMessageIds.isEmpty())
+                assertNull(session.suggestedTarget(other.messageIdHex, now))
+            } finally {
+                controller.onCleared()
+            }
         }
 
     @Test
@@ -318,6 +400,30 @@ class MessageTranslationStateTest {
         }
 
     /** Builds a session over an engine whose every translation runs [translate]. */
+    /** The incoming source a composed bubble would request for [messageId] at its current revision. */
+    private fun ConversationController.translationSource(
+        messageId: String,
+        recordedAt: ULong,
+    ): TranslationSource {
+        val record = timeline.first { it.record.messageIdHex == messageId }.record
+        val revision = translationSourceRevision(record, editsByTarget[messageId])
+        return TranslationSource(messageId, record.plaintext, "en", revision, incomingRecordedAt = recordedAt)
+    }
+
+    private fun conversationController(): ConversationController {
+        val group = conversationTimelineTestGroup()
+        val subscriptions = ScriptedConversationLiveSubscriptions(emptyList(), group).subscriptions
+        return ConversationController(
+            appState = conversationTimelineTestAppState(subscriptions),
+            initialGroup = group,
+            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+            initialChatListRow = notificationChatListRow(),
+            accountRefOverride = ConversationTimelineTestIds.ACCOUNT_REF,
+            startOnConstruction = false,
+            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+        )
+    }
+
     private fun session(
         scope: CoroutineScope,
         current: () -> Boolean = { true },

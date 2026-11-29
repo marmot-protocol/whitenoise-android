@@ -42,11 +42,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.EditState
+import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.theme.InteractionStateOpacity
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 
 /**
@@ -89,6 +94,69 @@ internal fun rememberMessageTranslationSource(
     }
     DisposableEffect(source, session) { onDispose { source?.let { session?.remove(it) } } }
     return source
+}
+
+/** A message body's translation identity: the native record epoch and its latest accepted edit. */
+internal fun translationSourceRevision(
+    record: AppMessageRecordFfi,
+    edit: EditState?,
+): String = listOf(record.sourceEpoch, edit?.count, edit?.versions?.lastOrNull()?.messageIdHex).joinToString(":")
+
+/** The conversation's view of a message: its current revision, removal, or nothing once outside the loaded window. */
+internal sealed interface ObservedMessage {
+    data class Present(
+        val revision: String,
+    ) : ObservedMessage
+
+    data object Removed : ObservedMessage
+}
+
+internal fun ConversationController.observedMessage(messageId: String): ObservedMessage? {
+    if (messageId in pendingTimelineRemovedMessageIds || MessageProjector.isDeleted(messageId, deletedMessageIds)) {
+        return ObservedMessage.Removed
+    }
+    val item = timeline.firstOrNull { it.record.messageIdHex == messageId } ?: return null
+    return if (item.projected?.deleted == true) {
+        ObservedMessage.Removed
+    } else {
+        ObservedMessage.Present(translationSourceRevision(item.record, editsByTarget[messageId]))
+    }
+}
+
+/**
+ * Retires a selected reply's retained language when the conversation sees that message edited or deleted, including
+ * while its bubble is not composed. Scrolling and window changes leave the evidence alone.
+ */
+internal fun ReplyLanguageEvidence.observe(
+    messageId: String,
+    observed: ObservedMessage?,
+) {
+    when (observed) {
+        is ObservedMessage.Present -> revisionObserved(messageId, observed.revision)
+        ObservedMessage.Removed -> revisionObserved(messageId, null)
+        null -> Unit
+    }
+}
+
+/** An authoritative removal can name the selected reply after its bubble left composition; retire it before the ack. */
+internal fun ConversationTranslationSession.acknowledgeTimelineRemovals(
+    controller: ConversationController,
+    messageIds: Set<String>,
+) {
+    messageIds.forEach { replyLanguage.revisionObserved(it, null) }
+    controller.acknowledgeTimelineRemovals(messageIds)
+}
+
+@Composable
+internal fun ReplyLanguageObservationEffect(
+    session: ConversationTranslationSession,
+    controller: ConversationController,
+) {
+    LaunchedEffect(session, controller) {
+        snapshotFlow { controller.replyingTo?.messageIdHex?.let { it to controller.observedMessage(it) } }
+            .distinctUntilChanged()
+            .collect { observation -> observation?.let { (id, seen) -> session.replyLanguage.observe(id, seen) } }
+    }
 }
 
 /** Width of the toggle slot in the bubble's otherwise empty gutter; the slot is only as tall as the disc. */
