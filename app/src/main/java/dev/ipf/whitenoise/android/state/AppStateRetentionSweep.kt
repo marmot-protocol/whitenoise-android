@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -52,31 +53,45 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
                 appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
             }.getOrNull()
             ?: return null
-    var handledOutcome: RetentionSweepGroupOutcomeFfi? = null
-    for (outcome in report.groups) {
-        currentCoroutineContext().ensureActive()
-        // Keep the old per-group signal: a persistently deferring or
-        // failing group must not be silent just because the account call
-        // succeeded.
-        if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
-            outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
-        ) {
-            appStateDebug {
-                val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
-                "retention sweep ${outcome.status} group=${outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)}$kind"
+    return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex)
+}
+
+/**
+ * Applies the Android-owned consequences of every group MDK pruned, skipping and returning [handledGroupIdHex]'s
+ * outcome. MDK has already deleted these rows and never reports them again, so the cleanup runs to completion even
+ * if the sweep is cancelled meanwhile; otherwise decrypted copies of pruned messages could stay on disk (#674).
+ */
+internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
+    accountRef: String,
+    groups: List<RetentionSweepGroupOutcomeFfi>,
+    handledGroupIdHex: String?,
+): RetentionSweepGroupOutcomeFfi? =
+    withContext(NonCancellable) {
+        var handledOutcome: RetentionSweepGroupOutcomeFfi? = null
+        for (outcome in groups) {
+            // Keep the old per-group signal: a persistently deferring or
+            // failing group must not be silent just because the account call
+            // succeeded.
+            if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
+                outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
+            ) {
+                appStateDebug {
+                    val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
+                    val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
+                    "retention sweep ${outcome.status} group=$group$kind"
+                }
+            }
+            // Case-insensitive like every other hex-id comparison here: a
+            // casing drift must not reroute the open group to the fail-closed
+            // whole-slice path.
+            if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
+                handledOutcome = outcome
+            } else {
+                processRetentionSweepOutcome(accountRef, outcome)
             }
         }
-        // Case-insensitive like every other hex-id comparison here: a
-        // casing drift must not reroute the open group to the fail-closed
-        // whole-slice path.
-        if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
-            handledOutcome = outcome
-            continue
-        }
-        processRetentionSweepOutcome(accountRef, outcome)
+        handledOutcome
     }
-    return handledOutcome
-}
 
 /**
  * Evicts the media caches of one swept group's pruned rows: the group's in-memory slice, disk entries and playback

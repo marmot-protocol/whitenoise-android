@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
+import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
@@ -147,6 +149,53 @@ class ExpiredMediaEvictionCancellationTest {
                 listOf(expiredCopy, keptCopy).forEach(File::delete)
             }
         }
+
+    /**
+     * The hourly sweep's outcome handling purges every pruned group's expired copies even when cancelled after the
+     * first group starts, and leaves copies of attachments that did not expire alone.
+     */
+    @Test
+    fun aCancelledRetentionSweepStillPurgesEveryPrunedGroupsCopiesAndNoOthers() =
+        runBlocking {
+            val scripted = ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup())
+            val appState = conversationTimelineTestAppState(scripted.subscriptions)
+            val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+            val secondHash = "ee".repeat(32)
+            val firstGroupCopy = playbackCopy(cacheDir, MediaCacheDirs.VIDEO, EXPIRED, "mp4", HASH)
+            val secondGroupCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, "e2e2", "m4a", secondHash)
+            val keptCopy = playbackCopy(cacheDir, MediaCacheDirs.VOICE, PLAYING, "m4a", OTHER_HASH)
+            try {
+                // Undispatched, the first group runs until its disk eviction on IO; the cancellation lands there.
+                val sweep =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        appState.applyRetentionSweepOutcomes(
+                            ConversationTimelineTestIds.ACCOUNT_REF,
+                            listOf(prunedOutcome("g1", HASH), prunedOutcome("g2", secondHash)),
+                            handledGroupIdHex = null,
+                        )
+                    }
+                sweep.cancel()
+                sweep.join()
+
+                assertFalse("the first pruned group's copy is purged despite cancellation", firstGroupCopy.exists())
+                assertFalse("a later pruned group is not abandoned", secondGroupCopy.exists())
+                assertTrue("a copy of an attachment that did not expire stays", keptCopy.exists())
+            } finally {
+                listOf(firstGroupCopy, secondGroupCopy, keptCopy).forEach(File::delete)
+            }
+        }
+
+    private fun prunedOutcome(
+        groupIdHex: String,
+        ciphertextSha256: String,
+    ) = RetentionSweepGroupOutcomeFfi(
+        groupIdHex = groupIdHex,
+        status = RetentionSweepStatusFfi.PRUNED,
+        prunedMessages = 1uL,
+        secretsDeleted = 0uL,
+        mediaCiphertextSha256 = listOf(ciphertextSha256),
+        failureKind = null,
+    )
 
     private fun playbackCopy(
         cacheDir: File,

@@ -202,6 +202,27 @@ class PlaybackPlaintextPurgeTest {
         assertTrue("a copy of an unrelated message stays", legacy.exists())
     }
 
+    /** A hash made only of decimal digits is read as the hash, so both kinds of purge still find the copy. */
+    @Test
+    fun aDecimalOnlyHashParsesAsTheHash() {
+        val decimalHash = "1".repeat(64)
+        val name = playbackPlaintextFileName("abc", 0, 1uL, "m4a", decimalHash)
+
+        assertEquals(PlaybackPlaintextName("abc", 0, 1uL, decimalHash), parsePlaybackPlaintextName(name))
+        assertEquals(
+            PlaybackPlaintextName("abc", 0, 1uL, decimalHash),
+            parsePlaybackPlaintextName("$name.cache-3--7.tmp"),
+        )
+        val byHash = file(voice, name)
+        val byId = file(video, playbackPlaintextFileName("def", 2, 9uL, "mp4", decimalHash.replace('1', '2')))
+
+        purgeMessagePlaybackPlaintext(root, emptySet(), setOf(decimalHash))
+        purgeMessagePlaybackPlaintext(root, setOf("def"))
+
+        assertFalse("a hash purge finds the copy", byHash.exists())
+        assertFalse("a message purge finds the copy", byId.exists())
+    }
+
     /** A purge with no ids and no hashes deletes nothing. */
     @Test
     fun anEmptyRequestPurgesNothing() {

@@ -35,9 +35,10 @@ internal data class PlaybackPlaintextName(
 )
 
 // The message id stops at the first dot, so a publication temp suffix (`.cache-<n>-<nanos>.tmp`, nanos may be
-// negative) can never be read back as part of the id.
+// negative) can never be read back as part of the id. The id is the shortest that fits, so a hash made only of
+// decimal digits is read as the hash, not as an epoch with the real index and epoch pulled into the id.
 private val PlaybackPlaintextNamePattern =
-    Regex("""^([^.]+)-(\d+)-(\d+)(?:-([0-9a-fA-F]{64}))?\.[A-Za-z0-9]+(?:\.cache-[0-9-]+\.tmp)?$""")
+    Regex("""^([^.]+?)-(\d+)-(\d+)(?:-([0-9a-fA-F]{64}))?\.[A-Za-z0-9]+(?:\.cache-[0-9-]+\.tmp)?$""")
 
 /** Parses a [playbackPlaintextFileName] or its publication temp file; anything else is not a playback copy. */
 internal fun parsePlaybackPlaintextName(fileName: String): PlaybackPlaintextName? {
