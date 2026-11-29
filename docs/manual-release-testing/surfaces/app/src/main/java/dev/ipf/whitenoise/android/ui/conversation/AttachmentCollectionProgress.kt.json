@@ -9,7 +9,7 @@
         "anchor": "fun AttachmentCollectionProgress(",
         "test_ids": [
           "MED-045",
-          "MED-071"
+          "MED-075"
         ]
       },
       {
@@ -26,7 +26,7 @@
         "anchor": "fun AttachmentCollectionActionRow(",
         "test_ids": [
           "MED-045",
-          "MED-071"
+          "MED-075"
         ]
       },
       {
@@ -194,7 +194,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
         "anchor": "fun AttachmentCollectionBlockedLine(",
         "test_ids": [
-          "MED-071"
+          "MED-075"
         ]
       },
       {
@@ -210,7 +210,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
         "anchor": "R.string.attachment_collection_not_sent",
         "test_ids": [
-          "MED-071"
+          "MED-075"
         ]
       },
       {
@@ -218,7 +218,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
         "anchor": "R.string.attachment_collection_hide_details",
         "test_ids": [
-          "MED-071"
+          "MED-075"
         ]
       },
       {
@@ -226,7 +226,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionProgress.kt",
         "anchor": "R.string.details",
         "test_ids": [
-          "MED-071"
+          "MED-075"
         ]
       }
     ]

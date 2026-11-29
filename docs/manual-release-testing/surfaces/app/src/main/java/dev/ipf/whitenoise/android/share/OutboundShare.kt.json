@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/share/OutboundShare.kt",
         "anchor": "internal fun requireOutboundShareHostStarted(",
         "test_ids": [
-          "MED-069"
+          "MED-073"
         ]
       }
     ]
