@@ -5,7 +5,7 @@
     <string name="learn_share_title">Поделиться профилем</string>
     <string name="learn_share_body">Откройте «Поделиться и связаться», чтобы показать QR-код или отправить ссылку на профиль. Храните закрытый ключ в секрете.</string>
     <string name="learn_actions_title">Ответить или отреагировать</string>
-    <string name="learn_actions_body">По умолчанию смахивание сообщения к центру отправляет ответ. Изменить это можно в разделе Настройки → Чаты → Действия по смахиванию. Нажмите и удерживайте сообщение, чтобы открыть реакции и другие действия.</string>
+    <string name="learn_actions_body">По умолчанию смахивание к центру — ответ. Изменить: Настройки → Чаты → Действия по смахиванию. Удерживайте для реакций и других действий.</string>
     <string name="learn_example_question">Увидимся завтра?</string>
     <string name="learn_example_message">До завтра!</string>
     <string name="learn_show_actions">Показать действия с сообщением</string>

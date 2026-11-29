@@ -5,7 +5,7 @@
     <string name="learn_share_title">Profilini paylaş</string>
     <string name="learn_share_body">QR kodunu göstermek veya profil bağlantını paylaşmak için Paylaş ve bağlan ekranını aç. Özel giriş anahtarını kimseyle paylaşma.</string>
     <string name="learn_actions_title">Yanıtla veya tepki ver</string>
-    <string name="learn_actions_body">Varsayılan olarak mesajı ortaya doğru kaydırarak yanıtlayabilirsin. Bunu Ayarlar → Sohbetler → Kaydırma işlemleri bölümünden değiştirebilirsin. Tepkiler ve diğer işlemler için mesaja basılı tut.</string>
+    <string name="learn_actions_body">Varsayılan olarak ortaya kaydırarak yanıtlarsın. Değiştirmek için: Ayarlar → Sohbetler → Kaydırma işlemleri. Tepkiler ve fazlası için basılı tut.</string>
     <string name="learn_example_question">Yarın görüşüyor muyuz?</string>
     <string name="learn_example_message">Yarın görüşürüz!</string>
     <string name="learn_show_actions">Mesaj işlemlerini göster</string>

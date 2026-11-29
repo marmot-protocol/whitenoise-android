@@ -5,7 +5,7 @@
     <string name="learn_share_title">Condividi il tuo profilo</string>
     <string name="learn_share_body">Apri Condividi e connettiti per mostrare il tuo codice QR o condividere il link del profilo. Tieni per te la chiave privata di accesso.</string>
     <string name="learn_actions_title">Rispondi o reagisci</string>
-    <string name="learn_actions_body">Per impostazione predefinita, scorrere un messaggio verso il centro serve a rispondere. Puoi cambiarlo in Impostazioni → Conversazioni → Azioni di scorrimento. Tieni premuto un messaggio per reazioni e altro.</string>
+    <string name="learn_actions_body">Di default, scorri verso il centro per rispondere. Cambialo in Impostazioni → Conversazioni → Azioni di scorrimento. Tieni premuto per reazioni e altro.</string>
     <string name="learn_example_question">Ci vediamo domani?</string>
     <string name="learn_example_message">A domani!</string>
     <string name="learn_show_actions">Mostra le azioni del messaggio</string>
