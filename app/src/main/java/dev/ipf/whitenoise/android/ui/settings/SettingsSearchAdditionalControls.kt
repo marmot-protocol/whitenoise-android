@@ -12,6 +12,10 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
     buildList {
         addAll(settingsSearchStableActions())
 
+        /**
+         * Adds one searchable control entry, with account- and push-only controls flagged so search hides them when
+         * unavailable.
+         */
         @Suppress("LongParameterList") // Named catalog fields mirror the typed entry.
         fun control(
             id: String,

@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationInitialTimelineBackfillTest {
+    /** Backfill anchors each hidden page at its oldest record until a renderable page appears. */
     @Test
     fun hiddenPagesAnchorAtTheirOldestRecordUntilRenderableTargetAppears() =
         runTest {

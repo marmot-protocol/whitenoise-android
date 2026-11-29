@@ -58,6 +58,7 @@ class AgentActivityRelayDeviceTest {
             }
         }
 
+    /** Opens a group, waits for the agent's running turn in activity and checks its Stop request arrives intact. */
     private suspend fun runRoundTrip(
         viewerRuntime: Marmot,
         agentRuntime: Marmot,
@@ -108,6 +109,7 @@ class AgentActivityRelayDeviceTest {
         }
     }
 
+    /** Retries accepting the group invite until it has arrived. */
     private suspend fun awaitInvite(
         native: Marmot,
         account: String,
@@ -123,6 +125,7 @@ class AgentActivityRelayDeviceTest {
         }
     }
 
+    /** Waits for the activity window to list the row with [id]. */
     private suspend fun awaitTurn(
         window: ConversationTimelineSubscriptionHandle,
         id: String,
@@ -133,6 +136,7 @@ class AgentActivityRelayDeviceTest {
         }
     }
 
+    /** Waits for the first agent request, kind 1202, to arrive. */
     private suspend fun awaitStop(
         native: Marmot,
         account: String,
@@ -144,6 +148,7 @@ class AgentActivityRelayDeviceTest {
         }
     }
 
+    /** Creates a MarmotKit runtime in its own directory that allows the loopback relay. */
     private suspend fun runtime(
         root: File,
         name: String,

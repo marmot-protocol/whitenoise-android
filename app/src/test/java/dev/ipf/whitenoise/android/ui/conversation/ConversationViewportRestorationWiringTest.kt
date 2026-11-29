@@ -38,6 +38,7 @@ class ConversationViewportRestorationWiringTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Recomposition keeps the restoration owner, while a new identity replaces it and deactivates only the old one. */
     @Test
     fun sameGroupAccountOrControllerReplacementDisposesOnlyTheOldOwner() {
         val identity = mutableStateOf<Any>(Any())
@@ -66,6 +67,7 @@ class ConversationViewportRestorationWiringTest {
         assertTrue(requireNotNull(observed[0]).isActive)
     }
 
+    /** Leaving the screen deactivates the restoration owner, so a late initial position cannot complete. */
     @Test
     fun leavingTheScreenInvalidatesLateCompletions() {
         val shown = mutableStateOf(true)
@@ -85,6 +87,7 @@ class ConversationViewportRestorationWiringTest {
         assertFalse(owner.completeInitialPosition(position, structure, 720))
     }
 
+    /** A saved restore waits for the seed page, beats unread entry and is not replayed for a new coordinator. */
     @Test
     fun savedEffectWaitsForSeedThenWinsOverUnreadAndDoesNotReplayOnOwnerReplacement() {
         val fixture = EffectFixture()
@@ -112,6 +115,7 @@ class ConversationViewportRestorationWiringTest {
         }
     }
 
+    /** A saved restore waits until invite acceptance resolves, even after the timeline page is published. */
     @Test
     fun savedEffectWaitsForInviteAuthorityAfterTimelinePublication() {
         val fixture = EffectFixture()
@@ -135,6 +139,7 @@ class ConversationViewportRestorationWiringTest {
         }
     }
 
+    /** A disposed saved-restore effect neither scrolls nor completes when the authoritative page arrives late. */
     @Test
     fun disposedSavedEffectCannotCompleteWhenAuthoritativePageArrivesLate() {
         val fixture = EffectFixture()
@@ -155,6 +160,7 @@ class ConversationViewportRestorationWiringTest {
         }
     }
 
+    /** A window of only background rows completes the saved restore by following the tail, without scrolling. */
     @Test
     fun savedEffectCompletesWithoutMeasuringAnExhaustedBackgroundOnlyWindow() {
         val fixture = EffectFixture()
@@ -173,6 +179,7 @@ class ConversationViewportRestorationWiringTest {
         }
     }
 
+    /** After backfill stalls on a background-only page, a later visible page still anchors the saved restore. */
     @Test
     fun savedEffectStillAnchorsWhenAVisiblePageArrivesAfterBackfillStalls() {
         val fixture = EffectFixture()
@@ -195,6 +202,7 @@ class ConversationViewportRestorationWiringTest {
         }
     }
 
+    /** Builds a kind 1201 record carrying a recorded tool item, which the chat hides as background work. */
     private fun backgroundRecord(): TimelineMessageRecordFfi {
         val item =
             AgentRecordingFixtures
@@ -203,6 +211,7 @@ class ConversationViewportRestorationWiringTest {
         return timelineRecord("2".repeat(64), 2uL).copy(kind = 1201uL, agentItem = item)
     }
 
+    /** Composes a lazy list with the restoration owner and effects, recording anchors and backfill stalls. */
     private fun setEffectContent(fixture: EffectFixture) {
         composeRule.setContent {
             if (fixture.shown.value) {
@@ -255,6 +264,7 @@ class ConversationViewportRestorationWiringTest {
         val backfillStalled = mutableStateOf(false)
         var completions = 0
 
+        /** Restoration inputs with a saved position at item 1, offset 23, and one unread message. */
         fun inputs() =
             ConversationViewportRestorationInputs(
                 scrollRestore = ConversationScrollSnapshot(1, 23),
@@ -268,6 +278,7 @@ class ConversationViewportRestorationWiringTest {
 
         private val ordinaryRows = (1..3).map { timelineRecord(it.toString().repeat(64), it.toULong()) }
 
+        /** Publishes [records] as the controller's authoritative replacement page. */
         fun publishAuthoritativePage(
             records: List<TimelineMessageRecordFfi> = ordinaryRows,
             hasMoreBefore: Boolean = false,

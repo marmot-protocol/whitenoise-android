@@ -40,6 +40,7 @@ internal fun agentActivityIcon(item: AgentItem): ImageVector =
         else -> Icons.Default.Info
     }
 
+/** Icon for a tool call's kind, with MCP and unrecognized tools sharing the settings icon. */
 private fun toolIcon(kind: AgentToolKind): ImageVector =
     when (kind) {
         AgentToolKind.Command -> Icons.Default.Code
@@ -51,6 +52,7 @@ private fun toolIcon(kind: AgentToolKind): ImageVector =
         AgentToolKind.Mcp, AgentToolKind.Other -> Icons.Default.Settings
     }
 
+/** Icon for a notice's kind, with compaction and unrecognized notices sharing the info icon. */
 private fun noticeIcon(kind: AgentNoticeKind): ImageVector =
     when (kind) {
         AgentNoticeKind.Waiting -> Icons.Default.Schedule
@@ -62,6 +64,10 @@ private fun noticeIcon(kind: AgentNoticeKind): ImageVector =
         AgentNoticeKind.Compaction, AgentNoticeKind.Other -> Icons.Default.Info
     }
 
+/**
+ * Icon for an approval or question by state — a check once answered, block when declined, clock when cancelled,
+ * otherwise help.
+ */
 private fun answeredIcon(state: AgentItemState): ImageVector =
     when (state) {
         AgentItemState.Done -> Icons.Default.Check
@@ -101,6 +107,10 @@ internal fun agentActivityTitle(item: AgentItem): String =
             .orEmpty()
     }
 
+/**
+ * Says whether the approval expired, was declined or which choice answered it, falling back to the agent's title while
+ * it is open.
+ */
 @Composable
 private fun approvalTitle(
     item: AgentItem,
@@ -116,6 +126,7 @@ private fun approvalTitle(
                 ?: item.title
     }
 
+/** Says the question closed or summarizes the given answers, falling back to the agent's title while it is open. */
 @Composable
 private fun questionTitle(
     item: AgentItem,

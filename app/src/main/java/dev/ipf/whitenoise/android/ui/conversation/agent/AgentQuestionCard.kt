@@ -105,6 +105,10 @@ private class AgentAskedControls(
     val onSelect: (String) -> Unit,
 )
 
+/**
+ * Returns the selection after tapping `optionId`, replacing it for single-choice questions and toggling it for
+ * multiple-choice ones.
+ */
 private fun toggled(
     asked: AgentQuestion,
     current: Set<String>?,
@@ -118,6 +122,10 @@ private fun toggled(
     }
 }
 
+/**
+ * Renders one asked question with its header, choice hint, option pills and, unless the answer is secret, a free-text
+ * field.
+ */
 @Composable
 private fun AgentAskedQuestion(
     asked: AgentQuestion,
@@ -219,6 +227,7 @@ private fun AgentQuestionOptionRow(
     }
 }
 
+/** Small secondary note shown beneath a question card. */
 @Composable
 private fun AgentQuestionNote(text: String) {
     Text(

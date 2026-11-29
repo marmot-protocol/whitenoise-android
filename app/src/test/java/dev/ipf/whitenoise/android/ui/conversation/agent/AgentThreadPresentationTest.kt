@@ -28,6 +28,7 @@ class AgentThreadPresentationTest {
     private val root = "ae".repeat(32)
     private val child = "be".repeat(32)
 
+    /** Native thread parents nest tasks under their root and place agent work and people's replies in its thread. */
     @Test
     fun nativeThreadParentsPlaceNestedWorkAndPeopleReplies() {
         val base = requireNotNull(approval.projected)
@@ -65,6 +66,7 @@ class AgentThreadPresentationTest {
         )
     }
 
+    /** Off-page thread parents come from retained history, and a held edit's subagent tag restores its thread. */
     @Test
     fun readsAnOffPageParentAndRestoresAThreadFromItsRetainedEdit() =
         runTest {
@@ -103,6 +105,7 @@ class AgentThreadPresentationTest {
             assertTrue(activityHistoryRows(page, emptySet(), threadTaskId = root).isEmpty())
         }
 
+    /** A waiting threaded request stays in the main chat, while a settled one and agent thread words do not. */
     @Test
     fun waitingThreadRequestRemainsVisibleInTheMainChat() {
         val base = requireNotNull(approval.projected).inThread(root)
@@ -124,6 +127,7 @@ class AgentThreadPresentationTest {
         assertFalse(message.copy(record = received, projected = agentWords).isUnreadEligible())
     }
 
+    /** The latest session follows native order across pages and skips invalidated and deleted rows. */
     @Test
     fun latestSessionUsesNativeOrderAcrossPagesAndSkipsUnavailableRows() {
         val base = requireNotNull(approval.projected)
@@ -147,11 +151,13 @@ class AgentThreadPresentationTest {
         assertEquals(session, selected)
     }
 
+    /** Off-window session changes refresh agent sessions only for their own account and group. */
     @Test
     fun offWindowSessionChangesRefreshOnlyTheirOwnAccountAndGroup() {
         val base = requireNotNull(approval.projected)
         val session = base.copy(agentItem = item.copy(itemType = "session"))
 
+        /** Wraps [row] in an agent-item projection update for the account and group under test. */
         fun event(row: TimelineMessageRecordFfi) =
             MarmotEventFfi.ProjectionUpdated(
                 RuntimeProjectionUpdateFfi(
@@ -173,6 +179,7 @@ class AgentThreadPresentationTest {
         assertFalse(event(base).affectsAgentSessions("account", "group"))
     }
 
+    /** Places the record in the root thread under [parent], tagged as a reply to an agent item. */
     private fun TimelineMessageRecordFfi.inThread(parent: String) =
         copy(
             thread = TimelineThreadRefFfi(root, parent),

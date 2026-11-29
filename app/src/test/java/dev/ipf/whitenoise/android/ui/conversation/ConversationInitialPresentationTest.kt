@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationInitialPresentationTest {
+    /** An opening page with only hidden rows and older history must backfill before seeding the tail. */
     @Test
     fun hiddenOnlyOpeningPageWithOlderHistoryMustBackfillBeforeSeedingTheTail() {
         assertFalse(canSeedConversationTail(hasRenderableRows = false, hasMoreBefore = true))

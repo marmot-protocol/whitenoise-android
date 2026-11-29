@@ -27,6 +27,7 @@ internal fun AgentTranscriptRows(
     }
 }
 
+/** Renders one transcript row beside its neighbours, with inert selection and gesture callbacks. */
 @Composable
 @Suppress("LongMethod")
 private fun AgentTranscriptRow(

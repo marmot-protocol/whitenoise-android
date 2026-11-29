@@ -112,6 +112,10 @@ internal fun AgentActivityHistory(
     }
 }
 
+/**
+ * Maps each agent that has a usable session row on the visible page to its latest session message id, re-reading after
+ * relevant runtime events and returning an empty map until the first read finishes.
+ */
 @Composable
 private fun activeAgentSessions(
     history: ActivityHistoryWindow,
@@ -138,6 +142,10 @@ private fun activeAgentSessions(
     return selected
 }
 
+/**
+ * Reads the latest usable session id for each sender on the Marmot I/O dispatcher, omitting agents without one and
+ * returning an empty map if the read fails.
+ */
 private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
     account: String,
     group: String,
@@ -182,6 +190,10 @@ private suspend fun observeAgentSessionChanges(
     }
 }
 
+/**
+ * True when the event is a projection update for this account and group that adds, removes or upserts a row which could
+ * be a session item, so callers should re-read sessions.
+ */
 internal fun MarmotEventFfi.affectsAgentSessions(
     account: String,
     group: String,
@@ -201,6 +213,10 @@ internal fun MarmotEventFfi.affectsAgentSessions(
         }
 }
 
+/**
+ * True for agent item rows whose type is `session` or not yet decoded, the only rows that can change the latest
+ * session.
+ */
 private fun TimelineMessageRecordFfi.mayChangeAgentSession(): Boolean {
     val type = agentItem?.itemType
     return kind == AgentItemReader.ITEM_KIND && (type == null || type == "session")
@@ -209,9 +225,11 @@ private fun TimelineMessageRecordFfi.mayChangeAgentSession(): Boolean {
 private const val AGENT_SESSION_REFRESH_MS = 250L
 private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
 
+/** Lists each usable session row on the page as a (sender, message id) pair, in page order. */
 private fun TimelinePageFfi.sessionRows(): List<Pair<String, String>> =
     messages.filter(TimelineMessageRecordFfi::isUsableAgentSession).map { it.sender to it.messageIdHex }
 
+/** Opens a timeline subscription positioned at the latest rows of the conversation, on the Marmot I/O dispatcher. */
 private suspend fun openLatestAgentActivity(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
@@ -226,6 +244,7 @@ private suspend fun openLatestAgentActivity(
         )
     }
 
+/** Full-width status line for the activity sheet, such as the loading or disconnected message. */
 @Composable
 private fun AgentActivityStatus(
     @StringRes label: Int,
@@ -233,6 +252,10 @@ private fun AgentActivityStatus(
     Text(stringResource(label), Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.Section))
 }
 
+/**
+ * Shows Older and Newer buttons only for directions the page can still extend, disabling both while a page request is
+ * in flight.
+ */
 @Composable
 private fun ActivityPagingControls(
     page: TimelinePageFfi,
@@ -263,6 +286,10 @@ internal class ActivityHistoryWindow {
     var disconnected by mutableStateOf(false)
         private set
 
+    /**
+     * Opens the subscription and installs each window it emits until the stream ends or the caller is cancelled, then
+     * releases the handle and marks the window disconnected.
+     */
     suspend fun collect(open: suspend () -> ConversationTimelineSubscriptionHandle) {
         runCatchingCancellable {
             // Keep ownership of the native handle if the sheet closes during open.
@@ -284,6 +311,7 @@ internal class ActivityHistoryWindow {
         disconnected = true
     }
 
+    /** Cancels and closes the native handle even when the calling coroutine is already cancelled. */
     private suspend fun release(active: ConversationTimelineSubscriptionHandle) {
         withContext(NonCancellable + Dispatchers.IO) {
             try {
@@ -294,11 +322,19 @@ internal class ActivityHistoryWindow {
         }
     }
 
+    /**
+     * Requests one half-window page in the given direction, returning false without paging when no subscription is open
+     * and true while an earlier request is still running.
+     */
     suspend fun move(older: Boolean): Boolean {
         val active = subscription ?: return false
         return paging || page(active, older)
     }
 
+    /**
+     * Paginates the active subscription and installs the advanced page, returning false when the request fails or does
+     * not advance.
+     */
     private suspend fun page(
         active: ConversationTimelineSubscriptionHandle,
         older: Boolean,
@@ -325,6 +361,10 @@ internal class ActivityHistoryWindow {
         }
     }
 
+    /**
+     * Shows the subscription's latest installed window, falling back to `replacement`, and ignores pages from a
+     * subscription that has since been replaced.
+     */
     private fun install(
         active: ConversationTimelineSubscriptionHandle,
         replacement: TimelinePageFfi,
@@ -334,6 +374,10 @@ internal class ActivityHistoryWindow {
     }
 }
 
+/**
+ * Projects the page into activity rows — top-level agent items, or only the rows of `threadTaskId`'s thread when it is
+ * set — dropping deleted, invalidated and retention-expired records.
+ */
 internal fun activityHistoryRows(
     page: TimelinePageFfi,
     deletedMessageIds: Set<String>,

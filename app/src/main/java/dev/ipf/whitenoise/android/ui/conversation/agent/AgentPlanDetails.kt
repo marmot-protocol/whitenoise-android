@@ -35,6 +35,7 @@ internal fun AgentPlanDetails(plan: AgentItemBody.Plan) {
     plan.entries.forEach { entry -> AgentPlanEntryRow(entry) }
 }
 
+/** One plan step with a done, running or pending glyph, struck through once done and announced with its state. */
 @Composable
 private fun AgentPlanEntryRow(entry: AgentPlanEntry) {
     val description =

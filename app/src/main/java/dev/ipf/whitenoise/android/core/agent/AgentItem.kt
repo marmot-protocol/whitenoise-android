@@ -144,6 +144,10 @@ enum class AgentToolKind {
     ;
 
     companion object {
+        /**
+         * Maps a wire kind such as `command` or `mcp` to its entry, falling back to [Other] for unknown or missing
+         * kinds.
+         */
         fun parse(value: String?): AgentToolKind = entries.firstOrNull { it.name.lowercase() == value } ?: Other
     }
 }
@@ -207,6 +211,10 @@ enum class AgentNoticeKind {
     ;
 
     companion object {
+        /**
+         * Maps a wire notice kind such as `model_changed` to its entry, falling back to [Other] for unknown or missing
+         * kinds.
+         */
         fun parse(value: String?): AgentNoticeKind =
             when (value) {
                 "compaction" -> Compaction

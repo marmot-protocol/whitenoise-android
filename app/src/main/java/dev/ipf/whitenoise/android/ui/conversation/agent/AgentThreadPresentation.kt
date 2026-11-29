@@ -20,6 +20,10 @@ import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 
 internal val LocalOpenAgentThread = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+/**
+ * Returns the task id whose thread a tapped agent-thread row belongs to, or null for other rows, reading the loaded
+ * timeline only when ancestors or a held edit must be resolved.
+ */
 internal fun agentThreadDestination(
     row: TimelineMessageRecordFfi?,
     timeline: () -> List<TimelineMessage>,
@@ -62,6 +66,10 @@ private fun TimelineMessageRecordFfi.heldAgentTask(
         }?.messageIdHex
 }
 
+/**
+ * Walks loaded parents toward `root` until it reaches an agent row and returns that row's task, or `root` itself, and
+ * null when the chain leaves the loaded rows or loops.
+ */
 private fun TimelineMessageRecordFfi.taskAncestor(
     root: String,
     parent: String,
@@ -84,14 +92,17 @@ private fun TimelineMessageRecordFfi.taskAncestor(
     return id.takeIf { it == root }
 }
 
+/** True for agent items and the agent's own thread messages, whose thread parent is their task. */
 private fun TimelineMessageRecordFfi.hasAgentTaskParent(): Boolean = agentItem != null || isAgentOwnThreadMessage()
 
+/** Button that opens the task's thread, rendered only where a thread opener is provided. */
 @Composable
 internal fun AgentThreadLink(taskId: String) {
     val open = LocalOpenAgentThread.current ?: return
     TextButton(onClick = { open(taskId) }) { Text(stringResource(R.string.agent_thread_open)) }
 }
 
+/** A thread message shown in the activity sheet as its sender's name above the Markdown body. */
 @Composable
 internal fun AgentThreadMessage(
     row: TimelineMessageRecordFfi,

@@ -30,6 +30,10 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
+/**
+ * Renders a session item as its divider and, when the viewer may control the session, a toggle that reveals the session
+ * controls.
+ */
 @Composable
 internal fun AgentSessionContent(
     item: AgentItem,
@@ -52,6 +56,10 @@ internal fun AgentSessionContent(
     }
 }
 
+/**
+ * Lists the new-session button, each setting, the agent's own actions and its slash-command help, with requests
+ * disabled while the viewer cannot send.
+ */
 @Composable
 private fun AgentSessionControls(
     session: AgentItemBody.Session,
@@ -81,6 +89,10 @@ private fun AgentSessionControls(
     }
 }
 
+/**
+ * Shows a setting's current value as a disclosure that expands to its options, or to a free-text field when the agent
+ * offers none, and sends the chosen value.
+ */
 @Composable
 private fun AgentSessionSettingControl(
     setting: AgentSessionSetting,
@@ -118,6 +130,7 @@ private fun AgentSessionSettingControl(
     }
 }
 
+/** Free-text editor for a setting, enabling Apply only for a non-blank value that differs from the current one. */
 @Composable
 private fun AgentSessionSettingInput(
     setting: AgentSessionSetting,
@@ -140,6 +153,7 @@ private fun AgentSessionSettingInput(
     }
 }
 
+/** Secondary help text under a session action or command. */
 @Composable
 private fun AgentSessionHelp(text: String) {
     Text(

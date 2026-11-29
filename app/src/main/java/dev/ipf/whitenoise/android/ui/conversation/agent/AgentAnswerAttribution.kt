@@ -70,9 +70,14 @@ private data class AnswerEvent(
     val tags: List<MessageTagFfi>,
 )
 
+/** Returns this record as an answer event when it is one of the requested ids and has not been invalidated. */
 private fun AppMessageRecordFfi.answerIn(requestedIds: Set<String>): AnswerEvent? =
     if (invalidated || messageIdHex !in requestedIds) null else AnswerEvent(messageIdHex, sender, tags)
 
+/**
+ * Describes an answered approval or question that settles at least one request, or null for other rows, deleted rows
+ * and alerts.
+ */
 private fun settledAnswer(row: TimelineMessage): SettledAnswer? {
     val item =
         row.projected
@@ -88,6 +93,10 @@ private fun settledAnswer(row: TimelineMessage): SettledAnswer? {
     return action?.let { SettledAnswer(row.id, row.record.sender, item.settles, it) }
 }
 
+/**
+ * Maps each answered row to the one sender whose request it settles, leaving out rows that no request or several
+ * senders answer.
+ */
 private fun findAnswerAttribution(
     replies: List<SettledAnswer>,
     requests: Map<String, AnswerEvent>,
@@ -103,6 +112,7 @@ private fun findAnswerAttribution(
                 ?.let { reply.rowId to it }
         }.toMap()
 
+/** True when the request addresses exactly the reply's row and agent with the action that answered it. */
 private fun AnswerEvent.isAnswerTo(reply: SettledAnswer): Boolean {
     val targets = tags.filter { it.values.firstOrNull() == "e" }
     val agents = tags.filter { it.values.firstOrNull() == "p" }

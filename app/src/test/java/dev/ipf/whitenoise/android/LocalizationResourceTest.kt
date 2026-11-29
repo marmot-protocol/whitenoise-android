@@ -271,6 +271,7 @@ class LocalizationResourceTest {
         )
     }
 
+    /** Lists a locale file's missing or unsafe agent connector disclosure and prompt strings. */
     private fun agentConnectorCopyOffenders(file: File): List<String> {
         val strings = stringValues(file)
         val requirements =
@@ -327,6 +328,7 @@ class LocalizationResourceTest {
         }
     }
 
+    /** Reports a locale file whose clipboard disclosure is missing or omits the choose-copy-paste flow. */
     private fun agentConnectorDisclosureOffenders(
         file: File,
         disclosure: String?,
@@ -342,6 +344,7 @@ class LocalizationResourceTest {
             }
         }
 
+    /** The Hermes prompt guard requires the harness guide URL exactly once. */
     @Test
     fun hermesPromptGuardRejectsMissingOrAmbiguousHarnessGuides() {
         val prompt = "Read the Hermes harness guide at $HERMES_HARNESS_README_URL."
@@ -350,6 +353,7 @@ class LocalizationResourceTest {
         assertTrue(hermesConnectorPromptTokenViolations("$prompt $HERMES_HARNESS_README_URL").isNotEmpty())
     }
 
+    /** The Codex prompt guard accepts required install details but flags curl, pipe-to-bash and home paths. */
     @Test
     fun codexConnectorPromptPermitsRequiredOperationalDetailsButRejectsUnsafeSetup() {
         val requirements = requireNotNull(agentConnectorCopyRequirements["values"])
@@ -737,6 +741,7 @@ class LocalizationResourceTest {
         Claude,
     }
 
+    /** Flags a Hermes prompt that does not name the harness README URL exactly once. */
     private fun hermesConnectorPromptTokenViolations(prompt: String): List<String> =
         if (prompt.windowed(HERMES_HARNESS_README_URL.length).count { it == HERMES_HARNESS_README_URL } == 1) {
             emptyList()
@@ -744,6 +749,7 @@ class LocalizationResourceTest {
             listOf("missing single Hermes harness README URL")
         }
 
+    /** Lists missing Claude installer details, approval before host changes and round-trip verification. */
     private fun claudeConnectorPromptTokenViolations(prompt: String): List<String> {
         val required =
             listOf(
@@ -790,6 +796,7 @@ class LocalizationResourceTest {
         return violations
     }
 
+    /** Lists required Codex installer details missing from [prompt] and any legacy connector references. */
     private fun codexConnectorPromptTokenViolations(prompt: String): List<String> {
         val violations = mutableListOf<String>()
         agentConnectorCodexRequiredPatterns.forEach { (label, pattern) ->
@@ -803,6 +810,7 @@ class LocalizationResourceTest {
         return violations
     }
 
+    /** Lists docs URL, placeholder, install-order and forbidden-pattern violations in [prompt] for [mode]. */
     private fun agentConnectorPromptViolations(
         prompt: String,
         requirements: AgentConnectorCopyRequirements,
@@ -836,6 +844,7 @@ class LocalizationResourceTest {
         return violations
     }
 
+    /** Lists missing or out-of-order explanation, prerequisite, approval and install steps in [prompt]. */
     private fun agentConnectorInstallationFlowViolations(
         prompt: String,
         requirements: AgentConnectorCopyRequirements,

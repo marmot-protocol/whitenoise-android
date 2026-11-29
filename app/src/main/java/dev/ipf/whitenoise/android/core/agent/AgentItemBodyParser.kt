@@ -5,6 +5,10 @@ import org.json.JSONObject
 
 /** Parses an agent item's fields JSON: `{"type": ..., "body": {...}}`. Unknown fields are ignored. */
 internal object AgentItemBodyParser {
+    /**
+     * Decodes the body for the item's `type`, treating a missing body as empty and returning [AgentItemBody.Unknown]
+     * for types this app does not render.
+     */
     fun parse(fields: JSONObject): AgentItemBody {
         val type = fields.optString("type")
         val body = fields.optJSONObject("body") ?: JSONObject()
@@ -28,6 +32,9 @@ internal object AgentItemBodyParser {
         }
     }
 
+    /**
+     * Reads a tool call body, keeping raw `input` as JSON text and every file change even when its fields are blank.
+     */
     private fun tool(body: JSONObject): AgentItemBody.Tool =
         AgentItemBody.Tool(
             kind = AgentToolKind.parse(body.stringOrNull("kind")),
@@ -50,6 +57,10 @@ internal object AgentItemBodyParser {
             error = body.stringOrNull("error"),
         )
 
+    /**
+     * Reads approval choices, dropping choices without an id, labelling unlabelled ones by id and treating only
+     * `effect: allow` as allowing.
+     */
     private fun approval(body: JSONObject): AgentItemBody.Approval =
         AgentItemBody.Approval(
             choices =
@@ -64,6 +75,10 @@ internal object AgentItemBodyParser {
             answeredChoiceId = body.optJSONObject("answer")?.stringOrNull("choice"),
         )
 
+    /**
+     * Reads the asked questions and their options, dropping entries without an id, and leaves `answers` null until the
+     * item carries an `answer` array.
+     */
     private fun question(body: JSONObject): AgentItemBody.Question =
         AgentItemBody.Question(
             answerViaMessage = body.optString("answer_via") == "message",
@@ -97,6 +112,7 @@ internal object AgentItemBodyParser {
                 },
         )
 
+    /** Reads plan entries, treating any state other than `running` or `done` as pending. */
     private fun plan(body: JSONObject): AgentItemBody.Plan =
         AgentItemBody.Plan(
             text = body.stringOrNull("text"),
@@ -114,6 +130,7 @@ internal object AgentItemBodyParser {
                 },
         )
 
+    /** Reads session settings, actions and commands, dropping entries that lack their id or name. */
     private fun session(body: JSONObject): AgentItemBody.Session =
         AgentItemBody.Session(
             settings =
@@ -137,21 +154,25 @@ internal object AgentItemBodyParser {
                 },
         )
 
+    /** Returns the array's object elements, skipping non-objects, or an empty list for a missing array. */
     private fun JSONArray?.objects(): List<JSONObject> {
         val array = this ?: return emptyList()
         return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
     }
 
+    /** Returns the array's non-empty string elements, or an empty list for a missing array. */
     private fun JSONArray?.strings(): List<String> {
         val array = this ?: return emptyList()
         return (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotEmpty) }
     }
 
+    /** Returns the field's string value, or null when it is absent, JSON null or empty. */
     private fun JSONObject.stringOrNull(name: String): String? {
         val present = has(name) && !isNull(name)
         return optString(name).takeIf { present && it.isNotEmpty() }
     }
 
+    /** Returns the field as a Long when it is a JSON number, otherwise null. */
     private fun JSONObject.longOrNull(name: String): Long? {
         val present = has(name) && !isNull(name)
         return (opt(name) as? Number)?.toLong()?.takeIf { present }

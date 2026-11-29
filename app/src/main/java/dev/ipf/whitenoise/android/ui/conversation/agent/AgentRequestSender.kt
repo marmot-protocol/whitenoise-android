@@ -38,6 +38,10 @@ internal class AgentRequestSender(
 ) {
     val status: AgentRequestStatus get() = progress.status(rowId)
 
+    /**
+     * Starts the request with a fresh token unless the row already has one in flight or awaiting the agent, then
+     * records its admission or clears it on failure.
+     */
     fun send(request: AgentRequest) {
         if (status != AgentRequestStatus.Idle) return
         val token = UUID.randomUUID().toString()
@@ -49,6 +53,7 @@ internal class AgentRequestSender(
 /** Shared by the inline requests and the activity sheet for one conversation. */
 internal val LocalAgentRequestProgress = compositionLocalOf { AgentRequestProgress() }
 
+/** Returns the conversation's retained request progress, re-resolved when the controller, account or group changes. */
 @Composable
 internal fun rememberAgentRequestProgress(controller: ConversationController): AgentRequestProgress {
     val account = controller.conversationAccountRef

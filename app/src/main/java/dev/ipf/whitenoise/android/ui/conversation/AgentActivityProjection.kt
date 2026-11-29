@@ -26,6 +26,7 @@ internal fun conversationTimelineRowVisible(row: TimelineMessage): Boolean {
     }
 }
 
+/** True when the item fields describe a `refused` notice, and false when the JSON cannot be read. */
 private fun isAgentRefusal(fieldsJson: String): Boolean =
     runCatching { JSONObject(fieldsJson).optJSONObject("body")?.optString("kind") == "refused" }
         .getOrDefault(false)

@@ -33,6 +33,9 @@ internal class AgentRequestProgress {
     val hasAdmittedRequests: Boolean get() = pending.values.any { it.admission != null }
     val admittedEventIds: Set<String> get() = pending.values.mapNotNull { it.admission?.eventId }.toSet()
 
+    /**
+     * Reports whether the row's request is idle, still being sent, or admitted and waiting for the agent to settle it.
+     */
     fun status(rowId: String): AgentRequestStatus {
         val request = pending[rowId]
         return when {
@@ -42,6 +45,7 @@ internal class AgentRequestProgress {
         }
     }
 
+    /** Marks the row as sending to `agent`, replacing any earlier request for that row. */
     fun begin(
         rowId: String,
         agent: String,
@@ -49,6 +53,10 @@ internal class AgentRequestProgress {
         pending[rowId] = Pending(agent)
     }
 
+    /**
+     * Records the admitted event for a sending row, or forgets the request when `admission` is null, and ignores rows
+     * that are no longer pending.
+     */
     fun completeAdmission(
         rowId: String,
         admission: AgentRequestAdmission?,
@@ -57,11 +65,17 @@ internal class AgentRequestProgress {
         if (admission == null) pending.remove(rowId) else pending[rowId] = request.copy(admission = admission)
     }
 
+    /** Forgets every request and bumps [historyRevision] so history reads started before the clear are discarded. */
     fun clear() {
         pending.clear()
         historyRevision += 1L
     }
 
+    /**
+     * Applies a native history read — dropping confirmed and invalidated admissions, restoring outstanding ones for
+     * untracked targets — unless the state changed since `readRevision`, and returns true when an admission was
+     * rejected.
+     */
     fun reconcileHistory(
         history: AgentNativeRequestHistory,
         targets: List<AgentRequestTarget>,
@@ -80,11 +94,13 @@ internal class AgentRequestProgress {
         return rejected
     }
 
+    /** Confirms admissions settled by the given rows, skipping the scan when nothing is awaiting an agent. */
     fun reconcile(rows: Sequence<TimelineMessageRecordFfi>) {
         if (!hasAdmittedRequests) return
         rows.forEach { row -> confirm(row.sender, row.agentSettlements()) }
     }
 
+    /** Clears admissions to `sender` whose event ids appear in `eventIds`. */
     fun confirm(
         sender: String,
         eventIds: Sequence<String>,
@@ -94,8 +110,10 @@ internal class AgentRequestProgress {
         removeAdmissions { agent, id -> agent == sender && id in confirmed }
     }
 
+    /** Clears admissions whose event id is in `ids` and returns true when any were removed. */
     fun reject(ids: Set<String>): Boolean = ids.isNotEmpty() && removeAdmissions { _, id -> id in ids }
 
+    /** Removes admitted requests that `matches` accepts and bumps [historyRevision] only when something was removed. */
     private fun removeAdmissions(matches: (agent: String, eventId: String) -> Boolean): Boolean {
         val completed =
             pending.entries.mapNotNull { (rowId, request) ->
@@ -108,6 +126,10 @@ internal class AgentRequestProgress {
     }
 }
 
+/**
+ * Event ids this row settles — from settlement tags on chat and thread messages, otherwise from the agent item — or
+ * none for deleted or invalidated rows.
+ */
 private fun TimelineMessageRecordFfi.agentSettlements(): Sequence<String> {
     if (deleted || invalidationStatus != null) return emptySequence()
     return when (kind) {
@@ -116,5 +138,9 @@ private fun TimelineMessageRecordFfi.agentSettlements(): Sequence<String> {
     }
 }
 
+/**
+ * Returns the progress retained for this account and group, so pending requests survive leaving and reopening the
+ * conversation.
+ */
 internal fun ConversationController.retainedAgentRequestProgress(): AgentRequestProgress =
     appState.retainedConversationStates.agentRequestProgress(conversationAccountRef, group.groupIdHex)

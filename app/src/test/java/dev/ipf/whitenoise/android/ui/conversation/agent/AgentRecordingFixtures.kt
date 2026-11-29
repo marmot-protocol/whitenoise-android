@@ -27,6 +27,7 @@ internal object AgentRecordingFixtures {
     val AGENT_ID = "22".repeat(32)
     val GROUP_ID = "44".repeat(32)
 
+    /** Returns the rows the activity sheet lists for [rows], minus [deletedIds]. */
     fun activityRows(
         rows: List<TimelineMessage>,
         deletedIds: Set<String> = emptySet(),
@@ -64,6 +65,7 @@ internal object AgentRecordingFixtures {
         private val rowOfItem = HashMap<String, Int>()
         private val versions = HashMap<String, Long>()
 
+        /** Applies one recorded event, adding a chat message or creating or revising its item row. */
         fun event(event: JSONObject) {
             val type = event.getString("type")
             val itemId = event.getString("item")
@@ -105,12 +107,14 @@ internal object AgentRecordingFixtures {
             }
         }
 
+        /** Adds a kind 9 chat message from [sender], tagged with its turn when there is one. */
         fun chat(
             sender: String,
             text: String,
             turn: String?,
         ): Int = add(sender, 9uL, text, listOfNotNull(turn?.let { listOf("turn", it) }), markdownDocument(text), null)
 
+        /** Appends a projected row with the next ID and timestamp, sent by the viewer or received from others. */
         private fun add(
             sender: String,
             kind: ULong,
@@ -148,6 +152,7 @@ internal object AgentRecordingFixtures {
         }
     }
 
+    /** A Markdown document holding [text] as one plain paragraph, or nothing when it is empty. */
     private fun plainDocument(text: String) =
         MarkdownDocumentFfi(
             truncated = false,
@@ -178,6 +183,7 @@ internal object AgentRecordingFixtures {
         return MarkdownDocumentFfi(truncated = false, blankLinesBefore = byteArrayOf(), blocks = blocks)
     }
 
+    /** Splits [text] into plain, `code` and **bold** inlines. */
     private fun inlines(text: String): List<MarkdownInlineFfi> {
         val result = mutableListOf<MarkdownInlineFfi>()
         var last = 0

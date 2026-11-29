@@ -40,6 +40,10 @@ internal fun rememberAgentThreadParents(
             }.getOrNull().orEmpty()
     }.value
 
+/**
+ * Fetches the ancestors of the selected task's human replies that the page does not contain, stopping at the thread
+ * root or an agent row, and returns only the extra records that were found.
+ */
 internal suspend fun agentThreadParentRecords(
     rows: List<TimelineMessageRecordFfi>,
     selectedTask: String,
@@ -48,6 +52,10 @@ internal suspend fun agentThreadParentRecords(
     val known = rows.associateBy { it.messageIdHex }
     val additional = mutableMapOf<String, TimelineMessageRecordFfi?>()
 
+    /**
+     * Returns a row from the page or an earlier lookup, otherwise fetches it once and caches the result, including a
+     * miss.
+     */
     suspend fun lookup(id: String): TimelineMessageRecordFfi? =
         when {
             id in known -> known[id]
@@ -63,6 +71,10 @@ internal suspend fun agentThreadParentRecords(
     return additional.mapNotNull { (id, row) -> row?.let { id to it } }.toMap()
 }
 
+/**
+ * Walks the reply's parent chain toward `root` through `lookup`, so each ancestor is cached, stopping at a cycle, a
+ * missing row, an agent row or a different thread.
+ */
 private suspend fun rememberThreadAncestors(
     reply: TimelineMessageRecordFfi,
     root: String,
@@ -77,6 +89,7 @@ private suspend fun rememberThreadAncestors(
     }
 }
 
+/** Looks up a parent, treating a message the native store no longer retains as missing rather than an error. */
 private suspend fun findRetainedThreadParent(
     id: String,
     find: suspend (String) -> TimelineMessageRecordFfi?,
@@ -87,6 +100,10 @@ private suspend fun findRetainedThreadParent(
         null
     }
 
+/**
+ * Opens a one-message window on `id` to read its record from this group, always cancelling and closing the native
+ * window, even when cancelled.
+ */
 private suspend fun MarmotInterface.retainedThreadParent(
     account: String,
     group: String,

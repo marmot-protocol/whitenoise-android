@@ -87,8 +87,10 @@ internal fun ConversationViewportStructureEffect(
     }
 }
 
-// A saved logical position is reapplied after materialization because LazyListState
-// can clamp while the bounded window is empty. It takes precedence over entry unread.
+/**
+ * A saved logical position is reapplied after materialization because LazyListState
+ * can clamp while the bounded window is empty. It takes precedence over entry unread.
+ */
 @Suppress("FunctionNaming") // Compose functions use UpperCamelCase.
 @Composable
 private fun ConversationSavedViewportEffect(
@@ -126,6 +128,7 @@ private fun ConversationSavedViewportEffect(
 internal val ConversationController.inviteBlocksHistory: Boolean
     get() = group.pendingConfirmation || inviteAcceptanceResolutionPending
 
+/** Suspends until an authoritative timeline (or an error) has been published and no seed or page load is running. */
 private suspend fun ConversationController.awaitSavedViewportTimeline() {
     snapshotFlow {
         // The roster can still be loading after the timeline is safe to restore.
@@ -140,6 +143,7 @@ private suspend fun backfillSavedViewport(
     controller: ConversationController,
     isCurrent: () -> Boolean,
 ): ConversationInitialTimelineBackfillResult {
+    /** Runs one initial backfill pass against the controller's current window. */
     suspend fun backfill() =
         backfillInitialConversationTimeline(
             snapshot = controller::initialTimelineBackfillSnapshot,
@@ -166,6 +170,10 @@ private suspend fun backfillSavedViewport(
     }
 }
 
+/**
+ * Waits for the saved position to resolve against visible rows, commits it and reports the anchor, retrying each frame
+ * until the commit lands or the owner stops being current.
+ */
 private suspend fun ConversationController.commitSavedViewport(
     restore: ConversationScrollSnapshot,
     viewport: ConversationTimelineViewport,
@@ -191,6 +199,10 @@ private suspend fun ConversationController.commitSavedViewport(
     }
 }
 
+/**
+ * Resolves the saved snapshot to a list position, falling back to the last visible row when the target lies outside the
+ * rendered rows, or null when nothing resolves.
+ */
 private fun savedViewportPosition(
     controller: ConversationController,
     restore: ConversationScrollSnapshot,
@@ -215,6 +227,10 @@ private data class ConversationSavedViewportCompletion(
     val latestItemId: String?,
 )
 
+/**
+ * Builds the settle step for a committed position, anchored to the row now at its index or to the saved identity when
+ * that row is gone.
+ */
 private fun ConversationController.savedViewportCompletion(
     position: ConversationViewportInitialPosition,
     restore: ConversationScrollSnapshot,

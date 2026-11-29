@@ -32,16 +32,19 @@ internal class RetainedConversationStates(
     // Never reuse a stamp after conversation eviction or account-cache cleanup.
     private var nativeComposerCleanupSequence = 0L
 
+    /** Returns the live optimistic-row map retained for this account and group, creating it on first use. */
     fun optimisticMessages(
         accountRef: String?,
         groupIdHex: String,
     ): SnapshotStateMap<String, TimelineMessage> = retained(accountRef, groupIdHex) { optimisticMessages }
 
+    /** Returns the live map of callbacks run once a send is durably accepted, retained for this account and group. */
     fun durableAcceptanceCallbacks(
         accountRef: String?,
         groupIdHex: String,
     ): MutableMap<String, () -> Unit> = retained(accountRef, groupIdHex) { durableAcceptanceCallbacks }
 
+    /** Returns the agent request progress retained for this account and group, creating it on first use. */
     fun agentRequestProgress(
         accountRef: String?,
         groupIdHex: String,

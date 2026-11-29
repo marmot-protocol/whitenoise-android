@@ -100,6 +100,10 @@ private suspend fun observeAgentDeliveryFailures(
     }
 }
 
+/**
+ * Returns the row as a request target while it is a running or waiting turn, approval, question or session with an id,
+ * or null for rows the viewer cannot act on.
+ */
 private fun TimelineMessageRecordFfi.requestTarget(): AgentRequestTarget? {
     val item = agentItem?.takeUnless { deleted || invalidationStatus != null } ?: return null
     val canAct =
@@ -111,6 +115,7 @@ private fun TimelineMessageRecordFfi.requestTarget(): AgentRequestTarget? {
     return AgentRequestTarget(messageIdHex, sender, isSession = item.itemType == "session").takeIf { canAct }
 }
 
+/** Shows a transient notice that an agent request was not delivered. */
 private fun ConversationController.presentAgentDeliveryFailure() {
     presentConversationTransient(R.string.agent_request_failed, TransientNoticeKind.Information)
 }

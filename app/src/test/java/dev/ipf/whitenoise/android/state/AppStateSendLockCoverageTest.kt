@@ -550,6 +550,7 @@ class AppStateSendLockCoverageTest {
         )
     }
 
+    /** Voice autoplay skips hidden agent and edit rows and group system rows when chaining to the next message. */
     @Test
     fun voiceAutoChainSkipsHiddenConversationRowsAndGroupSystemRows() {
         val source = conversationScreenSource().motionOwnerSource()

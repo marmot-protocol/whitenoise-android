@@ -40,14 +40,17 @@ class AgentSessionControlsScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Session controls change a setting and start a new session, recorded in the light theme. */
     @Test
     fun sessionControlsLight() = record(dark = false, direction = LayoutDirection.Ltr, fontScale = 1f, suffix = "light")
 
+    /** Session controls behave the same in AMOLED, right-to-left and a large font. */
     @Test
     fun sessionControlsAmoledRtlLarge() {
         record(dark = true, direction = LayoutDirection.Rtl, fontScale = 1.3f, suffix = "amoled_rtl_large")
     }
 
+    /** Renders recorded Codex session controls, captures both disclosures and checks the requests they send. */
     private fun record(
         dark: Boolean,
         direction: LayoutDirection,

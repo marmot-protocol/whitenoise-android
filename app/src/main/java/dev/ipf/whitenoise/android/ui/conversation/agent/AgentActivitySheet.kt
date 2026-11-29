@@ -74,6 +74,10 @@ internal class ConversationAgentActivity(
         open.value = true
     }
 
+    /**
+     * Opens the sheet on the task's thread, pushing it onto the thread path or popping back to it when it is already on
+     * the path.
+     */
     fun showThread(taskId: String) {
         val path = threadPath.value
         val existingIndex = path.indexOf(taskId)
@@ -81,6 +85,7 @@ internal class ConversationAgentActivity(
         open.value = true
     }
 
+    /** Shows the activity shortcut when enabled, calling `onOpen` before opening the sheet at the top level. */
     @Composable
     fun ActivityButton(onOpen: () -> Unit) {
         if (showShortcut) {

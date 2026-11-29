@@ -462,6 +462,7 @@ class AiAgentsScreenTest {
             unlinked = false,
         )
 
+    /** Puts [npub] in the app state's private npub cache for [accountIdHex], bypassing native encoding. */
     private fun seedNpub(
         appState: WhiteNoiseAppState,
         accountIdHex: String,
@@ -473,6 +474,7 @@ class AiAgentsScreenTest {
         cache.put(accountIdHex, npub)
     }
 
+    /** Reads the clipboard's first item as text, or null when it is empty. */
     private fun clipboardText(): String? =
         (app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             .primaryClip
@@ -481,6 +483,7 @@ class AiAgentsScreenTest {
             ?.coerceToText(app)
             ?.toString()
 
+    /** Clears the clipboard so a later copy assertion starts empty. */
     private fun clearClipboard() {
         val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.clearPrimaryClip()

@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRequestProgressTest {
+    /** A request stays pending through updates and repeat sends until the intended agent settles it. */
     @Test
     fun keepsOneRequestPendingAcrossUpdatesUntilTheIntendedAgentConfirms() {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6).mapNotNull { it.projected }
@@ -46,6 +47,7 @@ class AgentRequestProgressTest {
         assertEquals(AgentRequestStatus.Idle, sender.status)
     }
 
+    /** Raw replay widens its read to find an old settlement from the intended agent, skipping others. */
     @Test
     fun rawReplayFindsAnOldSettlementFromTheIntendedAgent() {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
@@ -72,6 +74,7 @@ class AgentRequestProgressTest {
         assertEquals(listOf(confirmation), matches)
     }
 
+    /** Only the newest request aimed at this session row is outstanding, and settled or untargeted ones are not. */
     @Test
     fun restoresOnlyControlsForTheSameSessionFirstEvent() {
         val session =
@@ -111,6 +114,7 @@ class AgentRequestProgressTest {
         assertNull(AgentNativeRequestHistory(listOf(legacy)).outstanding(target))
     }
 
+    /** An agent's final chat message can settle an accepted request, unless that message is deleted. */
     @Test
     fun finalMessageCanConfirmAnAcceptedRequest() {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed").mapNotNull { it.projected }
@@ -128,6 +132,7 @@ class AgentRequestProgressTest {
         assertEquals(AgentRequestStatus.Idle, progress.status(turn.messageIdHex))
     }
 
+    /** A reopened chat shows a sent answer as awaiting until the agent itself settles it. */
     @Test
     fun reopeningRestoresDurableAnswerUntilAnAuthenticatedRawEditSettlesIt() {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)

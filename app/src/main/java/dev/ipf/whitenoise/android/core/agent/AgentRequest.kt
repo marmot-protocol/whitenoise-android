@@ -71,6 +71,7 @@ object AgentRequestEncoder {
         return AgentRequestEvent(kind = AgentItemReader.REQUEST_KIND, content = request.words, tags = tags)
     }
 
+    /** Builds the `details` tag JSON, naming the request's action and the fields that action carries. */
     private fun details(request: AgentRequest): JSONObject =
         when (request) {
             is AgentRequest.Choice -> JSONObject().put("action", "choice").put("choice", request.choiceId)

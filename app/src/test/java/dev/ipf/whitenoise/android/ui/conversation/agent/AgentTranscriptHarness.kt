@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 internal class AgentTranscriptHarness {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
+    /** An app state signed in as the viewer, with display names warmed for the agent and another member. */
     fun appState(agentName: String): WhiteNoiseAppState {
         val names = mapOf(AgentRecordingFixtures.AGENT_ID to agentName, OTHER_ID to "Jeff")
         val state =
@@ -64,6 +65,7 @@ internal class AgentTranscriptHarness {
         return controller
     }
 
+    /** A stable roster for the test group holding [members]. */
     private fun roster(members: List<GroupMemberDetailsFfi>) =
         GroupRosterFfi(
             groupIdHex = AgentRecordingFixtures.GROUP_ID,
@@ -75,6 +77,7 @@ internal class AgentTranscriptHarness {
             lifecycleState = GroupLifecycleStateFfi.STABLE,
         )
 
+    /** A roster member that is local and an admin only when it is the viewer. */
     private fun member(id: String): GroupMemberDetailsFfi {
         val local = id == AgentRecordingFixtures.VIEWER_ID
         return GroupMemberDetailsFfi(
@@ -88,6 +91,7 @@ internal class AgentTranscriptHarness {
         )
     }
 
+    /** A legacy-profile group record named [name] with encrypted media configured. */
     private fun group(name: String) =
         AppGroupRecordFfi(
             groupIdHex = AgentRecordingFixtures.GROUP_ID,
@@ -130,8 +134,10 @@ internal class AgentTranscriptHarness {
         )
 
     private class EmptyDraftPersistence : DraftPersistence {
+        /** Starts with no saved drafts. */
         override fun read(): Map<String, String> = emptyMap()
 
+        /** Drops draft writes. */
         override fun write(
             key: String,
             value: String?,

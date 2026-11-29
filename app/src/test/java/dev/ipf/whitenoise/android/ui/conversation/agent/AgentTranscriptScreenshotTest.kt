@@ -58,16 +58,19 @@ class AgentTranscriptScreenshotTest {
     private val originalTimeZone = TimeZone.getDefault()
     private val harness = AgentTranscriptHarness()
 
+    /** Pins the default time zone to UTC so recorded timestamps render the same everywhere. */
     @Before
     fun pinTimeZone() {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
     }
 
+    /** Restores the time zone the test started with. */
     @After
     fun restoreTimeZone() {
         TimeZone.setDefault(originalTimeZone)
     }
 
+    /** A mid-turn approval waits in chat without a Stop control, and Stop appears only in the activity sheet. */
     @Test
     fun approvalWaitsMidTurnAmoled() {
         val scene = scene("codex_approval_allowed", agentName = "Codex", events = 6, prompt = RUN_PROMPT)
@@ -84,6 +87,7 @@ class AgentTranscriptScreenshotTest {
         composeRule.onNodeWithText("Stop").assertDoesNotExist()
     }
 
+    /** A finished turn shows only the conversation, keeping its work, duration and answered approval out of chat. */
     @Test
     fun finishedTurnShowsOnlyConversationAmoled() {
         val scene = scene("codex_approval_allowed", agentName = "Codex", prompt = RUN_PROMPT)
@@ -95,6 +99,7 @@ class AgentTranscriptScreenshotTest {
         capture("agent_transcript_finished_amoled")
     }
 
+    /** Agent activity opens and closes from a chat that has no loaded agent items. */
     @Test
     fun activityOpensFromAChatWithoutLoadedAgentItems() {
         val scene = scene("codex_approval_allowed", agentName = "Codex", events = 0, prompt = RUN_PROMPT)
@@ -106,6 +111,7 @@ class AgentTranscriptScreenshotTest {
         composeRule.onNodeWithText(RUN_PROMPT).assertExists()
     }
 
+    /** Completed work in activity expands a command to its recorded output. */
     @Test
     fun completedWorkOpensToTheCommandOutputAmoled() {
         val scene = scene("codex_approval_allowed", agentName = "Codex", prompt = RUN_PROMPT)
@@ -115,6 +121,7 @@ class AgentTranscriptScreenshotTest {
         capture("agent_transcript_activity_amoled")
     }
 
+    /** The question card's Send answer stays disabled until an option is chosen. */
     @Test
     fun questionCardSendsOnlyWhenAnsweredLight() {
         val scene = scene("claude_question", agentName = "Claude", events = 3, prompt = "Which greeting should we use?")
@@ -125,6 +132,7 @@ class AgentTranscriptScreenshotTest {
         capture("agent_transcript_question_light")
     }
 
+    /** A file edit in activity expands to its diff in the dark theme. */
     @Test
     fun fileEditOpensToItsDiffDark() {
         val scene = scene("claude_file_edit", agentName = "Claude", prompt = "Make greet() end with a bang")
@@ -133,6 +141,7 @@ class AgentTranscriptScreenshotTest {
         capture("agent_transcript_file_edit_dark")
     }
 
+    /** A failed command in a group chat renders in RTL with a large font. */
     @Test
     fun failedCommandInGroupRtlLargeFont() {
         val scene =
@@ -141,6 +150,7 @@ class AgentTranscriptScreenshotTest {
         capture("agent_transcript_failed_group_rtl_large")
     }
 
+    /** The plan opens from activity beside the answered question in the light theme. */
     @Test
     fun planAndAnsweredQuestionLight() {
         val scene = scene("codex_plan_mode", agentName = "Codex", prompt = "Plan a farewell(name) function")
@@ -155,6 +165,7 @@ class AgentTranscriptScreenshotTest {
         val controller: ConversationController,
     )
 
+    /** Loads a recording with the harness's app state and a direct or group controller. */
     private fun scene(
         recording: String,
         agentName: String,
@@ -168,6 +179,7 @@ class AgentTranscriptScreenshotTest {
         return Scene(rows, appState, controller)
     }
 
+    /** Renders the scene's chat or activity list in the requested theme, direction and font scale. */
     private fun render(
         scene: Scene,
         amoled: Boolean,
@@ -189,6 +201,7 @@ class AgentTranscriptScreenshotTest {
         composeRule.waitForIdle()
     }
 
+    /** Shows the activity list, or the chat rows with an entry point that opens the activity sheet. */
     @Composable
     private fun Transcript(
         scene: Scene,
@@ -218,6 +231,7 @@ class AgentTranscriptScreenshotTest {
         }
     }
 
+    /** Records the tagged transcript as the Roborazzi baseline [name]. */
     private fun capture(name: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
     }

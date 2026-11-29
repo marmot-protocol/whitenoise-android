@@ -191,6 +191,7 @@ internal fun checkAgentKey(
     }
 }
 
+/** Strips a leading `nostr:` URI scheme, matched case-insensitively. */
 private fun String.withoutNostrScheme(): String {
     val prefix = "nostr:"
     return if (startsWith(prefix, ignoreCase = true)) drop(prefix.length) else this

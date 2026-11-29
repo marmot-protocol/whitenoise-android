@@ -312,6 +312,10 @@ internal fun ConversationTtsFollowEffects(
         }
     }
 
+    /**
+     * True while `target` is still the policy target, this conversation owns the auto-read session and the TTS
+     * controller is following the same target.
+     */
     fun isCurrentTarget(target: ConversationTtsFollowTarget): Boolean =
         handle.policy.isCurrentTarget(target) &&
             appState.ownsTtsAutoReadSession(controller.group.groupIdHex) &&

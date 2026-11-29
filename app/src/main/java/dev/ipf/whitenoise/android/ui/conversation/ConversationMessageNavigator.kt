@@ -138,6 +138,7 @@ internal class ConversationMessageNavigator(
         return completed
     }
 
+    /** Highlights the message briefly, holding the highlight for the dwell period after it settles. */
     suspend fun showTransientMessageHighlight(messageId: String) {
         navigationState.targetHighlight.highlightWhile(
             messageId = messageId,
@@ -145,6 +146,10 @@ internal class ConversationMessageNavigator(
         ) { true }
     }
 
+    /**
+     * Cancels any search or reply navigation in progress, then loads and centres the message this reply quotes,
+     * highlighting it and telling the viewer when it is missing or could not be loaded.
+     */
     fun navigateToReplyTarget(item: TimelineMessage) {
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
