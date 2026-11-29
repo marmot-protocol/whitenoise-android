@@ -94,6 +94,7 @@ internal fun AnimatedAlertDialog(
             onDismissStart = onDismissStart,
             presentationReady = presentationReady,
             animate = !measured || sourceCurrent,
+            inputDuringEntry = !measured,
         )
     if (!surface.visible) return
     val morphing = measured && sourceCurrent && surface.presence.value < 1f

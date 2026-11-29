@@ -9,7 +9,8 @@
         "anchor": "fun rememberPopupSurfaceMotion(",
         "test_ids": [
           "CON-035",
-          "NAV-011"
+          "NAV-011",
+          "NAV-017"
         ]
       }
     ]

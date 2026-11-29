@@ -9,7 +9,8 @@
         "anchor": "fun AnimatedAlertDialog(",
         "test_ids": [
           "NAV-011",
-          "CON-035"
+          "CON-035",
+          "NAV-017"
         ]
       },
       {

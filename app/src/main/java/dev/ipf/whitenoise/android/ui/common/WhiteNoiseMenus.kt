@@ -67,7 +67,8 @@ fun WhiteNoiseDropdownMenu(
                     if (surface.acceptsInput) {
                         item.onOrigin?.invoke(origin)
                         if (item.closesMenu) {
-                            surface.close {
+                            // The menu stays composed through its exit, so the action starts on the tap.
+                            surface.closeNow {
                                 onDismissRequest()
                                 item.onClick()
                             }

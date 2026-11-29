@@ -7,6 +7,7 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,9 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 private const val POPUP_INITIAL_SCALE = 0.88f
 private const val POPUP_SCALE_GROWTH = 0.12f
 private const val POPUP_PIVOT_CENTER = 0.5f
+
+/** Half grown (about 55 ms into the open curve) the surface is under the finger, so its controls take taps. */
+private const val POPUP_INPUT_PRESENCE = 0.5f
 
 /** A consumed request stays closed even if its callback leaves the owner mounted. */
 private class PopupCloseRequest(
@@ -46,14 +50,24 @@ internal class PopupSurfaceMotion(
     private val inputAllowed: () -> Boolean,
     val presence: State<Float>,
     val dismiss: () -> Unit,
-    private val requestClose: (() -> Unit) -> Unit,
+    private val requestClose: (() -> Unit) -> Boolean,
     private val cancelClose: () -> Unit,
     private val restoreAfterSourceInvalidation: () -> Unit,
 ) {
     val acceptsInput: Boolean get() = inputAllowed()
 
     /** The first terminal action wins synchronously and runs only after the last exit frame. */
-    fun close(afterExit: () -> Unit) = requestClose(afterExit)
+    fun close(afterExit: () -> Unit) {
+        requestClose(afterExit)
+    }
+
+    /**
+     * The first terminal action wins synchronously and runs now, while the exit animates. Use it where the owner keeps
+     * the surface composed until its exit ends, as a dropdown's `expanded` flag does.
+     */
+    fun closeNow(action: () -> Unit) {
+        if (requestClose {}) action()
+    }
 
     /** Forced owner navigation must not later execute an accepted button action. */
     fun cancelCompletion() = cancelClose()
@@ -84,7 +98,11 @@ internal class PopupSurfaceMotion(
         }
 }
 
-/** Delay a user dismissal until its last frame, even when the caller conditionally owns the window. */
+/**
+ * Delay a user dismissal until its last frame, even when the caller conditionally owns the window. A dialog's caller
+ * removes it in the same callback that acts, so its terminal action waits for the exit; a menu stays composed through
+ * its exit and acts at once through [PopupSurfaceMotion.closeNow].
+ */
 @Composable
 @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
 // Visibility, input gating, and accepted completion share the same remembered popup lifetime.
@@ -96,6 +114,7 @@ internal fun rememberPopupSurfaceMotion(
     dismissEnabled: () -> Boolean = { true },
     onDismissStart: () -> Unit = {},
     presentationReady: Boolean = true,
+    inputDuringEntry: Boolean = true,
 ): PopupSurfaceMotion {
     val motion = rememberSystemAnimationsEnabled() && animate
     var completion by remember(ownerKey, expanded) { mutableStateOf<PopupCloseRequest?>(null) }
@@ -116,20 +135,25 @@ internal fun rememberPopupSurfaceMotion(
             label = "popup presence",
         ) { if (it) 1f else 0f }
     val ready = rememberUpdatedState(presentationReady)
+    // A surface that grows in place hit-tests through its scale, so taps reach the control drawn under the finger
+    // once it is half grown. A measured morph reveals controls at their final places, so it waits for settlement.
+    val entryInput = rememberUpdatedState(inputDuringEntry)
+    val grown = remember(presence) { derivedStateOf { presence.value >= POPUP_INPUT_PRESENCE } }
     val inputAllowed =
         remember(ownerKey, expanded, motion) {
             {
-                expanded &&
-                    completion == null &&
-                    (!motion || (ready.value && visibility.isIdle && visibility.currentState))
+                val presented = if (entryInput.value) grown.value else visibility.isIdle && visibility.currentState
+                expanded && completion == null && (!motion || (ready.value && visibility.targetState && presented))
             }
         }
     // Capture the action accepted by this owner. A replacement owner or external removal cancels it.
     LaunchedEffect(ownerKey, motion, visibility.isIdle, visibility.currentState, completion) {
         if (!motion || (visibility.isIdle && !visibility.currentState)) completion?.complete()
     }
-    val close: (() -> Unit) -> Unit = { action ->
-        if (expanded && completion == null) completion = PopupCloseRequest(action)
+    val close: (() -> Unit) -> Boolean = { action ->
+        val accepted = expanded && completion == null
+        if (accepted) completion = PopupCloseRequest(action)
+        accepted
     }
     return PopupSurfaceMotion(
         visible =

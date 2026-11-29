@@ -49,6 +49,61 @@ class PopupSurfaceLifetimeTest {
         publish { assertEquals(listOf("confirm"), actions) }
     }
 
+    @Test fun closeNowRunsTheFirstActionBeforeTheExitAndOnlyOnce() {
+        lateinit var surface: PopupSurfaceMotion
+        val actions = mutableListOf<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                surface = rememberPopupSurfaceMotion(true, { actions += "dismiss" })
+            }
+        }
+        rule.mainClock.advanceTimeBy(400)
+        publish {
+            surface.closeNow { actions += "archive" }
+            assertEquals(listOf("archive"), actions)
+            assertFalse(surface.acceptsInput)
+            surface.closeNow { actions += "duplicate" }
+            surface.dismiss()
+            surface.close { actions += "late" }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        publish {
+            assertEquals(true, surface.visible)
+            assertEquals(true, surface.presence.value > 0f)
+        }
+        rule.mainClock.advanceTimeBy(800)
+        publish {
+            assertFalse(surface.visible)
+            assertEquals(listOf("archive"), actions)
+        }
+    }
+
+    @Test fun growingSurfaceTakesInputHalfGrownButAMeasuredMorphWaitsForSettlement() {
+        lateinit var grown: PopupSurfaceMotion
+        lateinit var measured: PopupSurfaceMotion
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                grown = rememberPopupSurfaceMotion(true, {})
+                measured = rememberPopupSurfaceMotion(true, {}, inputDuringEntry = false)
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        publish {
+            assertFalse(grown.acceptsInput)
+            assertFalse(measured.acceptsInput)
+        }
+        rule.mainClock.advanceTimeBy(100)
+        publish {
+            assertEquals(true, grown.presence.value < 1f)
+            assertEquals(true, grown.acceptsInput)
+            assertFalse(measured.acceptsInput)
+        }
+        rule.mainClock.advanceTimeBy(400)
+        publish { assertEquals(true, measured.acceptsInput) }
+    }
+
     @Test fun dismissalCapturesAcceptedCallbackInsteadOfItsReplacement() {
         lateinit var surface: PopupSurfaceMotion
         val callback = mutableStateOf("original")

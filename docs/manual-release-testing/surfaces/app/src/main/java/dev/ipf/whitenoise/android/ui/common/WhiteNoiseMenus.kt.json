@@ -9,7 +9,8 @@
         "anchor": "fun WhiteNoiseDropdownMenu(",
         "test_ids": [
           "CON-057",
-          "SET-005"
+          "SET-005",
+          "NAV-017"
         ]
       },
       {
@@ -18,7 +19,8 @@
         "anchor": "fun WhiteNoiseDropdownMenuRow(",
         "test_ids": [
           "CON-057",
-          "SET-005"
+          "SET-005",
+          "NAV-017"
         ]
       }
     ],
