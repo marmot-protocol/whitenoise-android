@@ -1978,7 +1978,8 @@ class ConversationScrollCoordinatorTest {
         val screen = sourceFile("ConversationScreen.kt").motionOwnerSource()
 
         assertEquals(1, Regex("if \\(!centered \\|\\| !navigationRequest.isCurrent\\(\\)\\)").findAll(screen).count())
-        assertEquals(1, Regex("if \\(centered && navigationRequest.isCurrent\\(\\)\\)").findAll(screen).count())
+        // A loaded search row and a kept message each highlight only after a centering that still owns navigation.
+        assertEquals(2, Regex("if \\(centered && navigationRequest.isCurrent\\(\\)\\)").findAll(screen).count())
         val mention =
             screen
                 .substringAfter("fun jumpToNextUnreadMention()")
