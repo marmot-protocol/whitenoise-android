@@ -12,7 +12,9 @@ with `adb` and merge them here:
       BaselineProfileGenerator_generateInboundShareStartup-startup-prof.txt
 
 Each rule identity appears once, with the union of its H, S and P flags, in
-class order with a class rule before its members.
+class order with a class rule before its members. Pass `--hot-methods` for the
+Baseline Profile: ART compiles only `H` methods ahead of time, and a journey dump
+marks most methods it ran only `S` or `P`, so they would still start interpreted.
 """
 
 import argparse
@@ -22,8 +24,8 @@ from pathlib import Path
 RULE = re.compile(r"^([HSP]*)(L.*)$")
 
 
-def merge_rules(lines):
-    """Return merged `flags + identity` rules for the given profile lines."""
+def merge_rules(lines, hot_methods=False):
+    """Return merged `flags + identity` rules, adding `H` to every method rule when [hot_methods] is set."""
     flags = {}
     for line in lines:
         line = line.rstrip("\n")
@@ -32,6 +34,8 @@ def merge_rules(lines):
         match = RULE.match(line)
         prefix, identity = (match.group(1), match.group(2)) if match else ("", line)
         flags.setdefault(identity, set()).update(prefix)
+        if hot_methods and "->" in identity:
+            flags[identity].add("H")
     return ["".join(flag for flag in "HSP" if flag in flags[identity]) + identity
             for identity in sorted(flags, key=sort_key)]
 
@@ -47,11 +51,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("output", type=Path)
     parser.add_argument("inputs", type=Path, nargs="+")
+    parser.add_argument("--hot-methods", action="store_true",
+                        help="mark every method rule hot so ART compiles it ahead of time")
     args = parser.parse_args()
     lines = []
     for path in args.inputs:
         lines.extend(path.read_text(encoding="utf-8").splitlines())
-    rules = merge_rules(lines)
+    rules = merge_rules(lines, hot_methods=args.hot_methods)
     args.output.write_text("".join(rule + "\n" for rule in rules), encoding="utf-8")
     print(f"{args.output}: {len(rules)} rules")
 

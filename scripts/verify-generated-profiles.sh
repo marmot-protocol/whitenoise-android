@@ -21,6 +21,16 @@ if cmp -s "$baseline_profile" "$startup_profile"; then
   exit 1
 fi
 
+# ART compiles only H (hot) methods ahead of time; an S- or P-only method still
+# starts interpreted. Every method the Baseline Profile lists must be hot.
+cold_methods="$(grep -E -e '->' "$baseline_profile" | grep -Evc '^[SP]*H' || true)"
+if ((cold_methods > 0)); then
+  echo "Baseline Profile lists $cold_methods method rules without the H flag, so ART will not compile them:" >&2
+  grep -E -e '->' "$baseline_profile" | grep -Ev '^[SP]*H' | sed -n '1,5p' >&2
+  echo "Merge it with scripts/merge-baseline-profiles.py --hot-methods." >&2
+  exit 1
+fi
+
 baseline_rules="$(awk 'END { print NR }' "$baseline_profile")"
 startup_rules="$(awk 'END { print NR }' "$startup_profile")"
 

@@ -31,12 +31,12 @@ expect_failure() {
 }
 
 # Compilation flags may differ while the underlying rule identity is shared.
-write_profile valid baseline $'Lexample/App;\nSPLexample/App;->launch()V\nHLexample/App;->group()V'
+write_profile valid baseline $'Lexample/App;\nHSPLexample/App;->launch()V\nHLexample/App;->group()V'
 write_profile valid startup $'Lexample/App;\nPLexample/App;->launch()V'
 expect_success valid
 
 # A smaller but unrelated Startup Profile must not pass merely on line count.
-write_profile unrelated baseline $'Lexample/App;\nSPLexample/App;->launch()V\nHLexample/App;->group()V'
+write_profile unrelated baseline $'Lexample/App;\nHSPLexample/App;->launch()V\nHLexample/App;->group()V'
 write_profile unrelated startup 'Lunrelated/Corrupt;'
 expect_failure unrelated
 
@@ -53,5 +53,10 @@ expect_failure not-narrower
 write_profile duplicate-flags-only baseline $'Lexample/App;\nHLexample/App;->launch()V\nSPLexample/App;->launch()V'
 write_profile duplicate-flags-only startup $'Lexample/App;\nPLexample/App;->launch()V'
 expect_failure duplicate-flags-only
+
+# ART compiles only H methods, so a cold (S- or P-only) Baseline Profile method fails.
+write_profile cold-method baseline $'Lexample/App;\nHSPLexample/App;->launch()V\nSPLexample/App;->group()V'
+write_profile cold-method startup $'Lexample/App;\nPLexample/App;->launch()V'
+expect_failure cold-method
 
 echo "Generated profile verifier tests passed"

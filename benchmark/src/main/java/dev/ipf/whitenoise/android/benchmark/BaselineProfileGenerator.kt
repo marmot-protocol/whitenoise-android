@@ -13,8 +13,9 @@ import org.junit.runner.RunWith
  * R8 lays out in the primary DEX. Chat open, conversation scrolling, group
  * details and warm share delivery stay in the broader Baseline Profile so they
  * cannot crowd startup code out of the primary DEX. Their rules may still carry
- * the `S` flag, since every journey begins with a cold launch — that flag only
- * guides ART compilation, not R8 layout. Regenerate when any covered hot path
+ * the `S` flag, since every journey begins with a cold launch; R8 ignores it in
+ * the Baseline Profile. ART compiles only `H` methods, so the committed Baseline
+ * Profile is merged with `--hot-methods`. Regenerate when any covered hot path
  * changes — see `docs/performance.md`.
  */
 @RunWith(AndroidJUnit4::class)

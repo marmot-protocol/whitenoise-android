@@ -33,6 +33,21 @@ class MergeBaselineProfilesTest(unittest.TestCase):
         ])
         self.assertEqual(merged, ["HLa/A;->go()V", "Lb/B;", "PLb/B;->run()V"])
 
+    def test_hot_methods_marks_every_method_rule_hot(self):
+        """The Baseline Profile compiles every method it lists; class rules carry no flags."""
+        merged = merge.merge_rules([
+            "Lexample/App;",
+            "SPLexample/App;->launch()V",
+            "PLexample/App;->later()V",
+            "HSPLexample/App;->hot()V",
+        ], hot_methods=True)
+        self.assertEqual(merged, [
+            "Lexample/App;",
+            "HSPLexample/App;->hot()V",
+            "HPLexample/App;->later()V",
+            "HSPLexample/App;->launch()V",
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()

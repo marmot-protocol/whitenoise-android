@@ -1078,13 +1078,21 @@ Chat open, conversation scroll, member roster and warm share delivery remain in
 the Baseline Profile so they cannot crowd startup code out of the primary DEX,
 which R8 lays out from the Startup Profile alone. Their Baseline Profile rules
 may still carry the `S` flag, because each journey begins with a cold launch;
-that flag guides ART compilation only. The Startup Profile also keeps the
-`P`-only rules the startup journeys' own dumps contain:
+R8 ignores that flag in the Baseline Profile. The Startup Profile also keeps the
+`P`-only rules the startup journeys' own dumps contain.
+
+ART compiles only `H` (hot) methods ahead of time. A journey dump marks most of
+the methods it ran only `S` or `P`, and those still start interpreted and wait
+for the JIT. After generating, mark every Baseline Profile method hot;
+`scripts/verify-generated-profiles.sh` fails CI on a method rule without `H`:
 
 ```bash
 ./gradlew :app:generateBaselineProfile \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.groupName="$GROUP_NAME"
+python3 scripts/merge-baseline-profiles.py --hot-methods \
+  app/src/main/generated/baselineProfiles/baseline-prof.txt \
+  app/src/main/generated/baselineProfiles/baseline-prof.txt
 ```
 
 Device limits found while regenerating (2026-11-01):
@@ -1120,7 +1128,7 @@ Device limits found while regenerating (2026-11-01):
     app/src/main/generated/baselineProfiles/startup-prof.txt \
     BaselineProfileGenerator_generateStartup-startup-prof.txt \
     BaselineProfileGenerator_generateInboundShareStartup-startup-prof.txt
-  python3 scripts/merge-baseline-profiles.py \
+  python3 scripts/merge-baseline-profiles.py --hot-methods \
     app/src/main/generated/baselineProfiles/baseline-prof.txt BaselineProfileGenerator_*-prof.txt
   ```
 
