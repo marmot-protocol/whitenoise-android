@@ -478,7 +478,7 @@ private fun TextAttachmentFilenameDialog(
             Column(
                 modifier = Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
             ) {
-                CompositionLocalProvider(publicSelectionClipboard()) {
+                CompositionLocalProvider(publicSelectionClipboard(onCopyCompleted = onDismiss)) {
                     SelectionContainer {
                         Text(
                             text = filename,

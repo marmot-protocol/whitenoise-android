@@ -111,10 +111,12 @@ internal fun rememberClipboardCopier(): ClipboardCopier {
 /**
  * Routes a [SelectionContainer][androidx.compose.foundation.text.selection.SelectionContainer]'s toolbar Copy
  * through the shared [ClipboardCopier], so copying selected public text confirms like every other public copy.
- * Provide it around the container.
+ * Provide it around the container. [onCopyCompleted] runs after each confirmed copy, for example to close a dialog
+ * so the Copied notice is not hidden behind it.
  */
 @Composable
-internal fun publicSelectionClipboard(): ProvidedValue<Clipboard> = LocalClipboard provides rememberSelectionCopyClipboard()
+internal fun publicSelectionClipboard(onCopyCompleted: () -> Unit = {}): ProvidedValue<Clipboard> =
+    LocalClipboard provides rememberSelectionCopyClipboard(onCopyCompleted)
 
 /** A [SelectionCopyClipboard] over the current clipboard; [onCopyCompleted] runs after each confirmed copy. */
 @Composable

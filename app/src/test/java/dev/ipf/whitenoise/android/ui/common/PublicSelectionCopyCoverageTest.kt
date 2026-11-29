@@ -46,7 +46,7 @@ class PublicSelectionCopyCoverageTest {
         assertEquals(emptyList<Int>(), copySelectedErrorMessage())
     }
 
-    /** New selectable text must route its Copy through the shared copier; the listed files predate this gate. */
+    /** New selectable text must route its Copy through the shared copier; the listed counts predate this gate. */
     @Test
     fun everySelectionContainerCopiesThroughTheSharedCopier() {
         val root = appModuleFile("src/main/java/dev/ipf/whitenoise/android")
@@ -54,19 +54,21 @@ class PublicSelectionCopyCoverageTest {
             root
                 .walkTopDown()
                 .filter { it.extension == "kt" }
-                .filter { file -> unroutedSelectionContainers(file.readText()) > 0 }
-                .map { it.relativeTo(root).invariantSeparatorsPath }
-                .sorted()
-                .toList()
-        assertEquals(UNROUTED_SELECTION_FILES, unrouted)
+                .associate { file -> file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(file.readText()) }
+                .filterValues { it > 0 }
+                .toSortedMap()
+        assertEquals(UNROUTED_SELECTION_CONTAINERS, unrouted)
     }
 
     private fun unroutedSelectionContainers(source: String): Int {
         val routed =
-            ROUTED_PROVIDER.findAll(source).map { match ->
-                val open = match.range.last
-                open until open + source.kotlinBlockFrom(open, "selection clipboard provider").length
-            }.toList()
+            ROUTED_PROVIDER
+                .findAll(source)
+                .filter { match -> match.groupValues[1].let { it.isEmpty() || selectionClipboardVal(it).containsMatchIn(source) } }
+                .map { match ->
+                    val open = match.range.last
+                    open until open + source.kotlinBlockFrom(open, "selection clipboard provider").length
+                }.toList()
         return SELECTION_CONTAINER_CALL.findAll(source).count { call -> routed.none { call.range.first in it } }
     }
 
@@ -135,20 +137,27 @@ class PublicSelectionCopyCoverageTest {
         const val MESSAGE = "Unreachable"
         val SELECTION_CONTAINER_CALL = Regex("""\bSelectionContainer\s*[({]""")
         val ROUTED_PROVIDER =
-            Regex("""CompositionLocalProvider\((?:publicSelectionClipboard\(\)|LocalClipboard provides \w+)\)\s*\{""")
-        val UNROUTED_SELECTION_FILES =
-            listOf(
-                "translation/ComposerTranslation.kt",
-                "ui/chats/ChatRelayFeedbackDialog.kt",
-                "ui/chats/newchat/NewGroupSetupContent.kt",
-                "ui/common/LocalDeleteSnackbar.kt",
-                "ui/common/Snackbar.kt",
-                "ui/common/StatePage.kt",
-                "ui/conversation/AgentOperationRow.kt",
-                "ui/conversation/media/AudioTranscription.kt",
-                "ui/profile/AddProfileFeedbackDialog.kt",
-                "ui/profile/PersonProfileFeedbackDialog.kt",
-                "ui/settings/OpenSourceLicensesScreen.kt",
+            Regex(
+                """CompositionLocalProvider\((?:publicSelectionClipboard\((?:onCopyCompleted = \w+)?\)|LocalClipboard provides (\w+))\)\s*\{""",
+            )
+
+        /** A named provider counts only when it holds the copier's selection clipboard. */
+        fun selectionClipboardVal(name: String) =
+            Regex("""\bval $name\s*=\s*remember(?:ExitOnCopy|SelectionCopy)Clipboard\b""")
+
+        val UNROUTED_SELECTION_CONTAINERS =
+            sortedMapOf(
+                "translation/ComposerTranslation.kt" to 1,
+                "ui/chats/ChatRelayFeedbackDialog.kt" to 1,
+                "ui/chats/newchat/NewGroupSetupContent.kt" to 1,
+                "ui/common/LocalDeleteSnackbar.kt" to 1,
+                "ui/common/Snackbar.kt" to 2,
+                "ui/common/StatePage.kt" to 1,
+                "ui/conversation/AgentOperationRow.kt" to 1,
+                "ui/conversation/media/AudioTranscription.kt" to 2,
+                "ui/profile/AddProfileFeedbackDialog.kt" to 1,
+                "ui/profile/PersonProfileFeedbackDialog.kt" to 1,
+                "ui/settings/OpenSourceLicensesScreen.kt" to 1,
             )
     }
 }
