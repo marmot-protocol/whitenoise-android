@@ -1863,6 +1863,9 @@
     <string name="amber_signin_waiting_proof">Signez la preuve d\'identité dans votre signataire (étape 2 sur 2)…</string>
     <string name="tts_settings_engine_local">Moteur sur l\'appareil</string>
     <string name="tts_settings_engine_unknown">Peut utiliser la voix en réseau</string>
+    <string name="tts_settings_engine_system_default">Moteur par défaut du système. %1$s</string>
+    <string name="tts_settings_engine_not_chosen">Non choisi</string>
+    <string name="speech_choose_engine">Choisissez un moteur de synthèse vocale pour utiliser la lecture à voix haute.</string>
     <string name="mute">Muet</string>
     <string name="mute_dialog_title">Couper les notifications</string>
     <string name="mute_dialog_description">Les autres ne verront pas que vous avez mis ce chat en sourdine.</string>

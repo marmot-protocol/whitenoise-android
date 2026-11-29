@@ -116,7 +116,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedPhotoSelectionUi.kt",
         "anchor": "R.string.shared_media_share_photo_unreadable",
         "test_ids": [
-          "MED-073"
+          "MED-074"
         ]
       }
     ]

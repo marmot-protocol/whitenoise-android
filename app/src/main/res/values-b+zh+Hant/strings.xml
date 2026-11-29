@@ -1817,6 +1817,9 @@
     <string name="amber_signin_waiting_proof">請在簽名應用中簽署身分證明（第 2 步，共 2 步）…</string>
     <string name="tts_settings_engine_local">本機引擎</string>
     <string name="tts_settings_engine_unknown">可能使用網路語音</string>
+    <string name="tts_settings_engine_system_default">系統預設。%1$s</string>
+    <string name="tts_settings_engine_not_chosen">未選擇</string>
+    <string name="speech_choose_engine">請選擇一個語音引擎以使用朗讀。</string>
     <string name="mute">靜音</string>
     <string name="mute_dialog_title">靜音訊息通知</string>
     <string name="mute_dialog_description">其他人不會看到你靜音了此聊天。</string>

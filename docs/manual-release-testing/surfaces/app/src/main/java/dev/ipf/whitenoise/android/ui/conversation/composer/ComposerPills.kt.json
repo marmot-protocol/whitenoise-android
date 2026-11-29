@@ -214,6 +214,22 @@
         "anchor": "usableDuringTransaction(shortcut)",
         "test_ids": [
           "DIC-023"
+          ]
+        },
+        {
+        "surface": "Caret follow reads text layout outside composition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
+        "anchor": "ComposerCaretFollowEffect(",
+        "test_ids": [
+          "CON-024"
+        ]
+      },
+      {
+        "surface": "Toolbar side groups keep identity while typing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
+        "anchor": "admittedToolbar?.splitBySide(physicalStart)",
+        "test_ids": [
+          "CON-041"
         ]
       }
     ],

@@ -7,6 +7,7 @@ import androidx.work.Operation
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
@@ -60,12 +61,26 @@ open class WhiteNoiseApplication :
      */
     private val appStateDelegate =
         lazy {
+            prewarmNativeLibraryOnce()
             WhiteNoiseAppState(this).also {
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, it)
             }
         }
     open val appState: WhiteNoiseAppState by appStateDelegate
+
+    private val nativePrewarmStarted = AtomicBoolean(false)
+
+    /**
+     * Loads the native library off Main, once, on the first [appState] access (the launcher
+     * activity makes it right after `super.onCreate`). Tile, tone, receiver and widget starts
+     * never build a runtime, so they do not map the library.
+     */
+    internal fun prewarmNativeLibraryOnce() {
+        if (nativePrewarmStarted.compareAndSet(false, true)) {
+            applicationScope.launch(Dispatchers.IO) { prewarmNativeLibrary(this@WhiteNoiseApplication) }
+        }
+    }
 
     /** Inspects an existing runtime without bootstrapping solely to decide push ownership. */
     internal fun initializedAppState(): WhiteNoiseAppState? = if (appStateDelegate.isInitialized()) appState else null
