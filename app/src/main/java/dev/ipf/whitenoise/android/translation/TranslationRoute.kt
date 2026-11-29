@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -36,14 +37,16 @@ internal fun rememberTranslationPreferences(): TranslationPreferences {
     return preferences
 }
 
+/** The conversation's translation session for its account, group and runtime; it also observes the reply. */
 @Composable
 internal fun rememberConversationTranslation(
     appState: WhiteNoiseAppState,
     account: String?,
-    group: String,
+    controller: ConversationController,
     preferences: TranslationPreferences,
     routeActive: Boolean,
 ): ConversationTranslationSession {
+    val group = controller.group.groupIdHex
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -79,6 +82,7 @@ internal fun rememberConversationTranslation(
         session.clear()
         ownedNotice?.let { appState.clearTransientNotice(it) }
     }
+    ReplyLanguageObservationEffect(session, controller)
     return session
 }
 

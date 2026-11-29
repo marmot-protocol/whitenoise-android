@@ -605,7 +605,7 @@ internal fun ConversationScreen(
         dev.ipf.whitenoise.android.translation.rememberConversationTranslation(
             appState,
             conversationAccountRef,
-            controller.group.groupIdHex,
+            controller,
             translationPreferences,
             routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
         )
@@ -1058,7 +1058,7 @@ internal fun ConversationScreen(
         reconciled.forEach { (messageId, selection) ->
             if (selectedMessages[messageId] != selection) selectedMessages[messageId] = selection
         }
-        controller.acknowledgeTimelineRemovals(pendingTimelineRemovals)
+        translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
         if (selectedMessages.isEmpty()) {
             batchForwardSnapshot = null
             showBatchDeleteConfirm = false
