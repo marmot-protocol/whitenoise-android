@@ -68,7 +68,7 @@ internal class ConversationAgentActivity(
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
-    /** Chat details is a stable entry point even before the viewport finds agent items. */
+    /** Opens the sheet at the top level, from the header button or Chat details. */
     fun show() {
         threadPath.value = emptyList()
         open.value = true
@@ -84,6 +84,16 @@ internal class ConversationAgentActivity(
         threadPath.value = if (existingIndex < 0) path + taskId else path.take(existingIndex + 1)
         open.value = true
     }
+
+    /**
+     * The Chat details entry: opens the sheet after [beforeOpen], or null in a chat that has shown no agent activity,
+     * so a chat with only people shows nothing agent-related, as on iOS and Mac.
+     */
+    fun detailsEntry(beforeOpen: () -> Unit): (() -> Unit)? =
+        agentActivityDetailsEntry(showShortcut) {
+            beforeOpen()
+            show()
+        }
 
     /** Shows the activity shortcut when enabled, calling `onOpen` before opening the sheet at the top level. */
     @Composable
@@ -128,7 +138,13 @@ internal fun AgentActivityButton(onClick: () -> Unit) {
     }
 }
 
-/** Provides an entry point from Chat details even when no agent rows are loaded. */
+/** Offers [open] only once the chat has shown agent activity; the same rule as the header button. */
+internal fun agentActivityDetailsEntry(
+    hasActivity: Boolean,
+    open: () -> Unit,
+): (() -> Unit)? = open.takeIf { hasActivity }
+
+/** The Agent activity row in Chat details, added only for a chat that has shown agent activity. */
 internal fun SettingsGroupScope.agentActivityDetailsRow(onOpen: () -> Unit) {
     row("agent_activity") { context ->
         SettingsLink(
