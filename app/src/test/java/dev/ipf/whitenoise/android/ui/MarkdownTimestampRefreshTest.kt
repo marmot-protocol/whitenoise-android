@@ -67,7 +67,9 @@ class MarkdownTimestampRefreshTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
 
         fun clockReceivers() =
-            shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(Intent.ACTION_TIMEZONE_CHANGED) }
+            shadowOf(app).registeredReceivers.count { receiver ->
+                receiver.intentFilter.hasAction(Intent.ACTION_TIMEZONE_CHANGED)
+            }
 
         val before = clockReceivers()
         val timestamps = mutableStateOf(emptyList<MarkdownInlineFfi.Timestamp>())
