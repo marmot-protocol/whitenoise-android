@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.launch
 
@@ -44,17 +45,14 @@ internal fun WhiteNoiseAppState.startUnlinkedAccountWipeIfChosen(
  * Wipes, one after another, the accounts that were unlinked while this app was not running, when the user chose
  * that. Startup calls this once the account list is loaded, since the unlink event for such an account was never
  * handled: the app was closed, or stopped before the wipe could start. Accounts that were already unlinked when the
- * setting was turned on stay, and leave that kept list once they are linked again or removed.
+ * setting was turned on stay.
  */
 internal fun WhiteNoiseAppState.wipeAccountsUnlinkedWhileAway() {
     if (!wipeWhenUnlinked) return
-    val unlinked = accounts.filter { it.unlinked }
     val kept = preferences.getStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, null).orEmpty()
-    val stillKept = unlinked.map { it.label }.filter { it in kept }.toSet()
-    if (stillKept != kept) preferences.edit().putStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, stillKept).apply()
     val targets =
-        unlinked
-            .filterNot { it.label in stillKept }
+        accounts
+            .filter { it.unlinked && it.label !in kept }
             .map { it to accountSession.copyLifetimes.capture(it.label) }
     if (targets.isEmpty()) return
     mutationsScope.launch {
@@ -64,6 +62,17 @@ internal fun WhiteNoiseAppState.wipeAccountsUnlinkedWhileAway() {
             }
         }
     }
+}
+
+/**
+ * Drops kept accounts that [refreshed] lists as linked again, so their next unlink is wiped like any other. Every
+ * account list read calls this, including the one after signing an account back in. An account missing from the
+ * list stays kept, since a list can briefly omit an account it still holds.
+ */
+internal fun WhiteNoiseAppState.forgetRelinkedKeptAccounts(refreshed: List<AccountSummaryFfi>) {
+    val kept = preferences.getStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, null).orEmpty()
+    val relinked = refreshed.filter { !it.unlinked && it.label in kept }.map { it.label }.toSet()
+    if (relinked.isNotEmpty()) preferences.edit().putStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, kept - relinked).apply()
 }
 
 /** Marks a wipe of [accountRef] as running when the setting is on, no other wipe runs and [copy] is current. */

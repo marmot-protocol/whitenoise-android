@@ -4353,6 +4353,7 @@ class WhiteNoiseAppState private constructor(
                     accountListLoaded = true
                     refreshNativeAttachmentPermissions()
                     releaseContactClearGuardForSignedInAccounts(refreshedAccounts)
+                    forgetRelinkedKeptAccounts(refreshedAccounts)
                     publishedAccounts = refreshedAccounts
                 }
             if (accepted) {

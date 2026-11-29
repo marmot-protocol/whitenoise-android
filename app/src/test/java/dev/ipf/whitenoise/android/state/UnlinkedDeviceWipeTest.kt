@@ -241,8 +241,13 @@ class UnlinkedDeviceWipeTest {
 
     @Test
     fun aKeptAccountThatIsLinkedAgainIsWipedWhenItIsUnlinkedLater() {
-        appState(active = UNLINKED, unlinkedAtStart = true).wipeWhenUnlinked = true
-        appState(active = UNLINKED).wipeAccountsUnlinkedWhileAway()
+        appState(active = UNLINKED, unlinkedAtStart = true).apply {
+            wipeWhenUnlinked = true
+            forgetRelinkedKeptAccounts(listOf(account(UNLINKED, unlinked = true), account(OTHER)))
+            wipeAccountsUnlinkedWhileAway()
+            forgetRelinkedKeptAccounts(listOf(account(UNLINKED), account(OTHER)))
+        }
+        assertNull(wipeTarget)
         val state = appState(active = UNLINKED, unlinkedAtStart = true)
 
         state.wipeAccountsUnlinkedWhileAway()
@@ -269,6 +274,11 @@ class UnlinkedDeviceWipeTest {
         val loaded = bootstrap.indexOf("refreshAccountSnapshot")
         val sweep = bootstrap.indexOf("wipeAccountsUnlinkedWhileAway()")
         assertTrue("bootstrap must wipe accounts unlinked while away", sweep > loaded && loaded >= 0)
+        assertTrue(
+            "every account list read must forget kept accounts that are linked again",
+            "forgetRelinkedKeptAccounts(refreshedAccounts)" in
+                appModuleSource(APP_STATE_PATH).functionBody("refreshAccountSnapshot"),
+        )
     }
 
     @Test
