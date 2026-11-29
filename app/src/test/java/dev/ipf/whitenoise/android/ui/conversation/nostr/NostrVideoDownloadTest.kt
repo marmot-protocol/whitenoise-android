@@ -106,15 +106,53 @@ class NostrVideoDownloadTest {
             download(tight, VIDEO_URL, usableBytes = { reserve + 1_000 }) { bytes.toResponseBody() }
         assertNotNull(fits)
 
-        // An undeclared length is checked while copying, and the partial file is removed.
+        // An undeclared length is rechecked every few MiB, so space taken by another writer mid-copy stops it, and
+        // the partial file is removed.
         val streamed = temporary.newFolder()
         val large = ByteArray(5 * 1024 * 1024)
+        var checks = 0
         val stopped =
-            download(streamed, VIDEO_URL, maxBytes = 8L * 1024 * 1024, usableBytes = { reserve }) {
+            download(
+                streamed,
+                VIDEO_URL,
+                maxBytes = 8L * 1024 * 1024,
+                usableBytes = { if (checks++ == 0) reserve + large.size else reserve },
+            ) {
                 UnknownLengthBody(large)
             }
         assertNull(stopped)
+        assertEquals(2, checks)
         assertEquals(0, streamed.listFiles()!!.size)
+    }
+
+    @Test
+    fun undeclaredLengthsBelowTheSamplingIntervalLeaveTheReserveFree() {
+        val reserve = FILE_BACKED_DISK_RESERVE_BYTES
+        val bytes = ByteArray(1_000)
+        val atReserve = temporary.newFolder()
+        assertNull(download(atReserve, VIDEO_URL, usableBytes = { reserve + 999 }) { UnknownLengthBody(bytes) })
+        assertEquals(0, atReserve.listFiles()!!.size)
+        val fits = temporary.newFolder()
+        assertNotNull(download(fits, VIDEO_URL, usableBytes = { reserve + 1_000 }) { UnknownLengthBody(bytes) })
+
+        // Free space shrinks as the copy grows; a body larger than the observed headroom stops at the reserve.
+        val headroom = 100_000L
+        val multiChunk = ByteArray(200_000)
+        val shrinking = temporary.newFolder()
+        val spaceLeft = { reserve + headroom - shrinking.walk().filter { it.isFile }.sumOf { it.length() } }
+        val stopped =
+            download(shrinking, VIDEO_URL, maxBytes = Long.MAX_VALUE, usableBytes = spaceLeft) {
+                UnknownLengthBody(multiChunk)
+            }
+        assertNull(stopped)
+        assertEquals(0, shrinking.listFiles()!!.size)
+        val roomy = temporary.newFolder()
+        val roomyLeft = { reserve + headroom - roomy.walk().filter { it.isFile }.sumOf { it.length() } }
+        assertNotNull(
+            download(roomy, VIDEO_URL, maxBytes = Long.MAX_VALUE, usableBytes = roomyLeft) {
+                UnknownLengthBody(ByteArray(headroom.toInt()))
+            },
+        )
     }
 
     @Test
