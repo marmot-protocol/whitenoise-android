@@ -38,6 +38,9 @@ internal class KeyFileExport(
     internal var destination by mutableStateOf<Uri?>(null)
     internal var saving by mutableStateOf(false)
     internal var feedback by mutableStateOf<KeyFileExportFeedback?>(null)
+
+    /** The account whose save was interrupted before its provider opened; only that account sees the failure. */
+    internal var interruptedOwner by mutableStateOf<KeyFileExportOwner?>(null)
     internal val saveOperation = ProfileKeyOperation()
 
     /** The document handed to the current save, held until the save ends or is interrupted (#4372). */
@@ -55,9 +58,11 @@ internal class KeyFileExport(
      * its write never opened the provider, so the caller can discard it and report the failed save.
      */
     internal fun cancelSave(): AdmittedKeyFile? {
+        // Claimed first, so a write that has not opened the provider yet can no longer open it.
+        val unopened = releaseAdmitted()
         saveOperation.cancel()
         saving = false
-        return releaseAdmitted()
+        return unopened
     }
 
     /** Ends the admitted save; returns its document only when no write can open it any more. */
@@ -121,7 +126,7 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
     fun discardUnopened(file: AdmittedKeyFile?) {
         file ?: return
         appState.launchMutation { discardInterruptedCreatedDocument(context, file.uri) }
-        if (appState.keyFileExportOwner() == file.owner) state.feedback = KeyFileExportFeedback.SaveFailed
+        state.interruptedOwner = file.owner
     }
 
     fun deliver() =
@@ -138,11 +143,15 @@ internal fun rememberKeyFileExport(appState: WhiteNoiseAppState): KeyFileExportL
     KeyFileExportEffects(appState, state, lifecycle, ::discardUnopened)
     RetryKeyFileDelivery(appState, state, lifecycle, ::deliver)
     if (appState.keyFileExportUnlocked() && lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
-        val dismiss = { state.feedback = null }
+        val dismiss = {
+            state.feedback = null
+            state.interruptedOwner = null
+        }
+        val interrupted = state.interruptedOwner?.let { it == appState.keyFileExportOwner() } == true
         ProfileKeyFeedbackDialogs(
             nativeExportError = null,
             shareErrorDialog = false,
-            saveErrorDialog = state.feedback == KeyFileExportFeedback.SaveFailed,
+            saveErrorDialog = interrupted || state.feedback == KeyFileExportFeedback.SaveFailed,
             expiredExportDialog = state.feedback == KeyFileExportFeedback.Expired,
             onNativeErrorDismiss = {},
             onShareErrorDismiss = {},
@@ -278,6 +287,7 @@ private fun KeyFileExportEffects(
         if (state.request?.owner != owner) state.request = null
         discardUnopened(state.cancelSave())
         state.feedback = null
+        state.interruptedOwner = null
     }
     DisposableEffect(state, lifecycle) {
         val observer =
