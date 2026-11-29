@@ -58,8 +58,7 @@ class PublicSelectionCopyCoverageTest {
                 .filter { it.extension == "kt" }
                 .associate { file ->
                     file.relativeTo(root).invariantSeparatorsPath to unroutedSelectionContainers(file.readText())
-                }
-                .filterValues { it > 0 }
+                }.filterValues { it > 0 }
                 .toSortedMap()
         assertEquals(UNROUTED_SELECTION_CONTAINERS, unrouted)
     }
@@ -70,9 +69,8 @@ class PublicSelectionCopyCoverageTest {
                 .findAll(source)
                 .filter { match ->
                     val name = match.groupValues[1]
-                    name.isEmpty() || selectionClipboardVal(name).containsMatchIn(source)
-                }
-                .map { match ->
+                    name.isEmpty() || copierVal(name).containsMatchIn(source)
+                }.map { match ->
                     val open = match.range.last
                     open until open + source.kotlinBlockFrom(open, "selection clipboard provider").length
                 }.toList()
@@ -151,8 +149,7 @@ class PublicSelectionCopyCoverageTest {
             )
 
         /** A named provider counts only when it holds the copier's selection clipboard. */
-        fun selectionClipboardVal(name: String) =
-            Regex("""\bval $name\s*=\s*remember(?:ExitOnCopy|SelectionCopy)Clipboard\b""")
+        fun copierVal(name: String) = Regex("""\bval $name\s*=\s*remember(?:ExitOnCopy|SelectionCopy)Clipboard\b""")
 
         val UNROUTED_SELECTION_CONTAINERS =
             sortedMapOf(
