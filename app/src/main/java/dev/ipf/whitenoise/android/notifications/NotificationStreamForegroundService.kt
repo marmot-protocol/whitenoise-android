@@ -478,6 +478,32 @@ class NotificationStreamForegroundService : Service() {
                     }
             }
 
+        /** App return reuses a published connection on Main; anything else queues the ordinary start. */
+        internal fun resume(context: Context): Boolean =
+            (Looper.myLooper() == Looper.getMainLooper() && activeHost?.resumePublishedConnection() == true) ||
+                start(context, ForegroundStartTrigger.UserToggle)
+
+        /**
+         * Replays a user-owned start on this already published connection without a new Android
+         * start command, so app return does not block Main on startService/startForeground (#3780).
+         * Returns false whenever the ordinary start path is still required.
+         */
+        private fun NotificationStreamForegroundService.resumePublishedConnection(): Boolean {
+            if (activeHost !== this || bootstrapJob?.isActive == true || !foreground.connectionPublished) return false
+            connectionStartEpoch.incrementAndGet() // A user-owned start fences an older queued Stop.
+            pendingUserOwnedStart = true
+            bootstrapJob =
+                serviceScope.launch {
+                    runSupervisedBootstrap(
+                        initialTrigger = ForegroundStartTrigger.UserToggle,
+                        hasIntent = true,
+                        initialOneShotRequested = false,
+                        bootstrapStartId = latestStartId,
+                    )
+                }
+            return true
+        }
+
         // #755 fallback: record the durable pending-sync flag, then nudge this
         // service to re-register native push. Carries no start-trigger extra, so
         // foregroundStartTrigger() classifies it as a SystemWake and a rejected
