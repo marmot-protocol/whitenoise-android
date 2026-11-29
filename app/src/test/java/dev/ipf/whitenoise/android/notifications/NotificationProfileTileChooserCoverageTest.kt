@@ -10,7 +10,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,11 +55,6 @@ class NotificationProfileTileChooserCoverageTest {
         )
         // A cold process: the tile has not read the device's emoji yet.
         assertEquals(AUTHORED, context.emojiPlainText(AUTHORED))
-    }
-
-    @After
-    fun tearDown() {
-        controller.destroy()
     }
 
     /** The first chooser shown after the tap already reads the custom emoji as its name. */

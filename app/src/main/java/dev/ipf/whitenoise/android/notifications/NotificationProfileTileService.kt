@@ -83,40 +83,37 @@ class NotificationProfileTileService : TileService() {
 
     /**
      * The chooser's labels are fixed when it opens, so device emoji are read first: a cold process may still be
-     * loading them (#4371). Only the latest tap opens anything, and it is decided again after the wait.
+     * loading them (#4371). Only the latest tap opens anything, and it is decided again after the wait. When App
+     * Lock protects profile names and controls, the tap hands off to the normal app entry point.
      */
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
     private fun openChooser() {
         chooser?.cancel()
         chooser =
             CoroutineScope(Dispatchers.Main.immediate).launch {
                 val context = this@NotificationProfileTileService
-                if (currentModel() != NotificationProfileTileModel.Unavailable &&
-                    !notificationProfileTileAppLockRequired(context)
-                ) {
+                if (currentModel() == NotificationProfileTileModel.Unavailable) return@launch
+                if (!notificationProfileTileAppLockRequired(context)) {
                     context.prepareEmojiLabels(store.state.value.profiles.map { it.label })
                 }
-                presentChooser()
+                if (currentModel() == NotificationProfileTileModel.Unavailable) return@launch
+                if (notificationProfileTileAppLockRequired(context)) {
+                    val intent =
+                        Intent(context, MainActivity::class.java)
+                            .setAction(NotificationProfileTileRoute.ACTION_OPEN)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        startActivityAndCollapse(
+                            PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE),
+                        )
+                    } else {
+                        startActivityAndCollapse(intent)
+                    }
+                } else {
+                    showChooser()
+                }
             }
-    }
-
-    /** Hand off to the normal app entry point when its lock protects profile names and controls. */
-    @SuppressLint("StartActivityAndCollapseDeprecated")
-    @Suppress("DEPRECATION")
-    private fun presentChooser() {
-        if (currentModel() == NotificationProfileTileModel.Unavailable) return
-        if (notificationProfileTileAppLockRequired(this)) {
-            val intent =
-                Intent(this, MainActivity::class.java)
-                    .setAction(NotificationProfileTileRoute.ACTION_OPEN)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
-            } else {
-                startActivityAndCollapse(intent)
-            }
-        } else {
-            showChooser()
-        }
     }
 
     /** Every profile and Off as one list; choosing applies at once and closes it. */
