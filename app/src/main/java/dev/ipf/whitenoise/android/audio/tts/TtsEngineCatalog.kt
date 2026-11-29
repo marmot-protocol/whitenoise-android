@@ -1,5 +1,10 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 
 /**
@@ -20,16 +25,6 @@ interface TtsEngineCatalog {
         tts: TextToSpeech,
         requestedPackage: String?,
     ): String?
-
-    /**
-     * Every engine Android may bind in place of a requested engine it cannot bind: its default engine and its
-     * first-ranked engine. Android takes the first-ranked one only if it is a system engine, so this may name one more
-     * engine than Android would use, never one fewer.
-     */
-    fun fallbackEnginePackages(tts: TextToSpeech): Set<String> {
-        val firstRanked = installedEngines(tts).firstOrNull()?.name
-        return setOfNotNull(defaultEnginePackage(tts), firstRanked)
-    }
 }
 
 object AndroidTtsEngineCatalog : TtsEngineCatalog {
@@ -41,4 +36,40 @@ object AndroidTtsEngineCatalog : TtsEngineCatalog {
         tts: TextToSpeech,
         requestedPackage: String?,
     ): String? = null
+}
+
+/**
+ * Every engine Android could bind for a connection that names no engine, or names one it cannot bind: its default
+ * engine, or its first-ranked system engine when the default is gone or cannot be bound. Android ranks system engines
+ * by declared priority, so this names every system engine sharing the top priority. It may name more engines than
+ * Android would use, never fewer. It reads only settings and the package list, so it never waits for a speech engine.
+ */
+internal fun androidBindableEnginePackages(context: Context): Set<String> {
+    val ttsService = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+    val services =
+        context.packageManager
+            .queryIntentServices(ttsService, PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.serviceInfo != null }
+    val installed = services.map { it.serviceInfo.packageName }.toSet()
+    val system = services.filter { (it.serviceInfo.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
+    val topPriority = system.maxOfOrNull { it.priority }
+    val firstRanked = system.filter { it.priority == topPriority }.map { it.serviceInfo.packageName }
+    val default =
+        Settings.Secure
+            .getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)
+            ?.takeIf { it in installed }
+    return setOfNotNull(default) + firstRanked
+}
+
+/**
+ * Whether a connection that asked for [requested] can only have reached [enginePackage], given [bindable], the engines
+ * Android could bind in its place. A connection that asked for no engine reaches one of them, so they must exist.
+ */
+internal fun reachesOnly(
+    bindable: Set<String>?,
+    enginePackage: String,
+    requested: String?,
+): Boolean {
+    if (bindable == null || bindable.any { it != enginePackage }) return false
+    return requested == enginePackage || bindable.isNotEmpty()
 }

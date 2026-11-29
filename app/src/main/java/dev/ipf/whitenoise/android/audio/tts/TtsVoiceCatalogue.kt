@@ -100,8 +100,8 @@ class ConnectedTtsVoiceCatalogue(
 
     /** Whether Android can bind no engine but [enginePackage] for this connection. A failed lookup proves nothing. */
     private fun reachesOnlyEnginePackage(): Boolean {
-        val possible = runCatching(fallbackEngines).getOrNull() ?: return false
-        return possible.all { it == enginePackage }
+        val bindable = runCatching(fallbackEngines).getOrNull()
+        return reachesOnly(bindable, enginePackage, requested = enginePackage)
     }
 
     /** Stops using [stale], if it is still the current connection, and closes it off the caller's thread. */

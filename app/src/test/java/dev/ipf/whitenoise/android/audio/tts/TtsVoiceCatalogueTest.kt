@@ -1,6 +1,11 @@
 package dev.ipf.whitenoise.android.audio.tts
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.ResolveInfo
+import android.content.pm.ServiceInfo
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import org.junit.Assert.assertEquals
@@ -10,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -176,35 +182,48 @@ class TtsVoiceCatalogueTest {
     }
 
     /**
-     * The engines Android could bind in place of a requested one are its default engine and its first-ranked engine,
-     * so a catalogue connection is trusted only when both are the engine it asked for.
+     * Android binds its default engine, or its first-ranked system engine when the default is gone. Every system engine
+     * sharing the top priority could be first-ranked, so all of them count, and a default that is not installed does
+     * not.
      */
     @Test
-    fun fallbackEnginesNameTheDefaultAndTheFirstRankedEngine() {
-        val tts = CatalogueTextToSpeech {}
-        assertEquals(
-            setOf("engine.a", "engine.z"),
-            engineCatalog(listOf("engine.z", "engine.a"), default = "engine.a").fallbackEnginePackages(tts),
+    fun bindableEnginesAreTheDefaultAndTheTopRankedSystemEngines() {
+        val packages = shadowOf(context.packageManager)
+        packages.addResolveInfoForIntent(
+            Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+            listOf(
+                ttsService("engine.user", system = false, priority = 0),
+                ttsService("engine.top1", system = true, priority = 5),
+                ttsService("engine.top2", system = true, priority = 5),
+                ttsService("engine.low", system = true, priority = 1),
+            ),
         )
-        assertEquals(setOf("engine.a"), engineCatalog(listOf("engine.a"), default = null).fallbackEnginePackages(tts))
+        val settings = context.contentResolver
+
+        Settings.Secure.putString(settings, Settings.Secure.TTS_DEFAULT_SYNTH, "engine.user")
+        assertEquals(setOf("engine.user", "engine.top1", "engine.top2"), androidBindableEnginePackages(context))
+
+        Settings.Secure.putString(settings, Settings.Secure.TTS_DEFAULT_SYNTH, "engine.removed")
+        assertEquals(setOf("engine.top1", "engine.top2"), androidBindableEnginePackages(context))
     }
 
-    /** An engine list in Android's ranking order, with [default] as Android's default engine. */
-    private fun engineCatalog(
-        ranked: List<String>,
-        default: String?,
-    ) = object : TtsEngineCatalog {
-        /** The engines in ranking order. */
-        override fun installedEngines(tts: TextToSpeech) = ranked.map { TextToSpeech.EngineInfo().apply { name = it } }
-
-        /** Android's default engine. */
-        override fun defaultEnginePackage(tts: TextToSpeech) = default
-
-        /** Never known, as on Android. */
-        override fun connectedEnginePackage(
-            tts: TextToSpeech,
-            requestedPackage: String?,
-        ): String? = null
+    /** One installed speech engine service as the package manager lists it. */
+    private fun ttsService(
+        packageName: String,
+        system: Boolean,
+        priority: Int,
+    ) = ResolveInfo().apply {
+        this.priority = priority
+        serviceInfo =
+            ServiceInfo().apply {
+                this.packageName = packageName
+                name = "$packageName.Service"
+                applicationInfo =
+                    ApplicationInfo().apply {
+                        this.packageName = packageName
+                        flags = if (system) ApplicationInfo.FLAG_SYSTEM else 0
+                    }
+            }
     }
 
     /** A catalogue for engine.a that closes connections in place, so a test sees each shutdown at once. */

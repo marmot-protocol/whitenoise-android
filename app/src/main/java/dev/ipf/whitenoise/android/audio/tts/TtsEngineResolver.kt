@@ -4,7 +4,9 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -12,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import java.util.Locale
+import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 
 enum class EngineTrust {
@@ -44,19 +47,30 @@ data class TtsEngineHandle(
     val voiceResolution: TtsVoiceResolution = TtsVoiceResolution.Empty,
     val connectedPackageVerified: Boolean = false,
     private val openVoiceCatalogue: (() -> ConnectedTtsVoiceCatalogue)? = null,
+    private val shutdownOn: Executor = playbackShutdownExecutor,
 ) {
     private val catalogue = lazy { openVoiceCatalogue?.invoke() }
 
-    /** A second connection to this engine for per-sentence voice checks, opened on first use. */
+    /**
+     * A second connection to this engine for per-sentence voice checks, opened on first use. Null when the playback
+     * connection's engine is not known, so the checks read the playback connection itself.
+     */
     val voiceCatalogue: TtsVoiceCatalogue?
         get() = catalogue.value
 
-    /** Shuts down the framework engine, and any catalogue connection it opened, when this handle is replaced. */
+    /**
+     * Shuts down the framework engine, and any catalogue connection it opened, when this handle is replaced. It returns
+     * at once, even on the main thread: Android makes a shutdown wait for a voice read in flight on the same
+     * connection, so the shutdown runs on [shutdownOn].
+     */
     fun release() {
         if (catalogue.isInitialized()) catalogue.value?.release()
-        textToSpeech.shutdown()
+        shutdownOn.execute(textToSpeech::shutdown)
     }
 }
+
+/** Where a released playback connection shuts down, off the caller's thread. */
+private val playbackShutdownExecutor: Executor = Dispatchers.IO.asExecutor()
 
 /** Stable framework-independent identity for one engine voice. */
 data class TtsVoiceKey(
@@ -131,6 +145,7 @@ class TtsEngineResolver(
     private val engineCatalog: TtsEngineCatalog = AndroidTtsEngineCatalog,
     private val initTimeoutMs: Long = TTS_INIT_TIMEOUT_MS,
     private val selectedVoice: (String) -> TtsVoiceKey? = { null },
+    private val bindableEngines: () -> Set<String> = { androidBindableEnginePackages(appContext) },
 ) {
     private val speechAudioAttributes: AudioAttributes =
         AudioAttributes
@@ -163,6 +178,8 @@ class TtsEngineResolver(
                         var pendingStatus: Int? = null
                         var callbackHandled = false
                         var cancelled = false
+                        // Read before the connection exists: Android picks the engine it binds while connecting.
+                        val bindableBefore = runCatching(bindableEngines).getOrNull()
 
                         fun completeInit(
                             tts: TextToSpeech,
@@ -174,7 +191,7 @@ class TtsEngineResolver(
                                         tts.shutdown()
                                         unusableResolution(status)
                                     } else {
-                                        buildResolution(tts, status, enginePackage)
+                                        buildResolution(tts, status, enginePackage, bindableBefore)
                                     }
                                 }.getOrElse {
                                     tts.shutdown()
@@ -275,11 +292,15 @@ class TtsEngineResolver(
             handle = null,
         )
 
-    /** Verifies the connected engine and packages its current-locale offline voice catalog. */
+    /**
+     * Verifies the connected engine and packages its current-locale offline voice catalog. [bindableBefore] holds the
+     * engines Android could bind just before the playback connection was created.
+     */
     private fun buildResolution(
         tts: TextToSpeech,
         status: Int,
         requestedEnginePackage: String?,
+        bindableBefore: Set<String>?,
     ): TtsResolutionResult {
         val defaultEnginePackage = engineCatalog.defaultEnginePackage(tts)
         val rawEngines = engineCatalog.installedEngines(tts)
@@ -305,6 +326,13 @@ class TtsEngineResolver(
                 handle = null,
             )
         }
+        // Without a verified package, the playback connection reached activePackage only if Android could bind no
+        // other engine, from just before it connected until now. Otherwise no second connection may vouch for it.
+        val playbackIdentified =
+            verifiedPackage != null ||
+                listOf(bindableBefore, runCatching(bindableEngines).getOrNull()).all {
+                    reachesOnly(it, activePackage, requestedEnginePackage)
+                }
         // If every possible fallback is local, the connection is local even without its package identity.
         val trust =
             verifiedPackage?.let(::classify)
@@ -320,15 +348,19 @@ class TtsEngineResolver(
                     trust = trust,
                     voiceResolution = voiceResolution,
                     connectedPackageVerified = verifiedPackage != null,
-                    openVoiceCatalogue = {
-                        ConnectedTtsVoiceCatalogue(
-                            context = appContext.applicationContext,
-                            factory = ttsFactory,
-                            enginePackage = activePackage,
-                            // Reads the package list and settings only, so it never waits for the playback engine.
-                            fallbackEngines = { engineCatalog.fallbackEnginePackages(tts) },
-                        )
-                    },
+                    openVoiceCatalogue =
+                        if (playbackIdentified) {
+                            {
+                                ConnectedTtsVoiceCatalogue(
+                                    context = appContext.applicationContext,
+                                    factory = ttsFactory,
+                                    enginePackage = activePackage,
+                                    fallbackEngines = bindableEngines,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                 ),
         )
     }

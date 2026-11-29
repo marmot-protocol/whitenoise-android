@@ -11,6 +11,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Thin adapter that keeps Android framework calls out of the queue state machine.
@@ -44,6 +46,9 @@ internal class AndroidTtsSpeechEngine(
     private var speechRate: Float? = null
 
     private val handOffs = SerialHandOff(handOff)
+
+    /** What the playback connection may still be saying, so a stop knows whether it has to reach the engine. */
+    private val playback = PlaybackActivity()
 
     /** The installed offline voice the last language change applied, which each sentence's check looks for. */
     @Volatile
@@ -137,21 +142,30 @@ internal class AndroidTtsSpeechEngine(
         textToSpeech.setOnUtteranceProgressListener(
             androidTtsProgressListener(
                 onStart,
-                onDone,
+                { id ->
+                    playback.finished(id)
+                    onDone(id)
+                },
                 { id, error ->
+                    playback.finished(id)
                     if (error == TextToSpeech.ERROR_SERVICE || error == TextToSpeech.ERROR) retire(error)
                     onError(id, error)
                 },
                 onRangeStart,
-                onStop,
+                { id, interrupted ->
+                    playback.finished(id)
+                    onStop(id, interrupted)
+                },
             ),
         )
+        playback.track(true)
     }
 
     /** Detaches the queue listener before an engine is replaced or released. */
     override fun clearCallbacks() {
         handOffs.onRefused = null
         textToSpeech.setOnUtteranceProgressListener(null)
+        playback.track(false)
     }
 
     /** Enqueues ordinary speech without an explicit per-utterance volume. */
@@ -192,20 +206,34 @@ internal class AndroidTtsSpeechEngine(
             while (outcome == RECHECK_VOICE) {
                 // Read together under the gate, so a check never sees a language change half applied.
                 val (checkedVoice, voice) = handOffs.exclusive { voiceChanges.get() to appliedVoice }
-                // The lookup runs outside the gate, so a stop or a language change never waits for it.
+                // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
+                // queue was stopped while the check waited for the playback connection to fall silent.
                 val allowed =
-                    !(enforceOfflineVoice || selectedVoice() != null) ||
-                        voiceCatalogue.stillListsOffline(voice, ::currentFrameworkVoice)
+                    if (enforceOfflineVoice || selectedVoice() != null) {
+                        voiceCatalogue.stillListsOffline(
+                            applied = voice,
+                            awaitPlaybackSilent = { playback.awaitSilent(current) },
+                            playbackVoice = ::currentFrameworkVoice,
+                        )
+                    } else {
+                        true
+                    }
                 outcome =
                     handOffs.exclusive {
                         when {
                             // A stopped queue's sentence never leaves the app.
-                            !current() -> null
+                            allowed == null || !current() -> null
                             checkedVoice != voiceChanges.get() -> RECHECK_VOICE
                             retired.get() || !allowed -> TextToSpeech.ERROR
                             else -> {
+                                playback.started(utteranceId)
                                 val status = textToSpeech.speak(text, TextToSpeech.QUEUE_ADD, params, utteranceId)
-                                if (status == TextToSpeech.SUCCESS) status else retire(status)
+                                if (status == TextToSpeech.SUCCESS) {
+                                    status
+                                } else {
+                                    playback.finished(utteranceId)
+                                    retire(status)
+                                }
                             }
                         }
                     }
@@ -216,12 +244,15 @@ internal class AndroidTtsSpeechEngine(
     }
 
     /**
-     * Drops sentences not yet handed off, then stops framework synthesis at once. It waits only for a speak call in
-     * flight, never for a voice lookup, so audio stops when the queue reports it stopped.
+     * Drops sentences not yet handed off, including one whose check is in flight, then stops framework synthesis at
+     * once. It waits only for a speak call in flight, never for a voice lookup, so audio stops when the queue reports
+     * it stopped. A voice read on the playback connection happens only while it is silent, and then the stop leaves
+     * that connection alone instead of waiting behind the read.
      */
     override fun stop() {
         handOffs.stop {
-            if (!retired.get() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
+            val audible = playback.clear()
+            if (audible && !retired.get() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
         }
     }
 }
@@ -235,16 +266,19 @@ private fun Collection<Voice>.withKey(key: TtsVoiceKey?): Voice? =
 
 /**
  * Whether the playback engine still lists [applied] as an installed offline voice. This catalogue answers when it can
- * only have reached the playback engine. Otherwise [playbackVoice], the playback connection's own voice, answers, and a
- * stop or language change can then wait for that read.
+ * only have reached the playback engine. Otherwise [playbackVoice], the playback connection's own voice, answers once
+ * [awaitPlaybackSilent] reports that connection silent, so no earlier sentence is audible while the read holds it. Null
+ * when the queue was stopped during that wait.
  */
 private fun TtsVoiceCatalogue?.stillListsOffline(
     applied: Voice?,
+    awaitPlaybackSilent: () -> Boolean,
     playbackVoice: () -> Voice?,
-): Boolean =
+): Boolean? =
     when (val read = this?.read() ?: TtsVoiceRead.EngineUnverified) {
         is TtsVoiceRead.Listed -> read.voices.confirms(applied)
-        TtsVoiceRead.EngineUnverified -> playbackVoice()?.isInstalledOffline() == true
+        TtsVoiceRead.EngineUnverified ->
+            if (awaitPlaybackSilent()) playbackVoice()?.isInstalledOffline() == true else null
         TtsVoiceRead.Unreadable -> false
     }
 
@@ -263,6 +297,60 @@ private fun newHandOffWorker(): Executor =
 
 /** How long an idle hand-off worker keeps its thread. */
 private const val HAND_OFF_IDLE_SECONDS = 30L
+
+/**
+ * The utterances the playback connection accepted and has not yet finished, failed or stopped. They are known only
+ * while the queue's listener reports their ends; until then any of them may be audible.
+ */
+private class PlaybackActivity {
+    private val lock = ReentrantLock()
+    private val changed = lock.newCondition()
+
+    /** Guarded by [lock]. */
+    private val active = mutableSetOf<String>()
+
+    /** Guarded by [lock]. Whether a listener reports each utterance's end. */
+    private var tracking = false
+
+    /** Starts or stops tracking with the queue's listener. Without it, no utterance can be known to have ended. */
+    fun track(listening: Boolean) =
+        lock.withLock {
+            tracking = listening
+            active.clear()
+            changed.signalAll()
+        }
+
+    /** Records an utterance about to be handed to the playback connection. */
+    fun started(utteranceId: String) =
+        lock.withLock {
+            if (tracking) active += utteranceId
+        }
+
+    /** Records that the playback connection finished, failed or stopped [utteranceId]. */
+    fun finished(utteranceId: String?) =
+        lock.withLock {
+            if (active.remove(utteranceId)) changed.signalAll()
+        }
+
+    /**
+     * Waits until no accepted utterance is audible, or until [current] reports its queue stopped. True when the
+     * connection is silent and the queue still current.
+     */
+    fun awaitSilent(current: () -> Boolean): Boolean =
+        lock.withLock {
+            while (active.isNotEmpty() && current()) changed.await()
+            current()
+        }
+
+    /** Forgets every utterance once a stop is under way and wakes waiting checks. True if any may still be audible. */
+    fun clear(): Boolean =
+        lock.withLock {
+            val audible = !tracking || active.isNotEmpty()
+            active.clear()
+            changed.signalAll()
+            audible
+        }
+}
 
 /**
  * Runs hand-offs in submission order on [executor]. [stop] drops every hand-off not yet handed over, and a refused

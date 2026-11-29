@@ -6,8 +6,10 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -176,6 +178,61 @@ class TtsVoiceResolverTest {
             Unit
         }
 
+    /**
+     * A playback connection that asks for no engine binds whichever engine Android names while it connects. If that
+     * changes before the connection is labelled, the label may name an engine it never reached, so no second connection
+     * may vouch for its voices and each check reads the playback connection instead.
+     */
+    @Test
+    fun noCatalogueWhenTheBindableEnginesChangedWhilePlaybackConnected() =
+        runBlocking {
+            val handle = resolveWithBindable(setOf("engine.old"), setOf("engine.a"))
+            try {
+                assertNull(handle.voiceCatalogue)
+            } finally {
+                handle.release()
+            }
+        }
+
+    /** When Android could bind only the labelled engine before and after the playback connection, a catalogue opens. */
+    @Test
+    fun catalogueOpensWhenThePlaybackEngineIsKnown() =
+        runBlocking {
+            val handle = resolveWithBindable(setOf("engine.a"), setOf("engine.a"))
+            try {
+                assertNotNull(handle.voiceCatalogue)
+            } finally {
+                handle.release()
+            }
+        }
+
+    /**
+     * Resolves Android's default engine, engine.a, with no package identity from the framework. [before] and [after]
+     * are the engines Android could bind just before the playback connection exists and once it has started.
+     */
+    private suspend fun resolveWithBindable(
+        before: Set<String>,
+        after: Set<String>,
+    ): TtsEngineHandle =
+        coroutineScope {
+            val offline = voice("Offline", Locale.US, quality = 300)
+            val factory = VoiceConfigurableTtsFactory(offline, setOf(offline))
+            val answers = ArrayDeque(listOf(before, after))
+            val resolver =
+                TtsEngineResolver(
+                    context,
+                    ttsFactory = factory,
+                    engineCatalog =
+                        UnverifiedTtsEngineCatalog(
+                            listOf(engineInfo("engine.a", "A"), engineInfo("engine.old", "Old")),
+                        ),
+                    bindableEngines = { answers.removeFirstOrNull() ?: after },
+                )
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve(null) }
+            factory.completeInit(TextToSpeech.SUCCESS)
+            requireNotNull(deferred.await().handle)
+        }
+
     /** Builds deterministic voice fixtures without relying on the platform catalog. */
     private fun voice(
         name: String,
@@ -207,6 +264,23 @@ class TtsVoiceResolverTest {
             tts: TextToSpeech,
             requestedPackage: String?,
         ): String? = requestedPackage ?: defaultEngine
+    }
+
+    /** Engine.a is Android's default, and like the real catalog it never reports which engine a connection reached. */
+    private class UnverifiedTtsEngineCatalog(
+        private val engines: List<TextToSpeech.EngineInfo>,
+    ) : TtsEngineCatalog {
+        /** The installed engines. */
+        override fun installedEngines(tts: TextToSpeech): List<TextToSpeech.EngineInfo> = engines
+
+        /** Android's default engine. */
+        override fun defaultEnginePackage(tts: TextToSpeech): String = "engine.a"
+
+        /** Never known, as on Android. */
+        override fun connectedEnginePackage(
+            tts: TextToSpeech,
+            requestedPackage: String?,
+        ): String? = null
     }
 
     private class VoiceConfigurableTtsFactory(
