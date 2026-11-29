@@ -25,24 +25,44 @@ internal suspend fun WhiteNoiseAppState.wipeUnlinkedAccountIfChosen(
     name: String?,
 ): Boolean {
     val chosen = wipeWhenUnlinked && !wipeInProgress && accountSession.copyLifetimes.isCurrent(accountRef, copy)
-    val earlierReport = pendingWipeReport
-    val wiped = chosen && wipeUnlinkedAccount(accountRef)
-    if (wiped && pendingWipeReport === earlierReport) {
+    val wipe = if (chosen) wipeUnlinkedAccount(accountRef) else UnlinkedWipe.KEPT
+    val detail =
+        when (wipe) {
+            UnlinkedWipe.WIPED -> R.string.device_unlinked_wiped_detail
+            UnlinkedWipe.WIPED_CLEANUP_UNFINISHED -> R.string.device_unlinked_wiped_partial_detail
+            UnlinkedWipe.KEPT, UnlinkedWipe.WIPED_WITH_REPORT -> null
+        }
+    detail?.let {
         presentText(
             ToastMessage(
                 title = AppText.Resource(R.string.device_unlinked_title),
-                detail = AppText.Resource(R.string.device_unlinked_wiped_detail, listOf(name ?: accountRef)),
+                detail = AppText.Resource(it, listOf(name ?: accountRef)),
             ),
         )
     }
-    return wiped
+    return wipe != UnlinkedWipe.KEPT
+}
+
+/** What an automatic wipe did to this device's copy of the unlinked account. */
+internal enum class UnlinkedWipe {
+    /** The copy is still here, so the usual notice asks the user to remove it. */
+    KEPT,
+
+    /** The copy and everything Android kept for it are gone. */
+    WIPED,
+
+    /** The copy is gone and the wipe report lists the stages that did not finish. */
+    WIPED_WITH_REPORT,
+
+    /** The copy is gone, but cleanup after the deletion threw before it could report. */
+    WIPED_CLEANUP_UNFINISHED,
 }
 
 /**
- * Runs the unlinked account's removal, shown as a wipe in progress, and returns whether this device's copy is gone.
- * Stages that did not finish go to [WhiteNoiseAppState.pendingWipeReport], as they do for a manual removal.
+ * Runs the unlinked account's removal, shown as a wipe in progress. Stages that did not finish go to
+ * [WhiteNoiseAppState.pendingWipeReport], as they do for a manual removal.
  */
-private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): Boolean {
+private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): UnlinkedWipe {
     val wasListed = accounts.any { it.label == accountRef }
     wipeInProgress = true
     val result =
@@ -53,7 +73,7 @@ private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): 
         }
     val completion = result.getOrNull()
     completion?.report?.takeUnless { it.clean }?.let { pendingWipeReport = it }
-    return unlinkedCopyWiped(
+    return unlinkedWipeOutcome(
         completion = completion,
         failed = result.isFailure,
         wasListed = wasListed,
@@ -62,12 +82,19 @@ private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): 
 }
 
 /**
- * Whether an automatic wipe deleted the unlinked copy. The wipe takes the account off the list as soon as MDK has
- * deleted it, so a wipe that then throws during later cleanup still counts and the user is told.
+ * Classifies an automatic wipe. The wipe takes the account off the list as soon as MDK has deleted it, so a wipe
+ * that then throws still deleted the copy, though its later cleanup did not finish.
  */
-internal fun unlinkedCopyWiped(
+internal fun unlinkedWipeOutcome(
     completion: AccountWipeCompletion?,
     failed: Boolean,
     wasListed: Boolean,
     isListed: Boolean,
-): Boolean = completion?.native?.localCleanup?.completed ?: (failed && wasListed && !isListed)
+): UnlinkedWipe =
+    when {
+        completion != null && !completion.native.localCleanup.completed -> UnlinkedWipe.KEPT
+        completion != null && completion.report.clean -> UnlinkedWipe.WIPED
+        completion != null -> UnlinkedWipe.WIPED_WITH_REPORT
+        failed && wasListed && !isListed -> UnlinkedWipe.WIPED_CLEANUP_UNFINISHED
+        else -> UnlinkedWipe.KEPT
+    }

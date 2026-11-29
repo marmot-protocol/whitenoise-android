@@ -169,11 +169,16 @@ class UnlinkedDeviceWipeTest {
         }
 
     @Test
-    fun aWipeThatThrowsAfterTheCopyLeftTheListStillCountsAsWiped() {
-        assertTrue(unlinkedCopyWiped(completion = null, failed = true, wasListed = true, isListed = false))
-        assertFalse(unlinkedCopyWiped(completion = null, failed = true, wasListed = true, isListed = true))
-        assertFalse(unlinkedCopyWiped(completion = null, failed = true, wasListed = false, isListed = false))
-        assertFalse(unlinkedCopyWiped(completion = null, failed = false, wasListed = true, isListed = false))
+    fun aWipeThatThrowsAfterTheCopyLeftTheListCountsAsWipedWithUnfinishedCleanup() {
+        fun outcome(
+            failed: Boolean,
+            wasListed: Boolean,
+            isListed: Boolean,
+        ) = unlinkedWipeOutcome(completion = null, failed = failed, wasListed = wasListed, isListed = isListed)
+        assertEquals(UnlinkedWipe.WIPED_CLEANUP_UNFINISHED, outcome(failed = true, wasListed = true, isListed = false))
+        assertEquals(UnlinkedWipe.KEPT, outcome(failed = true, wasListed = true, isListed = true))
+        assertEquals(UnlinkedWipe.KEPT, outcome(failed = true, wasListed = false, isListed = false))
+        assertEquals(UnlinkedWipe.KEPT, outcome(failed = false, wasListed = true, isListed = false))
     }
 
     private companion object {

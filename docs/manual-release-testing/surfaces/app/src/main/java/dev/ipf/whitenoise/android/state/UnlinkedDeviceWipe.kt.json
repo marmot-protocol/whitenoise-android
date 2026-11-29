@@ -4,6 +4,14 @@
   "categories": {
     "source_coverage": [
       {
+        "surface": "Linked devices: R.string.device_unlinked_wiped_partial_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/UnlinkedDeviceWipe.kt",
+        "anchor": "R.string.device_unlinked_wiped_partial_detail",
+        "test_ids": [
+          "SET-090"
+        ]
+      },
+      {
         "surface": "Linked devices: R.string.device_unlinked_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/UnlinkedDeviceWipe.kt",
         "anchor": "R.string.device_unlinked_title",

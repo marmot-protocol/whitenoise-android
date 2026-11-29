@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">Bağlı cihazlara izin verilemedi</string>
     <string name="device_unlinked_title">Bu cihazın bağlantısı kaldırıldı</string>
     <string name="device_unlinked_detail">Başka bir cihazınız bu cihazın %1$s ile bağlantısını kesti. Hesabı burada yeniden kullanmak için bu cihazdan kaldırın, tekrar oturum açın ve cihazı yeniden bağlayın.</string>
+    <string name="device_unlinked_wiped_detail">Başka bir cihazınız bu cihazın %1$s ile bağlantısını kesti; bu yüzden hesabın sohbetleri ve verileri bu cihazdan silindi.</string>
+    <string name="device_unlinked_wiped_partial_detail">Başka bir cihazınız bu cihazın %1$s ile bağlantısını kesti; bu yüzden hesabın sohbetleri bu cihazdan silindi, ancak temizliğin bir kısmı tamamlanamadı.</string>
+    <string name="wipe_when_unlinked">Bağlantı kaldırılınca sil</string>
+    <string name="wipe_when_unlinked_detail">Başka bir cihazınız bu cihazın bağlantısını kaldırırsa o hesabın sohbetlerini ve verilerini burada siler.</string>
     <string name="error_account_unlinked">Bu cihazın bu hesapla bağlantısı kaldırıldı, bu yüzden burada oturum açamaz. Hesabı bu cihazdan kaldırın, ardından bu cihazı yeniden bağlamak için tekrar oturum açın.</string>
     <string name="wipe_report_left_to_other_devices">Diğer cihazlarınızın tamamlayacağı sohbetler: %1$d</string>
     <string name="wipe_report_other_devices_not_reached">Diğer cihazlarınızdan bu cihazın oturumunu kapatmayı tamamlamaları istenemedi. Birinden kaldırana kadar bu cihazı listelemeye devam edebilirler.</string>

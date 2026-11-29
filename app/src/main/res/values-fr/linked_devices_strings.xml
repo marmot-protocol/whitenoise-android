@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">Impossible d’autoriser les appareils associés</string>
     <string name="device_unlinked_title">Cet appareil a été dissocié</string>
     <string name="device_unlinked_detail">Un autre de vos appareils a dissocié celui-ci de %1$s. Pour réutiliser le compte ici, retirez-le de cet appareil, reconnectez-vous et associez à nouveau l’appareil.</string>
+    <string name="device_unlinked_wiped_detail">Un autre de vos appareils a dissocié celui-ci de %1$s : ses discussions et données ont donc été supprimées de cet appareil.</string>
+    <string name="device_unlinked_wiped_partial_detail">Un autre de vos appareils a dissocié celui-ci de %1$s : ses discussions ont donc été supprimées de cet appareil, mais une partie du nettoyage n’a pas abouti.</string>
+    <string name="wipe_when_unlinked">Effacer en cas de dissociation</string>
+    <string name="wipe_when_unlinked_detail">Si un autre de vos appareils dissocie celui-ci, supprimer ici les discussions et données de ce compte.</string>
     <string name="error_account_unlinked">Cet appareil a été dissocié de ce compte et ne peut donc pas s’y connecter. Retirez le compte de cet appareil, puis reconnectez-vous pour l’associer de nouveau.</string>
     <string name="wipe_report_left_to_other_devices">Discussions que vos autres appareils termineront : %1$d</string>
     <string name="wipe_report_other_devices_not_reached">Vos autres appareils n’ont pas pu être sollicités pour terminer la déconnexion de celui-ci. Ils peuvent continuer à l’afficher jusqu’à ce que vous le supprimiez depuis l’un d’eux.</string>
