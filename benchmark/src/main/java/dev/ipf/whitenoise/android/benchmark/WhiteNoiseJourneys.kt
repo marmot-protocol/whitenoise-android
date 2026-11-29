@@ -222,13 +222,13 @@ internal class WhiteNoiseJourneys {
 
     /**
      * Requires a known persisted row on the useful list, excluding loading and false-empty checkpoints.
-     * The name must sit inside a `chat.row.<group id>` row: the empty-list heading can carry the same text.
+     * The name must be on or inside a `chat.row.<group id>` row: the empty-list heading can carry the same text.
      */
     fun requirePopulatedLocalList(groupName: String) {
         requireStartupChatList()
         checkNotNull(
             device.onElementOrNull(timeoutMs = STARTUP_TIMEOUT_MS) {
-                textAsString() == groupName && isVisibleOnDisplay() && isInsideChatRow()
+                textAsString() == groupName && isVisibleOnDisplay() && isOnOrInsideChatRow()
             },
         ) { "The populated local fixture row is absent after startup." }
         listOf("startup-loading", "full-screen-loading", "startup-failure").forEach { tag ->
@@ -1109,11 +1109,11 @@ internal class WhiteNoiseJourneys {
             contentDescription?.toString()?.startsWith(prefix) == true ||
             extras.getCharSequence(COMPOSE_TEST_TAG_KEY)?.toString()?.startsWith(prefix) == true
 
-    private fun AccessibilityNodeInfo.isInsideChatRow(): Boolean =
-        generateSequence(parent) { it.parent }.any { ancestor ->
+    private fun AccessibilityNodeInfo.isOnOrInsideChatRow(): Boolean =
+        generateSequence(this) { it.parent }.any { node ->
             sequenceOf(
-                ancestor.viewIdResourceName,
-                ancestor.extras.getCharSequence(COMPOSE_TEST_TAG_KEY)?.toString(),
+                node.viewIdResourceName,
+                node.extras.getCharSequence(COMPOSE_TEST_TAG_KEY)?.toString(),
             ).filterNotNull().any(CHAT_ROW_TAG::matches)
         }
 
