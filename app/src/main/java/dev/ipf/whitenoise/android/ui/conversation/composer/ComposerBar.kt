@@ -91,7 +91,6 @@ import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
-import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.ComposerTranslationSync
 import dev.ipf.whitenoise.android.translation.rememberComposerTranslation
@@ -895,6 +894,7 @@ internal fun ComposerBar(
     // Keep the selected language while dictation owns the editor, and preview only the finished draft.
     val dictationInComposer = dictationOwnedByComposer && dictationController?.completionControlsRequired == true
     val translation = composerTranslation?.takeIf { editingMessageId == null }
+    val trackingLinks = rememberComposerTrackingLinks(text, draftKey, draftAccountRef, draftGroupIdHex, editingMessageId)
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
     val submitMessage: () -> Unit = submit@{
@@ -904,8 +904,9 @@ internal fun ComposerBar(
         // Eligibility and submission must use the same live editor content.
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
-        val outgoing =
+        val translated =
             translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
+        val outgoing = trackingLinks.outgoing(translated)
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -1322,23 +1323,9 @@ internal fun ComposerBar(
                     ComposerTranslationSync(it, text, dictationInComposer)
                     ComposerTranslationNotice(it)
                 }
-                // The translation line sits above the typed line, after any reply or attachment preview.
-                val accessoryContent: (@Composable () -> Unit)? =
-                    if (activeTranslation != null) {
-                        {
-                            Column {
-                                baseAccessoryContent?.invoke()
-                                ComposerTranslationPreview(
-                                    activeTranslation,
-                                    text,
-                                    Modifier.padding(start = 12.dp, end = 8.dp, bottom = 4.dp),
-                                    dictating = dictationInComposer,
-                                )
-                            }
-                        }
-                    } else {
-                        baseAccessoryContent
-                    }
+                // The translation line and tracking notice sit above the typed line, after any reply or attachment preview.
+                val accessoryContent =
+                    composerAccessoryContent(baseAccessoryContent, activeTranslation, text, dictationInComposer, trackingLinks)
                 // #414: live @-mention picker. Compute the open query from the current
                 // caret; suppressed entirely in DMs or with no roster. Edit mode
                 // intentionally shares this exact query/insertion contract so
