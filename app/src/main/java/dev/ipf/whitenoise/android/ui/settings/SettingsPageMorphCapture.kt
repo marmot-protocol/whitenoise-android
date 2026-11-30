@@ -38,12 +38,14 @@ internal fun SettingsPageMorph.capturesAtRest(inputs: Any?) = captureInputs == n
  * a page without capture inputs, or one that may not record, does no work at all.
  */
 internal suspend fun SettingsPageMorph.publishRestingCaptureInputs(capturing: () -> Boolean) {
-    snapshotFlow { captureInputs?.takeIf { capturing() }?.invoke() ?: NoRestingCaptureInputs }
-        .collectLatest { inputs ->
-            if (inputs === NoRestingCaptureInputs) return@collectLatest
-            withFrameNanos { }
-            if (capturing() && captureInputs?.invoke() == inputs) restingCaptureInputs = inputs
-        }
+    snapshotFlow {
+        val read = captureInputs
+        if (read != null && capturing()) read() else NoRestingCaptureInputs
+    }.collectLatest { inputs ->
+        if (inputs === NoRestingCaptureInputs) return@collectLatest
+        withFrameNanos { }
+        if (capturing() && captureInputs?.invoke() == inputs) restingCaptureInputs = inputs
+    }
 }
 
 /** Runs [publishRestingCaptureInputs] for [morph]'s page while this host is attached. */
