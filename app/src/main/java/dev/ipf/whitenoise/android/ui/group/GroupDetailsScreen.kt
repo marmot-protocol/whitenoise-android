@@ -1534,7 +1534,7 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 // Lazy: opening a large group composes only the member rows on screen.
                 val lists = if (rosterReady) memberRoster() else null
-                val placedMembers = remember(membersListState) { { membersListState.placedMemberSpan() } }
+                val placedMembers = { membersListState.placedMemberSpan(lists?.visible?.size ?: 0) }
                 val roster = rememberGroupMemberRosterSurface(detailsMorph, membersExpanded, placedMembers)
                 GroupMembersScreen(
                     onBack = closeMembers,
@@ -1547,7 +1547,7 @@ internal fun GroupDetailsScreen(
                     } else {
                         val visibleMembers = lists.visible
                         val keys = groupMemberRowKeys(visibleMembers)
-                        item(key = "roster-header") { Column { memberHeader(visibleMembers) } }
+                        item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
                         items(
                             count = visibleMembers.size,
                             key = { keys[it] },

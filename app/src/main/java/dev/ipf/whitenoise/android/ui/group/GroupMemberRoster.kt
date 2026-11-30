@@ -1,10 +1,14 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -24,6 +28,9 @@ import java.util.Locale
 
 /** Lazy content type shared by every member card on the Members page. */
 internal const val GROUP_MEMBER_ROW_CONTENT_TYPE = "group-member"
+
+/** The Members page lists its roster header as lazy item 0, so the member cards start at item 1. */
+internal const val GROUP_MEMBER_FIRST_LAZY_INDEX = 1
 
 /**
  * #612 order: you first, then other admins, then everyone else, each alphabetical by display name with the
@@ -89,7 +96,7 @@ internal class GroupMemberRosterSurface(
 
 /**
  * Registers the roster with the settings route morph. The inline preview measures the column holding its rows;
- * the lazy Members page passes [verticalSpan] so the list reports only where its member cards are placed.
+ * the lazy Members page passes [verticalSpan] so the list reports the roster span from its placed cards.
  */
 @Composable
 internal fun rememberGroupMemberRosterSurface(
@@ -112,17 +119,45 @@ internal fun rememberGroupMemberRosterSurface(
 }
 
 /**
- * Vertical extent of the member cards the list has placed, relative to the list's top. Rows outside the
- * viewport are not composed, so the native roster group spans the placed cards; anything beyond them is clipped
- * by the viewport exactly as the full-height roster was.
+ * Vertical extent of the whole roster of [memberCount] cards relative to the list's top. Rows
+ * outside the viewport are not composed, so the edges past the placed cards are extended by the average placed
+ * pitch. The outline keeps the full roster's geometry: its rounded ends sit at the real first and last card and
+ * stay outside the viewport while the list is scrolled into the middle. Null when no member card is placed.
  */
-internal fun LazyListState.placedMemberSpan(): Pair<Float, Float>? {
+internal fun LazyListState.placedMemberSpan(memberCount: Int): Pair<Float, Float>? {
+    val members = GROUP_MEMBER_FIRST_LAZY_INDEX until GROUP_MEMBER_FIRST_LAZY_INDEX + memberCount
     val info = layoutInfo
-    val placed = info.visibleItemsInfo.filter { it.contentType == GROUP_MEMBER_ROW_CONTENT_TYPE }
+    val origin = info.viewportStartOffset
+    // Only cards crossing the viewport: a pinned item can be laid out next to them away from its real position.
+    val placed =
+        info.visibleItemsInfo.filter {
+            it.index in members && it.offset + it.size > origin && it.offset < info.viewportEndOffset
+        }
     val first = placed.firstOrNull() ?: return null
     val last = placed.last()
-    val origin = info.viewportStartOffset
-    return (first.offset - origin).toFloat() to (last.offset + last.size - origin).toFloat()
+    val pitch = (last.offset + last.size - first.offset).toFloat() / placed.size
+    val top = first.offset - origin - (first.index - members.first) * pitch
+    val bottom = last.offset + last.size - origin + (members.last - last.index) * pitch
+    return top to bottom
+}
+
+/**
+ * Lays out [content] in a column and keeps the enclosing lazy item composed while [pinned]. The Members page pins
+ * its header while search is open, so scrolling a long match list does not dispose the field, its focus or its
+ * reveal animation.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PinnedWhile(
+    pinned: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val container = LocalPinnableContainer.current
+    DisposableEffect(container, pinned) {
+        val handle = if (pinned) container?.pin() else null
+        onDispose { handle?.release() }
+    }
+    Column(content = content)
 }
 
 /** One roster card: row taps open the profile sheet, which carries the admin actions (#444/#635 scope rules). */

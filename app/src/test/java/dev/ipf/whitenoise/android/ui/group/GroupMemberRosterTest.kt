@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -22,7 +21,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,9 +81,12 @@ class GroupMemberRosterTest {
         assertEquals(listOf("aa", "bb", "aa#2", "aa#3"), keys)
     }
 
-    /** Off-screen rows are not composed, so the route morph's roster outline comes from the placed cards. */
+    /**
+     * Off-screen rows are not composed, so the route morph's roster outline is extended from the placed cards. It
+     * keeps the full roster's height, so its rounded ends never land inside the viewport mid-list.
+     */
     @Test
-    fun lazyRosterOutlineSpansThePlacedCardsAndFollowsScrolling() {
+    fun lazyRosterOutlineKeepsTheWholeRosterSpanWhileScrolling() {
         val morph = SettingsCardMorph(fullScreen = true)
         val page = checkNotNull(morph.page)
         var memberCount by mutableIntStateOf(MEMBERS)
@@ -94,8 +95,10 @@ class GroupMemberRosterTest {
             WhiteNoiseTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
                     state = rememberLazyListState()
-                    val placed = remember(state) { { state.placedMemberSpan() } }
-                    val roster = rememberGroupMemberRosterSurface(Unit, membersExpanded = true, verticalSpan = placed)
+                    val roster =
+                        rememberGroupMemberRosterSurface(Unit, membersExpanded = true) {
+                            state.placedMemberSpan(memberCount)
+                        }
                     GroupMembersScreen(onBack = {}, listState = state, listModifier = roster.modifier) {
                         item(key = "header") { Box(Modifier.fillMaxWidth().height(HEADER.dp)) }
                         items(memberCount, key = { it }, contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE }) {
@@ -109,14 +112,25 @@ class GroupMemberRosterTest {
         val list = listBounds()
 
         val opened = roster(page)
-        assertEquals(list.top + HEADER, opened.top, 1f)
-        assertTrue("cards fill the viewport below the header", opened.bottom >= list.bottom - 1f)
+        assertEquals("the roster starts under the header", list.top + HEADER, opened.top, 1f)
+        assertEquals("the outline spans every card", MEMBERS * ROW.toFloat(), opened.height, 1f)
 
         rule.onNodeWithTag(LIST).performScrollToIndex(MEMBERS / 2)
         rule.waitForIdle()
-        val scrolled = roster(page)
-        assertEquals("the outline follows the scrolled cards", list.top, scrolled.top, 1f)
-        assertTrue(scrolled.bottom >= list.bottom - 1f)
+        val middle = roster(page)
+        assertEquals("cards above the viewport extend the top", list.top - (MEMBERS / 2 - 1) * ROW, middle.top, 1f)
+        assertEquals(MEMBERS * ROW.toFloat(), middle.height, 1f)
+
+        // A sub-row drag moves the placed cards without remeasuring the list; the outline must still follow.
+        rule.runOnIdle { state.dispatchRawDelta(NUDGE) }
+        rule.waitForIdle()
+        assertEquals("the outline follows a sub-row scroll", middle.top - NUDGE, roster(page).top, 1f)
+
+        rule.onNodeWithTag(LIST).performScrollToIndex(MEMBERS)
+        rule.waitForIdle()
+        val end = roster(page)
+        assertEquals("the roster ends above the list's bottom padding", list.bottom - BOTTOM_PADDING, end.bottom, 1f)
+        assertEquals(MEMBERS * ROW.toFloat(), end.height, 1f)
 
         memberCount = 0
         rule.waitForIdle()
@@ -142,5 +156,7 @@ class GroupMemberRosterTest {
         const val MEMBERS = 100
         const val HEADER = 120
         const val ROW = 72
+        const val BOTTOM_PADDING = 24
+        const val NUDGE = 10f
     }
 }

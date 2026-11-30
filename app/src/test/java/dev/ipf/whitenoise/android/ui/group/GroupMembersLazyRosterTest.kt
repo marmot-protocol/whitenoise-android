@@ -10,8 +10,11 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
@@ -73,6 +76,24 @@ class GroupMembersLazyRosterTest {
         assertTrue("only the cards on screen are placed, got ${placed.size}", placed.size < MEMBER_COUNT / 4)
         // The eager Column ran ChatInfoMemberCard once per member (200+); lazy composition stays near the screenful.
         assertTrue("first frame composed $runs member cards for ${placed.size} on screen", runs < MEMBER_COUNT / 4)
+        assertTrue("every placed card was composed, got $runs runs", runs >= placed.size)
+    }
+
+    /** Scrolling to the end of a long list keeps the open search field composed, with its focus and text. */
+    @Test
+    fun anOpenSearchFieldStaysComposedWhileTheListScrollsAway() {
+        val fixture = fixture()
+        render(fixture)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.search_members)).performClick()
+        composeRule.onNodeWithTag(MEMBER_SEARCH).performTextReplacement("ember")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(MEMBERS_LIST).performScrollToKey(expectedOrder(fixture).last())
+        composeRule.waitForIdle()
+
+        assertTrue("the list scrolled past the header", placedRowTags().none { it == rowTag(SELF_HEX) })
+        composeRule.onNodeWithTag(MEMBER_SEARCH).assertExists("the open search field left composition")
     }
 
     @Test
@@ -274,6 +295,7 @@ class GroupMembersLazyRosterTest {
         const val ACCOUNT_REF = "account-a"
         const val MEMBERS_SCREEN = "chat_info.members_screen"
         const val MEMBERS_LIST = "chat_info.members_list"
+        const val MEMBER_SEARCH = "chat_info.member_search"
         const val ROW_PREFIX = "chat_info.member."
         val MEMBERS = (1..MEMBER_COUNT).map { "%064x".format(it) }
         val SELF_HEX = MEMBERS[41]
