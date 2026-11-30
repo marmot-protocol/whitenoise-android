@@ -1534,13 +1534,13 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 // Lazy: opening a large group composes only the member rows on screen.
                 val lists = if (rosterReady) memberRoster() else null
-                val placedMembers = { membersListState.placedMemberSpan(lists?.visible?.size ?: 0) }
-                val roster = rememberGroupMemberRosterSurface(detailsMorph, membersExpanded, placedMembers)
+                val memberCount = lists?.visible?.size ?: 0
+                val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, membersListState, memberCount)
                 GroupMembersScreen(
                     onBack = closeMembers,
                     listState = membersListState,
                     feedback = groupFeedback,
-                    listModifier = roster.modifier,
+                    roster = roster,
                 ) {
                     if (lists == null) {
                         item(key = "roster-status") { rosterLoadStatus() }

@@ -20,7 +20,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
+import dev.ipf.whitenoise.android.ui.settings.rememberViewport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -87,21 +89,26 @@ internal fun groupMemberRowKeys(members: List<AppGroupMemberRecordFfi>): List<St
     }
 }
 
-/** The native roster group the member cards register with, and the modifier that reports its outline. */
+/**
+ * The native roster group the member cards register with, and the modifier that reports its outline. A lazy
+ * Members page roster also owns its list's scroll [viewport], which the list provides to its rows.
+ */
 internal class GroupMemberRosterSurface(
     val token: Any,
     val modifier: Modifier,
     val suppressChrome: () -> Boolean,
+    val viewport: Any? = null,
 )
 
 /**
- * Registers the roster with the settings route morph. The inline preview measures the column holding its rows;
- * the lazy Members page passes [verticalSpan] so the list reports the roster span from its placed cards.
+ * Registers the roster with the settings route morph in [viewport]. The inline preview measures the column holding
+ * its rows; the lazy Members page passes [verticalSpan] so the list reports the roster span from its placed cards.
  */
 @Composable
 internal fun rememberGroupMemberRosterSurface(
     morphKey: Any,
     membersExpanded: Boolean,
+    viewport: Any? = LocalSettingsNativeViewport.current,
     verticalSpan: (() -> Pair<Float, Float>?)? = null,
 ): GroupMemberRosterSurface {
     val token = remember(morphKey, membersExpanded) { Any() }
@@ -114,8 +121,31 @@ internal fun rememberGroupMemberRosterSurface(
             registrationToken = token,
             strokeColor = if (border != null) Color.White else Color.Unspecified,
             verticalSpan = verticalSpan,
+            viewport = viewport,
         )
     return GroupMemberRosterSurface(token, modifier, suppressChrome)
+}
+
+/**
+ * The lazy Members page roster. It measures the list as its own scroll viewport, so the route morph clips the
+ * roster to the Members list (below any feedback banner), not to the page it was opened from. The outline spans
+ * the [memberCount] cards from those placed (see [placedMemberSpan]); apply [GroupMemberRosterSurface.modifier]
+ * to the list.
+ */
+@Composable
+internal fun rememberMembersPageRoster(
+    morphKey: Any,
+    membersExpanded: Boolean,
+    listState: LazyListState,
+    memberCount: Int,
+): GroupMemberRosterSurface {
+    val (viewport, measureViewport) = rememberViewport()
+    val roster =
+        rememberGroupMemberRosterSurface(morphKey, membersExpanded, viewport) {
+            listState.placedMemberSpan(memberCount)
+        }
+    val modifier = measureViewport.then(roster.modifier)
+    return GroupMemberRosterSurface(roster.token, modifier, roster.suppressChrome, viewport)
 }
 
 /**

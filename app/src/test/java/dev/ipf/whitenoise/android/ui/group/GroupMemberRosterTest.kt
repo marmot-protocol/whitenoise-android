@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,11 +96,10 @@ class GroupMemberRosterTest {
             WhiteNoiseTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
                     state = rememberLazyListState()
-                    val roster =
-                        rememberGroupMemberRosterSurface(Unit, membersExpanded = true) {
-                            state.placedMemberSpan(memberCount)
-                        }
-                    GroupMembersScreen(onBack = {}, listState = state, listModifier = roster.modifier) {
+                    val roster = rememberMembersPageRoster(Unit, membersExpanded = true, state, memberCount)
+                    // A feedback banner above the list moves the list's viewport below the page's.
+                    val banner = @Composable { Box(Modifier.fillMaxWidth().height(BANNER.dp)) }
+                    GroupMembersScreen(onBack = {}, listState = state, roster = roster, feedback = banner) {
                         item(key = "header") { Box(Modifier.fillMaxWidth().height(HEADER.dp)) }
                         items(memberCount, key = { it }, contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE }) {
                             Box(Modifier.fillMaxWidth().height(ROW.dp))
@@ -111,6 +111,7 @@ class GroupMemberRosterTest {
         rule.waitForIdle()
         val list = listBounds()
 
+        assertContourViewport(page, list)
         val opened = roster(page)
         assertEquals("the roster starts under the header", list.top + HEADER, opened.top, 1f)
         assertEquals("the outline spans every card", MEMBERS * ROW.toFloat(), opened.height, 1f)
@@ -129,6 +130,7 @@ class GroupMemberRosterTest {
         rule.onNodeWithTag(LIST).performScrollToIndex(MEMBERS)
         rule.waitForIdle()
         val end = roster(page)
+        assertContourViewport(page, list)
         assertEquals("the roster ends above the list's bottom padding", list.bottom - BOTTOM_PADDING, end.bottom, 1f)
         assertEquals(MEMBERS * ROW.toFloat(), end.height, 1f)
 
@@ -138,6 +140,17 @@ class GroupMemberRosterTest {
             "no placed card means no roster outline",
             page.destinations.values.any { it.destination == "members" },
         )
+    }
+
+    /** The roster contour is clipped to the Members list, not to the page around the feedback banner. */
+    private fun assertContourViewport(
+        page: dev.ipf.whitenoise.android.ui.settings.SettingsPageMorph,
+        list: Rect,
+    ) {
+        val token = page.destinations.values.single { it.destination == "members" }.viewportToken
+        val viewport = checkNotNull(page.viewports[token]) { "the roster has no list viewport" }
+        assertEquals(list.top, viewport.top, 1f)
+        assertEquals(list.bottom, viewport.bottom, 1f)
     }
 
     private fun listBounds(): Rect =
@@ -157,6 +170,7 @@ class GroupMemberRosterTest {
         const val HEADER = 120
         const val ROW = 72
         const val BOTTOM_PADDING = 24
+        const val BANNER = 48
         const val NUDGE = 10f
     }
 }

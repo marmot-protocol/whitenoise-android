@@ -114,6 +114,7 @@ internal fun rememberSettingsNativeSurface(
     strokeColor: Color = if (isAmoledSurfaceTheme()) MaterialTheme.colorScheme.outline else Color.Unspecified,
     onMeasured: ((SurfaceMorphCard?) -> Unit)? = null,
     verticalSpan: (() -> Pair<Float, Float>?)? = null,
+    viewport: Any? = LocalSettingsNativeViewport.current,
 ): Pair<Modifier, () -> Boolean> {
     val morph = LocalSettingsCardMorph.current
     val page = morph?.page
@@ -122,7 +123,6 @@ internal fun rememberSettingsNativeSurface(
     val direction = LocalLayoutDirection.current
     val outline = strokeColor
     val token = registrationToken ?: remember(page, destination, surface) { Any() }
-    val viewport = LocalSettingsNativeViewport.current
     val identity = LocalSettingsSearchItemKey.current to surface
     val width = with(density) { ceil(1.dp.toPx()) }
     DisposableEffect(page, token, onMeasured) {
