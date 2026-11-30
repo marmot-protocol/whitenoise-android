@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -19,6 +21,7 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.sharedAttachmentCategories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -72,6 +75,35 @@ internal fun rememberGroupAttachmentPager(
         }
     }
     return pager
+}
+
+/**
+ * Which shared attachment categories MDK's local index holds for this chat, so Details lists only destinations with
+ * content. Null until the first read lands or when the index is unavailable; callers fall back to the loaded window.
+ * Rereads on the same inputs that wake the attachment pager.
+ */
+@Composable
+internal fun rememberSharedAttachmentCategories(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): Set<AttachmentCategoryFfi>? {
+    val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return null
+    val group = controller.group.groupIdHex
+    val generation = appState.runtimeGeneration
+    // A new owner starts from null, so another chat's or account's categories never show here.
+    return key(account, group, generation) {
+        produceState<Set<AttachmentCategoryFfi>?>(
+            null,
+            controller.timeline,
+            controller.deletedMessageIds,
+            appState.runtimeMirrors.blocks.users,
+        ) {
+            val read = runCatchingCancellable { appState.sharedAttachmentCategories(account, group) }.getOrNull()
+            if (read != null && appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
+                value = read
+            }
+        }.value
+    }
 }
 
 /** A still-mounted controller must never read its former account after the active account switches. */

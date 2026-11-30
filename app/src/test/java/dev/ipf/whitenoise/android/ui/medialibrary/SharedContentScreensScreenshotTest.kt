@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
@@ -32,6 +33,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,33 +72,56 @@ class SharedContentScreensScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_categories_light.png")
     }
 
-    /** Attachment history remains reachable when the loaded chat has no content. */
+    /** A chat with nothing shared, loaded or indexed, shows no section at all. */
     @Test
-    fun emptyChatKeepsAttachmentHistoryReachable() {
-        renderCategories(emptyTiles())
-        composeRule.onNodeWithText("Shared in Chat").assertIsDisplayed()
-        listOf("Media", "Documents", "Voice").forEach { category ->
-            composeRule.onNodeWithTag("shared.category.$category").assertIsDisplayed()
+    fun emptyChatOmitsSharedSection() {
+        renderCategories(emptyTiles(), history = emptySet())
+        composeRule.onNodeWithText("Shared in Chat").assertDoesNotExist()
+        SharedContentCategory.entries.forEach { category ->
+            composeRule.onNodeWithTag("shared.category.${category.name}").assertDoesNotExist()
         }
-        composeRule.onNodeWithTag("shared.category.Links").assertDoesNotExist()
     }
 
-    /** A picture-only loaded window still offers the other historical attachment categories. */
+    /** Older attachments outside the loaded window still list their categories from MDK's index. */
     @Test
-    fun pictureOnlyChatKeepsHistoryCategoriesRtlLargeFont() {
+    fun indexedHistoryListsOnlyCategoriesItHolds() {
+        renderCategories(emptyTiles(), history = setOf(AttachmentCategoryFfi.AUDIO))
+        composeRule.onNodeWithText("Shared in Chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("shared.category.Voice").assertIsDisplayed()
+        listOf("Media", "Documents", "Links").forEach { category ->
+            composeRule.onNodeWithTag("shared.category.$category").assertDoesNotExist()
+        }
+    }
+
+    /** A picture-only chat lists only Photos and videos. */
+    @Test
+    fun pictureOnlyChatListsOnlyMediaRtlLargeFont() {
         val tile = sampleTile()
         renderCategories(
             emptyTiles().copy(visuals = listOf(tile), images = listOf(tile)),
+            history = setOf(AttachmentCategoryFfi.IMAGE),
             rtl = true,
             fontScale = 2f,
         )
         composeRule.onNodeWithText("Shared in Chat").assertIsDisplayed()
         composeRule.onNodeWithTag("shared.category.Media").assertIsDisplayed()
-        listOf("Media", "Documents", "Voice").forEach { category ->
-            composeRule.onNodeWithTag("shared.category.$category").assertIsDisplayed()
+        listOf("Documents", "Voice", "Links").forEach { category ->
+            composeRule.onNodeWithTag("shared.category.$category").assertDoesNotExist()
         }
-        composeRule.onNodeWithTag("shared.category.Links").assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_media_only_rtl_200.png")
+    }
+
+    /** Image/video chips appear only when the chat holds both kinds. */
+    @Test
+    fun visualFiltersNeedBothImagesAndVideos() {
+        val image = sampleTile()
+        val video = image.copy(messageIdHex = "video", isVideo = true)
+        assertFalse(emptyTiles().offersVisualFilters(setOf(AttachmentCategoryFfi.IMAGE)))
+        assertFalse(emptyTiles().copy(images = listOf(image)).offersVisualFilters(null))
+        assertTrue(emptyTiles().copy(images = listOf(image)).offersVisualFilters(setOf(AttachmentCategoryFfi.VIDEO)))
+        assertTrue(emptyTiles().copy(images = listOf(image), videos = listOf(video)).offersVisualFilters(null))
+        renderDestination(SharedContentCategory.Media, showFilters = false)
+        SharedVisualFilter.entries.forEach { composeRule.onNodeWithTag("shared.filter.${it.name}").assertDoesNotExist() }
     }
 
     /** Media filters dark preserve selected category and dispatch changes. */
@@ -166,6 +192,7 @@ class SharedContentScreensScreenshotTest {
         amoled: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
+        showFilters: Boolean = true,
         onFilter: (SharedVisualFilter) -> Unit = {},
     ) {
         composeRule.setContent {
@@ -183,6 +210,7 @@ class SharedContentScreensScreenshotTest {
                         },
                         onBack = {},
                         loading = false,
+                        showFilters = showFilters,
                     ) {
                         SharedContentEmptyState(
                             stringResource(
@@ -202,6 +230,7 @@ class SharedContentScreensScreenshotTest {
 
     private fun renderCategories(
         tiles: SharedMediaTiles,
+        history: Set<AttachmentCategoryFfi>? = null,
         rtl: Boolean = false,
         fontScale: Float = 1f,
         onOpen: (SharedContentCategory) -> Unit = {},
@@ -213,7 +242,7 @@ class SharedContentScreensScreenshotTest {
                 WhiteNoiseTheme(darkTheme = false, fontScale = fontScale) {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            SharedMediaSection(tiles, onOpenCategory = onOpen)
+                            SharedContentCategories(tiles, history, onOpen = onOpen)
                         }
                     }
                 }
