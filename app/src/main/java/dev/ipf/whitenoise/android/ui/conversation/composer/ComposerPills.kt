@@ -182,13 +182,6 @@ private val ComposerOutlineThickness = 1.dp
 // reads as chrome rather than content.
 private val ExpandedEditorBottomInset = 48.dp
 
-/** Interpolates one layout-space distance without allocating an animation object. */
-private fun interpolateDp(
-    start: Dp,
-    end: Dp,
-    fraction: Float,
-): Dp = start + (end - start) * fraction
-
 private const val COMPOSER_PLACEHOLDER_FADE_MILLIS = 150
 
 /**
