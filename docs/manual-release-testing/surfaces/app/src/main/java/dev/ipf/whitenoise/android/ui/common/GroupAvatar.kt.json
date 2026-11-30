@@ -22,6 +22,17 @@
           "PRO-006"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "A row whose private contact picture is still being read shows its monogram, never the public picture it replaces",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/GroupAvatar.kt",
+        "anchor": "if (privateSource != null && !privateStoredMissing)",
+        "test_ids": [
+          "CHL-023",
+          "PRO-008"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

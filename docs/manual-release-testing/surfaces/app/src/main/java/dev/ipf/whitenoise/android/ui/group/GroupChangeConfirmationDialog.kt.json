@@ -101,6 +101,15 @@
           "GRP-032",
           "GRP-034"
         ]
+      },
+      {
+        "surface": "GroupChangeSummary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
+        "anchor": "fun GroupChangeSummary(",
+        "test_ids": [
+          "GRP-032",
+          "GRP-034"
+        ]
       }
     ],
     "settings_controls": [
@@ -113,25 +122,33 @@
         ]
       },
       {
-        "surface": "Reviewed group action context: R.string.group_action_revoke_explanation",
+        "surface": "Reviewed group action context: action and affected people",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
-        "anchor": "R.string.group_action_revoke_explanation",
+        "anchor": "R.string.group_change_question_action_people",
         "test_ids": [
           "GRP-034"
         ]
       },
       {
-        "surface": "Reviewed group action context: R.plurals.selected_members_count",
+        "surface": "Reviewed group action context: affected people beyond the first three",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
+        "anchor": "R.plurals.group_change_question_more_people",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Reviewed group action context: separator between named people",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
+        "anchor": "R.string.group_change_question_people_separator",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Reviewed group action context: count when no affected person resolves",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
         "anchor": "R.plurals.selected_members_count",
-        "test_ids": [
-          "GRP-034"
-        ]
-      },
-      {
-        "surface": "Reviewed group action context: R.string.remove_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
-        "anchor": "R.string.remove_admin",
         "test_ids": [
           "GRP-034"
         ]

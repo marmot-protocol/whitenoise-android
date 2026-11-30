@@ -3,10 +3,14 @@ package dev.ipf.whitenoise.android.core
 import android.content.Context
 import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ContactPictureStore
 import dev.ipf.whitenoise.android.state.clearAccount
 import dev.ipf.whitenoise.android.state.contactPicturePng
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,5 +114,43 @@ class PrivateContactAvatarLoaderTest {
             store.clearAccount("b")
             assertNull(PrivateContactAvatarLoader.load(sourceB, "b"))
             AvatarImageLoader.clear()
+        }
+
+    /**
+     * A network recovery that retires a valid private read is not a missing file: the row stays empty for the
+     * recovery retry instead of keeping the cached public picture the override replaces.
+     */
+    @Test fun recoveryRetiringAPrivateReadKeepsThePublicPictureOut() =
+        runBlocking {
+            val context: Context = RuntimeEnvironment.getApplication()
+            val store =
+                ContactPictureStore(
+                    context.getSharedPreferences("recovery", 0),
+                    File(context.noBackupFilesDir, "recovery"),
+                )
+            PrivateContactAvatarLoader.attach(store) { "a" }
+            AvatarImageLoader.clear()
+            AvatarImageLoader.attachProfileImageFetcher { _, _ -> contactPicturePng(Color.BLUE) }
+            val publicUrl = "https://example.com/recovery.png"
+            checkNotNull(AvatarImageLoader.load(publicUrl))
+            store.save("a", "contact", "", "", ContactPictureChange.Replace(contactPicturePng(Color.RED))) { true }
+            val ref = checkNotNull(store.reference("a", "contact"))
+            val source = PrivateContactAvatarLoader.source(ref, publicUrl)
+            val held = CompletableDeferred<ByteArray?>()
+            val lifetime = AvatarImageLoader.currentCacheLifetime()
+            // Holds the stored read in flight; the row's load joins it before returning.
+            val holder =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    AvatarImageLoader.loadStored(ref.cacheKey, lifetime, MediaTrustDomain.local("a")) { held.await() }
+                }
+            val row = async(start = CoroutineStart.UNDISPATCHED) { PrivateContactAvatarLoader.load(source) }
+            AvatarLoadRecovery.onNetworkRestored()
+            assertNull(row.await())
+            held.complete(null)
+            holder.await()
+            val retried = checkNotNull(PrivateContactAvatarLoader.load(source))
+            assertEquals(Color.RED, retried.asAndroidBitmap().getPixel(0, 0))
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
         }
 }
