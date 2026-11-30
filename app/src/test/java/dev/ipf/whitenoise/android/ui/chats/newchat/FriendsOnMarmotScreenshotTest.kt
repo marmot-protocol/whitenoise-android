@@ -112,7 +112,6 @@ class FriendsOnMarmotScreenshotTest {
             TextFieldState(""),
             people(2),
             RecipientUserSearchState(),
-            identifierQuery = false,
             resolvingIdentifier = false,
             connectQrEnabled = true,
             creatingHex = null,
