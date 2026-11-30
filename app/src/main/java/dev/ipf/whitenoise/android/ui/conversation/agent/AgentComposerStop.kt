@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isUsableAgentItem
 import dev.ipf.whitenoise.android.state.latestAgentTurn
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
@@ -40,20 +41,18 @@ internal fun composerStopTurn(
         ?.firstOrNull { it.state.isOpen }
 
 /**
- * The window's turns with each row at the higher version of its [window] and [latest] copies. [latest] rows the window
- * lacks sit before it: a turn's row stays where its first event landed, so a long turn can be older than the window.
+ * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
+ * since a turn's row stays where its first event landed and the window may show older history. The window's copy of
+ * the same row wins when its version is higher. Agents not yet read keep their window turns, placed first.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
     latest: List<AgentItem>,
 ): List<AgentItem> {
-    val newest = (window + latest).groupBy { it.rowId }.mapValues { (_, copies) -> copies.maxBy { it.version } }
-    val windowIds = window.mapTo(HashSet()) { it.rowId }
-    return latest
-        .filter { it.rowId !in windowIds }
-        .distinctBy { it.rowId }
-        .plus(window)
-        .map { newest.getValue(it.rowId) }
+    val readAgents = latest.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
+    val windowRows = window.associateBy { it.rowId }
+    val unread = window.filterNot { it.agentPubkeyHex.lowercase() in readAgents }
+    return unread + latest.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
 }
 
 /**
@@ -71,7 +70,7 @@ internal fun rememberComposerStopAction(
         remember(timeline) {
             timeline.mapNotNull { row ->
                 row
-                    .takeIf { it.projected?.agentItem?.itemType == "turn" }
+                    .takeIf { it.projected?.isUsableAgentItem("turn") == true }
                     ?.let { AgentItemReader.read(it.record, it.projected) }
             }
         }
@@ -91,7 +90,7 @@ internal fun rememberComposerStopAction(
     )
 }
 
-/** Each of [agents]' latest turn read from MDK, a moment after the last [timeline] change. */
+/** Each of [agents]' latest turn read from MDK in timeline order, a moment after the last [timeline] change. */
 @Composable
 private fun rememberLatestAgentTurns(
     controller: ConversationController,
@@ -106,10 +105,10 @@ private fun rememberLatestAgentTurns(
         value =
             runCatchingCancellable {
                 appState.marmotIo {
-                    agents.mapNotNull { agent ->
-                        latestAgentTurn(account, group, agent)
-                            ?.let { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
-                    }
+                    agents
+                        .mapNotNull { agent -> latestAgentTurn(account, group, agent) }
+                        .sortedWith(compareBy({ it.timelineAt }, { it.messageIdHex }))
+                        .mapNotNull { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
                 }
             }.getOrDefault(emptyList())
     }

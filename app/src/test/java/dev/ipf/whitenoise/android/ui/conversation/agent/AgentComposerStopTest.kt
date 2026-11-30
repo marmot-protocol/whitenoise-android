@@ -102,12 +102,26 @@ class AgentComposerStopTest {
     }
 
     @Test
-    fun mergePlacesTurnsOutsideTheWindowFirst() {
+    fun mergePrefersEachAgentsLatestTurn() {
         val outside = turn("t0", CODEX, AgentItemState.Running)
         val window = listOf(turn("t1", CLAUDE, AgentItemState.Done))
-        assertEquals(listOf(outside) + window, mergeAgentTurns(window, listOf(outside)))
+        assertEquals(window + outside, mergeAgentTurns(window, listOf(outside)))
         assertEquals(window, mergeAgentTurns(window, emptyList()))
         assertEquals(outside, composerStopTurn(mergeAgentTurns(window, listOf(outside)), true))
+    }
+
+    @Test
+    fun anOlderClosedWindowTurnDoesNotHideTheLatestOpenOne() {
+        val history = listOf(turn("old", CODEX, AgentItemState.Done))
+        val latest = turn("new", CODEX, AgentItemState.Running)
+        assertEquals(latest, composerStopTurn(mergeAgentTurns(history, listOf(latest)), true))
+    }
+
+    @Test
+    fun theMostRecentOpenTurnAcrossAgentsWins() {
+        val older = turn("a", CLAUDE, AgentItemState.Running)
+        val newer = turn("b", CODEX, AgentItemState.Running)
+        assertEquals(newer, composerStopTurn(mergeAgentTurns(emptyList(), listOf(older, newer)), true))
     }
 
     private fun turn(
