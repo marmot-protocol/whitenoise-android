@@ -119,4 +119,8 @@
     <string name="agent_overview_commands">Commands</string>
     <!-- Opens the log of an AI agent's activity in the chat. -->
     <string name="agent_overview_activity">Activity</string>
+    <!-- Composer toolbar shortcut that lists the slash commands of the AI agents in this chat. -->
+    <string name="composer_agent_commands">Agent commands</string>
+    <!-- Click action on a row of the agent command list; puts that command at the start of the message. -->
+    <string name="agent_command_insert">Insert command</string>
 </resources>

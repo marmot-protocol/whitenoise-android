@@ -81,6 +81,7 @@ import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.TimelineReplyDisplay
+import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.replyBodyWithTypedMediaFallback
 import dev.ipf.whitenoise.android.core.typedReplyMediaFallback
 import dev.ipf.whitenoise.android.state.ComposerShortcut
@@ -252,6 +253,7 @@ internal fun ComposerBar(
     // a 1:1 chat has no one to disambiguate, so typing `@` stays literal).
     mentionCandidates: List<MentionComposer.Candidate> = emptyList(),
     mentionPickerEnabled: Boolean = false,
+    agentCommands: List<AgentCommandSet> = emptyList(), // #4462: slash commands from agents' session items.
     // When the conversation was just created in the same navigation step
     // (issue #321), request focus on the composer and raise the soft keyboard
     // once on entry so the user can type the first message without an extra
@@ -1268,7 +1270,29 @@ internal fun ComposerBar(
                         mentionMatches.isNotEmpty() &&
                             composerExpansion.mode == ComposerExpansionMode.Automatic
                     }
-                if (openQuery != null) {
+                val agentCommandState = remember(draftKey) { ComposerAgentCommandState() }
+                val commandList =
+                    composerAgentCommandList(agentCommands, textFieldValue, agentCommandState.openedOver).takeIf {
+                        editingMessageId == null &&
+                            openQuery == null &&
+                            composerTextMatchesEditSession &&
+                            composerExpansion.mode == ComposerExpansionMode.Automatic
+                    }
+                if (commandList != null) {
+                    AgentCommandSuggestions(
+                        commandList.matches,
+                        commandList.grouped,
+                        { set, command ->
+                            val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
+                            applyComposerFieldValue(commandList.pick(textFieldValue.text, set, command, mentions))
+                            runCatching { composerFocus.requestFocus() }
+                            composerEmojiPickerOpen = false
+                            composerEmojiPickerRequested = false
+                            attachmentSheetState.dismiss()
+                        },
+                        Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT).floatingDictationAnchor(),
+                    )
+                } else if (openQuery != null) {
                     MentionPicker(
                         modifier = Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT).floatingDictationAnchor(),
                         candidates = mentionMatches,
@@ -1374,6 +1398,7 @@ internal fun ComposerBar(
                         ) +
                         (if (startAppOwnedDictation != null) setOf(ComposerShortcut.Dictation) else emptySet()) +
                         (if (translation != null) setOf(ComposerShortcut.Translate) else emptySet()) +
+                        composerAgentCommandShortcuts(agentCommands, editing = editingMessageId != null) +
                         (
                             if (voiceRecordingController != null && editingMessageId == null) {
                                 setOf(ComposerShortcut.VoiceNote)
@@ -1465,11 +1490,15 @@ internal fun ComposerBar(
                             }
                         }
                     }
+                val commandsShortcut =
+                    rememberComposerCommandsShortcut(agentCommandState, textState, composerFocus) {
+                        applyComposerFieldValue(it)
+                    }
                 val toolbarBindings =
                     rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
                         toolbar = renderedToolbar,
-                        attachmentActions = attachmentActions,
+                        attachmentActions = attachmentActions + (ComposerShortcut.Commands to commandsShortcut),
                         transactionActive = transactionActive,
                         draftEditsOpen = voicePhase == VoiceComposerPhase.Idle,
                         menuOffersDraftEdits =
