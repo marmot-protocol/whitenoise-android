@@ -241,13 +241,19 @@ class FriendsOnMarmotDiscoveryTest {
             advanceTimeBy(TIMING.pollMillis)
             assertEquals(reads + 1, reader.pageCursors.size)
             assertEquals(2, discovery.state.value.checked)
-            advanceTimeBy(TIMING.rowRereadMillis - TIMING.pollMillis)
+
+            // Within six seconds of that read, more progress alone does not page the rows again.
+            reader.statusValue = status(running, operationId = 6uL, completed = 2u)
+            advanceTimeBy(TIMING.pollMillis)
             assertEquals(reads + 1, reader.pageCursors.size)
 
+            // A new ready follow rereads at once, and a failed reread is retried on the next poll.
             reader.rows = listOf(reader.rows[0], reader.rows[1], row(2, READY, checkedAt = now()))
             reader.statusValue = status(running, operationId = 6uL, completed = 2u, ready = 1u)
             reader.pageFailure = MarmotKitException.Runtime("offline")
+            val attempts = reader.pageAttempts
             advanceTimeBy(TIMING.pollMillis)
+            assertEquals(attempts + 1, reader.pageAttempts)
             assertEquals(emptyList<String>(), discovery.state.value.readyIds)
             reader.pageFailure = null
             advanceTimeBy(TIMING.pollMillis)
@@ -740,6 +746,7 @@ class FriendsOnMarmotDiscoveryTest {
         val cancelled = mutableListOf<ULong>()
         var refreshes = 0
         var statusReads = 0
+        var pageAttempts = 0
         var onCancel: suspend () -> Unit = {}
 
         /** Receives the rows a page read captured and returns the rows it reports. */
@@ -754,6 +761,7 @@ class FriendsOnMarmotDiscoveryTest {
             after: String?,
             limit: UInt,
         ): FollowAvailabilityPageFfi {
+            pageAttempts++
             pageFailure?.let { throw it }
             pageCursors += after
             val visible = onPage(rows)
