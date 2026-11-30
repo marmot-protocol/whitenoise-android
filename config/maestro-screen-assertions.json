@@ -2397,11 +2397,11 @@
         {
           "case": "presentation-modal-group-change-catchingup",
           "selector": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "scope": "Actual app-level question for a catching-up refusal with Wait/Back/reopen and the Continue anyway callback; the answer reaches only the fixture, never acknowledge or a group change. Undelivered and invite wording are pinned by GroupChangeConfirmationScreenshotTest.",
           "entry_assertion": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "visible_on_entry": true
         }
@@ -7226,6 +7226,15 @@
       "bindings": [],
       "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
       "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
+      "symbol": "LinkedDevicesChatSyncInfoSheet",
+      "bindings": [],
+      "remaining": "This explanation opens only on an account with linked devices: from the chat list's missing-chats notice on a newly linked device, or from Devices while MDK counts chats closed to linked devices, which it reports only once the account has linked devices. The single-emulator runner cannot provide that; JVM tests cover its states and SET-091 the device check.",
+      "second_device": [
+        "SET-091"
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",

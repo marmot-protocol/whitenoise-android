@@ -106,10 +106,15 @@ private fun settingsRouteEndpoint(
     )
 }
 
-/** A caller declares the actual native group; absent outlines never acquire synthetic chrome. */
+/**
+ * A caller declares the actual native group; absent outlines never acquire synthetic chrome. [verticalSpan] gives
+ * the group's top and bottom relative to the measured node's top, for a lazy list whose rows are not all composed;
+ * when it returns null no row is placed and the group is removed from the page. Without it the outline is the
+ * measured node. [viewport] is the scroll viewport the outline reports to, the enclosing native viewport by default.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 internal fun rememberSettingsNativeSurface(
     destination: Any?,
     fill: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -119,6 +124,8 @@ internal fun rememberSettingsNativeSurface(
     registrationToken: Any? = null,
     strokeColor: Color = if (isAmoledSurfaceTheme()) MaterialTheme.colorScheme.outline else Color.Unspecified,
     onMeasured: ((SurfaceMorphCard?) -> Unit)? = null,
+    verticalSpan: (() -> Pair<Float, Float>?)? = null,
+    viewport: Any? = LocalSettingsNativeViewport.current,
 ): Pair<Modifier, () -> Boolean> {
     val morph = LocalSettingsCardMorph.current
     val page = morph?.page
@@ -127,7 +134,6 @@ internal fun rememberSettingsNativeSurface(
     val direction = LocalLayoutDirection.current
     val outline = strokeColor
     val token = registrationToken ?: remember(page, destination, surface) { Any() }
-    val viewport = LocalSettingsNativeViewport.current
     val identity = LocalSettingsSearchItemKey.current to surface
     val width = with(density) { ceil(1.dp.toPx()) }
     DisposableEffect(page, token, onMeasured) {
@@ -151,7 +157,12 @@ internal fun rememberSettingsNativeSurface(
                     androidx.compose.ui.geometry
                         .Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()),
                 )
-            val rect = Rect(measured.left + inset, measured.top, measured.right - inset, measured.bottom)
+            val rect = measured.nativeOutline(inset, verticalSpan)
+            if (rect == null) {
+                // A lazy list with none of its group's rows placed has no group on screen.
+                page?.removeDestination(token)
+                return@onGloballyPositioned
+            }
             val corners =
                 when (val native = shape.createOutline(rect.size, direction, density)) {
                     is Outline.Rounded -> native.roundRect
@@ -176,6 +187,15 @@ internal fun rememberSettingsNativeSurface(
             onMeasured?.invoke(endpoint.bubbleCard())
         }
     return modifier to { false }
+}
+
+/** The measured outline inset horizontally; a lazy list's [verticalSpan] sets its group's vertical extent. */
+private fun Rect.nativeOutline(
+    inset: Float,
+    verticalSpan: (() -> Pair<Float, Float>?)?,
+): Rect? {
+    val span = if (verticalSpan == null) 0f to height else verticalSpan()
+    return span?.let { (from, to) -> Rect(left + inset, top + from, right - inset, top + to) }
 }
 
 /** Row reports belong to the existing group instance and carry only native stroke geometry. */

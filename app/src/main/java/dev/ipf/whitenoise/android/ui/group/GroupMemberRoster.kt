@@ -1,0 +1,251 @@
+package dev.ipf.whitenoise.android.ui.group
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
+import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
+import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
+import dev.ipf.whitenoise.android.ui.settings.rememberViewport
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
+import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import java.util.Locale
+
+/** Lazy content type shared by every member card on the Members page. */
+internal const val GROUP_MEMBER_ROW_CONTENT_TYPE = "group-member"
+
+/** The Members page lists its roster header as lazy item 0, so the member cards start at item 1. */
+internal const val GROUP_MEMBER_FIRST_LAZY_INDEX = 1
+
+/**
+ * #612 order: you first, then other admins, then everyone else, each alphabetical by display name with the
+ * member id as a stable tiebreaker. Keys are folded once per member, so a sort allocates N strings, not one
+ * per comparison. lowercase(Locale.ROOT) keeps the order the same in every device locale (e.g. Turkish I).
+ */
+internal fun groupMembersInDisplayOrder(
+    members: List<AppGroupMemberRecordFfi>,
+    titlesByHex: Map<String, String?>,
+    isSelf: (AppGroupMemberRecordFfi) -> Boolean,
+    isAdmin: (AppGroupMemberRecordFfi) -> Boolean,
+): List<AppGroupMemberRecordFfi> =
+    members
+        .map { member ->
+            MemberSortKey(
+                member,
+                !isSelf(member),
+                !isAdmin(member),
+                titlesByHex[member.memberIdHex]?.lowercase(Locale.ROOT).orEmpty(),
+                member.memberIdHex.lowercase(Locale.ROOT),
+            )
+        }.sortedWith(MemberSortKey.ORDER)
+        .map { it.member }
+
+private class MemberSortKey(
+    val member: AppGroupMemberRecordFfi,
+    val other: Boolean,
+    val nonAdmin: Boolean,
+    val title: String,
+    val id: String,
+) {
+    companion object {
+        val ORDER: Comparator<MemberSortKey> =
+            compareBy<MemberSortKey> { it.other }
+                .thenBy { it.nonAdmin }
+                .thenBy { it.title }
+                .thenBy { it.id }
+    }
+}
+
+/** The sorted roster and the part of it shown: a search match, the inline preview or everyone. */
+internal data class GroupMemberRosterLists(
+    val displayed: List<AppGroupMemberRecordFfi>,
+    val visible: List<AppGroupMemberRecordFfi>,
+)
+
+/** Lazy keys must be unique: a member listed twice keeps its id on the first row and gains a suffix after. */
+internal fun groupMemberRowKeys(members: List<AppGroupMemberRecordFfi>): List<String> {
+    val seen = HashMap<String, Int>(members.size)
+    return members.map { member ->
+        val occurrence = (seen[member.memberIdHex] ?: 0) + 1
+        seen[member.memberIdHex] = occurrence
+        if (occurrence == 1) member.memberIdHex else "${member.memberIdHex}#$occurrence"
+    }
+}
+
+/**
+ * The native roster group the member cards register with, and the modifier that reports its outline. A lazy
+ * Members page roster also owns its list's scroll [viewport], which the list provides to its rows.
+ */
+internal class GroupMemberRosterSurface(
+    val token: Any,
+    val modifier: Modifier,
+    val suppressChrome: () -> Boolean,
+    val viewport: Any? = null,
+)
+
+/**
+ * Registers the roster with the settings route morph in [viewport]. The inline preview measures the column holding
+ * its rows; the lazy Members page passes [verticalSpan] so the list reports the roster span from its placed cards.
+ */
+@Composable
+internal fun rememberGroupMemberRosterSurface(
+    morphKey: Any,
+    membersExpanded: Boolean,
+    viewport: Any? = LocalSettingsNativeViewport.current,
+    verticalSpan: (() -> Pair<Float, Float>?)? = null,
+): GroupMemberRosterSurface {
+    val token = remember(morphKey, membersExpanded) { Any() }
+    val border = amoledOutlineBorder()
+    val (modifier, suppressChrome) =
+        rememberSettingsNativeSurface(
+            destination = if (membersExpanded) "members" else null,
+            surface = "members-roster",
+            horizontalInset = 16.dp,
+            registrationToken = token,
+            strokeColor = if (border != null) Color.White else Color.Unspecified,
+            verticalSpan = verticalSpan,
+            viewport = viewport,
+        )
+    return GroupMemberRosterSurface(token, modifier, suppressChrome)
+}
+
+/**
+ * The lazy Members page roster. It measures the list as its own scroll viewport, so the route morph clips the
+ * roster to the Members list (below any feedback banner), not to the page it was opened from. The outline spans
+ * the [memberCount] cards from those placed (see [placedMemberSpan]); apply [GroupMemberRosterSurface.modifier]
+ * to the list.
+ */
+@Composable
+internal fun rememberMembersPageRoster(
+    morphKey: Any,
+    membersExpanded: Boolean,
+    listState: LazyListState,
+    memberCount: Int,
+): GroupMemberRosterSurface {
+    val (viewport, measureViewport) = rememberViewport()
+    val roster =
+        rememberGroupMemberRosterSurface(morphKey, membersExpanded, viewport) {
+            listState.placedMemberSpan(memberCount)
+        }
+    val modifier = measureViewport.then(roster.modifier)
+    return GroupMemberRosterSurface(roster.token, modifier, roster.suppressChrome, viewport)
+}
+
+/**
+ * Vertical extent of the whole roster of [memberCount] cards relative to the list's top. Rows
+ * outside the viewport are not composed, so the edges past the placed cards are extended by the average placed
+ * pitch. The outline keeps the full roster's geometry: its rounded ends sit at the real first and last card and
+ * stay outside the viewport while the list is scrolled into the middle. Null when no member card is placed.
+ */
+internal fun LazyListState.placedMemberSpan(memberCount: Int): Pair<Float, Float>? {
+    val members = GROUP_MEMBER_FIRST_LAZY_INDEX until GROUP_MEMBER_FIRST_LAZY_INDEX + memberCount
+    val info = layoutInfo
+    val origin = info.viewportStartOffset
+    // Only cards crossing the viewport: a pinned item can be laid out next to them away from its real position.
+    val placed =
+        info.visibleItemsInfo.filter {
+            it.index in members && it.offset + it.size > origin && it.offset < info.viewportEndOffset
+        }
+    val first = placed.firstOrNull() ?: return null
+    val last = placed.last()
+    val pitch = (last.offset + last.size - first.offset).toFloat() / placed.size
+    val top = first.offset - origin - (first.index - members.first) * pitch
+    val bottom = last.offset + last.size - origin + (members.last - last.index) * pitch
+    return top to bottom
+}
+
+/**
+ * Lays out [content] in a column and keeps the enclosing lazy item composed while [pinned]. The Members page pins
+ * its header while search is open, so scrolling a long match list does not dispose the field, its focus or its
+ * reveal animation.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PinnedWhile(
+    pinned: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val container = LocalPinnableContainer.current
+    DisposableEffect(container, pinned) {
+        val handle = if (pinned) container?.pin() else null
+        onDispose { handle?.release() }
+    }
+    Column(content = content)
+}
+
+/** One roster card: row taps open the profile sheet, which carries the admin actions (#444/#635 scope rules). */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun GroupMemberRosterRow(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    member: AppGroupMemberRecordFfi,
+    index: Int,
+    count: Int,
+    isSelfRow: Boolean,
+    mutationPending: Boolean,
+    nativeGroup: Any,
+    suppressChrome: () -> Boolean,
+) {
+    // Only another member with a presentable identity has a profile to
+    // open, so self and unresolved rows stay inert and chevron-free.
+    val profileNpub = if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
+    val opensProfile = profileNpub.isNotBlank()
+    val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
+    // The title actually shown decides: a member titled by their own key copies it (#3565).
+    val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
+    val profileLaunch =
+        rememberMeasuredControlClick { origin ->
+            appState.presentProfile(profileNpub, origin = origin)
+        }
+    ChatInfoMemberCard(
+        index = index,
+        count = count,
+        suppressChrome = suppressChrome,
+        nativeGroup = nativeGroup,
+        nativeKey = member.memberIdHex,
+        modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
+    ) {
+        PersonRow(
+            segmented = false,
+            title = memberTitle,
+            subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
+            publicKey = profileNpub.takeIf { titleIsKey },
+            publicKeyInTitle = true,
+            avatarSeed = member.memberIdHex,
+            avatarUrl = controller.memberAvatarUrl(member),
+            followedAccount = member.memberIdHex,
+            modifier =
+                if (index == 0) {
+                    profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
+                } else {
+                    profileLaunch.first
+                },
+            onClick = if (opensProfile) profileLaunch.second else null,
+            trailing =
+                if (opensProfile) {
+                    { ChatInfoRowChevron() }
+                } else {
+                    null
+                },
+            avatarDomain = AvatarImageLoader.publicProfiles(),
+        )
+    }
+}

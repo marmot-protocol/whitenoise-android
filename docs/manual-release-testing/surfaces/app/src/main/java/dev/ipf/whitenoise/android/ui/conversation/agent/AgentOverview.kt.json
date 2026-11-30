@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
         "anchor": "fun AgentActionsGroup(",
         "test_ids": [
-          "CON-064"
+          "CON-064",
+          "CON-070"
         ]
       },
       {
@@ -40,7 +41,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
         "anchor": "fun AgentOverviewSection(",
         "test_ids": [
-          "CON-064"
+          "CON-064",
+          "CON-070"
         ]
       },
       {
@@ -48,7 +50,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
         "anchor": "fun AgentOverviews(",
         "test_ids": [
-          "CON-064"
+          "CON-064",
+          "CON-070"
         ]
       },
       {
@@ -121,6 +124,14 @@
         "anchor": "R.string.agent_session_new",
         "test_ids": [
           "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_session_title_as_group_name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "R.string.agent_session_title_as_group_name",
+        "test_ids": [
+          "CON-070"
         ]
       },
       {

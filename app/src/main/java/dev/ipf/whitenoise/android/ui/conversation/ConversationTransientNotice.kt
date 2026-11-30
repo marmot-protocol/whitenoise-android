@@ -17,7 +17,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberTopNoticeSlot
  * of the transcript overlay prevents a banner from covering day separators, loading rows and empty states at any
  * font scale, and keeping it at the top leaves the composer's height, line capacity and position untouched while
  * the transcript absorbs the row (#3312). While this conversation owns the banners it shows its own scoped notices,
- * app-wide confirmations and snackbars, and a notice scoped to any other conversation never renders here.
+ * app-wide confirmations and snackbars, and a notice scoped to any other conversation never renders here. The
+ * chat's lasting [persistentNotice], such as the admin's linked-devices banner, sits below them.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -26,6 +27,7 @@ internal fun ConversationTransientNoticeLayout(
     accountRef: String?,
     groupIdHex: String,
     modifier: Modifier = Modifier,
+    persistentNotice: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     val slot = rememberTopNoticeSlot()
@@ -35,6 +37,7 @@ internal fun ConversationTransientNoticeLayout(
             notice = notice,
             scope = accountRef?.let { ConversationNoticeDestination(it, groupIdHex) },
         )
+        persistentNotice()
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f),
             content = content,
