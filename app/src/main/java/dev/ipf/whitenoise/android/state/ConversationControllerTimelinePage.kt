@@ -109,11 +109,12 @@ internal fun ConversationController.trimStateForWindowReplacement() {
 }
 
 /**
- * Warms existing local profile presentation state and, for a page that names
- * them, cached event cards. MainShell keeps a prepared chat-list tap on its
- * source page until this initial warm completes, preventing sender metadata
- * from remeasuring bubbles during the route transition. A page with cards is
- * also held unpublished until then, so no open path shows a card unwarmed.
+ * Warms existing local profile presentation state, the newest images' persisted
+ * display thumbnails and, for a page that names them, cached event cards.
+ * MainShell keeps a prepared chat-list tap on its source page until this
+ * initial warm completes, preventing sender metadata from remeasuring bubbles
+ * and images from appearing in steps during the route transition. A page with
+ * cards is also held unpublished until then, so no open path shows a card unwarmed.
  */
 internal fun ConversationController.scheduleProfilePresentationWarm(
     records: List<TimelineMessageRecordFfi>,
@@ -126,6 +127,7 @@ internal fun ConversationController.scheduleProfilePresentationWarm(
             senders = initialPresentationProfileSenders(records),
             eventCardRecords = records.filter(::mayRenderNostrEventCard),
             hydratedRecords = hydratedRecords,
+            displayThumbnails = initialPresentationThumbnailTargets(records),
         ),
     )
 }

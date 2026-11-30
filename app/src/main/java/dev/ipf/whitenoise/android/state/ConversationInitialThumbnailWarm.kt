@@ -1,0 +1,67 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+
+/** One still image on a conversation's first page whose persisted display thumbnail is read before the route opens. */
+internal data class InitialThumbnailTarget(
+    val messageIdHex: String,
+    val attachmentIndex: Int,
+    val reference: MediaAttachmentReferenceFfi,
+)
+
+/**
+ * The still images of the newest rows on [records], newest first and at most [maxAttachments]. These are the rows an
+ * opened conversation shows first. Animated and video media keep their own decoders, so they are not read here.
+ */
+internal fun initialPresentationThumbnailTargets(
+    records: List<TimelineMessageRecordFfi>,
+    maxAttachments: Int = INITIAL_PRESENTATION_THUMBNAIL_LIMIT,
+): List<InitialThumbnailTarget> =
+    records
+        .filter { !it.deleted && it.media.isNotEmpty() }
+        .sortedWith(NEWEST_TIMELINE_RECORD_FIRST)
+        .asSequence()
+        .flatMap { record ->
+            MessageAttachments
+                .accepted(record.media)
+                .asSequence()
+                .filter { (_, reference) ->
+                    MediaReferenceSupport.isImageMedia(reference) &&
+                        MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
+                }.map { (index, reference) -> InitialThumbnailTarget(record.messageIdHex, index, reference) }
+        }.take(maxAttachments.coerceAtLeast(0))
+        .toList()
+
+/**
+ * Reads the persisted display thumbnails of [targets] into the memory cache their bubbles read on their first frame,
+ * so an opened conversation shows those images at once instead of a tint, then a thumbhash, then the image.
+ *
+ * This is the bubble's own derivative read, made earlier: the same account and source fences, the same native
+ * retention check, and no original read, transfer or download-policy change. Reads run off the main thread side by
+ * side and each lands in memory as soon as it is read, so a budget that cancels the warm keeps what already arrived.
+ * A miss leaves the bubble's own load in charge, as before.
+ */
+internal suspend fun ConversationController.warmInitialDisplayThumbnails(targets: List<InitialThumbnailTarget>) =
+    coroutineScope {
+        for (target in targets) {
+            val messageIdHex = target.messageIdHex
+            val index = target.attachmentIndex
+            if (thumbnailEntryFor(messageIdHex, index) != null) continue
+            val request = displayThumbnailRequest(messageIdHex, index, target.reference) ?: continue
+            launch {
+                val nativeState = displayAttachmentNativeState(messageIdHex, index) ?: return@launch
+                val thumbnail =
+                    appState.readDisplayThumbnail(request, maxEdgePx = 0, nativeState = nativeState) ?: return@launch
+                cacheThumbnail(messageIdHex, index, thumbnail.bitmap, thumbnail.maxEdgePx)
+            }
+        }
+    }
+
+/** The first page's newest still images read ahead of the route; enough to fill an opened conversation's screen. */
+private const val INITIAL_PRESENTATION_THUMBNAIL_LIMIT = 6

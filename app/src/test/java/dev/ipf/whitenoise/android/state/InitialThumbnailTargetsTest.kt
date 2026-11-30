@@ -1,0 +1,43 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
+import dev.ipf.whitenoise.android.ui.conversation.nostr.eventCardTimelineRecord
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class InitialThumbnailTargetsTest {
+    /** The newest rows' still images come first whatever the page order, and only up to the limit. */
+    @Test
+    fun newestStillImagesComeFirstUpToTheLimit() {
+        val records = listOf(imageRow("old", 1uL), imageRow("new", 3uL), imageRow("middle", 2uL))
+
+        val targets = initialPresentationThumbnailTargets(records, maxAttachments = 2)
+
+        assertEquals(listOf("new", "middle"), targets.map { it.messageIdHex })
+    }
+
+    /** Deleted rows, videos and animated images are not read; protocol attachment indexes are kept. */
+    @Test
+    fun onlyLiveStillImagesAreReadWithTheirProtocolIndex() {
+        val video = reference(1).copy(mediaType = "video/mp4", fileName = "clip.mp4")
+        val gif = reference(2).copy(mediaType = "image/gif", fileName = "loop.gif")
+        val mixed =
+            eventCardTimelineRecord("mixed", "", timelineAt = 2uL)
+                .copy(media = MessageAttachments.acceptedOutcomes(listOf(video, gif, reference(3))))
+        val deleted = imageRow("deleted", 3uL).copy(deleted = true)
+
+        val targets = initialPresentationThumbnailTargets(listOf(mixed, deleted))
+
+        assertEquals(listOf(InitialThumbnailTarget("mixed", 2, reference(3))), targets)
+    }
+
+    /** A received row carrying one synthetic still image. */
+    private fun imageRow(
+        id: String,
+        timelineAt: ULong,
+    ): TimelineMessageRecordFfi =
+        eventCardTimelineRecord(id, "", timelineAt = timelineAt)
+            .copy(media = MessageAttachments.acceptedOutcomes(listOf(reference(0))))
+}

@@ -923,6 +923,7 @@ class ConversationController(
             scope = controllerScope,
             warmProfiles = { senders -> appState.warmProfilePresentationsBlocking(senders) },
             warmEventCards = { work -> eventCardPresentation.warmInitialEventCards(work) },
+            warmDisplayThumbnails = { targets -> warmInitialDisplayThumbnails(targets) },
             onReady = {
                 // Rows and the readiness flag change together, so the opened route never sees a held page.
                 releaseInitialPageEventCardHold()

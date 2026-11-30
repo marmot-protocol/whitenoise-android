@@ -211,10 +211,96 @@ class ConversationInitialPresentationWarmCoordinatorTest {
             assertTrue(released)
         }
 
+    /** Display thumbnails alone hold readiness until they are in memory, so the opened bubbles compose with them. */
+    @Test
+    fun displayThumbnailsAreCachedBeforeReadinessIsPublished() =
+        runTest {
+            val read = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            var warmed: List<InitialThumbnailTarget>? = null
+            val coordinator =
+                coordinator(
+                    warmDisplayThumbnails = { targets ->
+                        warmed = targets
+                        read.await()
+                        events += "thumbnails cached"
+                    },
+                    onReady = { events += "ready" },
+                )
+
+            coordinator.prepare(InitialPresentationWarmWork(senders = emptyList(), displayThumbnails = thumbnails()))
+            runCurrent()
+            assertEquals(emptyList<String>(), events)
+            read.complete(Unit)
+            runCurrent()
+
+            assertEquals(thumbnails(), warmed)
+            assertEquals(listOf("thumbnails cached", "ready"), events)
+        }
+
+    /** A thumbnail read that never settles still opens the route at the profile budget, and is cancelled there. */
+    @Test
+    fun aNeverSettlingThumbnailReadStillPublishesAtTheProfileBudget() =
+        runTest {
+            var readyAt: Long? = null
+            var thumbnailWarmCancelled = false
+            val coordinator =
+                coordinator(
+                    warmProfiles = {},
+                    warmDisplayThumbnails = {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            thumbnailWarmCancelled = true
+                        }
+                    },
+                    onReady = { readyAt = currentTime },
+                )
+
+            coordinator.prepare(InitialPresentationWarmWork(listOf("sender"), displayThumbnails = thumbnails()))
+            advanceTimeBy(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS - 1L)
+            runCurrent()
+            assertEquals(null, readyAt)
+            advanceTimeBy(1L)
+            runCurrent()
+
+            assertEquals(INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS, readyAt)
+            assertTrue(thumbnailWarmCancelled)
+        }
+
+    /** A failing thumbnail read never cancels the profile warm beside it, which still settles readiness. */
+    @Test
+    fun aFailedThumbnailReadDoesNotCancelTheProfileWarm() =
+        runTest {
+            val profiles = CompletableDeferred<Unit>()
+            var profilesWarmed = false
+            var readyCount = 0
+            val coordinator =
+                coordinator(
+                    profileBudgetMillis = 10_000L,
+                    warmProfiles = {
+                        profiles.await()
+                        profilesWarmed = true
+                    },
+                    warmDisplayThumbnails = { error("synthetic read failure") },
+                    onReady = { readyCount += 1 },
+                )
+
+            coordinator.prepare(InitialPresentationWarmWork(listOf("sender"), displayThumbnails = thumbnails()))
+            runCurrent()
+            assertEquals(0, readyCount)
+            profiles.complete(Unit)
+            runCurrent()
+
+            assertTrue(profilesWarmed)
+            assertEquals(1, readyCount)
+        }
+
     /** A coordinator over [this] test scope with the production budgets unless a test overrides them. */
     private fun TestScope.coordinator(
         warmProfiles: suspend (List<String>) -> Unit = {},
         warmEventCards: suspend (InitialPresentationWarmWork) -> Unit = {},
+        warmDisplayThumbnails: suspend (List<InitialThumbnailTarget>) -> Unit = {},
         onReady: () -> Unit,
         profileBudgetMillis: Long = INITIAL_PRESENTATION_PROFILE_WARM_BUDGET_MILLIS,
     ) = ConversationInitialPresentationWarmCoordinator(
@@ -222,8 +308,15 @@ class ConversationInitialPresentationWarmCoordinatorTest {
         warmProfiles = warmProfiles,
         warmEventCards = warmEventCards,
         onReady = onReady,
+        warmDisplayThumbnails = warmDisplayThumbnails,
         profileBudgetMillis = profileBudgetMillis,
     )
+
+    /** One synthetic image attachment for the thumbnail warm. */
+    private fun thumbnails(): List<InitialThumbnailTarget> {
+        val image = MediaDownloadIntegrationFixture.reference(0)
+        return listOf(InitialThumbnailTarget("m", 0, image))
+    }
 
     /** A timeline record whose text names an event card. */
     private fun cardRecord(): TimelineMessageRecordFfi = eventCardTimelineRecord("m", "nostr:note1example")

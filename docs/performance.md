@@ -112,6 +112,20 @@ typically 23 to 36 ms on a Pixel 9a and at most the budget. Live windows
 arriving meanwhile queue behind the one being read, as they queue behind any
 apply.
 
+### First-page image thumbnails
+
+The same first-page warm reads the persisted display thumbnails of the newest
+six still images on the page into the shared in-memory thumbnail cache, so an
+image bubble's first frame after a process start shows its picture instead of
+a tint, then a thumbhash, then the picture. Each read is the bubble's own
+derivative read moved earlier: it checks the same account, source and
+native-retention fences, runs off the main thread, never reads an original or
+starts a transfer, and ignores download settings exactly as the bubble does
+for a thumbnail it already holds. The reads share the 100 ms profile budget,
+so a chat-list open never waits longer than before: what is read in time is
+in memory when the route opens, and the rest load in their bubbles as before.
+Animated images and video keep their own decoders and are not read here.
+
 ### Conversation history pages
 
 `op=chat_history_page` covers one page of history in either direction: older,
