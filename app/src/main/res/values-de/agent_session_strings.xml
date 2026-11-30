@@ -67,4 +67,5 @@
     <string name="agent_rights_nobody">Niemand</string>
     <string name="agent_overview_commands">Befehle</string>
     <string name="agent_overview_activity">Aktivität</string>
+    <string name="agent_session_title_as_group_name">Als Gruppennamen verwenden</string>
 </resources>

@@ -165,3 +165,26 @@ private fun AgentItem.belongsTo(session: String?): Boolean =
         this.session == session
 
 private fun AgentItem.isRefusal(): Boolean = (body as? AgentItemBody.Notice)?.kind == AgentNoticeKind.Refused
+
+/** Naming the group after the agent's session title: the [name] it would get and whether [onRename] may run now. */
+@Immutable
+internal data class AgentGroupRename(
+    val name: String,
+    val enabled: Boolean,
+    val onRename: () -> Unit,
+)
+
+/**
+ * The session's [title] on one line as the group's new name, or null when there is no title or [groupName] already
+ * reads the same.
+ */
+internal fun sessionTitleGroupName(
+    title: String?,
+    groupName: String,
+): String? =
+    title
+        ?.replace(WhitespaceRun, " ")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != groupName.trim() }
+
+private val WhitespaceRun = Regex("\\s+")

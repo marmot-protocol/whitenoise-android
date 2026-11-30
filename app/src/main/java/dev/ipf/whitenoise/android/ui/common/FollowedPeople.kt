@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
+import java.util.Locale
+import java.util.Objects
 
 /**
  * The people the active account follows, as canonical lowercase public-key hex. MDK owns the list; this is the
@@ -45,14 +47,43 @@ import kotlinx.coroutines.flow.merge
 @Immutable
 internal class FollowedPeople(
     private val accountIdsHex: Set<String>,
+    /** The account whose list was read; null when no list was read, so the snapshot answers nobody's relationship. */
+    private val accountRef: String? = null,
+    /** The app's relationship revision when the read started; a later follow change makes the read stale. */
+    private val relationshipRevision: Long? = null,
 ) {
     /** Whether [accountIdHex] is followed; null, npub and non-canonical references are never matched. */
     fun contains(accountIdHex: String?): Boolean = accountIdHex != null && accountIdHex in accountIdsHex
 
-    // Equal lists compare equal, so a re-read that finds nothing new does not recompose every avatar.
-    override fun equals(other: Any?): Boolean = other is FollowedPeople && other.accountIdsHex == accountIdsHex
+    /**
+     * Whether [accountRef] follows [accountIdHex] according to this read, or null when the snapshot holds no list for
+     * that account or was read before the follow change that set [relationshipRevision]. Unlike [contains], a read
+     * list answers "not followed" too. The revision moves only for follow changes made in this app, so a change synced
+     * from another device can leave the answer behind until the next read replaces the list.
+     */
+    fun followingOrNull(
+        accountRef: String?,
+        relationshipRevision: Long,
+        accountIdHex: String?,
+    ): Boolean? {
+        val readForAccount = accountRef != null && accountRef == this.accountRef
+        if (!readForAccount || relationshipRevision != this.relationshipRevision || accountIdHex == null) return null
+        return accountIdHex.lowercase(Locale.ROOT) in accountIdsHex
+    }
 
-    override fun hashCode(): Int = accountIdsHex.hashCode()
+    /**
+     * Equal lists read for the same account and revision compare equal, so a re-read that finds nothing new does not
+     * recompose every avatar.
+     */
+    override fun equals(other: Any?): Boolean {
+        if (other !is FollowedPeople) return false
+        return other.accountIdsHex == accountIdsHex &&
+            other.accountRef == accountRef &&
+            other.relationshipRevision == relationshipRevision
+    }
+
+    /** Hashes the same fields [equals] compares. */
+    override fun hashCode(): Int = Objects.hash(accountIdsHex, accountRef, relationshipRevision)
 
     companion object {
         val None = FollowedPeople(emptySet())
@@ -61,10 +92,13 @@ internal class FollowedPeople(
         fun of(
             follows: Collection<String>,
             ownAccountIdHex: String?,
+            accountRef: String? = null,
+            relationshipRevision: Long? = null,
         ): FollowedPeople {
             val ids = follows.toHashSet()
             ownAccountIdHex?.let(ids::remove)
-            return if (ids.isEmpty()) None else FollowedPeople(ids)
+            if (ids.isEmpty() && accountRef == null) return None
+            return FollowedPeople(ids, accountRef, relationshipRevision)
         }
     }
 }
@@ -110,6 +144,8 @@ internal fun rememberFollowedPeople(appState: WhiteNoiseAppState): FollowedPeopl
                 .drop(1)
                 .debounce(FOLLOWED_PEOPLE_READ_DEBOUNCE_MILLIS),
         ).conflate().collect {
+            // Taken before the read, so a follow change landing during it leaves this list on the older revision.
+            val revision = appState.relationshipRevision
             val follows =
                 try {
                     appState.marmotIo { accountFollows(accountRef) }
@@ -118,7 +154,7 @@ internal fun rememberFollowedPeople(appState: WhiteNoiseAppState): FollowedPeopl
                 } catch (_: Exception) {
                     return@collect
                 }
-            followed = FollowedPeople.of(follows, ownAccountIdHex)
+            followed = FollowedPeople.of(follows, ownAccountIdHex, accountRef, revision)
         }
     }
     return followed

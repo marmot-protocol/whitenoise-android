@@ -2638,9 +2638,14 @@
     <string name="error_directory_lookup_incomplete">Bu kişinin eklenip eklenemeyeceğini kontrol etmeyi bitiremedik. Bağlantınızı kontrol edin, sonra tekrar deneyin.</string>
     <string name="error_directory_lookup_incomplete_for">%1$s kişisinin eklenip eklenemeyeceğini kontrol etmeyi bitiremedik. Bağlantınızı kontrol edin, sonra tekrar deneyin.</string>
     <string name="error_message_not_editable">Bu mesaj artık düzenlenemez.</string>
-    <string name="group_change_catching_up_title">Bu sohbet güncel olmayabilir</string>
-    <string name="group_change_catching_up_message">Bu sohbet bu cihazda güncel olmayabilir. Grubu şimdi değiştirmek onu herkes için bölebilir. Eşitlenmesini beklemek mi yoksa yine de devam etmek mi istersiniz?</string>
-    <string name="group_change_catching_up_invite_message">Bu sohbet bu cihazda güncel olmayabilir. Grup ilerlemişse, şimdi davet ettiğiniz kişiler artık çalışmayan bir davet alabilir ve grup herkes için bölünebilir. Eşitlenmesini beklemek mi yoksa yine de davet etmek mi istersiniz?</string>
+    <string name="group_change_catching_up_title">Grup hâlâ eşitleniyor</string>
+    <string name="group_change_catching_up_message">Bu cihazda bu grubun son değişiklikleri eksik. Grubu şimdi değiştirmek onu herkes için bölebilir.</string>
+    <string name="group_change_catching_up_invite_message">Bu cihazda bu grubun son değişiklikleri eksik. Şimdi davet etmek grubu herkes için bölebilir ve davet çalışmayabilir.</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s ve %2$d kişi daha</item>
+        <item quantity="other">%1$s ve %2$d kişi daha</item>
+    </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Son değişikliğiniz hâlâ iletiliyor</string>
     <string name="group_change_undelivered_message">Bu gruptaki son değişikliğiniz henüz grubun tüm rölelerine ulaşmadı. Devam ederseniz yalnızca bu röleleri kullanan üyeler grubu takip edemeyebilir. Beklemek mi yoksa yine de devam etmek mi istersiniz?</string>
     <string name="group_change_wait">Bekle</string>
