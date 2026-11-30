@@ -5,7 +5,6 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
-import dev.ipf.whitenoise.android.notifications.ForegroundStartTrigger
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import kotlinx.coroutines.CompletableDeferred
@@ -51,11 +50,7 @@ internal class AndroidNativePushFallbackPlatform(
     ): Boolean = BackgroundConnectionPreferences.setEnabledDurablyIf(appContext, enabled, isStillDesired)
 
     override fun startBackgroundConnection(requestGeneration: Long): Boolean =
-        NotificationStreamForegroundService.start(
-            context = appContext,
-            trigger = ForegroundStartTrigger.CapabilityFallback,
-            capabilityFallbackGeneration = requestGeneration,
-        )
+        NotificationStreamForegroundService.startCapabilityFallback(appContext, requestGeneration)
 
     override fun stopBackgroundConnection(): Boolean = NotificationStreamForegroundService.stop(appContext)
 

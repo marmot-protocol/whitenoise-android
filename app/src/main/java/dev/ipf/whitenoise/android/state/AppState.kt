@@ -6161,7 +6161,7 @@ class WhiteNoiseAppState private constructor(
             scheduleForegroundDisplayThumbnailReconciliation()
         }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
-            notificationDelivery.startBackgroundConnectionService()
+            notificationDelivery.resumeBackgroundConnectionService()
         }
         if (foreground) notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
