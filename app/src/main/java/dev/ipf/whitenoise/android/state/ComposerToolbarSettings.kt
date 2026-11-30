@@ -7,14 +7,17 @@ private const val MAX_STORED_COMPOSER_SHORTCUTS = 128
 
 // Version 3 marks records whose unpinned voice launcher shares Send's slot.
 // Version 4 adds the draft jump shortcuts; older records gain them at their default place.
-private const val COMPOSER_TOOLBAR_RECORD_VERSION = 4
+// Version 5 adds the agent shortcut; older records gain it first on the left.
+private const val COMPOSER_TOOLBAR_RECORD_VERSION = 5
 private const val FIRST_RECORD_WITH_DRAFT_JUMPS = 4
+private const val FIRST_RECORD_WITH_AGENT = 5
 
 /** Stable presentation IDs only: callbacks, accounts and current capability never enter storage. */
 internal enum class ComposerShortcut(
     val id: String,
 ) {
     SendingIdentity("sending_identity"),
+    Agent("agent"),
     More("more"),
     Emoji("emoji"),
     Paste("paste"),
@@ -168,6 +171,9 @@ internal data class ComposerToolbarSettings(
             settings.insertOnSide(shortcut, ComposerShortcutSide.Right, Int.MAX_VALUE)
         }
 
+    /** Records saved before the agent shortcut existed keep their choices and gain it first on the left. */
+    private fun withDefaultAgent() = normalized().insertOnSide(ComposerShortcut.Agent, ComposerShortcutSide.Left, 0)
+
     companion object {
         /** Unknown IDs are ignored without scrambling surviving choices; malformed records reset safely. */
         fun decode(encoded: String?): ComposerToolbarSettings {
@@ -205,7 +211,9 @@ internal data class ComposerToolbarSettings(
                 // An unpinned voice launcher from any version now shares Send's slot.
                 val voiceEnabled = record.opt("voiceEnabled")?.let { it as Boolean } ?: true
                 val decoded = ComposerToolbarSettings(shortcuts, layout, right, voiceEnabled)
-                (if (version < FIRST_RECORD_WITH_DRAFT_JUMPS) decoded.withDefaultDraftJumps() else decoded).normalized()
+                val withJumps =
+                    if (version < FIRST_RECORD_WITH_DRAFT_JUMPS) decoded.withDefaultDraftJumps() else decoded
+                (if (version < FIRST_RECORD_WITH_AGENT) withJumps.withDefaultAgent() else withJumps).normalized()
             }.getOrElse { ComposerToolbarSettings() }
         }
     }
@@ -213,6 +221,7 @@ internal data class ComposerToolbarSettings(
 
 internal val defaultComposerShortcuts =
     listOf(
+        ComposerShortcut.Agent,
         ComposerShortcut.SendingIdentity,
         ComposerShortcut.More,
         ComposerShortcut.Emoji,

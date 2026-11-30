@@ -68,4 +68,12 @@
     <string name="agent_overview_commands">Befehle</string>
     <string name="agent_overview_activity">Aktivität</string>
     <string name="agent_session_title_as_group_name">Als Gruppennamen verwenden</string>
+    <string name="agent_composer_shortcut">Agent</string>
+    <string name="explanation_composer_agent">Zeigt den Agenten in diesem Chat und was er gerade tut. Tippe darauf, um das Modell und andere Sitzungseinstellungen des Agenten zu ändern oder seine Details zu öffnen.</string>
+    <string name="agent_selector_ready">Bereit</string>
+    <string name="agent_selector_description_ready">%1$s, bereit. Agent-Optionen</string>
+    <string name="agent_selector_description_working">%1$s, arbeitet. Agent-Optionen</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, wartet auf dich. Agent-Optionen</string>
+    <string name="agent_selector_description_waiting">%1$s, wartet auf eine Antwort. Agent-Optionen</string>
+    <string name="agent_selector_details">Agent-Details</string>
 </resources>

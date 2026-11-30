@@ -150,6 +150,8 @@ internal data class ComposerToolbarBindings(
     val onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
     val slotModifier: @Composable (ComposerShortcut) -> Modifier = { Modifier },
     val translate: ComposerTranslateToggle? = null,
+    /** The chat's agent selector, drawn in the [ComposerShortcut.Agent] slot. */
+    val agent: (@Composable (Modifier) -> Unit)? = null,
 )
 
 /**

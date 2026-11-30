@@ -1,0 +1,125 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
+import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Which agent the composer's button shows, and which of its settings the menu lets the viewer change. */
+class AgentSelectorModelTest {
+    /** Waiting for you beats working, which beats waiting for someone else, which beats idle. */
+    @Test
+    fun theMostUrgentAgentComesFirst() {
+        val agents =
+            listOf(
+                agent("a", AgentStatus.Idle, 40u),
+                agent("b", AgentStatus.Waiting, 30u),
+                agent("c", AgentStatus.Working, 20u),
+                agent("d", AgentStatus.WaitingForYou, 10u),
+            )
+        assertEquals(listOf("d", "c", "b", "a"), agents.byUrgency().map { it.key })
+    }
+
+    /** Among agents with the same status, the most recently active comes first. */
+    @Test
+    fun recentActivityBreaksTies() {
+        val agents =
+            listOf(
+                agent("old", AgentStatus.Working, 10u),
+                agent("new", AgentStatus.Working, 30u),
+                agent("idle", AgentStatus.Idle, 50u),
+                agent("middle", AgentStatus.Working, 20u),
+            )
+        assertEquals(listOf("new", "middle", "old", "idle"), agents.byUrgency().map { it.key })
+    }
+
+    /** With every gate open, each setting the viewer has the right for is enabled; only settings with options open. */
+    @Test
+    fun openGatesEnableSettingsWithRights() {
+        val rights = AgentSessionRights(prompt = AgentRightHolders.Everyone, approve = members(OTHER))
+        val settings = agentSelectorSettings(overview(rights = rights), VIEWER, readOnly = false, requestIdle = true)
+
+        assertEquals(listOf(true, false, true), settings.map { it.enabled })
+        assertEquals(listOf(true, false, false), settings.map { it.opensOptions })
+        val open = agentSelectorSettings(overview(), VIEWER, readOnly = false, requestIdle = true)
+        assertEquals(listOf(true, true, true), open.map { it.enabled })
+    }
+
+    /** A read-only chat, a closed or unnamed session and a request in flight each disable every setting. */
+    @Test
+    fun closedGatesDisableEverySetting() {
+        fun disabled(settings: List<AgentSelectorSetting>) = settings.none { it.enabled || it.opensOptions }
+
+        assertTrue(disabled(agentSelectorSettings(overview(), VIEWER, readOnly = true, requestIdle = true)))
+        assertTrue(disabled(agentSelectorSettings(overview(), VIEWER, readOnly = false, requestIdle = false)))
+        val closed = overview(state = AgentItemState.Done)
+        assertFalse(closed.sessionCanSend)
+        assertTrue(disabled(agentSelectorSettings(closed, VIEWER, readOnly = false, requestIdle = true)))
+        val unnamed = overview(session = null)
+        assertTrue(disabled(agentSelectorSettings(unnamed, VIEWER, readOnly = false, requestIdle = true)))
+    }
+
+    /** A viewer the agent does not list may change nothing, and an unknown viewer neither. */
+    @Test
+    fun rightsGateEachSetting() {
+        val nobody = AgentSessionRights(prompt = members(OTHER), approve = members(OTHER))
+        assertTrue(agentSelectorSettings(overview(rights = nobody), VIEWER, false, true).none { it.enabled })
+        assertTrue(agentSelectorSettings(overview(rights = nobody), OTHER, false, true).all { it.enabled })
+        val listed = AgentSessionRights(prompt = members(VIEWER), approve = members(VIEWER))
+        assertTrue(agentSelectorSettings(overview(rights = listed), null, false, true).none { it.enabled })
+    }
+
+    private val AgentSelectorAgent.key: String get() = overview.agentPubkeyHex
+
+    private fun agent(
+        key: String,
+        status: AgentStatus,
+        activity: ULong,
+    ) = AgentSelectorAgent(overview(agent = key).copy(status = status), activity)
+
+    private fun overview(
+        agent: String = AGENT,
+        rights: AgentSessionRights? = null,
+        state: AgentItemState = AgentItemState.Running,
+        session: String? = "session-1",
+    ): AgentOverview {
+        val body =
+            AgentItemBody.Session(
+                settings =
+                    listOf(
+                        AgentSessionSetting("model", "Model", "gpt-5.1", listOf("gpt-5.1", "gpt-5.1-codex")),
+                        AgentSessionSetting("sandbox", "Sandbox", "read-only", listOf("read-only"), approve = true),
+                        AgentSessionSetting("cwd", "Folder", "/work"),
+                    ),
+                rights = rights,
+            )
+        val item =
+            AgentItem(
+                rowId = "row-$agent",
+                agentPubkeyHex = agent,
+                version = 1,
+                state = state,
+                title = "",
+                text = "",
+                itemId = "item-$agent",
+                session = session,
+                turn = null,
+                body = body,
+            )
+        return AgentOverview(item, body, AgentStatus.Idle)
+    }
+
+    private fun members(vararg keys: String) = AgentRightHolders.Members(keys.toList())
+
+    private companion object {
+        val AGENT = "aa".repeat(32)
+        val VIEWER = "bb".repeat(32)
+        val OTHER = "cc".repeat(32)
+    }
+}

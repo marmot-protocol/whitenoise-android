@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerShortcutSide
@@ -29,6 +30,7 @@ internal fun rememberComposerToolbarBindings(
     onVoiceBounds: (Rect?) -> Unit,
     voiceLauncherVisible: Boolean,
     translate: ComposerTranslateToggle?,
+    agent: (@Composable (Modifier) -> Unit)? = null,
 ): ComposerToolbarBindings {
     val guardedActions =
         remember(attachmentActions, canActivate) {
@@ -47,6 +49,7 @@ internal fun rememberComposerToolbarBindings(
         onVoiceBounds,
         voiceLauncherVisible,
         translate,
+        agent,
     ) {
         ComposerToolbarBindings(
             onRouteOrigin = onRouteOrigin,
@@ -62,6 +65,7 @@ internal fun rememberComposerToolbarBindings(
             onVoiceBounds = onVoiceBounds,
             voiceLauncherVisible = voiceLauncherVisible,
             translate = translate,
+            agent = agent,
         )
     }
 }

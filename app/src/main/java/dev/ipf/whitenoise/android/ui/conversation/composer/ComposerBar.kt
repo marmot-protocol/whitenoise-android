@@ -366,6 +366,8 @@ internal fun ComposerBar(
     hasPendingAttachments: Boolean = false,
     // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
     agentStop: ComposerStopAction? = null,
+    // The chat's agent selector, shown in the Agent toolbar slot when the chat has an agent.
+    agentSelector: (@Composable (Modifier) -> Unit)? = null,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
     // Injectable only for deterministic pre-IME Back behavior tests; production
@@ -1443,6 +1445,7 @@ internal fun ComposerBar(
                         ) +
                         (if (startAppOwnedDictation != null) setOf(ComposerShortcut.Dictation) else emptySet()) +
                         (if (translation != null) setOf(ComposerShortcut.Translate) else emptySet()) +
+                        (if (agentSelector != null) setOf(ComposerShortcut.Agent) else emptySet()) +
                         (
                             if (voiceRecordingController != null && editingMessageId == null) {
                                 setOf(ComposerShortcut.VoiceNote)
@@ -1549,6 +1552,7 @@ internal fun ComposerBar(
                         onVoiceBounds = { if (!isRecordingVoice) voiceSlotBounds = it },
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
+                        agent = agentSelector,
                     )
                 // Keeps Send's space reserved while the microphone occupies a configured slot.
                 val primaryTrailingActionWidth =

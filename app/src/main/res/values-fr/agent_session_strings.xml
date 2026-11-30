@@ -69,4 +69,12 @@
     <string name="agent_overview_commands">Commandes</string>
     <string name="agent_overview_activity">Activité</string>
     <string name="agent_session_title_as_group_name">Utiliser comme nom du groupe</string>
+    <string name="agent_composer_shortcut">Agent</string>
+    <string name="explanation_composer_agent">Affiche l’agent de cette discussion et ce qu’il fait. Touchez-le pour changer le modèle et les autres paramètres de session de l’agent, ou pour ouvrir ses détails.</string>
+    <string name="agent_selector_ready">Prêt</string>
+    <string name="agent_selector_description_ready">%1$s, prêt. Options de l’agent</string>
+    <string name="agent_selector_description_working">%1$s, en cours. Options de l’agent</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, vous attend. Options de l’agent</string>
+    <string name="agent_selector_description_waiting">%1$s, en attente d’une réponse. Options de l’agent</string>
+    <string name="agent_selector_details">Détails de l’agent</string>
 </resources>
