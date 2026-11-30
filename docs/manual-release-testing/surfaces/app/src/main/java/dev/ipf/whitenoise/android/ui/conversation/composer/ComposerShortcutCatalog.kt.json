@@ -171,6 +171,22 @@
         "test_ids": [
           "CON-051"
         ]
+      },
+      {
+        "surface": "R.string.composer_agent_commands",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
+        "anchor": "R.string.composer_agent_commands",
+        "test_ids": [
+          "CON-062"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_composer_agent_commands",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
+        "anchor": "R.string.explanation_composer_agent_commands",
+        "test_ids": [
+          "CON-062"
+        ]
       }
     ],
     "composable_surfaces": [
