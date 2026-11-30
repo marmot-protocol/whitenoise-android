@@ -2825,9 +2825,9 @@
     <string name="remote_signer_group_messages">信息和团体</string>
     <string name="remote_signer_group_messages_detail">密封私人消息,在群体中证明您的帐户,发布邀请钥匙,加密或解密私人数据</string>
     <string name="remote_signer_group_profile">个人资料和列表</string>
-    <string name="remote_signer_group_profile_detail">更新您的个人资料,后续,声列表和继电列表</string>
-    <string name="remote_signer_group_access">中继器,上传和通知</string>
-    <string name="remote_signer_group_access_detail">登录中继器,授权媒体上传,并注册通知</string>
+    <string name="remote_signer_group_profile_detail">更新你的个人资料、关注列表、静音列表和中继器列表</string>
+    <string name="remote_signer_group_access">中继器、上传和通知</string>
+    <string name="remote_signer_group_access_detail">登录中继器、授权媒体上传并注册通知</string>
     <string name="remote_signer_group_backup">备份和删除</string>
     <string name="remote_signer_group_backup_detail">保存备份位置并删除你发布的内容</string>
     <string name="remote_signer_group_other">其他</string>

@@ -6,5 +6,8 @@
   with a typographic apostrophe, such as *White Noise’u* and *White Noise’a*.
 - A relay is a *röle*. Export is *Dışa aktar*, not *İhracat*, which means
   trade exports.
+- Open: some strings still say *aktarıcı* or the English *Relay* for a relay,
+  and many use an ASCII `\'` where the note asks for ’. Fix them when you
+  edit those strings.
 
 Reviews: none recorded yet. Add native-speaker reviews here.

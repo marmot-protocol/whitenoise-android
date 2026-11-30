@@ -18,5 +18,6 @@
 Reviews: a native Finnish speaker translated the locale, and a second native
 speaker read it through. Their corrections are in pull request #3845. The
 strings `develop` added before the merge (People you follow, linked chat sync,
-wipe when unlinked and the group-change sync warnings) were machine-assisted
+wipe when unlinked, `agent_session_title_as_group_name`, and the group-change
+sync warnings and `group_change_question_more_people`) were machine-assisted
 and still need a native read.

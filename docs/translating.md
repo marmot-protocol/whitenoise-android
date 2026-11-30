@@ -84,8 +84,10 @@ contributor, including agents.
 
 CI runs the same check against the pull request's base. A missing key fails it,
 and the job summary lists changed English keys for review. A long-running branch
-falls behind when `develop` adds strings, so run step 1 again after each update
-from `develop`.
+falls behind when `develop` adds or changes strings. After merging `develop` into
+the branch, run step 1 with `--base "$(git merge-base HEAD^1 HEAD^2)"` from the
+merge commit. That base is the one from before the update, so the run also
+lists English that `develop` changed.
 
 ## Check and submit a pull request
 

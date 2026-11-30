@@ -41,7 +41,7 @@
     },
     {
       "term": "invite",
-      "keys": ["invite"],
+      "keys": ["group_change_invite_anyway"],
       "meaning": "A request to join a conversation or group."
     },
     {

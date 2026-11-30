@@ -623,7 +623,7 @@
     <string name="developer_testing_only_detail">Può esporre informazioni tecniche e cambiare il comportamento dell’app.</string>
     <string name="developer_debugging">Debug</string>
     <string name="diagnostics">Diagnostica</string>
-    <string name="diagnostics_settings_subtitle">Inoltro integrità e componenti interni MLS</string>
+    <string name="diagnostics_settings_subtitle">Stato dei relay e componenti interni MLS</string>
     <string name="performance_logs">Log delle prestazioni</string>
     <string name="performance_logs_description">Raccoglie su questo dispositivo eventi di tempistica rispettosi della privacy. Si ferma dopo 30 minuti o al riavvio.</string>
     <string name="performance_logs_active">Attivo · %1$d min rimanenti</string>
@@ -778,7 +778,7 @@
     <string name="paste_dictation_transcript">Incolla trascrizione</string>
     <string name="live">Live</string>
     <string name="relay_health">Relay Health</string>
-    <string name="no_relay_snapshot_yet">Nessuna istantanea dell’inoltro ancora.</string>
+    <string name="no_relay_snapshot_yet">Nessuna istantanea dei relay.</string>
     <string name="total">Totale</string>
     <string name="connected">Connesso</string>
     <string name="connecting">Connessione</string>
@@ -2879,7 +2879,7 @@
     <string name="remote_signer_group_messages_detail">Sigilla i messaggi privati, prova il tuo account in gruppo, pubblica le chiavi di invito e cifrati o decriptati i dati privati</string>
     <string name="remote_signer_group_profile">Profile e elenchi</string>
     <string name="remote_signer_group_profile_detail">Aggiorna il tuo profilo, segue, lista mute e liste di relay</string>
-    <string name="remote_signer_group_access">Relai, carichi e notifiche</string>
+    <string name="remote_signer_group_access">Relay, caricamenti e notifiche</string>
     <string name="remote_signer_group_access_detail">Accedere ai relay, autorizzare l\'upload dei media e registrarsi per le notifiche</string>
     <string name="remote_signer_group_backup">Backup e cancellazione</string>
     <string name="remote_signer_group_backup_detail">Salvare la posizione del backup ed eliminare i contenuti che hai pubblicato</string>
