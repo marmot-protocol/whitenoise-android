@@ -82,7 +82,8 @@ class DiagnosticsInvitationScreenshotTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            owner.prompt == StartupDiagnosticsPromptState.CLOSED && !owner.busy &&
+            owner.prompt == StartupDiagnosticsPromptState.CLOSED &&
+                !owner.busy &&
                 !state.diagnosticsInvitation.openRequested
         }
         assertFalse(state.diagnosticsInvitation.pending)

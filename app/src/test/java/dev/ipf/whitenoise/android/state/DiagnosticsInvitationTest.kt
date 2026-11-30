@@ -220,8 +220,13 @@ class DiagnosticsInvitationTest {
             val native = Native(failDelete = true)
             val consent = consent()
             consent.prepare(native.runtime)
-            consent.choose(false)
-            consent.purgeUnsharedLogs { native.runtime.deleteUnsharedAuditLogs() }
+            consent.applyChoice(
+                AuditLogSettingsFfi(false),
+                configureUpload = {},
+                persistSettings = { native.runtime.setAuditLogSettings(it) },
+                purgeLogs = { native.runtime.deleteUnsharedAuditLogs() },
+            )
+            assertTrue(consent.invitation.purgePending)
             assertTrue(runCatching { consent.grant(native) }.isFailure)
             assertFalse(consent.granted)
             assertTrue(consent.invitation.purgePending)
@@ -302,7 +307,6 @@ class DiagnosticsInvitationTest {
         val NEVER_SAVED =
             UsageDiagnosticsSettingsFfi(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, "", "", 0L, false)
 
-        fun saved(decision: UsageDiagnosticsDecisionFfi) =
-            UsageDiagnosticsSettingsFfi(decision, "test-policy", "test-registry", START - HOUR, false)
+        fun saved(decision: UsageDiagnosticsDecisionFfi) = UsageDiagnosticsSettingsFfi(decision, "test-policy", "test-registry", START - HOUR, false)
     }
 }
