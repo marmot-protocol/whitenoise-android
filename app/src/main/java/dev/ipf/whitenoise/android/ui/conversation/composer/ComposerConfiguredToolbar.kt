@@ -163,14 +163,15 @@ internal val composerDraftEditShortcuts =
 
 /**
  * The one rule for which toolbar controls work during a transaction, on either side and in the Plus menu: clipboard
- * Paste always, draft edits while only a dictation owns the draft ([draftEditsOpen]), and nothing else.
+ * Paste always, draft edits and Dictate while only a dictation owns the draft ([draftEditsOpen]), and nothing else.
+ * The composer offers Dictate during a dictation only when it can queue another recording behind it.
  */
 internal fun ComposerToolbarBindings.usableDuringTransaction(shortcut: ComposerShortcut): Boolean =
     !transactionActive ||
         shortcut == ComposerShortcut.Paste ||
         (
             draftEditsOpen &&
-                shortcut in composerDraftEditShortcuts &&
+                (shortcut in composerDraftEditShortcuts || shortcut == ComposerShortcut.Dictation) &&
                 (shortcut != ComposerShortcut.More || menuOffersDraftEdits)
         )
 

@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 /**
  * Owns the app-wide microphone lease and the playback interruption it causes.
  *
@@ -12,7 +16,8 @@ internal class ConversationDictationMicrophoneLease(
     private val afterCapture: () -> Unit,
     private val diagnostic: (String) -> Unit,
 ) {
-    var held = false
+    /** Observable, so controls waiting for the previous recorder to close enable once it releases the microphone. */
+    var held by mutableStateOf(false)
         private set
 
     /** Session whose capture currently interrupts playback, or null once it has been restored. */

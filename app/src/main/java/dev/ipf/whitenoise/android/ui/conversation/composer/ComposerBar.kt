@@ -1489,8 +1489,7 @@ internal fun ComposerBar(
                 val hiddenMenuShortcuts =
                     hiddenAttachments + (composerMenuTextShortcuts intersect available) - selectedShortcuts.toSet()
                 val hasMoreActions = hiddenMenuShortcuts.isNotEmpty() || onSearchGifs != null
-                val liveShortcuts =
-                    selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
+                val liveShortcuts = selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
                 var idleToolbar by remember(draftKey, draftAccountRef, draftGroupIdHex) {
                     mutableStateOf(settings to liveShortcuts)
                 }
@@ -1570,7 +1569,8 @@ internal fun ComposerBar(
                         attachmentActions = attachmentActions,
                         transactionActive = transactionActive,
                         draftEditsOpen = voicePhase == VoiceComposerPhase.Idle,
-                        menuOffersDraftEdits = hiddenMenuShortcuts.any { it in composerDraftEditShortcuts },
+                        menuOffersDraftEdits =
+                            dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex),
                         onCustomize = beginCustomization,
                         canActivate = canActivateToolbar,
                         canEditDraft = canEditToolbarDraft,
