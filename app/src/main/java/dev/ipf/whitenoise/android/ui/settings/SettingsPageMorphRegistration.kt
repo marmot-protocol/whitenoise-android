@@ -106,7 +106,12 @@ private fun settingsRouteEndpoint(
     )
 }
 
-/** A caller declares the actual native group; absent outlines never acquire synthetic chrome. */
+/**
+ * A caller declares the actual native group; absent outlines never acquire synthetic chrome. [verticalSpan] gives
+ * the group's top and bottom relative to the measured node's top, for a lazy list whose rows are not all composed;
+ * when it returns null no row is placed and the group is removed from the page. Without it the outline is the
+ * measured node. [viewport] is the scroll viewport the outline reports to, the enclosing native viewport by default.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("LongParameterList", "LongMethod")

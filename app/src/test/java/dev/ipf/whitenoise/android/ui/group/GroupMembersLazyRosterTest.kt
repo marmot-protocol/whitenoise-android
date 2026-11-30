@@ -1,10 +1,15 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -14,7 +19,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
@@ -61,6 +68,7 @@ class GroupMembersLazyRosterTest {
     val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    /** The first frame of a 200-member Members page composes about a screenful of member cards. */
     @Test
     fun openingTwoHundredMembersComposesOnlyTheCardsOnScreen() {
         val fixture = fixture()
@@ -79,23 +87,53 @@ class GroupMembersLazyRosterTest {
         assertTrue("every placed card was composed, got $runs runs", runs >= placed.size)
     }
 
-    /** Scrolling to the end of a long list keeps the open search field composed, with its focus and text. */
+    /** An open but unfocused search field stays composed while the list scrolls it out of view. */
     @Test
     fun anOpenSearchFieldStaysComposedWhileTheListScrollsAway() {
         val fixture = fixture()
+        val search = openSearch(fixture)
+        search.assertIsNotFocused()
+
+        scrollToEnd(fixture)
+
+        search.assertExists("the open search field left composition").assertIsNotFocused()
+    }
+
+    /** A focused search field keeps its text and focus while the list scrolls it out of view. */
+    @Test
+    fun aFocusedSearchFieldKeepsItsTextAndFocusWhileTheListScrollsAway() {
+        val fixture = fixture()
+        val search = openSearch(fixture)
+        search.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        search.performTextReplacement(QUERY)
+        composeRule.waitForIdle()
+        search.assertIsFocused()
+
+        scrollToEnd(fixture)
+
+        search
+            .assertExists("the open search field left composition")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(QUERY)))
+            .assertIsFocused()
+    }
+
+    /** Renders the Members page and opens its search field. */
+    private fun openSearch(fixture: Fixture): SemanticsNodeInteraction {
         render(fixture)
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(context.getString(R.string.search_members)).performClick()
-        composeRule.onNodeWithTag(MEMBER_SEARCH).performTextReplacement("ember")
         composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(MEMBERS_LIST).performScrollToKey(expectedOrder(fixture).last())
-        composeRule.waitForIdle()
-
-        assertTrue("the list scrolled past the header", placedRowTags().none { it == rowTag(SELF_HEX) })
-        composeRule.onNodeWithTag(MEMBER_SEARCH).assertExists("the open search field left composition")
+        return composeRule.onNodeWithTag(MEMBER_SEARCH)
     }
 
+    /** Scrolls the Members list to its last card, past the header holding the search field. */
+    private fun scrollToEnd(fixture: Fixture) {
+        composeRule.onNodeWithTag(MEMBERS_LIST).performScrollToKey(expectedOrder(fixture).last())
+        composeRule.waitForIdle()
+        assertTrue("the list scrolled past the header", placedRowTags().none { it == rowTag(SELF_HEX) })
+    }
+
+    /** The placed cards at the top and after scrolling to the end follow the roster order with their titles. */
     @Test
     fun theLazyPageKeepsTheRosterOrderAndTitlesFromTopToBottom() {
         val fixture = fixture()
@@ -114,6 +152,7 @@ class GroupMembersLazyRosterTest {
         expected.takeLast(tail.size).forEach(::assertTitle)
     }
 
+    /** Asserts that the card for [hex] shows its member name, or "You" for the signed-in account. */
     private fun assertTitle(hex: String) {
         val title = if (hex == SELF_HEX) context.getString(R.string.you) else memberName(hex)
         composeRule
@@ -138,6 +177,7 @@ class GroupMembersLazyRosterTest {
                 .thenBy { it },
         )
 
+    /** Opens [fixture]'s group details directly on the Members page. */
     private fun render(fixture: Fixture) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
@@ -152,6 +192,7 @@ class GroupMembersLazyRosterTest {
         }
     }
 
+    /** A signed-in account in a group of [MEMBER_COUNT] members with names and admins assigned. */
     private fun fixture(): Fixture {
         val state =
             WhiteNoiseAppState(
@@ -201,6 +242,7 @@ class GroupMembersLazyRosterTest {
         return Fixture(state, controller, members)
     }
 
+    /** Runs [block] on the main dispatcher, idling the main looper until it completes. */
     private fun <T> awaitFixture(block: suspend CoroutineScope.() -> T): T {
         val owner = SupervisorJob()
         val scope = CoroutineScope(owner + Dispatchers.Main.immediate)
@@ -220,6 +262,7 @@ class GroupMembersLazyRosterTest {
         }
     }
 
+    /** The single running local-signing account the fixture signs in. */
     private fun accounts(): List<AccountSummaryFfi> =
         listOf(
             AccountSummaryFfi(
@@ -233,6 +276,7 @@ class GroupMembersLazyRosterTest {
             ),
         )
 
+    /** Native member details for [memberHex], marking the signed-in account and admins. */
     private fun memberDetails(memberHex: String): GroupMemberDetailsFfi =
         GroupMemberDetailsFfi(
             memberIdHex = memberHex,
@@ -250,6 +294,7 @@ class GroupMembersLazyRosterTest {
         val members: List<String>,
     )
 
+    /** The large group record the Members page shows. */
     private fun group(): AppGroupRecordFfi =
         AppGroupRecordFfi(
             selfMembership = SelfMembershipFfi.MEMBER,
@@ -296,6 +341,7 @@ class GroupMembersLazyRosterTest {
         const val MEMBERS_SCREEN = "chat_info.members_screen"
         const val MEMBERS_LIST = "chat_info.members_list"
         const val MEMBER_SEARCH = "chat_info.member_search"
+        const val QUERY = "ember"
         const val ROW_PREFIX = "chat_info.member."
         val MEMBERS = (1..MEMBER_COUNT).map { "%064x".format(it) }
         val SELF_HEX = MEMBERS[41]
@@ -306,6 +352,7 @@ class GroupMembersLazyRosterTest {
                 it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(ROW_PREFIX) == true
             }
 
+        /** Test tag of the member card for [hex]. */
         fun rowTag(hex: String) = "$ROW_PREFIX$hex"
 
         /** Names repeat in both cases, so the sort must fold case and fall back to the member id. */

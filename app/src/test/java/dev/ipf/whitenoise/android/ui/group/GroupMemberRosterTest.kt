@@ -72,6 +72,7 @@ class GroupMemberRosterTest {
         }
     }
 
+    /** A repeated member record gets a numbered lazy key, so the list never sees duplicate keys. */
     @Test
     fun repeatedMembersGetDistinctLazyKeysAndTheFirstKeepsItsId() {
         val a = AppGroupMemberRecordFfi("aa", null, false)
@@ -156,12 +157,14 @@ class GroupMemberRosterTest {
         assertEquals(list.bottom, viewport.bottom, 1f)
     }
 
+    /** Window bounds of the Members list. */
     private fun listBounds(): Rect =
         rule
             .onNodeWithTag(LIST)
             .fetchSemanticsNode()
             .boundsInWindow
 
+    /** Bounds of the roster outline registered on [page]. */
     private fun roster(page: dev.ipf.whitenoise.android.ui.settings.SettingsPageMorph): Rect =
         page.destinations.values
             .single { it.destination == "members" }
