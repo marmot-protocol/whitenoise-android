@@ -31,7 +31,7 @@ printf 'emulator_ready_at=%s\n' "$(date +%s)" >> "$reports/timings.env"
 python3 scripts/maestro_apk.py locale > "$reports/locale.txt"
 python3 scripts/maestro_apk.py offline > "$reports/network-state.txt"
 # The pilot intentionally uses a dev benchmark APK; -t is confined to this emulator.
-adb -s emulator-5554 install -r -t "$reports/apk/app.apk"
+adb -s emulator-5554 install -t "$reports/apk/app.apk"
 
 printf 'test_started_at=%s\n' "$(date +%s)" >> "$reports/timings.env"
 maestro --version > "$reports/maestro-version.txt"

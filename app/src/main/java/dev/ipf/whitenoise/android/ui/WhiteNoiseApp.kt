@@ -93,8 +93,8 @@ import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
-import dev.ipf.whitenoise.android.ui.onboarding.FirstRunChatsScreen
-import dev.ipf.whitenoise.android.ui.onboarding.OnboardingScreen
+import dev.ipf.whitenoise.android.ui.onboarding.AppOnboardingScreen
+import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
 import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
@@ -595,15 +595,7 @@ internal fun WhiteNoiseApp(
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
                             WarmResumeUsefulSurface {
-                                dev.ipf.whitenoise.android.ui.onboarding.SignUpScreen(
-                                    controller = checkNotNull(appState.profileSignUpForPresentation),
-                                    hasActiveNetwork = appState::hasActiveNetwork,
-                                    randomName = appState::randomProfilePseudonym,
-                                    onBack = {
-                                        cancelPersonalInvite()
-                                        appState.dismissProfileSignUp()
-                                    },
-                                )
+                                ForegroundProfileSignUp(appState, cancelPersonalInvite)
                             }
                         } else {
                             when (val phase = appState.phase) {
@@ -622,12 +614,7 @@ internal fun WhiteNoiseApp(
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            val nickname = appState.firstRunChats.nickname
-                                            if (nickname == null || openedFromPersonalInvite) {
-                                                OnboardingScreen(appState, onSetupCancelled = cancelPersonalInvite)
-                                            } else {
-                                                FirstRunChatsScreen(appState, nickname)
-                                            }
+                                            AppOnboardingScreen(appState, openedFromPersonalInvite, cancelPersonalInvite)
                                         }
                                     }
                                 AppPhase.Ready -> {

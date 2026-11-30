@@ -25,7 +25,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.share.WhiteNoiseInvite
 import dev.ipf.whitenoise.android.share.activeAccountInvite
-import dev.ipf.whitenoise.android.share.inviteMessageText
+import dev.ipf.whitenoise.android.share.inviteContent
 import dev.ipf.whitenoise.android.share.shareAppInvite
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.FirstRunAction
@@ -102,11 +102,12 @@ internal fun FirstRunSocialAction(
             FirstRunAction.Invite -> {
                 val npub =
                     runCatchingCancellable { appState.marmotIo { npub(request.account.accountIdHex) } }.getOrNull()
-                val text = inviteMessageText(request.nickname, npub)
+                val (text, qrUrl) = inviteContent(request.nickname, npub)
                 val invite =
                     WhiteNoiseInvite(
                         resources.getString(R.string.invite_to_white_noise),
                         resources.getString(text.resId, *text.args.toTypedArray()),
+                        qrUrl,
                     )
                 appState.shareAppInvite(context, invite, "FIRST_RUN_INVITE_SHARE", ::isCurrent)
                 if (!isCurrent()) return@LaunchedEffect

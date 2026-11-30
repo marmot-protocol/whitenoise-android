@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
+import dev.ipf.whitenoise.android.state.FirstRunAction
 import dev.ipf.whitenoise.android.state.IdentityImportOutcome
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -35,6 +36,46 @@ internal const val ONBOARDING_OFFLINE_NOTICE_TAG = "onboarding-offline-notice"
 // they stay a readable single column centered in the window rather than
 // stretching full-bleed (per the `adaptive` skill's max-content-width guidance).
 internal val OnboardingMaxContentWidth = 520.dp
+
+@Composable
+@Suppress("FunctionNaming")
+internal fun AppOnboardingScreen(
+    appState: WhiteNoiseAppState,
+    openedFromPersonalInvite: Boolean,
+    onSetupCancelled: () -> Unit,
+) {
+    val firstRun = appState.firstRunChats
+    val nickname = firstRunNicknameForEntry(firstRun.nickname, firstRun.pendingAction, openedFromPersonalInvite)
+    if (nickname == null) {
+        OnboardingScreen(appState, onSetupCancelled = onSetupCancelled)
+    } else {
+        FirstRunChatsScreen(appState, nickname)
+    }
+}
+
+/** A received invite waits for the profile if the user already confirmed first-run setup. */
+internal fun firstRunNicknameForEntry(
+    nickname: String?,
+    pendingAction: FirstRunAction?,
+    openedFromPersonalInvite: Boolean,
+): String? = nickname.takeUnless { openedFromPersonalInvite && pendingAction == null }
+
+@Composable
+@Suppress("FunctionNaming")
+internal fun ForegroundProfileSignUp(
+    appState: WhiteNoiseAppState,
+    onSetupCancelled: () -> Unit,
+) {
+    SignUpScreen(
+        controller = checkNotNull(appState.profileSignUpForPresentation),
+        hasActiveNetwork = appState::hasActiveNetwork,
+        randomName = appState::randomProfilePseudonym,
+        onBack = {
+            onSetupCancelled()
+            appState.dismissProfileSignUp()
+        },
+    )
+}
 
 /** Owns sign-in actions and observes entry only when sharing permission already exists. */
 @Composable

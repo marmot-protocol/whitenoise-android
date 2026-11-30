@@ -21,6 +21,8 @@ except ModuleNotFoundError:
 
 MAX_BATCH = 1
 UI_SECONDS = 570
+ADB = ['adb', '-s', 'emulator-5554']
+PACKAGE = 'dev.ipf.whitenoise.android.dev'
 
 
 def prepare(reports):
@@ -52,7 +54,9 @@ def prepare(reports):
         order = ''.join('    - ' + json.dumps(name) + '\n' for name in config['executionOrder']['flowsOrder'])
         (folder / 'config.yaml').write_text(
             'flows:\n  - "*.yaml"\nexecutionOrder:\n  continueOnFailure: false\n  flowsOrder:\n' + order)
-        batches.append({'number': index, 'names': config['executionOrder']['flowsOrder'], 'flow_sha256': hashes})
+        install = 'fresh' if cases[0]['case'] == 'onboarding' else 'updated'
+        batches.append({'number': index, 'names': config['executionOrder']['flowsOrder'],
+                        'flow_sha256': hashes, 'install': install})
     ledger = {'source_sha': os.environ.get('GITHUB_SHA'), 'maximum_batch_size': MAX_BATCH,
               'ui_budget_seconds': UI_SECONDS, 'batches': batches, 'evidence_complete': False}
     (reports / 'batch-manifest.json').write_text(json.dumps(ledger, indent=2) + '\n')
@@ -88,6 +92,21 @@ def complete_batch(path, names):
         return False
 
 
+def switch_install(reports, install, deadline):
+    """Use the real package-update marker for the existing Welcome journeys."""
+    apk = str(reports / 'apk' / 'app.apk')
+    commands = ([['install', '-r', '-t', apk]] if install == 'updated'
+                else [['uninstall', PACKAGE], ['install', '-t', apk]])
+    for command in commands:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(command, UI_SECONDS)
+        result = subprocess.run(ADB + command, timeout=remaining, capture_output=True, text=True, check=False)
+        if result.returncode != 0 or result.stdout.rstrip().splitlines()[-1:] != ['Success']:
+            return False
+    return True
+
+
 def execute(reports):
     """One global deadline, serial CLI processes and checked driver teardown; never replay a flow."""
     if os.environ.get('GITHUB_ACTIONS') != 'true':
@@ -100,6 +119,7 @@ def execute(reports):
     except ValueError:
         pass
     receipts, result = [], 0
+    installed_as = 'fresh'  # The pilot installs the APK before delegating UI batches.
     try:
         for batch in batches:
             folder = reports / 'batches' / f"{batch['number']:03}"
@@ -107,12 +127,20 @@ def execute(reports):
             if remaining <= 0:
                 result = 124
                 break
-            row = {'number': batch['number'], 'names': batch['names'],
+            row = {'number': batch['number'], 'names': batch['names'], 'install': batch['install'],
                    'reset_verified': False, 'cleanup_verified': False}
             receipts.append(row)
             try:
-                reset = subprocess.run(['adb', '-s', 'emulator-5554', 'shell', 'pm', 'clear',
-                                        'dev.ipf.whitenoise.android.dev'],
+                if installed_as != batch['install']:
+                    if not switch_install(reports, batch['install'], started + UI_SECONDS):
+                        result = 2
+                        break
+                    installed_as = batch['install']
+                    remaining = started + UI_SECONDS - time.monotonic()
+                    if remaining <= 0:
+                        result = 124
+                        break
+                reset = subprocess.run(ADB + ['shell', 'pm', 'clear', PACKAGE],
                                        timeout=min(30, remaining), capture_output=True, text=True, check=False)
                 row['reset_verified'] = reset.returncode == 0 and reset.stdout.strip() == 'Success'
             except subprocess.TimeoutExpired:
@@ -147,8 +175,7 @@ def execute(reports):
                 result = 124
                 break
             try:
-                check = subprocess.run(['adb', '-s', 'emulator-5554', 'shell', 'pm', 'list',
-                                        'packages', '--user', '0', 'dev.mobile.maestro'],
+                check = subprocess.run(ADB + ['shell', 'pm', 'list', 'packages', '--user', '0', 'dev.mobile.maestro'],
                                        timeout=min(10, remaining), capture_output=True, text=True, check=False)
                 row['cleanup_verified'] = check.returncode == 0 and not check.stdout.strip()
             except subprocess.TimeoutExpired:

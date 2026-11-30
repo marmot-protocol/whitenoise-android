@@ -37,10 +37,24 @@ class OfflineBatchTest(unittest.TestCase):
                     for name in batch['names']:
                         case = cases[name]
                         filename = 'zz-negative-control.yaml' if case['negative'] else name + '.yaml'
+                        self.assertEqual(batch['install'], 'fresh' if case['case'] == 'onboarding' else 'updated')
                         self.assertEqual((path / filename).read_bytes(), (root / 'suite' / filename).read_bytes())
                         if case['negative'] or any(word in case['case'] for word in ('warm-resume', 'rotation')):
                             self.assertEqual(batch['names'], [name])
                 self.assertEqual(plan[-1]['names'], ['negative-control'])
+
+    def test_installed_fixture_is_switched_with_the_same_apk(self):
+        reports = Path('build/maestro-pilot')
+        apk = str(reports / 'apk' / 'app.apk')
+        install = subprocess.CompletedProcess([], 0, 'Performing Streamed Install\nSuccess\n', '')
+        uninstall = subprocess.CompletedProcess([], 0, 'Success\n', '')
+        with patch.object(batches.time, 'monotonic', return_value=10), patch.object(
+                batches.subprocess, 'run', side_effect=[install, uninstall, install]) as run:
+            self.assertTrue(batches.switch_install(reports, 'updated', 60))
+            self.assertTrue(batches.switch_install(reports, 'fresh', 60))
+        self.assertEqual([call.args[0][3:] for call in run.call_args_list], [
+            ['install', '-r', '-t', apk], ['uninstall', batches.PACKAGE], ['install', '-t', apk],
+        ])
 
     def test_captured_junit_aggregates_only_real_selected_records(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -133,7 +147,7 @@ class OfflineBatchTest(unittest.TestCase):
         for fault in ('exit', 'unconfirmed', 'timeout'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
-                suite.prepare('offline-edge', '1', 'false', root)
+                suite.prepare('onboarding', '1', 'false', root)
 
                 def reset(arguments, **kwargs):
                     self.assertEqual(arguments, ['adb', '-s', 'emulator-5554', 'shell', 'pm',
@@ -157,7 +171,7 @@ class OfflineBatchTest(unittest.TestCase):
     def test_reset_cannot_extend_the_shared_ui_deadline(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            suite.prepare('offline-edge', '1', 'false', root)
+            suite.prepare('onboarding', '1', 'false', root)
             with patch.dict(os.environ, GITHUB_ACTIONS='true'), patch.object(
                     batches.time, 'monotonic', side_effect=[0, 565, 571]), patch.object(
                     batches.subprocess, 'run', return_value=subprocess.CompletedProcess(
@@ -216,7 +230,8 @@ launches = 0
 def command(arguments, **kwargs):
     global launches
     if arguments[0] == 'adb':
-        return subprocess.CompletedProcess(arguments, 0, 'Success\\n' if arguments[3:6] == ['shell', 'pm', 'clear'] else '', '')
+        changed_package = arguments[3] in ('install', 'uninstall') or arguments[3:6] == ['shell', 'pm', 'clear']
+        return subprocess.CompletedProcess(arguments, 0, 'Success\\n' if changed_package else '', '')
     launches += 1
     if launches == 1:
         plan = json.loads((root / 'batch-manifest.json').read_text())['batches'][0]

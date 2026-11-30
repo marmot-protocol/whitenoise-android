@@ -524,7 +524,8 @@ class MaestroWorkflowTest(unittest.TestCase):
         flow = (ROOT / '.maestro/onboarding.yaml').read_text()
         self.assertIn('clearState: false', flow)
         self.assertIn('all: deny', flow)
-        self.assertEqual(flow.count('- assertVisible: "Sign up"'), 2)
+        self.assertEqual(flow.count('- assertVisible: "Sign in or restore"'), 2)
+        self.assertEqual(flow.count('- assertVisible: "Start your first conversation"'), 2)
         self.assertIn('- assertVisible: "Private key"', flow)
         self.assertIn('- assertNotVisible: "Private key"', flow)
         self.assertNotIn('inputText', flow)
@@ -533,7 +534,7 @@ class MaestroWorkflowTest(unittest.TestCase):
         entry = 'timeout --signal=TERM --kill-after=30s 10m python3 scripts/maestro_offline_batches.py'
         self.assertIn(entry, runner)
         self.assertNotIn('|| true', runner.split(entry, 1)[1])
-        self.assertLess(runner.index('maestro_apk.py offline'), runner.index('install -r -t'))
+        self.assertLess(runner.index('maestro_apk.py offline'), runner.index('install -t'))
 
     def test_pilot_retention_cannot_fail_required_baseline_verification(self):
         """Keep optional APK retention separate from required baseline verification."""
