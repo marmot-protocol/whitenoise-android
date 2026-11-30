@@ -91,7 +91,7 @@ class GlobalSearchTypingKeepsRowsTest {
         // A new search after clearing starts empty: the cleared query's rows never return.
         type("x")
         composeRule.onNodeWithTag(ROW_TAG).assertDoesNotExist()
-        assertTrue(frames.last()?.results.orEmpty().isEmpty())
+        assertTrue(frames.last()?.results.isNullOrEmpty())
     }
 
     /** Types [next], then checks the screen shows no progress row unless nothing was searched yet. */
@@ -149,8 +149,7 @@ class GlobalSearchTypingKeepsRowsTest {
         }
     }
 
-    private fun presentation(result: GlobalSearchResult) =
-        GlobalSearchResultPresentation(result = result, senderLabel = "Alice", chatTitle = "Hiking crew")
+    private fun presentation(result: GlobalSearchResult) = GlobalSearchResultPresentation(result, "Alice", "Hikers")
 
     private companion object {
         const val ROW_TAG = "global.search.result.g1:m1"
