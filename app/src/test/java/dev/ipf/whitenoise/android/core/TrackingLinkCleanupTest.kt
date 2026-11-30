@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Ports the unit tests of MDK's `clean_tracking_links` (tracking_links.rs); keep the two in step. */
+/** Cases for the rules proposed for MDK's `clean_tracking_links` (mdk#2790); they move to MDK with the rules. */
 class TrackingLinkCleanupTest {
     private fun clean(text: String): String = cleanTrackingLinks(text).text
 
@@ -73,7 +73,7 @@ class TrackingLinkCleanupTest {
         assertEquals("<https://example.com/>", clean("<https://example.com/?fbclid=1>"))
         assertEquals(
             "é 👋 https://example.com/ä?q=ö 漢字",
-            clean("é 👋 https://example.com/ä?utm_source=ü&q=ö 漢字"),
+            clean("é 👋 https://example.com/ä?utm_source=u&q=ö 漢字"),
         )
         assertEquals("((https://example.com/))).", clean("((https://example.com/?fbclid=1)))."))
         assertEquals(
@@ -171,6 +171,68 @@ class TrackingLinkCleanupTest {
         )
         assertEquals("https://example.com/", clean("https://example.com/?utm_source=x&"))
         assertEquals("https://example.com/", clean("https://example.com/?utm_source"))
+    }
+
+    /** Text typed straight after a link, with no space, is never dropped with a removed last parameter. */
+    @Test
+    fun keepsTextWrittenStraightAfterALink() {
+        val unchanged =
+            listOf(
+                "请看https://example.com/v?utm_source=x谢谢",
+                "見てhttps://example.com/v?id=1&fbclid=abcありがとう",
+                "https://example.com/v?utm_source=x감사합니다",
+                // A fragment or a later `&` does not prove the text before it belongs to the link.
+                "请看https://example.com/v?utm_source=x谢谢#话题#",
+                "请看https://a.com/v?utm_source=x，还有https://b.com/i?id=1&color=red",
+                // A non-ASCII value may be words that ran on, so it is not removed.
+                "https://example.com/?utm_source=ü&q=1",
+            )
+        for (text in unchanged) {
+            val cleanup = cleanTrackingLinks(text)
+            assertEquals(text, cleanup.text)
+            assertTrue(text, cleanup.links.isEmpty())
+        }
+        assertEquals("请看https://example.com/v 谢谢", clean("请看https://example.com/v?utm_source=x 谢谢"))
+        assertEquals("見てhttps://example.com/v?id=1。", clean("見てhttps://example.com/v?id=1&fbclid=abc。"))
+        // Only a removed last parameter can take text with it; earlier ones end at `&`.
+        assertEquals("https://example.com/v?id=1谢谢", clean("https://example.com/v?utm_source=x&id=1谢谢"))
+    }
+
+    /** Links in inline code and fenced blocks are sent as typed; links outside them are still cleaned. */
+    @Test
+    fun leavesLinksInCodeUnchanged() {
+        val code =
+            listOf(
+                "`https://example.com/?utm_source=test`",
+                "```\ncurl 'https://example.com/?utm_source=test'\n```",
+                "~~~\nhttps://youtu.be/v?si=1\n~~~",
+            )
+        for (text in code) {
+            val cleanup = cleanTrackingLinks(text)
+            assertEquals(text, cleanup.text)
+            assertTrue(text, cleanup.links.isEmpty())
+        }
+        assertEquals(
+            "`https://example.com/?utm_source=a` vs https://example.com/",
+            clean("`https://example.com/?utm_source=a` vs https://example.com/?utm_source=a"),
+        )
+    }
+
+    /** A link whose authority cannot be parsed is left alone; ports and IPv6 literals are fine. */
+    @Test
+    fun leavesMalformedAuthoritiesUnchanged() {
+        val malformed =
+            listOf(
+                "https://[broken/?utm_source=x",
+                "https://example.com:8o/?utm_source=x",
+                "https://ex%61mple.com/?utm_source=x",
+            )
+        for (text in malformed) {
+            assertEquals(text, clean(text))
+        }
+        assertEquals("https://[::1]:8080/a", clean("https://[::1]:8080/a?utm_source=x"))
+        assertEquals("https://user@example.com:8443/", clean("https://user@example.com:8443/?fbclid=1"))
+        assertEquals("https://भारत.example/", clean("https://भारत.example/?fbclid=1"))
     }
 
     @Test

@@ -894,7 +894,8 @@ internal fun ComposerBar(
     // Keep the selected language while dictation owns the editor, and preview only the finished draft.
     val dictationInComposer = dictationOwnedByComposer && dictationController?.completionControlsRequired == true
     val translation = composerTranslation?.takeIf { editingMessageId == null }
-    val trackingLinks = rememberTrackingLinks(text, draftKey, draftAccountRef, draftGroupIdHex, editingMessageId)
+    val trackingLinks =
+        rememberTrackingLinks(text, translation, editingMessageId, draftKey, draftAccountRef, draftGroupIdHex)
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
     val submitMessage: () -> Unit = submit@{
@@ -904,9 +905,7 @@ internal fun ComposerBar(
         // Eligibility and submission must use the same live editor content.
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
-        val translated =
-            translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
-        val outgoing = trackingLinks.outgoing(translated)
+        val outgoing = trackingLinks.outgoing(acceptanceToken.text) ?: return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -915,7 +914,7 @@ internal fun ComposerBar(
                     onSendAttachments(outgoing) { accepted ->
                         attachmentSendInFlight = false
                         if (accepted) {
-                            textState.clearAccepted(acceptanceToken)
+                            trackingLinks.clearAccepted(textState, acceptanceToken)
                             onAfterSend()
                         }
                     }
@@ -932,7 +931,7 @@ internal fun ComposerBar(
                     // onAccepted can land after the user has started typing the
                     // next message (Enter-to-send makes that common). Only the
                     // exact shared content generation may clear the field.
-                    if (textState.clearAccepted(acceptanceToken)) {
+                    if (trackingLinks.clearAccepted(textState, acceptanceToken)) {
                         val admitted = sendMotion?.accept(visual, presentationId, textState.contentGeneration) == true
                         textState.animateAcceptedCollapse(sendMotion?.flight?.takeIf { admitted })
                         if (admitted) {

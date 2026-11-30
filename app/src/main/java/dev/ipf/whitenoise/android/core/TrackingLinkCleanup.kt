@@ -1,4 +1,5 @@
-// Mirrors MDK's tracking_links.rs function by function, so the two can be compared directly.
+// Android port of the rules proposed for MDK's clean_tracking_links (marmot-protocol/mdk#2790), kept function by
+// function so it can be compared with the MDK implementation once that is published.
 @file:Suppress("MagicNumber", "ReturnCount", "TooManyFunctions", "CyclomaticComplexMethod", "ComplexCondition")
 
 package dev.ipf.whitenoise.android.core
@@ -24,24 +25,28 @@ internal data class TrackingLinkCleanup(
 /**
  * Removes well-known tracking parameters from the `http(s)://` and bare `www.` links in [text].
  *
- * Temporary Kotlin mirror of MDK's `clean_tracking_links` (marmot-app `tracking_links.rs`), which owns the
- * rules. Replace this function with the MarmotKit `cleanTrackingLinks` export once a release carries it
- * (marmot-protocol/mdk#2790); [TrackingLinkCleanupTest] ports MDK's unit tests so the two stay identical.
+ * Temporary Android implementation of the rules proposed for MDK's `clean_tracking_links`
+ * (marmot-protocol/mdk#2790), which is not published yet. Replace this function with the MarmotKit export once a
+ * release carries it, and move [TrackingLinkCleanupTest]'s cases to MDK with it.
  *
  * A query component is removed only when its key matches the global list or the list for the link's host.
  * Everything else, including other parameters, the path, the fragment and the surrounding text, is kept as is.
- * Links that look signed are left alone. The transform is idempotent.
+ * Links that look signed, links inside Markdown code, links with a malformed authority, and links where a removed
+ * parameter holds non-ASCII text, which may be words typed without a space after the link, are left alone.
+ * The transform is idempotent.
  */
 internal fun cleanTrackingLinks(text: String): TrackingLinkCleanup {
     val out = StringBuilder(text.length)
     val links = mutableListOf<CleanedTrackingLink>()
     var copied = 0
     var pos = 0
+    // Markdown does not linkify code, and a URL there is usually quoted on purpose.
+    val outsideCode = outsideRanges(rawCodeRanges(text))
     while (true) {
         val start = nextLinkStart(text, pos)
         if (start < 0) break
         val (end, trimmedEnd) = linkEnd(text, start)
-        val cleaned = cleanLink(text.substring(start, end), end - trimmedEnd)
+        val cleaned = if (outsideCode(start, end)) cleanLink(text.substring(start, end), end - trimmedEnd) else null
         if (cleaned != null) {
             out.append(text, copied, start).append(cleaned)
             copied = end
@@ -94,10 +99,16 @@ private val HOST_KEYS: List<Pair<List<String>, List<String>>> =
         listOf("reddit.com") to listOf("share_id", "rdt"),
     )
 
-/** Keys that mark a signed URL. Such links are never changed. */
+/**
+ * Keys that mark a signed URL. Such links are never changed. Only these names are recognized: a link signed under
+ * another scheme that also carries a tracking key is cleaned and may stop working, and Keep is the sender's way out.
+ */
 private val SIGNATURE_KEYS = setOf("x-amz-signature", "x-goog-signature", "signature", "sig")
 
 private val LINK_PREFIXES = listOf("https://", "http://", "www.")
+
+/** Combining marks, which internationalized host names such as Devanagari ones contain. */
+private val HOST_MARKS = setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK)
 
 /** The index of the next `http://`, `https://` or `www.` that starts a word, at or after [from], or -1. */
 private fun nextLinkStart(
@@ -111,20 +122,24 @@ private fun nextLinkStart(
     return -1
 }
 
+/** Whether [c] can continue a word, so a link prefix right after it is not the start of a link. */
 private fun isWordChar(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "/.@"
 
+/** Whether [text] has the lowercase ASCII [prefix] at [at], ignoring ASCII case. */
 private fun startsWithAsciiIgnoreCase(
     text: String,
     at: Int,
     prefix: String,
 ): Boolean = text.length - at >= prefix.length && prefix.indices.all { asciiLower(text[at + it]) == prefix[it] }
 
+/** [c] with ASCII letters lowercased; other characters are returned unchanged. */
 private fun asciiLower(c: Char): Char = if (c in 'A'..'Z') c + ('a' - 'A') else c
 
 /** Unicode White_Space, the set Rust's `char::is_whitespace` uses; Kotlin's own differs at a few code points. */
 private val UNICODE_WHITESPACE: Set<Int> =
     ((0x09..0x0D) + (0x2000..0x200A) + listOf(0x20, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000)).toSet()
 
+/** Whether [c] is Unicode White_Space. */
 private fun isUnicodeWhitespace(c: Char): Boolean = c.code in UNICODE_WHITESPACE
 
 /**
@@ -202,6 +217,11 @@ private fun cleanLink(
     val hostKeys = HOST_KEYS.filter { (hosts, _) -> hosts.any { hostMatches(host, it) } }.flatMap { it.second }
     val removed = keys.map { isTrackingKey(it, hostKeys) }
     if (true !in removed) return null
+    // Text written straight after a link, as is usual in Chinese or Japanese, runs into the token and would go with
+    // a removed parameter. A percent-encoded URL has no non-ASCII in its query, so leave such a link alone.
+    val queryBody = link.substring(queryStart + 1, maxOf(queryStart + 1, minOf(queryEnd, link.length - suffixLength)))
+    val bodies = queryBody.split('&')
+    if (removed.indices.any { removed[it] && bodies.getOrElse(it) { "" }.any { c -> c.code >= 0x80 } }) return null
     val kept = components.filterIndexed { i, _ -> !removed[i] }
     return buildString {
         append(link, 0, queryStart)
@@ -211,6 +231,7 @@ private fun cleanLink(
     }
 }
 
+/** Whether the decoded [key] is on the global list or in [hostKeys], the keys for the link's host. */
 private fun isTrackingKey(
     key: String,
     hostKeys: List<String>,
@@ -218,15 +239,29 @@ private fun isTrackingKey(
     GLOBAL_KEYS.any { if (it.endsWith('_')) key.length > it.length && key.startsWith(it) else key == it } ||
         key in hostKeys
 
-/** The lowercased host of a link up to its query, without a leading `http(s)://`, user info, port or trailing dot. */
+/**
+ * The lowercased host of a link up to its query, without a leading `http(s)://`, user info, port or trailing dot, or
+ * null when the authority is malformed, such as an unclosed `[` or a port that is not a number.
+ */
 private fun hostOf(beforeQuery: String): String? {
     val scheme = listOf("https://", "http://").firstOrNull { startsWithAsciiIgnoreCase(beforeQuery, 0, it) }
     val afterScheme = if (scheme == null) beforeQuery else beforeQuery.substring(scheme.length)
-    val hostPort = afterScheme.substringBefore('/').substringAfterLast('@')
-    val host = hostPort.substringBefore(':').trimEnd('.')
-    return host.takeIf { it.isNotEmpty() }?.map(::asciiLower)?.joinToString("")
+    val authority = afterScheme.substringBefore('/').substringAfterLast('@')
+    val hostEnd = if (authority.startsWith('[')) authority.indexOf(']') + 1 else authority.indexOf(':')
+    val host = if (hostEnd < 0) authority else authority.substring(0, hostEnd)
+    val port = authority.substring(host.length)
+    val validHost =
+        if (host.startsWith('[')) {
+            host.length > 2 && host.drop(1).dropLast(1).all { it in "0123456789abcdefABCDEF:." }
+        } else {
+            host.all { it.isLetterOrDigit() || it in "-._\u200C\u200D" || it.category in HOST_MARKS }
+        }
+    val validPort = port.isEmpty() || (port[0] == ':' && port.drop(1).all { it in '0'..'9' })
+    if (!validHost || !validPort) return null
+    return host.trimEnd('.').takeIf { it.isNotEmpty() }?.map(::asciiLower)?.joinToString("")
 }
 
+/** Whether [host] is [domain] or one of its subdomains. */
 private fun hostMatches(
     host: String,
     domain: String,
@@ -251,4 +286,5 @@ private fun decodedKey(component: String): String {
     return String(key.toByteArray(), Charsets.UTF_8).map(::asciiLower).joinToString("")
 }
 
+/** The value of the ASCII hex digit [b], or -1. */
 private fun hexValue(b: Byte): Int = if (b >= 0) Character.digit(b.toInt(), 16) else -1

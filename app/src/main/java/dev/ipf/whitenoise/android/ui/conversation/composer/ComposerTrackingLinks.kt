@@ -16,6 +16,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,25 +43,55 @@ internal const val COMPOSER_TRACKING_LINKS_ACTION_TAG = "conversation.composer.t
  */
 internal class ComposerTrackingLinks(
     private val keepState: MutableState<Boolean>,
-    /** How many links in the current draft would change. */
+    private val translation: ComposerTranslationState?,
+    /** How many links in the text Send would deliver now would change. */
     val linkCount: Int,
 ) {
     var keep by keepState
 
-    /** The text to send for [typed]: cleaned unless the sender chose to keep the links as typed. */
-    fun outgoing(typed: String): String = if (keep) typed else cleanTrackingLinks(typed).text
+    /**
+     * The text to send for [typed]: its current translation in translate mode, or null while there is none, then
+     * cleaned unless the sender chose to keep the links as typed.
+     */
+    fun outgoing(typed: String): String? {
+        val translated = if (translation == null) typed else translation.outgoingFor(typed) ?: return null
+        return if (keep) translated else cleanTrackingLinks(translated).text
+    }
+
+    /**
+     * Clears the editor after an accepted send. Keep clears with the draft, also when a caption's settlement
+     * already emptied the field; it stays only when the sender has typed on. False when the editor moved on.
+     */
+    fun clearAccepted(
+        textState: ComposerTextState,
+        token: ComposerAcceptanceToken,
+    ): Boolean =
+        textState.clearAccepted(token).also { cleared ->
+            if (cleared || textState.valueState.value.text.isEmpty()) keep = false
+        }
 }
 
-/** Tracks [text] for links to clean; [owner] keys the Keep choice to a draft or edit session. */
+/**
+ * Tracks the text Send will clean: [translation]'s current result while translate mode is on, else [text].
+ * The draft, keyed by [draftOwner], and each edit session keep separate Keep choices, so starting and cancelling an
+ * edit leaves the draft's choice as it was.
+ */
 @Composable
 internal fun rememberTrackingLinks(
     text: String,
-    vararg owner: Any?,
+    translation: ComposerTranslationState?,
+    editingMessageId: String?,
+    vararg draftOwner: Any?,
 ): ComposerTrackingLinks {
-    val keep = remember(*owner) { mutableStateOf(false) }
-    val linkCount = remember(text) { cleanTrackingLinks(text).links.size }
-    LaunchedEffect(text.isBlank()) { if (text.isBlank()) keep.value = false }
-    return ComposerTrackingLinks(keep, linkCount)
+    val draftKeep = remember(*draftOwner) { mutableStateOf(false) }
+    val editKeep = remember(editingMessageId) { mutableStateOf(false) }
+    val keep = if (editingMessageId == null) draftKeep else editKeep
+    val outgoingText = translation?.outgoingFor(text) ?: text
+    val linkCount = remember(outgoingText) { cleanTrackingLinks(outgoingText).links.size }
+    // Keyed on blankness alone: cancelling an edit that was cleared must not reset the restored draft's choice.
+    val currentKeep by rememberUpdatedState(keep)
+    LaunchedEffect(text.isBlank()) { if (text.isBlank()) currentKeep.value = false }
+    return ComposerTrackingLinks(keep, translation, linkCount)
 }
 
 /** The composer's accessory column: the existing reply or attachment preview, the translation line, then the notice. */
