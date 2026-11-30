@@ -51,6 +51,7 @@ class AgentCommandSuggestionsScreenshotTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var observed = TextFieldValue()
 
+    /** Typing `/` lists the agent's commands, and a pick replaces the slash with the command. */
     @Test
     fun listLight() {
         render(listOf(claude))
@@ -59,6 +60,16 @@ class AgentCommandSuggestionsScreenshotTest {
         pick("compact", "/compact ")
     }
 
+    /** At 200% text, two-line descriptions and argument hints stay readable in the list. */
+    @Test
+    fun listLargeFontLight() {
+        render(listOf(claude), fontScale = 2f)
+        type("/")
+        capture("list_large_font")
+        pick("model", "/model ")
+    }
+
+    /** Typed text filters the list, and a contains-match can still be picked. */
     @Test
     fun listFilteredDark() {
         render(listOf(claude), dark = true)
@@ -80,6 +91,7 @@ class AgentCommandSuggestionsScreenshotTest {
         pick("review", "@npub1codex /review ")
     }
 
+    /** Without agent commands `/` stays plain text and the shortcut is hidden. */
     @Test
     fun withoutAgentsSlashStaysLiteral() {
         render(emptyList(), toolbar = withCommands)
@@ -88,6 +100,7 @@ class AgentCommandSuggestionsScreenshotTest {
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
     }
 
+    /** On an empty draft the shortcut types `/` and opens the list. */
     @Test
     fun toolbarShortcutInAgentChatLight() {
         render(listOf(claude), toolbar = withCommands)
@@ -110,12 +123,15 @@ class AgentCommandSuggestionsScreenshotTest {
         pick("compact", "/compact keep it short")
     }
 
+    /** The toolbar editor offers the Agent commands row in light theme. */
     @Test
     fun editorRowLight() = captureEditor("editor_light", dark = false)
 
+    /** The toolbar editor offers the Agent commands row in dark theme. */
     @Test
     fun editorRowDark() = captureEditor("editor_dark", dark = true)
 
+    /** Renders the toolbar editor with the shortcut on, scrolls to its Agent commands row and captures the editor. */
     private fun captureEditor(
         name: String,
         dark: Boolean,
@@ -139,11 +155,13 @@ class AgentCommandSuggestionsScreenshotTest {
         capture(name)
     }
 
+    /** Focuses the composer field and types [text]. */
     private fun type(text: String) {
         composeRule.onNode(hasSetTextAction()).performClick().performTextInput(text)
         composeRule.waitForIdle()
     }
 
+    /** Picks the command row [name] and checks the resulting text, caret, closed list and kept focus. */
     private fun pick(
         name: String,
         expected: String,
@@ -157,14 +175,17 @@ class AgentCommandSuggestionsScreenshotTest {
         composeRule.onNode(hasSetTextAction()).assertIsFocused()
     }
 
+    /** Records the tagged snapshot box as the baseline `composer_agent_commands_[name].png`. */
     private fun capture(name: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_agent_commands_$name.png")
     }
 
+    /** Renders the production composer with [commands], optional saved [toolbar] settings and a [draft]. */
     private fun render(
         commands: List<AgentCommandSet>,
         dark: Boolean = false,
         rtl: Boolean = false,
+        fontScale: Float = 1f,
         mentions: Boolean = false,
         toolbar: ComposerToolbarSettings? = null,
         draft: String = "",
@@ -184,7 +205,7 @@ class AgentCommandSuggestionsScreenshotTest {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
                     Surface(Modifier.width(360.dp).height(480.dp)) {
                         Box(Modifier.testTag(TAG), contentAlignment = Alignment.BottomCenter) {
                             ComposerBar(

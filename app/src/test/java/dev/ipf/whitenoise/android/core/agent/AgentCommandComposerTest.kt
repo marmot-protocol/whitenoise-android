@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+/** Filtering and insertion rules for agent slash commands in the composer text. */
 class AgentCommandComposerTest {
     private val compact = AgentSessionCommand("compact", "", "Summarise the session")
     private val model = AgentSessionCommand("model", "<name>", "Switch model")
@@ -14,6 +15,7 @@ class AgentCommandComposerTest {
     private val codex = AgentCommandSet("bb", "Codex", listOf(AgentSessionCommand("compress", "", null), model))
     private val agent = MentionComposer.Candidate(accountIdHex = "aa", npub = "npub1agent", displayName = "Claude")
 
+    /** The query is the first word after a leading slash, only while the caret is inside it. */
     @Test
     fun queryIsTheFirstWordAfterALeadingSlashWhileTheCaretIsInIt() {
         assertEquals("", AgentCommandComposer.activeQuery("/", 1))
@@ -25,6 +27,7 @@ class AgentCommandComposerTest {
         assertNull(AgentCommandComposer.activeQuery("", 0))
     }
 
+    /** Prefix matches come before contains matches, ignoring case. */
     @Test
     fun prefixMatchesComeBeforeContainsMatchesAndIgnoreCase() {
         val matches = AgentCommandComposer.filter("COMPACT", listOf(claude))
@@ -33,6 +36,7 @@ class AgentCommandComposerTest {
         assertEquals(listOf(compact, clear, autocompact), c)
     }
 
+    /** An empty query lists every command; agents without a match drop out. */
     @Test
     fun emptyQueryListsEveryCommandAndAgentsWithoutAMatchAreDropped() {
         assertEquals(listOf(claude, codex), AgentCommandComposer.filter("", listOf(claude, codex)))
@@ -41,6 +45,7 @@ class AgentCommandComposerTest {
         assertEquals(emptyList<AgentCommandSet>(), AgentCommandComposer.filter("zzz", listOf(claude, codex)))
     }
 
+    /** A pick replaces the typed prefix and leaves the caret ready for arguments. */
     @Test
     fun pickReplacesTheTypedPrefixAndLeavesTheCaretForArguments() {
         val insertion = AgentCommandComposer.insert("/mo", replaceTyped = true, command = model)
@@ -49,6 +54,7 @@ class AgentCommandComposerTest {
         assertEquals("/model gpt", AgentCommandComposer.insert("/mo gpt", true, model).text)
     }
 
+    /** A pick over existing text goes in front of it and keeps the text. */
     @Test
     fun pickInFrontOfExistingTextKeepsTheText() {
         val insertion = AgentCommandComposer.insert("make it shorter", replaceTyped = false, command = compact)
@@ -56,6 +62,7 @@ class AgentCommandComposerTest {
         assertEquals("/compact ".length, insertion.selection)
     }
 
+    /** In a group a pick mentions the agent before the command, once. */
     @Test
     fun groupPickMentionsTheAgentBeforeTheCommandOnce() {
         val insertion = AgentCommandComposer.insert("/com", replaceTyped = true, command = compact, mention = agent)
