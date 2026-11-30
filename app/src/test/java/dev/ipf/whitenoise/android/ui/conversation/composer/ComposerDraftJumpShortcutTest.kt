@@ -8,6 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -216,8 +217,10 @@ class ComposerDraftJumpShortcutTest {
     }
 
     /** The drawn bounds of [shortcut]'s slot. */
-    private fun slot(shortcut: ComposerShortcut) =
-        composeRule.onNodeWithTag("composer.shortcut.${shortcut.id}").fetchSemanticsNode().boundsInRoot
+    private fun slot(shortcut: ComposerShortcut): Rect {
+        val node = composeRule.onNodeWithTag("composer.shortcut.${shortcut.id}").fetchSemanticsNode()
+        return node.boundsInRoot
+    }
 
     /** The toolbar group that contains [shortcut]. */
     private fun shortcutRow(shortcut: ComposerShortcut) =
