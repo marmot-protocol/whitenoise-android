@@ -45,7 +45,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
@@ -59,6 +58,7 @@ import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.ui.common.AppLockScreen
@@ -106,32 +106,6 @@ import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Keeps exactly one dictation control visible without duplicating the origin composer. */
-internal fun shouldShowConversationDictationPersistentControl(
-    state: ConversationDictationState,
-    originVisible: Boolean,
-    appLockScreenVisible: Boolean,
-    recoveryHandedToComposer: Boolean = false,
-): Boolean =
-    !appLockScreenVisible &&
-        !originVisible &&
-        state.requiresCompletionControls(recoveryHandedToComposer) &&
-        when (state) {
-            is ConversationDictationState.Starting,
-            is ConversationDictationState.CheckingProvider,
-            is ConversationDictationState.Listening,
-            is ConversationDictationState.Processing,
-            is ConversationDictationState.ProviderActivityRequired,
-            is ConversationDictationState.ProviderActivityActive,
-            is ConversationDictationState.Failed,
-            -> true
-            ConversationDictationState.Idle,
-            is ConversationDictationState.ProviderSelectionRequired,
-            is ConversationDictationState.DisclosureRequired,
-            is ConversationDictationState.PermissionRequired,
-            -> false
-        }
 
 /**
  * Notice layout (#3312): persistent top strips, temporary-banner slot, destination, then durable bottom controls.
@@ -203,6 +177,7 @@ internal fun WhiteNoiseApp(
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
+    personalInviteAccountRef: String? = null,
 ) {
     SideEffect {
         mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
@@ -210,6 +185,7 @@ internal fun WhiteNoiseApp(
         )
     }
     val snackbarHostState = remember { SnackbarHostState() }
+    val cancelPersonalInvite = personalInviteCancellation(inboundProfilePayload, onProfilePayloadHandled)
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
@@ -385,11 +361,13 @@ internal fun WhiteNoiseApp(
     LaunchedEffect(appState.phase, appState.activeAccountRef) {
         if (appState.phase == AppPhase.Ready && appState.activeAccountRef != null) {
             appState.notificationAskMoment.noteReady()
+            appState.diagnosticsInvitation.noteReady()
         }
     }
     val notificationChoiceReady =
         !diagnosticsPromptOpen &&
-            !appState.diagnostics.requiresChoice &&
+            // A new install's deferred diagnostics question is asked later from Chats and never holds this back.
+            (!appState.diagnostics.requiresChoice || appState.diagnosticsInvitation.pending) &&
             !appState.auditUploadConsentRequired &&
             appState.diagnostics.snapshot != null
     LaunchedEffect(
@@ -452,6 +430,7 @@ internal fun WhiteNoiseApp(
         onProfilePayloadHandled,
         onChatLinkResolved,
         showChatLinkOutcome,
+        personalInviteAccountRef,
     )
     chatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
         ChatLinkAccountChooserDialog(
@@ -580,6 +559,8 @@ internal fun WhiteNoiseApp(
                         val setupController = appState.accountSetup.controller
                         if (setupController != null) {
                             AccountSetupScreen(setupController, appState::randomProfilePseudonym, appState.appLock) {
+                                // Leaving unfinished setup returns to sign-in or the previous account.
+                                cancelPersonalInvite()
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
@@ -588,7 +569,10 @@ internal fun WhiteNoiseApp(
                                     controller = checkNotNull(appState.profileSignUpForPresentation),
                                     hasActiveNetwork = appState::hasActiveNetwork,
                                     randomName = appState::randomProfilePseudonym,
-                                    onBack = { appState.dismissProfileSignUp() },
+                                    onBack = {
+                                        cancelPersonalInvite()
+                                        appState.dismissProfileSignUp()
+                                    },
                                 )
                             }
                         } else {
@@ -607,7 +591,9 @@ internal fun WhiteNoiseApp(
                                         foregroundEpoch = warmResumeEpoch,
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
-                                        WarmResumeUsefulSurface { OnboardingScreen(appState) }
+                                        WarmResumeUsefulSurface {
+                                            OnboardingScreen(appState, onSetupCancelled = cancelPersonalInvite)
+                                        }
                                     }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface

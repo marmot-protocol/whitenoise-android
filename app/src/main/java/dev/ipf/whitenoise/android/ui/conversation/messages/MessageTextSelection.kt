@@ -1,13 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import android.content.ClipboardManager
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -19,14 +17,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
-import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.rememberSelectionCopyClipboard
 import kotlin.math.max
 import kotlin.math.min
 
@@ -319,28 +314,6 @@ private fun squaredDistanceToRect(
     return dx * dx + dy * dy
 }
 
+/** Native selection Copy that confirms through the shared copier and then runs [onCopied]. */
 @Composable
-internal fun rememberExitOnCopyClipboard(onCopyCompleted: () -> Unit): Clipboard {
-    val delegate = LocalClipboard.current
-    val copier = rememberClipboardCopier()
-    val latestOnCopyCompleted by rememberUpdatedState(onCopyCompleted)
-    return remember(delegate, copier) {
-        ExitOnCopyClipboard(delegate, copier) { latestOnCopyCompleted() }
-    }
-}
-
-internal class ExitOnCopyClipboard(
-    private val delegate: Clipboard,
-    private val copier: ClipboardCopier,
-    private val onCopyCompleted: () -> Unit,
-) : Clipboard {
-    override suspend fun getClipEntry(): ClipEntry? = delegate.getClipEntry()
-
-    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
-        if (copier.copySelection(delegate, clipEntry)) onCopyCompleted()
-    }
-
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override val nativeClipboard: ClipboardManager
-        get() = delegate.nativeClipboard
-}
+internal fun rememberExitOnCopyClipboard(onCopied: () -> Unit): Clipboard = rememberSelectionCopyClipboard(onCopied)

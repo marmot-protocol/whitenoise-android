@@ -1,0 +1,37 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsPromptNotes.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "UsageDiagnosticsPromptNotes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsPromptNotes.kt",
+        "anchor": "fun UsageDiagnosticsPromptNotes(",
+        "test_ids": [
+          "SEC-012",
+          "SEC-019"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "audit_upload:audit_upload_renew",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsPromptNotes.kt",
+        "anchor": "R.string.audit_upload_renew",
+        "test_ids": [
+          "SEC-008",
+          "SEC-012"
+        ]
+      },
+      {
+        "surface": "string:diagnostics_unshared_logs_note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsPromptNotes.kt",
+        "anchor": "R.string.diagnostics_unshared_logs_note",
+        "test_ids": [
+          "SEC-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

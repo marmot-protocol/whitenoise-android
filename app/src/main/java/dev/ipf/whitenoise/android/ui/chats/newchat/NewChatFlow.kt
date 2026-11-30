@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.profile.profileQrContentForNpub
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
+import dev.ipf.whitenoise.android.ui.settings.AgentKeyReviewRoute
 import dev.ipf.whitenoise.android.ui.settings.AiAgentsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsRouteMotion
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectScreen
@@ -329,6 +330,10 @@ private fun NewMessageAccountScreen(
     val query = queryState.text.toString()
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var agentSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    // AI Agents opened from a new chat has no Settings back stack, so its key review is a step of this flow.
+    var agentKeyReviewOpen by rememberSaveable { mutableStateOf(false) }
+    var friendsOpen by rememberSaveable { mutableStateOf(false) }
+    val friends = rememberFriendsOnMarmot(appState, accountRef)
     var nextScannerSession by remember { mutableStateOf(0L) }
     var creatingHex by remember { mutableStateOf<String?>(null) }
     var inviteShareInProgress by remember { mutableStateOf(false) }
@@ -344,7 +349,7 @@ private fun NewMessageAccountScreen(
     LaunchedEffect(creatingHex, appState.signOutInProgress, appState.wipeInProgress) {
         if (creatingHex != null || !session.isCurrent()) scannerSession = null
     }
-    LaunchedEffect(query) { startChatError = null }
+    LaunchedEffect(query, friendsOpen) { startChatError = null }
     val clipboard = rememberClipboardCopier()
     val context = LocalContext.current
     val invite = activeAccountInvite(appState)
@@ -657,9 +662,58 @@ private fun NewMessageAccountScreen(
             appState.presentProfile(candidate.npub, origin = origin)
         }
     }
+    val actions =
+        NewMessageActions(
+            back = { if (friendsOpen) friendsOpen = false else leaveScreen(onBack) },
+            newGroup = { leaveScreen(onNewGroup) },
+            scanQr = {
+                if (canInteract() && myQrContent != null) {
+                    nextScannerSession++
+                    scannerSession = nextScannerSession
+                }
+            },
+            invite = ::shareInvite,
+            agentSettings = { if (canInteract() && !inviteShareInProgress) agentSettingsOpen = true },
+            retrySearch = { if (canInteract()) searchRetry++ },
+            retryChat = {
+                startChatError?.let { error ->
+                    openOrCreateChat(error.npub, error.progressHex, error.recipientName, error.retryGroupIdHex)
+                }
+            },
+            pasteRejected = {
+                if (session.isCurrent()) appState.present(R.string.error_invalid_identity_reference)
+            },
+            person = { candidate, origin ->
+                if (canInteract()) {
+                    if (candidate.source == null && candidate.searchProfile != null) {
+                        presentPerson(candidate, origin)
+                    } else {
+                        startOrOpenConversation(candidate)
+                    }
+                }
+            },
+            profile = ::presentPerson,
+            copyError = { if (canInteract()) clipboard.copy(it) },
+            friends = {
+                if (canInteract()) {
+                    startChatError = null
+                    friendsOpen = true
+                }
+            },
+        )
     val connectSession = scannerSession
     if (agentSettingsOpen && session.isCurrent()) {
-        AiAgentsScreen(appState, onBack = { if (session.isCurrent()) agentSettingsOpen = false })
+        if (agentKeyReviewOpen) {
+            AgentKeyReviewRoute(appState, onBack = { agentKeyReviewOpen = false })
+        } else {
+            AiAgentsScreen(
+                appState,
+                onBack = {
+                    if (session.isCurrent()) agentSettingsOpen = false
+                },
+                onReviewKey = { agentKeyReviewOpen = true },
+            )
+        }
     } else if (connectSession != null && creatingHex == null && session.isCurrent()) {
         ShareConnectScreen(
             appState = appState,
@@ -679,6 +733,8 @@ private fun NewMessageAccountScreen(
             },
             scannerContent = scannerContent,
         )
+    } else if (friendsOpen && friends != null && session.isCurrent()) {
+        FriendsOnMarmotRoute(appState, friends, creatingHex, startChatError, actions)
     } else {
         NewMessageContent(
             startingAs = startingAccount(appState, accountRef, runtimeGeneration),
@@ -693,39 +749,8 @@ private fun NewMessageAccountScreen(
             error = startChatError,
             retryableIdentifier = addressQuery,
             identifierLookupFailed = recipientAddressLookupFailed(query, resolution.state),
-            actions =
-                NewMessageActions(
-                    back = { leaveScreen(onBack) },
-                    newGroup = { leaveScreen(onNewGroup) },
-                    scanQr = {
-                        if (canInteract() && myQrContent != null) {
-                            nextScannerSession++
-                            scannerSession = nextScannerSession
-                        }
-                    },
-                    invite = ::shareInvite,
-                    agentSettings = { if (canInteract() && !inviteShareInProgress) agentSettingsOpen = true },
-                    retrySearch = { if (canInteract()) searchRetry++ },
-                    retryChat = {
-                        startChatError?.let { error ->
-                            openOrCreateChat(error.npub, error.progressHex, error.recipientName, error.retryGroupIdHex)
-                        }
-                    },
-                    pasteRejected = {
-                        if (session.isCurrent()) appState.present(R.string.error_invalid_identity_reference)
-                    },
-                    person = { candidate, origin ->
-                        if (canInteract()) {
-                            if (candidate.source == null && candidate.searchProfile != null) {
-                                presentPerson(candidate, origin)
-                            } else {
-                                startOrOpenConversation(candidate)
-                            }
-                        }
-                    },
-                    profile = ::presentPerson,
-                    copyError = { if (canInteract()) clipboard.copy(it) },
-                ),
+            actions = actions,
+            friendsEntry = friendsOnMarmotEntry(friends),
         )
     }
 }

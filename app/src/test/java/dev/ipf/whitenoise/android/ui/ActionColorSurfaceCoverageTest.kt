@@ -11,7 +11,7 @@ class ActionColorSurfaceCoverageTest {
     @Test
     fun accountActionsAndUnreadSurfacesConsumeTheAccountActionToken() {
         // Neutral New Message appearance is covered by rendered theme goldens.
-        val composer = source("conversation/composer/ComposerBar.kt")
+        val composer = source("conversation/composer/ComposerSendSlot.kt")
         val voice = source("conversation/composer/VoiceLockedActions.kt")
         val chatRow = source("chats/ChatRow.kt")
         val topBar = source("chats/ChatListTopBar.kt")
@@ -19,13 +19,13 @@ class ActionColorSurfaceCoverageTest {
         val accountSelector = source("account/AccountSelectorSheet.kt")
 
         assertEquals(
-            "The shared text Send disc and locked-voice Send must use the resolved container",
-            2,
+            "The shared text Send disc, its agent Stop and locked-voice Send must use the resolved container",
+            3,
             Regex("""containerColor = actionColors\.container""").findAll(composer + voice).count(),
         )
         assertEquals(
-            "The shared text Send disc and locked-voice Send must use the resolved foreground",
-            2,
+            "The shared text Send disc, its agent Stop and locked-voice Send must use the resolved foreground",
+            3,
             Regex("""contentColor = actionColors\.content""").findAll(composer + voice).count(),
         )
 

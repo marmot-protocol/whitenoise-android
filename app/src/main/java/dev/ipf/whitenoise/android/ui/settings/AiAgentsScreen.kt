@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 internal fun AiAgentsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    onReviewKey: () -> Unit,
 ) {
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
@@ -68,6 +70,7 @@ internal fun AiAgentsScreen(
         onBack = onBack,
         onCopy = { label, value -> clipboard.copy(value, label) },
         onOpenDocs = { openAgentConnectorDocs(context) },
+        onReviewKey = onReviewKey,
     )
 }
 
@@ -82,11 +85,11 @@ internal fun AiAgentsContent(
     onBack: () -> Unit,
     onCopy: (String, String) -> Boolean,
     onOpenDocs: () -> Boolean,
+    onReviewKey: () -> Unit = {},
 ) {
     var selectedConnectorId by rememberSaveable(npub) { mutableStateOf<String?>(null) }
     var feedback by rememberSaveable(npub) { mutableStateOf<Int?>(null) }
     val publicKeyLabel = stringResource(R.string.public_key)
-    val manualSetup = stringResource(R.string.ai_agents_manual_setup_body, stringResource(R.string.new_message))
     SettingsScaffold(title = stringResource(R.string.ai_agents), onBack = onBack) {
         SettingsList {
             if (npub == null) {
@@ -127,13 +130,24 @@ internal fun AiAgentsContent(
             item(key = "search.AiAgents.6") { SettingsSection(stringResource(R.string.ai_agents_manual_setup_title)) }
             item(key = "search.AiAgents.7") {
                 SettingsGroup(modifier = Modifier.testTag("ai_agents.manual")) {
+                    row("review_agent_key") { rowContext ->
+                        SettingsLink(
+                            context = rowContext,
+                            title = stringResource(R.string.ai_agent_review_key),
+                            onClick = onReviewKey,
+                            enabled = npub != null,
+                            modifier = Modifier.testTag("ai_agents.review_key"),
+                            leading = { SettingsLeadingIcon(R.drawable.ic_cable) },
+                        )
+                    }
                     row("public_key") { rowContext ->
                         SettingsAction(
                             context = rowContext,
                             title = stringResource(R.string.copy_public_key),
                             onClick = {
                                 npub?.let {
-                                    if (onCopy(publicKeyLabel, it)) feedback = R.string.public_key_copied
+                                    // A refused copy clears an earlier confirmation; the copier reports the refusal.
+                                    feedback = if (onCopy(publicKeyLabel, it)) R.string.public_key_copied else null
                                 }
                             },
                             modifier = Modifier.testTag("ai_agents.copy_public_key"),
@@ -158,7 +172,6 @@ internal fun AiAgentsContent(
                     }
                 }
             }
-            item(key = "search.AiAgents.8") { SettingsExplainer(manualSetup) }
             feedback?.let { message ->
                 item(key = "search.AiAgents.10") {
                     SettingsCallout(
@@ -180,6 +193,7 @@ internal fun AiAgentsContent(
             npub = npub,
             onDismiss = { selectedConnectorId = null },
             onCopy = onCopy,
+            onReviewKey = onReviewKey,
         )
     }
 }
@@ -197,16 +211,15 @@ private fun AgentSetupSheet(
     npub: String,
     onDismiss: () -> Unit,
     onCopy: (String, String) -> Boolean,
+    onReviewKey: () -> Unit,
 ) {
     val name = stringResource(connector.nameRes)
     val title = stringResource(R.string.ai_agents_setup_title, name)
     val prompt = stringResource(connector.promptRes, npub)
     var copied by rememberSaveable(connector.id, npub) { mutableStateOf(false) }
-    val manualSetup = stringResource(R.string.ai_agents_manual_setup_body, stringResource(R.string.new_message))
     val copyLabel = stringResource(R.string.ai_agents_copy_prompt)
-    val copyPrompt = {
-        if (onCopy(title, prompt)) copied = true
-    }
+    // The label reflects the latest attempt: a refused copy clears it, and the copier reports the refusal.
+    val copyPrompt = { copied = onCopy(title, prompt) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheet)
     val close = { terminal.close(onDismiss) }
@@ -248,7 +261,7 @@ private fun AgentSetupSheet(
                         fontFamily = FontFamily.Monospace,
                     )
                 }
-                SettingsExplainer(manualSetup)
+                SettingsExplainer(stringResource(R.string.ai_agent_setup_next))
                 SettingsExplainer(stringResource(R.string.ai_agents_project_groups_tip))
             }
             SettingsBottomAction(color = MaterialTheme.colorScheme.surfaceContainerLow, elevated = false) {
@@ -286,6 +299,14 @@ private fun AgentSetupSheet(
                         modifier = Modifier.padding(start = WhiteNoiseSpacing.Related),
                     )
                 }
+                if (copied) {
+                    TextButton(
+                        onClick = { terminal.close(onReviewKey) },
+                        modifier = Modifier.fillMaxWidth().testTag("ai_agents.continue_setup"),
+                    ) {
+                        Text(stringResource(R.string.ai_agent_review_key))
+                    }
+                }
             }
         }
     }
@@ -309,7 +330,7 @@ private fun openAgentConnectorDocs(context: Context): Boolean {
     return runCatching { context.startActivity(intent) }.isSuccess
 }
 
-private const val NPUB_PREFIX = "npub1"
+internal const val NPUB_PREFIX = "npub1"
 private const val NPUB_PREFIX_CHARS = 12
 private const val NPUB_SUFFIX_CHARS = 5
 private val SetupCopyIconSize = 24.dp

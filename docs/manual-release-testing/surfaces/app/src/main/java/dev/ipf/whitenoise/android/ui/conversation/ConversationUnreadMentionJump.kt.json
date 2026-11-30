@@ -18,6 +18,14 @@
         "test_ids": [
           "CON-032"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt",
+        "surface": "Failed unread mention lookup returns the reader to their row",
+        "anchor": "ConversationMentionLookup(",
+        "test_ids": [
+          "CON-032"
+        ]
       }
     ]
   }

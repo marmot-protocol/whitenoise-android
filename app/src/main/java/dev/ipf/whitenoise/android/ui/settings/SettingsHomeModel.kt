@@ -306,4 +306,5 @@ internal fun settingsDetailParent(detail: SettingsDetail): SettingsDetail? =
         SettingsDetail.RelayDetails -> SettingsDetail.Relays
         SettingsDetail.StoredAttachments -> SettingsDetail.ManageStorage
         SettingsDetail.EmojiSetPreview -> SettingsDetail.EmojiSets
+        SettingsDetail.AgentKeyReview -> SettingsDetail.AiAgents
     }

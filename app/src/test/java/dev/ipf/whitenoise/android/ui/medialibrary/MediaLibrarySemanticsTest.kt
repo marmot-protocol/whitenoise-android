@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -38,7 +39,7 @@ class MediaLibrarySemanticsTest {
                 val scope = rememberCoroutineScope()
                 if (!opened) {
                     Column {
-                        SharedMediaSection(emptySharedMediaTiles(), {
+                        SharedContentCategories(emptySharedMediaTiles(), setOf(AttachmentCategoryFfi.FILE), {
                             opened = true
                             scope.launch { pager.refresh() }
                         })

@@ -144,6 +144,7 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
                 "FAILURES!!!\nINSTRUMENTATION_CODE: -1\n"
             )
             server = mock.Mock(server_port=4001, ledger=mock.Mock(snapshot=mock.Mock(return_value=[])))
+            server.network_validation_seen.is_set.return_value = True
             relay = mock.Mock(port=4002)
 
             def adb(_adb, _serial, *args):
@@ -191,6 +192,7 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
             snapshots = iter([[], events])
             server = mock.Mock(server_port=4001, ledger=mock.Mock(snapshot=mock.Mock(
                 side_effect=lambda: next(snapshots, events))))
+            server.network_validation_seen.is_set.return_value = True
             relay = mock.Mock(port=4002)
 
             def adb(_adb, _serial, *args):
@@ -247,6 +249,7 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
 
             def __init__(self, *_):
                 self.ledger = mock.Mock(snapshot=mock.Mock(return_value=[]))
+                self.network_validation_seen = mock.Mock(is_set=mock.Mock(return_value=False))
 
             def serve_forever(self):
                 """Returns at once, as a stopped server would."""
@@ -292,6 +295,7 @@ class WifiStructuralFailureReportTest(unittest.TestCase):
         class Service:
             def __init__(self, *_):
                 self.ledger = mock.Mock(snapshot=mock.Mock(return_value=[]))
+                self.network_validation_seen = mock.Mock(is_set=mock.Mock(return_value=False))
             def server_close(self):
                 pass
         calls = []

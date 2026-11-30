@@ -53,6 +53,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "Error callout message selection Copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ErrorCallout.kt",
+        "anchor": "CompositionLocalProvider(publicSelectionClipboard())",
+        "test_ids": [
+          "GRP-001"
+        ]
       }
     ]
   },

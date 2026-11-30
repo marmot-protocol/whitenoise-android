@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -341,7 +342,10 @@ class DetailsSurfacePolishScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
     }
 
-    /** Composes the details screen for [group]; empty recent media still exposes the complete-history entry. */
+    /**
+     * Composes the details screen for [group]. Without a native runtime the attachment index cannot be read, so
+     * Shared in Chat falls back to every category rather than hiding attachments older than the loaded chat.
+     */
     @Suppress("LongParameterList") // Keep screen data and display settings clear at each call site.
     private fun renderGroupDetails(
         group: AppGroupRecordFfi,
@@ -373,8 +377,13 @@ class DetailsSurfacePolishScreenshotTest {
                 }
             }
         }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodesWithText(app.getString(R.string.shared_content_in_chat))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(app.getString(R.string.shared_content_in_chat)).assertExists()
     }
 
     /** Captures profile. */
