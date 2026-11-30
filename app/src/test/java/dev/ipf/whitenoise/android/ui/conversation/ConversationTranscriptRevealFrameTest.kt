@@ -65,7 +65,7 @@ class ConversationTranscriptRevealFrameTest {
         var painted: ConversationTranscriptDraw? = null
         ConversationTranscriptDrawProbe.observer = { painted = it }
         composeRule.mainClock.autoAdvance = false
-        val (view, messageIds) = mountScreen()
+        val (view, messageIds, rowKeys) = mountScreen()
 
         var firstDraw: Pair<Int, Bitmap>? = null
         var firstTag: Pair<Int, Bitmap>? = null
@@ -75,7 +75,7 @@ class ConversationTranscriptRevealFrameTest {
             val draw = painted
             if (firstDraw == null && draw != null) {
                 assertTrue("Frame $frame painted other rows: $draw", draw.messageIds.containsAll(messageIds))
-                assertTrue("Frame $frame painted no visible row: $draw", draw.visibleItemKeys.isNotEmpty())
+                assertTrue("Frame $frame laid out other rows: $draw", draw.visibleItemKeys.containsAll(rowKeys))
                 firstDraw = frame to bitmap
             }
             if (firstTag == null && revealTagPresent()) firstTag = frame to bitmap
@@ -96,10 +96,14 @@ class ConversationTranscriptRevealFrameTest {
         later: Bitmap,
     ): String? {
         if (early.sameAs(later)) return null
+        if (early.width != later.width || early.height != later.height) {
+            return "size ${early.width}x${early.height} became ${later.width}x${later.height}"
+        }
         val changed = mutableListOf<Pair<Int, Int>>()
         for (y in 0 until early.height) {
             for (x in 0 until early.width) if (early.getPixel(x, y) != later.getPixel(x, y)) changed += x to y
         }
+        if (changed.isEmpty()) return "bitmap configs differ: ${early.config} and ${later.config}"
         val xs = changed.map { it.first }
         val ys = changed.map { it.second }
         return "${changed.size} pixels in x ${xs.min()}..${xs.max()}, y ${ys.min()}..${ys.max()}"
@@ -125,7 +129,7 @@ class ConversationTranscriptRevealFrameTest {
             .isNotEmpty()
 
     /** Mounts the production ConversationScreen over two cached messages that fit on screen. */
-    private fun mountScreen(): Pair<View, List<String>> {
+    private fun mountScreen(): MountedScreen {
         val group = conversationTimelineTestGroup()
         val records =
             listOf(
@@ -176,8 +180,19 @@ class ConversationTranscriptRevealFrameTest {
                 )
             }
         }
-        return composeView to records.map { it.messageIdHex }
+        return MountedScreen(
+            view = composeView,
+            messageIds = records.map { it.messageIdHex },
+            rowKeys = conversation.timeline.map { it.presentationId },
+        )
     }
+
+    /** The mounted root and what its first transcript draw must contain. */
+    private data class MountedScreen(
+        val view: View,
+        val messageIds: List<String>,
+        val rowKeys: List<String>,
+    )
 
     private companion object {
         val ARGB = Bitmap.Config.ARGB_8888
