@@ -83,6 +83,14 @@
         "test_ids": [
           "SET-041"
         ]
+      },
+      {
+        "surface": "Profile Groups in common row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "showSharedGroups =",
+        "test_ids": [
+          "ACC-008"
+        ]
       }
     ],
     "settings_controls": [
