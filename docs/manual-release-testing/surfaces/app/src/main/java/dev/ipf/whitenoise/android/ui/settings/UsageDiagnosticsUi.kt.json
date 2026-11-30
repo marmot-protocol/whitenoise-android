@@ -88,15 +88,6 @@
         ]
       },
       {
-        "surface": "UsageDiagnosticsPromptNotes",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
-        "anchor": "fun UsageDiagnosticsPromptNotes(",
-        "test_ids": [
-          "SEC-012",
-          "SEC-019"
-        ]
-      },
-      {
         "surface": "AuditUploadConsentContent content-fit audit",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
         "anchor": "fun AuditUploadConsentContent(",
@@ -205,15 +196,6 @@
         ]
       },
       {
-        "surface": "audit_upload:audit_upload_renew",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
-        "anchor": "R.string.audit_upload_renew",
-        "test_ids": [
-          "SEC-008",
-          "SEC-012"
-        ]
-      },
-      {
         "surface": "usage_diagnostics_logs_separate",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
         "anchor": "R.string.audit_upload_subtitle",
@@ -272,14 +254,6 @@
         "surface": "string:diagnostics_prompt_intro",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
         "anchor": "R.string.diagnostics_prompt_intro",
-        "test_ids": [
-          "SEC-019"
-        ]
-      },
-      {
-        "surface": "string:diagnostics_unshared_logs_note",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UsageDiagnosticsUi.kt",
-        "anchor": "R.string.diagnostics_unshared_logs_note",
         "test_ids": [
           "SEC-019"
         ]

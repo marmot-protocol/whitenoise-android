@@ -27,12 +27,11 @@ internal suspend fun MarmotInterface.deleteUnsharedAuditLogs() {
 }
 
 /**
- * Finishes audit setup after native startup: deletes logs left by an earlier decline or expiry, reports runtime
- * readiness, and ends unanswered recording when its window passes while this process is still running.
+ * Finishes audit setup after native startup: deletes logs left by an earlier decline or expiry, and ends
+ * unanswered recording when its window passes while this process is still running.
  */
 internal suspend fun WhiteNoiseAppState.afterAuditRuntimeStart(runtime: MarmotInterface) {
     auditLogSettingsMutex.withLock { auditUploadConsent.purgeUnsharedLogs { runtime.deleteUnsharedAuditLogs() } }
-    runtime.emitAuditRuntimeReadinessAfterStart(auditUploadConsent.readyForStartupMarker)
     val deadline = diagnosticsInvitation.recordingDeadlineMs ?: return
     notificationScope.launch {
         delay((deadline - System.currentTimeMillis()).coerceAtLeast(0L))

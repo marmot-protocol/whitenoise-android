@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.DiagnosticsExporterStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.diagnosticsInvitation
 import dev.ipf.whitenoise.android.state.retryUsageDiagnostics
 import dev.ipf.whitenoise.android.state.setTelemetryEnabled
 import dev.ipf.whitenoise.android.ui.common.AnimatedBasicAlertDialog
@@ -99,7 +98,7 @@ private fun UsageDiagnosticsChoice(
 
 /** Keeps loading and failed-save recovery visible without replacing or moving either choice. */
 @Composable
-private fun UsageDiagnosticsFeedback(appState: WhiteNoiseAppState) {
+internal fun UsageDiagnosticsFeedback(appState: WhiteNoiseAppState) {
     val state = appState.diagnostics
     if (state.snapshot == null && !state.failed) {
         Text(stringResource(R.string.usage_diagnostics_loading), style = MaterialTheme.typography.bodySmall)
@@ -268,23 +267,6 @@ private fun ColumnScope.UsageDiagnosticsPromptBody(
             }
         }
         UsageDiagnosticsPromptNotes(appState, showFeedback)
-    }
-}
-
-/** Renewal and unshared-log notes below the choices, then loading/save feedback. */
-@Composable
-private fun UsageDiagnosticsPromptNotes(
-    appState: WhiteNoiseAppState,
-    showFeedback: Boolean,
-) {
-    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (appState.auditUploadConsentRequired) {
-            Text(stringResource(R.string.audit_upload_renew), style = MaterialTheme.typography.bodySmall)
-        }
-        if (appState.diagnosticsInvitation.recording) {
-            Text(stringResource(R.string.diagnostics_unshared_logs_note), style = MaterialTheme.typography.bodySmall)
-        }
-        if (showFeedback) UsageDiagnosticsFeedback(appState)
     }
 }
 
