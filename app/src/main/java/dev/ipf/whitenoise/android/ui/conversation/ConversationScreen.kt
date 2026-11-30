@@ -3209,6 +3209,7 @@ internal fun ConversationScreen(
                         showDetails = false
                         agentActivity.show()
                     },
+                    activityTitle = agentActivity.entryLabel(),
                     onStartGroupWithPeer = onStartGroupWithPeer,
                     onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
                 )

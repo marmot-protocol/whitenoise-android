@@ -130,7 +130,10 @@ internal object AgentItemBodyParser {
                 },
         )
 
-    /** Reads session settings, actions and commands, dropping entries that lack their id or name. */
+    /**
+     * Reads session settings, actions, commands, version, title and rights, dropping entries that lack their id or
+     * name.
+     */
     private fun session(body: JSONObject): AgentItemBody.Session =
         AgentItemBody.Session(
             settings =
@@ -140,6 +143,7 @@ internal object AgentItemBodyParser {
                         label = setting.optString("label"),
                         value = setting.stringOrNull("value"),
                         options = setting.optJSONArray("options").strings(),
+                        approve = setting.optBoolean("approve"),
                     )
                 },
             actions =
@@ -152,7 +156,24 @@ internal object AgentItemBodyParser {
                     val name = command.stringOrNull("name") ?: return@mapNotNull null
                     AgentSessionCommand(name, command.optString("hint"), command.stringOrNull("description"))
                 },
+            harnessVersion = body.stringOrNull("harness_version"),
+            title = body.stringOrNull("title"),
+            rights = rights(body.optJSONObject("rights")),
         )
+
+    /** Reads both rights, or null when either is missing or neither `everyone` nor a list of keys. */
+    private fun rights(rights: JSONObject?): AgentSessionRights? {
+        val prompt = holders(rights?.opt("prompt")) ?: return null
+        val approve = holders(rights?.opt("approve")) ?: return null
+        return AgentSessionRights(prompt, approve)
+    }
+
+    private fun holders(value: Any?): AgentRightHolders? =
+        when (value) {
+            "everyone" -> AgentRightHolders.Everyone
+            is JSONArray -> AgentRightHolders.Members(value.strings())
+            else -> null
+        }
 
     /** Returns the array's object elements, skipping non-objects, or an empty list for a missing array. */
     private fun JSONArray?.objects(): List<JSONObject> {

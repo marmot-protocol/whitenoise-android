@@ -1,0 +1,119 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.runtime.Immutable
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
+import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
+import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+
+/** What an agent is doing, read from the items already loaded for its current session. */
+internal enum class AgentStatus {
+    /** A turn is open. */
+    Working,
+
+    /** An approval or question is open and the viewer may answer it. */
+    WaitingForYou,
+
+    /** An approval or question is open that someone else must answer. */
+    Waiting,
+
+    /** Nothing is open. */
+    Idle,
+}
+
+/** One agent's overview: its latest session item, that item's body, its status and a refusal it has not moved past. */
+@Immutable
+internal data class AgentOverview(
+    val session: AgentItem,
+    val body: AgentItemBody.Session,
+    val status: AgentStatus,
+    val refusal: AgentItem? = null,
+) {
+    val agentPubkeyHex: String get() = session.agentPubkeyHex
+
+    /** True when requests can target the session: it is open and names its session, as the agent requires. */
+    val sessionCanSend: Boolean get() = session.state.isOpen && !session.session.isNullOrBlank()
+}
+
+/**
+ * Builds an overview for each agent in [sessions], in their order, skipping items that are not sessions. [items] are
+ * the agents' loaded items in timeline order; only those of the agent's current session count towards its status.
+ */
+internal fun agentOverviews(
+    sessions: List<AgentItem>,
+    items: List<AgentItem>,
+    viewerPubkeyHex: String?,
+): List<AgentOverview> =
+    sessions.mapNotNull { session ->
+        val body = session.body as? AgentItemBody.Session ?: return@mapNotNull null
+        val own = items.filter { it.agentPubkeyHex.equals(session.agentPubkeyHex, ignoreCase = true) }
+        val current = own.filter { it.belongsTo(session.session) }
+        AgentOverview(
+            session = session,
+            body = body,
+            status = agentStatus(current, body.rights, viewerPubkeyHex),
+            refusal = own.lastOrNull()?.takeIf { it.isRefusal() },
+        )
+    }
+
+/**
+ * Waiting comes first, since an open approval or question also leaves its turn open. The rights decide only whether
+ * the wait reads as the viewer's; the agent alone decides who may answer.
+ */
+internal fun agentStatus(
+    items: List<AgentItem>,
+    rights: AgentSessionRights?,
+    viewerPubkeyHex: String?,
+): AgentStatus {
+    val waiting = items.filter { it.state == AgentItemState.Waiting }
+    val approvals = waiting.any { it.body is AgentItemBody.Approval }
+    val questions = waiting.any { it.body is AgentItemBody.Question }
+    return when {
+        approvals && rights.allowsApprove(viewerPubkeyHex) -> AgentStatus.WaitingForYou
+        questions && rights.allowsPrompt(viewerPubkeyHex) -> AgentStatus.WaitingForYou
+        approvals || questions -> AgentStatus.Waiting
+        items.any { it.body is AgentItemBody.Turn && it.state.isOpen } -> AgentStatus.Working
+        else -> AgentStatus.Idle
+    }
+}
+
+/** True when the agent lists [viewerPubkeyHex] as able to prompt, or states no rights. */
+internal fun AgentSessionRights?.allowsPrompt(viewerPubkeyHex: String?): Boolean =
+    this == null || viewerPubkeyHex != null && prompt.includes(viewerPubkeyHex)
+
+/** True when the agent lists [viewerPubkeyHex] as able to approve, or states no rights. */
+internal fun AgentSessionRights?.allowsApprove(viewerPubkeyHex: String?): Boolean =
+    this == null || viewerPubkeyHex != null && approve.includes(viewerPubkeyHex)
+
+/** A setting marked `approve` needs the right to approve; any other setting needs the right to prompt. */
+internal fun AgentSessionRights?.allowsChange(
+    setting: AgentSessionSetting,
+    viewerPubkeyHex: String?,
+): Boolean = if (setting.approve) allowsApprove(viewerPubkeyHex) else allowsPrompt(viewerPubkeyHex)
+
+/**
+ * Names who holds a right in one short line: [everyone], [nobody] for an empty list, or the members with the viewer
+ * first as [you] and the rest named by [nameOf], joined by commas.
+ */
+internal fun rightHoldersLabel(
+    holders: AgentRightHolders,
+    viewerPubkeyHex: String?,
+    everyone: String,
+    you: String,
+    nobody: String,
+    nameOf: (String) -> String,
+): String {
+    val members = (holders as? AgentRightHolders.Members)?.keys ?: return everyone
+    val keys = members.distinctBy { it.lowercase() }
+    if (keys.isEmpty()) return nobody
+    val (viewer, others) = keys.partition { viewerPubkeyHex != null && it.equals(viewerPubkeyHex, ignoreCase = true) }
+    return (viewer.map { you } + others.map(nameOf)).joinToString(", ")
+}
+
+private fun AgentItem.belongsTo(session: String?): Boolean =
+    session.isNullOrBlank() || this.session.isNullOrBlank() || this.session == session
+
+private fun AgentItem.isRefusal(): Boolean = (body as? AgentItemBody.Notice)?.kind == AgentNoticeKind.Refused

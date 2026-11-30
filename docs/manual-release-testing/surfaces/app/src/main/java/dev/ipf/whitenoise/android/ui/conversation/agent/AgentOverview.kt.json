@@ -1,0 +1,49 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentCommandRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "fun AgentCommandRow(",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "AgentOverviewHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "fun AgentOverviewHeader(",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "AgentOverviewLayout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "fun AgentOverviewLayout(",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "AgentOverviewSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "fun AgentOverviewSection(",
+        "test_ids": [
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "AgentOverviews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+        "anchor": "fun AgentOverviews(",
+        "test_ids": [
+          "CON-064"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

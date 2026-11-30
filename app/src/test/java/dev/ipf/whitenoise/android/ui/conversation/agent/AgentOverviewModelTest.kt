@@ -1,0 +1,155 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
+import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
+import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.AGENT_ID
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.VIEWER_ID
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The agent overview read from recorded Codex rows: its session, its status and who may act. */
+class AgentOverviewModelTest {
+    /** The overview reads the latest session version with its harness, version and approval-gated settings. */
+    @Test
+    fun overviewReadsTheRecordedSession() {
+        val overview = overview(events = Int.MAX_VALUE)
+
+        assertEquals(AGENT_ID, overview.agentPubkeyHex)
+        assertEquals("codex", overview.session.harness)
+        assertEquals("0.169.0", overview.body.harnessVersion)
+        assertEquals("low", overview.body.settings.single { it.id == "effort" }.value)
+        assertEquals(
+            listOf("approval_policy", "sandbox"),
+            overview.body.settings.filter { it.approve }.map { it.id },
+        )
+        assertTrue(overview.sessionCanSend)
+        assertEquals(AgentStatus.Idle, overview.status)
+    }
+
+    /** An open turn reads as Working; its open approval reads as Waiting for you while the viewer may approve. */
+    @Test
+    fun statusFollowsTheOpenTurnAndApproval() {
+        assertEquals(AgentStatus.Working, overview(events = 5).status)
+        assertEquals(AgentStatus.WaitingForYou, overview(events = 6).status)
+        assertEquals(AgentStatus.Idle, overview(events = 2).status)
+    }
+
+    /** An approval only someone else may answer reads as Waiting, not as waiting for the viewer. */
+    @Test
+    fun approvalForSomeoneElseReadsAsWaiting() {
+        val items = pageItems(events = 6)
+        val others = AgentSessionRights(prompt = members(VIEWER_ID), approve = members(OTHER_ID))
+
+        assertEquals(AgentStatus.Waiting, agentStatus(items, others, VIEWER_ID))
+        assertEquals(AgentStatus.WaitingForYou, agentStatus(items, others, OTHER_ID))
+        assertEquals(AgentStatus.Waiting, agentStatus(items, others, viewerPubkeyHex = null))
+    }
+
+    /** A question waits for the viewer when the viewer may prompt, whatever the approve right says. */
+    @Test
+    fun questionUsesThePromptRight() {
+        val question = item(AgentItemBody.Question(false, emptyList(), null), AgentItemState.Waiting)
+        val rights = AgentSessionRights(prompt = AgentRightHolders.Everyone, approve = members(OTHER_ID))
+
+        assertEquals(AgentStatus.WaitingForYou, agentStatus(listOf(question), rights, VIEWER_ID))
+        assertEquals(AgentStatus.Waiting, agentStatus(listOf(question), rights.copy(prompt = members()), VIEWER_ID))
+    }
+
+    /** Items from an earlier session no longer count towards the status. */
+    @Test
+    fun earlierSessionsDoNotCount() {
+        val session = sessionItem(events = Int.MAX_VALUE)
+        val staleTurn = item(AgentItemBody.Turn(null), AgentItemState.Running).copy(session = "earlier")
+
+        assertEquals(AgentStatus.Idle, agentOverviews(listOf(session), listOf(staleTurn), VIEWER_ID).single().status)
+    }
+
+    /** A refusal shows until the agent posts anything after it. */
+    @Test
+    fun refusalShowsUntilTheAgentMovesOn() {
+        val session = sessionItem(events = Int.MAX_VALUE)
+        val refusal = item(AgentItemBody.Notice(AgentNoticeKind.Refused, null, "not_allowed"), AgentItemState.Done)
+        val later = item(AgentItemBody.Turn(null), AgentItemState.Done)
+
+        assertEquals(refusal, agentOverviews(listOf(session), listOf(refusal), VIEWER_ID).single().refusal)
+        assertNull(agentOverviews(listOf(session), listOf(refusal, later), VIEWER_ID).single().refusal)
+    }
+
+    /** Settings marked `approve` follow the approve right, the others the prompt right; no rights allow both. */
+    @Test
+    fun settingsFollowTheRightTheyNeed() {
+        val settings = sessionItem(events = Int.MAX_VALUE).body.let { (it as AgentItemBody.Session).settings }
+        val model = settings.single { it.id == "model" }
+        val sandbox = settings.single { it.id == "sandbox" }
+        val promptOnly = AgentSessionRights(prompt = members(VIEWER_ID), approve = members(OTHER_ID))
+
+        assertTrue(promptOnly.allowsChange(model, VIEWER_ID))
+        assertFalse(promptOnly.allowsChange(sandbox, VIEWER_ID))
+        assertTrue(promptOnly.allowsChange(sandbox, OTHER_ID.uppercase()))
+        assertTrue(null.allowsChange(sandbox, VIEWER_ID))
+        assertFalse(promptOnly.allowsChange(model, viewerPubkeyHex = null))
+    }
+
+    /** The holders read compactly: the viewer first as You, others by name, Everyone and No one as words. */
+    @Test
+    fun rightHoldersNameTheViewerFirst() {
+        fun label(holders: AgentRightHolders) =
+            rightHoldersLabel(holders, VIEWER_ID, "Everyone", "You", "No one") { if (it == OTHER_ID) "Alice" else it }
+
+        assertEquals("You, Alice", label(members(OTHER_ID, VIEWER_ID.uppercase(), VIEWER_ID)))
+        assertEquals("Alice", label(members(OTHER_ID)))
+        assertEquals("Everyone", label(AgentRightHolders.Everyone))
+        assertEquals("No one", label(members()))
+    }
+
+    /** The parser reads the title and both rights, and drops rights in a shape it does not know. */
+    @Test
+    fun parserReadsTitleAndRights() {
+        fun session(rights: String) =
+            AgentItemBodyParser.parse(
+                JSONObject("""{"type":"session","body":{"title":"Fix the build","settings":[],"rights":$rights}}"""),
+            ) as AgentItemBody.Session
+
+        val parsed = session("""{"prompt":"everyone","approve":["$OTHER_ID"]}""")
+        assertEquals("Fix the build", parsed.title)
+        assertEquals(AgentSessionRights(AgentRightHolders.Everyone, members(OTHER_ID)), parsed.rights)
+        assertNull(session("""{"prompt":"someone","approve":"everyone"}""").rights)
+        assertNull(session("""{"prompt":"everyone"}""").rights)
+        assertNull(session("null").rights)
+    }
+
+    private fun overview(events: Int): AgentOverview =
+        agentOverviews(listOf(sessionItem(events)), pageItems(events), VIEWER_ID).single()
+
+    private fun pageItems(events: Int): List<AgentItem> {
+        val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = events, prompt = "Run greet.py")
+        return agentPageItems(TimelinePageFfi(rows.mapNotNull { it.projected }, false, false), emptySet(), NOW)
+    }
+
+    private fun sessionItem(events: Int): AgentItem = pageItems(events).last { it.body is AgentItemBody.Session }
+
+    private fun item(
+        body: AgentItemBody,
+        state: AgentItemState,
+    ): AgentItem =
+        sessionItem(events = Int.MAX_VALUE).copy(rowId = "%064x".format(body.hashCode()), body = body, state = state)
+
+    private fun members(vararg keys: String) = AgentRightHolders.Members(keys.toList())
+
+    private companion object {
+        val OTHER_ID = "33".repeat(32)
+
+        /** A clock at the epoch, before any recorded row could expire. */
+        const val NOW = 0L
+    }
+}

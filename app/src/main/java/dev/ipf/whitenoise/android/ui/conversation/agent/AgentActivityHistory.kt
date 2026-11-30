@@ -160,7 +160,7 @@ private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
     }.getOrDefault(emptyMap())
 
 /** The bounded history window can omit a newer session and its subsequent deletion. */
-private suspend fun observeAgentSessionChanges(
+internal suspend fun observeAgentSessionChanges(
     controller: ConversationController,
     account: String,
     group: String,
@@ -250,7 +250,7 @@ internal fun AgentActivityHistoryState(
     }
 }
 
-private const val AGENT_SESSION_REFRESH_MS = 250L
+internal const val AGENT_SESSION_REFRESH_MS = 250L
 private const val AGENT_SESSION_STREAM_RETRY_MS = 5_000L
 
 /** Lists each usable session row on the page as a (sender, message id) pair, in page order. */
@@ -258,7 +258,7 @@ private fun TimelinePageFfi.sessionRows(): List<Pair<String, String>> =
     messages.filter(TimelineMessageRecordFfi::isUsableAgentSession).map { it.sender to it.messageIdHex }
 
 /** Opens a timeline subscription positioned at the latest rows of the conversation, on the Marmot I/O dispatcher. */
-private suspend fun openLatestAgentActivity(
+internal suspend fun openLatestAgentActivity(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     account: String,
