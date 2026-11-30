@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">No se pudieron permitir los dispositivos vinculados</string>
     <string name="device_unlinked_title">Este dispositivo fue desvinculado</string>
     <string name="device_unlinked_detail">Otro de tus dispositivos ha desvinculado este de %1$s. Para volver a usar la cuenta aquí, quítala de este dispositivo, inicia sesión de nuevo y vuelve a vincularlo.</string>
+    <string name="device_unlinked_wiped_detail">Otro de tus dispositivos ha desvinculado este de %1$s, así que sus chats y datos se borraron de este dispositivo.</string>
+    <string name="device_unlinked_wiped_partial_detail">Otro de tus dispositivos ha desvinculado este de %1$s, así que sus chats se borraron de este dispositivo, pero parte de la limpieza no terminó.</string>
+    <string name="wipe_when_unlinked">Borrar al desvincular</string>
+    <string name="wipe_when_unlinked_detail">Si otro de tus dispositivos desvincula este, borra aquí los chats y datos de esa cuenta.</string>
     <string name="error_account_unlinked">Este dispositivo fue desvinculado de esta cuenta, así que no puede iniciar sesión aquí. Quita la cuenta de este dispositivo y vuelve a iniciar sesión para vincularlo de nuevo.</string>
     <string name="wipe_report_left_to_other_devices">Chats que terminarán tus otros dispositivos: %1$d</string>
     <string name="wipe_report_other_devices_not_reached">No se pudo pedir a tus otros dispositivos que terminaran de cerrar la sesión de este. Puede que sigan mostrando este dispositivo hasta que lo elimines desde uno de ellos.</string>

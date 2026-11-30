@@ -59,6 +59,19 @@ internal class ComposerDraftJumps(
 ) {
     private val top = FocusRequester()
     private val bottom = FocusRequester()
+    private val awayFromTop by derivedStateOf { scrollState.value > 0 }
+    private val awayFromBottom by derivedStateOf { scrollState.value < scrollState.maxValue }
+
+    /**
+     * Whether [shortcut] is shown: a jump only while the draft is scrolled away from the edge it targets, every
+     * other shortcut always. Admitted jumps keep their reserved width, so showing one never reflows the draft.
+     */
+    fun shows(shortcut: ComposerShortcut): Boolean =
+        when (shortcut) {
+            ComposerShortcut.JumpTop -> awayFromTop
+            ComposerShortcut.JumpBottom -> awayFromBottom
+            else -> true
+        }
 
     /** The jump that should take focus as soon as it is composed, if any. */
     var focusHandoff by mutableStateOf<ComposerShortcut?>(null)
@@ -72,8 +85,8 @@ internal class ComposerDraftJumps(
 }
 
 /**
- * An admitted jump keeps its slot so the row never shifts while reading, and shows its button only
- * while the draft is scrolled away from that edge. The slot modifier supplies hold-to-explain.
+ * A jump button, composed by the toolbar only while [ComposerDraftJumps.shows] it. The slot modifier supplies
+ * hold-to-explain.
  */
 @Composable
 internal fun ComposerDraftEdgeAction(
@@ -84,11 +97,6 @@ internal fun ComposerDraftEdgeAction(
     onJump: (toEnd: Boolean) -> Unit,
 ) {
     val toEnd = shortcut == ComposerShortcut.JumpBottom
-    val scrollState = jumps.scrollState
-    val awayFromEdge by remember(scrollState, toEnd) {
-        derivedStateOf { if (toEnd) scrollState.value < scrollState.maxValue else scrollState.value > 0 }
-    }
-    if (!awayFromEdge) return
     var focused by remember { mutableStateOf(false) }
     val handoff = jumps.focusHandoff
     LaunchedEffect(handoff) {

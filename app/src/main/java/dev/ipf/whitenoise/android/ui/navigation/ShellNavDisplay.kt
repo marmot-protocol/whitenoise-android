@@ -5,11 +5,15 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
@@ -109,6 +113,13 @@ private class ShellTopEntrySceneStrategy(
 }
 
 /**
+ * The lifecycle owner around the shell's NavDisplay, which is the host activity's. NavDisplay gives each scene its own
+ * owner that is destroyed when the scene leaves composition, so state that must outlive a route reads this one. `null`
+ * outside the shell.
+ */
+internal val LocalShellHostLifecycleOwner = staticCompositionLocalOf<LifecycleOwner?> { null }
+
+/**
  * Renders a projection of the navigator's [stack] with Navigation 3's NavDisplay. The navigator stays the only route
  * owner: this display never changes the stack, keeps no saved state of its own (no entry decorators, so the saved
  * format is unchanged), runs no transition of its own and handles no Back. [frame] wraps every route outside its own
@@ -130,17 +141,19 @@ internal fun ShellNavDisplay(
         remember(render, currentFrame, latestTop) {
             ShellTopEntrySceneStrategy(ShellTopRenderer(latestTop, currentFrame, render))
         }
-    NavDisplay(
-        backStack = stack,
-        modifier = modifier,
-        onBack = {},
-        entryDecorators = emptyList(),
-        sceneStrategies = listOf(strategy),
-        transitionSpec = { NoRouteMotion },
-        popTransitionSpec = { NoRouteMotion },
-        predictivePopTransitionSpec = { NoRouteMotion },
-        entryProvider = { route -> NavEntry(route, contentKey = shellEntryContentKey(route)) { render.value(it) } },
-    )
+    CompositionLocalProvider(LocalShellHostLifecycleOwner provides LocalLifecycleOwner.current) {
+        NavDisplay(
+            backStack = stack,
+            modifier = modifier,
+            onBack = {},
+            entryDecorators = emptyList(),
+            sceneStrategies = listOf(strategy),
+            transitionSpec = { NoRouteMotion },
+            popTransitionSpec = { NoRouteMotion },
+            predictivePopTransitionSpec = { NoRouteMotion },
+            entryProvider = { route -> NavEntry(route, contentKey = shellEntryContentKey(route)) { render.value(it) } },
+        )
+    }
 }
 
 /**

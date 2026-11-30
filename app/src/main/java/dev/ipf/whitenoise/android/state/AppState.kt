@@ -3695,6 +3695,7 @@ class WhiteNoiseAppState private constructor(
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
+            wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
@@ -3734,10 +3735,6 @@ class WhiteNoiseAppState private constructor(
             migrateLegacyDrafts()
             migrateLegacyMutePreferences()
         }
-
-    /** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
-    private fun bootstrapFailure(error: Throwable): ErrorPresentation =
-        privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
 
     /** Restores only a native signed-in profile; retained signed-out identities require an explicit selection. */
     private fun startupAccount(): AccountSummaryFfi? =
@@ -4356,6 +4353,7 @@ class WhiteNoiseAppState private constructor(
                     accountListLoaded = true
                     refreshNativeAttachmentPermissions()
                     releaseContactClearGuardForSignedInAccounts(refreshedAccounts)
+                    forgetRelinkedKeptAccounts(refreshedAccounts)
                     publishedAccounts = refreshedAccounts
                 }
             if (accepted) {
@@ -4855,7 +4853,7 @@ class WhiteNoiseAppState private constructor(
     private val contactClearGuard = Any()
     private val contactRefsBeingCleared = mutableSetOf<String>()
 
-    private fun isContactRefBeingCleared(accountRef: String): Boolean =
+    internal fun isContactRefBeingCleared(accountRef: String): Boolean =
         synchronized(contactClearGuard) {
             contactRefsBeingCleared.any { it.equals(accountRef.trim(), ignoreCase = true) }
         }
@@ -5295,7 +5293,7 @@ class WhiteNoiseAppState private constructor(
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
-                                deviceLinkRequests.forgetAccount(wipedRef)
+                                forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
                                 // Native wipe invalidates registration while the push-sync mutex is held.
                                 notificationDelivery.perAccountSyncedFingerprints.remove(wipedRef)
@@ -6161,7 +6159,7 @@ class WhiteNoiseAppState private constructor(
             scheduleForegroundDisplayThumbnailReconciliation()
         }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
-            notificationDelivery.startBackgroundConnectionService()
+            notificationDelivery.resumeBackgroundConnectionService()
         }
         if (foreground) notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }

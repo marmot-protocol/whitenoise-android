@@ -52,9 +52,14 @@ class ComposerBlankSurfaceTapCoverageTest {
     @Test
     fun everyComposerControlClaimsItsWholeTarget() {
         assertEquals(
-            "both configured toolbars must claim their slots",
-            2,
+            "the shared toolbar action must claim its slot",
+            1,
             Regex("""slotModifier\.composerControlTarget\(\)""").findAll(pill).count(),
+        )
+        assertEquals(
+            "both configured toolbars must render through the shared action",
+            2,
+            Regex("""content = configuredAction""").findAll(pill).count(),
         )
         assertTrue(
             "the sending identity avatar must claim its target",

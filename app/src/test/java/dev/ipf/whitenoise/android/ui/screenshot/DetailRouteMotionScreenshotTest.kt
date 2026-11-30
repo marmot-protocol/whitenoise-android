@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.LayoutDirection
@@ -457,7 +458,11 @@ class DetailRouteMotionScreenshotTest {
                         retainedMember.fetchSemanticsNode().boundsInRoot,
                     )
                 }
-                retainedMember.performScrollTo().assertIsDisplayed()
+                // The roster is lazy: the last card is composed only once the list scrolls to it.
+                rule
+                    .onNodeWithTag("chat_info.members_list")
+                    .performScrollToKey(fixtureMembers.last().memberIdHex)
+                retainedMember.assertIsDisplayed()
                 retainedMemberBounds = retainedMember.fetchSemanticsNode().boundsInRoot
                 rule.mainClock.autoAdvance = false
             }

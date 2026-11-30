@@ -2646,9 +2646,14 @@
     <string name="error_directory_lookup_incomplete">Nous n’avons pas pu vérifier entièrement si cette personne peut être ajoutée. Vérifiez votre connexion, puis réessayez.</string>
     <string name="error_directory_lookup_incomplete_for">Nous n’avons pas pu vérifier entièrement si %1$s peut être ajouté·e. Vérifiez votre connexion, puis réessayez.</string>
     <string name="error_message_not_editable">Ce message ne peut plus être modifié.</string>
-    <string name="group_change_catching_up_title">Cette discussion n’est peut-être pas à jour</string>
-    <string name="group_change_catching_up_message">Cette discussion n’est peut-être pas à jour sur cet appareil. Modifier le groupe maintenant pourrait le scinder pour tout le monde. Attendre la synchronisation ou continuer quand même ?</string>
-    <string name="group_change_catching_up_invite_message">Cette discussion n’est peut-être pas à jour sur cet appareil. Si le groupe a évolué, les personnes que vous invitez maintenant pourraient recevoir une invitation qui ne fonctionne plus, et le groupe pourrait se scinder pour tout le monde. Attendre la synchronisation ou inviter quand même ?</string>
+    <string name="group_change_catching_up_title">Groupe en cours de synchronisation</string>
+    <string name="group_change_catching_up_message">Cet appareil n’a pas encore reçu les dernières modifications de ce groupe. Le modifier maintenant pourrait le scinder pour tout le monde.</string>
+    <string name="group_change_catching_up_invite_message">Cet appareil n’a pas encore reçu les dernières modifications de ce groupe. Inviter maintenant pourrait le scinder pour tout le monde, et l’invitation risque de ne pas fonctionner.</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s et %2$d autre</item>
+        <item quantity="other">%1$s et %2$d autres</item>
+    </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Votre dernière modification est encore en cours de distribution</string>
     <string name="group_change_undelivered_message">Votre dernière modification de ce groupe n’a pas encore atteint tous ses relais. Si vous continuez, les membres qui n’utilisent que ces relais pourraient ne plus pouvoir suivre le groupe. Attendre ou continuer quand même ?</string>
     <string name="group_change_wait">Attendre</string>

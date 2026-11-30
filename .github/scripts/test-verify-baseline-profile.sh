@@ -17,7 +17,7 @@ PY
 # A small committed profile pair stands in for app/src/main/generated/baselineProfiles.
 export GENERATED_PROFILE_DIR="$tmp_dir/generated"
 mkdir -p "$GENERATED_PROFILE_DIR"
-printf '%s\n' 'Lexample/App;' 'SPLexample/App;->launch()V' 'HLexample/App;->open()V' \
+printf '%s\n' 'Lexample/App;' 'HSPLexample/App;->launch()V' 'HLexample/App;->open()V' \
   >"$GENERATED_PROFILE_DIR/baseline-prof.txt"
 printf '%s\n' 'Lexample/App;' 'SPLexample/App;->launch()V' >"$GENERATED_PROFILE_DIR/startup-prof.txt"
 
