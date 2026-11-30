@@ -1503,12 +1503,14 @@ internal fun ComposerBar(
                     !configuredToolbar || renderedToolbar.first.voiceOnSend
                 val agentStopShown =
                     agentStop?.takeIf { composerShowsStop(text, hasPendingAttachments, editingMessageId, voicePhase) }
-                // Stop takes the slot a voice launcher shares with Send; a launcher pinned to the toolbar stays.
                 val showConfiguredMic =
                     showMicButton &&
-                        ((voiceOnSend && agentStopShown == null) || isRecordingVoice || configuredVoiceVisible)
+                        (voiceOnSend || isRecordingVoice || configuredVoiceVisible)
                 val configuredVoiceUsesSlot =
                     configuredToolbar && showMicButton && voiceSelected && voiceRecordingController?.locked != true
+                // Stop sits beside a voice launcher that shares Send's spot, so voice notes stay reachable.
+                val stopBesideVoice =
+                    composerStopBesideVoice(agentStopShown != null, showConfiguredMic, configuredVoiceUsesSlot)
                 val lockedVoiceAtStart =
                     showMicButton &&
                         voiceRecordingController.locked &&
@@ -1582,16 +1584,13 @@ internal fun ComposerBar(
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
                     )
+                // Keeps Send's space reserved while the microphone occupies a configured slot.
                 val primaryTrailingActionWidth =
-                    if (dictationActiveInComposer) {
-                        0.dp
-                    } else if (showMicButton && voiceRecordingController.locked) {
-                        actionTargetWidth * 2
-                    } else {
-                        // Keep Send's space reserved while the microphone occupies a configured slot.
-                        // Typing must not move the neighboring shortcuts when Send becomes visible.
-                        actionTargetWidth
-                    }
+                    composerPrimaryActionWidth(
+                        actionTargetWidth,
+                        hidden = dictationActiveInComposer,
+                        twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
+                    )
                 val ordinarySendAlpha = if (originDictationRequiresCompletion()) 0.38f else 1f
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
@@ -1989,6 +1988,7 @@ internal fun ComposerBar(
                                         ),
                                 )
                             }
+                            if (stopBesideVoice) sendAction()
                         } else if (showPrimaryTrailingAction && !configuredVoiceUsesSlot) {
                             sendAction()
                         }

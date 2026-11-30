@@ -43,7 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The composer's Send disc turns into Stop while the chat's agent works and nothing is drafted (#4461). The voice
- * launcher shares Send's slot by default, so Stop takes that slot from it.
+ * launcher shares Send's slot by default, so Stop appears beside it and voice notes stay reachable.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,15 +70,22 @@ class ComposerAgentStopScreenshotTest {
         voice.release()
     }
 
-    /** Stop names the agent, replaces the voice launcher and sends the interrupt when tapped. */
+    /** Stop names the agent and sends the interrupt when tapped. */
     @Test
     fun stopLight() {
         render(name = "composer_agent_stop_light.png")
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.voice_message_record))
-            .assertDoesNotExist()
         composeRule.onNodeWithTag(COMPOSER_STOP_TAG).assertIsEnabled().performClick()
         assertEquals(1, stops)
+    }
+
+    /** The voice launcher keeps its place and Stop sits beside it. */
+    @Test
+    fun voiceBesideStopLight() {
+        render(name = "composer_agent_voice_beside_stop_light.png")
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.voice_message_record))
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(COMPOSER_STOP_TAG).assertIsDisplayed()
     }
 
     @Test fun stopDark() = render(name = "composer_agent_stop_dark.png", dark = true)

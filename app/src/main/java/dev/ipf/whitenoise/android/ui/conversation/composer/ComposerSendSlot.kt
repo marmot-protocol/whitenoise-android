@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 
@@ -58,5 +59,27 @@ internal fun ComposerSendSlot(
             )
     }
 }
+
+/**
+ * Stop joins the voice launcher in the primary action row when that launcher shares Send's spot. A launcher pinned
+ * to a toolbar slot leaves Send's spot to Stop alone.
+ */
+internal fun composerStopBesideVoice(
+    stopShown: Boolean,
+    voiceShown: Boolean,
+    voicePinnedToToolbar: Boolean,
+): Boolean = stopShown && voiceShown && !voicePinnedToToolbar
+
+/** The primary action row's width: none while [hidden], two slots for locked recording or Stop beside voice. */
+internal fun composerPrimaryActionWidth(
+    slot: Dp,
+    hidden: Boolean,
+    twoSlots: Boolean,
+): Dp =
+    when {
+        hidden -> 0.dp
+        twoSlots -> slot * 2
+        else -> slot
+    }
 
 internal const val COMPOSER_STOP_TAG = "composer.stop"
