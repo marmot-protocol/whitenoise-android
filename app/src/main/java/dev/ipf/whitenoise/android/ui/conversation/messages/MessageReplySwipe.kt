@@ -24,6 +24,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -62,14 +65,28 @@ internal class MessageReplySwipeState(
     /** One-shot scale bump played the moment the drag arms the reply. */
     val pulse = Animatable(1f)
 
-    /** Row bounds in root, sampled only at rest so a drag cannot chase itself. */
-    var rowBoundsInRoot by mutableStateOf<Rect?>(null)
+    /** Latest row placement. A plain field: placement runs every scroll frame and nothing observes it. */
+    var rowCoordinates: LayoutCoordinates? = null
 
-    /** Bubble bounds in root, sampled only at rest for the same reason. */
-    var bubbleBoundsInRoot by mutableStateOf<Rect?>(null)
+    /** Latest bubble placement, kept for the same reason as [rowCoordinates]. */
+    var bubbleCoordinates: LayoutCoordinates? = null
 
-    /** True while nothing is dragged, which is when bounds may be resampled. */
+    /** Row bounds in root frozen when the drag leaves rest, so a drag cannot chase itself. */
+    var rowBoundsInRoot: Rect? = null
+        private set
+
+    /** Bubble bounds in root frozen when the drag leaves rest. */
+    var bubbleBoundsInRoot: Rect? = null
+        private set
+
+    /** True while nothing is dragged, which is when bounds are resampled. */
     val atRest: Boolean get() = rawDistance == 0f
+
+    /** Reads both placements once, at drag start; a detached placement keeps the previous sample. */
+    private fun sampleBoundsAtRest() {
+        rowCoordinates?.takeIf { it.isAttached }?.let { rowBoundsInRoot = it.boundsInRoot() }
+        bubbleCoordinates?.takeIf { it.isAttached }?.let { bubbleBoundsInRoot = it.boundsInRoot() }
+    }
 
     /** Distance the bubble actually travels, rubber-banded past the threshold. */
     val displayedDistance: Float get() = resistedReplySwipeDistance(rawDistance, thresholdPx, maximumPx)
@@ -85,7 +102,9 @@ internal class MessageReplySwipeState(
     fun dragTo(distance: Float) {
         settleJob?.cancel()
         settleJob = null
-        rawDistance = distance.coerceAtLeast(0f)
+        val next = distance.coerceAtLeast(0f)
+        if (atRest && next > 0f) sampleBoundsAtRest()
+        rawDistance = next
         val nowArmed = rawDistance >= thresholdPx
         if (nowArmed == armed) return
         armed = nowArmed
@@ -144,6 +163,12 @@ internal class MessageReplySwipeState(
         restPulse()
     }
 }
+
+/** Records the row placement; bounds are read from it only when a drag starts. */
+internal fun Modifier.swipeRow(state: MessageReplySwipeState) = onGloballyPositioned { state.rowCoordinates = it }
+
+/** Records the bubble placement before the swipe offset, so a sample never includes the drag. */
+internal fun Modifier.swipeBubble(state: MessageReplySwipeState) = onGloballyPositioned { state.bubbleCoordinates = it }
 
 /** Remembers one [MessageReplySwipeState] per message, resolving the thresholds in pixels. */
 @Composable
