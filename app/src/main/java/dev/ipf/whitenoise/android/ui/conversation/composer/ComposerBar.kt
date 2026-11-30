@@ -50,7 +50,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
@@ -399,6 +398,8 @@ internal fun ComposerBar(
     attachmentSheetState: ComposerAttachmentSheetState = rememberAttachmentState(),
     attachmentContent: (@Composable () -> Unit)? = null,
     hasPendingAttachments: Boolean = false,
+    // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
+    agentStop: ComposerStopAction? = null,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
     // Injectable only for deterministic pre-IME Back behavior tests; production
@@ -1500,9 +1501,12 @@ internal fun ComposerBar(
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
                 val voiceOnSend =
                     !configuredToolbar || renderedToolbar.first.voiceOnSend
+                val agentStopShown =
+                    agentStop?.takeIf { composerShowsStop(text, hasPendingAttachments, editingMessageId, voicePhase) }
+                // Stop takes the slot a voice launcher shares with Send; a launcher pinned to the toolbar stays.
                 val showConfiguredMic =
                     showMicButton &&
-                        (voiceOnSend || isRecordingVoice || configuredVoiceVisible)
+                        ((voiceOnSend && agentStopShown == null) || isRecordingVoice || configuredVoiceVisible)
                 val configuredVoiceUsesSlot =
                     configuredToolbar && showMicButton && voiceSelected && voiceRecordingController?.locked != true
                 val lockedVoiceAtStart =
@@ -1603,20 +1607,16 @@ internal fun ComposerBar(
                         (translation == null || translation.outgoingFor(text) != null)
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {
-                    if (translationSendHidden) {
-                        ComposerTranslationSendSlot(width = actionTargetWidth, pending = translation?.pending == true)
-                    } else {
-                        ComposerActionDisc(
-                            onClick = { submitMessage() },
-                            enabled = primaryActionEnabled,
-                            width = actionTargetWidth,
-                            containerColor = actionColors.container,
-                            contentColor = actionColors.content,
-                            description = stringResource(R.string.send),
-                            icon = R.drawable.ic_arrow_upward,
-                            modifier = Modifier.alpha(alpha = ordinarySendAlpha),
-                        )
-                    }
+                    ComposerSendSlot(
+                        stop = agentStopShown,
+                        translationHidden = translationSendHidden,
+                        translationPending = translation?.pending == true,
+                        enabled = primaryActionEnabled,
+                        width = actionTargetWidth,
+                        actionColors = actionColors,
+                        alpha = ordinarySendAlpha,
+                        onSend = { submitMessage() },
+                    )
                 }
                 val dictationLauncher =
                     startAppOwnedDictation?.takeIf {
