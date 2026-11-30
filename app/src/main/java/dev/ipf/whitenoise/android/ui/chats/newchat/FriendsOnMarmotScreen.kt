@@ -91,7 +91,8 @@ private fun friendsOnMarmotPeople(
 
 /**
  * Renders MDK's rows: empty states when nobody is followed or a complete check found no one ready, else status, a
- * Try again callout for follows left unanswered, the ready list and an explainer.
+ * Try again callout for follows left unanswered, the ready list and an explainer. A check or chat error always shows
+ * the list so its recovery stays reachable.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -108,7 +109,7 @@ internal fun FriendsOnMarmotContent(
         onBack = { if (!busy) actions.back() },
         modifier = Modifier.testTag("friends_on_marmot.screen"),
     ) {
-        val quiet = state.error == null && people.isEmpty()
+        val quiet = state.error == null && error == null && people.isEmpty()
         val complete = state.phase == FriendsOnMarmotPhase.Done && state.missing == 0
         when {
             quiet && state.loaded && state.total == 0 -> FriendsOnMarmotNoFollows(actions.invite)

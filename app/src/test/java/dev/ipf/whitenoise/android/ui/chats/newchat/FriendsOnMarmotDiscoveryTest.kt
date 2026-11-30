@@ -623,6 +623,50 @@ class FriendsOnMarmotDiscoveryTest {
         }
 
     @Test
+    fun backDuringTheDeferredRereadStartsItAgain() =
+        runTest {
+            val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
+            reader.onRefresh = {
+                reader.rows = listOf(row(0, READY, checkedAt = now()))
+                status(FollowAvailabilityRefreshPhaseFfi.COMPLETE)
+            }
+            val refreshGate = CompletableDeferred<Unit>()
+            val readGate = CompletableDeferred<Unit>()
+            val discovery = discovery(reader)
+            val inner = reader.onRefresh
+            reader.onRefresh = { call ->
+                refreshGate.await()
+                inner(call)
+            }
+            var unfollowed = false
+            var held = false
+            reader.onPage = { captured ->
+                if (unfollowed && discovery.state.value.phase == FriendsOnMarmotPhase.Done) {
+                    if (!held) {
+                        held = true
+                        readGate.await()
+                    }
+                    emptyList()
+                } else {
+                    captured
+                }
+            }
+
+            discovery.start()
+            runCurrent()
+            unfollowed = true
+            discovery.load()
+            refreshGate.complete(Unit)
+            runCurrent()
+            assertTrue(held)
+            discovery.stop()
+            advanceUntilIdle()
+
+            assertEquals(FriendsOnMarmotPhase.Done, discovery.state.value.phase)
+            assertEquals(0, discovery.state.value.total)
+        }
+
+    @Test
     fun stopDuringARereadStartsItAgain() =
         runTest {
             val reader = FakeReader(listOf(row(0, READY, checkedAt = 1uL)))

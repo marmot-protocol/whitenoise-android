@@ -130,7 +130,8 @@ internal class FriendsOnMarmotDiscovery(
         }
         if (reloadPending && current == run) {
             reloadPending = false
-            publishQuietly(current, sessionStart, phase = null)
+            visitJob = null // The visit is over; hand the reread to load() so stop() restarts it if interrupted.
+            load()
         }
     }
 

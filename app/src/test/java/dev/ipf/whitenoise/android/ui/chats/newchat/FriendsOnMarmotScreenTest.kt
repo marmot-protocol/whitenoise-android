@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.actions
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.cleanup
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.hex
@@ -188,6 +189,18 @@ class FriendsOnMarmotScreenTest {
     }
 
     @Test
+    fun chatFailureStaysVisibleWhenNobodyIsReadyAnyMore() {
+        setScreen(
+            actions(),
+            state(FriendsOnMarmotPhase.Done, total = 12, ready = 0),
+            error = StartChatErrorUiState("npub", hex(0), AppText.Plain("Relay unavailable")),
+        )
+
+        rule.onNodeWithTag("friends_on_marmot.none_ready").assertDoesNotExist()
+        rule.onNodeWithText("Couldn't start chat").assertExists()
+    }
+
+    @Test
     fun errorBannerRetriesAndKeepsCachedRows() {
         var retries = 0
         setScreen(
@@ -216,10 +229,11 @@ class FriendsOnMarmotScreenTest {
         actions: FriendsOnMarmotActions,
         state: FriendsOnMarmotState = state(FriendsOnMarmotPhase.Done, total = 10, ready = 3),
         count: Int = state.readyIds.size,
+        error: StartChatErrorUiState? = null,
     ) {
         rule.setContent {
             WhiteNoiseTheme {
-                FriendsOnMarmotContent(state, people(count), creatingHex = null, error = null, actions = actions)
+                FriendsOnMarmotContent(state, people(count), creatingHex = null, error = error, actions = actions)
             }
         }
     }
