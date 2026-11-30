@@ -297,7 +297,7 @@ def _download_and_verify_attempt(artifact_entry, temp, expected_digest, version,
     return extracted, manifest, digest
 
 
-def _resolve_and_download(args, directory):
+def _resolve_and_download(args, directory, *, expected_attempt=None):
     explicit_run = bool(args.run_id)
     explicit_digest = bool(args.manifest_sha256)
     require(explicit_run == explicit_digest, "Provide both --run-id and --manifest-sha256, or omit both to auto-resolve")
@@ -307,7 +307,7 @@ def _resolve_and_download(args, directory):
     source_hint = None
     pinned_run_id = args.run_id if explicit_run else None
     pinned_digest = args.manifest_sha256 if explicit_digest else None
-    pinned_attempt = None
+    pinned_attempt = int(expected_attempt) if expected_attempt is not None else None
 
     if tag_name:
         tag_version = parse_release_tag(tag_name)
@@ -316,19 +316,30 @@ def _resolve_and_download(args, directory):
         version = tag_version
         source_hint = resolve_remote_tag(tag_name)
         require(source_hint is not None, f"Release tag {tag_name} does not exist on origin")
-        if not pinned_run_id:
-            pinned = read_tag_candidate(tag_name, require_local=True)
-            if pinned is not None:
-                pinned_run_id, pinned_digest, pinned_attempt = pinned
-
-    if not pinned_run_id and not tag_name and version:
+        tag_pin = read_tag_candidate(tag_name, require_local=True)
+    elif version:
         validate_version(version)
         remote_tag_sha = resolve_remote_tag(f"v{version}")
+        tag_pin = None
         if remote_tag_sha is not None:
             source_hint = remote_tag_sha
-            pinned = read_tag_candidate(f"v{version}", require_local=True)
-            if pinned is not None:
-                pinned_run_id, pinned_digest, pinned_attempt = pinned
+            tag_pin = read_tag_candidate(f"v{version}", require_local=True)
+    else:
+        tag_pin = None
+
+    if tag_pin is not None:
+        tag_run_id, tag_digest, tag_attempt = tag_pin
+        if pinned_run_id is not None:
+            require(
+                pinned_run_id == tag_run_id and pinned_digest == tag_digest,
+                f"Explicit build/manifest conflicts with release tag v{version} pin ({tag_run_id})",
+            )
+            if pinned_attempt is not None and tag_attempt is not None:
+                require(pinned_attempt == tag_attempt, f"Explicit attempt conflicts with release tag v{version} pin")
+        else:
+            pinned_run_id, pinned_digest = tag_run_id, tag_digest
+        if pinned_attempt is None:
+            pinned_attempt = tag_attempt
 
     if pinned_run_id:
         require(re.fullmatch(r"[1-9][0-9]*", pinned_run_id), "Invalid run ID")
@@ -393,10 +404,7 @@ def verify_candidate_bundle(run_id, manifest_sha256, version, *, expected_attemp
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary) / "bundle"
         args = argparse.Namespace(run_id=run_id, manifest_sha256=manifest_sha256, version=version, tag="")
-        manifest, source, resolved_version, resolved_run_id, attempt, digest = _resolve_and_download(args, directory)
-    if expected_attempt is not None:
-        require(str(attempt) == str(expected_attempt), f"Verified bundle is attempt {attempt}, expected {expected_attempt}")
-    return manifest, source, resolved_version, resolved_run_id, attempt, digest
+        return _resolve_and_download(args, directory, expected_attempt=expected_attempt)
 
 
 def resolve(args):

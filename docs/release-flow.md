@@ -71,7 +71,7 @@ Once internal soak and **Android Reproducible Release Verify** pass on that exac
    ```bash
    git fetch origin master --tags
    git checkout origin/master
-   just tag-release --build-run-id <run-id> --manifest-sha256 <manifest-sha256> --repro-run-id <repro-id>
+   just tag-release --build-run-id <run-id> --manifest-sha256 <manifest-sha256>
    git push origin vYYYY.MM.DD
    ```
    Never move or delete an existing tag. Once `vYYYY.MM.DD` has shipped publicly,

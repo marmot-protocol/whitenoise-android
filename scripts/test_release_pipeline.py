@@ -461,6 +461,138 @@ class ProvenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Local tag v2026.9.9 is missing'):
                 bundle.read_tag_candidate(f'v{VERSION}', require_local=True)
 
+    def test_explicit_inputs_cannot_override_existing_release_tag_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload_a1, digest_a1 = self._make_bundle_zip(root, 12345, 1, 'soaked-A1')
+            _, digest_b1 = self._make_bundle_zip(root, 12346, 1, 'unsoaked-B1')
+            tag_body = (
+                f'White Noise Android {VERSION} (versionCode 28)\n\n'
+                f'Production build: 12345, attempt 1\n'
+                f'Manifest SHA-256: {digest_a1}\n'
+            ).encode()
+
+            def fake_command(*args):
+                if args[:3] == ('git', 'rev-parse', '--verify'):
+                    return SOURCE.encode()
+                if args[:3] == ('git', 'tag', '-l'):
+                    return tag_body
+                if args[:3] == ('git', 'merge-base', '--is-ancestor'):
+                    return b''
+                raise AssertionError(f'Unexpected command: {args}')
+
+            def fail_api(path):
+                raise AssertionError(f'Conflicting inputs must fail before API call: {path}')
+
+            # Both fetch and resolve must reject explicit build B when v<version> pins build A.
+            for fn in (bundle.fetch, bundle.resolve):
+                with self.subTest(fn=fn.__name__):
+                    args = SimpleNamespace(
+                        run_id='12346', manifest_sha256=digest_b1, version=VERSION, tag='',
+                        directory=root / f'out-{fn.__name__}',
+                    )
+                    with patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+                         patch.object(bundle, 'command', side_effect=fake_command), \
+                         patch.object(bundle, 'api', side_effect=fail_api):
+                        with self.assertRaisesRegex(ValueError, 'conflicts with release tag'):
+                            fn(args)
+
+            # Tag-scoped fetch with conflicting explicit inputs must also fail closed.
+            args_tag = SimpleNamespace(
+                run_id='12346', manifest_sha256=digest_b1, version='', tag=f'v{VERSION}',
+                directory=root / 'out-tag',
+            )
+            with patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+                 patch.object(bundle, 'command', side_effect=fake_command), \
+                 patch.object(bundle, 'api', side_effect=fail_api):
+                with self.assertRaisesRegex(ValueError, 'conflicts with release tag'):
+                    bundle.fetch(args_tag)
+
+            # Conflicting attempt via verify_candidate_bundle must also fail before API call.
+            with patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+                 patch.object(bundle, 'command', side_effect=fake_command), \
+                 patch.object(bundle, 'api', side_effect=fail_api):
+                with self.assertRaisesRegex(ValueError, 'Explicit attempt conflicts'):
+                    bundle.verify_candidate_bundle('12345', digest_a1, VERSION, expected_attempt='2')
+
+            # Matching explicit inputs succeed through resolve and verify_candidate_bundle.
+            run_a = {**self.run, 'id': 12345, 'run_attempt': 1}
+            jobs_a = {'jobs': [
+                {'name': bundle.PRODUCER_JOB_NAME, 'status': 'completed', 'conclusion': 'success', 'run_attempt': 1},
+            ]}
+            artifacts_a = {'artifacts': [
+                {'id': 101, 'name': f'android-production-{SOURCE}-12345-1', 'expired': False},
+            ]}
+
+            def fake_api(path):
+                if path == 'actions/runs/12345':
+                    return run_a
+                if path.startswith('actions/runs/12345/jobs'):
+                    return jobs_a
+                if path.startswith('actions/runs/12345/artifacts'):
+                    return artifacts_a
+                raise AssertionError(f'Unexpected API call: {path}')
+
+            def fake_download(cmd, cwd, stdout, check):
+                stdout.write(payload_a1)
+
+            output_file = root / 'github-output'
+            args_ok = SimpleNamespace(run_id='12345', manifest_sha256=digest_a1, version=VERSION, tag='')
+            with patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+                 patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
+                 patch.object(bundle, 'api', side_effect=fake_api), \
+                 patch.object(bundle, 'command', side_effect=fake_command), \
+                 patch.object(bundle, 'verify_source_metadata'), \
+                 patch.object(bundle.subprocess, 'run', side_effect=fake_download), \
+                 patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file)}):
+                bundle.resolve(args_ok)
+            outputs = output_file.read_text()
+            self.assertIn('build_run_id=12345\n', outputs)
+            self.assertIn(f'manifest_sha256={digest_a1}\n', outputs)
+
+    def test_verify_candidate_bundle_forwards_expected_attempt_into_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload_a1, digest_a1 = self._make_bundle_zip(root, 12345, 1, 'attempt-1')
+            payload_a2, _ = self._make_bundle_zip(root, 12345, 2, 'attempt-2')
+            run_a = {**self.run, 'id': 12345, 'run_attempt': 2}
+            jobs_a = {'jobs': [
+                {'name': bundle.PRODUCER_JOB_NAME, 'status': 'completed', 'conclusion': 'success', 'run_attempt': 1},
+                {'name': bundle.PRODUCER_JOB_NAME, 'status': 'completed', 'conclusion': 'success', 'run_attempt': 2},
+            ]}
+            artifacts_a = {'artifacts': [
+                {'id': 101, 'name': f'android-production-{SOURCE}-12345-1', 'expired': False},
+                {'id': 102, 'name': f'android-production-{SOURCE}-12345-2', 'expired': False},
+            ]}
+            downloaded_ids = []
+
+            def fake_api(path):
+                if path == 'actions/runs/12345':
+                    return run_a
+                if path.startswith('actions/runs/12345/jobs'):
+                    return jobs_a
+                if path.startswith('actions/runs/12345/artifacts'):
+                    return artifacts_a
+                raise AssertionError(f'Unexpected API call: {path}')
+
+            def fake_download(cmd, cwd, stdout, check):
+                art_id = int(cmd[-1].split('/')[-2])
+                downloaded_ids.append(art_id)
+                stdout.write(payload_a1 if art_id == 101 else payload_a2)
+
+            with patch.object(bundle, 'resolve_remote_tag', return_value=None), \
+                 patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
+                 patch.object(bundle, 'api', side_effect=fake_api), \
+                 patch.object(bundle, 'command', return_value=b''), \
+                 patch.object(bundle, 'verify_source_metadata'), \
+                 patch.object(bundle.subprocess, 'run', side_effect=fake_download):
+                _, _, _, _, attempt, digest = bundle.verify_candidate_bundle(
+                    '12345', digest_a1, VERSION, expected_attempt='1'
+                )
+            self.assertEqual(attempt, 1)
+            self.assertEqual(digest, digest_a1)
+            self.assertEqual(downloaded_ids, [101])
+
     def test_network_failure_is_not_treated_as_absent_tag(self):
         with patch.object(bundle, 'command', side_effect=subprocess.CalledProcessError(1, 'git')):
             with self.assertRaises(subprocess.CalledProcessError):
