@@ -99,18 +99,18 @@ class TtsTransportBarTest {
         )
     }
 
-    /** A pending popup action cannot navigate a replacement speech queue. */
+    /** A message jump runs on the tap, so a replacement speech queue during the menu exit cannot receive it. */
     @Test
-    fun replacingTheSpeechSessionCancelsTheExitingMessageMenuAction() =
-        checkExitingMessageActionCancelled(R.string.tts_bar_previous_message) { it.copy(sessionId = 2) }
+    fun replacingTheSpeechSessionDuringTheMenuExitDoesNotRepeatTheJump() =
+        checkMessageActionRunsOnTheTap(R.string.tts_bar_previous_message) { it.copy(sessionId = 2) }
 
-    /** Natural advancement during the popup exit cannot skip the next message. */
+    /** Natural advancement during the menu exit cannot turn the chosen jump into a second skip. */
     @Test
-    fun advancingWithinTheSpeechSessionCancelsTheExitingMessageMenuAction() =
-        checkExitingMessageActionCancelled(R.string.tts_bar_next_message) { it.copy(messageIndex = 2) }
+    fun advancingWithinTheSpeechSessionDuringTheMenuExitDoesNotRepeatTheJump() =
+        checkMessageActionRunsOnTheTap(R.string.tts_bar_next_message) { it.copy(messageIndex = 2) }
 
     /** Changes playback after the tap and confirms that the menu accepts a fresh tap afterward. */
-    private fun checkExitingMessageActionCancelled(
+    private fun checkMessageActionRunsOnTheTap(
         actionLabel: Int,
         advance: (TtsState.Speaking) -> TtsState,
     ) {
@@ -140,18 +140,19 @@ class TtsTransportBarTest {
         composeRule.mainClock.autoAdvance = false
         action.performClick()
         composeRule.runOnIdle {
-            assertEquals(0, jumps)
+            // The jump leaves from the message shown at the tap, before the menu finishes closing.
+            assertEquals(1, jumps)
             state = advance(original)
         }
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(label(actionLabel)).assertDoesNotExist()
-        assertEquals(0, jumps)
+        assertEquals(1, jumps)
         composeRule.mainClock.autoAdvance = true
         messageAction(actionLabel).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, jumps)
+        assertEquals(2, jumps)
     }
 
     @Test
