@@ -8,8 +8,8 @@ import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -183,7 +183,7 @@ class FriendsOnMarmotDiscoveryTest {
             gate.complete(Unit)
             advanceUntilIdle()
             assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
-            assertTrue(discovery.state.value.readyIds.isEmpty())
+            assertEquals(emptyList<String>(), discovery.state.value.readyIds)
             assertEquals(1, reader.refreshes)
         }
 
@@ -218,7 +218,7 @@ class FriendsOnMarmotDiscoveryTest {
 
             discovery.start()
             runCurrent()
-            assertTrue(discovery.state.value.readyIds.isEmpty())
+            assertEquals(emptyList<String>(), discovery.state.value.readyIds)
             advanceTimeBy(TIMING.pollMillis + 1)
             assertEquals(listOf(hex(0)), discovery.state.value.readyIds)
             assertEquals(1, discovery.state.value.checked)
