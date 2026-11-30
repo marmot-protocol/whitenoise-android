@@ -158,22 +158,8 @@ internal object AgentItemBodyParser {
                 },
             harnessVersion = body.stringOrNull("harness_version"),
             title = body.stringOrNull("title"),
-            rights = rights(body.optJSONObject("rights")),
+            rights = AgentRightsParser.parse(body.optJSONObject("rights")),
         )
-
-    /** Reads both rights, or null when either is missing or neither `everyone` nor a list of keys. */
-    private fun rights(rights: JSONObject?): AgentSessionRights? {
-        val prompt = holders(rights?.opt("prompt")) ?: return null
-        val approve = holders(rights?.opt("approve")) ?: return null
-        return AgentSessionRights(prompt, approve)
-    }
-
-    private fun holders(value: Any?): AgentRightHolders? =
-        when (value) {
-            "everyone" -> AgentRightHolders.Everyone
-            is JSONArray -> AgentRightHolders.Members(value.strings())
-            else -> null
-        }
 
     /** Returns the array's object elements, skipping non-objects, or an empty list for a missing array. */
     private fun JSONArray?.objects(): List<JSONObject> {

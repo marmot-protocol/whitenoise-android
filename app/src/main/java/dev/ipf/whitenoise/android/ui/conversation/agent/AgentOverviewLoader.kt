@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,17 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-
-/**
- * The overview while it loads: [overviews] stays null until the latest page and every agent's session have been read,
- * then lists each agent that has a session, possibly none.
- */
-@Immutable
-internal data class AgentOverviewLoad(
-    val overviews: List<AgentOverview>?,
-    val disconnected: Boolean,
-    val onRetry: () -> Unit,
-)
 
 /**
  * Reads the chat's latest activity page and, for each agent with items on it, that agent's latest session, then keeps

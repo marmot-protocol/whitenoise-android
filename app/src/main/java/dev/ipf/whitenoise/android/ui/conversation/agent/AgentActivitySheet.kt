@@ -125,15 +125,8 @@ internal class ConversationAgentActivity(
             val load = rememberAgentOverviews(appState, controller)
             val overviews = load.overviews
             val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
-            val sheetReadOnly = readOnly || controller.group.pendingConfirmation
-            val title =
-                when {
-                    taskId != null -> stringResource(R.string.agent_thread_title)
-                    showLog -> stringResource(R.string.agent_activity)
-                    else -> agentEntryLabel(overviews?.map { it.agentPubkeyHex } ?: agents.value, controller)
-                }
             AgentActivitySheet(
-                title = title,
+                title = sheetTitle(taskId, showLog, overviews, controller),
                 onClose = {
                     open.value = false
                     logOpen.value = false
@@ -146,14 +139,43 @@ internal class ConversationAgentActivity(
                         else -> null
                     },
             ) {
-                when {
-                    showLog -> AgentActivityHistory(appState, controller, sheetReadOnly, taskId)
-                    overviews == null ->
-                        AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
-                    else -> AgentOverviews(overviews, appState, controller, sheetReadOnly) { logOpen.value = true }
-                }
+                val sheetReadOnly = readOnly || controller.group.pendingConfirmation
+                AgentSheetBody(load, showLog, taskId, appState, controller, sheetReadOnly) { logOpen.value = true }
             }
         }
+    }
+
+    @Composable
+    private fun sheetTitle(
+        taskId: String?,
+        showLog: Boolean,
+        overviews: List<AgentOverview>?,
+        controller: ConversationController,
+    ): String =
+        when {
+            taskId != null -> stringResource(R.string.agent_thread_title)
+            showLog -> stringResource(R.string.agent_activity)
+            else -> agentEntryLabel(overviews?.map { it.agentPubkeyHex } ?: agents.value, controller)
+        }
+}
+
+/** The thread or log when [showLog], the loading state until the overviews are read, otherwise the overview. */
+@Composable
+private fun AgentSheetBody(
+    load: AgentOverviewLoad,
+    showLog: Boolean,
+    taskId: String?,
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    readOnly: Boolean,
+    onOpenLog: () -> Unit,
+) {
+    val overviews = load.overviews
+    when {
+        showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
+        overviews == null ->
+            AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
+        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog)
     }
 }
 

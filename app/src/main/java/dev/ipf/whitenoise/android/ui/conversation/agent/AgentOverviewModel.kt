@@ -24,6 +24,26 @@ internal enum class AgentStatus {
     Idle,
 }
 
+/** Who the overview is for and how to name people, resolved once by the caller. */
+@Immutable
+internal data class AgentOverviewPeople(
+    val viewerPubkeyHex: String?,
+    val agentName: String,
+    val agentPictureUrl: String?,
+    val nameOf: (String) -> String,
+)
+
+/**
+ * The overview while it loads: [overviews] stays null until the latest page and every agent's session have been read,
+ * then lists each agent that has a session, possibly none.
+ */
+@Immutable
+internal data class AgentOverviewLoad(
+    val overviews: List<AgentOverview>?,
+    val disconnected: Boolean,
+    val onRetry: () -> Unit,
+)
+
 /** One agent's overview: its latest session item, that item's body, its status and a refusal it has not moved past. */
 @Immutable
 internal data class AgentOverview(
@@ -106,11 +126,16 @@ internal fun rightHoldersLabel(
     nobody: String,
     nameOf: (String) -> String,
 ): String {
-    val members = (holders as? AgentRightHolders.Members)?.keys ?: return everyone
-    val keys = members.distinctBy { it.lowercase() }
-    if (keys.isEmpty()) return nobody
-    val (viewer, others) = keys.partition { viewerPubkeyHex != null && it.equals(viewerPubkeyHex, ignoreCase = true) }
-    return (viewer.map { you } + others.map(nameOf)).joinToString(", ")
+    val keys = (holders as? AgentRightHolders.Members)?.keys?.distinctBy { it.lowercase() }
+    return when {
+        keys == null -> everyone
+        keys.isEmpty() -> nobody
+        else -> {
+            val (viewer, others) =
+                keys.partition { viewerPubkeyHex != null && it.equals(viewerPubkeyHex, ignoreCase = true) }
+            (viewer.map { you } + others.map(nameOf)).joinToString(", ")
+        }
+    }
 }
 
 private fun AgentItem.belongsTo(session: String?): Boolean =

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +22,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
+import dev.ipf.whitenoise.android.core.agent.AgentSessionAction
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
+import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -39,15 +41,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
 import dev.ipf.whitenoise.android.ui.settings.agentConnectors
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-
-/** Who the overview is for and how to name people, resolved once by the caller. */
-@Immutable
-internal data class AgentOverviewPeople(
-    val viewerPubkeyHex: String?,
-    val agentName: String,
-    val agentPictureUrl: String?,
-    val nameOf: (String) -> String,
-)
 
 /**
  * The sheet's first view: one section per agent, then the Activity row that opens the log. The column scrolls on its
@@ -140,53 +133,72 @@ internal fun AgentOverviewSection(
             AgentRequestStatusLabel(actions)
             overview.refusal?.let { AgentActivityLine(it) }
         }
-        if (body.settings.isNotEmpty()) {
-            SettingsSection(stringResource(R.string.settings))
-            SettingsGroup {
-                body.settings.forEach { setting ->
-                    row("setting:${setting.id}") { context ->
-                        SettingsGroupPanel(context) {
-                            Column(Modifier.padding(horizontal = WhiteNoiseSpacing.Related)) {
-                                val allowed = actions.enabled && rights.allowsChange(setting, viewer)
-                                AgentSessionSettingControl(setting, actions.copy(enabled = allowed))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        val canPrompt = actions.canSend && rights.allowsPrompt(viewer)
-        SettingsSection(stringResource(R.string.actions))
-        SettingsGroup {
-            row("new_session") { context ->
-                val newSession = stringResource(R.string.agent_session_new)
-                SettingsAction(
-                    context = context,
-                    title = newSession,
-                    enabled = canPrompt,
-                    onClick = { actions.onSend(AgentRequest.NewSession(newSession)) },
-                    leading = null,
-                )
-            }
-            body.actions.forEach { action ->
-                row("action:${action.id}") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = action.label,
-                        subtitle = action.description,
-                        enabled = canPrompt,
-                        onClick = { actions.onSend(AgentRequest.Own(action.id, action.label)) },
-                        leading = null,
-                    )
-                }
-            }
-        }
+        AgentSettingsGroup(body.settings, rights, viewer, actions)
+        AgentActionsGroup(body.actions, rights.allowsPrompt(viewer) && actions.canSend, actions)
         if (body.commands.isNotEmpty()) {
             SettingsSection(stringResource(R.string.agent_overview_commands))
             SettingsGroup {
                 body.commands.forEach { command ->
                     row("command:${command.name}") { context -> AgentCommandRow(context, command) }
                 }
+            }
+        }
+    }
+}
+
+/** The session's settings, each read-only when the agent does not list the viewer for the right it needs. */
+@Composable
+private fun AgentSettingsGroup(
+    settings: List<AgentSessionSetting>,
+    rights: AgentSessionRights?,
+    viewer: String?,
+    actions: AgentItemActions,
+) {
+    if (settings.isEmpty()) return
+    SettingsSection(stringResource(R.string.settings))
+    SettingsGroup {
+        settings.forEach { setting ->
+            row("setting:${setting.id}") { context ->
+                SettingsGroupPanel(context) {
+                    Column(Modifier.padding(horizontal = WhiteNoiseSpacing.Related)) {
+                        val allowed = actions.enabled && rights.allowsChange(setting, viewer)
+                        AgentSessionSettingControl(setting, actions.copy(enabled = allowed))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The New session action and the agent's own actions, enabled only when the viewer may prompt. */
+@Composable
+private fun AgentActionsGroup(
+    ownActions: List<AgentSessionAction>,
+    canPrompt: Boolean,
+    actions: AgentItemActions,
+) {
+    SettingsSection(stringResource(R.string.actions))
+    SettingsGroup {
+        row("new_session") { context ->
+            val newSession = stringResource(R.string.agent_session_new)
+            SettingsAction(
+                context = context,
+                title = newSession,
+                enabled = canPrompt,
+                onClick = { actions.onSend(AgentRequest.NewSession(newSession)) },
+                leading = null,
+            )
+        }
+        ownActions.forEach { action ->
+            row("action:${action.id}") { context ->
+                SettingsAction(
+                    context = context,
+                    title = action.label,
+                    subtitle = action.description,
+                    enabled = canPrompt,
+                    onClick = { actions.onSend(AgentRequest.Own(action.id, action.label)) },
+                    leading = null,
+                )
             }
         }
     }

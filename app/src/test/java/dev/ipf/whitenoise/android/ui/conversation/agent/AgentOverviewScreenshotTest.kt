@@ -56,7 +56,7 @@ class AgentOverviewScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** A working agent whose viewer may prompt: settings, actions and commands; approval-gated settings stay read-only. */
+    /** A working agent whose viewer may prompt: settings, actions and commands; approval settings stay read-only. */
     @Test
     fun overviewLight() {
         val requests = record(overview(AgentStatus.Working, rights = PROMPT_ONLY), dark = false, "agent_overview_light")
@@ -84,7 +84,8 @@ class AgentOverviewScreenshotTest {
     /** A viewer the agent lists for neither right sees every value, read-only, and the agent's last refusal. */
     @Test
     fun overviewReadOnlyLight() {
-        val rights = AgentSessionRights(prompt = AgentRightHolders.Members(listOf(ALICE)), approve = PROMPT_ONLY.approve)
+        val rights =
+            AgentSessionRights(prompt = AgentRightHolders.Members(listOf(ALICE)), approve = PROMPT_ONLY.approve)
         val overview = overview(AgentStatus.Waiting, rights).copy(refusal = refusal())
         record(overview, dark = false, "agent_overview_read_only_light")
         composeRule.onNodeWithText("Waiting for an answer").assertExists()
