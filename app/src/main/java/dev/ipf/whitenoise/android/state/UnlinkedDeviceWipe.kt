@@ -122,8 +122,10 @@ internal fun WhiteNoiseAppState.forgetRelinkedKeptAccounts(refreshed: List<Accou
 private fun WhiteNoiseAppState.unlinkedAccountWipeDue(
     accountRef: String,
     copy: Long,
-): Boolean =
-    wipeWhenUnlinked && accountRef !in keptUnlinkedAccounts && accountSession.copyLifetimes.isCurrent(accountRef, copy)
+): Boolean {
+    val kept = accountRef in keptUnlinkedAccounts
+    return wipeWhenUnlinked && !kept && accountSession.copyLifetimes.isCurrent(accountRef, copy)
+}
 
 /**
  * Waits until no wipe runs, then marks a wipe of [accountRef] as running if it is still due, and returns whether it
