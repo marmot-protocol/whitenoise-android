@@ -69,4 +69,5 @@
     <string name="agent_rights_nobody">Никто</string>
     <string name="agent_overview_commands">Команды</string>
     <string name="agent_overview_activity">Активность</string>
+    <string name="agent_session_title_as_group_name">Сделать названием группы</string>
 </resources>

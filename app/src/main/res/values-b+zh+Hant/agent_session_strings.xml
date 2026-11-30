@@ -66,4 +66,5 @@
     <string name="agent_rights_nobody">無人</string>
     <string name="agent_overview_commands">指令</string>
     <string name="agent_overview_activity">活動</string>
+    <string name="agent_session_title_as_group_name">用作群組名稱</string>
 </resources>

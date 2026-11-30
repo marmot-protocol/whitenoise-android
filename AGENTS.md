@@ -51,6 +51,8 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   Compare the candidate MarmotKit lock with the latest production release before
   requesting a stable preview. An older native reader cannot reopen a newer
   shared-preview database.
+- When you add or change English strings, translate them for every shipped locale
+  in the same PR. Follow [Keep shipped locales current](docs/translating.md#keep-shipped-locales-current).
 - For user-visible changes, update permanent IDs in the [manual checklist](docs/manual-release-testing.md)
   and [surface inventory](docs/manual-release-testing-surfaces.json) in the same PR.
   Prefer [small scenario and source files](docs/manual-release-testing/README.md)
@@ -88,7 +90,7 @@ Follow [code structure](docs/code-structure.md) and the ownership maps for the
 
 ## Task guides
 
-- [Translations](docs/translating.md): priorities, resource checks, preview locales and release promotion.
+- [Translations](docs/translating.md): priorities, resource checks, glossary and locale style notes, preview locales and release promotion.
 - [Issue/Project triage](.agents/issue-triage.md): follow live Project 7 steering before metadata writes.
 - [MarmotKit adoption](docs/updating-marmotkit.md): artifact pins and API compatibility.
 - [Performance](docs/performance.md) and [analytics](docs/product-analytics.md): measurement and MDK/host boundaries.

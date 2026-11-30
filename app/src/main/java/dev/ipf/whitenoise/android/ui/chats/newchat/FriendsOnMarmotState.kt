@@ -18,15 +18,19 @@ import kotlinx.coroutines.launch
  * refresh status, a bounded refresh that suspends until it ends, and cancellation of the named refresh.
  */
 internal interface FollowAvailabilityReader {
+    /** Up to [limit] cached rows after the [after] cursor, without network access. */
     suspend fun page(
         after: String?,
         limit: UInt,
     ): FollowAvailabilityPageFfi
 
+    /** The latest refresh operation; its counts cover only that operation's follows. */
     suspend fun status(): FollowAvailabilityRefreshStatusFfi
 
+    /** Runs one bounded refresh and returns its final status, or THROTTLED inside MDK's cadence. */
     suspend fun refresh(): FollowAvailabilityRefreshStatusFfi
 
+    /** Cancels the refresh [operationId]; false when it already ended. */
     suspend fun cancel(operationId: ULong): Boolean
 }
 
@@ -64,9 +68,15 @@ internal data class FriendsOnMarmotState(
     val missing: Int get() = failed + unchecked
 }
 
-/** Poll and retry cadence around MDK's 100-follow rounds and 60-second refresh cadence. */
+/**
+ * Poll and retry cadence around MDK's refresh limits at the pinned MarmotKit: `MAX_FOLLOW_AVAILABILITY_TARGETS` (100
+ * follows per refresh) and `FOLLOW_AVAILABILITY_REFRESH_CADENCE` (60 seconds per account). MDK enforces the cadence by
+ * answering THROTTLED; [roundGapMillis] only avoids asking early, and [throttleBudgetMillis] must exceed the cadence.
+ * [pollMillis] paces status reads during a round and [rowRereadMillis] the full row reads for its progress.
+ */
 internal data class FriendsOnMarmotTiming(
     val pollMillis: Long = 1_500,
+    val rowRereadMillis: Long = 6_000,
     val roundGapMillis: Long = 61_000,
     val throttleRetryMillis: Long = 10_000,
     val throttleBudgetMillis: Long = 70_000,
@@ -80,12 +90,18 @@ internal data class FollowAvailabilitySummary(
     val readyIds: List<String>,
 )
 
+/** Rows per page, and MDK's `MAX_FOLLOW_AVAILABILITY_TARGETS`, the follows one refresh checks. */
 internal const val FOLLOW_AVAILABILITY_PAGE_LIMIT = 100
 
 /**
  * Folds one complete read. An unknown row MDK wrote as a failed check (no freshness or key package) at or after
  * [sessionStartSec] failed this visit. Other unknown rows, never checked, checked earlier, or ready or not found
  * evidence that has since expired, still need a check.
+ *
+ * The failure test follows how the pinned MDK records a failed lookup (`AvailabilityWrite::unknown`: `checked_at` set,
+ * no `fresh_until`); MDK's API guide does not yet promise it, so a row MDK writes that way for another reason also
+ * counts as failed. marmot-protocol/mdk#3884 asks MDK for a per-row failure flag to replace this inference. Readiness
+ * itself is MDK's READY state and does not depend on this.
  */
 internal fun summarizeFollowAvailability(
     rows: List<FollowAvailabilityFfi>,
@@ -151,10 +167,12 @@ internal class FollowAvailabilityCleanup(
     private val accountRef: String,
     private val pending: MutableMap<String, Job> = appPendingFollowAvailabilityCancels,
 ) {
+    /** Suspends until this account's queued cancels have run. */
     suspend fun awaitPending() {
         synchronized(pending) { pending[accountRef] }?.join()
     }
 
+    /** Runs [block] on [scope] after this account's earlier cancels; a visit's refresh waits for it. */
     fun enqueue(block: suspend () -> Unit) {
         synchronized(pending) {
             val previous = pending[accountRef]

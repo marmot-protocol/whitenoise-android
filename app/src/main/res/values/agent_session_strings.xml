@@ -119,4 +119,6 @@
     <string name="agent_overview_commands">Commands</string>
     <!-- Opens the log of an AI agent's activity in the chat. -->
     <string name="agent_overview_activity">Activity</string>
+    <!-- Renames the group chat to the title the AI agent gave its session; the title shows beneath. -->
+    <string name="agent_session_title_as_group_name">Use as group name</string>
 </resources>
