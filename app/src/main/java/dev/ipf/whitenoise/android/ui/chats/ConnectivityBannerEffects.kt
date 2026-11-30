@@ -49,7 +49,12 @@ private class HostForegroundEpoch {
      * it was not already revalidated for them. The owner is held weakly, so a replaced controller is
      * not kept alive for the rest of the host's life.
      */
-    fun claimRevalidation(epoch: Int, owner: Any, accountRef: String?, runtimeGeneration: Int): Boolean {
+    fun claimRevalidation(
+        epoch: Int,
+        owner: Any,
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): Boolean {
         val previous = revalidated
         val claimed =
             previous == null ||
