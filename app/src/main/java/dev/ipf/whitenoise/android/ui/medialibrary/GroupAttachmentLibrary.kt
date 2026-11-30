@@ -116,21 +116,35 @@ internal fun rememberSharedAttachmentCategories(
     val generation = appState.runtimeGeneration
     // A new owner starts from null, so another chat's or account's categories never show here.
     return key(account, group, generation) {
-        val owner = remember { Any() }
-        val runtime = remember { runCatching { appState.marmot() }.getOrNull() }
-        val wakeups = attachmentWakeups(owner, controller, appState, runtime, account, group)
         var categories by remember { mutableStateOf<Set<AttachmentCategoryFfi>?>(null) }
-        LaunchedEffect(owner) {
-            for (ignored in wakeups) {
-                val read = runCatchingCancellable { appState.sharedAttachmentCategories(account, group) }.getOrNull()
-                if (appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
-                    categories = read ?: categories ?: SHARED_ATTACHMENT_CATEGORIES
+        val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        // Like the pager, scan only while the screen is started; returning rescans and keeps the last answer meanwhile.
+        if (lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
+            val owner = remember { Any() }
+            val runtime = remember { runCatching { appState.marmot() }.getOrNull() }
+            val wakeups = attachmentWakeups(owner, controller, appState, runtime, account, group)
+            LaunchedEffect(owner) {
+                for (ignored in wakeups) {
+                    val read =
+                        runCatchingCancellable { appState.sharedAttachmentCategories(account, group) }.getOrNull()
+                    if (appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
+                        categories = mergeSharedCategories(read, categories)
+                    }
                 }
             }
         }
         categories
     }
 }
+
+/**
+ * The categories to show after a read: a successful [read] wins, a failed one keeps [previous], and a failure before
+ * any answer offers every category so attachments outside the loaded window stay reachable.
+ */
+internal fun mergeSharedCategories(
+    read: Set<AttachmentCategoryFfi>?,
+    previous: Set<AttachmentCategoryFfi>?,
+): Set<AttachmentCategoryFfi> = read ?: previous ?: SHARED_ATTACHMENT_CATEGORIES
 
 /** A still-mounted controller must never read its former account after the active account switches. */
 internal fun attachmentLibraryAccount(
