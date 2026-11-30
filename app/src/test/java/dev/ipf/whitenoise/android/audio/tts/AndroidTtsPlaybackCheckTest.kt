@@ -278,6 +278,21 @@ class AndroidTtsPlaybackCheckTest {
         assertEquals(listOf("u0:${TextToSpeech.ERROR}"), refused)
     }
 
+    /** Without a catalogue, a refused language still keeps every sentence out, even on an installed offline voice. */
+    @Test
+    fun refusedLanguageKeepsSentencesOutWithoutACatalogue() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        val engine = offlineEngine(tts)
+        val refused = engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+
+        assertEquals(TextToSpeech.LANG_NOT_SUPPORTED, engine.setLanguageWhenSilent(Locale.FRANCE) { true })
+        engine.speak("After the refusal.", "u0")
+
+        assertEquals(emptyList<String?>(), tts.spokenIds)
+        assertEquals(listOf("u0:${TextToSpeech.ERROR}"), refused)
+    }
+
     /** An engine that requires an installed offline voice and checks it over the playback connection. */
     private fun offlineEngine(
         tts: TextToSpeech,

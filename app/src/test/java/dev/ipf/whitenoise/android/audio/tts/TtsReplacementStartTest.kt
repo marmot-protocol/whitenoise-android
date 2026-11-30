@@ -59,7 +59,7 @@ class TtsReplacementStartTest {
 
             load.complete(Unit)
             advanceUntilIdle()
-            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertTrue("only the new start's placeholder", harness.controller.state.value is TtsState.Preparing)
             assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)
             gate.countDown()
 
@@ -86,6 +86,29 @@ class TtsReplacementStartTest {
             assertFalse(start.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
             assertEquals(0, harness.noisyRoutes.listeners)
+        }
+
+    /**
+     * A second start supersedes the first before asking for focus. When Android refuses that focus, which also drops
+     * the headphone listener, the first start is already cancelled and can never begin on the phone speaker.
+     */
+    @Test
+    fun secondStartDeniedFocusLeavesNoEarlierStartPending() =
+        runTest {
+            val harness = SessionHarness(this)
+            val gate = CountDownLatch(1)
+            val first = heldStart(harness, gate)
+            harness.focus.grants = false
+
+            assertFalse(harness.controller.speakAsync(listOf(harness.entry("second")), Locale.US) { true })
+            assertEquals(TtsStartFailure.AudioFocusDenied, harness.controller.lastStartFailure)
+            // Focus is available again, so only the earlier start's cancellation keeps it from beginning.
+            harness.focus.grants = true
+            gate.countDown()
+
+            assertFalse(first.await())
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertTrue(harness.spokenTexts().isEmpty())
         }
 
     /** Starts "new" from the test thread and returns once its language change is held on [gate]. */

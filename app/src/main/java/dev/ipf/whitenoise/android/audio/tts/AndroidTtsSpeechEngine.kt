@@ -55,6 +55,10 @@ internal class AndroidTtsSpeechEngine(
     @Volatile
     private var appliedVoice: Voice? = null
 
+    /** Set by a refused language change and cleared by an accepted one; no sentence passes its check meanwhile. */
+    @Volatile
+    private var languageRefused = false
+
     /** Advanced at the start and end of each language change, so a sentence checked before one checks again. */
     private val voiceChanges = AtomicLong()
 
@@ -134,10 +138,16 @@ internal class AndroidTtsSpeechEngine(
             }
         onVoiceResolved(resolution)
         if (retired.get()) return LanguageChange(TextToSpeech.LANG_NOT_SUPPORTED)
-        // A language without an installed offline voice is refused, and no voice stays recorded, so no sentence passes
-        // its check until a later language change applies one.
+        // A language without an installed offline voice is refused, and recorded as refused, so no sentence passes
+        // its check on either lookup until a later language change applies a voice.
         if (enforce && resolution.effectiveKey == null) {
-            return LanguageChange(TextToSpeech.LANG_NOT_SUPPORTED, applied = true, locale = locale)
+            return LanguageChange(
+                status = TextToSpeech.LANG_NOT_SUPPORTED,
+                applied = true,
+                locale = locale,
+                enforceOfflineVoice = true,
+                refused = true,
+            )
         }
         return LanguageChange(
             status = status,
@@ -151,6 +161,7 @@ internal class AndroidTtsSpeechEngine(
     /** Records an accepted language change for the sentences checked after it. Runs under the gate. */
     private fun publish(change: LanguageChange) {
         if (!change.applied) return
+        languageRefused = change.refused
         appliedVoice = change.voice
         effectiveLocale = change.locale
         change.enforceOfflineVoice?.let { enforceOfflineVoice = it }
@@ -264,7 +275,9 @@ internal class AndroidTtsSpeechEngine(
                 // The lookup runs outside the gate, so a stop or a language change never waits for it. Null means the
                 // queue was stopped while the check waited for the playback connection to fall silent.
                 val allowed =
-                    if (enforceOfflineVoice || selectedVoice() != null) {
+                    if (languageRefused) {
+                        false
+                    } else if (enforceOfflineVoice || selectedVoice() != null) {
                         voiceCatalogue.stillListsOffline(
                             applied = voice,
                             awaitPlaybackSilent = { playback.awaitSilent(current) },
@@ -499,7 +512,7 @@ private class SerialHandOff(
 
 /**
  * What one language change did on the playback connection. [applied] is false when Android kept its current language
- * and voice, and then nothing else is recorded.
+ * and voice, and then nothing else is recorded. [refused] marks a language without an installed offline voice.
  */
 private class LanguageChange(
     val status: Int,
@@ -507,6 +520,7 @@ private class LanguageChange(
     val locale: Locale? = null,
     val voice: Voice? = null,
     val enforceOfflineVoice: Boolean? = null,
+    val refused: Boolean = false,
 )
 
 internal fun androidTtsProgressListener(

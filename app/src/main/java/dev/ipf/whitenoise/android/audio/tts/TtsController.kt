@@ -180,7 +180,7 @@ class TtsController internal constructor(
 
     /** Prepared starts applying their language off this lock. A newer start, a stop or a silence ends a claim. */
     private val preflights =
-        TtsStartPreflights(preparationRequests, preparationDispatcher, this, this.audioFocus)
+        TtsStartPreflights(preparationRequests, preparationDispatcher, this, ::endPendingStart)
 
     val state: StateFlow<TtsState> = queue.state
 
@@ -462,16 +462,16 @@ class TtsController internal constructor(
 
     /**
      * Claims the engine and focus for a prepared start under this lock. The new start replaces whatever was playing
-     * or preparing, so that ends here: the new language is then applied with nothing audible and no session left to
-     * resume or play while the engine's language changes.
+     * or preparing: that ends here, and a placeholder session keeps Stop available while the new language is applied
+     * with nothing audible and no other session able to play.
      */
     private fun claimLanguagePreflight(entries: List<TtsSpeakableEntry>): LanguagePreflight? =
         validatedEngine(entries)?.let { activeEngine ->
+            // An earlier start still applying its language is superseded before focus is requested again.
+            cancelPendingStart()
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
-                preflights.claim(activeEngine, focus.requestedMode).also {
-                    if (state.value !is TtsState.Idle) queue.stop()
-                }
+                preflights.claim(activeEngine, focus.requestedMode).also { queue.beginTextPreparation() }
             } else {
                 lastStartFailure = TtsStartFailure.AudioFocusDenied
                 restorePreviousFocusIfNeeded(focus.wasSpeaking, focus.previousMode)
@@ -578,10 +578,15 @@ class TtsController internal constructor(
         queue.resume()
     }
 
-    /** Cancels a start still applying its language; a speaking or preparing queue stopped next gives focus back. */
+    /** Cancels a start still applying its language, ending its placeholder session and giving back its focus. */
     private fun cancelPendingStart() {
-        val queueGivesBackFocus = state.value is TtsState.Speaking || state.value is TtsState.Preparing
-        preflights.cancel(speechGivesBackFocus = queueGivesBackFocus)
+        if (preflights.cancel()) endPendingStart()
+    }
+
+    /** Ends a pending start's placeholder session and gives back the focus it claimed. */
+    private fun endPendingStart() {
+        queue.stop()
+        audioFocus.release()
     }
 
     @Synchronized

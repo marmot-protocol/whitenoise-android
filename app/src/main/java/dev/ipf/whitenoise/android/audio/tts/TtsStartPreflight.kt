@@ -28,17 +28,18 @@ internal class PreparationTicket(
 /**
  * The prepared start still applying its language, outside the controller's [lock]. A language change can wait on the
  * engine's playback connection while a voice check reads it, so it never runs on the caller's thread or under [lock],
- * where a stop or a state read would wait too. A claim supersedes every earlier start, and the controller ends
- * whatever was playing for it, so the new language is applied with nothing audible and no other session can play while
- * it changes. Only the latest claim may commit, while [generations] stands; a stop or a silence such as a headphone
- * disconnect cancels it, so it can never start later on the phone speaker. Every method runs under [lock] except the
- * language change inside [ticket].
+ * where a stop or a state read would wait too. A claim supersedes every earlier start, and the controller ends whatever
+ * was playing for it, so the new language is applied with nothing audible and no other session can play while it
+ * changes. Only the latest claim may commit, while [generations] stands; a stop or a silence such as a headphone
+ * disconnect cancels it, so it can never start later on the phone speaker. A claim shows as a placeholder session so
+ * Stop stays available; [endStart] ends that placeholder and gives back the claim's focus. Every method runs under
+ * [lock] except the language change inside [ticket].
  */
 internal class TtsStartPreflights(
     private val generations: StalenessGuard,
     private val dispatcher: CoroutineDispatcher,
     private val lock: Any,
-    private val audioFocus: TtsAudioFocus,
+    private val endStart: () -> Unit,
 ) {
     /** Guarded by [lock]. */
     private var pending: LanguagePreflight? = null
@@ -82,40 +83,46 @@ internal class TtsStartPreflights(
                 throw cancelled
             }
         return synchronized(lock) {
-            when {
-                !holds(preflight) -> null
-                !stillOwned() -> null.also { abandon(preflight) }
-                languageStatus < TextToSpeech.LANG_AVAILABLE -> {
-                    onUnsupported()
-                    null.also { abandon(preflight) }
-                }
-                else -> {
-                    pending = null
-                    val effective = preflight.engine.effectiveLocale ?: locale
-                    begin(effective)
-                    PreparationTicket(generations.advance(), preflight.engine, effective, languageStatus)
-                }
+            var decided = false
+            try {
+                when {
+                    !holds(preflight) -> null
+                    !stillOwned() -> null.also { abandon(preflight) }
+                    languageStatus < TextToSpeech.LANG_AVAILABLE -> {
+                        onUnsupported()
+                        null.also { abandon(preflight) }
+                    }
+                    else -> {
+                        pending = null
+                        val effective = preflight.engine.effectiveLocale ?: locale
+                        begin(effective)
+                        PreparationTicket(generations.advance(), preflight.engine, effective, languageStatus)
+                    }
+                }.also { decided = true }
+            } finally {
+                // An ownership check that throws, as a cancelled caller's can, still ends the claim's placeholder.
+                if (!decided) abandon(preflight)
             }
         }
     }
 
     /**
-     * Cancels the pending claim, if any, after a stop or a silence. Its focus goes back here unless
-     * [speechGivesBackFocus], when the speaking or preparing queue being stopped gives it back.
+     * Cancels the pending claim, if any, after a stop, a silence, an engine change or another start. True when one was
+     * pending; the caller then ends its placeholder session and gives back its focus.
      */
-    fun cancel(speechGivesBackFocus: Boolean) {
-        if (pending == null) return
+    fun cancel(): Boolean {
+        if (pending == null) return false
         pending = null
         // Drops the claim's language change if it has not reached the engine yet.
         generations.advance()
-        if (!speechGivesBackFocus) audioFocus.release()
+        return true
     }
 
-    /** Ends [preflight]'s claim and gives back its focus, unless a newer start, a stop or a silence took over. */
+    /** Ends [preflight]'s claim through [endStart], unless a newer start, a stop or a silence took over. */
     private fun abandon(preflight: LanguagePreflight) {
         if (!holds(preflight)) return
         pending = null
-        audioFocus.release()
+        endStart()
     }
 
     /** Whether [preflight] is still the latest claim and no stop or start advanced [generations] since. */

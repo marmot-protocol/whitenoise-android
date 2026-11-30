@@ -326,7 +326,8 @@ class TtsAsyncPreparationTest {
 
     /**
      * A new start ends the playing message before its language is applied, so nothing is audible while the engine
-     * changes language. A headphone disconnect before the start commits cancels it, releasing its focus and listener.
+     * changes language, and shows a placeholder session so Stop stays available. A headphone disconnect before the
+     * start commits cancels it, ending the placeholder and releasing its focus and listener.
      */
     @Test
     fun newStartStopsThePlayingMessageAndADisconnectCancelsIt() =
@@ -340,7 +341,7 @@ class TtsAsyncPreparationTest {
             val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
             runCurrent()
             assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
-            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertTrue("a placeholder keeps Stop available", harness.controller.state.value is TtsState.Preparing)
             val calls = harness.engine.calls.toList()
             assertTrue("stopped before the language change", calls.lastIndexOf("stop") < calls.lastIndexOf("language"))
             assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)

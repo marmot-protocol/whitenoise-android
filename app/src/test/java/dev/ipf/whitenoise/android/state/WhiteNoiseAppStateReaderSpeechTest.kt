@@ -132,6 +132,25 @@ class WhiteNoiseAppStateReaderSpeechTest {
         assertFalse(appState.ownsTtsAutoReadSession("group-a"))
     }
 
+    /** A replacement the engine refuses after it ended an auto-read session leaves no conversation owning auto-read. */
+    @Test
+    fun refusedReplacementClearsTheAutoReadSessionItEnded() =
+        runBlocking {
+            val appState = testAppState()
+            val engine = FakeSessionEngine()
+            appState.ttsController.attachEngine(engine)
+            val entries = listOf(TtsSpeakableEntry("s", "Sender", "Private speech."))
+            assertTrue(appState.speakAloudAutoRead("group-a", entries, Locale.US))
+            assertTrue(appState.ownsTtsAutoReadSession("group-a"))
+            engine.languageStatus = TextToSpeech.LANG_MISSING_DATA
+
+            assertFalse(appState.speakAloudPrepared(entries, Locale.US))
+
+            assertTrue(appState.ttsController.state.value is TtsState.Idle)
+            assertFalse(appState.ownsTtsAutoReadSession("group-a"))
+            assertFalse(appState.ownsCurrentAccountSpeech())
+        }
+
     /** A reader revoked before preparation leaves an existing manual queue and its ownership untouched. */
     @Test
     fun revokedReaderCannotReplaceAnExistingManualSpeechSession() =

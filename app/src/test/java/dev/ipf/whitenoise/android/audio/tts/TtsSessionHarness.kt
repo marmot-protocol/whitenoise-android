@@ -328,6 +328,10 @@ internal class FakeSessionFocus : TtsAudioFocus {
     private var onFocusLoss: (() -> Unit)? = null
     private var onOwnerSurrender: (() -> Unit)? = null
 
+    /** Whether the next focus requests are granted, as Android may refuse one. */
+    var grants = true
+
+    /** Records the request and its loss callbacks, and answers [grants]. */
     override fun acquire(
         onFocusLoss: () -> Unit,
         onOwnerSurrender: () -> Unit,
@@ -335,7 +339,7 @@ internal class FakeSessionFocus : TtsAudioFocus {
         acquires += 1
         this.onFocusLoss = onFocusLoss
         this.onOwnerSurrender = onOwnerSurrender
-        return true
+        return grants
     }
 
     override fun release() {

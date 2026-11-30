@@ -167,7 +167,8 @@ internal class AppReadAloud(
      * Prepares reader text off the controller lock, preserving caller/account ownership through playback commit.
      * Account-switch generation prevents an A-B-A return from reviving old work. Cleanup is session-scoped so
      * a revoked or cancelled request cannot clear a replacement queue's ownership.
-     * Accepting a new queue also revokes prior history/attachment source ownership.
+     * Accepting a new queue also revokes prior history/attachment source ownership, and so does a refused start that
+     * already ended the previous queue.
      */
     suspend fun speakAloudPrepared(
         entries: List<TtsSpeakableEntry>,
@@ -180,8 +181,10 @@ internal class AppReadAloud(
         val ownerAccount = host.activeAccountRef
         val ownerGeneration = host.accountSwitchHandoff.capture()
         var preparingSessionId: Long? = null
+        val callbacksBefore = ttsController.playbackCallbackGeneration()
+        var started = false
         try {
-            val started =
+            started =
                 ttsController.speakAsync(
                     entries,
                     locale,
@@ -205,15 +208,13 @@ internal class AppReadAloud(
             }
             return started
         } finally {
-            // Check and clear under the same monitor as queue starts, not against a stale Idle snapshot.
+            // Check and clear under the same monitor as queue starts, not against a stale Idle snapshot. A start that
+            // ended the previous queue before failing leaves nothing playing, so that queue's ownership goes too.
             synchronized(ttsController) {
                 val state = ttsController.state.value
-                if (state is TtsState.Idle &&
-                    state.sessionId == preparingSessionId &&
-                    ttsSpeechAccountRef == ownerAccount
-                ) {
-                    clearTtsPlaybackOwnership()
-                }
+                val ownedPreparation = state.sessionId == preparingSessionId && ttsSpeechAccountRef == ownerAccount
+                val endedPrevious = !started && ttsController.playbackCallbackGeneration() != callbacksBefore
+                if (state is TtsState.Idle && (ownedPreparation || endedPrevious)) clearTtsPlaybackOwnership()
             }
         }
     }
