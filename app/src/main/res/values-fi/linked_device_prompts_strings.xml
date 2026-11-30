@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">Miksi kaikki keskustelut eivät näy täällä?</string>
+    <string name="linked_chat_sync_title_not_syncing">Keskustelut eivät synkronoidu</string>
+    <string name="linked_chat_sync_how">Miten keskustelut toimivat usealla laitteella</string>
+    <string name="linked_chat_sync_update_title">Kaikki tarvitsevat päivitetyn sovelluksen</string>
+    <string name="linked_chat_sync_update_detail">Vanhempiin keskusteluihin ei voi lisätä linkitettyjä laitteita, ennen kuin jokainen jäsen päivittää White Noisen versioon, joka tukee niitä.</string>
+    <string name="linked_chat_sync_admin_title">Keskustelun ylläpitäjä sallii sen</string>
+    <string name="linked_chat_sync_admin_detail">Kun kaikki ovat päivittäneet, keskustelun ylläpitäjät näkevät kehotteen sallia linkitetyt laitteet, jotta jäsenten linkitetyt laitteet voivat liittyä keskusteluun.</string>
+    <string name="linked_chat_sync_new_title">Uudet keskustelut sallivat linkitetyt laitteet</string>
+    <string name="linked_chat_sync_new_detail">Kun Lisää kaikkiin keskusteluihini on päällä, linkitetyt laitteesi ovat alusta asti mukana uusissa keskusteluissa, jotka aloitat White Noisen päivittäneiden henkilöiden kanssa.</string>
+    <string name="linked_chats_adding_keep_open">Pidä White Noise auki, kun keskustelusi synkronoituvat.</string>
+    <string name="linked_chats_missing_title">Puuttuuko vanhempia keskusteluja?</string>
+    <string name="linked_chats_missing_detail">Vanhemmat keskustelut pysyvät toisella laitteellasi, kunnes kaikki päivittävät ja keskustelun ylläpitäjä sallii linkitetyt laitteet.</string>
+    <string name="linked_chats_why">Miksi?</string>
+    <string name="account_devices_ready_title">Valmis linkitetyille laitteille</string>
+    <string name="account_devices_ready_direct">Olette molemmat päivittäneet. Salli linkitetyt laitteet, jotta tämä keskustelu synkronoituu laitteidesi välillä.</string>
+    <string name="account_devices_ready_group">Kaikki ovat päivittäneet. Salli linkitetyt laitteet, jotta jäsenet voivat lisätä muut laitteensa.</string>
+    <string name="account_devices_ready_turn_on">Salli</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="one">%1$d keskusteluun tällä laitteella ei voi vielä lisätä linkitettyjä laitteita.</item>
+        <item quantity="other">%1$d keskusteluun tällä laitteella ei voi vielä lisätä linkitettyjä laitteita.</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="one">%1$d keskusteluun ei voi lisätä muita laitteitasi.</item>
+        <item quantity="other">%1$d keskusteluun ei voi lisätä muita laitteitasi.</item>
+    </plurals>
+</resources>

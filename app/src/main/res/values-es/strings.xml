@@ -764,7 +764,7 @@
     <string name="size">Tamaño</string>
     <string name="bytes_count">%1$d bytes</string>
     <string name="local">locales</string>
-    <string name="relay">Relevo</string>
+    <string name="relay">Relé</string>
     <string name="unknown">Grupo desconocido</string>
     <string name="unknown_publish_time">Hora de publicación desconocida</string>
     <string name="send_to_self">Enviar a uno mismo</string>
@@ -778,7 +778,7 @@
     <string name="paste_dictation_transcript">Pegar transcripción</string>
     <string name="live">En vivo</string>
     <string name="relay_health">Relay Health</string>
-    <string name="no_relay_snapshot_yet">Aún no hay instantánea de retransmisión.</string>
+    <string name="no_relay_snapshot_yet">Aún no hay instantánea de los relés.</string>
     <string name="total">totales</string>
     <string name="connected">Conectado</string>
     <string name="connecting">Conectando</string>
@@ -850,7 +850,7 @@
     <string name="toast_identity_created">Identidad creada</string>
     <string name="toast_couldnt_create_identity">No se pudo crear la identidad</string>
     <string name="toast_identity_imported">Identidad importada</string>
-    <string name="toast_relay_list_updated">Lista de retransmisiones actualizada</string>
+    <string name="toast_relay_list_updated">Lista de relés actualizada</string>
     <string name="toast_relay_update_failed">Error en la actualización del relé</string>
     <string name="error_remove_invalid_relay_urls_first">Elimina primero las URL de relés no válidas.</string>
     <string name="error_no_safe_key_package_source_relay">No hay ningún relé de origen seguro disponible. Actualiza los paquetes de llaves e inténtalo de nuevo.</string>
@@ -1048,6 +1048,7 @@
     <string name="language_english">English</string>
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
+    <string name="language_finnish">Suomi</string>
     <string name="language_french">Français</string>
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Português</string>
@@ -2877,9 +2878,9 @@
     <string name="remote_signer_group_messages">Mensajes y grupos</string>
     <string name="remote_signer_group_messages_detail">Selice los mensajes privados, compruebe su cuenta en grupos, publica las claves de invitación y cifrar o descifrar datos privados</string>
     <string name="remote_signer_group_profile">Perfil y listas</string>
-    <string name="remote_signer_group_profile_detail">Actualice su perfil, seguidores, lista de silencios y listas de relevos</string>
-    <string name="remote_signer_group_access">Relais, cargas y notificaciones</string>
-    <string name="remote_signer_group_access_detail">Registre en los relajes, autorice las subidas de medios y registre para las notificaciones</string>
+    <string name="remote_signer_group_profile_detail">Actualiza tu perfil, la lista de cuentas que sigues, la lista de silenciamiento y las listas de relés</string>
+    <string name="remote_signer_group_access">Relés, subidas y notificaciones</string>
+    <string name="remote_signer_group_access_detail">Inicia sesión en los relés, autoriza las subidas de medios y regístrate para recibir notificaciones</string>
     <string name="remote_signer_group_backup">* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *</string>
     <string name="remote_signer_group_backup_detail">Guardar la ubicación de tu copia de seguridad y eliminar lo que publicaste</string>
     <string name="remote_signer_group_other">Otros</string>

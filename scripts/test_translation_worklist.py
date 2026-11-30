@@ -5,7 +5,7 @@ import contextlib
 import io
 import unittest
 
-from scripts.translation_worklist import MAIN, main, scan, source_changes, worklist_order
+from scripts.translation_worklist import MAIN, glossary_problems, main, scan, source_changes, worklist_order
 
 
 class TranslationWorklistTest(unittest.TestCase):
@@ -250,6 +250,7 @@ class TranslationWorklistTest(unittest.TestCase):
         self.write("preview/values-fr/account.xml", '<string name="sign_in">Connexion : %1$s</string>')
         (self.root / "docs").mkdir()
         (self.root / "docs/translation-priorities.json").write_text('{"Sign-in": ["sign_in"]}')
+        (self.root / "docs/translation-glossary.json").write_text('{"terms": []}')
         base = b"<resources></resources>"
         out = io.StringIO()
         with mock.patch("scripts.translation_worklist.ROOT", self.root), \
@@ -261,3 +262,61 @@ class TranslationWorklistTest(unittest.TestCase):
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             main()
         self.assertIn("new.xml/fresh (in: none; needs translation: fr)", out.getvalue())
+
+    def run_main(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("scripts.translation_worklist.ROOT", self.root), \
+                mock.patch("scripts.translation_worklist.MAIN", Path("main")), \
+                mock.patch("scripts.translation_worklist.PREVIEW", Path("preview")), \
+                mock.patch("sys.argv", ["translation_worklist.py", *argv]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = main()
+        return status, out.getvalue(), err.getvalue()
+
+    def write_docs(self, glossary):
+        (self.root / "docs").mkdir(exist_ok=True)
+        (self.root / "docs/translation-priorities.json").write_text('{"Sign-in": ["sign_in"]}')
+        (self.root / "docs/translation-glossary.json").write_text(glossary)
+
+    def test_glossary_anchor_must_be_a_translatable_english_key(self):
+        self.write("main/values/fixed.xml", '<string name="brand" translatable="false">White Noise</string>')
+        source = self.scan()[0]
+        glossary = {"terms": [{"term": "sign in", "keys": ["sign_in", "gone", "brand"]}]}
+        errors = glossary_problems(glossary, source, set(), self.root / "docs/translations")
+        self.assertEqual(2, len(errors), errors)
+        self.assertIn("gone: not an English resource", errors[0])
+        self.assertIn("brand: English resource is not translatable", errors[1])
+        for term in ({"term": "chat", "keys": []}, {"term": "chat"}):
+            errors = glossary_problems({"terms": [term]}, source, set(), self.root / "docs/translations")
+            self.assertEqual(["docs/translation-glossary.json: chat: no anchor keys"], errors)
+
+    def test_shipped_locale_needs_a_style_note(self):
+        self.write("main/values-fr/account.xml", '<string name="sign_in">Connexion : %1$s</string>')
+        self.write("main/values-fr/help.xml", '<string name="hint">Maintenir</string>')
+        self.write("preview/values-ja/account.xml", '<string name="sign_in">%1$s でサインイン</string>')
+        self.write_docs('{"terms": []}')
+        status, _, err = self.run_main([])
+        self.assertTrue(status)
+        self.assertIn("docs/translations/fr.md: missing style note for shipped locale fr", err)
+        self.assertNotIn("ja.md", err)
+        (self.root / "docs/translations").mkdir()
+        (self.root / "docs/translations/fr.md").write_text("# French\n")
+        status, _, err = self.run_main([])
+        self.assertFalse(status, err)
+
+    def test_glossary_lists_each_anchor_for_the_locale(self):
+        self.write("main/values/counts.xml",
+                   '<plurals name="chats"><item quantity="one">%1$d chat</item>'
+                   '<item quantity="other">%1$d chats</item></plurals>')
+        self.write("preview/values-fr/account.xml", '<string name="sign_in">Connexion : %1$s</string>')
+        self.write_docs('{"names": ["White Noise"], "terms": ['
+                        '{"term": "sign in", "keys": ["sign_in"]}, {"term": "chat", "keys": ["chats"]}]}')
+        status, out, err = self.run_main(["--glossary", "--locale", "fr"])
+        self.assertFalse(status, err)
+        self.assertIn("Keep these names: White Noise", out)
+        self.assertIn("sign in\tsign_in\tSign in as %1$s\tConnexion : %1$s", out)
+        self.assertIn("chat\tchats\t%1$d chats\t(missing)", out)
+
+    def test_glossary_needs_a_locale(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.run_main(["--glossary"])

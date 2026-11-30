@@ -237,7 +237,7 @@
     <string name="scan_qr_code">QR kodu tara</string>
     <string name="show_my_qr_code">QR kodumu göster</string>
     <string name="new_group">Yeni grup</string>
-    <string name="invite">Davet etmek</string>
+    <string name="invite">Davet et</string>
     <string name="new_chat">Yeni sohbet</string>
     <string name="error_not_white_noise_profile_qr">Bu QR kodu bir White Noise profili değil.</string>
     <string name="error_missing_key_package">Bu kişi için kullanılabilir bir sohbet anahtarı bulamadık. White Noise uygulamasını yüklemesini veya güncellemesini ve açmasını isteyin, sonra tekrar deneyin.</string>
@@ -993,7 +993,7 @@
     <string name="show_private_key">Özel anahtarı göster</string>
     <string name="copy_private_key">Özel Anahtarı Kopyala</string>
     <string name="raw_key_export_auth_title">Özel anahtarınıza erişmek için kimliğinizi doğrulayın</string>
-    <string name="export">İhracat</string>
+    <string name="export">Dışa aktar</string>
     <string name="export_encrypted_private_key">Şifrelenmiş Özel Anahtarı Dışa Aktar</string>
     <string name="keep_your_private_key_safe">Özel Anahtarınızı Güvende Tutun</string>
     <string name="export_private_key_consequence">Güvenle saklayın. Paylaşmak anahtarı seçilen uygulamaya açar; şifreli yedek veya güvenilir parola yöneticisi daha güvenlidir.</string>
@@ -1046,6 +1046,7 @@
     <string name="language_english">English</string>
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
+    <string name="language_finnish">Suomi</string>
     <string name="language_french">Français</string>
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Português</string>
