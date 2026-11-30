@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
         "anchor": "internal fun ComposerTrackingLinksNotice(",
         "test_ids": [
-          "CON-065"
+          "CON-069"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
         "anchor": "R.string.composer_tracking_links_clean",
         "test_ids": [
-          "CON-065"
+          "CON-069"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
         "anchor": "R.string.composer_tracking_links_clean_description",
         "test_ids": [
-          "CON-065"
+          "CON-069"
         ]
       },
       {
@@ -32,7 +32,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
         "anchor": "R.string.composer_tracking_links_keep",
         "test_ids": [
-          "CON-065"
+          "CON-069"
         ]
       },
       {
@@ -40,7 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
         "anchor": "R.string.composer_tracking_links_keep_description",
         "test_ids": [
-          "CON-065"
+          "CON-069"
         ]
       }
     ]
