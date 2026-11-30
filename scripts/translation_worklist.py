@@ -13,6 +13,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = Path("app/src/main/res")
 PREVIEW = Path("app/src/preview/res")
+GLOSSARY = Path("docs/translation-glossary.json")
+STYLE_NOTES = Path("docs/translations")
 LOCALE = re.compile(r"values-(?:[a-z]{2,3}(?:-r[A-Z]{2})?|b\+[A-Za-z0-9]+(?:\+[A-Za-z0-9]+)*)")
 TYPES = {"string", "plurals", "string-array"}
 QUANTITIES = {"zero", "one", "two", "few", "many", "other"}
@@ -272,6 +274,36 @@ def scan(main, preview, rules, previously_shipped=()):
     return source, required, catalogs, errors
 
 
+def glossary_problems(glossary, source, shipped, style_notes):
+    """Keep glossary anchors on live English keys and give every shipped locale a style note."""
+    errors = []
+    for term in glossary.get("terms", []):
+        for name in term.get("keys", []):
+            if name not in source:
+                errors.append(f"{GLOSSARY}: {term.get('term')}: {name}: not an English resource")
+            elif not source[name].translatable:
+                errors.append(f"{GLOSSARY}: {term.get('term')}: {name}: English resource is not translatable")
+    for tag in sorted(shipped):
+        if not (style_notes / f"{tag}.md").is_file():
+            errors.append(f"{STYLE_NOTES / f'{tag}.md'}: missing style note for shipped locale {tag}")
+    return errors
+
+
+def text(entry):
+    if entry is None:
+        return "(missing)"
+    node = entry.node
+    if resource_type(node) == "plurals":
+        node = next((item for item in node if item.get("quantity") == "other"), node)
+    return " ".join("".join(node.itertext()).split())
+
+
+def glossary_rows(glossary, source, localized):
+    for term in glossary.get("terms", []):
+        for name in term.get("keys", []):
+            yield term["term"], name, text(source.get(name)), text(localized.get(name))
+
+
 def worklist_order(pair, required, rules):
     """Sort launch keys by priorities-file flow order, then explanation files and file name."""
     name, entry = pair
@@ -284,12 +316,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--locale", help="Android qualifier after values-, such as ja or b+zh+Hant")
     parser.add_argument("--base", help="Git revision to compare English source with")
+    parser.add_argument(
+        "--glossary", action="store_true",
+        help="with --locale, show how the locale currently renders each glossary term",
+    )
     args = parser.parse_args()
+    if args.glossary and not args.locale:
+        parser.error("--glossary needs --locale")
     try:
         rules = json.loads((ROOT / "docs/translation-priorities.json").read_text())
         paths = base_resources(args.base) if args.base else []
         source, required, catalogs, errors = scan(ROOT / MAIN, ROOT / PREVIEW, rules, shipped_locales(paths))
         changed = source_changes(args.base, paths, source) if args.base else set()
+        glossary = json.loads((ROOT / GLOSSARY).read_text())
+        shipped = {
+            directory.removeprefix("values-")
+            for directory in shipped_locales(str(file) for file in (ROOT / MAIN).glob("values-*/*.xml"))
+        }
+        errors += glossary_problems(glossary, source, shipped, ROOT / STYLE_NOTES)
     except (OSError, ValueError, ET.ParseError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1
@@ -298,6 +342,14 @@ def main():
         if not LOCALE.fullmatch(f"values-{args.locale}"):
             parser.error("use an Android locale qualifier, for example ja or b+zh+Hant")
         localized = catalogs.get(args.locale, {})
+        if args.glossary:
+            print(f"Style note: {STYLE_NOTES / f'{args.locale}.md'}")
+            print(f"Keep these names: {', '.join(glossary.get('names', []))}")
+            for row in glossary_rows(glossary, source, localized):
+                print("\t".join(row))
+            for error in errors:
+                print(error, file=sys.stderr)
+            return bool(errors)
         for name, entry in sorted(source.items(), key=lambda pair: worklist_order(pair, required, rules)):
             if entry.translatable and (name not in localized or name in changed):
                 tier = "1 launch" if name in required else (
