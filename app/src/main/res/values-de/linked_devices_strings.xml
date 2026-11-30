@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">Verknüpfte Geräte konnten nicht zugelassen werden</string>
     <string name="device_unlinked_title">Dieses Gerät wurde getrennt</string>
     <string name="device_unlinked_detail">Ein anderes deiner Geräte hat die Verknüpfung dieses Geräts mit %1$s aufgehoben. Entferne das Konto von diesem Gerät, melde dich dann erneut an und verknüpfe das Gerät wieder.</string>
+    <string name="device_unlinked_wiped_detail">Ein anderes deiner Geräte hat die Verknüpfung dieses Geräts mit %1$s aufgehoben. Daher wurden die Unterhaltungen und Daten des Kontos von diesem Gerät gelöscht.</string>
+    <string name="device_unlinked_wiped_partial_detail">Ein anderes deiner Geräte hat die Verknüpfung dieses Geräts mit %1$s aufgehoben. Daher wurden die Unterhaltungen des Kontos von diesem Gerät gelöscht, aber ein Teil der Bereinigung wurde nicht abgeschlossen.</string>
+    <string name="wipe_when_unlinked">Bei Trennung löschen</string>
+    <string name="wipe_when_unlinked_detail">Wenn ein anderes deiner Geräte die Verknüpfung dieses Geräts aufhebt, werden die Unterhaltungen und Daten dieses Kontos hier gelöscht.</string>
     <string name="error_account_unlinked">Dieses Gerät wurde von diesem Konto getrennt und kann sich hier nicht anmelden. Entferne das Konto von diesem Gerät und melde dich dann erneut an, um dieses Gerät neu zu verknüpfen.</string>
     <string name="wipe_report_left_to_other_devices">Chats, die deine anderen Geräte abschließen: %1$d</string>
     <string name="wipe_report_other_devices_not_reached">Deine anderen Geräte konnten nicht gebeten werden, die Abmeldung dieses Geräts abzuschließen. Sie führen dieses Gerät möglicherweise weiter auf, bis du es von einem von ihnen entfernst.</string>

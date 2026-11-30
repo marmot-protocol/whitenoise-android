@@ -184,6 +184,7 @@
 *.ComposerDragAndReadingTest.narrowEditedDraftKeepsNavigationAndCancelUsable
 *.ComposerDraftJumpShortcutTest.jumpsShareTheToolbarRowAndFollowTheScrollEdges
 *.ComposerDraftJumpShortcutTest.arrangementPreviewShowsBothJumps
+*.ComposerDraftJumpShortcutTest.hiddenJumpLeavesNoGapBetweenUserPlacedShortcuts
 *.GroupDetailsNotificationControlsTest
 
 *.GroupMemberIdentitySearchUiTest.seeAllFindsPublicIdentityWithoutMetadataAndClearRestoresRoster
@@ -251,7 +252,6 @@
 
 # DM profile group picker retains a finite viewport.
 *.GroupDetailsEditNavigationTest.directMessageOverviewKeepsPeerGroupActionsTogether
-*.ProfileAddToGroupsFlowTest.profileWithoutSharedGroupsKeepsAddEntryReachable
 
 *.GroupDetailsEditNavigationTest.soleAdminLeaveReviewsChosenSuccessorBeforeMutation
 *.GroupEditNameEmojiPickerTest.changePhotoEmojiMenuDark

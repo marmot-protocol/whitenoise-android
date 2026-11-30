@@ -84,6 +84,22 @@
         ]
       },
       {
+        "surface": "setting:wipe_when_unlinked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.wipe_when_unlinked",
+        "test_ids": [
+          "SET-090"
+        ]
+      },
+      {
+        "surface": "string:wipe_when_unlinked_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.wipe_when_unlinked_detail",
+        "test_ids": [
+          "SET-090"
+        ]
+      },
+      {
         "surface": "setting:chat_folders_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
         "anchor": "R.string.chat_folders_title",

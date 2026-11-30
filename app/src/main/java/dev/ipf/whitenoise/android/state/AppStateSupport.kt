@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
+import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupCoordinator
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -134,3 +135,7 @@ internal inline fun <T> observePushState(read: () -> T): T? =
         android.util.Log.w("PushTokenStorage", "lifecycle_work_deferred")
         null
     }
+
+/** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
+internal fun bootstrapFailure(error: Throwable): ErrorPresentation =
+    privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())

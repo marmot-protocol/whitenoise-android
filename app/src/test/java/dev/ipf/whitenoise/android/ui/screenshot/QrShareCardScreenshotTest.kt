@@ -14,9 +14,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.share.QrShareCardRenderer
 import dev.ipf.whitenoise.android.share.QrShareCardSpec
+import dev.ipf.whitenoise.android.share.inviteContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +50,7 @@ class QrShareCardScreenshotTest {
         )
     }
 
-    /** The fixed invite export remains light and unclipped under dark theme and 200 percent text. */
+    /** The personal invite export remains light and unclipped under dark theme and 200 percent text. */
     @Test
     fun inviteCardDarkLargeText() {
         capture(
@@ -58,7 +58,7 @@ class QrShareCardScreenshotTest {
             spec =
                 QrShareCardSpec(
                     headline = context.getString(R.string.invite_to_white_noise),
-                    qrPayload = WhiteNoiseUrls.DOWNLOAD,
+                    qrPayload = inviteContent("Ada", INVITER_NPUB).qrUrl,
                 ),
             dark = true,
             fontScale = 2f,
@@ -88,6 +88,7 @@ class QrShareCardScreenshotTest {
     }
 
     private companion object {
+        const val INVITER_NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         const val TAG = "qr-share-card"
     }
 }

@@ -80,7 +80,7 @@ class AgentTranscriptScreenshotTest {
         composeRule.onNodeWithText("Working").assertDoesNotExist()
         composeRule.onNodeWithText("Stop").assertDoesNotExist()
         capture("agent_transcript_approval_amoled")
-        composeRule.onNodeWithContentDescription("Agent activity").performClick()
+        composeRule.onNodeWithContentDescription("Codex agent").performClick()
         composeRule.onNodeWithText("Stop").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.onNodeWithText("Allow once").assertIsEnabled()
@@ -216,15 +216,15 @@ class AgentTranscriptScreenshotTest {
                     AgentActivityList(rows, scene.appState, scene.controller, readOnly = false)
                 } else {
                     if (rows.isEmpty()) {
-                        SettingsGroup { agentActivityDetailsRow { activityOpen = true } }
+                        SettingsGroup { agentActivityDetailsRow(null) { activityOpen = true } }
                     } else {
-                        AgentActivityButton { activityOpen = true }
+                        AgentActivityButton("Codex agent") { activityOpen = true }
                     }
                     AgentTranscriptRows(scene.rows, scene.appState, scene.controller)
                 }
             }
             if (activityOpen) {
-                AgentActivitySheet(onClose = { activityOpen = false }) {
+                AgentActivitySheet(stringResource(R.string.agent_activity), onClose = { activityOpen = false }) {
                     AgentActivityList(rows, scene.appState, scene.controller, readOnly = false)
                 }
             }
