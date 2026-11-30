@@ -17,6 +17,12 @@ internal object AvatarLoadRecovery {
     /** A request made before native initialization must not wait for a later network transition. */
     fun onFetcherAvailable() = retireAndNotify()
 
+    /**
+     * The recovery revision a read captures before it starts. Retirement and the advance share [lock], so a read that
+     * a recovery retired sees a later revision once its retired result returns.
+     */
+    fun currentRevision(): Long = synchronized(lock) { changes.value }
+
     /** Retire both loaders before publishing the event so resumed rows cannot join old work. */
     private fun retireAndNotify() {
         synchronized(lock) {

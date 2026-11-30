@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
@@ -172,6 +173,29 @@ class FirstFrameDurableAvatarsTest {
         assertEquals(asset(GROUP), item.selectedAvatarAsset)
         assertEquals(ChatListAvatarSource.DURABLE, item.firstFrameAvatar?.source)
         assertNull(item.memberSnapshot)
+    }
+
+    /**
+     * #3535: a restored direct row whose peer has a private picture prepares that picture with the public one, from
+     * the local file only, so the row's first frame can draw it instead of the public picture it replaces.
+     */
+    @Test
+    fun restoredDirectRowPreparesThePeersPrivatePicture() {
+        val fixture = NativeAvatars { listOf(payload()) }
+        val store = fixture.state.contactPictureStore
+        store.save(ACCOUNT, PEER, "", "", ContactPictureChange.Replace(contactPicturePng(Color.RED))) { true }
+        val picture = checkNotNull(store.reference(ACCOUNT, PEER))
+        AvatarImageLoader.clear()
+        val restored = presented(row(GROUP), asset(GROUP))
+
+        withAvatarClock {
+            val handoff = fixture.state.prewarmFirstFrameDurableAvatars(ACCOUNT, listOf(restored))
+            assertEquals(setOf(asset(GROUP).cacheKey(ACCOUNT), picture.cacheKey), handoff.map { it.key }.toSet())
+        }
+
+        val image = checkNotNull(AvatarImageLoader.cachedImage(picture.cacheKey))
+        assertEquals(Color.RED, image.asAndroidBitmap().getPixel(0, 0))
+        assertEquals("a restored frame never starts acquisition", 0, fixture.requests.get())
     }
 
     @Test

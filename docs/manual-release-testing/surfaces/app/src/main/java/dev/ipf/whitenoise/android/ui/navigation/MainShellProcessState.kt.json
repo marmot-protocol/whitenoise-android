@@ -12,11 +12,11 @@
         ]
       },
       {
-        "surface": "Notification-owned route survives its own account switch",
+        "surface": "Started shell Activities feed the retained chat list",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShellProcessState.kt",
-        "anchor": "private fun retainedNotificationRouteForReplacement(",
+        "anchor": "fun observeChatListHost(lifecycle: Lifecycle)",
         "test_ids": [
-          "NTF-038"
+          "CHL-015"
         ]
       }
     ]

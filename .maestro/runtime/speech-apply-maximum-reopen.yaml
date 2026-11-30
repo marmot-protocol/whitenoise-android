@@ -30,6 +30,8 @@ name: speech-apply-maximum-reopen
 - assertVisible:
     id: speech.custom_rate
     text: ^10\.0$
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel

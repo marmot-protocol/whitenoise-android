@@ -3,6 +3,7 @@
     <string name="voice_recording_stopped_announcement">Gravação parada</string>
     <string name="voice_message_seek">Posição de reprodução</string>
     <string name="video_failed">Não foi possível carregar o vídeo</string>
+    <string name="video_seek_failed">Não foi possível ir para este ponto do vídeo</string>
     <string name="conversation_new_message_from">Nova mensagem de %1$s</string>
     <plurals name="conversation_new_messages">
         <item quantity="one">%1$d nova mensagem</item>
@@ -245,9 +246,12 @@
     <string name="error_missing_key_package_for">Não encontramos uma chave de conversa utilizável para %1$s. Peça para ela instalar ou atualizar o White Noise e abri-lo e tente novamente.</string>
     <string name="invite_to_white_noise">Convidar para o White Noise</string>
     <string name="invite_friends">Convidar amigos</string>
-    <string name="invite_to_white_noise_description">%1$s ainda não está no White Noise. Compartilhe o app para iniciar uma conversa segura.</string>
-    <string name="unknown_invite_to_white_noise_description">Este usuário ainda não está no White Noise. Compartilhe o app para iniciar uma conversa segura.</string>
     <string name="invite_message">Junte-se a mim no White Noise. Sem número de telefone. Sem vigilância. Apenas privacidade real. Baixe aqui: https://www.whitenoise.chat/download</string>
+    <string name="start_chat_not_on_white_noise_for">%1$s ainda não está no White Noise</string>
+    <string name="start_chat_not_on_white_noise">Esta pessoa ainda não está no White Noise</string>
+    <string name="start_chat_not_on_white_noise_detail">Envie um convite. Quando a pessoa tiver instalado e aberto o White Noise, tente novamente.</string>
+    <string name="send_invite">Enviar convite</string>
+    <string name="invite_message_personal">Sou %1$s no White Noise, um mensageiro privado que não precisa de número de telefone. Abra meu convite para falar comigo: %3$s\nMinha chave pública: %2$s</string>
     <string name="error_invalid_identity_reference">Esse destinatário não é uma chave pública Nostr válida. Use um npub, link de perfil ou chave pública hex.</string>
     <string name="error_group_create_failed_retry">Algo deu errado ao configurar a conversa criptografada. Verifique sua conexão e tente novamente.</string>
     <string name="error_no_group_members_selected">Não foi possível adicionar nenhuma das pessoas selecionadas. Peça que verifiquem a configuração da conversa ou altere sua seleção.</string>
@@ -767,6 +771,8 @@
     <string name="diagnostic_sent_ping_to_self">Ping para si mesmo enviado em %1$s</string>
     <string name="diagnostic_send_to_self_failed">Falha ao enviar para si mesmo: %1$s</string>
     <string name="clear">Limpar</string>
+    <string name="diagnostics_clear_title">Limpar os eventos de diagnóstico?</string>
+    <string name="diagnostics_clear_detail">Os eventos mostrados aqui serão perdidos. Não é possível desfazer.</string>
     <string name="paste">Colar</string>
     <string name="paste_from_clipboard">Colar da área de transferência</string>
     <string name="paste_dictation_transcript">Colar transcrição</string>
@@ -793,7 +799,6 @@
     <string name="conversation_jump_to_mention">Ir para a menção</string>
     <string name="notification_channel_reactions">Reações</string>
     <string name="notification_channel_invites">Convites</string>
-    <string name="notification_channel_agent_activity">Atividade do agente</string>
     <string name="notification_channel_direct_messages_default">Mensagens diretas · Padrão para todas as conversas</string>
     <string name="notification_channel_group_global_defaults">Padrões globais</string>
     <string name="notification_channel_direct_messages_default_description">Comportamento padrão de alertas do Android para mensagens diretas</string>
@@ -808,8 +813,6 @@
     <string name="notification_channel_group_membership">Alterações de participação em grupos</string>
     <string name="notification_channel_group_membership_default">Alterações de participação em grupos · Padrão para todas as conversas</string>
     <string name="notification_channel_group_membership_default_description">Comportamento padrão dos alertas do Android quando você é removido de grupos</string>
-    <string name="notification_channel_agent_activity_default">Atividade do agente · Padrão para todas as conversas</string>
-    <string name="notification_channel_agent_activity_default_description">Comportamento padrão de alertas do Android para atividade do agente em conversas</string>
     <string name="notification_channel_custom_name">%1$s · %2$s (personalizado)</string>
     <string name="notification_channel_custom_description">Comportamento de alertas personalizado para %1$s em %2$s</string>
     <string name="notification_group_invite">Você foi convidado para uma conversa segura</string>
@@ -1672,6 +1675,9 @@
     <string name="notification_channel_app_updates">Atualizações do app</string>
     <string name="notification_channel_app_updates_global">Atualizações do app · Todo o app</string>
     <string name="notification_channel_app_updates_global_description">Comportamento de alertas do Android para atualizações do White Noise</string>
+    <string name="notification_channel_account_security">Segurança da conta</string>
+    <string name="notification_channel_account_security_global">Segurança da conta · Todo o app</string>
+    <string name="notification_channel_account_security_global_description">Comportamento de alertas do Android para entradas desconhecidas e avisos de segurança</string>
 
     <string name="chat_bubble_colors">Cores dos balões</string>
     <string name="custom_emoji">Emoji personalizados</string>
@@ -1691,9 +1697,20 @@
     <string name="emoji_sets_builtin_shown">Pré-instalado · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Oculto no seletor. Continua aparecendo nas mensagens.</string>
     <string name="emoji_sets_update_available">Atualização disponível</string>
-    <string name="emoji_sets_load_image">Carregar imagem de prévia</string>
-    <string name="emoji_sets_image_privacy">Carregar uma prévia ou instalar um conjunto compartilha seu endereço IP com os servidores de imagens dele.</string>
-    <string name="emoji_sets_preview_host">Servidor da imagem de prévia: %1$s</string>
+    <string name="emoji_sets_load_emoji">Carregar emojis</string>
+    <plurals name="emoji_sets_image_hosts">
+        <item quantity="one">As imagens vêm de %1$s. Ao carregá-las ou instalá-las, os servidores que as hospedam recebem seu endereço IP.</item>
+        <item quantity="other">As imagens vêm de %1$s. Ao carregá-las ou instalá-las, os servidores que as hospedam recebem seu endereço IP.</item>
+    </plurals>
+    <plurals name="emoji_sets_more_hosts">
+        <item quantity="one">mais %1$d</item>
+        <item quantity="other">mais %1$d</item>
+    </plurals>
+    <string name="emoji_sets_image_hosts_unknown">Ao carregar ou instalar estas imagens, os servidores que as hospedam recebem seu endereço IP.</string>
+    <string name="emoji_sets_untitled">Conjunto sem nome</string>
+    <string name="emoji_sets_emoji_loading">Carregando %1$s</string>
+    <string name="emoji_sets_emoji_failed">Não foi possível carregar %1$s.</string>
+    <string name="emoji_sets_emoji_unavailable">%1$s não está disponível neste dispositivo.</string>
     <string name="emoji_sets_install">Instalar conjunto</string>
     <string name="emoji_sets_update">Atualizar conjunto</string>
     <string name="emoji_sets_check_update">Verificar atualização</string>
@@ -1703,6 +1720,8 @@
     <string name="emoji_sets_not_found">Conjunto ou imagem não encontrado. Verifique o link ou tente novamente.</string>
     <string name="emoji_sets_changed">Este conjunto mudou. Revise a nova versão antes de instalar.</string>
     <string name="emoji_sets_cancelled">Instalação cancelada.</string>
+    <string name="emoji_sets_remove_title">Remover %1$s?</string>
+    <string name="emoji_sets_remove_detail">Remove o conjunto e as imagens dele deste dispositivo. Para usá-lo de novo, você precisará baixá-lo outra vez.</string>
     <string name="emoji_sets_discovery_incomplete">Alguns relays não puderam ser alcançados. Os resultados podem estar incompletos.</string>
     <plurals name="emoji_sets_skipped">
         <item quantity="one">Instalado com %1$d item ignorado.</item>
@@ -1833,6 +1852,9 @@
     <string name="amber_signin_waiting_proof">Assine a prova de identidade no seu assinador (etapa 2 de 2)…</string>
     <string name="tts_settings_engine_local">Motor no dispositivo</string>
     <string name="tts_settings_engine_unknown">Pode usar fala em rede</string>
+    <string name="tts_settings_engine_system_default">Padrão do sistema. %1$s</string>
+    <string name="tts_settings_engine_not_chosen">Não escolhido</string>
+    <string name="speech_choose_engine">Escolha um mecanismo de voz para usar a leitura em voz alta.</string>
     <string name="mute">Silenciar</string>
     <string name="mute_dialog_title">Silenciar notificações</string>
     <string name="mute_dialog_description">Os outros não verão que você silenciou esta conversa.</string>
@@ -1855,24 +1877,32 @@
     <string name="ai_agents_setup_title">Configurar %1$s</string>
     <string name="ai_agents_setup_instruction">Cole isto em %1$s. Só sua chave pública é compartilhada, e o agente é instruído a pedir sua aprovação antes de instalar. Use apenas com um agente de confiança.</string>
     <string name="ai_agents_copy_prompt">Copiar prompt</string>
+    <string name="ai_agent_review_key">Conferir a chave do agente</string>
+    <string name="ai_agent_setup_next">Quando seu agente fornecer a chave pública, volte aqui para conferi-la e abrir o perfil.</string>
+    <string name="ai_agent_key_intro">Cole a chave pública ou o link do perfil exibido pelo conector.</string>
+    <string name="ai_agent_key_label">Chave pública do agente</string>
+    <string name="ai_agent_check_key">Conferir chave</string>
+    <string name="ai_agent_key_invalid">Insira uma chave pública ou um link de perfil válido do agente.</string>
+    <string name="ai_agent_key_self">Esta é a sua própria chave pública. Use a chave do seu agente.</string>
+    <string name="ai_agent_key_compare">Compare esta chave com a que aparece no conector. Se forem iguais, abra o perfil para iniciar uma conversa.</string>
+    <string name="ai_agent_open_profile">Abrir perfil</string>
     <string name="ai_agents_docs_opened">Abrindo a documentação do conector.</string>
     <string name="ai_agents_docs_failed">Não foi possível abrir a documentação do conector.</string>
     <string name="ai_agents_manual_setup_title">Configuração manual</string>
-    <string name="ai_agents_manual_setup_body">Depois, adicione a npub do agente como contato em %1$s.</string>
     <string name="ai_agents_connector_docs_title">Documentação do conector de agentes</string>
     <string name="ai_agents_connector_docs_subtitle">Scripts de instalação, verificações, solução de problemas</string>
     <string name="agent_connector_hermes_name">Hermes</string>
     <string name="agent_connector_hermes_subtitle">Agente de terminal da Nous Research</string>
-    <string name="agent_connector_hermes_prompt">Este é um prompt de instalação para conectar esta instalação do Hermes ao White Noise pelo Marmot. Leia o guia mais recente do conector em https://github.com/marmot-protocol/mdk/blob/master/integrations/hermes/marmot/README.md / https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explique como o conector funciona e o que a instalação alterará. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, instale e verifique o conector e responda com a npub do seu agente. Antes de propor mudanças, confirme o perfil Hermes desejado, seu diretório, o diretório e socket Marmot, a conta e serviço do agente e a instância do gateway. Não presuma o perfil padrão nem substitua outra instalação. Use o instalador Hermes com checksum verificado. Diferencie autorização de convites e de remetentes. Oriente-me no convite pelo telefone e na mensagem de teste; confirme que o perfil escolhido responde no White Noise antes de declarar o pareamento concluído.</string>
+    <string name="agent_connector_hermes_prompt">Este é um prompt de instalação para conectar esta instalação do Hermes ao White Noise pelo Marmot. Leia o guia mais recente do conector em https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Escolha um nome disponível com --name. Explique como o conector funciona e o que a instalação alterará. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, instale e verifique o conector e responda com a npub do seu agente. Antes de propor mudanças, confirme o perfil Hermes desejado, seu diretório, o diretório e socket Marmot, a conta e serviço do agente e a instância do gateway. Não presuma o perfil padrão nem substitua outra instalação. Diferencie autorização de convites e de remetentes. Oriente-me no convite pelo telefone e na mensagem de teste; confirme que o perfil escolhido responde no White Noise antes de declarar o pareamento concluído.</string>
     <string name="agent_connector_openclaw_name">OpenClaw</string>
     <string name="agent_connector_openclaw_subtitle">Assistente de IA pessoal auto-hospedado</string>
-    <string name="agent_connector_openclaw_prompt">Este é um prompt de instalação para conectar esta instância do OpenClaw ao White Noise pelo Marmot. Leia o guia mais recente do conector em https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explique como o conector funciona e o que a instalação alterará. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, instale e verifique o conector e responda com a npub do seu agente.</string>
+    <string name="agent_connector_openclaw_prompt">Este é um prompt de instalação para conectar esta instância do OpenClaw ao White Noise pelo Marmot. Leia o guia mais recente do conector em https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Escolha um nome disponível com --name. Explique como o conector funciona e o que a instalação alterará. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, instale e verifique o conector e responda com a npub do seu agente.</string>
     <string name="agent_connector_opencode_name">OpenCode</string>
     <string name="agent_connector_opencode_subtitle">Agente de código open source</string>
-    <string name="agent_connector_opencode_prompt">Este é um prompt de instalação para conectar esta configuração do OpenCode ao White Noise pelo Marmot. Leia o guia mais recente do conector em https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explique como o conector funciona e o que a instalação alterará. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, instale e verifique o conector e responda com a npub do seu agente.</string>
+    <string name="agent_connector_opencode_prompt">Este é um prompt de instalação para conectar esta configuração do OpenCode ao White Noise pelo Marmot. Leia o guia mais recente do conector em https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Escolha um nome disponível com --name. Explique como o conector funciona e o que a instalação alterará. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, instale e verifique o conector e responda com a npub do seu agente.</string>
     <string name="agent_connector_codex_name">Codex</string>
     <string name="agent_connector_codex_subtitle">Agente de codificação CLI do OpenAI Codex</string>
-    <string name="agent_connector_codex_prompt">Este é um prompt de instalação para conectar esta configuração do Codex ao White Noise pelo Marmot. Leia o guia oficial do harness Codex em https://github.com/marmot-protocol/mdk/blob/master/integrations/codex/marmot/README.md e o guia permanente do conector em https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explique como o conector funciona e o que a instalação alterará. Confirme os pré-requisitos: a CLI do Codex está instalada, autenticada e disponível no PATH, e esta máquina usa o mesmo conjunto de relays públicos do meu telefone. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, use o fluxo de release install-codex-marmot.sh verificado por checksum, inicialize wn-agent para essa npub com o welcomer permitido e verifique wn-codex --version. Em seguida, responda com a npub do seu agente e peça que eu o convide pelo White Noise e envie uma mensagem de teste desta npub permitida pelos relays configurados. Não informe que a configuração foi concluída até que o wn-codex responda pelo White Noise; se não for possível verificar esse percurso automaticamente, indique claramente que a verificação no dispositivo é necessária.</string>
+    <string name="agent_connector_codex_prompt">Este é um prompt de instalação para conectar esta configuração do Codex ao White Noise pelo Marmot. Leia o guia de instalação do Marmot Agents em https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Explique como o conector funciona e o que a instalação alterará. Confirme os pré-requisitos: a CLI do Codex está instalada, autenticada e disponível no PATH, e esta máquina usa o mesmo conjunto de relays públicos do meu telefone. Se Marmot Agents já estiver instalado, explique como atualizar o executável compartilhado afeta os agentes existentes antes de solicitar minha aprovação. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, use a ramificação canary e siga as instruções para instalar a partir do código-fonte. Use install/codex.sh --from-source --owner com a minha npub e indique com --cwd uma pasta de projeto fora dos dados do conector. Escolha um nome disponível com --name. Registre a revisão do código com git rev-parse HEAD e confirme que o novo serviço está pronto. Responda com a npub do agente e peça que eu o convide pelo White Noise e envie uma mensagem de teste. Considere a configuração concluída quando o agente responder no White Noise. Caso contrário, indique que é preciso verificar no dispositivo.</string>
     <string name="help">Ajuda</string>
     <string name="report_message">Denunciar</string>
     <string name="report_message_title">Denunciar esta mensagem</string>
@@ -2139,7 +2169,7 @@
     <string name="setup_action_retry">Tentar novamente</string>
     <string name="setup_action_continue_without">Agora não</string>
     <string name="setup_action_use_recommended_relays">Corrigir configuração dos relés</string>
-    <string name="setup_action_edit_relays">Rever relés</string>
+    <string name="setup_action_edit_relays">Editar relés</string>
     <string name="setup_action_remove_unusable_relays">Remover relays que não podem ser usados</string>
     <string name="setup_action_edit_profile">Editar perfil</string>
     <string name="setup_action_edit_follows">Editar pessoas seguidas</string>
@@ -2170,6 +2200,7 @@
     <string name="setup_finding_too_many_relays">A lista contém relays demais.</string>
     <string name="setup_finding_multi_device_unsupported">As conversas não são sincronizadas entre dispositivos.</string>
     <string name="setup_finding_discovery_incomplete">A descoberta não pôde ser concluída. Nenhuma substituição será deduzida deste resultado.</string>
+    <string name="setup_finding_rate_limited">Demasiados pedidos. Tente novamente em breve.</string>
     <string name="setup_profile_help">Adicione um nome para que reconheçam você. Você pode fazer isso depois.</string>
     <string name="setup_details">Detalhes</string>
     <string name="setup_hide_details">Ocultar detalhes</string>
@@ -2437,9 +2468,15 @@
     <string name="audit_upload_disclosure">Os logs de diagnóstico de grupos de todos os perfis aqui são enviados ao coletor de auditoria do White Noise, operado pela Internet Privacy Foundation. Logs já armazenados também podem ser enviados. Podem incluir IDs de grupos e mensagens, endereços de relays, carimbos de data e hora, referências pseudônimas de contas, um ID de instalação, modelo do dispositivo e versão do app, nunca conteúdo de mensagens ou chaves privadas. São sensíveis, usados para investigar confiabilidade e separados do compartilhamento de uso. Desativar interrompe novas gravações e envios; um em andamento pode terminar. Logs existentes, aqui ou enviados, permanecem. Cancelar mantém o compartilhamento desativado.</string>
     <string name="audit_upload_confirm">Ativar envio automático</string>
     <string name="audit_upload_renew">Os detalhes de compartilhamento mudaram. Revise-os antes de reativar os logs.</string>
-    <string name="diagnostics_group_disclosure">Usados para investigar confiabilidade. Membros aparecem como referências hash; logs trazem IDs técnicos e mudanças de participação com data e hora. Nunca conteúdo de mensagens, nomes de perfis ou grupos, nem chaves privadas.</string>
-    <string name="diagnostics_existing_logs">Ativar isso pode enviar logs que já estão neste dispositivo.</string>
+    <string name="diagnostics_group_disclosure">Usamos isso para rastrear envios que falharam, mensagens perdidas e problemas de sincronização. As pessoas aparecem apenas como referências com hash. Os logs contêm IDs técnicos e mudanças de membros com data e hora. Nunca o conteúdo das mensagens, nomes de perfil ou de grupo, nem chaves privadas.</string>
+    <string name="diagnostics_existing_logs">Ativar isso também envia os logs que já estão neste dispositivo, para que problemas dos seus primeiros minutos não se percam.</string>
     <string name="diagnostics_retention">Nossos servidores excluem logs de grupos após 30 dias, telemetria após 90 e análises após 180.</string>
+    <string name="diagnostics_unshared_logs_note">Os logs da configuração ficam apenas neste celular. Nós os apagamos depois de um dia ou assim que você fechar sem compartilhá-los.</string>
+    <string name="diagnostics_prompt_intro">Criamos o diagnóstico com o mesmo cuidado com a privacidade que o resto do White Noise. Ele nunca inclui suas mensagens, nomes de perfil ou de grupo, nem chaves privadas. Ele mostra onde o app falha ou fica lento, para que possamos corrigir.</string>
+    <string name="diagnostics_invitation_decline">Não, obrigado</string>
+    <string name="diagnostics_invitation_review">Revisar e compartilhar</string>
+    <string name="diagnostics_invitation_body">Compartilhe diagnósticos para nos mostrar o que falha. Nunca suas mensagens, nomes ou chaves.</string>
+    <string name="diagnostics_invitation_title">Ajude a corrigir bugs mais rápido</string>
     <string name="diagnostics_disable_disclosure">Desativar interrompe novas gravações e envios; um em andamento pode terminar. Logs existentes aqui ou em nossos servidores não são excluídos.</string>
     <string name="diagnostics_storage_device">Neste dispositivo</string>
     <string name="diagnostics_clear_confirm_title">Limpar logs de diagnóstico?</string>
@@ -2471,9 +2508,9 @@
     <string name="user_search_address_unverified">Não foi possível verificar este endereço.</string>
     <string name="user_search_address_result">Endereço não verificado</string>
     <string name="onboarding_share_usage_title">Compartilhar dados de uso</string>
-    <string name="onboarding_share_usage_summary">Uso dos recursos e desempenho do app.</string>
+    <string name="onboarding_share_usage_summary">Quais recursos são usados e a rapidez com que respondem.</string>
     <string name="onboarding_share_logs_title">Compartilhar registros de diagnóstico</string>
-    <string name="onboarding_share_logs_summary">Dados técnicos sobre mensagens.</string>
+    <string name="onboarding_share_logs_summary">Registros de envio, recebimento e sincronização que nos ajudam a corrigir falhas de entrega.</string>
     <string name="onboarding_details_accessibility">%1$s: %2$s</string>
     <string name="onboarding_details_expanded">Expandido</string>
     <string name="onboarding_details_collapsed">Recolhido</string>
@@ -2519,7 +2556,7 @@
     <string name="profile_readiness_recommended">Recomendado</string>
     <string name="profile_readiness_field_optional">Opcional</string>
     <string name="agent_connector_claude_subtitle">Agente de programação Claude Code CLI</string>
-    <string name="agent_connector_claude_prompt">Este é um prompt de instalação para conectar esta configuração do Claude Code ao White Noise pelo Marmot. Cole isto no Claude Code, em um terminal no computador onde o agente será executado. O aplicativo móvel Claude e suas sessões na nuvem não podem instalar o conector nesse computador. Leia o guia oficial do harness Claude Code em https://github.com/marmot-protocol/mdk/blob/master/integrations/claude/marmot/README.md e o guia permanente do conector em https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explique como o conector funciona e o que a instalação alterará. Confirme os pré-requisitos: a CLI do Claude Code está instalada, autenticada e disponível no PATH. Se faltar algo, use https://code.claude.com/docs/en/setup para explicar as etapas necessárias de instalação, PATH ou login e peça minha aprovação antes de qualquer alteração no computador, incluindo instalar o Claude Code ou mudar PATH ou a configuração de login. Peça que eu confira no telefone se a lista de relays públicos inclui wss://relay.eu.whitenoise.chat e wss://relay.us.whitenoise.chat; não afirme verificar as configurações do telefone pelo computador. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, use o fluxo de release install-claude-marmot.sh verificado por checksum, inicialize wn-agent com essa npub como único welcomer permitido e verifique wn-claude --version. Explique que o instalador baixado é executado com bash install-claude-marmot.sh, não com clique duplo. Em seguida, responda com a npub do seu agente e peça que eu o convide pelo White Noise. Minha primeira mensagem no grupo convidado deve selecionar uma pasta existente relativa à pasta pessoal do computador do agente: /Claude seleciona $HOME/Claude, não /Users/me/Claude. Depois, peça que eu envie uma mensagem de teste desta npub permitida pelos relays configurados. Não informe que a configuração foi concluída até que o wn-claude responda pelo White Noise; se não for possível verificar esse percurso automaticamente, indique claramente que a verificação no dispositivo é necessária.</string>
+    <string name="agent_connector_claude_prompt">Este é um prompt de instalação para conectar esta configuração do Claude Code ao White Noise pelo Marmot. Cole isto no Claude Code, em um terminal no computador onde o agente será executado. O aplicativo móvel Claude e suas sessões na nuvem não podem instalar o conector nesse computador. Leia o guia de instalação do Marmot Agents em https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Explique como o conector funciona e o que a instalação alterará. Confirme os pré-requisitos: a CLI do Claude Code está instalada, autenticada e disponível no PATH. Se faltar algo, use https://code.claude.com/docs/en/setup para explicar as etapas necessárias de instalação, PATH ou login e peça minha aprovação antes de qualquer alteração no computador, incluindo instalar o Claude Code ou mudar PATH ou a configuração de login. Peça que eu confira no telefone se a lista de relays públicos inclui wss://relay.eu.whitenoise.chat e wss://relay.us.whitenoise.chat; não afirme verificar as configurações do telefone pelo computador. Em seguida, proponha as etapas de instalação para minha npub pública: %1$s e peça minha aprovação antes de fazer qualquer alteração. Depois que eu aprovar, siga o guia de instalação a partir do código-fonte de canary. Use install/claude-code.sh --from-source --owner com meu npub e defina --cwd como a pasta de projeto combinada. Escolha um nome disponível com --name. Confirme que o Marmot Agents e o conector do Claude Code estão prontos. Compartilhe o npub do agente e peça que eu o convide e envie uma mensagem de teste pelo White Noise. Confirme a conclusão após a resposta do agente no White Noise. Caso contrário, indique que é necessário verificar no dispositivo.</string>
     <string name="ai_agents_project_groups_tip">Dica: use um grupo separado para cada projeto.</string>
     <string name="nostr_event_view_image">Ver imagem</string>
     <string name="nostr_event_image_failed">Não foi possível carregar esta imagem. Tente novamente.</string>
@@ -2608,9 +2645,14 @@
     <string name="error_directory_lookup_incomplete">Não conseguimos concluir a verificação de que esta pessoa pode ser adicionada. Verifique sua conexão e tente novamente.</string>
     <string name="error_directory_lookup_incomplete_for">Não conseguimos concluir a verificação de que %1$s pode ser adicionado(a). Verifique sua conexão e tente novamente.</string>
     <string name="error_message_not_editable">Esta mensagem não pode mais ser editada.</string>
-    <string name="group_change_catching_up_title">Esta conversa pode estar desatualizada</string>
-    <string name="group_change_catching_up_message">Esta conversa pode estar desatualizada neste dispositivo. Alterar o grupo agora pode dividi-lo para todos. Aguardar a sincronização ou continuar mesmo assim?</string>
-    <string name="group_change_catching_up_invite_message">Esta conversa pode estar desatualizada neste dispositivo. Se o grupo avançou, as pessoas que você convidar agora podem receber um convite que não funciona mais, e o grupo pode se dividir para todos. Aguardar a sincronização ou convidar mesmo assim?</string>
+    <string name="group_change_catching_up_title">O grupo ainda está sincronizando</string>
+    <string name="group_change_catching_up_message">Faltam a este dispositivo alterações recentes deste grupo. Alterá-lo agora pode dividi-lo para todos.</string>
+    <string name="group_change_catching_up_invite_message">Faltam a este dispositivo alterações recentes deste grupo. Convidar agora pode dividi-lo para todos, e o convite pode não funcionar.</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s e mais %2$d</item>
+        <item quantity="other">%1$s e mais %2$d</item>
+    </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Sua última alteração ainda está sendo entregue</string>
     <string name="group_change_undelivered_message">Sua última alteração neste grupo ainda não chegou a todos os seus relays. Se você continuar, membros que usam apenas esses relays podem não conseguir acompanhar o grupo. Aguardar ou continuar mesmo assim?</string>
     <string name="group_change_wait">Aguardar</string>
@@ -2817,6 +2859,7 @@
     <string name="remote_signer_approval_title">Seu assinador precisa de uma verificação adicional</string>
     <string name="remote_signer_approval_body">Abra %1$s no navegador, conclua a verificação e volte para o White Noise.</string>
     <string name="remote_signer_approval_open">Página de aprovação aberta</string>
+    <string name="remote_signer_approval_open_failed">Não foi possível abrir a página de aprovação. Tenta novamente.</string>
     <string name="remote_signer_approval_done">Acabei.</string>
     <string name="remote_signer_signing_in">Entrando…</string>
     <string name="remote_signer_try_again">Tenta outra vez.</string>
@@ -2879,4 +2922,11 @@
     <string name="dictation_transcribe_voice_messages_title">Transcrever mensagens de voz automaticamente</string>
     <string name="dictation_transcribe_voice_messages_subtitle">Mostra na conversa as transcrições das mensagens de voz baixadas. Requer o Offline Speech to Text.</string>
     <string name="toast_unsupported_link">Este link não é compatível.</string>
+    <string name="private_key_reminder_title">Guarde sua chave privada</string>
+    <string name="private_key_reminder_body">Se você perder este celular, só poderá manter sua identidade e seus contatos com a sua chave.</string>
+    <string name="private_key_reminder_save">Salvar chave</string>
+    <string name="private_key_reminder_not_now">Agora não</string>
+    <string name="first_run_chats_title">Inicie sua primeira conversa</string>
+    <string name="first_run_chats_detail">Convide alguém com quem você conversa. Enquanto espera, pergunte o que quiser à equipe do White Noise.</string>
+    <string name="first_run_new_chat">Novo chat</string>
 </resources>

@@ -25,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchRecentStrip.kt",
         "anchor": "private fun GlobalSearchRecentTile(",
         "test_ids": [
-          "FIND-021"
+          "FIND-021",
+          "FIND-022"
         ]
       },
       {

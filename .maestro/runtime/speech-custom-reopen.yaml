@@ -29,9 +29,11 @@ name: speech-custom-reopen
 - eraseText: 100
 - inputText: '2.75'
 - hideKeyboard
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel
 - assertVisible:
     id: speech.engine.group
 - tapOn: Speech rate
@@ -40,8 +42,10 @@ name: speech-custom-reopen
 - assertNotVisible:
     id: speech.custom_rate
     text: '2.75'
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel
 - assertVisible:
     id: speech.engine.group

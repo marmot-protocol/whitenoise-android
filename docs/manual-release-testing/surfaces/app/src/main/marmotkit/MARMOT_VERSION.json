@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Official MarmotKit 0.19.0 from 3fce9546 over the official 0.18.0 baseline. Verify account migrations 0217\u20130218 and the one-time chat-list rebuild, retained data, the original pending upload, cold restart, both recovery relay modes, an agent's reply as an ordinary message with no stream-start rows, and thread messages from another client shown inline quoting their parent.",
+        "surface": "Upgrade to the pinned MarmotKit build over populated installs. Verify account migrations, retained chats and attachments, cold restart, the original pending upload, both recovery relay modes with audit enabled and declined, actionable agent alerts following standard message controls, agent activity from MDK, and Android answers and Stop sent as kind 1202.",
         "source": "app/src/main/marmotkit/MARMOT_VERSION",
-        "anchor": "artifact-id=0.19.0",
+        "anchor": "artifact-id=",
         "test_ids": [
           "INT-010",
           "INT-003",
@@ -47,7 +47,11 @@
           "SET-065",
           "SET-066",
           "SET-067",
-          "CON-004"
+          "CON-004",
+          "CON-060",
+          "CON-058",
+          "CON-059",
+          "NTF-031"
         ]
       }
     ]

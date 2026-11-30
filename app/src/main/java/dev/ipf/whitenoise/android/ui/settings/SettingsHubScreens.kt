@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,11 +10,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
+import dev.ipf.whitenoise.android.state.SignInAlertTier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
+import dev.ipf.whitenoise.android.ui.devices.DevicesRowTrailing
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesScreen
+import dev.ipf.whitenoise.android.ui.devices.SignInDevicesRequestEffect
+import dev.ipf.whitenoise.android.ui.devices.devicesRowTier
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.profile.ProfileReadiness
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileReadiness
@@ -26,8 +29,8 @@ import dev.ipf.whitenoise.android.ui.profile.rememberProfileReadiness
  */
 
 /**
- * Account hub: the profile, its keys, the relays that carry it and the account's
- * device roster, which opens in place and returns here on Back.
+ * Account hub: the profile, its keys, the relays that carry it and the account's device roster, which is its own
+ * Settings page that returns here on Back (#4095).
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -36,13 +39,8 @@ internal fun AccountScreen(
     onBack: () -> Unit,
     onOpenDetail: (SettingsDetail?) -> Unit,
 ) {
-    // Keyed by account so a roster opened for one profile never reopens over another.
-    var linkedDevicesOpen by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
-    if (linkedDevicesOpen) {
-        BackHandler { linkedDevicesOpen = false }
-        LinkedDevicesScreen(appState, onBack = { linkedDevicesOpen = false })
-        return
-    }
+    // A sign-in notice, alert or notification for this account opens its devices directly.
+    SignInDevicesRequestEffect(appState) { onOpenDetail(SettingsDetail.LinkedDevices) }
     val readiness =
         rememberProfileReadiness(
             appState,
@@ -56,8 +54,9 @@ internal fun AccountScreen(
             item(key = "search.Account.1") {
                 AccountHubGroup(
                     readiness = readiness,
-                    onOpenLinkedDevices = { linkedDevicesOpen = true },
+                    onOpenLinkedDevices = { onOpenDetail(SettingsDetail.LinkedDevices) },
                     onOpenDetail = onOpenDetail,
+                    devicesTier = appState.devicesRowTier(),
                 )
             }
         }
@@ -65,14 +64,30 @@ internal fun AccountScreen(
 }
 
 /**
+ * The account's linked devices as a Settings page. A sign-in request that arrives while it is open is taken here, as
+ * it was while the roster opened in place, so it never reopens the page after Back.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun LinkedDevicesRoute(
+    appState: WhiteNoiseAppState,
+    onBack: () -> Unit,
+) {
+    SignInDevicesRequestEffect(appState) {}
+    LinkedDevicesScreen(appState, onBack = onBack)
+}
+
+/**
  * The Account hub's connected group; the Profile row carries the live readiness summary. The Devices row is
- * present only when [onOpenLinkedDevices] is given.
+ * present only when [onOpenLinkedDevices] is given, with a badge for a sign-in to review or an open security warning
+ * per [devicesTier].
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun AccountHubGroup(
     readiness: ProfileReadiness,
     onOpenLinkedDevices: (() -> Unit)? = null,
+    devicesTier: SignInAlertTier = SignInAlertTier.Passive,
     onOpenDetail: (SettingsDetail?) -> Unit,
 ) {
     SettingsGroup(
@@ -116,9 +131,11 @@ internal fun AccountHubGroup(
                 SettingsLink(
                     context = context,
                     title = stringResource(R.string.linked_devices),
+                    routeKey = SettingsDetail.LinkedDevices,
                     explanation = stringResource(R.string.explanation_linked_devices_hub),
                     onClick = onOpenLinkedDevices,
                     modifier = Modifier.testTag("settings.account.linked_devices"),
+                    trailing = { DevicesRowTrailing(devicesTier) },
                     leading = { SettingsLeadingIcon(R.drawable.ic_devices) },
                 )
             }

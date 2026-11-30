@@ -204,6 +204,15 @@
         "test_ids": [
           "MSG-002"
         ]
+      },
+      {
+        "surface": "Leaves without a highlight compose once and still report their layout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
+        "anchor": "rememberMessageSearchHighlightModifier({ layoutResult }",
+        "test_ids": [
+          "RDR-001",
+          "MSG-002"
+        ]
       }
     ]
   },

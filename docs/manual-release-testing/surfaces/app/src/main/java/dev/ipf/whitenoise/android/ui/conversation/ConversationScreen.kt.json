@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "A short cached transcript paints in the frame that measures it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "if (transcriptRevealReady()) {",
+        "test_ids": [
+          "NAV-015"
+        ]
+      },
+      {
         "surface": "Empty timeline recovery clears the composer",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": ".padding(bottom = overlayPadding)",
@@ -206,14 +214,6 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Reached mention landing precedes the intentional highlight hold",
-        "anchor": "ConversationMentionJumpTrace.LANDED",
-        "test_ids": [
-          "CON-032"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "surface": "Share user picker title",
         "anchor": "R.string.share_user_title",
         "test_ids": [
@@ -330,6 +330,14 @@
         "anchor": "rememberConversationEntryRow(entryUnreadSessionIdentity) { controller.latestChatListRow ?: chat.projection }",
         "test_ids": [
           "CON-002"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "surface": "Transcript overlap follows the bottom chrome only when its value changes",
+        "anchor": "derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }",
+        "test_ids": [
+          "CON-010"
         ]
       }
     ]

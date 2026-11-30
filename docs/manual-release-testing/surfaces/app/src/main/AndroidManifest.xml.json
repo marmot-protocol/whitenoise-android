@@ -212,6 +212,22 @@
         "test_ids": [
           "NTF-058"
         ]
+      },
+      {
+        "surface": "intent:http",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "http",
+        "test_ids": [
+          "SYS-006"
+        ]
+      },
+      {
+        "surface": "intent:https",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "https",
+        "test_ids": [
+          "SYS-006"
+        ]
       }
     ],
     "manifest_permissions": [
@@ -381,6 +397,14 @@
         "test_ids": [
           "NTF-014",
           "TTS-001"
+        ]
+      },
+      {
+        "surface": "permission:android.permission.HIDE_OVERLAY_WINDOWS",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "android.permission.HIDE_OVERLAY_WINDOWS",
+        "test_ids": [
+          "SET-079"
         ]
       }
     ],

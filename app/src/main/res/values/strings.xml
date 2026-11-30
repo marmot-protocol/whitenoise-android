@@ -3,6 +3,7 @@
     <string name="voice_recording_stopped_announcement">Recording stopped</string>
     <string name="voice_message_seek">Playback position</string>
     <string name="video_failed">Video couldn\'t load</string>
+    <string name="video_seek_failed">Couldn’t seek to this point</string>
     <string name="conversation_new_message_from">New message from %1$s</string>
     <plurals name="conversation_new_messages">
         <item quantity="one">%1$d new message</item>
@@ -184,7 +185,7 @@
     <string name="folder_autosave_failed">Couldn’t save your latest changes. Edit again or go back to retry.</string>
     <string name="folder_name_required">Enter a folder name. The last saved name is kept.</string>
     <string name="folder_search">Search</string>
-    <string name="no_results">No Results</string>
+    <string name="no_results">No results</string>
     <string name="done">Done</string>
     <string name="clear_search">Clear search</string>
     <string name="chat_list_action_add_to_folder">Add to folder</string>
@@ -305,9 +306,13 @@
     <string name="error_missing_key_package_for">We couldn’t find a usable chat key for %1$s. Ask them to install or update White Noise and open it, then retry.</string>
     <string name="invite_to_white_noise">Invite to White Noise</string>
     <string name="invite_friends">Invite friends</string>
-    <string name="invite_to_white_noise_description">%1$s isn\'t on White Noise yet. Share the app to start a secure chat.</string>
-    <string name="unknown_invite_to_white_noise_description">This user isn\'t on White Noise yet. Share the app to start a secure chat.</string>
     <string name="invite_message">Join me on White Noise. No phone number. No surveillance. Just real privacy. Download it here: https://www.whitenoise.chat/download</string>
+    <string name="start_chat_not_on_white_noise_for">%1$s isn’t on White Noise yet</string>
+    <string name="start_chat_not_on_white_noise">This person isn’t on White Noise yet</string>
+    <string name="start_chat_not_on_white_noise_detail">Send them an invite. When they’ve installed White Noise and opened it, try again.</string>
+    <string name="send_invite">Send invite</string>
+    <!-- %1$s is the sender’s profile name; %2$s is their full npub public key. Keep the download URL unchanged. -->
+    <string name="invite_message_personal">I’m %1$s on White Noise, a private messenger that doesn’t need a phone number. Open my invitation to message me: %3$s\nMy public key: %2$s</string>
     <string name="error_invalid_identity_reference">That recipient is not a valid Nostr public key. Use an npub, profile link, or hex public key.</string>
     <string name="error_group_create_failed_retry">Something went wrong while setting up encrypted chat. Check your connection and try again.</string>
     <string name="error_no_group_members_selected">None of the selected people could be added. Ask them to check their chat setup, or edit your selection.</string>
@@ -817,27 +822,35 @@
     <string name="ai_agents_setup_title">Set up %1$s</string>
     <string name="ai_agents_setup_instruction">Paste this into %1$s. It shares only your public key and asks the agent to get your approval before installing. Use it only with an agent you trust.</string>
     <string name="ai_agents_copy_prompt">Copy prompt</string>
+    <string name="ai_agent_review_key">Review agent key</string>
+    <string name="ai_agent_setup_next">When your agent gives you its public key, return here to check it and open its profile.</string>
+    <string name="ai_agent_key_intro">Paste the public key or profile link shown by your connector.</string>
+    <string name="ai_agent_key_label">Agent public key</string>
+    <string name="ai_agent_check_key">Check key</string>
+    <string name="ai_agent_key_invalid">Enter a valid agent public key or profile link.</string>
+    <string name="ai_agent_key_self">This is your own public key. Use the key from your agent.</string>
+    <string name="ai_agent_key_compare">Compare this key with the one shown by your connector. If they match, open the profile to start a chat.</string>
+    <string name="ai_agent_open_profile">Open profile</string>
     <string name="ai_agents_docs_opened">Opening the connector documentation.</string>
     <string name="ai_agents_docs_failed">Couldn’t open the connector docs.</string>
     <string name="ai_agents_manual_setup_title">Manual setup</string>
-    <string name="ai_agents_manual_setup_body">Then add the agent’s npub as a contact from %1$s.</string>
     <string name="ai_agents_connector_docs_title">Agent connector documentation</string>
     <string name="ai_agents_connector_docs_subtitle">Install scripts, health checks, troubleshooting</string>
     <string name="agent_connector_hermes_name">Hermes</string>
     <string name="agent_connector_hermes_subtitle">Terminal agent by Nous Research</string>
-    <string name="agent_connector_hermes_prompt">This is an installation prompt for connecting this Hermes installation to White Noise through Marmot. Read the latest connector guide at https://github.com/marmot-protocol/mdk/blob/master/integrations/hermes/marmot/README.md / https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explain to me how the connector works and what the installation will change. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, install and verify the connector, then reply with your agent npub. Before proposing changes, confirm the intended Hermes profile, Hermes home, Marmot home/socket, agent account and service, and gateway instance; do not assume the default profile or overwrite another installation. Use the checksum-verified Hermes installer flow. Distinguish invite authorization from message-sender authorization. Guide me through the phone invitation and a test message, and verify that the selected profile replies in White Noise before calling pairing complete.</string>
+    <string name="agent_connector_hermes_prompt">This is an installation prompt for connecting this Hermes installation to White Noise through Marmot. Read the latest connector guide at https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Choose an unused --name. Explain to me how the connector works and what the installation will change. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, install and verify the connector, then reply with your agent npub. Before proposing changes, confirm the intended Hermes profile, Hermes home, Marmot home/socket, agent account and service, and gateway instance; do not assume the default profile or overwrite another installation. Distinguish invite authorization from message-sender authorization. Guide me through the phone invitation and a test message, and verify that the selected profile replies in White Noise before calling pairing complete.</string>
     <string name="agent_connector_openclaw_name">OpenClaw</string>
     <string name="agent_connector_openclaw_subtitle">Self-hosted personal AI assistant</string>
-    <string name="agent_connector_openclaw_prompt">This is an installation prompt for connecting this OpenClaw instance to White Noise through Marmot. Read the latest connector guide at https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explain to me how the connector works and what the installation will change. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, install and verify the connector, then reply with your agent npub.</string>
+    <string name="agent_connector_openclaw_prompt">This is an installation prompt for connecting this OpenClaw instance to White Noise through Marmot. Read the latest connector guide at https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Choose an unused --name. Explain to me how the connector works and what the installation will change. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, install and verify the connector, then reply with your agent npub.</string>
     <string name="agent_connector_opencode_name">OpenCode</string>
     <string name="agent_connector_opencode_subtitle">Open-source coding agent</string>
-    <string name="agent_connector_opencode_prompt">This is an installation prompt for connecting this OpenCode setup to White Noise through Marmot. Read the latest connector guide at https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explain to me how the connector works and what the installation will change. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, install and verify the connector, then reply with your agent npub.</string>
+    <string name="agent_connector_opencode_prompt">This is an installation prompt for connecting this OpenCode setup to White Noise through Marmot. Read the latest connector guide at https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Choose an unused --name. Explain to me how the connector works and what the installation will change. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, install and verify the connector, then reply with your agent npub.</string>
     <string name="agent_connector_codex_name">Codex</string>
     <string name="agent_connector_codex_subtitle">OpenAI Codex CLI coding agent</string>
-    <string name="agent_connector_codex_prompt">This is an installation prompt for connecting this Codex setup to White Noise through Marmot. Read the authoritative Codex harness guide at https://github.com/marmot-protocol/mdk/blob/master/integrations/codex/marmot/README.md and the evergreen connector guide at https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explain to me how the connector works and what the installation will change. Confirm prerequisites: Codex CLI is installed, authenticated, and available on PATH, and this machine uses the same public relay set as my phone. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, use the checksum-verified install-codex-marmot.sh release flow, bootstrap wn-agent for that npub with the allowed welcomer, and verify wn-codex --version. Then reply with your agent npub and ask me to invite it from White Noise and send a test message from this allowed npub over the configured relays. Do not report setup complete until wn-codex returns a reply through White Noise; if that round trip cannot be verified automatically, clearly mark device verification required.</string>
+    <string name="agent_connector_codex_prompt">This is an installation prompt for connecting this Codex setup to White Noise through Marmot. Read the Marmot Agents installation guide at https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Explain to me how the connector works and what the installation will change. Confirm prerequisites: Codex CLI is installed, authenticated, and available on PATH, and this machine uses the same public relay set as my phone. If Marmot Agents is already installed, explain how updating its shared executable affects existing agents before asking for approval. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, check out the canary branch and follow the source installation instructions. Use install/codex.sh --from-source --owner with my npub and set --cwd to a project folder outside the connector’s data. Choose an unused --name. Record the source revision with git rev-parse HEAD and confirm that the new service is ready. Then reply with your agent npub and ask me to invite it from White Noise and send a test message. Do not report setup complete until the agent replies through White Noise. Otherwise mark device verification required.</string>
     <string name="agent_connector_goose_name" translatable="false">Goose</string>
     <string name="agent_connector_goose_subtitle">Open-source agent by Block</string>
-    <string name="agent_connector_goose_prompt">This is an installation prompt for connecting this Goose setup to White Noise through Marmot. Read the authoritative Goose harness guide at https://github.com/marmot-protocol/mdk/blob/master/integrations/goose/marmot/README.md and the White Noise + Agents quickstart at https://github.com/marmot-protocol/mdk/blob/master/integrations/README.md. Explain how the connector works and what installation will change. Check the current harness guide for prerequisites. Confirm Goose CLI is installed, configured with a provider, and available on PATH, and this machine uses the same public relay set as my phone. Propose the installation steps for my public npub: %1$s and ask for approval before changing anything. After approval, use the checksum-verified install-goose-marmot.sh release flow with the isolated Goose home and my npub as the allowed welcomer. Explain the inherit execution profile and any confirmation limitations; do not select unrestricted execution without explicit acknowledgement and external isolation. The autonomous profile is unsupported. Verify wn-agent --version, wn-goose --version, and goose --version. Reply with your agent npub and ask me to invite it from White Noise and send a test message from this allowed npub. Do not report setup complete until wn-goose returns a reply through White Noise; otherwise mark device verification required. Non-empty attachment batches are unsupported by this harness.</string>
+    <string name="agent_connector_goose_prompt">This is an installation prompt for connecting this Goose setup to White Noise through Marmot. Read the Marmot Agents installation guide at https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Explain how the connector works and what installation will change. Check the current installation guide for prerequisites. Confirm Goose CLI is installed, configured with a provider, and available on PATH, and this machine uses the same public relay set as my phone. Propose the installation steps for my public npub: %1$s and ask for approval before changing anything. After approval, follow the canary source installation guide. Use install/goose.sh --from-source --owner with my npub and set --cwd to the project folder we chose. Choose an unused --name. Use --goose-mode approve so Goose asks before running tools. Confirm the service is ready, share your agent npub, and ask me to invite it and send a test message from White Noise. Do not report setup complete until the agent replies through White Noise. Otherwise mark device verification required.</string>
     <string name="help">Help</string>
     <string name="report_message">Report</string>
     <string name="report_message_title">Report this message</string>
@@ -1111,6 +1124,8 @@
     <string name="diagnostic_sent_ping_to_self">Sent ping to self in %1$s</string>
     <string name="diagnostic_send_to_self_failed">Send-to-self failed: %1$s</string>
     <string name="clear">Clear</string>
+    <string name="diagnostics_clear_title">Clear diagnostic events?</string>
+    <string name="diagnostics_clear_detail">The events shown here will be lost. This can’t be undone.</string>
     <string name="paste">Paste</string>
     <string name="paste_from_clipboard">Paste from clipboard</string>
     <string name="paste_dictation_transcript">Paste transcript</string>
@@ -1151,9 +1166,6 @@
     <string name="notification_channel_group_membership">Group membership changes</string>
     <string name="notification_channel_group_membership_default">Group membership changes · Default for all chats</string>
     <string name="notification_channel_group_membership_default_description">Default Android alert behavior when you are removed from groups</string>
-    <string name="notification_channel_agent_activity">Agent activity</string>
-    <string name="notification_channel_agent_activity_default">Agent activity · Default for all chats</string>
-    <string name="notification_channel_agent_activity_default_description">Default Android alert behavior for agent activity in chats</string>
     <string name="notification_channel_custom_name">%1$s · %2$s (custom)</string>
     <string name="notification_channel_custom_description">Custom %1$s alert behavior for %2$s</string>
     <string name="notification_group_invite">Group invite</string>
@@ -1327,6 +1339,14 @@
     <string name="group_history_may_be_incomplete">Some earlier messages in this chat may be missing.</string>
     <string name="group_history_before_rejoin">You rejoined this chat. Messages from before you rejoined may be missing.</string>
     <string name="account_history_may_be_incomplete">Some messages may be missing from this account. White Noise couldn’t confirm that every message arrived.</string>
+    <string name="private_key_reminder_title">Save your private key</string>
+    <string name="private_key_reminder_body">If you lose this phone, your key is the only way to keep this identity and your contacts.</string>
+    <string name="private_key_reminder_save">Save key</string>
+    <string name="private_key_reminder_not_now">Not now</string>
+    <string name="diagnostics_invitation_title">Help us fix bugs faster</string>
+    <string name="diagnostics_invitation_body">Share diagnostics to show us what breaks. Never your messages, names or keys.</string>
+    <string name="diagnostics_invitation_review">Review &amp; share</string>
+    <string name="diagnostics_invitation_decline">No thanks</string>
     <string name="history_notice_dismiss_failed">Couldn\'t dismiss the history notice. Try again.</string>
     <string name="group_rejoin_title">Rejoin group?</string>
     <string name="group_rejoin_invited_by">Invited by %1$s\n%2$s</string>
@@ -1969,6 +1989,9 @@
     <string name="notification_channel_app_updates">App updates</string>
     <string name="notification_channel_app_updates_global">App updates · App-wide</string>
     <string name="notification_channel_app_updates_global_description">Android alert behavior for White Noise app updates</string>
+    <string name="notification_channel_account_security">Account security</string>
+    <string name="notification_channel_account_security_global">Account security · App-wide</string>
+    <string name="notification_channel_account_security_global_description">Android alert behavior for unknown sign-ins and security warnings</string>
 
     <string name="chat_bubble_colors">Chat bubble colors</string>
     <string name="custom_emoji">Custom emoji</string>
@@ -1988,9 +2011,27 @@
     <string name="emoji_sets_builtin_shown">Pre-installed · %1$s</string>
     <string name="emoji_sets_builtin_hidden">Hidden from picker. Still shows in messages.</string>
     <string name="emoji_sets_update_available">Update available</string>
-    <string name="emoji_sets_load_image">Load preview image</string>
-    <string name="emoji_sets_image_privacy">Loading a preview or installing a set shares your IP address with its image hosts.</string>
-    <string name="emoji_sets_preview_host">Preview image host: %1$s</string>
+    <string name="emoji_sets_load_emoji">Load emoji</string>
+    <!-- %1$s lists web hosts such as "nostr.build and void.cat" or "a.com, b.com, c.com and 2 more". The quantity is the total host count. -->
+    <plurals name="emoji_sets_image_hosts">
+        <item quantity="one">Images come from %1$s. Loading or installing them shares your IP address with that host.</item>
+        <item quantity="other">Images come from %1$s. Loading or installing them shares your IP address with those hosts.</item>
+    </plurals>
+    <!-- The last item of a host list, as in "a.com, b.com, c.com and 2 more". -->
+    <plurals name="emoji_sets_more_hosts">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+    <string name="emoji_sets_image_hosts_unknown">Loading or installing these images shares your IP address with their hosts.</string>
+    <!-- %1$s is an emoji count such as "12 emoji"; %2$s is Installed or Update available. -->
+    <string name="emoji_sets_summary" translatable="false">%1$s · %2$s</string>
+    <string name="emoji_sets_untitled">Untitled set</string>
+    <!-- %1$s is an emoji shortcode such as :fox:. -->
+    <string name="emoji_sets_emoji_loading">%1$s, loading</string>
+    <!-- %1$s is an emoji shortcode such as :fox:. -->
+    <string name="emoji_sets_emoji_failed">%1$s couldn’t load.</string>
+    <!-- %1$s is an emoji shortcode such as :fox:. -->
+    <string name="emoji_sets_emoji_unavailable">%1$s isn’t available on this device.</string>
     <string name="emoji_sets_install">Install set</string>
     <string name="emoji_sets_update">Update set</string>
     <string name="emoji_sets_check_update">Check for update</string>
@@ -2000,6 +2041,8 @@
     <string name="emoji_sets_not_found">Couldn’t find this set or image. Check the link or try again.</string>
     <string name="emoji_sets_changed">This set changed. Review the new version before installing.</string>
     <string name="emoji_sets_cancelled">Install cancelled.</string>
+    <string name="emoji_sets_remove_title">Remove %1$s?</string>
+    <string name="emoji_sets_remove_detail">Removes the set and its images from this device. To use it again, you’ll need to download it again.</string>
     <string name="emoji_sets_discovery_incomplete">Some relays couldn’t be reached. Results may be incomplete.</string>
     <plurals name="emoji_sets_skipped">
         <item quantity="one">Installed with %1$d entry skipped.</item>
@@ -2124,6 +2167,10 @@
     <string name="amber_signin_waiting_proof">Sign the identity proof in your signer (step 2 of 2)…</string>
     <string name="tts_settings_engine_local">On-device engine</string>
     <string name="tts_settings_engine_unknown">May use network speech</string>
+    <!-- %1$s is the engine's trust line, for example “May use network speech” or “On-device engine”. -->
+    <string name="tts_settings_engine_system_default">System default. %1$s</string>
+    <string name="tts_settings_engine_not_chosen">Not chosen</string>
+    <string name="speech_choose_engine">Choose a speech engine to use Read Aloud.</string>
     <string name="mute">Mute</string>
     <string name="mute_dialog_title">Mute message notifications</string>
     <string name="mute_dialog_description">Others won\'t see that you muted this chat.</string>
@@ -2372,6 +2419,7 @@
     <string name="setup_finding_too_many_relays">The list contains too many relays.</string>
     <string name="setup_finding_multi_device_unsupported">Conversations do not sync across devices.</string>
     <string name="setup_finding_discovery_incomplete">Discovery could not finish. No replacement will be inferred from this result.</string>
+    <string name="setup_finding_rate_limited">Too many requests. Try again shortly.</string>
     <string name="setup_profile_help">Optional. You can add a profile later.</string>
     <string name="setup_details">Details</string>
     <string name="setup_hide_details">Hide details</string>
@@ -2486,14 +2534,14 @@
     <string name="qr_turn_flashlight_on">Turn flashlight on</string>
     <string name="qr_turn_flashlight_off">Turn flashlight off</string>
     <string name="startup_loading_message">Starting White Noise…</string>
-    <string name="chat_rows_no_chats_title">No Chats</string>
+    <string name="chat_rows_no_chats_title">No chats</string>
     <string name="chat_rows_no_chats_detail">Start a new chat to send a message.</string>
     <string name="conversation_pane_placeholder">Select a chat</string>
-    <string name="chat_rows_no_unread_title">No Unread Chats</string>
+    <string name="chat_rows_no_unread_title">No unread chats</string>
     <string name="chat_rows_no_unread_detail">You’re all caught up.</string>
     <string name="chat_rows_no_results_detail">Check the spelling or try a different search.</string>
     <string name="chat_rows_empty_folder_detail">No chats match this folder.</string>
-    <string name="chat_rows_no_archived_title">No Archived Chats</string>
+    <string name="chat_rows_no_archived_title">No archived chats</string>
     <string name="chat_rows_no_archived_detail">Chats you archive will appear here.</string>
     <string name="quick_account_switching">Quick account switching</string>
     <string name="quick_account_switching_detail">Shows other accounts beside your avatar. Tap one to switch.</string>
@@ -2643,8 +2691,8 @@
     <string name="audit_upload_disclosure">Group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation. Logs already stored may upload too. They can include group and message IDs, relay addresses, timestamps, pseudonymous account references, an installation ID, device model and app version, never message contents or private keys. They’re sensitive, used to investigate reliability, and separate from usage sharing. Turning off stops new recording and uploads; one in progress may finish. Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
     <string name="audit_upload_confirm">Enable automatic sharing</string>
     <string name="audit_upload_renew">Sharing details changed. Review them before turning logs back on.</string>
-    <string name="diagnostics_group_disclosure">Used to investigate reliability. Members appear as hashed references; logs carry technical IDs and timestamped membership changes. Never message contents, profile or group names, or private keys.</string>
-    <string name="diagnostics_existing_logs">Turning this on may upload logs already on this device.</string>
+    <string name="diagnostics_group_disclosure">We use these to trace failed sends, missing messages and sync problems. People appear only as hashed references. Logs do carry technical IDs and timestamped membership changes. They never include message contents, profile or group names, or private keys.</string>
+    <string name="diagnostics_existing_logs">Turning this on also uploads logs already on this device, so problems from your first minutes aren’t lost.</string>
     <string name="diagnostics_retention">Our servers delete group logs after 30 days, telemetry after 90 and analytics after 180.</string>
     <string name="diagnostics_disable_disclosure">Turning off stops new recording and uploads; one in progress may finish. Existing logs here or on our servers aren’t deleted.</string>
     <string name="diagnostics_storage_device">On This Device</string>
@@ -2657,9 +2705,11 @@
     <string name="toast_leave_not_confirmed_history_kept">Leave not confirmed. History kept.</string>
     <string name="delete_local_does_not_leave">This does not leave the chat.</string>
     <string name="onboarding_share_usage_title">Share usage</string>
-    <string name="onboarding_share_usage_summary">Feature use and app performance.</string>
+    <string name="onboarding_share_usage_summary">Which features get used and how fast they respond.</string>
     <string name="onboarding_share_logs_title">Share diagnostic logs</string>
-    <string name="onboarding_share_logs_summary">Technical data about messaging.</string>
+    <string name="onboarding_share_logs_summary">Records of sending, receiving and syncing that help us fix delivery bugs.</string>
+    <string name="diagnostics_prompt_intro">We built diagnostics with the same care for privacy as the rest of White Noise. They never include your messages, profile or group names, or private keys. They show us where the app fails or slows down, so we can fix it.</string>
+    <string name="diagnostics_unshared_logs_note">Logs from setup stay only on this phone. We delete them after a day, or as soon as you close without sharing them.</string>
     <string name="onboarding_details_accessibility">%1$s, %2$s</string>
     <string name="onboarding_details_expanded">Expanded</string>
     <string name="onboarding_details_collapsed">Collapsed</string>
@@ -2708,7 +2758,7 @@
     <string name="profile_readiness_field" translatable="false">%1$s · %2$s</string>
     <string name="agent_connector_claude_name" translatable="false">Claude Code</string>
     <string name="agent_connector_claude_subtitle">Claude Code CLI coding agent</string>
-    <string name="agent_connector_claude_prompt">Installation prompt for connecting Claude Code to White Noise through Marmot. Paste this into Claude Code in a terminal on the computer where the agent will run. The Claude mobile app and its cloud sessions cannot install the connector on that computer. Read the authoritative Claude Code harness guide at https://github.com/marmot-protocol/mdk/blob/master/integrations/claude/marmot/README.md and the evergreen connector guide at https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md. Explain to me how the connector works and what the installation will change. Confirm prerequisites: Claude Code CLI is installed, authenticated, and available on PATH. If anything is missing, use https://code.claude.com/docs/en/setup to explain the required installation, PATH or sign-in steps and ask for my approval before any host changes, including installing Claude Code or changing PATH or sign-in setup. Ask me to check on my phone that its public relay list contains wss://relay.eu.whitenoise.chat and wss://relay.us.whitenoise.chat; do not claim to verify phone settings from this computer. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, use the checksum-verified install-claude-marmot.sh release flow, bootstrap wn-agent with that npub as the only allowed welcomer, and verify wn-claude --version. Explain that the downloaded installer runs with bash install-claude-marmot.sh. Then reply with your agent npub and ask me to invite it from White Noise. In the invited group, my first message should select an existing folder relative to the agent computer’s home: /Claude selects $HOME/Claude, not /Users/me/Claude. Then ask me to send a test message from this allowed npub over the configured relays. Do not report setup complete until wn-claude returns a reply through White Noise; if that round trip cannot be verified automatically, mark device verification required.</string>
+    <string name="agent_connector_claude_prompt">Installation prompt for connecting Claude Code to White Noise through Marmot. Paste this into Claude Code in a terminal on the computer where the agent will run. The Claude mobile app and its cloud sessions cannot install the connector on that computer. Read the Marmot Agents installation guide at https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent. Explain to me how the connector works and what the installation will change. Confirm prerequisites: Claude Code CLI is installed, authenticated, and available on PATH. If anything is missing, use https://code.claude.com/docs/en/setup to explain the required installation, PATH or sign-in steps and ask for my approval before any host changes, including installing Claude Code or changing PATH or sign-in setup. Ask me to check on my phone that its public relay list contains wss://relay.eu.whitenoise.chat and wss://relay.us.whitenoise.chat; do not claim to verify phone settings from this computer. Then propose the installation steps for my public npub: %1$s, and ask for my approval before making any changes. Once I approve, follow the canary source installation guide. Use install/claude-code.sh --from-source --owner with my npub and set --cwd to the project folder we chose. Choose an unused --name. Confirm both Marmot Agents and the Claude Code connector are ready. Share your agent npub and ask me to invite it and send a test message from White Noise. Do not report setup complete until the agent replies through White Noise. Otherwise mark device verification required.</string>
     <string name="ai_agents_project_groups_tip">Tip: use a separate group for each project.</string>
     <string name="nostr_event_view_image">View image</string>
     <string name="nostr_event_image_failed">Couldn’t load this image. Try again.</string>
@@ -2796,9 +2846,15 @@
     <string name="error_directory_lookup_incomplete">We couldn’t finish checking whether this person can be added. Check your connection, then retry.</string>
     <string name="error_directory_lookup_incomplete_for">We couldn’t finish checking whether %1$s can be added. Check your connection, then retry.</string>
     <string name="error_message_not_editable">This message can no longer be edited.</string>
-    <string name="group_change_catching_up_title">This chat may be out of date</string>
-    <string name="group_change_catching_up_message">This chat may be out of date on this device. Changing the group now could split it for everyone. Wait for it to sync, or continue anyway?</string>
-    <string name="group_change_catching_up_invite_message">This chat may be out of date on this device. If the group has moved on, people you invite now could get an invitation that no longer works, and the group could split for everyone. Wait for it to sync, or invite anyway?</string>
+    <string name="group_change_catching_up_title">Group still syncing</string>
+    <string name="group_change_catching_up_message">This device is behind on recent changes to this group. Changing it now could split it for everyone.</string>
+    <string name="group_change_catching_up_invite_message">This device is behind on recent changes to this group. Inviting now could split it for everyone, and the invitation may not work.</string>
+    <string name="group_change_question_action_people" translatable="false">%1$s · %2$s</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Your last change is still being delivered</string>
     <string name="group_change_undelivered_message">Your last change to this group hasn’t reached all of its relays yet. Members who only use those relays may not be able to follow the group if you continue. Wait, or continue anyway?</string>
     <string name="group_change_wait">Wait</string>
@@ -3004,6 +3060,7 @@
     <string name="remote_signer_approval_title">Your signer needs an extra check</string>
     <string name="remote_signer_approval_body">Open %1$s in your browser, finish there, then come back.</string>
     <string name="remote_signer_approval_open">Open approval page</string>
+    <string name="remote_signer_approval_open_failed">Couldn’t open the approval page. Try again.</string>
     <string name="remote_signer_approval_done">I’ve finished</string>
     <string name="remote_signer_signing_in">Signing in…</string>
     <string name="remote_signer_try_again">Try again</string>
@@ -3064,4 +3121,7 @@
     <string name="remote_signer_disconnect_body">This account stays on this device. Sending and other signed actions stop until you pair again.</string>
     <string name="remote_signer_disconnect_confirm">Disconnect</string>
     <string name="remote_signer_switcher_attention">Remote signer needs attention</string>
+    <string name="first_run_chats_title">Start your first conversation</string>
+    <string name="first_run_chats_detail">Invite someone you talk to. While you wait, ask the White Noise team anything.</string>
+    <string name="first_run_new_chat">New chat</string>
 </resources>

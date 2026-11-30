@@ -23,7 +23,16 @@
           "SEC-005",
           "SEC-006",
           "SEC-007",
-          "SET-028"
+          "SET-028",
+          "SET-087"
+        ]
+      },
+      {
+        "surface": "Privacy blocked users row visibility",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "fun BlockListMirror.offersBlockedUsersRow(",
+        "test_ids": [
+          "SEC-014"
         ]
       }
     ],
@@ -309,6 +318,22 @@
           "SEC-006",
           "SEC-007"
         ]
+      },
+      {
+        "surface": "setting:wipe_when_unlinked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.wipe_when_unlinked",
+        "test_ids": [
+          "SET-090"
+        ]
+      },
+      {
+        "surface": "string:wipe_when_unlinked_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.wipe_when_unlinked_detail",
+        "test_ids": [
+          "SET-090"
+        ]
       }
     ],
     "source_coverage": [
@@ -385,6 +410,14 @@
         "anchor": "R.string.explanation_privacy_security_settings",
         "test_ids": [
           "SET-055"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_wipe_when_unlinked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.explanation_privacy_wipe_when_unlinked",
+        "test_ids": [
+          "SET-090"
         ]
       }
     ]

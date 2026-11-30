@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.activeNotificationGroupIds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * The profile [event] says was unlinked from its account by another of the account's devices, or null for any
@@ -15,9 +18,11 @@ internal fun deviceUnlinkedAccount(event: MarmotEventFfi) = (event as? MarmotEve
  * Tells the user this device was unlinked from [accountRef] and brings the app in line with MDK, which has already
  * signed the account out. The account list is re-read so every per-account flow keyed to a signed-in profile lets
  * go of it, whether or not it was the active one. If it was the active profile and another is still signed in, the
- * app moves to that one, otherwise the unlinked-account prompt covers its chats. Nothing is wiped here: removing the
- * account from this device is the user's explicit choice. The prompt reads the account list, so when that list
- * cannot be re-read even after retries the notice is shown instead, and the unlink is never silent. The user can
+ * app moves to that one, otherwise the unlinked-account prompt covers its chats. The account's notifications and
+ * conversation shortcuts are taken down, as signing out here does. Its chats are wiped only when the user turned on
+ * [wipeWhenUnlinked]; otherwise removing the account from this device stays their explicit choice. The prompt reads
+ * the account list, so when that list cannot be re-read even after retries the notice is shown instead, and the
+ * unlink is never silent. The user can
  * remove the account, and even sign in to it again, before this has spoken. [copy] is the account's copy as it stood
  * when the unlink was reported, and once that copy is removed this neither announces it nor moves away from it.
  */
@@ -25,8 +30,21 @@ internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
     accountRef: String,
     copy: Long = accountSession.copyLifetimes.capture(accountRef),
 ) {
-    val copies = accountSession.copyLifetimes
     val name = accounts.firstOrNull { it.label == accountRef }?.accountIdHex?.let(::unlinkedAccountName)
+    if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name)) return
+    // With the setting off the user keeps the account, so turning it on later leaves it. With it on, the user kept
+    // the account earlier or its copy is gone.
+    if (!wipeWhenUnlinked) keepUnlinkedAccount(accountRef)
+    announceDeviceUnlinked(accountRef, copy, name)
+}
+
+/** The notice, account switch and notification cleanup of [presentDeviceUnlinked] for a copy that stays here. */
+internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
+    accountRef: String,
+    copy: Long,
+    name: String?,
+) {
+    val copies = accountSession.copyLifetimes
     val listed = readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
     val active = activeAccountRef == accountRef
     val next = signOutOutcome(accounts, accountRef).nextActiveRef
@@ -42,11 +60,60 @@ internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
             )
         }
     }
-    // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all.
-    if (active && next != null && copies.isCurrent(accountRef, copy)) {
-        setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
+    // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all, and
+    // the switch is decided before the cleanup below suspends, so it cannot override a choice the user makes meanwhile.
+    // A switch that fails still leaves the account's notifications to clear.
+    try {
+        if (active && next != null && copies.isCurrent(accountRef, copy)) {
+            setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
+        }
+    } finally {
+        clearUnlinkedAccountNotifications(accountRef, copy, listed)
     }
 }
+
+/**
+ * Takes the unlinked account's notifications, conversation shortcuts and their channels off this device, as signing
+ * out here does (#4115). MDK has already signed the account out, so a removed device, perhaps a lost one, should not
+ * keep showing its messages on the lock screen or launcher. A copy that was removed, or signed in again, is left alone.
+ */
+private suspend fun WhiteNoiseAppState.clearUnlinkedAccountNotifications(
+    accountRef: String,
+    copy: Long,
+    listed: Boolean,
+) {
+    val copies = accountSession.copyLifetimes
+
+    fun clearable() =
+        copies.isCurrent(accountRef, copy) &&
+            unlinkedNotificationsClearable(listed, accounts.firstOrNull { it.label == accountRef }?.unlinked)
+
+    if (!clearable()) return
+    // Removing the account and signing it in again hold the account lifetime, so neither can land part way through.
+    withAccountLifetime {
+        // MDK has already signed the account out, so its group inventory may be incomplete: every group still
+        // identified, from that inventory or from an active card of the account, is cleared. Recording the departing
+        // channel owners lets startup retention finish if the process dies part way.
+        val inventory = runCatchingCancellable { captureAccountKnownGroupIds(accountRef, revoked = true) }.getOrNull()
+        val carded = withContext(Dispatchers.IO) { activeNotificationGroupIds(appContext, accountRef) }
+        if (!clearable()) return@withAccountLifetime
+        clearRevokedConversationShortcutsForAccount(
+            accountRef = accountRef,
+            includeUnscopedLegacy = accounts.none { it.label != accountRef && it.isSignedInSigningAccount() },
+            knownGroupIds = inventory.orEmpty() + carded,
+        )
+    }
+}
+
+/**
+ * Whether an unlinked account's notifications may be cleared. A list this handler re-read ([listed]) that shows the
+ * account linked again ([unlinked] false) means it was signed in again, and its new notifications stay. An unreadable
+ * list cannot show that, so MDK's report of the unlink is trusted.
+ */
+internal fun unlinkedNotificationsClearable(
+    listed: Boolean,
+    unlinked: Boolean?,
+): Boolean = !listed || unlinked != false
 
 /**
  * Takes down the notice that [accountRef] was unlinked once that account is gone from this device, and outdates any

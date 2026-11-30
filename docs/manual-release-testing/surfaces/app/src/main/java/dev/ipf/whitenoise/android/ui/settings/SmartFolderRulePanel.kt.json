@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
         "anchor": "private fun SmartFolderPresetMenu(",
         "test_ids": [
-          "FLD-004"
+          "FLD-004",
+          "FLD-013"
         ]
       },
       {
@@ -95,14 +96,6 @@
         ]
       },
       {
-        "surface": "cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "smart_folder_replace",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
         "anchor": "R.string.smart_folder_replace",
@@ -121,7 +114,7 @@
       {
         "surface": "Folder preset choices remain visible through popup scroll boundaries",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "stableRenderTarget = true",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "FLD-004",
           "SCR-001",

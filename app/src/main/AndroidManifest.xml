@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -201,6 +202,18 @@
                      marmot://chat/<group-id>);
                      the flavored scheme above stays for the app's own links. -->
                 <data android:scheme="marmot" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data
+                    android:host="www.whitenoise.chat"
+                    android:path="/invite"
+                    android:scheme="https" />
             </intent-filter>
             <!-- Private bounded import validates all MIME families before staging. -->
             <intent-filter>

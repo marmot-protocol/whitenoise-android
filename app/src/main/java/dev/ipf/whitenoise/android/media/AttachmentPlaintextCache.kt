@@ -2,9 +2,12 @@ package dev.ipf.whitenoise.android.media
 
 import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.state.isCollectionDraftSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 
 /** Byte-bounded LRU janitor for decrypted attachment files. */
 internal object AttachmentPlaintextCache {
@@ -89,7 +92,37 @@ internal object AttachmentPlaintextCache {
 
     /** Releases one hold on [file]'s path, forgetting the path once its last hold is released. */
     internal fun unprotectPublicationFile(file: File) {
-        activePublicationPathCounts.computeIfPresent(file.absolutePath) { _, count -> (count - 1).takeIf { it > 0 } }
+        val path = file.absolutePath
+        val remaining = activePublicationPathCounts.computeIfPresent(path) { _, count -> (count - 1).takeIf { it > 0 } }
+        if (remaining == null && purgeOnReleasePaths.remove(path)) {
+            purgeOnReleaseExecutor.execute { deleteNowOrOnRelease(file) }
+        }
+    }
+
+    // Paths that must not outlive their current holds: their last release deletes them.
+    private val purgeOnReleasePaths = ConcurrentHashMap.newKeySet<String>()
+
+    /** Runs the deletion a released hold owes, so a release on the main thread never touches the disk. */
+    @VisibleForTesting
+    @Volatile
+    internal var purgeOnReleaseExecutor: Executor = Dispatchers.IO.asExecutor()
+
+    /**
+     * Deletes [file] now when nothing holds it, otherwise when its last hold is released, so a player or reader
+     * never loses a file it is using and the file still does not outlive it. Call it off the main thread.
+     */
+    internal fun deleteNowOrOnRelease(file: File) {
+        synchronized(trimLock) {
+            val path = file.absolutePath
+            if (activePublicationPathCounts.containsKey(path)) {
+                purgeOnReleasePaths += path
+                // A release that landed between the check and the mark finds nothing owed; settle it here.
+                if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) file.delete()
+            } else {
+                purgeOnReleasePaths -= path
+                file.delete()
+            }
+        }
     }
 
     /** Removes abandoned flat-directory files while respecting exact active publication/capture holds. */
@@ -162,15 +195,16 @@ internal object AttachmentPlaintextCache {
                 )
             evictInOrder(ordered, totalBytes, cap) { entry -> !pinned(entry) }
         }
-
-    private fun maximumDirectoryBytes(directory: File?): Long? =
-        when (directory?.name) {
-            MediaCacheDirs.VOICE -> VOICE_MAX_DIRECTORY_BYTES
-            MediaCacheDirs.VIDEO -> VIDEO_MAX_DIRECTORY_BYTES
-            MediaCacheDirs.SHARED -> SHARED_MAX_DIRECTORY_BYTES
-            else -> null
-        }
 }
+
+/** The byte cap of a playback copy [directory] (voice or video), or null for any other directory. */
+private fun maximumDirectoryBytes(directory: File?): Long? =
+    when (directory?.name) {
+        MediaCacheDirs.VOICE -> AttachmentPlaintextCache.VOICE_MAX_DIRECTORY_BYTES
+        MediaCacheDirs.VIDEO -> AttachmentPlaintextCache.VIDEO_MAX_DIRECTORY_BYTES
+        MediaCacheDirs.SHARED -> AttachmentPlaintextCache.SHARED_MAX_DIRECTORY_BYTES
+        else -> null
+    }
 
 // An interrupted publication's temp file, never a finished entry worth keeping beyond the budget.
 private const val TEMP_FILE_SUFFIX = ".tmp"

@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/FirstFramePrivateContactAvatars.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "A restored chat list prepares the private pictures chosen for its first direct-chat peers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/FirstFramePrivateContactAvatars.kt",
+        "anchor": "internal fun WhiteNoiseAppState.firstFramePrivateContactPictures(",
+        "test_ids": [
+          "CHL-023",
+          "PRO-008"
+        ]
+      },
+      {
+        "surface": "First-frame private contact pictures decode from the local file only, within the first-frame budget",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/FirstFramePrivateContactAvatars.kt",
+        "anchor": "internal suspend fun decodeFirstFramePrivateContactPictures(",
+        "test_ids": [
+          "CHL-023"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

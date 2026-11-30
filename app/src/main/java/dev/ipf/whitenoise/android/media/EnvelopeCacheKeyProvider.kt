@@ -12,12 +12,13 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Keeps one wrapped display-avatar key in no-backup storage. All key and file work runs off main. */
+/** Keeps one wrapped software cache key in no-backup storage. All key and file work runs off main. */
 internal class EnvelopeCacheKeyProvider(
     private val wrapped: AtomicFile,
     private val wrappingKey: DiskByteCacheKeyProvider,
     private val resetWrappingKey: () -> Unit,
     private val clearDerivatives: () -> Boolean,
+    private val onCreated: () -> Unit = {},
 ) {
     private var cached: SecretKey? = null
 
@@ -107,6 +108,7 @@ internal class EnvelopeCacheKeyProvider(
                     .put(cipher.doFinal(raw))
                     .array()
             commitEnvelope(envelope)
+            runCatching(onCreated)
             return SecretKeySpec(raw, "AES")
         } finally {
             raw.fill(0)

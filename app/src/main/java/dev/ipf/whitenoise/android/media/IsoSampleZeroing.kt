@@ -5,8 +5,15 @@ package dev.ipf.whitenoise.android.media
  * crafted sample table can never rewrite the movie structure or bytes outside the media data.
  */
 internal class MediaDataRanges {
-    private val bounds = LongArray(MAX_RANGES * 2)
+    private val starts = LongArray(MAX_RANGES)
+    private val ends = LongArray(MAX_RANGES)
     private var count = 0
+
+    // Built on the first lookup after a change: the starts in ascending order and, at each position, the furthest end
+    // of any range starting at or before it. One chunk is then checked by a binary search, not a scan of every range.
+    private var sortedStarts = LongArray(0)
+    private var furthestEnds = LongArray(0)
+    private var indexed = true
 
     /** Records one `mdat` payload. Ranges beyond the cap are not recorded, so samples there are refused. */
     fun add(
@@ -14,16 +21,42 @@ internal class MediaDataRanges {
         end: Long,
     ) {
         if (count == MAX_RANGES) return
-        bounds[count * 2] = start
-        bounds[count * 2 + 1] = end
+        starts[count] = start
+        ends[count] = end
         count += 1
+        indexed = false
     }
 
-    /** Whether `[start, end)` lies inside one recorded `mdat` payload. */
+    /**
+     * Whether `[start, end)` lies inside one recorded `mdat` payload: some range starts at or before [start] and ends
+     * at or after [end], which holds exactly when the furthest end among the ranges starting at or before [start]
+     * reaches [end].
+     */
     fun contains(
         start: Long,
         end: Long,
-    ): Boolean = (0 until count).any { index -> start >= bounds[index * 2] && end <= bounds[index * 2 + 1] }
+    ): Boolean {
+        if (!indexed) buildIndex()
+        var low = 0
+        var high = count
+        while (low < high) {
+            val middle = (low + high) ushr 1
+            if (sortedStarts[middle] <= start) low = middle + 1 else high = middle
+        }
+        return low > 0 && furthestEnds[low - 1] >= end
+    }
+
+    private fun buildIndex() {
+        val order = (0 until count).sortedBy { starts[it] }
+        sortedStarts = LongArray(count) { starts[order[it]] }
+        furthestEnds = LongArray(count)
+        var furthest = Long.MIN_VALUE
+        order.forEachIndexed { position, range ->
+            furthest = maxOf(furthest, ends[range])
+            furthestEnds[position] = furthest
+        }
+        indexed = true
+    }
 
     private companion object {
         const val MAX_RANGES = 1024

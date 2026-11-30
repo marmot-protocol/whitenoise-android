@@ -24,8 +24,11 @@ name: speech-custom-cancel
 - tapOn: Custom
 - assertVisible:
     id: speech.custom_rate
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- assertVisible: "Custom"
+- tapOn: Cancel
 - assertVisible:
     id: speech.engine.group

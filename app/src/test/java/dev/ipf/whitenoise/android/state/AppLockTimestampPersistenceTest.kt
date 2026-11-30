@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -163,8 +164,8 @@ class AppLockTimestampPersistenceTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
-            val writes = mutableListOf<Long>()
-            val state = state(dispatcher) { writes += it }
+            val writes = mutableListOf<AppLockBaseline>()
+            val state = baselineState(dispatcher) { writes += it }
             try {
                 assertFalse(state.appLock.screenVisible)
                 assertFalse(state.appLock.notificationActionsAllowed)
@@ -176,13 +177,15 @@ class AppLockTimestampPersistenceTest {
                 state.appLock.sessions.clear()
                 state.appLock.markUnlockSucceeded(1_000L, dismissRetainedVisibleConversation = false)
                 runCurrent()
-                assertEquals(listOf(1_000L), writes)
+                assertEquals(listOf(1_000L), writes.map { it.wallMillis })
                 val before = System.currentTimeMillis()
+                val backgroundedAtElapsed = SystemClock.elapsedRealtime()
                 state.setAppInForeground(false)
                 val after = System.currentTimeMillis()
                 runCurrent()
                 assertEquals(2, writes.size)
-                assertTrue(writes.last() in before..after)
+                assertTrue(writes.last().wallMillis in before..after)
+                assertEquals(backgroundedAtElapsed, writes.last().elapsedRealtimeMillis)
                 assertTrue(state.appLock.notificationActionsAllowed)
                 ShadowSystemClock.advanceBy(Duration.ofMillis(AppLockDelay.OneMinute.delayMillis))
                 assertFalse(state.appLock.screenVisible)
@@ -194,10 +197,49 @@ class AppLockTimestampPersistenceTest {
             }
         }
 
+    /** A wall clock set back inside, or before, the window cannot extend the grace period in one process. */
+    @Test
+    fun clockSetBackCannotKeepTheGracePeriodOpen() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val writes = mutableListOf<AppLockBaseline>()
+            val state = baselineState(dispatcher) { writes += it }
+            try {
+                val unlockedAtElapsed = SystemClock.elapsedRealtime()
+                state.appLock.markUnlockSucceeded(10_000L, dismissRetainedVisibleConversation = false)
+                runCurrent()
+                assertEquals(listOf(AppLockBaseline(10_000L, unlockedAtElapsed)), writes)
+                state.appLock.maybeShowForForeground(10_001L)
+                assertFalse(state.appLock.screenVisible)
+
+                // Wall clock before the baseline: expired.
+                state.appLock.maybeShowForForeground(5_000L)
+                assertTrue(state.appLock.screenVisible)
+
+                state.appLock.sessions.clear()
+                state.appLock.markUnlockSucceeded(10_000L, dismissRetainedVisibleConversation = false)
+                assertFalse(state.appLock.screenVisible)
+                // The delay passes on the boot clock while the wall clock was set back into the window.
+                ShadowSystemClock.advanceBy(Duration.ofMillis(AppLockDelay.OneMinute.delayMillis))
+                state.appLock.maybeShowForForeground(10_001L)
+                assertTrue(state.appLock.screenVisible)
+            } finally {
+                state.mutationsScope.cancel()
+                state.mutationsScope.coroutineContext[Job]!!.join()
+                Dispatchers.resetMain()
+            }
+        }
+
     /** Build credentialed host state with a controlled blocking sink and I/O dispatcher. */
     private fun state(
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
         write: (Long) -> Unit,
+    ): WhiteNoiseAppState = baselineState(dispatcher) { write(it.wallMillis) }
+
+    private fun baselineState(
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        write: (AppLockBaseline) -> Unit,
     ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Shadow

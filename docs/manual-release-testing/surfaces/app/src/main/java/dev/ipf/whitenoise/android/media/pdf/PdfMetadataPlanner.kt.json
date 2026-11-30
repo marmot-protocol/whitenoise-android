@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/media/pdf/PdfMetadataPlanner.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Outgoing PDF metadata plan covers thumbnails, untyped XMP and unreadable structure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/pdf/PdfMetadataPlanner.kt",
+        "anchor": "internal fun planPdfMetadataRemoval(",
+        "test_ids": [
+          "MED-074"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,137 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.audio.VoicePlaybackController
+import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
+import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
+import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
+/** Whether the voice clip playing from [source] is one of [messageIdsHex] in this account and group. */
+internal fun shouldStopVoicePlaybackOnRemoval(
+    source: VoicePlaybackSource?,
+    accountRef: String,
+    groupIdHex: String,
+    messageIdsHex: Set<String>,
+): Boolean {
+    if (source == null || source.accountRef != accountRef || !source.groupIdHex.equals(groupIdHex, ignoreCase = true)) {
+        return false
+    }
+    return messageIdsHex.any { it.equals(source.messageIdHex, ignoreCase = true) }
+}
+
+/**
+ * Deletes the decrypted playback copies of removed messages, so a disappearing or deleted message leaves no
+ * recoverable plaintext behind (#674), and stops the voice clip playing from one of them. Copies are matched
+ * exactly: by [messageIdsHex], or by [ciphertextSha256] when only the expired attachment is known (retention
+ * sweeps). A clip stops only when its own message is among [messageIdsHex] or owned one of the deleted copies, so
+ * other messages keep playing. Copies still held by a player or reader go when released. Returns the copies found.
+ */
+internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
+    accountRef: String,
+    groupIdHex: String,
+    messageIdsHex: Set<String>,
+    ciphertextSha256: Set<String> = emptySet(),
+): Set<PlaybackPlaintextName> {
+    if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return emptySet()
+    return withContext(NonCancellable) {
+        val purged =
+            withContext(Dispatchers.IO) {
+                purgeMessagePlaybackPlaintext(appContext.cacheDir, messageIdsHex, ciphertextSha256)
+            }
+        withContext(Dispatchers.Main.immediate) {
+            val source = VoicePlaybackController.state.value.source
+            val removed = messageIdsHex + purged.map { it.messageIdHex }
+            if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, removed)) {
+                VoicePlaybackController.stop()
+            }
+        }
+        purged
+    }
+}
+
+/** The loaded messages among [records] that carry an attachment with one of [expiredCiphertextSha256]. */
+internal fun expiredPlaybackMessageIds(
+    records: Collection<TimelineMessageRecordFfi>,
+    expiredCiphertextSha256: Set<String>,
+): Set<String> =
+    records
+        .filter { record ->
+            MessageAttachments.acceptedReferences(record.media).any { it.ciphertextSha256 in expiredCiphertextSha256 }
+        }.mapTo(HashSet()) { it.messageIdHex }
+
+/**
+ * Purges the playback copies of this conversation's expired attachments. Copies are matched by ciphertext hash, so
+ * an expired attachment outside the loaded [records] is still found; the loaded rows only add their message ids,
+ * which also reach copies written before names carried the hash.
+ */
+internal suspend fun ConversationController.purgeExpiredMessagePlayback(
+    account: String,
+    expiredCiphertextSha256: Set<String>,
+    records: Collection<TimelineMessageRecordFfi> = timelineRecords.values.toList(),
+) {
+    if (expiredCiphertextSha256.isEmpty()) return
+    appState.purgeRemovedMessagePlayback(
+        account,
+        group.groupIdHex,
+        expiredPlaybackMessageIds(records, expiredCiphertextSha256),
+        expiredCiphertextSha256,
+    )
+}
+
+/** The in-memory original keys of [messageIdHex]; read them before a fence drops them. */
+internal suspend fun WhiteNoiseAppState.residentMessageMediaKeys(
+    account: String,
+    groupIdHex: String,
+    messageIdHex: String,
+): Set<String> {
+    val prefix = messageMediaKeyPrefix(account, groupIdHex, messageIdHex)
+    return withContext(Dispatchers.Main.immediate) {
+        mediaMemoryCacheKeysSnapshot().filterTo(HashSet()) { it.startsWith(prefix, ignoreCase = true) }
+    }
+}
+
+/**
+ * Removes a message deleted for everyone from every local media tier: its voice playback and playback copies, the
+ * encrypted originals this device can still name (resident in memory, behind a stored display thumbnail, or behind
+ * a playback copy), then its display thumbnails. [residentKeys] carries memory keys read before an earlier fence.
+ */
+internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
+    account: String,
+    groupIdHex: String,
+    messageIdHex: String,
+    residentKeys: Set<String> = emptySet(),
+) {
+    withContext(NonCancellable) {
+        val prefix = messageMediaKeyPrefix(account, groupIdHex, messageIdHex)
+        val resident = residentKeys + residentMessageMediaKeys(account, groupIdHex, messageIdHex)
+        val thumbnailed =
+            withContext(Dispatchers.IO) {
+                runCatching { displayThumbnails.storedSources() }
+                    .getOrDefault(emptySet())
+                    .map { it.attachmentKey }
+                    .filter { it.startsWith(prefix, ignoreCase = true) }
+            }
+        val played =
+            purgeRemovedMessagePlayback(account, groupIdHex, setOf(messageIdHex)).map {
+                mediaCacheKey(account, groupIdHex, it.messageIdHex, it.attachmentIndex)
+            }
+        withContext(Dispatchers.IO) {
+            (resident + thumbnailed + played).forEach { key ->
+                runCatching { removeMediaDiskCacheEntry(key) }
+                    .onFailure { android.util.Log.w("RemovedMessageMedia", "original_cleanup_failed") }
+            }
+        }
+        removeMessageDisplayThumbnails(account, groupIdHex, messageIdHex)
+    }
+}
+
+/** The shared prefix of every attachment key of [messageIdHex], ending at the index separator. */
+private fun messageMediaKeyPrefix(
+    account: String,
+    groupIdHex: String,
+    messageIdHex: String,
+): String = mediaCacheKey(account, groupIdHex, messageIdHex, 0).dropLast(1)

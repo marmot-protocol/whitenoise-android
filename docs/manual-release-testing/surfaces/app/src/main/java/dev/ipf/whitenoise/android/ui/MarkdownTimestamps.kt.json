@@ -34,6 +34,14 @@
         "test_ids": [
           "MSG-002"
         ]
+      },
+      {
+        "surface": "TimestampRevisionEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownTimestamps.kt",
+        "anchor": "fun TimestampRevisionEffects(",
+        "test_ids": [
+          "MSG-002"
+        ]
       }
     ],
     "source_coverage": [

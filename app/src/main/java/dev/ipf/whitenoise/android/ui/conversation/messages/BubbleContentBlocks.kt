@@ -670,12 +670,12 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             )
         var plainLayoutResult by remember(bodyText) { mutableStateOf<TextLayoutResult?>(null) }
         var plainLayoutCoordinates by remember(bodyText) { mutableStateOf<LayoutCoordinates?>(null) }
-        LaunchedEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-            presentedTtsSentenceLayoutReporter?.invoke("plain", bodyText, plainLayoutResult, plainLayoutCoordinates)
-        }
-        DisposableEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-            onDispose {
-                presentedTtsSentenceLayoutReporter?.invoke("plain", bodyText, null, null)
+        if (presentedTtsSentenceLayoutReporter != null) {
+            LaunchedEffect(presentedTtsSentenceLayoutReporter, bodyText) {
+                presentedTtsSentenceLayoutReporter("plain", bodyText, plainLayoutResult, plainLayoutCoordinates)
+            }
+            DisposableEffect(presentedTtsSentenceLayoutReporter, bodyText) {
+                onDispose { presentedTtsSentenceLayoutReporter("plain", bodyText, null, null) }
             }
         }
         val plainHighlight = presentedTtsLeafHighlightResolver?.invoke("plain", bodyText)

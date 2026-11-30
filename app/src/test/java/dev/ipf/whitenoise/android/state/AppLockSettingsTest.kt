@@ -64,15 +64,112 @@ class AppLockSettingsTest {
         )
     }
 
+    /** Setting the wall clock back before the baseline must not keep the grace period open. */
     @Test
-    fun appLockTreatsBackwardsClockAsStillUnlockedUntilDelayPasses() {
-        assertFalse(
+    fun appLockTreatsWallClockMovedBehindTheBaselineAsExpired() {
+        assertTrue(
             shouldShowAppLock(
                 requireUnlock = true,
                 credentialAvailable = true,
                 lastUnlockedAtMillis = 5_000L,
                 nowMillis = 4_000L,
                 delay = AppLockDelay.OneMinute,
+            ),
+        )
+        assertTrue(
+            shouldShowAppLock(
+                requireUnlock = true,
+                credentialAvailable = true,
+                lastUnlockedAtMillis = 5_000L,
+                nowMillis = 4_000L,
+                delay = AppLockDelay.FifteenMinutes,
+                lastUnlockedAtElapsedRealtime = 100_000L,
+                nowElapsedRealtime = 100_001L,
+            ),
+        )
+    }
+
+    /** Setting the wall clock back to inside the window cannot outlast the boot-relative clock. */
+    @Test
+    fun appLockExpiresOnTheMonotonicClockWhileTheWallClockSaysUnlocked() {
+        assertFalse(
+            shouldShowAppLock(
+                requireUnlock = true,
+                credentialAvailable = true,
+                lastUnlockedAtMillis = 1_000L,
+                nowMillis = 30_000L,
+                delay = AppLockDelay.OneMinute,
+                lastUnlockedAtElapsedRealtime = 100_000L,
+                nowElapsedRealtime = 159_999L,
+            ),
+        )
+        assertTrue(
+            shouldShowAppLock(
+                requireUnlock = true,
+                credentialAvailable = true,
+                lastUnlockedAtMillis = 1_000L,
+                nowMillis = 30_000L,
+                delay = AppLockDelay.OneMinute,
+                lastUnlockedAtElapsedRealtime = 100_000L,
+                nowElapsedRealtime = 160_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun appLockExpiresOnTheWallClockWhileTheMonotonicClockSaysUnlocked() {
+        assertTrue(
+            shouldShowAppLock(
+                requireUnlock = true,
+                credentialAvailable = true,
+                lastUnlockedAtMillis = 1_000L,
+                nowMillis = 61_000L,
+                delay = AppLockDelay.OneMinute,
+                lastUnlockedAtElapsedRealtime = 100_000L,
+                nowElapsedRealtime = 100_500L,
+            ),
+        )
+    }
+
+    /** A monotonic reading behind its baseline belongs to another boot and cannot prove recent unlock. */
+    @Test
+    fun appLockTreatsMonotonicClockBehindTheBaselineAsExpired() {
+        assertTrue(
+            shouldShowAppLock(
+                requireUnlock = true,
+                credentialAvailable = true,
+                lastUnlockedAtMillis = 1_000L,
+                nowMillis = 2_000L,
+                delay = AppLockDelay.OneMinute,
+                lastUnlockedAtElapsedRealtime = 100_000L,
+                nowElapsedRealtime = 5_000L,
+            ),
+        )
+    }
+
+    /** Old installs and other boots have no usable monotonic baseline and fall back to the wall clock. */
+    @Test
+    fun appLockWithoutAMonotonicBaselineUsesOnlyTheWallClock() {
+        assertFalse(
+            shouldShowAppLock(
+                requireUnlock = true,
+                credentialAvailable = true,
+                lastUnlockedAtMillis = 1_000L,
+                nowMillis = 60_999L,
+                delay = AppLockDelay.OneMinute,
+                lastUnlockedAtElapsedRealtime = null,
+                nowElapsedRealtime = 10_000_000L,
+            ),
+        )
+        assertTrue(
+            shouldShowAppLock(
+                requireUnlock = true,
+                credentialAvailable = true,
+                lastUnlockedAtMillis = 1_000L,
+                nowMillis = 61_000L,
+                delay = AppLockDelay.OneMinute,
+                lastUnlockedAtElapsedRealtime = null,
+                nowElapsedRealtime = 10_000_000L,
             ),
         )
     }

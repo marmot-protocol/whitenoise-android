@@ -138,6 +138,7 @@ class FixtureServer(ThreadingHTTPServer):
         self.controls = {}
         self.payloads = {}
         self.stopping = threading.Event()
+        self.network_validation_seen = threading.Event()
         self.acquisition_unavailable = threading.Event()
         self.acquisition_not_found = threading.Event()
         self.shape = Shape()
@@ -404,8 +405,12 @@ class Handler(BaseHTTPRequestHandler):
         self.download(head=True)
 
     def do_GET(self):
-        """Export a complete durable ledger, a host payload, or deliver one counted body attempt."""
-        if self.path == "/__ledger":
+        """Serve the emulator probe, export evidence, or deliver one counted body attempt."""
+        if self.path == "/__network-validation":
+            self.send_response(204)
+            self.end_headers()
+            self.server.network_validation_seen.set()
+        elif self.path == "/__ledger":
             self.reply(200, self.server.ledger.snapshot())
         elif self.path.startswith("/__payload/"):
             self.payload(self.path.removeprefix("/__payload/"))

@@ -171,11 +171,7 @@ private fun ChatFolderEditSession(
         )
     val rule = currentRule()
     val initialRule = (existingRule ?: ChatFolderRule()).copy(smartFilter = initialSmart)
-    // Preserve untouched future/invalid payloads for metadata edits; automatic matching stays disabled.
-    val smartRuleValid =
-        smartPayload == null ||
-            smartPayload == initialSmart ||
-            smartRoot?.let(SmartFolderCodec::valid) == true
+    val smartRuleValid = smartPayloadSavable(smartPayload, initialSmart) { smartRoot }
     val missing = folderId != null && existing == null
     // Comparing quick payloads decodes both rules, so name and description keystrokes must not repeat it.
     val smartRuleUnchanged =
@@ -224,12 +220,8 @@ private fun ChatFolderEditSession(
         if (folderId == null || current == lastSaved) return
         if (!canMutate() || submitted) return
         val trimmedName = current.name.trim()
-        val savedRule =
-            if (smartRuleValid) {
-                current.rule.takeIf { it != ChatFolderRule() }
-            } else {
-                store.folderRule(accountRef, folderId)
-            }
+        // Check the payload being committed: an edit made just before Back or disposal has not recomposed yet.
+        val savedRule = current.rule.autosavedOver(store.folderRule(accountRef, folderId))
         // An untouched prefill on an un-renamed default is not a rename: persisting it would freeze the
         // localized label into the store and the folder would stop following locale changes.
         val renamed = existing?.name.orEmpty().isNotEmpty() || trimmedName != prefillName

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.app.Application
 import android.content.Context
 import android.view.View
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -13,6 +14,7 @@ import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -20,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -42,6 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -74,8 +78,11 @@ class ScreenRecompositionScopingTest {
      * cause zero ChatsScreen body recompositions.
      */
     @Test
+    @Config(application = Application::class)
     fun programmaticOffsetChangeWithinOneRowDoesNotRecomposeChatsScreen() {
         val appState = createChatsAppState()
+        // Seed the account's folders before composition starts observing the store.
+        appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         val controller = ChatsController(appState)
         controller.items = (0 until CHAT_ROW_COUNT).map(::chatItem)
         lateinit var searchViewport: GlobalSearchViewport
@@ -95,23 +102,107 @@ class ScreenRecompositionScopingTest {
                     }
                 }
             }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chats.list").assertExists()
-            awaitNoRunsOf("ChatsScreen")
 
             val listState = searchViewport.listState(showArchived = false)
+            // Start inside the row so the trace measures offset changes without the transition off the list head.
+            val initialOffset = PIXEL_SCROLL_OFFSETS.first()
+            composeRule.runOnIdle { listState.requestScrollToItem(0, initialOffset) }
+            composeRule.runOnIdle {
+                assertEquals(0, listState.firstVisibleItemIndex)
+                assertEquals(initialOffset, listState.firstVisibleItemScrollOffset)
+            }
+
             val counts = mutableMapOf<String, Int>()
             val screenRuns =
                 countComposableRuns("ChatsScreen", counts) {
-                    for (offsetPx in PIXEL_SCROLL_OFFSETS) {
+                    for (offsetPx in PIXEL_SCROLL_OFFSETS.drop(1)) {
                         composeRule.runOnIdle { listState.requestScrollToItem(0, offsetPx) }
-                        composeRule.waitForIdle()
+                        composeRule.runOnIdle {
+                            assertEquals(0, listState.firstVisibleItemIndex)
+                            assertEquals(offsetPx, listState.firstVisibleItemScrollOffset)
+                        }
                     }
                 }
 
             assertEquals("Offset changes within row 0 recomposed ChatsScreen: $counts", 0, screenRuns)
-            assertEquals(0, listState.firstVisibleItemIndex)
-            assertEquals(PIXEL_SCROLL_OFFSETS.last(), listState.firstVisibleItemScrollOffset)
+        } finally {
+            composeRule.runOnIdle { controller.onCleared() }
+            cancelAppStateScope(appState)
+        }
+    }
+
+    /** A profile update on the plain recent list leaves the ChatsScreen body alone; rows track their own titles. */
+    @Test
+    @Config(application = Application::class)
+    fun profileUpdateOnThePlainListDoesNotRecomposeChatsScreen() {
+        val appState = createChatsAppState()
+        appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
+        val controller = ChatsController(appState)
+        controller.items = (0 until CHAT_ROW_COUNT).map(::chatItem)
+        try {
+            composeRule.setContent {
+                val viewport = rememberGlobalSearchViewport()
+                WhiteNoiseTheme {
+                    Surface {
+                        ChatsScreen(
+                            appState = appState,
+                            controller = controller,
+                            onOpenSettings = {},
+                            onOpenGroup = { _, _, _, _ -> },
+                            searchViewport = viewport,
+                        )
+                    }
+                }
+            }
+            composeRule.onNodeWithTag("chats.list").assertExists()
+
+            val counts = mutableMapOf<String, Int>()
+            val screenRuns =
+                countComposableRuns("ChatsScreen", counts) {
+                    repeat(PROFILE_UPDATES) {
+                        composeRule.runOnIdle { appState.profileRevision += 1 }
+                        composeRule.waitForIdle()
+                    }
+                }
+
+            assertEquals("Profile updates recomposed ChatsScreen: $counts", 0, screenRuns)
+        } finally {
+            composeRule.runOnIdle { controller.onCleared() }
+            cancelAppStateScope(appState)
+        }
+    }
+
+    /** With the screen body off the profile revision, a direct chat row still shows the peer's new name. */
+    @Test
+    @Config(application = Application::class)
+    fun profileUpdateOnThePlainListStillRenamesTheRow() {
+        val appState = createChatsAppState()
+        appState.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_HEX, null, PEER_OLD_NAME, null))
+        val controller = ChatsController(appState)
+        controller.items = listOf(directChatItem())
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme {
+                    Surface {
+                        ChatsScreen(
+                            appState = appState,
+                            controller = controller,
+                            onOpenSettings = {},
+                            onOpenGroup = { _, _, _, _ -> },
+                        )
+                    }
+                }
+            }
+            assertTrue("The row shows the seeded name", shows(PEER_OLD_NAME))
+
+            composeRule.runOnIdle {
+                appState.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_HEX, null, PEER_NEW_NAME, null))
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("The row did not take the new name", shows(PEER_NEW_NAME))
+            assertFalse("The row kept the old name", shows(PEER_OLD_NAME))
         } finally {
             composeRule.runOnIdle { controller.onCleared() }
             cancelAppStateScope(appState)
@@ -328,6 +419,27 @@ class ScreenRecompositionScopingTest {
         )
     }
 
+    private fun shows(text: String): Boolean = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    /** An unnamed two-member chat, titled by its peer's profile name. */
+    private fun directChatItem(): ChatListItem {
+        val groupIdHex = "dd".repeat(32)
+        val group =
+            conversationTimelineTestGroup().copy(
+                groupIdHex = groupIdHex,
+                nostrGroupIdHex = "nostr-$groupIdHex",
+                endpoint = "endpoint-$groupIdHex",
+                name = "",
+            )
+        return ChatListItem(
+            group = group,
+            latest = null,
+            otherMemberAccount = PEER_HEX,
+            memberCount = 2,
+            memberSnapshot = null,
+        )
+    }
+
     /** Sets [WhiteNoiseAppState.phase] so [WhiteNoiseApp] mounts directly into a settled destination. */
     private fun setAppPhase(
         appState: WhiteNoiseAppState,
@@ -380,32 +492,16 @@ class ScreenRecompositionScopingTest {
         return runs
     }
 
-    /**
-     * Waits until background first-frame loads stop recomposing [targetName], so a slow host cannot land
-     * one of them inside a measured window. Gives up after [SETTLE_TIMEOUT_MS] and lets the assertion report.
-     */
-    private fun awaitNoRunsOf(targetName: String) {
-        val deadline = System.currentTimeMillis() + SETTLE_TIMEOUT_MS
-        var quietWindows = 0
-        while (quietWindows < QUIET_WINDOWS_REQUIRED && System.currentTimeMillis() < deadline) {
-            val runs =
-                countComposableRuns(targetName) {
-                    Thread.sleep(QUIET_WINDOW_MS)
-                    composeRule.waitForIdle()
-                }
-            quietWindows = if (runs == 0) quietWindows + 1 else 0
-        }
-    }
-
     private companion object {
         const val ACCOUNT_REF = "account"
         const val ACCOUNT_HEX = "a"
         const val CHAT_ROW_COUNT = 20
+        const val PROFILE_UPDATES = 3
+        const val PEER_HEX = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        const val PEER_OLD_NAME = "Ada Lovelace"
+        const val PEER_NEW_NAME = "Grace Hopper"
         const val NAV_BAR_BOTTOM_PX = 48
         const val BOOTSTRAP_SETTLE_MS = 50L
-        const val QUIET_WINDOW_MS = 50L
-        const val QUIET_WINDOWS_REQUIRED = 3
-        const val SETTLE_TIMEOUT_MS = 5_000L
         val PIXEL_SCROLL_OFFSETS = listOf(4, 12, 24, 36, 48)
         val IME_ANIMATION_FRAMES = listOf(10, 30, 48, 60, 120, 240, 420, 600, 420, 240, 120, 60, 48, 24, 0)
     }
