@@ -54,6 +54,7 @@ internal object AgentItemReader {
                 // An agent-supplied count can exceed Int; clamp it rather than wrap it for the plural.
                 diffsCut = record.cutValue("diffs")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0,
                 firstEventMissing = projected.agentItemFirstEventMissing,
+                harness = item.harness,
             )
         }
     }

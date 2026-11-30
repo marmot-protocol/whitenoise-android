@@ -488,6 +488,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/agent",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-064",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
       "calls": {
         "fadingVerticalScroll": 1

@@ -263,6 +263,7 @@ internal fun GroupDetailsScreen(
     // Close details and raise the conversation's message search.
     onOpenSearch: (() -> Unit)? = null,
     onOpenActivity: (() -> Unit)? = null,
+    activityTitle: String? = null,
     onStartGroupWithPeer: (RecipientSearch.Candidate) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
 ) {
@@ -1987,7 +1988,7 @@ internal fun GroupDetailsScreen(
                                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
                             )
                         }
-                        if (onOpenActivity != null) agentActivityDetailsRow(onOpenActivity)
+                        if (onOpenActivity != null) agentActivityDetailsRow(activityTitle, onOpenActivity)
                         row("bubble_colors") { rowContext ->
                             SettingsLink(
                                 context = rowContext,

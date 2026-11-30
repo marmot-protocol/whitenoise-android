@@ -101,7 +101,7 @@ private fun AgentSessionControls(
  * offers none, and sends the chosen value.
  */
 @Composable
-private fun AgentSessionSettingControl(
+internal fun AgentSessionSettingControl(
     setting: AgentSessionSetting,
     actions: AgentItemActions,
 ) {
