@@ -42,8 +42,8 @@ internal class TtsStartPreflights(
     private var pending: LanguagePreflight? = null
 
     /**
-     * Whether a pending start holds the audio focus, and with it the headphone listener. The previous queue's end must
-     * then leave both in place, so a disconnect before the start commits still cancels it.
+     * Whether a pending start holds the audio focus, and with it the headphone listener. The previous queue's end, or a
+     * parked seek settling, must then leave both in place, so a disconnect before the start commits still cancels it.
      */
     val holdsFocus: Boolean
         get() = pending != null

@@ -134,7 +134,7 @@ internal class AndroidTtsSpeechEngine(
             }
         onVoiceResolved(resolution)
         if (retired.get()) return LanguageChange(TextToSpeech.LANG_NOT_SUPPORTED)
-        if (enforce && resolution.effectiveKey == null) return LanguageChange(restorePreviousVoice())
+        if (enforce && resolution.effectiveKey == null) return restorePreviousVoice(locale)
         return LanguageChange(
             status = status,
             applied = true,
@@ -145,13 +145,25 @@ internal class AndroidTtsSpeechEngine(
     }
 
     /**
-     * Android switched language but the new one has no installed offline voice, so the change is refused. Puts back
-     * the voice the queued sentences were checked against, or the language when there was none, so a message paused
-     * for this change can resume. Always reports [TextToSpeech.LANG_NOT_SUPPORTED].
+     * Android switched to [refused] but it has no installed offline voice, so the change is refused. Puts back the
+     * voice the queued sentences were checked against, and keeps it recorded only once Android reports that same
+     * installed offline voice in use, so a message paused for this change can resume. If that fails, the voice is
+     * dropped and [refused] recorded as the language, so the paused message ends and no sentence passes its check.
      */
-    private fun restorePreviousVoice(): Int {
-        appliedVoice?.let(::selectFrameworkVoice) ?: effectiveLocale?.let(textToSpeech::setLanguage)
-        return TextToSpeech.LANG_NOT_SUPPORTED
+    private fun restorePreviousVoice(refused: Locale): LanguageChange {
+        val previous = appliedVoice
+        val restored =
+            if (previous == null) {
+                effectiveLocale?.let(textToSpeech::setLanguage)?.let { it >= TextToSpeech.LANG_AVAILABLE } == true
+            } else {
+                selectFrameworkVoice(previous) == TextToSpeech.SUCCESS &&
+                    listOfNotNull(currentFrameworkVoice()).confirms(previous)
+            }
+        return if (restored) {
+            LanguageChange(TextToSpeech.LANG_NOT_SUPPORTED)
+        } else {
+            LanguageChange(TextToSpeech.LANG_NOT_SUPPORTED, applied = true, locale = refused)
+        }
     }
 
     /** Records an accepted language change for the sentences checked after it. Runs under the gate. */

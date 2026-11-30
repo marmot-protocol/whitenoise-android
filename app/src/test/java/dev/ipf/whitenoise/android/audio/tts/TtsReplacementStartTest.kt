@@ -137,6 +137,39 @@ class TtsReplacementStartTest {
             assertEquals(1, harness.noisyRoutes.listeners)
         }
 
+    /**
+     * A parked seek whose history load fails while a new start applies its language pauses the session, but leaves the
+     * start's focus and headphone listener in place: a disconnect in that window still cancels the start.
+     */
+    @Test
+    fun failedParkedSeekDuringALanguageChangeKeepsTheStartsListener() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.loadTimeline("m1")
+            harness.pager.newerPages.addLast(listOf(harness.record("m2")))
+            harness.pager.failNextNewerLoads = 1
+            val load = CompletableDeferred<Unit>()
+            harness.pager.loadNewerGate = load
+            harness.speakConversation("m1")
+            harness.session.requestSentenceSeek("m2", 2uL, 0, "")
+            runCurrent()
+            harness.engine.complete(0)
+            assertTrue("parked for the seek", harness.controller.state.value is TtsState.Preparing)
+            val gate = CountDownLatch(1)
+            val start = heldStart(harness, gate)
+
+            load.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(harness.controller.state.value is TtsState.Paused)
+            assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)
+            harness.noisyRoutes.disconnect()
+            gate.countDown()
+
+            assertFalse(start.await())
+            assertEquals(0, harness.noisyRoutes.listeners)
+            assertEquals(1, harness.spokenTexts().size)
+        }
+
     /** Starts "new" from the test thread and returns once its language change is held on [gate]. */
     private fun TestScope.heldStart(
         harness: SessionHarness,

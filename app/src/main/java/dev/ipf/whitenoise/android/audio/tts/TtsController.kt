@@ -694,9 +694,9 @@ class TtsController internal constructor(
     internal fun settleEdgeRequest(settlement: TtsEdgeSettlement) {
         val wasSpeaking = state.value is TtsState.Speaking || state.value is TtsState.Preparing
         queue.settleEdgeRequest(settlement)
-        // A settle that parks the session has nothing left to speak, so focus
-        // goes back exactly as it does for a user-driven pause.
-        if (wasSpeaking && state.value is TtsState.Paused) audioFocus.release()
+        // A settle that parks the session has nothing left to speak, so focus goes back as for a user-driven
+        // pause, unless a pending start now holds it with its headphone listener.
+        if (wasSpeaking && state.value is TtsState.Paused && !preflights.holdsFocus) audioFocus.release()
     }
 
     @Synchronized
