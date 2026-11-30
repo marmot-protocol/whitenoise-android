@@ -204,6 +204,7 @@ internal fun WhiteNoiseApp(
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
+    personalInviteAccountRef: String? = null,
 ) {
     SideEffect {
         mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
@@ -211,6 +212,7 @@ internal fun WhiteNoiseApp(
         )
     }
     val snackbarHostState = remember { SnackbarHostState() }
+    val cancelPersonalInvite = personalInviteCancellation(inboundProfilePayload, onProfilePayloadHandled)
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
@@ -455,6 +457,7 @@ internal fun WhiteNoiseApp(
         onProfilePayloadHandled,
         onChatLinkResolved,
         showChatLinkOutcome,
+        personalInviteAccountRef,
     )
     chatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
         ChatLinkAccountChooserDialog(
@@ -583,6 +586,8 @@ internal fun WhiteNoiseApp(
                         val setupController = appState.accountSetup.controller
                         if (setupController != null) {
                             AccountSetupScreen(setupController, appState::randomProfilePseudonym, appState.appLock) {
+                                // Leaving unfinished setup returns to sign-in or the previous account.
+                                cancelPersonalInvite()
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
@@ -591,7 +596,10 @@ internal fun WhiteNoiseApp(
                                     controller = checkNotNull(appState.profileSignUpForPresentation),
                                     hasActiveNetwork = appState::hasActiveNetwork,
                                     randomName = appState::randomProfilePseudonym,
-                                    onBack = { appState.dismissProfileSignUp() },
+                                    onBack = {
+                                        cancelPersonalInvite()
+                                        appState.dismissProfileSignUp()
+                                    },
                                 )
                             }
                         } else {
@@ -610,7 +618,9 @@ internal fun WhiteNoiseApp(
                                         foregroundEpoch = warmResumeEpoch,
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
-                                        WarmResumeUsefulSurface { OnboardingScreen(appState) }
+                                        WarmResumeUsefulSurface {
+                                            OnboardingScreen(appState, onSetupCancelled = cancelPersonalInvite)
+                                        }
                                     }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface
