@@ -66,4 +66,6 @@
     <string name="agent_rights_nobody">無人</string>
     <string name="agent_overview_commands">指令</string>
     <string name="agent_overview_activity">活動</string>
+    <string name="composer_agent_commands">代理命令</string>
+    <string name="agent_command_insert">插入命令</string>
 </resources>

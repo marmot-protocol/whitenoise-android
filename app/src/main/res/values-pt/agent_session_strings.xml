@@ -68,4 +68,6 @@
     <string name="agent_rights_nobody">Ninguém</string>
     <string name="agent_overview_commands">Comandos</string>
     <string name="agent_overview_activity">Atividade</string>
+    <string name="composer_agent_commands">Comandos do agente</string>
+    <string name="agent_command_insert">Inserir comando</string>
 </resources>
