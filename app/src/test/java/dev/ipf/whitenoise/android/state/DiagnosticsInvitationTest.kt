@@ -307,6 +307,9 @@ class DiagnosticsInvitationTest {
         val NEVER_SAVED =
             UsageDiagnosticsSettingsFfi(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, "", "", 0L, false)
 
-        fun saved(decision: UsageDiagnosticsDecisionFfi) = UsageDiagnosticsSettingsFfi(decision, "test-policy", "test-registry", START - HOUR, false)
+        fun saved(decision: UsageDiagnosticsDecisionFfi): UsageDiagnosticsSettingsFfi {
+            val savedAt = START - HOUR
+            return UsageDiagnosticsSettingsFfi(decision, "test-policy", "test-registry", savedAt, false)
+        }
     }
 }
