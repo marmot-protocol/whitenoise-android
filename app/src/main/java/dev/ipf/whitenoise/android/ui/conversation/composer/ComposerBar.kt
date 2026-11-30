@@ -37,6 +37,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,9 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
@@ -261,6 +262,9 @@ internal class ComposerTextState(
         val textChanged = value.text != valueState.value.text
         updateValue(value)
         if (textChanged) userTextEditRevision += 1L
+        // Without this the recomposer hears of the write only after some unrelated one, and an insert built on the
+        // still-composed value drops this edit.
+        Snapshot.sendApplyNotifications()
         return textChanged
     }
 
@@ -394,6 +398,8 @@ internal fun ComposerBar(
     attachmentSheetState: ComposerAttachmentSheetState = rememberAttachmentState(),
     attachmentContent: (@Composable () -> Unit)? = null,
     hasPendingAttachments: Boolean = false,
+    // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
+    agentStop: ComposerStopAction? = null,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
     // Injectable only for deterministic pre-IME Back behavior tests; production
@@ -645,18 +651,10 @@ internal fun ComposerBar(
     val imeInsets = WindowInsets.ime
     val imeTargetInsets = WindowInsets.imeAnimationTarget
     val navigationInsets = WindowInsets.navigationBars
+    // The live inset moves every keyboard frame; read it only in effects and in derived state keyed on this.
     val currentImePaneHeight =
-        with(density) {
-            (imeInsets.getBottom(this) - navigationInsets.getBottom(this))
-                .coerceAtLeast(0)
-                .toDp()
-        }
-    val targetImePaneHeight =
-        with(density) {
-            (imeTargetInsets.getBottom(this) - navigationInsets.getBottom(this))
-                .coerceAtLeast(0)
-                .toDp()
-        }
+        remember(imeInsets, navigationInsets, density) { { imeInsets.paneHeightAbove(navigationInsets, density) } }
+    val targetImePaneHeight = imeTargetInsets.paneHeightAbove(navigationInsets, density)
     // Seeded from the process-wide memory: the keyboard's height is a property
     // of the device and IME, not of any one conversation, so the first
     // emoji-pane open in a freshly entered chat reserves the keyboard's real
@@ -679,12 +677,11 @@ internal fun ComposerBar(
             composerImePaneHeightMemory[windowLayout] = rememberedImePaneHeight
         }
     }
-    val composerKeyboardHeight =
-        composerEmojiPaneTargetHeight(
-            currentImeHeight = currentImePaneHeight,
-            targetImeHeight = targetImePaneHeight,
-            rememberedImeHeight = rememberedImePaneHeight,
-        )
+    val composerKeyboardHeight by remember(targetImePaneHeight, rememberedImePaneHeight, currentImePaneHeight) {
+        derivedStateOf {
+            composerEmojiPaneTargetHeight(currentImePaneHeight(), targetImePaneHeight, rememberedImePaneHeight)
+        }
+    }
     var composerEmojiSearchRowHeight by remember { mutableStateOf(ComposerEmojiSearchRowFallbackHeight) }
     val emojiPaneHeight =
         composerEmojiPaneHeight(
@@ -697,7 +694,6 @@ internal fun ComposerBar(
     // Fading this pane while the IME animates underneath exposes both surfaces
     // for several frames and looks like a duplicated, blinking composer.
     val showEmojiPane = composerEmojiPickerOpen
-    val latestImePaneHeight by rememberUpdatedState(currentImePaneHeight)
     val latestImeTargetPaneHeight by rememberUpdatedState(targetImePaneHeight)
     LaunchedEffect(showEmojiPane) {
         if (!showEmojiPane) {
@@ -727,7 +723,7 @@ internal fun ComposerBar(
             emojiPaneHeightAnim.animateTo(0.dp, motion)
             return@LaunchedEffect
         }
-        emojiPaneHeightAnim.snapTo(maxOf(emojiPaneHeightAnim.value, latestImePaneHeight))
+        emojiPaneHeightAnim.snapTo(maxOf(emojiPaneHeightAnim.value, currentImePaneHeight()))
         snapshotFlow { latestEmojiPaneHeight }.collectLatest { target ->
             if (emojiPaneHeightAnim.value != target) emojiPaneHeightAnim.animateTo(target, motion)
         }
@@ -760,43 +756,48 @@ internal fun ComposerBar(
         attachmentSheetState.dismiss()
     }
 
-    LaunchedEffect(composerKeyboardRestorePending, currentImePaneHeight, targetImePaneHeight, emojiPaneHeightAnim.value) {
-        if (attachmentSheetState.isOpen) {
-            if (
-                shouldSwapComposerEmojiPaneToIme(
+    // Each inset or pane frame re-runs a handoff step through the flow, without recomposing the composer.
+    val latestOnBottomInputChanged by rememberUpdatedState(onBottomInputChanged)
+    LaunchedEffect(composerKeyboardRestorePending, currentImePaneHeight) {
+        if (!composerKeyboardRestorePending) return@LaunchedEffect
+        snapshotFlow {
+            Triple(
+                currentImePaneHeight(),
+                imeTargetInsets.paneHeightAbove(navigationInsets, density),
+                emojiPaneHeightAnim.value,
+            )
+        }.collect { (imeHeight, imeTarget, renderedPaneHeight) ->
+            if (attachmentSheetState.isOpen) {
+                if (shouldSwapComposerEmojiPaneToIme(composerKeyboardRestorePending, imeHeight, imeTarget)) {
+                    releasePaneToKeyboard()
+                }
+                return@collect
+            }
+            when (
+                composerEmojiPaneRestoreStep(
                     keyboardRestorePending = composerKeyboardRestorePending,
-                    currentImeHeight = currentImePaneHeight,
-                    imeTargetHeight = targetImePaneHeight,
+                    currentImeHeight = imeHeight,
+                    imeTargetHeight = imeTarget,
+                    lockedPaneHeight = lockedComposerEmojiPaneHeight,
+                    renderedPaneHeight = renderedPaneHeight,
                 )
             ) {
-                releasePaneToKeyboard()
+                ComposerPaneRestoreStep.HOLD -> Unit
+                // The keyboard settled at a height the pane did not reserve (a
+                // toolbar row toggled, or the pane opened at its fallback before
+                // any keyboard was measured). Glide the pane there first; the
+                // animation frames re-run this effect until the rendered pane
+                // occupies exactly the keyboard's space, and only then swap.
+                ComposerPaneRestoreStep.MATCH_PANE_TO_KEYBOARD -> {
+                    lockedComposerEmojiPaneHeight = imeTarget
+                    // The bottom region is about to change height, so the
+                    // bounds-identical-swap assumption behind the suppressed
+                    // ime-open re-anchor no longer holds: chase the newest bubble
+                    // through the glide so it is not left covered.
+                    latestOnBottomInputChanged()
+                }
+                ComposerPaneRestoreStep.SWAP_TO_KEYBOARD -> releasePaneToKeyboard()
             }
-            return@LaunchedEffect
-        }
-        when (
-            composerEmojiPaneRestoreStep(
-                keyboardRestorePending = composerKeyboardRestorePending,
-                currentImeHeight = currentImePaneHeight,
-                imeTargetHeight = targetImePaneHeight,
-                lockedPaneHeight = lockedComposerEmojiPaneHeight,
-                renderedPaneHeight = emojiPaneHeightAnim.value,
-            )
-        ) {
-            ComposerPaneRestoreStep.HOLD -> Unit
-            // The keyboard settled at a height the pane did not reserve (a
-            // toolbar row toggled, or the pane opened at its fallback before
-            // any keyboard was measured). Glide the pane there first; the
-            // animation frames re-run this effect until the rendered pane
-            // occupies exactly the keyboard's space, and only then swap.
-            ComposerPaneRestoreStep.MATCH_PANE_TO_KEYBOARD -> {
-                lockedComposerEmojiPaneHeight = targetImePaneHeight
-                // The bottom region is about to change height, so the
-                // bounds-identical-swap assumption behind the suppressed
-                // ime-open re-anchor no longer holds: chase the newest bubble
-                // through the glide so it is not left covered.
-                onBottomInputChanged()
-            }
-            ComposerPaneRestoreStep.SWAP_TO_KEYBOARD -> releasePaneToKeyboard()
         }
     }
 
@@ -817,7 +818,7 @@ internal fun ComposerBar(
                 composerEmojiPickerRequested = false
                 composerEmojiPickerOpen = false
                 attachmentSheetState.dismiss()
-                if (composerKeyboardRestoreTimeoutClearsFocus(latestImePaneHeight)) {
+                if (composerKeyboardRestoreTimeoutClearsFocus(currentImePaneHeight())) {
                     onKeyboardRestoreFromCustomInputFailed()
                     focusManager.clearFocus(force = true)
                 } else {
@@ -882,6 +883,10 @@ internal fun ComposerBar(
             dictationGroupIdHex != null &&
             dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true &&
             dictationController.completionControlsRequired
+
+    /** This action while no dictation owns the draft, refused again on tap, for controls that leave the composer. */
+    fun (() -> Unit).unlessDictationOwnsDraft(): (() -> Unit)? =
+        if (originDictationRequiresCompletion()) null else ({ if (!originDictationRequiresCompletion()) this() })
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
     LaunchedEffect(composerTranslation, editingMessageId) {
@@ -1001,13 +1006,14 @@ internal fun ComposerBar(
     // only keeps whatever part the rising keyboard does not cover yet. Opening
     // from the keyboard takes the keyboard's height on the same frame, before the
     // animated height catches up, so the composer never drops behind the keyboard.
-    val renderedEmojiPaneHeight =
-        resolveRenderedEmojiPaneHeight(
-            showEmojiPane = showEmojiPane,
-            animatedHeight = emojiPaneHeightAnim.value,
-            imePaneHeight = currentImePaneHeight,
-        )
-    val emojiPaneRendered = showEmojiPane || renderedEmojiPaneHeight > 0.dp
+    val renderedEmojiPaneHeight by remember(currentImePaneHeight) {
+        derivedStateOf {
+            resolveRenderedEmojiPaneHeight(composerEmojiPickerOpen, emojiPaneHeightAnim.value, currentImePaneHeight())
+        }
+    }
+    val emojiPaneRendered by remember(currentImePaneHeight) {
+        derivedStateOf { composerEmojiPickerOpen || renderedEmojiPaneHeight > 0.dp }
+    }
     LaunchedEffect(emojiPaneRendered) {
         if (!emojiPaneRendered) customInputPaneHeightPx = 0f
     }
@@ -1065,14 +1071,13 @@ internal fun ComposerBar(
         val automaticComposerCeilingPx = with(density) { automaticComposerCeiling.toPx() }
         val composerHeightTransitionActive =
             composerHeightTransitionEpoch != completedComposerHeightTransitionEpoch
-        val currentAutomaticEstimate = automaticLayoutEstimate?.takeIf { it.first == textFieldValue }
         val sizingEstimateNeeded =
             composerExpansion.mode != ComposerExpansionMode.Automatic || composerHeightTransitionActive
+        // Read only when used: the pill writes a new estimate per edit, which would recompose this content again.
+        val currentAutomaticEstimate =
+            if (sizingEstimateNeeded) automaticLayoutEstimate?.takeIf { it.first == textFieldValue } else null
         val automaticHeightPx =
-            if (sizingEstimateNeeded &&
-                currentAutomaticEstimate != null &&
-                currentAutomaticEstimate != measuredAutomaticLayoutEstimate
-            ) {
+            if (currentAutomaticEstimate != null && currentAutomaticEstimate != measuredAutomaticLayoutEstimate) {
                 currentAutomaticEstimate.second
             } else {
                 automaticComposerHeightPx
@@ -1485,8 +1490,7 @@ internal fun ComposerBar(
                 val hiddenMenuShortcuts =
                     hiddenAttachments + (composerMenuTextShortcuts intersect available) - selectedShortcuts.toSet()
                 val hasMoreActions = hiddenMenuShortcuts.isNotEmpty() || onSearchGifs != null
-                val liveShortcuts =
-                    selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
+                val liveShortcuts = selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
                 var idleToolbar by remember(draftKey, draftAccountRef, draftGroupIdHex) {
                     mutableStateOf(settings to liveShortcuts)
                 }
@@ -1497,11 +1501,16 @@ internal fun ComposerBar(
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
                 val voiceOnSend =
                     !configuredToolbar || renderedToolbar.first.voiceOnSend
+                val agentStopShown =
+                    agentStop?.takeIf { composerShowsStop(text, hasPendingAttachments, editingMessageId, voicePhase) }
                 val showConfiguredMic =
                     showMicButton &&
                         (voiceOnSend || isRecordingVoice || configuredVoiceVisible)
                 val configuredVoiceUsesSlot =
                     configuredToolbar && showMicButton && voiceSelected && voiceRecordingController?.locked != true
+                // Stop sits beside a voice launcher that shares Send's spot, so voice notes stay reachable.
+                val stopBesideVoice =
+                    composerStopBesideVoice(agentStopShown != null, showConfiguredMic, configuredVoiceUsesSlot)
                 val lockedVoiceAtStart =
                     showMicButton &&
                         voiceRecordingController.locked &&
@@ -1522,16 +1531,29 @@ internal fun ComposerBar(
                         appState?.signOutInProgress != true &&
                         appState?.wipeInProgress != true
                 }
-                val canActivateToolbar: () -> Boolean = {
+                // Draft edits wait only for voice capture and review, a dictation writes into the same draft.
+                val canEditToolbarDraft: () -> Boolean = {
                     canReceiveComposerContent() &&
                         voiceRecordingController?.isRecording != true &&
-                        voiceReview?.clip == null &&
+                        voiceReview?.clip == null
+                }
+                val canActivateToolbar: () -> Boolean = {
+                    canEditToolbarDraft() &&
                         dictationController.composerToolbarOpen(dictationAccountRef, dictationGroupIdHex) &&
                         !attachmentSendInFlight
                 }
 
-                /** Rechecks toolbar availability when a retained attachment callback is invoked. */
-                fun guardedAttachmentAction(action: () -> Unit): () -> Unit = { if (canActivateToolbar()) action() }
+                /** Rechecks availability when invoked, the Plus menu leaves it out while a transaction is active. */
+                fun guardedAttachmentAction(action: () -> Unit): (() -> Unit)? {
+                    if (transactionActive) return null
+                    return { if (canActivateToolbar()) action() }
+                }
+
+                /** The Plus menu's row for an attachment [shortcut] that is not pinned to the toolbar. */
+                fun hiddenAttachmentAction(
+                    shortcut: ComposerShortcut,
+                    action: (() -> Unit)?,
+                ): (() -> Unit)? = action?.takeIf { shortcut in hiddenAttachments }?.let(::guardedAttachmentAction)
                 val beginCustomization: (() -> Unit)? =
                     onCustomizeToolbar?.takeIf { toolbarPreference != null }?.let { open ->
                         {
@@ -1547,31 +1569,28 @@ internal fun ComposerBar(
                         }
                     }
                 val toolbarBindings =
-                    ComposerToolbarBindings(
+                    rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
-                        settings = renderedToolbar.first,
-                        shortcuts = renderedToolbar.second,
-                        attachmentActions =
-                            attachmentActions.mapValues { (_, action) ->
-                                { if (canActivateToolbar()) action() }
-                            },
+                        toolbar = renderedToolbar,
+                        attachmentActions = attachmentActions,
                         transactionActive = transactionActive,
+                        draftEditsOpen = voicePhase == VoiceComposerPhase.Idle,
+                        menuOffersDraftEdits =
+                            dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex),
                         onCustomize = beginCustomization,
                         canActivate = canActivateToolbar,
+                        canEditDraft = canEditToolbarDraft,
                         onVoiceBounds = { if (!isRecordingVoice) voiceSlotBounds = it },
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
                     )
+                // Keeps Send's space reserved while the microphone occupies a configured slot.
                 val primaryTrailingActionWidth =
-                    if (dictationActiveInComposer) {
-                        0.dp
-                    } else if (showMicButton && voiceRecordingController.locked) {
-                        actionTargetWidth * 2
-                    } else {
-                        // Keep Send's space reserved while the microphone occupies a configured slot.
-                        // Typing must not move the neighboring shortcuts when Send becomes visible.
-                        actionTargetWidth
-                    }
+                    composerPrimaryActionWidth(
+                        actionTargetWidth,
+                        hidden = dictationActiveInComposer,
+                        twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
+                    )
                 val ordinarySendAlpha = if (originDictationRequiresCompletion()) 0.38f else 1f
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
@@ -1587,20 +1606,16 @@ internal fun ComposerBar(
                         (translation == null || translation.outgoingFor(text) != null)
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {
-                    if (translationSendHidden) {
-                        ComposerTranslationSendSlot(width = actionTargetWidth, pending = translation?.pending == true)
-                    } else {
-                        ComposerActionDisc(
-                            onClick = { submitMessage() },
-                            enabled = primaryActionEnabled,
-                            width = actionTargetWidth,
-                            containerColor = actionColors.container,
-                            contentColor = actionColors.content,
-                            description = stringResource(R.string.send),
-                            icon = R.drawable.ic_arrow_upward,
-                            modifier = Modifier.alpha(alpha = ordinarySendAlpha),
-                        )
-                    }
+                    ComposerSendSlot(
+                        stop = agentStopShown,
+                        translationHidden = translationSendHidden,
+                        translationPending = translation?.pending == true,
+                        enabled = primaryActionEnabled,
+                        width = actionTargetWidth,
+                        actionColors = actionColors,
+                        alpha = ordinarySendAlpha,
+                        onSend = { submitMessage() },
+                    )
                 }
                 val dictationLauncher =
                     startAppOwnedDictation?.takeIf {
@@ -1662,7 +1677,7 @@ internal fun ComposerBar(
                                 voiceRecordingController,
                                 voicePhase,
                                 primaryTrailingActionWidth,
-                                lockedVoiceAtStart,
+                                recordingActionAlignment,
                                 expandedControlLayout,
                             ),
                         textFieldValue = textFieldValue,
@@ -1709,40 +1724,16 @@ internal fun ComposerBar(
                                 expanded = attachmentSheetState.isOpen,
                                 onDismiss = attachmentSheetState::dismiss,
                                 textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
-                                onCustomize = beginCustomization,
-                                onCamera =
-                                    onCaptureFromCamera
-                                        ?.takeIf { ComposerShortcut.Camera in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
-                                onGallery =
-                                    onPickFromGallery
-                                        ?.takeIf { ComposerShortcut.Gallery in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
+                                onCustomize = beginCustomization?.takeUnless { transactionActive },
+                                onCamera = hiddenAttachmentAction(ComposerShortcut.Camera, onCaptureFromCamera),
+                                onGallery = hiddenAttachmentAction(ComposerShortcut.Gallery, onPickFromGallery),
                                 onSearchGifs = onSearchGifs?.let(::guardedAttachmentAction),
-                                onFiles =
-                                    onPickDocument
-                                        ?.takeIf { ComposerShortcut.Files in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
-                                onLocation =
-                                    onShareLocation
-                                        ?.takeIf { ComposerShortcut.Location in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
-                                onUser =
-                                    onShareUser
-                                        ?.takeIf { ComposerShortcut.Person in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
-                                onContact =
-                                    onShareContact
-                                        ?.takeIf { ComposerShortcut.Contact in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
-                                onPoll =
-                                    onCreatePoll
-                                        ?.takeIf { ComposerShortcut.Poll in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
-                                onSticker =
-                                    onOpenStickers
-                                        ?.takeIf { ComposerShortcut.Sticker in hiddenAttachments }
-                                        ?.let(::guardedAttachmentAction),
+                                onFiles = hiddenAttachmentAction(ComposerShortcut.Files, onPickDocument),
+                                onLocation = hiddenAttachmentAction(ComposerShortcut.Location, onShareLocation),
+                                onUser = hiddenAttachmentAction(ComposerShortcut.Person, onShareUser),
+                                onContact = hiddenAttachmentAction(ComposerShortcut.Contact, onShareContact),
+                                onPoll = hiddenAttachmentAction(ComposerShortcut.Poll, onCreatePoll),
+                                onSticker = hiddenAttachmentAction(ComposerShortcut.Sticker, onOpenStickers),
                             )
                         },
                         // Which popups this pre-IME catch closes before Back reaches the keyboard, per Android version.
@@ -1997,6 +1988,7 @@ internal fun ComposerBar(
                                         ),
                                 )
                             }
+                            if (stopBesideVoice) sendAction()
                         } else if (showPrimaryTrailingAction && !configuredVoiceUsesSlot) {
                             sendAction()
                         }
@@ -2041,8 +2033,8 @@ internal fun ComposerBar(
                             onSearchContentHeightChange = { measured ->
                                 if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                             },
-                            onBrowseSets = onBrowseEmojiSets,
-                            onOpenSettings = onOpenEmojiSettings,
+                            onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(),
+                            onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(),
                         )
                     }
                 }

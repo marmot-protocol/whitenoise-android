@@ -12,7 +12,7 @@ import time
 import unittest
 
 from scripts.check_fuzz_pr_triggers import pr_paths
-from scripts.check_screenshot_baseline_owners import gradle_test_args
+from scripts.check_screenshot_baseline_owners import gradle_test_args, touched_class_args
 from scripts.check_runtime_listener_coverage import OWNER, check_coverage
 from scripts.select_instrumented_lanes import matches
 
@@ -112,11 +112,12 @@ class AndroidCiGateTest(unittest.TestCase):
         blocks = re.split(r'(?=^      - name: )', job, flags=re.MULTILINE)
         return [block for block in blocks if './gradlew' in block]
 
-    def run_gate(self, outcomes, event='pull_request', draft='false', mode=''):
+    def run_gate(self, outcomes, event='pull_request', draft='false', mode='', base='master'):
         """Run the production shell with synthetic, untrusted JSON input."""
         return subprocess.run(
             ['bash', '-c', self.script],
-            env={**os.environ, 'JOB_RESULTS': json.dumps(outcomes), 'CI_EVENT': event, 'PR_DRAFT': draft, 'ANDROID_CI_MODE': mode},
+            env={**os.environ, 'JOB_RESULTS': json.dumps(outcomes), 'CI_EVENT': event,
+                 'PR_DRAFT': draft, 'ANDROID_CI_MODE': mode, 'CI_BASE_REF': base},
             capture_output=True, text=True, check=False,
         )
 
@@ -226,7 +227,7 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_fuzz_trigger_policy_runs_outside_filtered_fuzz_workflow(self):
         """A missing parser path cannot skip the policy check itself."""
         events = self.workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
-        self.assertIn('  pull_request:\n    branches: [master]', events)
+        self.assertIn('  pull_request:\n    branches: [master, develop]', events)
         self.assertNotIn('paths:', events)
         self.assertNotIn('paths-ignore:', events)
         # Only a verified same-content reuse may skip this job, never a path filter.
@@ -295,7 +296,7 @@ class AndroidCiGateTest(unittest.TestCase):
     def test_unit_deadline_reserves_early_failure_artifact_upload(self):
         self.assertIn('timeout-minutes: 40', self.tests_job)
         anchor = self.named_step(self.tests_job, 'Reserve unit-test diagnostics and upload time')
-        self.assertIn('time.monotonic() + 32 * 60', anchor)
+        self.assertIn('time.monotonic() + 28 * 60', anchor)
         self.assertLess(self.tests_job.index('      - name: Reserve unit-test'),
                         self.tests_job.index('      - name: Checkout'))
         unit = self.named_step(self.tests_job, 'Unit tests')
@@ -349,6 +350,14 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('files(layout.projectDirectory.dir("src/test/snapshots").asFileTree)', self.app_build)
         self.assertIn('withPropertyName("roborazziSnapshots")', self.app_build)
         self.assertIn('withPathSensitivity(PathSensitivity.RELATIVE)', self.app_build)
+
+    def test_coverage_floor_failure_still_writes_the_reports(self):
+        """A failed coverage floor still lets Gradle write the XML and HTML reports the upload step publishes."""
+        coverage = self.named_step(self.coverage, 'Coverage gate and report (Kover)')
+        self.assertIn('--continue', coverage)
+        upload = self.named_step(self.coverage, 'Upload coverage report')
+        self.assertIn('if: always()', upload)
+        self.assertIn('app/build/reports/kover/', upload)
 
     def test_teardown_floor_reuses_report_and_propagates_report_failure(self):
         floor = self.named_step(self.coverage, 'Runtime listener and viewport restoration coverage floors')
@@ -473,6 +482,7 @@ class AndroidCiGateTest(unittest.TestCase):
         tree = self.reused_outcomes(self.successful_outcomes('merge_group'), 'tree')
         push = self.reused_outcomes(self.successful_outcomes('push'), 'push', self.PUSH_KEPT + ('compose-compiler',))
         self.assertEqual(self.run_gate(tree, 'pull_request').returncode, 0)
+        self.assertNotEqual(self.run_gate(tree, 'pull_request', base='develop').returncode, 0)
         for bad_run in ('', 'abc', '12x', None):
             for outcomes, event in ((tree, 'pull_request'), (push, 'push')):
                 changed = json.loads(json.dumps(outcomes))
@@ -522,6 +532,8 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertNotIn("reuse == 'none'", header, name)
         for output in ('reuse', 'reuse_run', 'tree', 'lint_writer'):
             self.assertIn(f'      {output}: ${{{{ steps.reuse.outputs.{output} }}}}\n', self.changes)
+        self.assertIn('      pr_base: ${{ steps.classify.outputs.pr_base }}\n', self.changes)
+        self.assertIn('      proof_base: ${{ steps.classify.outputs.proof_base }}\n', self.changes)
         self.assertIn('      actions: read\n', self.changes)
         self.assertNotIn('actions: write', self.changes)
         lookup = self.named_step(self.changes, 'Look for a verified result on identical content')
@@ -529,17 +541,31 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('scripts/ci_reuse.py', lookup)
         self.assertIn('--before "$CI_BEFORE_SHA"', lookup)
         self.assertIn('CI_BEFORE_SHA: ${{ github.event.before }}', lookup)
+        self.assertIn('CI_BASE_SHA: ${{ steps.classify.outputs.proof_base }}', lookup)
         self.assertIn("printf 'reuse=none\\nreuse_run=\\ntree=\\nlint_writer=false\\n' >> \"$GITHUB_OUTPUT\"", lookup)
         for name in ('Write the validated tree proof', 'Retain the validated tree proof'):
             step = self.named_step(self.gate, name)
             for condition in ('success()', "github.event_name == 'pull_request'",
+                              "github.base_ref == 'master'", "needs.changes.outputs.proof_base != ''",
                               "needs.changes.outputs.reuse == 'none'", "needs.changes.outputs.docs_only == 'false'"):
                 self.assertIn(condition, step, (name, condition))
             # A proof is an optimisation, so an artifact-service error must not fail the required check.
             self.assertIn('continue-on-error: true', step, name)
         proof = self.named_step(self.gate, 'Retain the validated tree proof')
-        self.assertIn('name: android-ci-attest-${{ needs.changes.outputs.ci_mode }}-${{ needs.changes.outputs.tree }}', proof)
+        self.assertIn('name: android-ci-attest-master-${{ needs.changes.outputs.proof_base }}-'
+                      '${{ needs.changes.outputs.ci_mode }}-${{ needs.changes.outputs.tree }}', proof)
         self.assertIn('retention-days: 7', proof)
+        self.assertIn('id: proof_upload', proof)
+        self.assertIn('name: Record validated tree proof ${{ steps.proof_upload.outputs.artifact-id }}', self.gate)
+        self.assertIn("steps.proof_upload.outcome == 'success'", self.gate)
+
+    def test_pr_tooling_uses_the_verified_checkout_base(self):
+        """Guide and source-size checks use the same verified base as PR classification."""
+        manual = self.named_step(self.tooling_contracts, 'Validate manual release guide')
+        size = self.named_step(self.tooling_contracts, 'Check the source file size baseline only shrinks')
+        self.assertIn('PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}', manual)
+        self.assertIn('${PR_BASE_SHA:?', manual)
+        self.assertIn('BASE_SHA: ${{ needs.changes.outputs.pr_base || github.event.merge_group.base_sha }}', size)
 
     def test_classifier_and_lookup_run_first_and_isolated_before_other_pr_code(self):
         """Nothing PR-controlled runs before the steps that decide the lane, the tree and the reuse."""
@@ -547,6 +573,8 @@ class AndroidCiGateTest(unittest.TestCase):
         classify = 'Classify complete PR diff'
         lookup = 'Look for a verified result on identical content'
         self.assertEqual(steps, ['Checkout', 'Read current full-CI override', classify, lookup,
+                                 'Require Stable MarmotKit on master',
+                                 'Verify Stable promotions on develop',
                                  'Test conservative CI classification'])
         for name, command in ((classify, 'python3 -I scripts/check_ci_changes.py'),
                               (lookup, 'python3 -I scripts/ci_reuse.py')):
@@ -670,7 +698,8 @@ class AndroidCiGateTest(unittest.TestCase):
 
         Each writer adds a few hundred MB per master push. Matrix duplicates and
         master-only jobs read whichever entry is newest instead, so two pushes
-        fit in the repository cache quota.
+        fit in the repository cache quota. Jobs that decode a signing keystore
+        restore nothing, because preview builds run PR code on master's cache scope.
         """
         master_only = "github.ref != 'refs/heads/master' }}"
         expected = {
@@ -680,9 +709,9 @@ class AndroidCiGateTest(unittest.TestCase):
                 '${{ ' + master_only,
                 'true',
             ],
-            'android-production-release.yml': ['true'],
+            'android-production-release.yml': ['disabled'],
             'android-release-runtime.yml': ['true', 'true'],
-            'android-staging-apk.yml': ['true', 'true', 'true'],
+            'android-staging-apk.yml': ['disabled', 'true', 'true'],
             'codeql.yml': ['true'],
             'dependency-submission.yml': ['true'],
             'fuzz-scheduled.yml': ['true'],
@@ -695,7 +724,9 @@ class AndroidCiGateTest(unittest.TestCase):
                     workflow,
                 )
                 found = [
-                    match.group(1) if (match := re.search(r'cache-read-only: (.+)\n', step)) else None
+                    'disabled'
+                    if 'cache-disabled: true\n' in step
+                    else match.group(1) if (match := re.search(r'cache-read-only: (.+)\n', step)) else None
                     for step in steps
                 ]
                 self.assertEqual(found, values)
@@ -1066,7 +1097,7 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertIn('  workflow_dispatch:', events)
             self.assertIn('${{ github.event_name }}-${{ github.event_name ==', workflow)
             self.assertIn("'merge_group' && github.run_id || github.ref", workflow)
-            self.assertIn('  pull_request:\n    branches: [master]', events)
+            self.assertIn('  pull_request:\n    branches: [master, develop]', events)
             self.assertIn('    types: [opened, synchronize, reopened, ready_for_review]\n', events)
 
     def test_drafts_defer_only_heavy_lanes(self):
@@ -1269,6 +1300,7 @@ class AndroidCiGateTest(unittest.TestCase):
                 tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
                 self.assertEqual(len(tasks), 6 if android_test else 4, precheck)
                 self.assertEqual(any('AndroidTest' in task for task in tasks), android_test, precheck)
+                self.assertIn('-Pkotlin.daemon.jvmargs=-Xmx5g', result.stdout.splitlines())
         upload = self.named_step(self.compile_tests, 'Share compiled outputs with the unit shards')
         shared = "(needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')"
         self.assertIn(shared, upload)
@@ -1291,7 +1323,6 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('--max-workers=1', step)
         self.assertIn('--no-daemon', step)
         self.assertNotIn('assemble', step)
-        self.assertNotIn('Xmx', step)
         self.assertIn('timeout-minutes: 25', step)
         self.assertIn('timeout-minutes: 35', self.compile_tests)
         tooling = self.named_step(self.build_contracts, 'Compile (Kotlin)')
@@ -1318,14 +1349,21 @@ class AndroidCiGateTest(unittest.TestCase):
             self.named_step(self.compile_tests, name)
         self.assertIn('android-ci-reports-compile-tests-${{ matrix.flavor }}', self.compile_tests)
 
-    def run_recorded_step(self, job, step_name, flavor, precheck, full, shard='0'):
-        """Run one workflow step with a Gradle wrapper that prints its arguments."""
+    def run_recorded_step(self, job, step_name, flavor, precheck, full, shard='0', touched=(), summaries=None):
+        """Run one workflow step with a Gradle wrapper that prints its arguments.
+
+        The checkout is a git repository whose head commit adds the touched paths to its base.
+        The wrapper writes its arguments as the flavor's Roborazzi summary; when given a list,
+        summaries receives the summary the step leaves behind.
+        """
         step = self.named_step(job, step_name)
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
         script = script.replace('${{ matrix.flavor }}', flavor)
+        summary = f'app/build/test-results/roborazzi/dev{flavor}Debug/results-summary.json'
         with tempfile.TemporaryDirectory() as directory:
             wrapper = Path(directory) / 'gradlew'
-            wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+            wrapper.write_text(f'#!/bin/bash\nmkdir -p {Path(summary).parent}\n'
+                               f'printf "%s\\n" "$@" | tee {summary}\n')
             wrapper.chmod(0o755)
             for relative in ('scripts/run_unit_tests_with_diagnostics.py',
                              'scripts/check_screenshot_baseline_owners.py',
@@ -1333,11 +1371,27 @@ class AndroidCiGateTest(unittest.TestCase):
                 copy = Path(directory) / relative
                 copy.parent.mkdir(exist_ok=True)
                 copy.write_bytes((ROOT / relative).read_bytes())
+            git = ['git', '-C', directory, '-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid',
+                   '-c', 'commit.gpgsign=false']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'base'], check=True)
+            base = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+            for relative in touched:
+                (Path(directory) / relative).parent.mkdir(parents=True, exist_ok=True)
+                (Path(directory) / relative).write_text('// touched\n')
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'pr', '--allow-empty'], check=True)
+            runner_temp = Path(directory) / 'runner-temp'
+            runner_temp.mkdir()
             result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
                 cwd=directory, capture_output=True, text=True,
                 env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
-                     'ORG_GRADLE_PROJECT_ciTestShard': shard,
+                     'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '4',
+                     'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp),
                      'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
+            if summaries is not None:
+                summaries.append((Path(directory) / summary).read_text().splitlines())
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.splitlines()
 
@@ -1352,6 +1406,26 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertEqual(arguments.count('--tests'), expected.count('--tests'))
             self.assertIn('-Proborazzi.test.verify=true', arguments)
             self.assertFalse([argument for argument in arguments if 'kover' in argument.lower()], shard)
+        # A touched class registered by method runs whole in a second, unsharded run on shard 0;
+        # the registry run's summary is restored as the coverage evidence.
+        mixed = 'app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseDragSelectionTest.kt'
+        whole = ['--tests', '*.ConversationReverseDragSelectionTest']
+        self.assertEqual(touched_class_args(registry, [mixed]), whole)
+        summaries = []
+        arguments = self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false',
+                                           touched=[mixed], summaries=summaries)
+        task = ':app:testDevZapstoreDebugUnitTest'
+        self.assertEqual(arguments.count(task), 2)
+        second = arguments[len(arguments) - arguments[::-1].index(task) - 1:]
+        self.assertEqual(second[1:3], whole)
+        self.assertEqual(second.count('--tests'), 1)
+        self.assertIn('-Proborazzi.test.verify=true', second)
+        self.assertEqual(len(summaries), 1)
+        self.assertEqual(summaries[0][:1 + len(expected)], [task, *expected])
+        self.assertNotIn(whole[1], summaries[0])
+        self.assertEqual(self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', '3',
+                                                touched=[mixed]).count(task), 1)
+        self.assertIn('fetch-depth: 2', self.named_step(self.tests_job, 'Checkout'))
         for flavor, full in (('Zapstore', 'false'), ('Zapstore', 'true'), ('Play', 'true')):
             arguments = self.run_recorded_step(self.tests_job, 'Unit tests', flavor, 'false', full)
             self.assertNotIn('--tests', arguments, (flavor, full))

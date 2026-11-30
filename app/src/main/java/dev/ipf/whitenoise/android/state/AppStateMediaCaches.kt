@@ -1,9 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.util.AtomicFile
 import dev.ipf.whitenoise.android.media.AndroidKeystoreDiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.DiskByteCache
+import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
+import dev.ipf.whitenoise.android.media.EnvelopeCacheKeyProvider
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.PersistentDisplayAvatars
 import dev.ipf.whitenoise.android.media.PersistentDisplayThumbnails
 import java.io.File
 
@@ -21,7 +25,13 @@ internal fun createOriginalMediaCache(
         maxBytes = DISK_MEDIA_CACHE_MAX_BYTES,
         maxEntryBytes = DISK_MEDIA_CACHE_MAX_ENTRY_BYTES,
         maxInMemoryEntryBytes = MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES,
-        keyProvider = AndroidKeystoreDiskByteCacheKeyProvider(),
+        keyProvider =
+            envelopeDiskKeys(
+                context,
+                kekAlias = "whitenoise.decrypted_media_cache.kek.aes_gcm.v1",
+                wrappedName = "decrypted_media_dek_v1.bin",
+                legacyAlias = AndroidKeystoreDiskByteCacheKeyProvider.KEY_ALIAS,
+            ),
         onMutation = onMutation,
     )
 
@@ -32,6 +42,50 @@ internal fun createDisplayThumbnailCache(context: Context): PersistentDisplayThu
             cacheDir = File(context.cacheDir, MediaCacheDirs.DISPLAY_THUMBNAILS),
             maxBytes = PersistentDisplayThumbnails.MAX_BYTES,
             maxEntryBytes = PersistentDisplayThumbnails.MAX_ENTRY_BYTES.toLong(),
-            keyProvider = AndroidKeystoreDiskByteCacheKeyProvider("whitenoise.display_thumbnails.aes_gcm.v1"),
+            keyProvider =
+                envelopeDiskKeys(
+                    context,
+                    kekAlias = "whitenoise.display_thumbnails.kek.aes_gcm.v1",
+                    wrappedName = "display_thumbnails_dek_v1.bin",
+                    legacyAlias = "whitenoise.display_thumbnails.aes_gcm.v1",
+                ),
         ),
     )
+
+/**
+ * Disk-cache entries are sealed with a software key that one Android Keystore key wraps. The Keystore is touched once
+ * per process, not once per file header and payload chunk. Entries sealed by the retired per-entry Keystore alias fail
+ * authentication under the new key and are deleted by the cache's normal hydration; the old alias is deleted when the
+ * new key is first created. A lost or damaged wrapped key likewise only strands entries, which then fail the same way.
+ */
+internal fun envelopeDiskKeys(
+    context: Context,
+    kekAlias: String,
+    wrappedName: String,
+    legacyAlias: String,
+): DiskByteCacheKeyProvider {
+    val wrappingKey = AndroidKeystoreDiskByteCacheKeyProvider(kekAlias)
+    val envelope =
+        EnvelopeCacheKeyProvider(
+            AtomicFile(File(context.noBackupFilesDir, wrappedName)),
+            wrappingKey,
+            wrappingKey::delete,
+            { true },
+            { AndroidKeystoreDiskByteCacheKeyProvider(legacyAlias).delete() },
+        )
+    return DiskByteCacheKeyProvider(envelope::getOrCreate)
+}
+
+internal fun createDisplayAvatarCache(context: Context): PersistentDisplayAvatars {
+    val root = File(context.cacheDir, MediaCacheDirs.DISPLAY_AVATARS)
+    val wrappingKey = AndroidKeystoreDiskByteCacheKeyProvider("whitenoise.display_avatars.kek.aes_gcm.v1")
+    return PersistentDisplayAvatars(
+        root,
+        EnvelopeCacheKeyProvider(
+            AtomicFile(File(context.noBackupFilesDir, "display_avatars_dek_v1.bin")),
+            wrappingKey,
+            wrappingKey::delete,
+            root::deleteRecursively,
+        ),
+    )
+}

@@ -23,7 +23,7 @@
         ]
       },
       {
-        "surface": "Affected member's name links to their profile in add/remove history",
+        "surface": "Added rows link the actor and the added member; removed rows link the removed member",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemRow.kt",
         "anchor": "internal fun groupSystemSummaryText(",
         "test_ids": [
@@ -68,8 +68,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemRow.kt",
         "anchor": "fun GroupSystemSummaryMenu(",
         "test_ids": [
-          "MSG-008",
-          "GRP-023"
+          "GRP-023",
+          "GRP-048",
+          "MSG-008"
         ]
       }
     ],
@@ -109,7 +110,7 @@
       {
         "surface": "Scroll boundaries: GroupSystemRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemRow.kt",
-        "anchor": ".scrollEdgeFade(",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "SCR-001",
           "SCR-002",
@@ -130,7 +131,7 @@
       {
         "surface": "Stable native-popup render target",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemRow.kt",
-        "anchor": "stableRenderTarget = true",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "SCR-001"
         ]

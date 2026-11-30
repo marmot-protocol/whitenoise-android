@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -33,7 +32,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -134,8 +132,7 @@ private class ProbeFixture(
     private val index = if (bubble) 22 else 23
     val messageId = request(index).messageIdHex
     val reference = reference(index).copy(fileName = "video.mp4", mediaType = "video/mp4")
-    private val cacheFile =
-        File(File(context.cacheDir, MediaCacheDirs.VIDEO), "$messageId-0-${reference.sourceEpoch}.mp4")
+    private val cacheFile = videoAttachmentCacheFileForTests(context, messageId, 0, reference)
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
     val probe: VideoAttachmentCacheProbe = { probeContext, id, attachment, descriptor ->

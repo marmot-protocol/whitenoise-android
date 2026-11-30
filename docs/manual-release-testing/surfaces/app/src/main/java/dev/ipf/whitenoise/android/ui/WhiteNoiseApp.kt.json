@@ -36,7 +36,8 @@
         "anchor": "fun WhiteNoiseApp(",
         "test_ids": [
           "INT-002",
-          "NAV-001"
+          "NAV-001",
+          "SYS-006"
         ]
       }
     ],
@@ -66,14 +67,6 @@
           "INT-008",
           "INT-009",
           "INT-010"
-        ]
-      },
-      {
-        "surface": "Optional dictation recovery does not take persistent app controls",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt",
-        "anchor": "state.requiresCompletionControls(recoveryHandedToComposer)",
-        "test_ids": [
-          "DIC-002"
         ]
       },
       {

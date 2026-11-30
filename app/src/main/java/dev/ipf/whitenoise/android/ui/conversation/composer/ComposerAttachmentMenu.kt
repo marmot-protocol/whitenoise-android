@@ -52,12 +52,17 @@ import dev.ipf.whitenoise.android.ui.navigation.DictationLauncherOrigin
 import dev.ipf.whitenoise.android.ui.navigation.LocalDictationLauncherOrigin
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
-/** Above-Add placement mirrors the pinned prototype, with its below-anchor fallback in short windows. */
+/**
+ * Above-Add placement mirrors the pinned prototype, with its below-anchor fallback in short windows. The popup
+ * observes [currentSourceBounds] while it positions, so it follows the Add button without recomposing.
+ */
 internal class ComposerAttachmentMenuPositionProvider(
-    private val sourceBounds: IntRect,
+    private val currentSourceBounds: () -> IntRect,
     private val gapPx: Int,
     private val edgePx: Int,
 ) : PopupPositionProvider {
+    private val sourceBounds get() = currentSourceBounds()
+
     /** A raised Add button bounds the viewport even when the popup measures the full window. */
     fun maxHeight(
         windowHeightPx: Int,
@@ -129,7 +134,7 @@ internal data class ComposerMenuTextShortcuts(
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 // Nullable platform acquisition callbacks form a declarative menu catalog, not alternative control-flow owners.
 internal fun ComposerAttachmentMenu(
-    anchorBounds: IntRect,
+    anchorBounds: () -> IntRect,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onCamera: (() -> Unit)?,
@@ -174,7 +179,7 @@ internal fun ComposerAttachmentMenu(
     val position =
         remember(anchorBounds, density) {
             ComposerAttachmentMenuPositionProvider(
-                sourceBounds = anchorBounds,
+                currentSourceBounds = anchorBounds,
                 gapPx = with(density) { 10.dp.roundToPx() },
                 edgePx = with(density) { 8.dp.roundToPx() },
             )
@@ -231,7 +236,7 @@ internal fun ComposerAttachmentMenu(
 @Composable
 private fun composerMenuTextItems(
     textShortcuts: ComposerMenuTextShortcuts,
-    anchorBounds: IntRect,
+    anchorBounds: () -> IntRect,
     explain: @Composable (ComposerShortcut) -> Modifier,
 ): List<WhiteNoiseMenuItem> {
     val textToolbar = LocalTextToolbar.current
@@ -245,7 +250,7 @@ private fun composerMenuTextItems(
                 // Denied clipboard reads fall back to the trusted system Paste menu at the Plus button.
                 if (!paste()) {
                     textToolbar.showMenu(
-                        rect = anchorBounds.toRect(),
+                        rect = anchorBounds().toRect(),
                         onPasteRequested = { if (textShortcuts.pasteAccepted()) paste() },
                     )
                 }

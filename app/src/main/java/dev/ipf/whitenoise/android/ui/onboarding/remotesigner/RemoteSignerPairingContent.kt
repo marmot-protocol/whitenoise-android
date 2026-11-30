@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.onboarding.remotesigner
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +18,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,7 +49,7 @@ import dev.ipf.whitenoise.android.ui.common.plainText
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCanOfferPaste
 import dev.ipf.whitenoise.android.ui.common.withPrimaryClipForPaste
 import dev.ipf.whitenoise.android.ui.qr.QrCodeImage
-import dev.ipf.whitenoise.android.ui.qr.QrScannerSheet
+import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** The two pairing directions as quiet rows; the choice itself starts nothing on the network. */
@@ -103,10 +106,20 @@ internal fun RemoteSignerLinkField(pairing: RemoteSignerPairing) {
     val clipboard = remember(context) { ContextCompat.getSystemService(context, ClipboardManager::class.java) }
     val canPaste = rememberClipboardCanOfferPaste(clipboard)
     var scanning by remember { mutableStateOf(false) }
+    LaunchedEffect(pairing) {
+        snapshotFlow { pairing.hasEditedRejectedLink }.collect { edited ->
+            if (edited && pairing.hasEditedRejectedLink) pairing.linkErrorRes = null
+        }
+    }
 
-    fun replace(value: String) {
+    /** Replaces the field with a scan or an explicit paste and keeps any provider clipboard identity. */
+    fun replace(
+        value: String,
+        clip: ClipData? = null,
+    ) {
         pairing.link.setTextAndPlaceCursorAtEnd(value.trim())
         pairing.linkErrorRes = null
+        pairing.clipboardPaste = clip?.let { BunkerClipboardPaste.capture(it, value) }
     }
     Row(
         Modifier.fillMaxWidth(),
@@ -124,7 +137,9 @@ internal fun RemoteSignerLinkField(pairing: RemoteSignerPairing) {
                 if (pairing.link.text.isEmpty() && canPaste) {
                     SystemPasteIconButton(
                         onPaste = {
-                            clipboard.withPrimaryClipForPaste { clip -> clip.plainText(context)?.let(::replace) }
+                            clipboard.withPrimaryClipForPaste { clip ->
+                                clip.plainText(context)?.let { value -> replace(value, clip) }
+                            }
                         },
                         modifier = Modifier.padding(horizontal = 4.dp),
                     ) {
@@ -155,7 +170,7 @@ internal fun RemoteSignerLinkField(pairing: RemoteSignerPairing) {
         }
     }
     if (scanning) {
-        QrScannerSheet(
+        QrScannerDialog(
             onDismiss = { scanning = false },
             onScan = { raw ->
                 scanning = false

@@ -227,6 +227,118 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** The message-menu keyboard hand-back reaches ConversationScreen as a reader that only layout calls. */
+    @Test
+    fun menuImeHandBackIsReadInLayoutNotConversationComposition() {
+        val conversation = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        val readers =
+            listOf(
+                "$conversation/MenuImeBackdrop.kt" to "animatedMenuImeBackdrop",
+                "$conversation/ConversationMenuImeHandoff.kt" to "conversationMenuImeBackdrop",
+            )
+        for ((path, function) in readers) {
+            assertTrue(
+                "$function must return a reader: returning the animated value recomposes its caller per frame",
+                Regex("""^\s*:\s*\(\(\)\s*->\s*Int\)\?\s*\{""").containsMatchIn(
+                    appModuleSource(path).afterParameters(function),
+                ),
+            )
+        }
+        val conversationBody = appModuleSource("$conversation/ConversationScreen.kt").functionBody("ConversationScreen")
+        assertTrue(
+            "ConversationScreen must pad the transcript through heldImeBottomPadding",
+            "heldImeBottomPadding(presentedImeBottom)" in conversationBody,
+        )
+    }
+
+    /** Mention names convert through a memo, read one account's revision and defer fetches. */
+    @Test
+    fun mentionResolutionStaysOffTheCompositionHotPath() {
+        val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+        val mention = state.functionBody("mentionDisplayName")
+        assertTrue(
+            "mention names must subscribe to the referenced account only",
+            "profileAccountRevisionForCompose(" in mention,
+        )
+        assertTrue(
+            "mention names must not subscribe to the global profile revision",
+            "Snapshot.withoutReadObservation" in mention,
+        )
+        assertFalse("mention misses must not start a fetch inline", "requestProfile(" in mention)
+        assertTrue("bech32 to hex must go through the bounded memo", "nostrEntityAccountIds.resolve(" in state)
+    }
+
+    /** Returns the source text that follows the parameter list of [function]. */
+    private fun String.afterParameters(function: String): String {
+        val start =
+            Regex("""\bfun\s+${Regex.escape(function)}\s*\(""").find(this)?.range?.last
+                ?: error("Missing function $function")
+        val parameters = kotlinBlockFrom(start, "parameters for $function", opening = '(', closing = ')')
+        return substring(start + parameters.length)
+    }
+
+    /** Per-frame placement callbacks store coordinates only; bounds are computed when a gesture needs them. */
+    @Test
+    fun scrollPlacementCallbacksDoNotComputeOrWriteGeometryState() {
+        fun File.flat() = motionOwnerSource().replace(Regex("""\s+"""), " ")
+        val chatRow = source("chats/ChatRow.kt").flat()
+        val control = source("common/MeasuredControlClick.kt").flat()
+        val swipe = source("conversation/messages/MessageReplySwipe.kt").flat()
+        val bubble = source("conversation/messages/MessageBubble.kt").flat()
+        val demo = source("settings/LearnMessageDemo.kt").flat()
+        val settingsRoute = source("settings/SettingsPageMorphRegistration.kt").flat()
+
+        // Each callback body must be exactly one coordinate assignment, so any bounds read added to it fails here.
+        val placementOnlyCallbacks =
+            mapOf(
+                "ChatRow open-motion origin" to (chatRow to ".onGloballyPositioned { activatingCoordinates[0] = it },"),
+                "ChatRow drag-selection row" to
+                    (chatRow to "}.onGloballyPositioned { rowCoordinates[0] = it } } else {"),
+                "measured control" to (control to "Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
+                "settings route row" to
+                    (settingsRoute to "return Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
+                "reply-swipe row" to
+                    (
+                        swipe to
+                            "fun Modifier.swipeRow(state: MessageReplySwipeState) = " +
+                            "onGloballyPositioned { state.rowCoordinates = it } "
+                    ),
+                "reply-swipe bubble" to
+                    (
+                        swipe to
+                            "fun Modifier.swipeBubble(state: MessageReplySwipeState) = " +
+                            "onGloballyPositioned { state.bubbleCoordinates = it } "
+                    ),
+                "message action anchor" to
+                    (
+                        bubble to
+                            "val actionAnchorBoundsModifier = Modifier.onGloballyPositioned { coordinates -> " +
+                            "pressState.messageCoordinates[0] = coordinates } val "
+                    ),
+            )
+        placementOnlyCallbacks.forEach { (site, contract) ->
+            val (text, callback) = contract
+            assertTrue("$site placement must only store its coordinates", callback in text)
+        }
+        listOf(bubble to "replySwipe", demo to "swipe").forEach { (caller, state) ->
+            assertTrue("reply swipe must record placement through swipeRow", ".swipeRow($state)" in caller)
+            assertTrue("reply swipe must record placement through swipeBubble", ".swipeBubble($state)" in caller)
+        }
+        assertFalse("the Learn demo must not add its own placement callback", "onGloballyPositioned" in demo)
+        assertFalse(
+            "reply-swipe bounds must not be snapshot state",
+            Regex("""var (row|bubble)BoundsInRoot by mutableStateOf""").containsMatchIn(swipe),
+        )
+        assertTrue(
+            "reply-swipe bounds must be sampled when the drag leaves rest",
+            "if (atRest && next > 0f) sampleBoundsAtRest()" in swipe,
+        )
+        assertTrue(
+            "the bubble placement must sit outside the swipe offset so a sample never includes the drag",
+            ".swipeBubble(replySwipe) .absoluteOffset {" in bubble,
+        )
+    }
+
     /** Resolves a main UI source file relative to `ui/`. */
     private fun source(relativePath: String): File =
         listOf(

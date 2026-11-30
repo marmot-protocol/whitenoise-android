@@ -17,7 +17,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
@@ -51,7 +50,6 @@ import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -118,13 +116,11 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,10 +129,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
-import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerShortcutSide
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
+import dev.ipf.whitenoise.android.ui.common.SlotIconButton
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.TextEntryEmojiAction
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -192,101 +188,6 @@ private fun interpolateDp(
     fraction: Float,
 ): Dp = start + (end - start) * fraction
 
-internal data class ComposerSelectionLayout(
-    val top: Float,
-    val bottom: Float,
-    val activeCaretTop: Float,
-    val activeCaretBottom: Float,
-)
-
-private data class ComposerTextLayoutSnapshot(
-    val sourceText: String,
-    val transformedText: TransformedText,
-    val result: TextLayoutResult,
-)
-
-/** Maps the original selection into the current transformed text layout. */
-private fun composerSelectionLayout(
-    layout: TextLayoutResult,
-    value: TextFieldValue,
-    transformedText: TransformedText,
-): ComposerSelectionLayout {
-    /** Returns a cursor rectangle after clamping and transforming the original offset. */
-    fun cursorRect(originalOffset: Int) =
-        layout.getCursorRect(
-            transformedText.offsetMapping
-                .originalToTransformed(originalOffset.coerceIn(0, value.text.length))
-                .coerceIn(0, transformedText.text.length),
-        )
-
-    val start = cursorRect(value.selection.start)
-    val active = cursorRect(value.selection.end)
-    return ComposerSelectionLayout(
-        top = minOf(start.top, active.top),
-        bottom = maxOf(start.bottom, active.bottom),
-        activeCaretTop = active.top,
-        activeCaretBottom = active.bottom,
-    )
-}
-
-/** Applies the smallest scroll correction needed to expose [selection]. */
-private suspend fun ScrollState.keepComposerSelectionVisible(selection: ComposerSelectionLayout) {
-    val target =
-        composerCaretScrollTarget(
-            currentScroll = value,
-            viewportHeight = viewportSize,
-            maxScroll = maxValue,
-            selection = selection,
-        )
-    if (target != value) scrollTo(target)
-}
-
-/**
- * Reanchors the scroll before the measured editor is placed. The ordinary
- * effect remains the fallback for a layout result delivered after measure,
- * while this path prevents a newly pasted end caret from being painted off
- * screen for the first frame of a composer resize.
- */
-private fun Modifier.keepComposerSelectionVisibleDuringLayout(
-    scrollState: ScrollState,
-    correctionGate: ComposerLayoutCaretCorrectionGate,
-    anchoredGrowth: () -> Boolean,
-    selectionLayout: () -> ComposerSelectionLayout?,
-): Modifier =
-    layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        if (anchoredGrowth()) {
-            // The draft fits its destination height: hold the first line still while the row
-            // reveals the next one, instead of scrolling the caret line into a one-line viewport.
-            if (scrollState.value != 0) scrollState.dispatchRawDelta(-scrollState.value.toFloat())
-        } else {
-            selectionLayout()?.let { selection ->
-                val target =
-                    composerCaretScrollTarget(
-                        currentScroll = scrollState.value,
-                        viewportHeight = scrollState.viewportSize,
-                        maxScroll = scrollState.maxValue,
-                        selection = selection,
-                    )
-                val delta = target - scrollState.value
-                // One measure-time dispatch per distinct correction: this pass
-                // reads geometry that can be one frame stale, so re-dispatching the
-                // same correction against the settled effect-time value ping-pongs
-                // the scroll forever and Compose never goes idle. The ordinary
-                // effect owns steady-state convergence.
-                val correct =
-                    delta != 0 &&
-                        correctionGate.shouldCorrect(selection, scrollState.viewportSize, scrollState.maxValue)
-                if (correct) {
-                    scrollState.dispatchRawDelta(delta.toFloat())
-                }
-            }
-        }
-        layout(placeable.width, placeable.height) {
-            placeable.placeRelative(0, 0)
-        }
-    }
-
 private const val COMPOSER_PLACEHOLDER_FADE_MILLIS = 150
 
 /**
@@ -307,7 +208,7 @@ internal fun ComposerPill(
     onEmojiPickerToggle: () -> Unit,
     onAttachmentsToggle: () -> Unit,
     attachmentSheetOpen: Boolean,
-    attachmentMenu: (@Composable (androidx.compose.ui.unit.IntRect, ComposerMenuTextShortcuts) -> Unit)? = null,
+    attachmentMenu: (@Composable (() -> androidx.compose.ui.unit.IntRect, ComposerMenuTextShortcuts) -> Unit)? = null,
     onPickFromGallery: (() -> Unit)?,
     onPickDocument: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -448,6 +349,7 @@ internal fun ComposerPill(
     val pasteImageReceiver =
         remember(context) {
             object : ReceiveContentListener {
+                /** Claims the URIs of an image clip as attachments and returns everything else to the text field. */
                 override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
                     if (!latestCanReceiveContent()) return transferableContent
                     val onPaste = latestOnPasteImageUris ?: return transferableContent
@@ -512,8 +414,7 @@ internal fun ComposerPill(
         try {
             clipboardManager.withPrimaryClipForPaste { clip ->
                 // Text only; image receive-content and attachment import keep their own routes.
-                val pastedText =
-                    if (clip.description.hasMimeType("text/*")) clip.plainText(context) else null
+                val pastedText = if (clip.description.hasMimeType("text/*")) clip.plainText(context) else null
                 if (!pastedText.isNullOrEmpty()) {
                     val value = latestReadAcceptedValue()
                     val start = value.selection.min.coerceIn(0, value.text.length)
@@ -534,8 +435,7 @@ internal fun ComposerPill(
         }
     }
     val pasteFromClipboard: () -> Unit = { tryPasteFromClipboard() }
-    val caretFollowSuspended =
-        readingScrollAnchor?.matches(textFieldValue) == true
+    val caretFollowSuspended = readingScrollAnchor?.matches(textFieldValue) == true
     SideEffect {
         // A mismatched anchor is retired for good, not merely dormant: an edit
         // that later restores the identical (text, selection) pair — type a
@@ -547,32 +447,15 @@ internal fun ComposerPill(
     // Set once the animated text height is known below; read during layout and by the caret effect.
     var anchoredTextGrowth by remember(scrollOwnerKey) { mutableStateOf(false) }
     var textLayoutSnapshot by remember { mutableStateOf<ComposerTextLayoutSnapshot?>(null) }
-    val selectionLayout =
-        remember(textLayoutSnapshot, textFieldValue.text, textFieldValue.selection, transformedText) {
-            textLayoutSnapshot
-                ?.takeIf {
-                    it.sourceText == textFieldValue.text &&
-                        it.transformedText == transformedText
-                }?.let { snapshot ->
-                    composerSelectionLayout(
-                        layout = snapshot.result,
-                        value = textFieldValue,
-                        transformedText = snapshot.transformedText,
-                    )
-                }
-        }
-    LaunchedEffect(
-        selectionLayout,
-        composerScrollState.viewportSize,
-        composerScrollState.maxValue,
-        caretFollowSuspended,
-        anchoredTextGrowth,
-    ) {
-        if (!caretFollowSuspended && !anchoredTextGrowth) {
-            selectionLayout?.let { composerScrollState.keepComposerSelectionVisible(it) }
-        }
-    }
+    // Never read the layout snapshot in composition: every text layout would recompose the pill a second time.
+    ComposerCaretFollowEffect(
+        composerScrollState,
+        selection = { textLayoutSnapshot?.selectionLayoutFor(latestTextFieldValue, latestTransformedText) },
+        suspended = { caretFollowSuspended },
+        anchoredGrowth = { anchoredTextGrowth },
+    )
     var attachmentAnchorBounds by remember { mutableStateOf(androidx.compose.ui.unit.IntRect.Zero) }
+    val attachmentAnchor = remember { { attachmentAnchorBounds } } // Read only by the menu's popup, not composition.
     val hasAttachmentAction =
         onPickFromGallery != null ||
             onPickDocument != null ||
@@ -610,6 +493,9 @@ internal fun ComposerPill(
                     .toDp()
             } * 6,
         )
+    // While recording hides input, end shortcuts are neither drawn nor announced, like the leading actions.
+    val hiddenWithInput =
+        if (recordingContent != null && !inputContentVisible) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier
     // Recording replaces the hidden toolbar, but retains its idle row floor. The strip separately
     // reserves the full live Stop/Cancel width. Group allocation and hidden row counts use the same
     // idle width so neither the fit threshold nor wrapping can add height for invisible shortcuts.
@@ -625,7 +511,9 @@ internal fun ComposerPill(
     val compactToolRoom = (navigationSurfaceWidth - compactProtectedWidth - compactMinimumTextWidth).value
     val draftJumpsFit =
         !multilineControlsSuppressed || composerCompactRowFits(compactToolRoom, toolbar?.shortcuts?.size ?: 0)
-    val admittedToolbar = toolbar?.withDraftJumps(toolbarPreview || draftJumpsAdmitted && draftJumpsFit)
+    val draftJumpsShown = toolbarPreview || draftJumpsAdmitted && draftJumpsFit
+    // Kept across passes so the configured toolbars can skip while typing.
+    val admittedToolbar = remember(toolbar, draftJumpsShown) { toolbar?.withDraftJumps(draftJumpsShown) }
     val toolbarSeparateRow =
         admittedToolbar?.let {
             composerToolbarRequiresSeparateRow(
@@ -643,19 +531,13 @@ internal fun ComposerPill(
         } else {
             ComposerShortcutSide.Left
         }
-    val leadingToolbar =
-        admittedToolbar?.let { bindings ->
-            bindings.copy(shortcuts = bindings.shortcuts.filter { bindings.settings.side(it) == physicalStart })
-        }
-    val trailingToolbar =
-        admittedToolbar?.let { bindings ->
-            bindings.copy(shortcuts = bindings.shortcuts.filter { bindings.settings.side(it) != physicalStart })
-        }
+    val sideToolbars = remember(admittedToolbar, physicalStart) { admittedToolbar?.splitBySide(physicalStart) }
+    val leadingToolbar = sideToolbars?.first
+    val trailingToolbar = sideToolbars?.second
     val groupRoom =
         (navigationSurfaceWidth - toolbarGeometryPrimaryWidth - minimumDictationWidth - ComposerToolbarGutter)
             .coerceAtLeast(ComposerShortcutPitch)
-    val defaultFocusOnLeadingToolbar =
-        leadingToolbar?.shortcuts?.any { it.takesDefaultFocus } == true
+    val defaultFocusOnLeadingToolbar = leadingToolbar?.shortcuts?.any { it.takesDefaultFocus } == true
     val leadingCount = leadingToolbar?.shortcuts?.size ?: 0
     val trailingCount = trailingToolbar?.shortcuts?.size ?: 0
     // The end group hugs Send with exactly its own columns; the start group takes the spare width.
@@ -692,8 +574,7 @@ internal fun ComposerPill(
         } else {
             ComposerToolbarSlotWidth * (if (hasAttachmentAction) 3 else 2) + sendingIdentityWidth + 8.dp
         }
-    val compactEditorStartInset =
-        leadingControlsWidth
+    val compactEditorStartInset = leadingControlsWidth
     val navigationRoom =
         navigationSurfaceWidth - leadingControlsWidth - rightConfiguredWidth - toolbarGeometryPrimaryWidth -
             minimumDictationWidth - sendAccessoryWidth
@@ -1197,7 +1078,6 @@ internal fun ComposerPill(
     val draftTopAction: @Composable () -> Unit = { ComposerLegacyDraftTop(draftTopWidth) { jumpDraft(false) } }
 
     /** Applies the one-line/three-line hysteresis to the measured editor line count. */
-
     fun updateMultilineControls(lineCount: Int) {
         val nextMultilineControls =
             when {
@@ -1497,17 +1377,7 @@ internal fun ComposerPill(
                                                 if (readingScrollAnchor?.matches(textFieldValue) == true) {
                                                     return@keepComposerSelectionVisibleDuringLayout null
                                                 }
-                                                textLayoutSnapshot
-                                                    ?.takeIf {
-                                                        it.sourceText == textFieldValue.text &&
-                                                            it.transformedText == transformedText
-                                                    }?.let { snapshot ->
-                                                        composerSelectionLayout(
-                                                            layout = snapshot.result,
-                                                            value = textFieldValue,
-                                                            transformedText = snapshot.transformedText,
-                                                        )
-                                                    }
+                                                textLayoutSnapshot?.selectionLayoutFor(textFieldValue, transformedText)
                                             }.semantics {
                                                 // Accessibility scrolls are reading intent too:
                                                 // arm the anchor before moving the shared state,
@@ -1741,7 +1611,7 @@ internal fun ComposerPill(
                                                 inputContentVisible &&
                                                     inputFocusEnabled &&
                                                     toolbar.enabled &&
-                                                    (!toolbar.transactionActive || shortcut == ComposerShortcut.Paste),
+                                                    toolbar.usableDuringTransaction(shortcut),
                                             preview = toolbarPreview,
                                             draftJumps = draftJumps,
                                             onDraftJump = jumpDraft,
@@ -1756,7 +1626,7 @@ internal fun ComposerPill(
                                             onMore = onAttachmentsToggle,
                                             onAnchor = { attachmentAnchorBounds = it },
                                             attachmentMenu = attachmentMenu,
-                                            anchor = attachmentAnchorBounds,
+                                            anchor = attachmentAnchor,
                                             emojiPickerOpen = emojiPickerOpen,
                                             onEmoji = {
                                                 selectingWithoutKeyboard = false
@@ -1773,7 +1643,6 @@ internal fun ComposerPill(
                                     if (hasAttachmentAction) {
                                         Box(
                                             modifier =
-
                                                 Modifier
                                                     .width(ComposerToolbarSlotWidth)
                                                     .height(48.dp)
@@ -1790,7 +1659,7 @@ internal fun ComposerPill(
                                             contentAlignment = Alignment.CenterStart,
                                         ) {
                                             ComposerToolbarTargets {
-                                                IconButton(
+                                                SlotIconButton(
                                                     onClick = onAttachmentsToggle,
                                                     enabled = inputContentVisible,
                                                     modifier =
@@ -1831,7 +1700,7 @@ internal fun ComposerPill(
                                                     )
                                                 }
                                             }
-                                            attachmentMenu?.invoke(attachmentAnchorBounds, ComposerMenuTextShortcuts())
+                                            attachmentMenu?.invoke(attachmentAnchor, ComposerMenuTextShortcuts())
                                         }
                                     }
                                     ComposerToolbarTargets {
@@ -1892,6 +1761,7 @@ internal fun ComposerPill(
                                     checkNotNull(trailingToolbar),
                                     rightConfiguredWidth,
                                     toolbarHeight,
+                                    modifier = hiddenWithInput,
                                     singleRowOverflow = multilineControlsSuppressed,
                                     endAligned = true,
                                     defaultFocus = defaultActionFocus.takeUnless { defaultFocusOnLeadingToolbar },
@@ -1904,10 +1774,7 @@ internal fun ComposerPill(
                                             inputContentVisible &&
                                                 inputFocusEnabled &&
                                                 checkNotNull(toolbar).enabled &&
-                                                (
-                                                    !checkNotNull(toolbar).transactionActive ||
-                                                        shortcut == ComposerShortcut.Paste
-                                                ),
+                                                checkNotNull(toolbar).usableDuringTransaction(shortcut),
                                         preview = toolbarPreview,
                                         draftJumps = draftJumps,
                                         onDraftJump = jumpDraft,
@@ -1922,7 +1789,7 @@ internal fun ComposerPill(
                                         onMore = onAttachmentsToggle,
                                         onAnchor = { attachmentAnchorBounds = it },
                                         attachmentMenu = attachmentMenu,
-                                        anchor = attachmentAnchorBounds,
+                                        anchor = attachmentAnchor,
                                         emojiPickerOpen = emojiPickerOpen,
                                         onEmoji = {
                                             selectingWithoutKeyboard = false
@@ -1951,7 +1818,7 @@ internal fun ComposerPill(
                                 ) { dictationControls() }
                             } else if (onDictation != null && toolbar == null) {
                                 ComposerToolbarTargets {
-                                    IconButton(
+                                    SlotIconButton(
                                         onClick = onDictation,
                                         enabled = inputContentVisible,
                                         modifier =

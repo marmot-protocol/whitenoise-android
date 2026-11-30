@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.notifications.LocalNotificationContent
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
+import dev.ipf.whitenoise.android.notifications.notificationEmojiLabelFormatter
 import dev.ipf.whitenoise.android.state.GroupInviteNotificationIdentityRefreshStore.RefreshCandidate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -610,14 +611,12 @@ private fun WhiteNoiseAppState.isNotificationEntryStillShowable(
  * spurious notification from a muted chat beats a silently swallowed
  * real one.
  */
-private suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean {
+internal suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean {
     // Hex ids compare case-insensitively (projector idiom): a casing
     // drift here would silently fail open as a missed mute.
+    // The backing row, not the published list, which pauses while the app is in the background.
     if (activeAccountRef == update.accountRef) {
-        chatsController
-            ?.items
-            ?.firstOrNull { it.group.groupIdHex.equals(update.groupIdHex, ignoreCase = true) }
-            ?.let { return it.engineMuted() }
+        chatsController?.chatItemForGroup(update.groupIdHex)?.let { return it.engineMuted() }
     }
     return runCatchingCancellable {
         chatMuteRepository.settings(update.accountRef, update.groupIdHex).getOrThrow().muted
@@ -1033,6 +1032,7 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
             useDirectLayout = useDirectLayout,
             redactContent = redactContent,
             directShareEligible = !redactContent && candidate.accountRef == activeAccountRef,
+            emojiLabel = firstPost.emojiLabel,
             shortNpub = ::cachedShortNpubOrUnknown,
             onNotificationWritten = onNotificationWritten,
             isPostStillAllowed = {
@@ -1224,6 +1224,9 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                         launch(Dispatchers.Main) { presentRewindRestoreFailure(failure) }
                     }
                 }
+                // A sign-in MDK found while no stream listened is still announced.
+                launch { runCatchingCancellable { refreshAllSignInAlerts() } }
+                launch(Dispatchers.Main) { refreshAllMissedDeviceLinkAttempts() }
                 // A group change MDK gave up while no stream listened still tells the user, once.
                 streamNotices.launch { runCatchingCancellable { presentRetainedGroupChange(marmot) } }
                 runCatchingCancellable {
@@ -1231,6 +1234,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                     while (event != null) {
                         backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
                         handleNotificationContentEvent(event, readReconciliations, scope = this)
+                        checkCaptureEvictionOnRuntimeEvent(event, marmot, scope = this)
                         presentEventNotices(event, marmot, scope = this, streamScope = streamNotices)
                         val received = (event as? MarmotEventFfi.MessageReceived)?.received
                         // Only the cheap kind and sender check runs here; the suppression reads run with the
@@ -1273,7 +1277,7 @@ private fun WhiteNoiseAppState.handleNotificationContentEvent(
     removedNotificationMessages(event).forEach { message ->
         recordNotificationContentRemoval(message)
         scope.launch {
-            removeMessageDisplayThumbnails(message.accountRef, message.groupIdHex, message.messageIdHex)
+            removeDeletedMessageMedia(message.accountRef, message.groupIdHex, message.messageIdHex)
         }
         scope.launch {
             runCatchingCancellable { retractNotificationContent(message) }
@@ -1527,13 +1531,16 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
             is NotificationFirstPostContentResult.Resolved -> result.value
             else -> null
         }
+    val emojiLabel = appContext.notificationEmojiLabelFormatter()
     return NotificationFirstPost(
         epoch = postEpoch,
         accountCacheEpoch = accountCacheEpoch,
         engineMuted = engineMuted,
         shouldPost = shouldPost,
         content = content,
-        presentation = notificationContentPresentation(appContext, update, content, ::cachedShortNpubOrUnknown),
+        presentation =
+            notificationContentPresentation(appContext, update, content, emojiLabel, ::cachedShortNpubOrUnknown),
+        emojiLabel = emojiLabel,
         avatars = readyNotificationAvatars(update),
     )
 }
@@ -1563,14 +1570,14 @@ internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpd
 }
 
 /**
- * Reuses the receiver's bound row. A named group's message or reaction can arrive before the chat list
- * replaces its pending invite, which still shows the inviter instead of the group.
+ * Reuses the receiver's bound backing row, which stays current while the published list pauses in the background.
+ * A named group's message or reaction can arrive before the chat list replaces its pending invite, which still
+ * shows the inviter instead of the group.
  */
 internal fun WhiteNoiseAppState.notificationChatListItem(update: NotificationUpdateFfi): ChatListItem? =
     chatsController
         ?.takeIf { it.boundAccountRef == update.accountRef && update.accountRef == activeAccountRef }
-        ?.items
-        ?.firstOrNull { it.id.equals(update.groupIdHex, ignoreCase = true) }
+        ?.chatItemForGroup(update.groupIdHex)
         ?.takeUnless {
             it.group.pendingConfirmation &&
                 update.trigger == NotificationTriggerFfi.NEW_MESSAGE &&

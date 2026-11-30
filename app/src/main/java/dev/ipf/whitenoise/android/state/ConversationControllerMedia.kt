@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.ConversationController.Companion.HEX_MES
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.albumExceedsRetainedCap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 
@@ -34,7 +35,7 @@ internal fun ConversationController.canQueueAttachmentBytes(
     return if (albumExceedsRetainedCap(attachments)) {
         appState.present(R.string.media_album_too_large)
         false
-    } else if (replyTarget != null && attachments.any { it.sourceFile != null }) {
+    } else if (replyTarget != null && attachments.any { it.isFileBacked }) {
         appState.present(R.string.media_file_too_large)
         false
     } else {
@@ -55,17 +56,6 @@ internal fun ConversationController.canQueueMediaForAccount(
             appState.activeAccountRef,
             appState.mediaUploadSessionEpoch(),
         )
-
-/** A refused native draft write leaves the caller's unsent media and reply selection available. */
-internal suspend fun ConversationController.prepareQueuedMediaReply(
-    account: String,
-    target: String,
-    caption: String?,
-    attachments: List<PendingAttachment>,
-): dev.ipf.marmotkit.MessageDraftRevisionFfi? =
-    runCatchingCancellable {
-        appState.marmotIo { stageMediaReply(account, group.groupIdHex, target, caption, attachments) }
-    }.getOrNull()
 
 /** Builds the optimistic pending record that carries staged attachments until the send confirms. */
 internal suspend fun ConversationController.pendingAttachmentRecord(
@@ -192,7 +182,7 @@ internal suspend fun ConversationController.performMediaUpload(
                     ?: run {
                         val startedAtMs = diagnostics.beginMediaUpload(tempId)
                         val uploaded =
-                            if (retained.isFileBacked) {
+                            if (retained.isFileBacked || retained.isDraftStored) {
                                 uploadFileBackedRetained(account, key, tempId, retained, startedAtMs)
                             } else {
                                 mediaUploader?.invoke(account, group.groupIdHex, request)
@@ -206,7 +196,7 @@ internal suspend fun ConversationController.performMediaUpload(
                                                         group.groupIdHex,
                                                         request,
                                                         tempId,
-                                                        capturedReply = retained.replyRevision != null,
+                                                        forceUploadOnly = retained.uploadsBeforeAdmission,
                                                     )
                                                 }
                                             outcome.acceptance?.let { recordOptimisticSendAcceptance(key, it) }
@@ -246,16 +236,7 @@ internal suspend fun ConversationController.performMediaUpload(
                                 requireOptimisticSendNotCancelled(key)
                                 val accepted =
                                     mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
-                                        ?: appState.marmotIo(MarmotTraceSection.MEDIA_SEND) {
-                                            sendComposerMedia(
-                                                account,
-                                                group.groupIdHex,
-                                                references,
-                                                retained.caption,
-                                                tempId,
-                                                replyRevision = retained.replyRevision,
-                                            )
-                                        }
+                                        ?: admitRetainedMedia(account, references, retained, tempId)
                                 recordOptimisticSendAcceptance(key, accepted)
                                 accepted
                             }.also { diagnostics.finishMediaPublish(tempId, startedAtMs) }
@@ -519,7 +500,7 @@ internal suspend fun ConversationController.performMediaUpload(
             }
             // MDK refuses references whose upload epoch or branch is no longer current (mdk#2891), and
             // reusing them would fail every Retry the same way, so the next attempt uploads again.
-            if (isStaleMediaReferenceEpoch(throwable)) retained.uploadedReferences = null
+            retained.forgetUploadAfter(throwable)
             // A failed bubble offers Retry, not the bytes of the attempt that failed.
             retained.clearTransferProgress()
             optimisticMessages[key] =
@@ -561,60 +542,67 @@ private fun ConversationController.mediaUploadSessionStillCurrent(account: Strin
         appState.mediaUploadSessionEpoch(),
     )
 
-// Evict decrypted media (L1 plaintext, decoded thumbnails, L2 disk) for the
-// attachments the engine just secure-deleted on expiry, matched by ciphertext
-// hash through the cached references. Without this the decrypted bytes stay
-// recoverable from the local caches after the row is gone (#674 review).
+/**
+ * Evicts decrypted media (L1 plaintext, decoded thumbnails, L2 disk, playback copies) for the attachments the
+ * engine just secure-deleted on expiry, matched by ciphertext hash through the cached references. Without this the
+ * decrypted bytes stay recoverable from the local caches after the row is gone (#674 review).
+ */
 internal suspend fun ConversationController.evictExpiredMediaCaches(
     account: String,
     expiredCiphertextSha256: Set<String>,
 ) {
     if (expiredCiphertextSha256.isEmpty()) return
-    // Map expired hashes to cache keys via the loaded projected rows.
-    // TimelineMessageRecordFfi.media is authoritative and already carries
-    // each attachment's real source epoch, so this needs no group-wide
-    // listMedia scan or parallel controller cache.
-    val loadedKeys =
-        timelineRecords.values.flatMap { record ->
-            MessageAttachments.accepted(record.media).mapNotNull { (index, reference) ->
-                if (reference.ciphertextSha256 in expiredCiphertextSha256) {
-                    mediaCacheKey(account, record.messageIdHex, index)
-                } else {
-                    null
+    // The engine already pruned these rows and never reports them again, so once eviction starts it runs
+    // through the playback purge even if the sweep is cancelled.
+    withContext(NonCancellable) {
+        // Map expired hashes to cache keys via the loaded projected rows.
+        // TimelineMessageRecordFfi.media is authoritative and already carries
+        // each attachment's real source epoch, so this needs no group-wide
+        // listMedia scan or parallel controller cache.
+        val loadedRecords = timelineRecords.values.toList()
+        val loadedKeys =
+            loadedRecords.flatMap { record ->
+                MessageAttachments.accepted(record.media).mapNotNull { (index, reference) ->
+                    if (reference.ciphertextSha256 in expiredCiphertextSha256) {
+                        mediaCacheKey(account, record.messageIdHex, index)
+                    } else {
+                        null
+                    }
                 }
             }
+        // The bounded window can't map rows it has already trimmed: any L1
+        // key in this group's slice without a loaded or in-flight row is
+        // dropped fail-closed alongside the precise hits, so a pruned old
+        // attachment's decrypted bytes can't outlive the prune.
+        val loadedMessageIds =
+            buildSet {
+                addAll(timelineRecords.keys)
+                optimisticMessages.values.forEach { add(it.record.messageIdHex) }
+                addAll(optimisticMessages.keys)
+            }
+        val staleKeys =
+            withContext(Dispatchers.Main.immediate) {
+                staleGroupMediaCacheKeys(
+                    cachedKeys = appState.mediaMemoryCacheKeysSnapshot(),
+                    account = account,
+                    groupIdHex = group.groupIdHex,
+                    loadedMessageIds = loadedMessageIds,
+                )
+            }
+        val evictedKeys = loadedKeys + staleKeys
+        removeMediaMemoryCacheKeys(
+            cacheKeys = evictedKeys,
+            dispatcher = Dispatchers.Main.immediate,
+            removeEntry = appState::removeMediaMemoryCacheEntry,
+        )
+        withContext(Dispatchers.IO) {
+            loadedKeys.forEach { appState.removeMediaDiskCacheEntry(it) }
+            // Plus any disk entry stamped with an expired ciphertext tag — the
+            // only path that reaches media whose message isn't currently loaded,
+            // including across process restarts. #674 review.
+            appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
         }
-    // The bounded window can't map rows it has already trimmed: any L1
-    // key in this group's slice without a loaded or in-flight row is
-    // dropped fail-closed alongside the precise hits, so a pruned old
-    // attachment's decrypted bytes can't outlive the prune.
-    val loadedMessageIds =
-        buildSet {
-            addAll(timelineRecords.keys)
-            optimisticMessages.values.forEach { add(it.record.messageIdHex) }
-            addAll(optimisticMessages.keys)
-        }
-    val staleKeys =
-        withContext(Dispatchers.Main.immediate) {
-            staleGroupMediaCacheKeys(
-                cachedKeys = appState.mediaMemoryCacheKeysSnapshot(),
-                account = account,
-                groupIdHex = group.groupIdHex,
-                loadedMessageIds = loadedMessageIds,
-            )
-        }
-    val evictedKeys = loadedKeys + staleKeys
-    removeMediaMemoryCacheKeys(
-        cacheKeys = evictedKeys,
-        dispatcher = Dispatchers.Main.immediate,
-        removeEntry = appState::removeMediaMemoryCacheEntry,
-    )
-    withContext(Dispatchers.IO) {
-        loadedKeys.forEach { appState.removeMediaDiskCacheEntry(it) }
-        // Plus any disk entry stamped with an expired ciphertext tag — the
-        // only path that reaches media whose message isn't currently loaded,
-        // including across process restarts. #674 review.
-        appState.removeMediaDiskCacheTags(expiredCiphertextSha256)
+        purgeExpiredMessagePlayback(account, expiredCiphertextSha256, loadedRecords)
     }
 }
 

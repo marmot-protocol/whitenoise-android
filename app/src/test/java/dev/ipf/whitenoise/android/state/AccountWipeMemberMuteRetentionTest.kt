@@ -1,8 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
@@ -12,10 +18,18 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
+import dev.ipf.whitenoise.android.notifications.CONVERSATION_SHORTCUT_PREFIX
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter.conversationDismissalKey
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountExtras
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -186,6 +200,33 @@ class AccountWipeMemberMuteRetentionTest {
             assertFalse(removed.exists())
             assertTrue(preserved.exists())
         }
+
+    /** A refused wipe preserves the saved take, and a successful retry purges only the wiped account. */
+    @Test
+    fun voiceDraftPurgesOnlyWhenNativeWipeCompletes() =
+        runBlocking {
+            val removed = saveVoiceDraft(WIPED_ACCOUNT)
+            val retained = saveVoiceDraft(SURVIVING_ACCOUNT)
+            val state = appState()
+            localCleanupCompleted = false
+
+            assertFalse(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
+            assertTrue(removed.isFile)
+            assertTrue(retained.isFile)
+
+            localCleanupCompleted = true
+            assertTrue(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
+            assertFalse(removed.exists())
+            assertTrue(retained.isFile)
+        }
+
+    /** Saves a real indexed take in the same private store the app's voice owner opens. */
+    private fun saveVoiceDraft(account: String): File {
+        val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
+        val key = VoiceNoteKey(account, GROUP)
+        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeText("audio") }
+        return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
+    }
 
     /** Wiping the final signed-in identity must not select a retained signed-out identity. */
     @Test
@@ -430,6 +471,100 @@ class AccountWipeMemberMuteRetentionTest {
                 assertEquals(other, state.toast)
             }
         }
+
+    /** An unlinked device takes the account's conversation shortcuts down at once and keeps the other account's. */
+    @Test
+    fun unlinkClearsOnlyTheUnlinkedAccountsShortcuts() =
+        runBlocking {
+            savedUnlinked = true
+            val removed = publishConversationShortcut(WIPED_ACCOUNT)
+            val kept = publishConversationShortcut(SURVIVING_ACCOUNT)
+
+            appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
+
+            val left = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }
+            assertFalse("the unlinked account's shortcut must go", removed in left)
+            assertTrue("the other account's shortcut must stay", kept in left)
+        }
+
+    /** An account listed as linked again when the handler reads it was signed in again; its shortcuts stay. */
+    @Test
+    fun unlinkKeepsTheShortcutsOfAnAccountSignedInAgain() =
+        runBlocking {
+            savedUnlinked = false
+            val kept = publishConversationShortcut(WIPED_ACCOUNT)
+
+            appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
+
+            assertTrue(kept in ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id })
+        }
+
+    /**
+     * MDK has signed the account out before reporting the unlink, so its group inventory is incomplete, and an
+     * ownerless legacy channel used to discard even the groups it had read. Cards that name the unlinked account
+     * still come down, and the other account's card stays.
+     */
+    @Test
+    fun unlinkTakesDownTheUnlinkedAccountsCardsDespiteAnOwnerlessLegacyChannel() =
+        runBlocking {
+            savedUnlinked = true
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val parent = NotificationChannelSpec.entries.first().id
+            val legacy = "$parent:conv:${CONVERSATION_SHORTCUT_PREFIX}ffee0011"
+            val importance = NotificationManager.IMPORTANCE_DEFAULT
+            manager.createNotificationChannel(NotificationChannel(legacy, "Chat", importance))
+            manager.createNotificationChannel(NotificationChannel(parent, "Messages", importance))
+            postInviteCard(manager, legacy, id = 41, account = WIPED_ACCOUNT)
+            postInviteCard(manager, legacy, id = 42, account = SURVIVING_ACCOUNT)
+            // A message card on the shared channel names its account and another group only in its tag.
+            val messageKeys = listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).map { conversationDismissalKey(it, "cc33dd44") }
+            messageKeys.forEach { manager.notify(it.tag, it.id, card(parent)) }
+
+            appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
+
+            val left = manager.activeNotifications.map { it.tag to it.id }.toSet()
+            assertEquals(setOf("invite-42" to 42, messageKeys[1].tag to messageKeys[1].id), left)
+        }
+
+    /** Posts an invite card for [GROUP] that names [account] in its dismissal metadata. */
+    private fun postInviteCard(
+        manager: NotificationManager,
+        channel: String,
+        id: Int,
+        account: String,
+    ) {
+        val extras =
+            Bundle().apply {
+                putString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF, account)
+                putString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID, GROUP)
+            }
+        manager.notify("invite-$id", id, card(channel, extras))
+    }
+
+    private fun card(
+        channel: String,
+        extras: Bundle = Bundle(),
+    ) = NotificationCompat
+        .Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle("Chat")
+        .addExtras(extras)
+        .build()
+
+    /** Publishes [account]'s conversation shortcut for [GROUP] the way notifications scope it, and returns its id. */
+    private fun publishConversationShortcut(account: String): String {
+        val id = checkNotNull(conversationShortcutId(account, GROUP))
+        val shortcut =
+            ShortcutInfoCompat
+                .Builder(context, id)
+                .setShortLabel("Chat")
+                .setIntent(Intent(Intent.ACTION_VIEW))
+                .setLongLived(true)
+                .setExtras(checkNotNull(conversationShortcutAccountExtras(account)))
+                .build()
+        ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+        return id
+    }
 
     /**
      * The unlink handler re-reads the accounts before it speaks. A removal that finishes while that read is paused

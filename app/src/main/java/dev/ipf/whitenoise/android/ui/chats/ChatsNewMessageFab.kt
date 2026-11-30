@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -61,6 +63,7 @@ import dev.ipf.whitenoise.android.ui.settings.settingsPenSource
 import dev.ipf.whitenoise.android.ui.settings.supportRelayState
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.CancellationException
 
@@ -173,9 +176,16 @@ internal fun ChatsNewMessageFab(
                 onDismissRequest = close,
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
-                RelaysScreen(appState, onBack = dismiss, onFeedback = { result ->
-                    if (relayOpening === relayToken && current()) feedback = result
-                })
+                // The dialog keeps its own relay page: a row opens it in place and Back returns to the list.
+                var openRelay by rememberSaveable { mutableStateOf<String?>(null) }
+                BackHandler(enabled = openRelay != null) { openRelay = null }
+                RelaysScreen(
+                    appState,
+                    onBack = { if (openRelay != null) openRelay = null else dismiss() },
+                    onFeedback = { result -> if (relayOpening === relayToken && current()) feedback = result },
+                    selectedUrl = openRelay,
+                    onOpenRelay = { openRelay = it },
+                )
                 feedback?.let { result ->
                     ChatRelayFeedbackDialog(result, onDismiss = { feedback = null })
                 }
@@ -229,7 +239,7 @@ internal fun ChatsNewMessageFabContent(
             shape = if (morphing) RectangleShape else FloatingActionButtonDefaults.shape,
             containerColor = chatsFabContainerColor(morphing, MaterialTheme.colorScheme.surfaceContainerHigh),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
+            elevation = chatsFabElevation(),
         ) {
             Icon(
                 painterResource(if (missingRelays) R.drawable.ic_warning else R.drawable.ic_edit),
@@ -273,3 +283,18 @@ private fun chatsFabContainerColor(
 ): Color = if (morphing) Color.Transparent else settledColor
 
 private val ChatFabIconSize = 24.dp
+
+/**
+ * The pen stays flat in every state, so pressing it no longer lifts it (#4101). It is the one FAB without the
+ * floating-control shadow, by the owner's decision: it hands off to the shell's flat morph surface, and the two
+ * must paint the same pixels on the handoff's first frame (`ComposerFabHandoffScreenshotTest`), which a shadow
+ * would break.
+ */
+@Composable
+private fun chatsFabElevation() =
+    FloatingActionButtonDefaults.elevation(
+        defaultElevation = WhiteNoiseElevation.None,
+        pressedElevation = WhiteNoiseElevation.None,
+        focusedElevation = WhiteNoiseElevation.None,
+        hoveredElevation = WhiteNoiseElevation.None,
+    )

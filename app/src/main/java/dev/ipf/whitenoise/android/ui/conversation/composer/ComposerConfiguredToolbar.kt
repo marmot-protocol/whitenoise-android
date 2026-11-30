@@ -30,15 +30,16 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
+import dev.ipf.whitenoise.android.state.composerDraftJumpShortcuts
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import kotlin.math.ceil
 import kotlin.math.floor
 
-private const val COMPOSER_SHORTCUT_TARGET_DP = 36f
+private const val COMPOSER_SHORTCUT_TARGET_DP = 48f
 private const val COMPOSER_TOOLBAR_GUTTER_DP = 8f
-internal val ComposerShortcutTarget = 48.dp
-internal val ComposerShortcutPitch = COMPOSER_SHORTCUT_TARGET_DP.dp
+internal val ComposerShortcutTarget = COMPOSER_SHORTCUT_TARGET_DP.dp
+internal val ComposerShortcutPitch = ComposerShortcutTarget
 internal val ComposerShortcutIconSize = 24.dp
 internal val ComposerToolbarGutter = COMPOSER_TOOLBAR_GUTTER_DP.dp
 internal val ComposerToolbarMaximumHeight = 144.dp
@@ -117,10 +118,7 @@ internal fun composerToolbarRowCount(
         actionCount.toFloat() / floor(width / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1),
     ).toInt().coerceAtLeast(1)
 
-/** Wrapped rows share the compact horizontal pitch; their 48dp targets overlap like adjacent columns. */
-internal val ComposerToolbarRowOverlap = ComposerShortcutPitch - ComposerShortcutTarget
-
-/** Height of [rows] wrapped target rows at the compact vertical pitch. */
+/** Height of [rows] wrapped target rows with no overlap between their touch areas. */
 internal fun composerToolbarStackHeight(rows: Int): Dp {
     val extraRows = (rows - 1).coerceAtLeast(0)
     return ComposerShortcutTarget + ComposerShortcutPitch * extraRows
@@ -132,7 +130,11 @@ internal fun composerToolbarFittingRows(limit: Dp): Int {
     return 1 + floor(extraRows).toInt()
 }
 
-/** Live adapters are ephemeral. Only [settings] is a persisted preference. */
+/**
+ * Live adapters are ephemeral. Only [settings] is a persisted preference. While [transactionActive], only
+ * [draftEditsOpen] draft controls stay usable, rechecked through [canEditDraft] rather than [canActivate]; Plus
+ * counts only when [menuOffersDraftEdits], so it never opens an empty menu.
+ */
 internal data class ComposerToolbarBindings(
     val settings: ComposerToolbarSettings,
     val shortcuts: List<ComposerShortcut>,
@@ -140,14 +142,38 @@ internal data class ComposerToolbarBindings(
     val enabled: Boolean = true,
     val scrollEnabled: Boolean = enabled,
     val transactionActive: Boolean = false,
+    val draftEditsOpen: Boolean = false,
+    val menuOffersDraftEdits: Boolean = true,
     val voiceLauncherVisible: Boolean = true,
     val onCustomize: (() -> Unit)? = null,
     val canActivate: () -> Boolean = { true },
+    val canEditDraft: () -> Boolean = canActivate,
     val onVoiceBounds: (Rect?) -> Unit = {},
     val onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
     val slotModifier: @Composable (ComposerShortcut) -> Modifier = { Modifier },
     val translate: ComposerTranslateToggle? = null,
 )
+
+/**
+ * Controls that only edit or move through the current draft, or open the Plus menu that offers such edits. A dictation
+ * writes its transcript into the same draft, so they stay usable while it runs.
+ */
+internal val composerDraftEditShortcuts =
+    setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste, ComposerShortcut.More) + composerDraftJumpShortcuts
+
+/**
+ * The one rule for which toolbar controls work during a transaction, on either side and in the Plus menu: clipboard
+ * Paste always, draft edits and Dictate while only a dictation owns the draft ([draftEditsOpen]), and nothing else.
+ * The composer offers Dictate during a dictation only when it can queue another recording behind it.
+ */
+internal fun ComposerToolbarBindings.usableDuringTransaction(shortcut: ComposerShortcut): Boolean =
+    !transactionActive ||
+        shortcut == ComposerShortcut.Paste ||
+        (
+            draftEditsOpen &&
+                (shortcut in composerDraftEditShortcuts || shortcut == ComposerShortcut.Dictation) &&
+                (shortcut != ComposerShortcut.More || menuOffersDraftEdits)
+        )
 
 /** Translate mode's toolbar adapter; [active] tints the pinned button while the preview line is shown. */
 internal data class ComposerTranslateToggle(
@@ -156,7 +182,7 @@ internal data class ComposerTranslateToggle(
 )
 
 /**
- * A single root contains every configured slot. Compact centers retain overlapping nominal 48dp touch targets.
+ * A single root contains every configured slot. Adjacent actions have separate 48 dp touch areas.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -206,7 +232,8 @@ internal fun ComposerConfiguredToolbar(
             }
         }
     }
-    val scrollAllowed = bindings.scrollEnabled && !bindings.transactionActive
+    // A dictation leaves draft edits usable, so a scrolled toolbar can still bring them into view.
+    val scrollAllowed = bindings.scrollEnabled && (!bindings.transactionActive || bindings.draftEditsOpen)
     val viewport = modifier.width(width.coerceAtLeast(ComposerShortcutPitch)).testTag("composer.shortcuts")
     if (singleRowOverflow) {
         Row(viewport.horizontalScroll(scroll, enabled = scrollAllowed)) { slots() }
@@ -217,7 +244,6 @@ internal fun ComposerConfiguredToolbar(
                     .heightIn(max = heightLimit.coerceAtLeast(ComposerShortcutTarget))
                     .fadingVerticalScroll(scroll, enabled = scrollAllowed),
             horizontalArrangement = if (endAligned) Arrangement.End else Arrangement.Start,
-            verticalArrangement = Arrangement.spacedBy(ComposerToolbarRowOverlap),
             maxItemsInEachRow = floor(width.value / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1),
         ) { slots() }
     }

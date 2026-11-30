@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -21,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntRect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ComposerShortcut
+import dev.ipf.whitenoise.android.ui.common.SlotIconButton
 import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
 import dev.ipf.whitenoise.android.ui.common.TextEntryEmojiAction
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -53,8 +53,8 @@ internal fun ComposerConfiguredAction(
     onPaste: () -> Boolean,
     onMore: () -> Unit,
     onAnchor: (IntRect) -> Unit,
-    attachmentMenu: (@Composable (IntRect, ComposerMenuTextShortcuts) -> Unit)?,
-    anchor: IntRect,
+    attachmentMenu: (@Composable (() -> IntRect, ComposerMenuTextShortcuts) -> Unit)?,
+    anchor: () -> IntRect,
     emojiPickerOpen: Boolean,
     onEmoji: () -> Unit,
     onDictation: (() -> Unit)?,
@@ -84,8 +84,9 @@ internal fun ComposerConfiguredAction(
                     )
                 },
             ) {
-                IconButton(
-                    onClick = { if (bindings.canActivate()) onMore() },
+                SlotIconButton(
+                    // Opening the menu commits nothing, its rows recheck their own guards.
+                    onClick = { if (bindings.canEditDraft()) onMore() },
                     enabled = enabled,
                     modifier = modifier,
                 ) {
@@ -106,7 +107,7 @@ internal fun ComposerConfiguredAction(
             TextEntryEmojiAction(
                 pickerOpen = emojiPickerOpen,
                 enabled = enabled,
-                onClick = { if (bindings.canActivate()) onEmoji() },
+                onClick = { if (bindings.canEditDraft()) onEmoji() },
                 togglesKeyboard = true,
                 modifier = modifier,
                 iconSize = ComposerShortcutIconSize,
@@ -130,7 +131,7 @@ internal fun ComposerConfiguredAction(
         // The real held-pointer node has one stable call site in ComposerBar, positioned over this slot.
         ComposerShortcut.VoiceNote -> {
             if (!bindings.voiceLauncherVisible) {
-                IconButton(onClick = {}, enabled = false, modifier = modifier) {
+                SlotIconButton(onClick = {}, enabled = false, modifier = modifier) {
                     Box(Modifier.semantics { contentDescription = voiceLabel }) {
                         MiniWaveformGlyph(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DISABLED_VOICE_OPACITY),
@@ -154,7 +155,7 @@ private fun ComposerTranslateAction(
     enabled: Boolean,
 ) {
     val toggle = bindings.translate
-    IconButton(
+    SlotIconButton(
         onClick = { if (bindings.canActivate()) toggle?.onToggle?.invoke() },
         enabled = enabled && toggle != null,
         modifier = modifier.testTag("composer.translate").semantics { selected = toggle?.active == true },
@@ -194,7 +195,7 @@ private fun ComposerOptionalShortcutAction(
                 }
             }
         }
-    IconButton(
+    SlotIconButton(
         onClick = activate,
         enabled = shortcutEnabled,
         modifier =
@@ -220,17 +221,26 @@ private fun ComposerOptionalShortcutAction(
     }
 }
 
-/** Plus-menu text actions share the toolbar's activation guard. */
+/**
+ * Plus-menu text actions follow the toolbar's rule and guards: Emoji edits the draft, so it stays while a dictation
+ * runs, Dictate stays while it can queue another recording, and Translate is left out until the transaction ends.
+ */
 private fun ComposerToolbarBindings.menuTextShortcuts(
     onEmoji: () -> Unit,
     onPaste: () -> Boolean,
     onDictation: (() -> Unit)?,
     pasteAccepted: () -> Boolean,
 ) = ComposerMenuTextShortcuts(
-    onEmoji = { if (canActivate()) onEmoji() },
+    onEmoji = { if (canEditDraft()) onEmoji() },
     onPaste = onPaste,
-    onDictation = onDictation?.let { dictate -> { if (canActivate()) dictate() } },
-    onTranslate = translate?.let { toggle -> { if (canActivate()) toggle.onToggle() } },
+    onDictation =
+        onDictation
+            ?.takeIf { usableDuringTransaction(ComposerShortcut.Dictation) }
+            ?.let { dictate -> { if (canActivate()) dictate() } },
+    onTranslate =
+        translate
+            ?.takeIf { usableDuringTransaction(ComposerShortcut.Translate) }
+            ?.let { toggle -> { if (canActivate()) toggle.onToggle() } },
     translateActive = translate?.active == true,
     pasteAccepted = pasteAccepted,
 )

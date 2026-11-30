@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +29,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -41,7 +41,7 @@ val WhiteNoiseSheetInset = WhiteNoiseSpacing.Section
 /**
  * Ordinary sheets only. Material owns the handle, shape, width, IME, motion and dismissal.
  * The container is `surfaceContainerLow`, which the AMOLED scheme already maps to black.
- * [dragHandle] is replaced only by the full-height camera sheet and the wipe progress sheet (none) and the
+ * [dragHandle] is replaced only by the wipe progress sheet (none) and the
  * keyboard-compact report sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,7 +112,7 @@ fun WhiteNoiseSheetHeader(
             }
             Spacer(Modifier.width(Dimens.spaceXs))
         }
-        Text(
+        EmojiLabel(
             title,
             style = MaterialTheme.typography.titleLarge,
             maxLines = titleMaxLines,

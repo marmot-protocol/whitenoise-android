@@ -4,9 +4,9 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "SpeechCustomRateDialog",
+        "surface": "speechCustomRateEditor",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-        "anchor": "fun SpeechCustomRateDialog(",
+        "anchor": "fun speechCustomRateEditor(",
         "test_ids": [
           "TTS-002",
           "TTS-003"
@@ -17,6 +17,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
         "anchor": "fun TextToSpeechScreen(",
         "test_ids": [
+          "SET-088",
           "TTS-002",
           "TTS-003"
         ]
@@ -29,18 +30,26 @@
           "TTS-002",
           "TTS-003"
         ]
-      }
-    ],
-    "settings_controls": [
+      },
       {
-        "surface": "string:cancel",
+        "surface": "speechEngineChoices",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-        "anchor": "R.string.cancel",
+        "anchor": "fun speechEngineChoices(",
         "test_ids": [
           "TTS-002",
           "TTS-003"
         ]
       },
+      {
+        "surface": "needsSpeechEngineChoice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
+        "anchor": "fun needsSpeechEngineChoice(",
+        "test_ids": [
+          "TTS-002"
+        ]
+      }
+    ],
+    "settings_controls": [
       {
         "surface": "string:refresh",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
@@ -90,15 +99,6 @@
         "surface": "string:speech_settings_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
         "anchor": "R.string.speech_settings_failed",
-        "test_ids": [
-          "TTS-002",
-          "TTS-003"
-        ]
-      },
-      {
-        "surface": "string:theme_system",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-        "anchor": "R.string.theme_system",
         "test_ids": [
           "TTS-002",
           "TTS-003"
@@ -309,6 +309,30 @@
         "test_ids": [
           "TTS-002",
           "TTS-003"
+        ]
+      },
+      {
+        "surface": "string:tts_settings_engine_system_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
+        "anchor": "R.string.tts_settings_engine_system_default",
+        "test_ids": [
+          "TTS-002"
+        ]
+      },
+      {
+        "surface": "string:tts_settings_engine_not_chosen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
+        "anchor": "R.string.tts_settings_engine_not_chosen",
+        "test_ids": [
+          "TTS-002"
+        ]
+      },
+      {
+        "surface": "string:speech_choose_engine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
+        "anchor": "R.string.speech_choose_engine",
+        "test_ids": [
+          "TTS-002"
         ]
       }
     ],

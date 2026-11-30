@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderChoice.kt",
         "anchor": "internal fun <T> FolderChoice(",
         "test_ids": [
-          "FLD-004"
+          "FLD-004",
+          "FLD-013"
         ]
       },
       {
@@ -40,7 +41,7 @@
       {
         "surface": "Folder-choice popup visibility and scroll boundaries",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderChoice.kt",
-        "anchor": "stableRenderTarget = true",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "FLD-004",
           "SCR-001",

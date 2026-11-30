@@ -51,15 +51,34 @@ internal class WhiteNoiseJourneys {
     private var surfaceLogMarker: String? = null
 
     /** Initializes the real fixture before Macrobenchmark resets compilation and starts tracing. */
-    fun prepareAuthenticatedChatList() {
+    fun prepareAuthenticatedChatList(requireAvatarPack: Boolean = false) {
+        val marker =
+            if (requireAvatarPack) {
+                device.executeShellCommand("am force-stop ${BenchmarkConfig.TARGET_PACKAGE}")
+                "group-pixel-fixture-${SystemClock.elapsedRealtimeNanos()}".also {
+                    device.executeShellCommand("log -t $SURFACE_MARKER_TAG -p i $it")
+                }
+            } else {
+                null
+            }
         val component = "${BenchmarkConfig.TARGET_PACKAGE}/dev.ipf.whitenoise.android.MainActivity"
         val launchOutput = device.executeShellCommand("am start -W -n $component")
         check(launchOutput.lineSequence().any { it.trim() == "Status: ok" }) {
             "Benchmark target preflight launch failed: $launchOutput"
         }
         waitForTag(PerformanceTags.NEW_MESSAGE, STARTUP_TIMEOUT_MS)
+        if (marker != null) requireStartupAvatarPack(marker)
         check(device.pressHome()) { "Failed to return home after benchmark fixture preflight." }
         device.waitForIdle()
+    }
+
+    private fun requireStartupAvatarPack(marker: String) {
+        val lines = device.executeShellCommand("logcat -d -s WNStartupAvatars:I $SURFACE_MARKER_TAG:I").lines()
+        val markerLine = lines.indexOfLast { it.contains(marker) }
+        val restored = lines.drop(markerLine + 1).any { it.contains("group pixels restored from startup pack") }
+        check(markerLine >= 0 && restored) {
+            "Open the fixture chat list with a stored group picture among its first rows before collecting startup."
+        }
     }
 
     fun MacrobenchmarkScope.launchToChatList() {
@@ -73,8 +92,7 @@ internal class WhiteNoiseJourneys {
      * has already validated the fixture outside the measured trace.
      *
      * Macrobenchmark's cold-start wrapper force-stops the target between setup
-     * and measurement. Waiting for a test selector here would make that
-     * selector part of the measured journey and can outlive the startup metric.
+     * and measurement. The caller separately checks the useful local surface.
      */
     fun MacrobenchmarkScope.launchForStartupMeasurement() {
         startActivityAndWait()
@@ -195,12 +213,22 @@ internal class WhiteNoiseJourneys {
         waitForVisibleTag(PerformanceTags.OPEN_GROUP_DETAILS)
     }
 
-    /** Requires a known persisted row on the useful list, excluding loading, recovery and false-empty checkpoints. */
+    /** Observes the measured launch without restarting an interrupted target. */
+    fun requireStartupChatList() {
+        checkNotNull(findVisibleTag(PerformanceTags.NEW_MESSAGE, STARTUP_TIMEOUT_MS)) {
+            "The chat list did not become visible after the measured launch."
+        }
+    }
+
+    /**
+     * Requires a known persisted row on the useful list, excluding loading and false-empty checkpoints.
+     * The name must be on or inside a `chat.row.<group id>` row: the empty-list heading can carry the same text.
+     */
     fun requirePopulatedLocalList(groupName: String) {
-        waitForUsefulSurface(BenchmarkUsefulSurface.ChatList)
+        requireStartupChatList()
         checkNotNull(
             device.onElementOrNull(timeoutMs = STARTUP_TIMEOUT_MS) {
-                textAsString() == groupName && isVisibleOnDisplay()
+                textAsString() == groupName && isVisibleOnDisplay() && isOnOrInsideChatRow()
             },
         ) { "The populated local fixture row is absent after startup." }
         listOf("startup-loading", "full-screen-loading", "startup-failure").forEach { tag ->
@@ -1081,6 +1109,14 @@ internal class WhiteNoiseJourneys {
             contentDescription?.toString()?.startsWith(prefix) == true ||
             extras.getCharSequence(COMPOSE_TEST_TAG_KEY)?.toString()?.startsWith(prefix) == true
 
+    private fun AccessibilityNodeInfo.isOnOrInsideChatRow(): Boolean =
+        generateSequence(this) { it.parent }.any { node ->
+            sequenceOf(
+                node.viewIdResourceName,
+                node.extras.getCharSequence(COMPOSE_TEST_TAG_KEY)?.toString(),
+            ).filterNotNull().any(CHAT_ROW_TAG::matches)
+        }
+
     private fun AccessibilityNodeInfo.isVisibleOnDisplay(): Boolean {
         if (!isVisibleToUser) return false
         val nodeBounds = Rect()
@@ -1092,6 +1128,9 @@ internal class WhiteNoiseJourneys {
 
     private companion object {
         const val COMPOSE_TEST_TAG_KEY = "androidx.compose.ui.semantics.testTag"
+
+        /** The app tags each chat-list row `chat.row.<group id hex>`; nested row status tags never match. */
+        val CHAT_ROW_TAG = Regex("chat\\.row\\.[0-9A-Fa-f]+")
         const val BENCHMARK_RECREATE_ACTIVITY_EXTRA =
             "dev.ipf.whitenoise.android.extra.BENCHMARK_RECREATE_ACTIVITY"
         const val PERFORMANCE_TAG_PREFIX = "performance."

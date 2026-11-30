@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.isCanonicalNpub
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorAccountState
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorState
@@ -661,7 +662,7 @@ class PublicKeyCopyPresentationCoverageTest {
                 "ui/conversation/share/UserShare.kt" to
                     """UserShareIdentity\(title, shortened, resolvedName, user\.npub\)""",
                 "ui/group/GroupMembers.kt" to
-                    """val memberNpub = appState\.npubForDisplay\(member\.memberIdHex\)""",
+                    """npub = appState\.npubForDisplay\(member\.memberIdHex\),[\s\S]*?publicKey = keys\.publicKey,""",
                 "ui/group/GroupDetailsScreen.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",

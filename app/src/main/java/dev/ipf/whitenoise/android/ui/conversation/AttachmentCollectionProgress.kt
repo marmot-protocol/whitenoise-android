@@ -16,20 +16,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -43,8 +46,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataDialog
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 
 private val ITEM_LIST_MAX_HEIGHT = 240.dp
 private val SHOW_ITEMS = R.string.attachment_collection_show_items
@@ -68,7 +73,6 @@ internal fun rememberAttachmentCollectionPanels(
     controller: ConversationController,
     mediaSender: ConversationMediaSender,
 ): (@Composable () -> Unit)? {
-    val context = LocalContext.current
     val account = controller.boundAccountRef
     val groupIdHex = controller.group.groupIdHex
     val gone = controller.group.disbanded || controller.group.unrecoverable
@@ -76,8 +80,6 @@ internal fun rememberAttachmentCollectionPanels(
         if (account == null) return@LaunchedEffect
         if (gone) {
             appState.attachmentCollections.invalidateConversation(account, groupIdHex)
-        } else {
-            appState.restoreCollectionOperations(account, groupIdHex, readable = { canReadCollectionUri(context, it) })
         }
     }
     // The caller only learns whether a panel exists, so a progress change recomposes just the panels.
@@ -94,6 +96,9 @@ internal fun rememberAttachmentCollectionPanels(
     val anyShown by presence.first.collectAsState(initial = presence.second)
     if (!anyShown) return null
     return {
+        val promptScope = rememberCoroutineScope()
+        ComposerPdfMetadataDialog(mediaSender.collectionResumePdfChoices)
+        DisposableEffect(mediaSender) { onDispose { mediaSender.collectionResumePdfChoices.cancel() } }
         val current by operations.collectAsState()
         visible(current).forEach { operation ->
             AttachmentCollectionProgress(
@@ -105,8 +110,10 @@ internal fun rememberAttachmentCollectionPanels(
                         },
                         onSkipChunk = { appState.launchMutation { controller.skipCollectionChunk(operation.id, it) } },
                         onCancel = { appState.launchMutation { controller.cancelCollection(operation.id) } },
-                        onResume = { mediaSender.resumeCollection(operation.id) },
-                        onDiscard = { appState.attachmentCollections.discard(operation.id) },
+                        onResume = {
+                            mediaSender.resumeCollection(operation.id, canAskForPdfConsent = { promptScope.isActive })
+                        },
+                        onDiscard = { appState.discardCollection(operation.id) },
                     ),
                 modifier = Modifier.padding(8.dp),
             )
@@ -125,12 +132,16 @@ internal fun canReadCollectionUri(
 
 /** Whether an operation deserves a panel: several chunks, or any state the user must act on. */
 internal fun AttachmentCollectionOperation.needsPanel(): Boolean =
-    chunks.size > 1 || phase == CollectionOperationPhase.BLOCKED || phase == CollectionOperationPhase.PAUSED
+    !cleanupOnly &&
+        phase != CollectionOperationPhase.FINISHED &&
+        (chunks.size > 1 || phase == CollectionOperationPhase.BLOCKED || phase == CollectionOperationPhase.PAUSED)
 
 /**
  * The composer-side progress panel for one collection send: aggregate `sent / total` with a monotonic bar,
- * a status line when a failed chunk blocks the rest or a restart paused it, the matching actions, and an
- * expandable virtualized list of every item with its own state and, when failed, its own Retry.
+ * a status line when a restart paused it, the matching actions, and an expandable virtualized list of every
+ * item with its own state and, when failed, its own Retry. A send that a failed chunk blocks shrinks to one
+ * compact line with Retry, keeping the explanation, Skip, Cancel and the items behind Details, so the
+ * composer stays usable.
  */
 @Composable
 internal fun AttachmentCollectionProgress(
@@ -138,36 +149,89 @@ internal fun AttachmentCollectionProgress(
     actions: AttachmentCollectionPanelActions,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
-    val phase = operation.phase
-    val title =
-        if (phase == CollectionOperationPhase.PAUSED) {
-            stringResource(R.string.attachment_collection_paused, operation.published, operation.total)
-        } else {
-            stringResource(R.string.attachment_collection_progress, operation.published, operation.total)
+    // The failed chunk that holds the rest of the send, or null when nothing is blocked.
+    val blocked =
+        operation.nextChunk?.takeIf {
+            operation.phase == CollectionOperationPhase.BLOCKED && it.state == CollectionChunkState.FAILED
         }
+    // Items opened while the send ran stay separate from a later block's Details, which start collapsed (#4161).
+    var expanded by rememberSaveable(operation.id, blocked != null) { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxWidth().testTag("conversation.attachment.collection.panel"),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
     ) {
         Column(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = if (blocked != null) 4.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(stringResource(if (expanded) R.string.attachment_collection_hide_items else SHOW_ITEMS))
+            if (blocked == null) {
+                AttachmentCollectionHeader(operation, expanded) { expanded = !expanded }
+            } else {
+                AttachmentCollectionBlockedLine(operation, expanded, { actions.onRetryChunk(blocked.id) }) {
+                    expanded = !expanded
                 }
             }
-            LinearProgressIndicator(
-                progress = { operation.settled.toFloat() / operation.total.coerceAtLeast(1) },
-                modifier = Modifier.fillMaxWidth().testTag("conversation.attachment.collection.progress"),
-            )
-            AttachmentCollectionStatus(operation)
-            AttachmentCollectionActionRow(operation, actions)
+            if (blocked == null || expanded) {
+                AttachmentCollectionStatus(operation)
+                AttachmentCollectionActionRow(operation, actions)
+            }
             if (expanded) AttachmentCollectionItemList(operation, actions)
+        }
+    }
+}
+
+/** The `sent / total` title with the item toggle and the monotonic progress bar of a running or paused send. */
+@Composable
+private fun AttachmentCollectionHeader(
+    operation: AttachmentCollectionOperation,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val title =
+        if (operation.phase == CollectionOperationPhase.PAUSED) {
+            stringResource(R.string.attachment_collection_paused, operation.published, operation.total)
+        } else {
+            stringResource(R.string.attachment_collection_progress, operation.published, operation.total)
+        }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = onToggle) {
+            Text(stringResource(if (expanded) R.string.attachment_collection_hide_items else SHOW_ITEMS))
+        }
+    }
+    LinearProgressIndicator(
+        progress = { operation.settled.toFloat() / operation.total.coerceAtLeast(1) },
+        modifier = Modifier.fillMaxWidth().testTag("conversation.attachment.collection.progress"),
+    )
+}
+
+/**
+ * One line for a blocked send: how many items were not sent out of the whole set, the one Retry that
+ * sends them on, and Details for the explanation, the other choices and every item.
+ */
+@Composable
+private fun AttachmentCollectionBlockedLine(
+    operation: AttachmentCollectionOperation,
+    expanded: Boolean,
+    onRetry: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    // Skipped and cancelled items were not sent either, so only published items are left out.
+    val unsent = operation.total - operation.published
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("conversation.attachment.collection.blocked"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.attachment_collection_not_sent, unsent, operation.total),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        TextButton(onClick = onToggle) {
+            Text(stringResource(if (expanded) R.string.attachment_collection_hide_details else R.string.details))
         }
     }
 }
@@ -189,7 +253,7 @@ private fun AttachmentCollectionStatus(operation: AttachmentCollectionOperation)
     }
 }
 
-/** Resume and Discard for a paused operation, Retry, Skip and Cancel for a blocked one, Cancel otherwise. */
+/** Resume and Discard for a paused operation, Skip and Cancel for a blocked one (its line has Retry), else Cancel. */
 @Composable
 private fun AttachmentCollectionActionRow(
     operation: AttachmentCollectionOperation,
@@ -200,10 +264,11 @@ private fun AttachmentCollectionActionRow(
         when {
             operation.phase == CollectionOperationPhase.PAUSED -> {
                 TextButton(onClick = actions.onResume) { Text(stringResource(R.string.attachment_collection_resume)) }
-                TextButton(onClick = actions.onDiscard) { Text(stringResource(R.string.discard)) }
+                if (operation.canDiscard) {
+                    TextButton(onClick = actions.onDiscard) { Text(stringResource(R.string.discard)) }
+                }
             }
             blocked != null -> {
-                TextButton(onClick = { actions.onRetryChunk(blocked.id) }) { Text(stringResource(R.string.retry)) }
                 TextButton(onClick = { actions.onSkipChunk(blocked.id) }) {
                     Text(stringResource(R.string.attachment_collection_skip_failed))
                 }

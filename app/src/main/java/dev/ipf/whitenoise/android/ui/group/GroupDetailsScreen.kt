@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -107,6 +106,7 @@ import dev.ipf.whitenoise.android.state.stepDownAsAdmin
 import dev.ipf.whitenoise.android.state.transferAdmin
 import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.updateMessageRetention
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
@@ -119,9 +119,9 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.ErrorCallout
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
-import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -132,10 +132,12 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.medialibrary.MediaLibraryRoute
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
-import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaSection
+import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
@@ -260,6 +262,8 @@ internal fun GroupDetailsScreen(
     onAutoOpenMembersConsumed: () -> Unit = {},
     // Close details and raise the conversation's message search.
     onOpenSearch: (() -> Unit)? = null,
+    onOpenActivity: (() -> Unit)? = null,
+    activityTitle: String? = null,
     onStartGroupWithPeer: (RecipientSearch.Candidate) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
 ) {
@@ -305,14 +309,14 @@ internal fun GroupDetailsScreen(
             BackHandler { onBack() }
             return@PreparedGroupAvatarContent
         }
-        var showChatRelays by remember(controller) { mutableStateOf(false) }
+        val subScreens = rememberChatDetailsSubScreens(controller) // On the shell's route stack inside the shell.
         var showEditGroup by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var showGroupInfo by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var showNotificationSettings by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showGroupInfo = subScreens.current == ChatDetailsDestination.GroupInfo
+        val showNotificationSettings = subScreens.current == ChatDetailsDestination.NotificationSettings
         var showVibrationPatternDialog by remember { mutableStateOf(false) }
         var showDmAddToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var mediaLibraryCategory by remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
-        var showBubbleColors by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showBubbleColors = subScreens.current == ChatDetailsDestination.BubbleColors
         var showFolderCreate by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var addingDmPeerToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         // A requested picker stays closed until the roster is authoritative. This
@@ -506,7 +510,7 @@ internal fun GroupDetailsScreen(
                 showAddMember && canAdministerMembers -> "add-members"
                 showGroupInfo -> "group-info"
                 membersExpanded && !isDm -> "members"
-                showChatRelays -> "relays"
+                subScreens.current == ChatDetailsDestination.Relays -> "relays"
                 else -> "details"
             }
         val detailsOwner = controller to appState.runtimeGeneration
@@ -787,6 +791,7 @@ internal fun GroupDetailsScreen(
         }
 
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
+        val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
         val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
         val autoReadOverride =
             remember(ttsAutoReadPrefs, appState.activeAccountRef, controller.group.groupIdHex) {
@@ -815,6 +820,7 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 MediaLibraryRoute(
                     tiles = sharedMediaTiles,
+                    history = sharedAttachmentHistory,
                     controller = controller,
                     appState = appState,
                     category = category,
@@ -826,11 +832,11 @@ internal fun GroupDetailsScreen(
         }
 
         if (showBubbleColors) {
-            BackHandler { showBubbleColors = false }
+            BackHandler { subScreens.close() }
             detailsRoute {
                 ChatBubbleColorsScreen(
                     appState = appState,
-                    onBack = { showBubbleColors = false },
+                    onBack = subScreens::close,
                     groupIdHex = controller.group.groupIdHex,
                     destination = "bubble-colors",
                 )
@@ -841,7 +847,7 @@ internal fun GroupDetailsScreen(
         MuteDurationHost(muteControl)
 
         if (showNotificationSettings) {
-            BackHandler { showNotificationSettings = false }
+            BackHandler { subScreens.close() }
             detailsRoute {
                 ConversationNotificationSettingsScreen(
                     appState = appState,
@@ -854,7 +860,7 @@ internal fun GroupDetailsScreen(
                     muteExpiryMillis = muteControl.mutedUntilMs,
                     notifyForMode = muteControl.restoreMode,
                     vibrationPattern = conversationVibrationPattern,
-                    onBack = { showNotificationSettings = false },
+                    onBack = subScreens::close,
                     onToggleMute = { turnOn ->
                         if (turnOn) muteControl.requestMute() else muteControl.unmute()
                     },
@@ -995,12 +1001,12 @@ internal fun GroupDetailsScreen(
         }
 
         if (showGroupInfo) {
-            BackHandler { showGroupInfo = false }
+            BackHandler { subScreens.close() }
             detailsRoute {
                 GroupInfoScreen(
                     groupIdHex = controller.group.groupIdHex,
                     nostrGroupIdHex = controller.group.nostrGroupIdHex,
-                    onBack = { showGroupInfo = false },
+                    onBack = subScreens::close,
                 )
             }
             return@PreparedGroupAvatarContent
@@ -1593,14 +1599,14 @@ internal fun GroupDetailsScreen(
             }
             return@PreparedGroupAvatarContent
         }
-        if (showChatRelays) {
-            BackHandler { showChatRelays = false }
+        if (subScreens.current == ChatDetailsDestination.Relays) {
+            BackHandler { subScreens.close() }
             detailsRoute {
                 GroupRelaySettingsScreen(
                     relays = controller.group.relays,
                     isDm = isDm,
                     isAdmin = controller.isSelfAdmin,
-                    onBack = { showChatRelays = false },
+                    onBack = subScreens::close,
                     feedback = groupFeedback,
                 )
             }
@@ -1614,12 +1620,15 @@ internal fun GroupDetailsScreen(
                 scrollBehavior = detailsScrollBehavior,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 topBar = {
-                    TopAppBar(
+                    WhiteNoiseTopBar(
+                        title = conversationTitle,
+                        onBack = onBack,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier =
                             Modifier.onGloballyPositioned {
                                 headerBottom = it.positionInWindow().y + it.size.height
                             },
-                        title = {
+                        titleContent = {
                             if (showHeaderIdentity) {
                                 Row(
                                     modifier = Modifier.testTag("chat_info.header_identity"),
@@ -1638,7 +1647,7 @@ internal fun GroupDetailsScreen(
                                             followedAccount = controller.avatarAccount?.takeIf { isDm },
                                         )
                                     }
-                                    Text(
+                                    EmojiLabel(
                                         conversationTitle,
                                         modifier = Modifier.weight(1f).testTag("chat_info.header_name"),
                                         maxLines = 1,
@@ -1646,20 +1655,6 @@ internal fun GroupDetailsScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                     )
                                 }
-                            }
-                        },
-                        scrollBehavior = LocalWhiteNoiseHeaderScroll.current,
-                        colors =
-                            androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            ),
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    painterResource(R.drawable.ic_arrow_back),
-                                    contentDescription = stringResource(R.string.back),
-                                )
                             }
                         },
                     )
@@ -1740,7 +1735,7 @@ internal fun GroupDetailsScreen(
                         addMembersEnabled = canAdministerMembers && !mutationsBlocked,
                         muteControl = muteControl,
                         disappearingState =
-                            disappearingMessagesLabel(controller.group.disappearingMessageSecs.toLong()),
+                            disappearingMessagesLabel(controller.group.disappearingMessageSecs),
                         disappearingEnabled = disappearingTimerEditable(canEdit, mutationsBlocked),
                         onOpenDisappearing = { showDisappearingPicker = true },
                         onOpenSearch = onOpenSearch,
@@ -1842,9 +1837,10 @@ internal fun GroupDetailsScreen(
                         }
                     }
 
-                    SharedMediaSection(
+                    SharedContentCategories(
                         tiles = sharedMediaTiles,
-                        onOpenCategory = { mediaLibraryCategory = it },
+                        history = sharedAttachmentHistory,
+                        onOpen = { mediaLibraryCategory = it },
                         modifier = Modifier.testTag("chat_info.shared_media"),
                     )
 
@@ -1981,7 +1977,7 @@ internal fun GroupDetailsScreen(
                                 context = rowContext,
                                 title = stringResource(R.string.sounds_and_notifications),
                                 routeKey = "notifications",
-                                onClick = { showNotificationSettings = true },
+                                onClick = { subScreens.open(ChatDetailsDestination.NotificationSettings) },
                                 modifier = Modifier.performanceTestTag(PerformanceTestTags.GROUP_NOTIFICATION_SETTINGS),
                                 value =
                                     conversationNotificationSummary(
@@ -1992,12 +1988,13 @@ internal fun GroupDetailsScreen(
                                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
                             )
                         }
+                        if (onOpenActivity != null) agentActivityDetailsRow(activityTitle, onOpenActivity)
                         row("bubble_colors") { rowContext ->
                             SettingsLink(
                                 context = rowContext,
                                 title = stringResource(R.string.chat_bubble_colors),
                                 routeKey = "bubble-colors",
-                                onClick = { showBubbleColors = true },
+                                onClick = { subScreens.open(ChatDetailsDestination.BubbleColors) },
                                 leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
                             )
                         }
@@ -2029,7 +2026,7 @@ internal fun GroupDetailsScreen(
 
                     DisappearingTimerEditor(
                         open = showDisappearingPicker,
-                        currentSecs = controller.group.disappearingMessageSecs.toLong(),
+                        currentSecs = controller.group.disappearingMessageSecs,
                         editable = disappearingTimerEditable(canEdit, mutationsBlocked),
                         identity = ownIdentity,
                         resetKeys = arrayOf(controller, appState.activeAccountRef, appState.runtimeGeneration),
@@ -2188,7 +2185,7 @@ internal fun GroupDetailsScreen(
                                 title = stringResource(groupRelaysTitleRes(isDm)),
                                 routeKey = "relays",
                                 explanation = stringResource(R.string.explanation_chat_info_relays),
-                                onClick = { showChatRelays = true },
+                                onClick = { subScreens.open(ChatDetailsDestination.Relays) },
                                 modifier = Modifier.testTag("chat_info.relays"),
                                 subtitle = pluralStringResource(R.plurals.chat_relay_count, relayCount, relayCount),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
@@ -2200,7 +2197,7 @@ internal fun GroupDetailsScreen(
                                     context = rowContext,
                                     title = stringResource(R.string.developer_tools),
                                     routeKey = "group-info",
-                                    onClick = { showGroupInfo = true },
+                                    onClick = { subScreens.open(ChatDetailsDestination.GroupInfo) },
                                     modifier = Modifier.testTag("chat_info.developer_tools"),
                                     leading = {
                                         SettingsLeadingIcon(R.drawable.ic_bug_report)
@@ -2404,7 +2401,7 @@ internal fun GroupDetailsScreen(
                                     context = rowContext,
                                     title = stringResource(R.string.developer_tools),
                                     routeKey = "group-info",
-                                    onClick = { showGroupInfo = true },
+                                    onClick = { subScreens.open(ChatDetailsDestination.GroupInfo) },
                                     modifier = Modifier.testTag("chat_info.developer_tools"),
                                     leading = {
                                         SettingsLeadingIcon(R.drawable.ic_bug_report)

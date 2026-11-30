@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -76,23 +76,19 @@ import dev.ipf.whitenoise.android.state.ChatListBatchOutcome
 import dev.ipf.whitenoise.android.state.ChatListBatchResult
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.LocalChatDeleteObserver
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.activeAccountMessageCount
 import dev.ipf.whitenoise.android.state.chatFolderSource
-import dev.ipf.whitenoise.android.state.deleteLocalChatsBatch
 import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.loadEarlierChats
 import dev.ipf.whitenoise.android.state.loadMoreChats
 import dev.ipf.whitenoise.android.state.loadMoreFolderChats
-import dev.ipf.whitenoise.android.state.localDeleteBatchRetryNotice
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
-import dev.ipf.whitenoise.android.state.presentStoppedLocalChatDeleteBatch
 import dev.ipf.whitenoise.android.state.readAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.reportVisibleChat
@@ -100,9 +96,6 @@ import dev.ipf.whitenoise.android.state.reportVisibleFolderChat
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
-import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
-import dev.ipf.whitenoise.android.ui.chats.newchat.GroupReviewDestinationIdentity
-import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -112,7 +105,6 @@ import dev.ipf.whitenoise.android.ui.common.RetainedGroupAvatarPreparation
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.loadFailurePlacement
-import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberScrollEdgeFadeMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -121,6 +113,7 @@ import dev.ipf.whitenoise.android.ui.conversation.PlaybackTransportBar
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
 import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
+import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFoldersScreen
 import kotlinx.coroutines.delay
@@ -211,18 +204,19 @@ internal fun ChatsScreen(
     onGroupCreateFlowSuperseded: () -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
     onFirstRunHelp: ((Boolean) -> Unit)? = null,
+    onSavePrivateKey: (() -> Unit)? = null,
+    chatsActive: () -> Boolean = { true },
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
     }
     val groupTitleCopy = rememberGroupTitleCopy()
     var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
+    val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
-    var newChatFlowOriginHead by
-        remember(appState.activeAccountRef, appState.runtimeGeneration) {
-            mutableStateOf<ChatListReturnHead?>(null)
-        }
+    val newChatFlowOriginHeadState =
+        rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
     var actionSheetChatId by
         remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
     val actionMenuOwner =
@@ -580,10 +574,11 @@ internal fun ChatsScreen(
     LaunchedEffect(completeSelectAllScope) { completeSelection = null }
     // A confirmation still holding the previous account's or list variant's rows must not survive
     // into the next one, where those rows are not even addressable.
-    var pendingBulkDelete by
+    val pendingBulkDeleteState =
         remember(appState.activeAccountRef, appState.runtimeGeneration, showArchived) {
             mutableStateOf<PendingLocalChatDelete?>(null)
         }
+    var pendingBulkDelete by pendingBulkDeleteState
     val searchFocusRequester = rememberGlobalSearchShortcut(searchOpen, selectionMode, onGlobalSearchStateChange)
     val scope = rememberCoroutineScope()
 
@@ -837,7 +832,7 @@ internal fun ChatsScreen(
         }
     // Pending until the session adopts this query, and on a return to a held session (#1945) until its first
     // recheck lands, so a restored deep viewport never measures a shorter list and no row unverified since the
-    // reader came back is shown. Rows of an older query are never shown.
+    // reader came back is shown. An older query's rows stay listed only while just the typed text changed.
     // A failed recheck stays pending too, so a restored deep anchor keeps its guard until Retry succeeds.
     val messageResultsPending =
         messageResultsMode &&
@@ -941,7 +936,8 @@ internal fun ChatsScreen(
             runtimeGeneration = appState.runtimeGeneration,
             showArchived = showArchived,
         )
-    val chatListState = searchViewport?.listState(showArchived) ?: key(viewportOwner) { rememberLazyListState() }
+    val chatListState = searchViewport?.listState(showArchived) ?: key(viewportOwner) { rememberChatAvatarListState() }
+    val avatarVisibleKeys = rememberChatAvatarVisibleKeys(chatListState)
     // Active/archived viewports keep separate scrolling; only decorative fades share the account lifetime.
     val edgeFadeMotion = rememberScrollEdgeFadeMotion(appState.activeAccountRef to appState.runtimeGeneration)
     val folderArrival =
@@ -1028,15 +1024,7 @@ internal fun ChatsScreen(
                         rows
                     }
                 }
-            if (searchActive) {
-                rows
-            } else {
-                sortFolderChats(
-                    rows,
-                    selectedFolder?.sort ?: dev.ipf.whitenoise.android.state.ChatFolderSort.RECENT,
-                    appState.activeAccount?.accountIdHex,
-                ) { chatListItemDisplayTitle(it, appState, groupTitleCopy) }
-            }
+            if (searchActive) rows else sortChatListFolderRows(rows, selectedFolder?.sort, appState, groupTitleCopy)
         }
     RecordUnreadFilterFirstResultFrame(
         active = unreadOnly,
@@ -1116,49 +1104,16 @@ internal fun ChatsScreen(
                 )
             }
 
-    /** The visible filtered head the return scroll compares against, or null for archived and advanced views. */
-    fun visibleReturnHead(): ChatListReturnHead? {
-        val ordinaryView = !showArchived && !advancedFolder
-        return if (ordinaryView) chatListReturnHead(visibleItems) else null
-    }
-
-    /** Opens a chat from the visible list, remembering the list head for the return scroll. */
-    fun openGroupFromVisibleList(
-        item: ChatListItem,
-        focusMessageId: String?,
-        justCreated: Boolean,
-    ) {
-        onOpenGroup(item, focusMessageId, justCreated, visibleReturnHead())
-    }
-
-    // Taken while the list is still on screen, since it may already include the new chat
-    // by the time the flow completes (#3529).
-    var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<NewMessageFlowLaunch?>(null)
-    }
-    val openNewMessageFlow = {
-        newChatFlowOriginHead = visibleReturnHead()
-        showNewChatFlow = true
-    }
-
-    /** The head a chat created through New Message returns against, preferring the one held when it opened. */
-    fun newChatFlowReturnHead(): ChatListReturnHead? = newChatFlowOriginHead ?: visibleReturnHead()
-
-    /** Opens the chat a search result came from, among [chats], focused on that result's message. */
-    fun openSearchMessage(
-        groupIdHex: String,
-        messageIdHex: String,
-        chats: List<ChatListItem> = sourceList,
-    ) {
-        val canonical = canonicalChatListGroupId(groupIdHex)
-        val item =
-            chats.firstOrNull { canonicalChatListGroupId(it.group.groupIdHex) == canonical }
-                ?: run {
-                    appState.present(R.string.toast_original_message_unavailable)
-                    return
-                }
-        openGroupFromVisibleList(item, messageIdHex, false)
-    }
+    val chatNavigation =
+        rememberChatListNavigation(
+            visibleItems = visibleItems,
+            showArchived = showArchived,
+            advancedFolder = advancedFolder,
+            appState = appState,
+            onOpenGroup = onOpenGroup,
+        )
+    val newChatFlowHead =
+        rememberChatListNewChatFlowHead(newChatFlowOriginHeadState, visibleItems, showArchived, advancedFolder)
 
     /** Remembers a chat or profile opened from global search for the blank search page (#4004). */
     fun recordSearchOpen(entry: GlobalSearchRecent) {
@@ -1171,6 +1126,17 @@ internal fun ChatsScreen(
             if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)
         onPresentProfile(npub, visibleHead)
     }
+
+    // Taken while the list is still on screen, since it may already include the new chat
+    // by the time the flow completes (#3529).
+    var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
+        mutableStateOf<NewMessageFlowLaunch?>(null)
+    }
+    val openNewMessageFlow = {
+        newChatFlowHead.captureNewChatFlowOriginHead()
+        showNewChatFlow = true
+    }
+
     LaunchedEffect(visibleChatIds, selectionMode, completeSelection) {
         if (!selectionMode) return@LaunchedEffect
         if (selectedChatIds.isEmpty()) completeSelection = null
@@ -1638,14 +1604,14 @@ internal fun ChatsScreen(
                     onOpenConversation = { item, justCreated ->
                         showNewChatFlow = false
                         newChatFlowLaunch = null
-                        onOpenGroup(item, null, justCreated, newChatFlowReturnHead())
+                        onOpenGroup(item, null, justCreated, newChatFlowHead.newChatFlowReturnHead())
                     },
                     onClose = dismiss,
                     onGroupCreateSubmitted = onGroupCreateSubmitted,
                     onGroupCreateCompletedOpen = { item, requestToken ->
                         showNewChatFlow = false
                         newChatFlowLaunch = null
-                        onGroupCreateCompletedOpen(item, requestToken, newChatFlowReturnHead())
+                        onGroupCreateCompletedOpen(item, requestToken, newChatFlowHead.newChatFlowReturnHead())
                     },
                 )
             }
@@ -1691,13 +1657,13 @@ internal fun ChatsScreen(
     }
 
     // Consent belongs to the unobstructed Chats list, after all account setup.
-    // Keep its request in the app root so leaving Chats never consumes the choice.
-    val anotherSheetVisible =
+    fun otherSheetOpen(): Boolean =
         actionSheetChatId != null ||
             folderHandoff.pickerChatIds != null ||
             pendingBulkDelete != null ||
-            pendingLeaveAndDelete != null
-    if (!showNewChatFlow && !anotherSheetVisible && !globalSearchPresentationState.filterSheetOpen) {
+            pendingLeaveAndDelete != null ||
+            accountSheets.isOpen
+    if (!showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen) {
         diagnosticsPrompt()
     }
 
@@ -1720,7 +1686,7 @@ internal fun ChatsScreen(
     }
     val openMessageResult by rememberUpdatedState<(GlobalSearchResult) -> Unit> { result ->
         searchViewport?.selection?.selected = GlobalSearchSelectedResult(result.groupIdHex, result.messageIdHex)
-        openSearchMessage(result.groupIdHex, result.messageIdHex, messageResultChats)
+        chatNavigation.openSearchMessage(result.groupIdHex, result.messageIdHex, messageResultChats)
     }
     val messageResultsActions =
         remember(messageResults, scopeFailed, completeScopeState) {
@@ -1813,7 +1779,7 @@ internal fun ChatsScreen(
                     menuActionsCurrent() && swipeEnabled && visible && appState.swipePreferences.state == swipeSettings
                 }
                 ChatSwipeActions(
-                    owner = listOf(controller, rowId, menuAccount, menuRuntime, item.actions, item.projection),
+                    owner = rememberOwner(controller, rowId, menuAccount, menuRuntime, item.actions, item.projection),
                     settings = swipeSettings,
                     enabled = swipeEnabled,
                     leftAllowed = chatSwipeAllowed(swipeSettings.chatLeft, item, appState.activeAccount?.accountIdHex),
@@ -1891,7 +1857,7 @@ internal fun ChatsScreen(
                             if (menuActionsCurrent()) {
                                 if (searchActive) recordSearchOpen(GlobalSearchRecent.Chat(item.group.groupIdHex))
                                 searchViewport?.selection?.selected = GlobalSearchSelectedResult()
-                                openGroupFromVisibleList(item, null, false)
+                                chatNavigation.openGroupFromVisibleList(item, null, false)
                             }
                         },
                         onOpenProfile = { npub ->
@@ -2032,16 +1998,16 @@ internal fun ChatsScreen(
         }
 
     Scaffold(
-        // The body frame places this screen's banner slot below the playback strip instead.
         topNoticeSlot = false,
         topBar = {
             val connectivityState = rememberChatListConnectivityState(appState, controller)
-            Column {
+            Column(Modifier.conversationRouteHeaderMotion()) {
                 if (selectionMode) {
                     ChatListSelectionBar(onClose = ::clearSelection)
                 } else {
                     ChatListTopBar(
                         appState = appState,
+                        accountSheets = accountSheets,
                         retainedAccountAvatars = retainedAccountAvatars,
                         searchOpen = searchOpen,
                         searchQuery = searchQuery,
@@ -2355,17 +2321,27 @@ internal fun ChatsScreen(
                 // body frame's banner slot must not pad for them again (#3312).
                 .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
-            // Chats reset and folder management remain available with an empty list.
-            // Native folder models still own visibility/counts; this row stays above list/empty-state swaps.
-            // The prototype swaps the whole top column for the search bar and its mode chips, so the
-            // folder pills leave with it and come back when search closes.
-            if (appState.activeAccountRef != null && !searchOpen) {
-                key(appState.activeAccountRef, appState.runtimeGeneration) {
+            // Folder chips stay available above the empty list and yield to the search bar.
+            val folderAccount = appState.activeAccountRef
+            if (folderAccount != null && !searchOpen) {
+                key(folderAccount, appState.runtimeGeneration) {
+                    val selectFolder =
+                        rememberChatFolderAvatarSelection(appState, folderAccount, onSelectFolder) { id ->
+                            val rule = id?.let { appState.chatFolderPreferences.folderRule(folderAccount, it) }
+                            val source = chatFolderSource(rule, folderActiveItems, folderArchivedItems)
+                            val candidates = restrictToChatIds(source, id?.let { resolveFolderChatIds(it) })
+                            val sort = accountFolders.firstOrNull { it.id == id }?.sort
+                            val archived = rule?.smartFilter == null && rule?.archivedOnly == true
+                            val target =
+                                if (archived == showArchived) chatListState else searchViewport?.listState(archived)
+                            val ranked = sortChatListFolderRows(candidates, sort, appState, groupTitleCopy)
+                            folderAvatarViewport(ranked, target)
+                        }
                     ChatListFilterChips(
                         chips = folderChipModels,
                         chatsUnreadCount = appState.activeAccountMessageCount(),
                         selectedFolderId = selectedFolderId,
-                        onSelect = onSelectFolder,
+                        onSelect = selectFolder,
                         onEditFolder = { folderHandoff.editingFolderId = it },
                         onManageFolders = {
                             val sameOwner =
@@ -2410,7 +2386,7 @@ internal fun ChatsScreen(
                 existingDirectChat = { npub -> appState.existingDirectChat(npub) },
                 onOpenChat = { chat ->
                     recordSearchOpen(GlobalSearchRecent.Chat(chat.group.groupIdHex))
-                    openGroupFromVisibleList(chat, null, false)
+                    chatNavigation.openGroupFromVisibleList(chat, null, false)
                 },
                 onOpenProfile = { npub ->
                     recordSearchOpen(GlobalSearchRecent.Profile(npub))
@@ -2423,7 +2399,7 @@ internal fun ChatsScreen(
                 visible = globalSearchRecentsVisible(globalSearchState) && !selectionMode,
                 controller = controller,
                 appState = appState,
-                onOpenChat = { chat -> openGroupFromVisibleList(chat, null, false) },
+                onOpenChat = { chat -> chatNavigation.openGroupFromVisibleList(chat, null, false) },
                 onOpenProfile = ::presentProfileFromVisibleList,
             )
             ChatListBodyFrame(
@@ -2438,6 +2414,7 @@ internal fun ChatsScreen(
                 },
                 notice = {
                     ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList.isNotEmpty())
+                    ChatListReminders(appState, controller, showChatListNotices, onSavePrivateKey)
                 },
             ) {
                 val unreadOwnerAvailable =
@@ -2445,7 +2422,19 @@ internal fun ChatsScreen(
                         !appState.signOutInProgress &&
                         !appState.wipeInProgress
                 val unreadActionsAvailable = !searchOpen && !selectionMode && unreadOwnerAvailable
+                val otherScope = searchOpen || searchActive || showArchived || unreadOnly || selectedFolderId != null
+                val firstRunHelp = onFirstRunHelp.takeIf { controller.showsFirstRun(sourceList.isEmpty(), otherScope) }
                 key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen) {
+                    val listEmpty = visibleItems.isEmpty()
+                    val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
+                    val unreadRefreshPending = unreadOnly && completeUnreadSnapshot == null
+                    val failedUnreadSnapshot = unreadOnly && unreadReadFailed
+                    val loadingSource = controller.isLoading && sourceList.isEmpty()
+                    val blockingLoad = loadFailurePlacement == LoadFailurePlacement.FullScreen
+                    val activeEmptyPageScroll =
+                        emptyPageScroll.takeUnless {
+                            unreadRefreshPending || failedUnreadSnapshot || loadingSource || blockingLoad
+                        }
                     ChatListUnreadPullSurface(
                         unreadOnly = unreadOnly,
                         actionsAvailable = unreadActionsAvailable,
@@ -2455,23 +2444,14 @@ internal fun ChatsScreen(
                                 actionSheetChatId == null &&
                                 !actionMenuOwner.pointerHeld,
                         atTop = {
-                            chatListUnreadPullArmed(
-                                unreadOnly = unreadOnly,
-                                listEmpty = visibleItems.isEmpty(),
-                                hasEarlierChats = hasEarlierChats,
-                                scrollInProgress = chatListState.isScrollInProgress,
-                                firstVisibleItemIndex = chatListState.firstVisibleItemIndex,
-                                firstVisibleItemScrollOffset = chatListState.firstVisibleItemScrollOffset,
-                            )
+                            chatListState.unreadPullArmed(unreadOnly, listEmpty, hasEarlierChats, activeEmptyPageScroll)
                         },
                         onUnreadOnlyChange = { setUnreadOnly(it) },
                         status = {
-                            val unreadRefreshPending = unreadOnly && completeUnreadSnapshot == null
-                            if (!unreadReadFailed && unreadRefreshPending && visibleItems.isNotEmpty()) {
+                            if (!failedUnreadSnapshot && unreadRefreshPending && !listEmpty) {
                                 CircularProgressIndicator(Modifier.size(16.dp).testTag("chats.unread_refresh"))
                             }
-                            val failedUnreadSnapshot = unreadReadFailed && unreadOnly
-                            if (failedUnreadSnapshot && visibleItems.isNotEmpty()) {
+                            if (failedUnreadSnapshot && !listEmpty) {
                                 TextButton(onClick = { unreadRetry++ }) {
                                     Text(stringResource(R.string.pull_unread_retry))
                                 }
@@ -2482,7 +2462,7 @@ internal fun ChatsScreen(
                         val keepChatListMounted =
                             !browsingAttachments &&
                                 (unreadOnly || visibleItems.isNotEmpty() || messageResultsMode) &&
-                                loadFailurePlacement != LoadFailurePlacement.FullScreen &&
+                                !blockingLoad &&
                                 !blockLocalSearchRows(
                                     loading = messageResultsPending,
                                     hasLocalRows = visibleItems.isNotEmpty() || messageResultsMode,
@@ -2535,28 +2515,25 @@ internal fun ChatsScreen(
                                                 )
                                             }
                                         }
-                                        searchSections.groups.forEachIndexed { targetIndex, item ->
-                                            this.item(
-                                                key = visibleRowId(item),
-                                                contentType = CHAT_LIST_ROW_CONTENT_TYPE,
-                                            ) {
-                                                chatRowContent(item, targetIndex)
-                                            }
-                                        }
+                                        chatListRows(
+                                            searchSections.groups,
+                                            ::visibleRowId,
+                                            avatarVisibleKeys,
+                                            content = chatRowContent,
+                                        )
                                         if (messageResultsMode) {
                                             globalSearchResultItems(messageResultsContent) { result ->
                                                 messageResultReturnFocus(result)
                                             }
                                         }
                                     } else {
-                                        visibleItems.forEachIndexed { targetIndex, item ->
-                                            if (targetIndex == pinnedBoundary) {
-                                                chatListPinnedBoundaryItem(rowPlacementDurationMillis)
-                                            }
-                                            this.item(key = item.id, contentType = CHAT_LIST_ROW_CONTENT_TYPE) {
-                                                chatRowContent(item, targetIndex)
-                                            }
-                                        }
+                                        chatListRowsWithPinnedBoundary(
+                                            visibleItems,
+                                            pinnedBoundary,
+                                            rowPlacementDurationMillis,
+                                            avatarVisibleKeys,
+                                            chatRowContent,
+                                        )
                                     }
                                 }
                             }
@@ -2570,26 +2547,22 @@ internal fun ChatsScreen(
                                     library = libraryContent,
                                     viewport = searchViewport,
                                     onOpenMessage = { group, message ->
-                                        openSearchMessage(group, message, libraryChats)
+                                        chatNavigation.openSearchMessage(group, message, libraryChats)
                                     },
                                 )
-                            unreadOnly &&
-                                unreadReadFailed &&
-                                visibleItems.isEmpty() ->
+                            failedUnreadSnapshot && listEmpty ->
                                 Column(Modifier.fillMaxSize().padding(16.dp)) {
                                     Text(stringResource(R.string.pull_unread_load_failed))
                                     TextButton(onClick = { unreadRetry++ }) {
                                         Text(stringResource(R.string.pull_unread_retry))
                                     }
                                 }
-                            unreadOnly &&
-                                completeUnreadSnapshot == null &&
-                                visibleItems.isEmpty() -> LoadingScreen()
-                            controller.isLoading && sourceList.isEmpty() -> {
+                            unreadRefreshPending && listEmpty -> LoadingScreen()
+                            loadingSource -> {
                                 val slowCopy = stringResource(R.string.chat_list_startup_slow)
                                 LoadingScreen(message = slowCopy.takeIf { controller.startupTakingLonger })
                             }
-                            loadFailurePlacement == LoadFailurePlacement.FullScreen ->
+                            blockingLoad ->
                                 ErrorContent(
                                     stringResource(R.string.couldnt_load_chats),
                                     requireNotNull(controller.error),
@@ -2610,19 +2583,16 @@ internal fun ChatsScreen(
                                 LoadingScreen(message = stringResource(R.string.conversation_search_loading))
                             // Message results own their loading, failure, empty and end states at the list boundary.
                             messageResultsMode -> Unit
-                            sourceList.isEmpty() && showArchived && !unreadOnly -> EmptyArchivedChats()
+                            sourceList.isEmpty() && showArchived && !unreadOnly -> EmptyArchivedChats(emptyPageScroll)
                             sourceList.isEmpty() && !unreadOnly ->
                                 EmptyChats(
                                     appState,
                                     onCreate = openNewMessageFlow,
-                                    onFirstRunHelp =
-                                        onFirstRunHelp.takeIf {
-                                            controller.error == null &&
-                                                controller.archivedItems.isEmpty() &&
-                                                selectedFolderId == null &&
-                                                !searchOpen &&
-                                                !searchActive
-                                        },
+                                    scrollState = emptyPageScroll,
+                                    onFirstRunHelp = firstRunHelp,
+                                    canShareInvite = {
+                                        chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
+                                    },
                                 ) { newChatFlowLaunch = NewMessageFlowLaunch(it) }
                             visibleItems.isEmpty() && identifierResolution != IdentifierResolution.None ->
                                 controller.error
@@ -2649,6 +2619,7 @@ internal fun ChatsScreen(
                                             query = searchQuery.trim(),
                                             unreadFolderSelected = unreadFolderSelected,
                                             filtersActive = filtersActive,
+                                            scrollState = emptyPageScroll,
                                         )
                                     }
                                 }
@@ -2723,80 +2694,14 @@ internal fun ChatsScreen(
         )
     }
 
-    pendingBulkDelete?.let { request ->
-        val isCurrent = { request.isCurrent(appState, controller) }
-        ChatDeleteConfirmationDialog(
-            ownerKey = request,
-            count = request.groupIds.size,
-            confirmEnabled = isCurrent(),
-            identity = {
-                GroupActingAccountIdentity(appState, request.actingAccountRef)
-                request.reviewItems.forEach { item ->
-                    val avatar = rememberChatListGroupAvatar(appState, item)
-                    GroupReviewDestinationIdentity(
-                        MemberReviewGroup(
-                            item.group.groupIdHex,
-                            chatListItemDisplayTitle(item, appState, groupTitleCopy),
-                            avatar.pictureUrl,
-                            avatar.image,
-                            groupAnimation = avatar.groupAnimation,
-                        ),
-                        actionLabel = stringResource(R.string.delete_from_device),
-                    )
-                }
-            },
-            onConfirm = {
-                if (pendingBulkDelete !== request) return@ChatDeleteConfirmationDialog
-                pendingBulkDelete = null
-                if (!isCurrent()) return@ChatDeleteConfirmationDialog
-                if (request.groupIds.any { it in leavingAndDeleting }) {
-                    return@ChatDeleteConfirmationDialog
-                }
-                clearSelection()
-                appState.launchMutation {
-                    var failure: Throwable? = null
-                    var cleanupDeferred = false
-                    val observer =
-                        LocalChatDeleteObserver(
-                            onFailure = { failure = it },
-                            onCleanupDeferred = { cleanupDeferred = true },
-                        )
-                    val result =
-                        deleteLocalChatsBatch(request.groupIds, isCurrent) { groupId ->
-                            controller.deleteGroupLocalFromChatList(
-                                groupId,
-                                notify = false,
-                                observer = observer,
-                                requireNativeEligibility = request.requireNativeEligibility,
-                            )
-                        }
-                    if (isCurrent() && result.deleted < result.total) {
-                        val remaining = request.remaining(result.deleted)
-                        appState.presentStoppedLocalChatDeleteBatch(
-                            result,
-                            failure,
-                            notice =
-                                appState.localDeleteBatchRetryNotice(
-                                    controller,
-                                    remaining.groupIds,
-                                    isCurrent,
-                                    requireNativeEligibility = request.requireNativeEligibility,
-                                ),
-                        )
-                    } else if (isCurrent() && result.deleted > 0 && !cleanupDeferred) {
-                        appState.presentTransient(
-                            context.resources.getQuantityString(
-                                R.plurals.toast_chat_list_chats_deleted,
-                                result.deleted,
-                                result.deleted,
-                            ),
-                        )
-                    }
-                }
-            },
-            onDismiss = { if (pendingBulkDelete === request) pendingBulkDelete = null },
-        )
-    }
+    ChatListLocalDeleteConfirmation(
+        appState = appState,
+        controller = controller,
+        pendingRequest = pendingBulkDeleteState,
+        busyChats = leavingAndDeleting,
+        groupTitleCopy = groupTitleCopy,
+        onAccepted = ::clearSelection,
+    )
 }
 
 // Chat-list jump-to-top FAB thresholds (issue #413). The button shows once the
@@ -2810,5 +2715,3 @@ private const val CHAT_LIST_JUMP_TO_TOP_SHOW_INDEX = 5
 private const val CHAT_LIST_JUMP_TO_TOP_HIDE_INDEX = 2
 
 private const val CHAT_LIST_JUMP_TO_TOP_SNAP_INDEX = 10
-
-private const val CHAT_LIST_ROW_CONTENT_TYPE = "chat-row"

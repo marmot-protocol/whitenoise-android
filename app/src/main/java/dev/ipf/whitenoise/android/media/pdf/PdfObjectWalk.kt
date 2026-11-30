@@ -3,17 +3,19 @@ package dev.ipf.whitenoise.android.media.pdf
 private const val PERCENT = '%'.code
 private const val LF = 10
 private const val CR = 13
+private val ENDOBJ = ascii("endobj")
 
 /**
- * Walks every `N G obj` and `trailer` in [source] in file order, which covers every revision an incremental update
+ * Walks every `N G obj` and `trailer` in [bytes] in file order, which covers every revision an incremental update
  * left behind. Comments between objects are skipped. Stream data is skipped by its direct `/Length` when that is
  * exact, and by its `endstream` otherwise, so binary data is not read as syntax. An object that does not parse is
- * passed over but remembered, so the plan can refuse when it needed that object. All reads share one work budget.
+ * passed over but remembered, so the plan can refuse when it needed that object. A trailer, an object header, a
+ * stream's dictionary or an object that names a `/Metadata` stream that does not read marks the structure
+ * unreadable, because whatever it holds or names would go unseen. All reads share one work budget.
  */
 internal class PdfObjectWalk(
-    source: PdfBytes,
+    private val bytes: PdfBytes,
 ) {
-    private val bytes = BudgetedPdfBytes(source)
     private val parser = PdfValueParser(bytes)
     private val index = PdfObjectIndex()
     private val trailers = mutableListOf<PdfDict>()
@@ -22,7 +24,10 @@ internal class PdfObjectWalk(
     private val unreadable = mutableSetOf<Int>()
     private val infoLike = mutableListOf<Pair<Int, Int>>()
     private val embeddedInfo = mutableListOf<PdfValue>()
+    private val strings = mutableListOf<IntRange>()
     private val guessed = mutableListOf<PdfGuessedStream>()
+    private val metadataReferences = mutableSetOf<Pair<Int, Int>>()
+    private var unreadableStructure = false
 
     // Once one stream has no `endstream` after it, no later stream can have one, so later searches stop at once.
     private var endstreamMissingFrom = Int.MAX_VALUE
@@ -34,12 +39,24 @@ internal class PdfObjectWalk(
             position =
                 when {
                     byte == PERCENT -> endOfLine(position)
-                    byte == 'o'.code && bytes.isKeywordAt(position, OBJ) -> visitObject(position)
+                    isPdfDigit(byte) && (position == 0 || !isPdfRegular(bytes[position - 1])) -> visitObject(position)
                     byte == 't'.code && bytes.isKeywordAt(position, TRAILER) -> visitTrailer(position)
                     else -> position + 1
                 }
         }
-        return PdfLayout(index, trailers, streams, plainStreams, unreadable, infoLike, embeddedInfo, guessed)
+        return PdfLayout(
+            index,
+            trailers,
+            streams,
+            plainStreams,
+            unreadable,
+            infoLike,
+            embeddedInfo,
+            guessed,
+            strings,
+            metadataReferences,
+            unreadableStructure,
+        )
     }
 
     private fun endOfLine(from: Int): Int {
@@ -50,37 +67,75 @@ internal class PdfObjectWalk(
 
     private fun visitTrailer(keyword: Int): Int =
         try {
-            val dict = parser.parse(keyword + TRAILER.size) as? PdfDict ?: return keyword + TRAILER.size
+            val dict = parser.parse(keyword + TRAILER.size) as? PdfDict ?: pdfSyntaxError()
+            dict.collectStringRanges(strings)
             trailers += dict
             dict.end
         } catch (_: PdfSyntaxException) {
+            unreadableStructure = true
             keyword + TRAILER.size
         }
 
-    @Suppress("ReturnCount") // Not an object, unreadable, a plain value, a dictionary, or a stream.)
-    private fun visitObject(keyword: Int): Int {
-        val next = keyword + OBJ.size
-        val (number, generation) = objectHeaderBefore(keyword) ?: return next
+    @Suppress("ReturnCount") // A number outside an object header is skipped without parsing a value.
+    private fun visitObject(start: Int): Int {
+        val numberEnd = digitEnd(start)
+        val generationStart = bytes.skipSpace(numberEnd)
+        if (generationStart == numberEnd) return numberEnd
+        val generationEnd = digitEnd(generationStart)
+        if (generationEnd == generationStart) return numberEnd
+        val keyword = bytes.skipSpace(generationEnd)
+        if (keyword == generationEnd || !bytes.isKeywordAt(keyword, OBJ)) return numberEnd
+        val number = headerInt(start, numberEnd)
+        val generation = headerInt(generationStart, generationEnd)
+        if (number == null || generation == null) {
+            unreadableStructure = true
+            return numberEnd
+        }
+        return visitValue(number, generation, keyword + OBJ.size)
+    }
+
+    /** Reads the value of object [number] [generation] that starts at [next], and its stream if one follows. */
+    private fun visitValue(
+        number: Int,
+        generation: Int,
+        next: Int,
+    ): Int {
         val value =
             try {
                 parser.parse(next)
             } catch (_: PdfSyntaxException) {
                 unreadable += number
-                return next
-            }
+                if (!unreadableStructure && hidesStructure(next)) unreadableStructure = true
+                null
+            } ?: return next
+        value.collectStringRanges(strings)
+        value.collectMetadataReferences(metadataReferences)
         index.add(number, generation, value.start)
-        if (value !is PdfDict) return value.end
+        return if (value is PdfDict) visitDict(number to generation, value) else value.end
+    }
+
+    private fun visitDict(
+        reference: Pair<Int, Int>,
+        value: PdfDict,
+    ): Int {
         value.entries.forEach { (key, entry) -> if (key.startsWith("PTEX.")) embeddedInfo += entry }
         val streamKeyword = bytes.skipSpace(value.end)
-        if (!bytes.isKeywordAt(streamKeyword, STREAM)) {
-            if (isInfoLike(value)) infoLike += number to generation
-            return value.end
-        }
-        return visitStream(number, value, streamKeyword)
+        if (bytes.isKeywordAt(streamKeyword, STREAM)) return visitStream(reference, value, streamKeyword)
+        if (isInfoLike(value)) infoLike += reference
+        return value.end
+    }
+
+    /**
+     * Whether the object whose value starts at [from] has a `stream` keyword or a `/Metadata` name before its
+     * `endobj`. Its stream would go unread, and the metadata stream it names may declare no type of its own.
+     */
+    private fun hidesStructure(from: Int): Boolean {
+        val end = bytes.indexOf(ENDOBJ, from).takeIf { it >= 0 } ?: bytes.size
+        return bytes.indexOf(STREAM, from, end) >= 0 || containsName(bytes, "Metadata", from, end)
     }
 
     private fun visitStream(
-        number: Int,
+        reference: Pair<Int, Int>,
         dict: PdfDict,
         keyword: Int,
     ): Int {
@@ -99,42 +154,30 @@ internal class PdfObjectWalk(
             }
         if (verifiedEnd == null) guessed += PdfGuessedStream(dict["Length"], dataStart, endKeyword)
         if (endKeyword < 0) {
-            unreadable += number
+            unreadable += reference.first
             return dataStart
         }
         val dataEnd = verifiedEnd ?: bytes.streamDataEnd(dataStart, endKeyword)
         if (dict.name("Type") == "XRef") trailers += dict
         if (dict.filters()?.isEmpty() == true) plainStreams += dataStart until dataEnd
-        if (isInteresting(dict)) streams += PdfStream(number, dict, dataStart, dataEnd, exact = verifiedEnd != null)
+        // Every stream is kept: a `/Metadata` entry that names one may come later in the file.
+        streams += PdfStream(reference, dict, dataStart, dataEnd, exact = verifiedEnd != null)
         return endKeyword + ENDSTREAM.size
     }
 
-    private fun isInteresting(dict: PdfDict): Boolean {
-        val type = dict.name("Type")
-        return type == "ObjStm" ||
-            type == "Metadata" ||
-            dict.name("Subtype") == "XML" ||
-            (dict.name("Subtype") == "Image" && dict.filters()?.any { it == "DCTDecode" || it == "DCT" } != false)
+    private fun digitEnd(start: Int): Int {
+        var end = start
+        while (end < bytes.size && isPdfDigit(bytes[end])) end++
+        return end
     }
 
-    /** Reads `N G` back from the `obj` keyword at [keyword], or null when the keyword does not open an object. */
-    @Suppress("ReturnCount", "CyclomaticComplexMethod") // Reads two tokens backwards; each check exits at once.)
-    private fun objectHeaderBefore(keyword: Int): Pair<Int, Int>? {
-        var position = keyword - 1
-        if (position < 0 || !isPdfWhitespace(bytes[position])) return null
-        while (position >= 0 && isPdfWhitespace(bytes[position])) position--
-        val generationEnd = position + 1
-        while (position >= 0 && isPdfDigit(bytes[position])) position--
-        val generationStart = position + 1
-        if (generationStart == generationEnd || position < 0 || !isPdfWhitespace(bytes[position])) return null
-        while (position >= 0 && isPdfWhitespace(bytes[position])) position--
-        val numberEnd = position + 1
-        while (position >= 0 && isPdfDigit(bytes[position])) position--
-        val numberStart = position + 1
-        if (numberStart == numberEnd || (position >= 0 && isPdfRegular(bytes[position]))) return null
-        val number = String(bytes.copy(numberStart, numberEnd), Charsets.ISO_8859_1).toIntOrNull() ?: return null
-        val generation =
-            String(bytes.copy(generationStart, generationEnd), Charsets.ISO_8859_1).toIntOrNull() ?: return null
-        return number to generation
-    }
+    private fun headerInt(
+        start: Int,
+        end: Int,
+    ): Int? =
+        if (end - start > Int.MAX_VALUE.toString().length) {
+            null
+        } else {
+            String(bytes.copy(start, end), Charsets.ISO_8859_1).toIntOrNull()
+        }
 }

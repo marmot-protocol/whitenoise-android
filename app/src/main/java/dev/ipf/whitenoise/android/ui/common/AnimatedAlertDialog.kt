@@ -10,8 +10,8 @@ import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsRouteEndpoint
 import dev.ipf.whitenoise.android.ui.settings.drawRouteContour
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import dev.ipf.whitenoise.android.ui.theme.amoledRowSeamColor
 import androidx.compose.ui.graphics.lerp as lerpColor
 
@@ -95,7 +96,10 @@ internal fun AnimatedAlertDialog(
             animate = !measured || sourceCurrent,
         )
     if (!surface.visible) return
-    val morphing = measured && sourceCurrent && surface.presence.value < 1f
+    // Frames read presence in layout and draw; composition only needs the moment the morph ends.
+    val morphing by remember(source, measured, surface.presence) {
+        derivedStateOf { measured && sourceCurrent && surface.presence.value < 1f }
+    }
     DisposableEffect(source, measured, surface.presence) {
         // Read the same readiness and clock as the renderer, including preparation and fallback.
         source?.let { activation ->
@@ -185,12 +189,15 @@ internal fun AnimatedAlertDialog(
         iconContentColor = iconContentColor,
         titleContentColor = titleContentColor,
         textContentColor = textContentColor,
-        tonalElevation = if (morphing) Dp(0f) else tonalElevation,
+        tonalElevation = if (morphing) WhiteNoiseElevation.None else tonalElevation,
         properties = properties,
     )
 }
 
-/** Native window fading/dimming must follow the same clock as its surface, including the last frame. */
+/**
+ * Native window fading/dimming must follow the same clock as its surface, including the last frame. Every dim write
+ * relayouts the dialog window, so a window without dim is configured once and only a real dim follows the frames.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun DialogWindowMotion(
@@ -201,12 +208,15 @@ internal fun DialogWindowMotion(
     val dim = remember(window, dimAmount) { dimAmount ?: window.attributes.dimAmount }
     // This window belongs to the Dialog and is destroyed with it. Restoring native exit
     // animation or dim on disposal would flash after our final transparent frame.
-    SideEffect {
+    DisposableEffect(window, dim) {
         window.setWindowAnimations(0)
         window.setDimAmount(dim * presence.value)
+        onDispose {}
     }
-    LaunchedEffect(window, presence) {
-        snapshotFlow { presence.value }.collect { window.setDimAmount(dim * it) }
+    if (dim > 0f) {
+        LaunchedEffect(window, presence, dim) {
+            snapshotFlow { presence.value }.collect { window.setDimAmount(dim * it) }
+        }
     }
 }
 

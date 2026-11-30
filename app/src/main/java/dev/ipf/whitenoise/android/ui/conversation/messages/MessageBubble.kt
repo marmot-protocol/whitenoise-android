@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,7 +63,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.DeletionSourceFfi
@@ -76,7 +74,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.audio.tts.TtsSeekResult
 import dev.ipf.whitenoise.android.audio.tts.TtsState
-import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableDocument
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
@@ -112,11 +109,11 @@ import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.translateMessage
+import dev.ipf.whitenoise.android.translation.translationSourceRevision
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
-import dev.ipf.whitenoise.android.ui.TtsSentenceLayoutReporter
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.directionalSwipe
 import dev.ipf.whitenoise.android.ui.common.longPressOrVerticalDrag
@@ -125,7 +122,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowTarget
-import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutReport
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsSentenceLayoutSink
 import dev.ipf.whitenoise.android.ui.conversation.ConversationUiTrace
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion
@@ -171,8 +167,6 @@ import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -354,15 +348,15 @@ internal fun MessageBubble(
     val colorScheme = MaterialTheme.colorScheme
     val customBubbleColorActive =
         bubbleTheme != BubbleTheme.Amoled && customBubbleArgb != null && !deleted && !persistedFailure
-    val bubblePresentation =
-        messageBubblePresentation(
+    // Reply quotes use the displayed fill; status and borders use the semantic presentation.
+    val (bubblePresentation, bubbleBackgroundColor, bubbleContentColor) =
+        messageBubbleAppearance(
+            record = record,
             deleted = deleted,
             mine = mine,
-            customArgb = customBubbleArgb,
             persistedFailure = persistedFailure,
+            customColor = BubbleCustomColor(customBubbleArgb, customBubbleColorActive),
         )
-    val bubbleBackgroundColor = colorFromArgb(bubblePresentation.backgroundArgb)
-    val bubbleContentColor = colorFromArgb(bubblePresentation.contentArgb)
     val replyQuoteColors =
         messageReplyQuoteColors(
             customBubbleColorActive = customBubbleColorActive,
@@ -433,16 +427,7 @@ internal fun MessageBubble(
                 }
             }
     val actionAnchorBoundsModifier =
-        Modifier.onGloballyPositioned { coordinates ->
-            val bounds = coordinates.boundsInWindow()
-            pressState.messageBoundsInWindow[0] =
-                IntRect(
-                    left = bounds.left.roundToInt(),
-                    top = bounds.top.roundToInt(),
-                    right = bounds.right.roundToInt(),
-                    bottom = bounds.bottom.roundToInt(),
-                )
-        }
+        Modifier.onGloballyPositioned { coordinates -> pressState.messageCoordinates[0] = coordinates }
     val swipeSettings = appState.swipePreferences.state
     val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeAccount = controller.boundAccountRef
@@ -571,9 +556,7 @@ internal fun MessageBubble(
             automaticEligible = !mine && !readOnly,
             selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
-            sourceRevision =
-                listOf(record.sourceEpoch, editState?.count, editState?.versions?.lastOrNull()?.messageIdHex)
-                    .joinToString(":"),
+            sourceRevision = translationSourceRevision(record, editState),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current
@@ -655,147 +638,29 @@ internal fun MessageBubble(
             persistedFailure = persistedFailure,
             parseMarkdown = parseMarkdown,
         )
-    var activeSpeakableDocument by remember(record.messageIdHex, ttsSpeakableSource, record.contentTokens) {
-        mutableStateOf<MarkdownDocumentFfi?>(null)
-    }
-    LaunchedEffect(
-        effectiveTtsCandidate,
-        ttsSpeakableSource,
-        record.messageIdHex,
-        record.contentTokens,
-        editedMarkdownDocument,
-    ) {
-        if (!effectiveTtsCandidate || speakableIdentity == null || ttsSpeakableSource == null) {
-            activeSpeakableDocument = null
-            return@LaunchedEffect
-        }
-        // Only an active edit has a rendered document to reuse. Everything else
-        // without stored content tokens - a message saved before they existed,
-        // or one the parser gave no blocks - has to be parsed here, exactly as
-        // projectTtsSpeakableEntry parses it. Substituting a null edited
-        // document leaves no projection, and the passage below is then rejected
-        // for carrying a projection id the bubble cannot match, so read-aloud
-        // speaks with no sentence or word highlight at all.
-        if (!ttsSpeakableSource.useStoredContentTokens && editedMarkdownDocument != null) {
-            activeSpeakableDocument = editedMarkdownDocument
-            return@LaunchedEffect
-        }
-        val document =
-            resolveTtsSpeakableDocument(
-                message = record,
-                source = ttsSpeakableSource,
-                parseMarkdown = { appState.parseMarkdownOrEmpty(it) },
-            )
-        currentCoroutineContext().ensureActive()
-        activeSpeakableDocument = document
-    }
-    val queuedTtsPresentation =
-        ttsFollowTarget?.let { target ->
-            appState.ttsController
-                .presentationEntryFor(
-                    target.sessionId,
-                    record.messageIdHex,
-                    target.projectionId,
-                    ttsSpeakableSource?.text,
-                )?.takeIf { effectiveTtsCandidate }
-        }
-    val speakableProjection =
-        remember(
-            queuedTtsPresentation,
-            activeSpeakableDocument,
-            effectiveTtsCandidate,
-            speakableIdentity,
-        ) {
-            if (queuedTtsPresentation != null) {
-                queuedTtsPresentation.speakableProjection()
-            } else if (!effectiveTtsCandidate || speakableIdentity == null) {
-                null
-            } else {
-                activeSpeakableDocument?.let { document ->
-                    messageSpeakableProjection(
-                        bodyText = speakableIdentity.bodyText,
-                        document = document,
-                        mentionDisplayName = appState::mentionSpeechName,
-                    )
-                }
-            }
-        }
-    val ttsProjectionState =
-        resolveMessageBubbleTtsProjectionState(
-            gateInput = ttsGateInput,
-            projectionId = speakableProjection?.projectionId,
-            progress = ttsReadAloudProgress,
+    val ttsPresentation =
+        rememberMessageBubbleTtsPresentation(
+            appState = appState,
+            record = record,
+            ttsSpeakableSource = ttsSpeakableSource,
+            speakableIdentity = speakableIdentity,
+            ttsGateInput = ttsGateInput,
+            effectiveTtsCandidate = effectiveTtsCandidate,
+            editedMarkdownDocument = editedMarkdownDocument,
+            visibleTranslation = visibleTranslation,
+            ttsFollowTarget = ttsFollowTarget,
+            ttsReadAloudProgress = ttsReadAloudProgress,
+            ttsSentenceLayoutSink = ttsSentenceLayoutSink,
+            ttsRowInstance = ttsRowInstance,
+            ttsSessionId = ttsSessionId,
         )
-    val effectiveTtsPassage = ttsProjectionState.effectivePassage
-    val preparedTtsSpeech =
-        appState.ttsController.preparedSpeechFor(record.messageIdHex, speakableProjection?.projectionId)
-    val ttsProjectionResolver =
-        rememberTtsHighlightProjectionResolver(
-            speakableProjection.takeIf { visibleTranslation == null },
-            preparedTtsSpeech,
-        )
-    val ttsLeafHighlightResolver =
-        remember(effectiveTtsPassage, record.messageIdHex, ttsProjectionResolver) {
-            if (effectiveTtsPassage == null || effectiveTtsPassage.messageIdHex != record.messageIdHex) {
-                null
-            } else {
-                ttsProjectionResolver?.resolverFor(effectiveTtsPassage, record.messageIdHex)
-            }
-        }
-    val effectiveTtsFollowTarget =
-        ttsFollowTarget?.takeIf { target ->
-            target.messageIdHex == record.messageIdHex &&
-                target.projectionId == speakableProjection?.projectionId &&
-                target.sentenceIndex == effectiveTtsPassage?.sentenceIndex
-        }
-    val ttsSentenceLayoutReporter: TtsSentenceLayoutReporter? =
-        remember(
-            effectiveTtsFollowTarget,
-            ttsProjectionResolver,
-            ttsSentenceLayoutSink,
-            ttsRowInstance,
-        ) {
-            val target = effectiveTtsFollowTarget
-            val projectionResolver = ttsProjectionResolver
-            val sink = ttsSentenceLayoutSink
-            val rowInstance = ttsRowInstance
-            when {
-                target == null || projectionResolver == null -> null
-                sink == null || rowInstance == null -> null
-                else ->
-                    { leafId: String, text: String, layoutResult: TextLayoutResult?, coordinates: LayoutCoordinates? ->
-                        val leafLayout = projectionResolver.sentenceLayoutFor(target.sentenceIndex, leafId, text)
-                        val bounds =
-                            if (layoutResult != null && coordinates != null && leafLayout != null) {
-                                ttsSentenceBoundsInWindow(layoutResult, coordinates, leafLayout.renderedRanges)
-                            } else {
-                                null
-                            }
-                        if (leafLayout == null || bounds == null) {
-                            sink.clear(target, rowInstance, leafId)
-                        } else {
-                            sink.report(
-                                ConversationTtsSentenceLayoutReport(
-                                    target = target,
-                                    rowInstance = rowInstance,
-                                    renderedLeafId = leafId,
-                                    boundsInWindow = bounds,
-                                    coverage = leafLayout.coverage,
-                                    expectedCoverage = leafLayout.expectedCoverage,
-                                ),
-                            )
-                        }
-                    }
-            }
-        }
-    val effectiveTtsReadAloudProgress = ttsProjectionState.effectiveProgress
-    val ttsBodyExpanded =
-        rememberTtsMessageBodyExpanded(
-            messageIdHex = record.messageIdHex,
-            sourceText = speakableIdentity?.bodyText,
-            sessionId = ttsSessionId,
-            verifiedActivePassage = effectiveTtsFollowTarget != null && ttsProjectionResolver != null,
-        )
+    val speakableProjection = ttsPresentation.speakableProjection
+    val ttsProjectionResolver = ttsPresentation.ttsProjectionResolver
+    val queuedTtsPresentation = ttsPresentation.queuedTtsPresentation
+    val ttsLeafHighlightResolver = ttsPresentation.ttsLeafHighlightResolver
+    val ttsSentenceLayoutReporter = ttsPresentation.ttsSentenceLayoutReporter
+    val effectiveTtsReadAloudProgress = ttsPresentation.effectiveTtsReadAloudProgress
+    val ttsBodyExpanded = ttsPresentation.ttsBodyExpanded
     val forwardNowSeconds = (System.currentTimeMillis() / 1000L).toULong()
     val forwardEligibility =
         remember(
@@ -825,8 +690,8 @@ internal fun MessageBubble(
     val openForwardPayload =
         surfaces.forwardSnapshot?.takeIf { it is ForwardMessagePayload.Text || forwardPayload != null }
     val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
-    LaunchedEffect(surfaces.forwardSheetOpen, openForwardPayload) {
-        if (surfaces.forwardSheetOpen && openForwardPayload == null) {
+    if (surfaces.forwardSheetOpen && openForwardPayload == null) {
+        LaunchedEffect(Unit) {
             surfaces.forwardSheetOpen = false
             surfaces.forwardSnapshot = null
             onActionMenuOpenChange(false)
@@ -876,8 +741,8 @@ internal fun MessageBubble(
     }
     // A deleted message is inert: tear down every live-message surface if the
     // message is deleted out from under it (optimistic or remote delete).
-    LaunchedEffect(deleted) {
-        if (deleted) {
+    if (deleted) {
+        LaunchedEffect(Unit) {
             surfaces.messageShareJob?.cancel()
             surfaces.messageShareJob = null
             onActionMenuOpenChange(false)
@@ -893,8 +758,8 @@ internal fun MessageBubble(
             surfaces.messageShareInFlight = false
         }
     }
-    LaunchedEffect(actionsReadOnly, isPollRecord) {
-        if (isPollRecord && actionsReadOnly) {
+    if (isPollRecord && actionsReadOnly) {
+        LaunchedEffect(Unit) {
             if (isActionMenuOpen) onActionMenuOpenChange(false)
             surfaces.emojiPickerOpen = false
             surfaces.reactionSheetOpen = false
@@ -904,8 +769,8 @@ internal fun MessageBubble(
     LaunchedEffect(deleteCapability.canDeleteAtAll) {
         if (!deleteCapability.canDeleteAtAll) surfaces.deleteDialogOpen = false
     }
-    LaunchedEffect(selectionMode) {
-        if (selectionMode) {
+    if (selectionMode) {
+        LaunchedEffect(Unit) {
             onActionMenuOpenChange(false)
             onTextSelectionModeChange(false)
             surfaces.forwardSheetOpen = false
@@ -1115,9 +980,7 @@ internal fun MessageBubble(
         Modifier
             .fillMaxWidth()
             .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
-            .onGloballyPositioned {
-                if (replySwipe.atRest) replySwipe.rowBoundsInRoot = it.boundsInRoot()
-            },
+            .swipeRow(replySwipe),
     ) {
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
@@ -1362,7 +1225,7 @@ internal fun MessageBubble(
                                                 windowPosition,
                                             )
                                         }
-                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                     pressState.initiatingMenuHoldActive = true
                                     // Freeze the rendered hit now. The bubble
                                     // can move while its popup is open; an old
@@ -1473,7 +1336,7 @@ internal fun MessageBubble(
                                         // anchor to the bubble top and seed the first word.
                                         pressState.longPressWindowPosition = null
                                         pressState.selectionSeedVisibleOffset = null
-                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                         onActionMenuOpenChange(true)
                                         true
                                     }
@@ -1573,10 +1436,8 @@ internal fun MessageBubble(
                             } else {
                                 Modifier
                             },
-                        ).absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) }
-                        .onGloballyPositioned {
-                            if (replySwipe.atRest) replySwipe.bubbleBoundsInRoot = it.boundsInRoot()
-                        },
+                        ).swipeBubble(replySwipe)
+                        .absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) },
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             ) {
                 val replyReceivedEmoji =
@@ -1819,7 +1680,7 @@ internal fun MessageBubble(
                             if (!selectionMode && !textSelectionMode) {
                                 pressState.longPressWindowPosition = null
                                 pressState.selectionSeedVisibleOffset = null
-                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                 onActionMenuOpenChange(true)
                             }
                         }
@@ -1990,7 +1851,7 @@ internal fun MessageBubble(
                                             if (!deleted && !selectionMode && !textSelectionMode) {
                                                 pressState.longPressWindowPosition = null
                                                 pressState.selectionSeedVisibleOffset = null
-                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                                 onActionMenuOpenChange(true)
                                             }
                                         },
@@ -2984,14 +2845,12 @@ internal fun MessageBubble(
                     )
                 }
                 if (surfaces.deleteDialogOpen) {
-                    MessageDeleteDialog(
+                    MessageBubbleDeleteConfirmation(
+                        surfaces = surfaces,
                         capability = deleteCapability,
                         mine = mine,
                         senderDisplayName = appState.displayName(record.sender),
-                        deleteInFlight = surfaces.deleteInFlight,
-                        onDeleteForEveryone = messageActions::performDeleteForEveryone,
-                        onDeleteForMe = messageActions::performDeleteForMe,
-                        onDismissRequest = { surfaces.deleteDialogOpen = false },
+                        actions = messageActions,
                     )
                 }
                 // Keep the host composed through its exit; deleted messages target an empty summary.

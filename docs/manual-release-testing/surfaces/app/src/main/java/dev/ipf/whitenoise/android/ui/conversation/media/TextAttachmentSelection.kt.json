@@ -29,6 +29,14 @@
         "test_ids": [
           "RDR-006"
         ]
+      },
+      {
+        "surface": "Text attachment body selection Copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentSelection.kt",
+        "anchor": "CompositionLocalProvider(publicSelectionClipboard())",
+        "test_ids": [
+          "MED-010"
+        ]
       }
     ]
   },

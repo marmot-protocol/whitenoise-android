@@ -4,9 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +70,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -83,6 +84,8 @@ import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
+import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
+import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceSendingIndicator
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
@@ -665,12 +668,15 @@ internal fun VoiceAttachmentContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(ConversationMessageMetrics.RichComponentInset),
         ) {
+            val actionPress = remember { MutableInteractionSource() }
             Box(
                 modifier =
                     Modifier
                         .size(48.dp)
                         .semantics(mergeDescendants = true) { contentDescription = actionDescription }
-                        .combinedClickable(
+                        .shapedTouchTarget(
+                            actionPress,
+                            role = null,
                             onClickLabel = action.clickLabel,
                             onLongClick = onLongPress,
                             onClick = action.onClick,
@@ -685,7 +691,7 @@ internal fun VoiceAttachmentContent(
                     shape = CircleShape,
                     modifier = Modifier.size(40.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.shapedPressFeedback(actionPress, CircleShape), contentAlignment = Alignment.Center) {
                         if (action.transfer != null) {
                             TileTransferGlyph(
                                 action.transfer,
@@ -945,7 +951,13 @@ internal suspend fun materializeVoiceAttachmentSource(
             withContext(Dispatchers.IO) {
                 file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
             } ?: run {
-                val published = AttachmentCachePublication.publishSourceAfterLoad(attachmentKey, file, resolveSource)
+                val published =
+                    AttachmentCachePublication.publishSourceAfterLoad(
+                        attachmentKey,
+                        file,
+                        ciphertextSha256 = reference.ciphertextSha256,
+                        loadSource = resolveSource,
+                    )
                 if (!published) throw java.io.IOException("attachment cache publication aborted for ${file.name}")
                 file
             }
@@ -1044,6 +1056,7 @@ internal suspend fun clearVoiceAttachmentCacheAfterPlaybackFailure(
     }
 }
 
+/** The stable playback copy path of one voice attachment, named so a purge can find it by message or ciphertext. */
 private fun voiceAttachmentCacheFile(
     context: android.content.Context,
     messageIdHex: String,
@@ -1053,7 +1066,13 @@ private fun voiceAttachmentCacheFile(
     val cacheDir = java.io.File(context.cacheDir, MediaCacheDirs.VOICE)
     return java.io.File(
         cacheDir,
-        "$messageIdHex-$attachmentIndex-${reference.sourceEpoch}.${voiceAttachmentExtension(reference)}",
+        playbackPlaintextFileName(
+            messageIdHex,
+            attachmentIndex,
+            reference.sourceEpoch,
+            voiceAttachmentExtension(reference),
+            reference.ciphertextSha256,
+        ),
     )
 }
 

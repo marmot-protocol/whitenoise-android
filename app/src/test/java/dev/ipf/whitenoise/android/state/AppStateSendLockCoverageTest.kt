@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,6 +104,15 @@ class AppStateSendLockCoverageTest {
         }
     }
 
+    /** The dictation notification's Send consults the same gate; past it the transcript is pasted instead. */
+    @Test
+    fun dictationNotificationSendChecksAppLock() {
+        val service =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationForegroundService.kt")
+        assertTrue("get() = appState.appLock.notificationActionsAllowed" in service)
+        assertTrue("ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send()" in service)
+    }
+
     @Test
     fun acceptedPendingNotificationReplyPersistsItsCanonicalIdBeforeReturning() {
         val body = appStateFunctionBody("sendNotificationReply", notificationReplySource())
@@ -173,13 +184,13 @@ class AppStateSendLockCoverageTest {
         val revokedBody = entry.kotlinBlockFrom(entry.indexOf('{', revocation), "launcher revocation")
         assertTrue(
             "the public wipe must delegate completion inside the durable launcher-revocation bracket",
-            "finishRevokedAccountWipe(wipedRef, wipedShareAccount)" in revokedBody,
+            "finishRevokedAccountWipe(wipedRef, wipedShareAccount, knownGroupIds)" in revokedBody,
         )
         val body = appStateFunctionBody("finishRevokedAccountWipe")
         val serializedWipeIndex = body.indexOf("nativePushSyncMutex.withSerializedNativePushWipe")
         assertTrue("wipe must acquire the native push mutex", serializedWipeIndex >= 0)
         val serialized = body.kotlinBlockFrom(body.indexOf('{', serializedWipeIndex), "serialized native wipe")
-        val nativeWipe = serialized.indexOf("signOutAndWipe(wipedRef)")
+        val nativeWipe = serialized.indexOf("wipeAccountAndPurgeVoiceDrafts(wipedRef)")
         val completed = serialized.indexOf("if (outcome.localCleanup.completed)")
         assertTrue(
             "push cleanup must follow completed native removal under the same mutex",
@@ -235,13 +246,19 @@ class AppStateSendLockCoverageTest {
                 0 until rotationBody.indexOf("if (!notificationDeliveryModeBusy)"),
         )
         assertTrue(
-            "the latest delivery transaction must drain token work after clearing busy state under its mutex",
+            "the latest delivery transaction clears busy state under its mutex",
             finishBody.indexOf("notificationDeliveryModeMutex.withLock") in
-                0 until finishBody.indexOf("notificationDeliveryModeBusy = false") &&
-                finishBody.indexOf("notificationDeliveryModeBusy = false") in
-                0 until finishBody.indexOf("nativePushRegistrationSyncPending()") &&
-                finishBody.indexOf("nativePushRegistrationSyncPending()") in
-                0 until finishBody.indexOf("syncNativePushRegistrationIfEnabled()"),
+                0 until finishBody.indexOf("notificationDeliveryModeBusy = false"),
+        )
+        assertFalse(
+            "finish never syncs: a stalled token task there would hold both locks without a bound",
+            "syncNativePushRegistrationIfEnabled()" in finishBody,
+        )
+        val drainBody = notificationDeliveryFunctionBody("drainDeferredRegistrationSync")
+        assertTrue(
+            "the last change's end drains token work left pending, through the bounded retry",
+            drainBody.indexOf("nativePushRegistrationSyncPending()") in
+                0 until drainBody.indexOf("syncNativePushRegistrationIfEnabled()"),
         )
         modeEntryBodies.forEach { body ->
             assertTrue(
@@ -490,6 +507,31 @@ class AppStateSendLockCoverageTest {
                 .resolve("ConversationViewportRestorationEffects.kt")
                 .motionOwnerSource()
                 .replace(Regex("\\s+"), " ")
+        val savedRestore =
+            effects
+                .substringAfter("private suspend fun ConversationController.commitSavedViewport(")
+                .substringBefore("private fun savedViewportPosition(")
+        val savedRestoreKeys =
+            effects
+                .substringAfter("private fun ConversationSavedViewportEffect(")
+                .substringAfter("LaunchedEffect(")
+                .substringBefore(")")
+
+        assertEquals(
+            "saved restoration restarts only when its ownership or retry changes",
+            "controller, restore, owner, invitePending, inputs.savedBackfillRetryGeneration",
+            savedRestoreKeys,
+        )
+        assertTrue("saved restoration retries only while active", "while (isCurrent())" in savedRestore)
+        assertTrue(
+            "saved restoration commits the measured position",
+            "owner.commitInitialPosition(position," in savedRestore,
+        )
+        assertTrue(
+            "saved restoration measures its anchor",
+            "viewport.initialAnchorLayout(position.index)" in savedRestore,
+        )
+        assertTrue("saved restoration retries on a new frame", "withFrameNanos { }" in savedRestore)
 
         assertTrue(
             "startup materialization and same-row media hydration must not restart durable history anchoring",
@@ -499,7 +541,6 @@ class AppStateSendLockCoverageTest {
                 "ConversationViewportStructureEffect(" in source &&
                 "coordinator.commitInitialAnchor(" in owner &&
                 "coordinator.commitInitialTailAnchor(" in owner &&
-                "while (!owner.commitInitialPosition(" in effects &&
                 "reanchorGate.commit(" in owner &&
                 "reanchorGate.onStructure(" in owner &&
                 "anchored && changed" in owner &&
@@ -509,19 +550,22 @@ class AppStateSendLockCoverageTest {
         )
     }
 
+    /** Voice autoplay skips hidden agent and edit rows and group system rows when chaining to the next message. */
     @Test
-    fun voiceAutoChainSkipsDerivedEditRows() {
+    fun voiceAutoChainSkipsHiddenConversationRowsAndGroupSystemRows() {
         val source = conversationScreenSource().motionOwnerSource()
         val autoChain =
             source.substring(
                 source.indexOf("fun voicePlaybackHosts()"),
                 source.indexOf("val nextMsg", source.indexOf("fun voicePlaybackHosts()")),
             )
+        val visibility = conversationScreenSource().resolveSibling("AgentActivityProjection.kt").motionOwnerSource()
 
         assertTrue(
-            "auto-chain should skip invisible edit and group-system rows before checking the immediate visible voice neighbor",
-            "MessageProjector.isEdit(controller.timeline[nextIdx].record)" in autoChain &&
-                "MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)" in autoChain,
+            "Voice autoplay skips background agent, edit and group-system rows",
+            "!conversationTimelineRowVisible(controller.timeline[nextIdx])" in autoChain &&
+                "MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)" in autoChain &&
+                "if (MessageProjector.isEdit(row.record)) return false" in visibility,
         )
     }
 

@@ -21,6 +21,7 @@
     "conversation/PollVotesSheet.kt": "Loading/empty/result/paged votes and retry/load-more footers.",
     "conversation/GroupSystemRow.kt": "System-row native context menu open/closed and overflow.",
     "conversation/TtsTransportRatePicker.kt": "Read-aloud rate menu open/closed, selected rate and overflow.",
+    "conversation/agent": "Agent activity sheet, expandable work and history paging in a bounded viewport.",
     "conversation/composer": "Emoji categories/search/recents and grid; attachment menu, accessory preview, recovery actions, collapsed/expanded composer. Reading draft fades; active caret or text selection keeps editor unmasked.",
     "conversation/media": "Reader loading/error/source too long/plain/Markdown, seek/read-aloud and overflow menu; media-send additions and keyboard. Photo/video pan is not a vertical scroll viewport.",
     "conversation/messages": "Focused message/forward picker/progress/details/history/kept-message cards, expanded/collapsed and selection/read-aloud states; menus and keyboard.",
@@ -107,6 +108,17 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "chats",
+      "policy": "Keep the reminder actions reachable in a short window while reserving space for chat rows.",
+      "test_ids": [
+        "CHL-042"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderPickerSheet.kt",
       "calls": {
         "fadingVerticalScroll": 1
@@ -118,21 +130,6 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEmptyStates.kt",
-      "calls": {
-        "fadingVerticalScroll": 1
-      },
-      "family": "chats",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004",
-        "SET-061"
       ]
     },
     {
@@ -287,7 +284,8 @@
         "SCR-001",
         "SCR-002",
         "SCR-003",
-        "SCR-004"
+        "SCR-004",
+        "SET-061"
       ]
     },
     {
@@ -436,17 +434,14 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemRow.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupRecoveryCard.kt",
       "calls": {
-        "AnimatedDropdownMenu": 1
+        "fadingVerticalScroll": 1
       },
-      "family": "conversation/GroupSystemRow.kt",
+      "family": "conversation/ConversationScreen.kt",
       "policy": "ordinary",
       "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
+        "GRP-039"
       ]
     },
     {
@@ -478,13 +473,29 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportRatePicker.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
       "calls": {
-        "AnimatedDropdownMenu": 1
+        "WhiteNoiseLazyColumn": 1
       },
-      "family": "conversation/TtsTransportRatePicker.kt",
+      "family": "conversation/agent",
       "policy": "ordinary",
       "test_ids": [
+        "CON-060",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/agent",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-064",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -614,20 +625,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewSendBar.kt",
-      "calls": {
-        "AnimatedDropdownMenu": 1
-      },
-      "family": "conversation/media",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
       "calls": {
         "fadingVerticalScroll": 3
@@ -658,8 +655,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/editor/PhotoEditorScreen.kt",
       "calls": {
-        "fadingVerticalScroll": 2,
-        "DropdownMenu": 1
+        "fadingVerticalScroll": 2
       },
       "family": "conversation/media",
       "policy": "ordinary",
@@ -713,7 +709,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActions.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActionGrid.kt",
       "calls": {
         "fadingVerticalScroll": 1
       },
@@ -762,6 +758,21 @@
       "family": "conversation/messages",
       "policy": "ordinary",
       "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDeleteDialog.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/messages",
+      "policy": "Scroll the warning while the delete actions and Cancel remain reachable at large text sizes.",
+      "test_ids": [
+        "MSG-008",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -1040,8 +1051,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
       "calls": {
-        "WhiteNoiseLazyColumn": 1,
-        "AnimatedDropdownMenu": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "medialibrary",
       "policy": "ordinary",
@@ -1137,20 +1147,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarViewer.kt",
-      "calls": {
-        "AnimatedDropdownMenu": 1
-      },
-      "family": "profile",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsFrame.kt",
       "calls": {
         "fadingVerticalScroll": 1
@@ -1168,8 +1164,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsInCommonContent.kt",
       "calls": {
-        "WhiteNoiseLazyColumn": 1,
-        "AnimatedDropdownMenu": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "profile",
       "policy": "ordinary",
@@ -1380,6 +1375,20 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
       "calls": {
         "SettingsList": 1,
@@ -1561,6 +1570,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+      "calls": {
+        "SettingsList": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-076"
       ]
     },
     {
@@ -1846,6 +1870,20 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RemoteSignerAccountSection.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "ONB-029",
+        "SCR-001",
+        "SCR-002",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
       "calls": {
         "SettingsList": 4
@@ -1927,20 +1965,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderChoice.kt",
-      "calls": {
-        "AnimatedDropdownMenu": 1
-      },
-      "family": "settings",
-      "policy": "ordinary",
-      "test_ids": [
-        "SCR-001",
-        "SCR-002",
-        "SCR-003",
-        "SCR-004"
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
       "calls": {
         "fadingVerticalScroll": 1
@@ -1955,9 +1979,9 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderPeopleConditionPage.kt",
       "calls": {
-        "AnimatedDropdownMenu": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "settings",
       "policy": "ordinary",
@@ -2224,6 +2248,35 @@
       }
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-079"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
       "calls": {
         "SettingsList": 1
@@ -2271,6 +2324,34 @@
         "fadingVerticalScroll": 1
       },
       "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseChoicePage.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "common",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "group",
       "policy": "ordinary",
       "test_ids": [
         "SCR-001",

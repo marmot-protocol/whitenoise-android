@@ -46,7 +46,8 @@ class MessageMultiSelectCoverageTest {
         assertTrue(screenSource.contains("if (transcriptReadyToReveal)"))
         assertTrue(screenSource.contains("visible = !selectionMode && readAloudFollow.showResumeAction"))
         assertTrue(screenSource.contains("val showMentionJump = !selectionMode && unreadMentionCount > 0"))
-        assertTrue(screenSource.contains("visible = !selectionMode && !nearBottom"))
+        assertTrue(screenSource.contains("val showNewestJump = !nearBottom || controller.hasMoreAfterTimeline"))
+        assertTrue(screenSource.contains("visible = !selectionMode && showNewestJump"))
     }
 
     @Test
@@ -162,7 +163,7 @@ class MessageMultiSelectCoverageTest {
             source.contains(
                 "if (!selectionMode && !textSelectionMode) { " +
                     "pressState.longPressWindowPosition = null pressState.selectionSeedVisibleOffset = null " +
-                    "pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0] " +
+                    "pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow() " +
                     "onActionMenuOpenChange(true)",
             ),
         )
@@ -170,7 +171,7 @@ class MessageMultiSelectCoverageTest {
             source.contains(
                 "if (!deleted && !selectionMode && !textSelectionMode) { " +
                     "pressState.longPressWindowPosition = null pressState.selectionSeedVisibleOffset = null " +
-                    "pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0] " +
+                    "pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow() " +
                     "onActionMenuOpenChange(true)",
             ),
         )

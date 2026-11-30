@@ -12,6 +12,10 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
     buildList {
         addAll(settingsSearchStableActions())
 
+        /**
+         * Adds one searchable control entry, with account- and push-only controls flagged so search hides them when
+         * unavailable.
+         */
         @Suppress("LongParameterList") // Named catalog fields mirror the typed entry.
         fun control(
             id: String,
@@ -249,6 +253,15 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             R.string.history_backups,
             SettingsDetail.HistoryBackups,
             "search.HistoryBackups.4",
+            account = true,
+        )
+        control(
+            "AiAgents.review_agent_key",
+            R.string.ai_agent_review_key,
+            R.string.ai_agents,
+            SettingsDetail.AiAgents,
+            "search.AiAgents.7",
+            "review_agent_key",
             account = true,
         )
         control(

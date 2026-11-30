@@ -11,8 +11,8 @@ internal data class EbmlElement(
 
 /**
  * Scrubs one Matroska or WebM file in place, following the policy documented on [VideoMetadataScrubber]. Only the
- * Segment's Info and Tracks are opened. Clusters are skipped by size, and an unknown-size Segment or Cluster ends at
- * the first element that can only appear at its own level.
+ * Segment's Info and Tracks are opened. Clusters are skipped by size. An unknown-size Segment ends at the next Segment
+ * or EBML header, and an unknown-size Cluster at the first element that cannot be one of its children.
  */
 internal class MatroskaMetadataScrubber(
     private val reader: ScrubReader,
@@ -119,20 +119,26 @@ internal class MatroskaMetadataScrubber(
         segment.unknownSize &&
             (reader.isZeroTail(position) || readElement(position, segment.end).id.let { it == SEGMENT || it == EBML })
 
-    /** Ends an unknown-size Cluster at its first segment-level sibling, the end of its parent or zero padding. */
+    /**
+     * Ends an unknown-size Cluster at the first element that is not a Cluster child, the end of its parent or zero
+     * padding. That element is then handled at the Segment level, so an unknown one is voided, never kept inside.
+     */
     private fun withUnknownClusterEnd(cluster: EbmlElement): EbmlElement {
         if (cluster.id != CLUSTER) malformedVideo()
         var position = cluster.dataStart
         while (position < cluster.end && !reader.isZeroTail(position)) {
             val child = readElement(position, cluster.end)
-            if (child.id in SEGMENT_LEVEL) break
+            if (child.id !in CLUSTER_CHILDREN) break
             if (child.unknownSize) malformedVideo()
             position = child.end
         }
         return cluster.copy(end = position, unknownSize = false)
     }
 
-    /** Rewrites the private fields of Info, Tracks and each TrackEntry, and the CRC-32 their edits invalidate. */
+    /**
+     * Rewrites the private fields of Info, Tracks, each TrackEntry and its BlockAdditionMappings, and the CRC-32 their
+     * edits invalidate.
+     */
     private fun walkMaster(
         master: EbmlElement,
         depth: Int,
@@ -146,6 +152,7 @@ internal class MatroskaMetadataScrubber(
                     zeroedFields += 1
                 }
                 TRACK_ENTRY -> if (master.id == TRACKS) walkMaster(child, depth + 1)
+                BLOCK_ADDITION_MAPPING -> if (master.id == TRACK_ENTRY) walkMaster(child, depth + 1)
                 TRACK_TYPE -> if (master.id == TRACK_ENTRY) countVideoTrack(child)
             }
         }
@@ -239,13 +246,11 @@ internal class MatroskaMetadataScrubber(
         const val TRACKS = 0x1654AE6BL
         const val CLUSTER = 0x1F43B675L
         const val CUES = 0x1C53BB6BL
-        const val TAGS = 0x1254C367L
-        const val ATTACHMENTS = 0x1941A469L
-        const val CHAPTERS = 0x1043A770L
         const val VOID = 0xECL
         const val CRC32 = 0xBFL
         const val TRACK_ENTRY = 0xAEL
         const val TRACK_TYPE = 0x83L
+        const val BLOCK_ADDITION_MAPPING = 0x41E4L
         const val VIDEO_TRACK_TYPE = 1L
 
         // Optional strings and dates that identify the recording, its files or its device: removed entirely.
@@ -258,6 +263,10 @@ internal class MatroskaMetadataScrubber(
                 0x7BA9L, // Title
                 0x536EL, // TrackEntry Name
                 0x258688L, // CodecName
+                0x3A9697L, // CodecSettings (deprecated)
+                0x3B4040L, // CodecInfoURL (deprecated)
+                0x26B240L, // CodecDownloadURL (deprecated)
+                0x41A4L, // BlockAddIDName, inside a BlockAdditionMapping
             )
 
         // Mandatory application strings: kept as empty (zero-filled) strings.
@@ -267,8 +276,9 @@ internal class MatroskaMetadataScrubber(
                 0x5741L, // WritingApp
             )
 
-        // IDs that can only start a new Segment-level element, so they end an unknown-size Cluster.
-        val SEGMENT_LEVEL = setOf(CLUSTER, CUES, TAGS, ATTACHMENTS, CHAPTERS, INFO, TRACKS, SEEK_HEAD, SEGMENT, EBML)
+        // Every element a Cluster may hold: Timestamp, SimpleBlock, BlockGroup, Position, PrevSize, SilentTracks,
+        // EncryptedBlock, Void and CRC-32. Any other ID ends an unknown-size Cluster.
+        val CLUSTER_CHILDREN = setOf(0xE7L, 0xA3L, 0xA0L, 0xA7L, 0xABL, 0x5854L, 0xAFL, VOID, CRC32)
     }
 }
 

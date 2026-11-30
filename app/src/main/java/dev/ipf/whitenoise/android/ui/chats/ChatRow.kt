@@ -174,7 +174,7 @@ internal fun ChatRow(
     val rowCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val routeOrigin = dev.ipf.whitenoise.android.ui.navigation.LocalConversationRouteOrigin.current
     val view = androidx.compose.ui.platform.LocalView.current
-    val activatingBounds = remember { arrayOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val activatingCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val actionsLabel = stringResource(R.string.actions)
 
     fun pointerWindowY(position: Offset): Float? = rowCoordinates[0]?.localToWindow(position)?.y
@@ -269,10 +269,11 @@ internal fun ChatRow(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
                 .testTag("chat.row.${item.id}")
-                .onGloballyPositioned { activatingBounds[0] = it.motionBoundsOnScreen(view) },
+                .onGloballyPositioned { activatingCoordinates[0] = it },
         onClick = {
             if (!selectionMode && routeOrigin != null) {
-                routeOrigin.activate(item.group.groupIdHex, activatingBounds[0], onClick)
+                val bounds = activatingCoordinates[0]?.takeIf { it.isAttached }?.motionBoundsOnScreen(view)
+                routeOrigin.activate(item.group.groupIdHex, bounds, onClick)
             } else {
                 onClick()
             }
@@ -286,11 +287,7 @@ internal fun ChatRow(
                 ChatRowTitleStatus(R.drawable.ic_notifications_off, stringResource(R.string.chat_muted_badge))
             }
             if (item.group.disappearingMessageSecs > 0uL) {
-                val seconds =
-                    item.group.disappearingMessageSecs
-                        .coerceAtMost(Long.MAX_VALUE.toULong())
-                        .toLong()
-                val duration = disappearingMessagesLabel(seconds)
+                val duration = disappearingMessagesLabel(item.group.disappearingMessageSecs)
                 ChatRowTitleStatus(R.drawable.ic_timer, "${stringResource(R.string.disappearing_messages)}: $duration")
             }
             if (!item.group.pendingConfirmation) {
@@ -493,9 +490,10 @@ internal fun ChatRowPreviewLine(
                     )
                 }.orEmpty()
         }
+    val emojiContent = EmojiShortcodes.content()
     MarkdownTimestampText(
         text = remember(text) { EmojiShortcodes.annotate(text) },
-        inlineContent = EmojiShortcodes.content() + inlineContent,
+        inlineContent = remember(emojiContent, inlineContent) { emojiContent + inlineContent },
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

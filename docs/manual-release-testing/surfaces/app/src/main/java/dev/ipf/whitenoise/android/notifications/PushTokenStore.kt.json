@@ -26,6 +26,14 @@
         "test_ids": [
           "SEC-017"
         ]
+      },
+      {
+        "surface": "Push token store creation does not wait on the shared store lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/PushTokenStore.kt",
+        "anchor": "fun create(context: Context): PushTokenStore =",
+        "test_ids": [
+          "SEC-017"
+        ]
       }
     ]
   },

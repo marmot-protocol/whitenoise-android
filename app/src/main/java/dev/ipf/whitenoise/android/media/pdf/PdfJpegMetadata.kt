@@ -17,6 +17,15 @@ private val PRIVATE_MARKERS = setOf(APP1, APP15, COM) + (APP3..APP13)
 private const val LENGTH_SHIFT = 8
 
 /**
+ * Whether [dict] is a JPEG photo's: any stream with DCT in its filter chain, such as an image or a page `/Thumb`
+ * that names no subtype, and an image whose filters cannot be read.
+ */
+internal fun isPhotoStream(dict: PdfDict): Boolean {
+    val filters = dict.filters() ?: return dict.name("Subtype") == "Image"
+    return filters.any { it == "DCTDecode" || it == "DCT" }
+}
+
+/**
  * Finds the private segments of a JPEG embedded as a `/DCTDecode` image: EXIF and XMP (APP1), IPTC and
  * Photoshop records (APP13), vendor segments and comments. Their payloads are zeroed in place, which keeps every
  * segment length and leaves only empty segments that decoders skip. JFIF (APP0), ICC colour profiles (APP2) and
@@ -41,7 +50,14 @@ internal object PdfJpegMetadata {
             val marker = bytes[position + 1]
             when {
                 marker == MARKER -> position++
-                marker == EOI -> return true
+                marker == EOI -> {
+                    position += 2
+                    if (position == end) return true
+                    // MPF and gain-map JPEGs can store another complete image here. Unrecognized tails
+                    // (for example motion-photo video) cannot be safely rewritten as a JPEG.
+                    if (position + 2 > end || bytes[position] != MARKER || bytes[position + 1] != SOI) return false
+                    position += 2
+                }
                 marker == TEM || marker in RST0..RST7 -> position += 2
                 position + SEGMENT_HEADER > end -> return false
                 else -> {
