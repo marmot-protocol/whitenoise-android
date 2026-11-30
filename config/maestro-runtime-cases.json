@@ -259,7 +259,7 @@
       "suite": "settings",
       "manual_ids": [
         "SET-060",
-        "SET-092"
+        "SET-091"
       ],
       "assertions": "Devices opens from Account for an account that has linked no device and says so; How multi-device chats work opens its explanation, which Back closes; Back returns to Account without starting a link.",
       "postcondition": "none"

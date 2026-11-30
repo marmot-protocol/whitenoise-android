@@ -17,33 +17,10 @@
     <string name="account_devices_ready_direct">你們都已更新。允許已連結裝置，即可在你的各個裝置上同步此聊天。</string>
     <string name="account_devices_ready_group">所有人都已更新。允許已連結裝置，成員就能加入自己的其他裝置。</string>
     <string name="account_devices_ready_turn_on">允許</string>
-    <string name="closed_chats_ready_section">可以使用已連結裝置</string>
-    <string name="closed_chats_ready_value">所有人都已更新</string>
-    <string name="closed_chats_waiting_members">等待成員更新</string>
-    <string name="closed_chats_waiting_admin">等待管理員</string>
-    <string name="closed_chats_too_old">太舊，無法使用已連結裝置</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="other">此裝置上有 %1$d 個聊天暫時無法加入已連結裝置。</item>
     </plurals>
     <plurals name="linked_chats_adding_closed">
         <item quantity="other">%1$d 個聊天無法加入你的其他裝置。</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready">
-        <item quantity="other">在 %1$d 個聊天中允許已連結裝置</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready_confirm_title">
-        <item quantity="other">要在 %1$d 個聊天中允許已連結裝置嗎？</item>
-    </plurals>
-    <plurals name="closed_chats_count">
-        <item quantity="other">%1$d 個聊天</item>
-    </plurals>
-    <string name="closed_chats_cannot_add_detail">這些聊天的中繼無法連線新裝置，或此帳號在其中的裝置數已達聊天允許的上限。移除不再使用的裝置即可騰出名額。</string>
-    <plurals name="closed_chats_cannot_add">
-        <item quantity="other">%1$d 個聊天允許已連結裝置，但暫時無法再加入裝置</item>
-    </plurals>
-    <string name="closed_chats_ready_archived">已封存且可使用已連結裝置的聊天</string>
-    <string name="closed_chats_unknown_detail">部分聊天無法檢查，因此原因暫不明確。請稍後再開啟「裝置」。</string>
-    <plurals name="closed_chats_unknown">
-        <item quantity="other">%1$d 個聊天暫時無法加入已連結裝置</item>
     </plurals>
 </resources>

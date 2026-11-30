@@ -1,0 +1,16 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoRow.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.linked_chat_sync_how",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoRow.kt",
+        "anchor": "R.string.linked_chat_sync_how",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
+    ]
+  }
+}

@@ -17,11 +17,6 @@
     <string name="account_devices_ready_direct">İkiniz de güncellediniz. Bu sohbeti cihazlarında eşitlemek için bağlı cihazlara izin ver.</string>
     <string name="account_devices_ready_group">Herkes güncelledi. Üyelerin diğer cihazlarını ekleyebilmesi için bağlı cihazlara izin ver.</string>
     <string name="account_devices_ready_turn_on">İzin ver</string>
-    <string name="closed_chats_ready_section">Bağlı cihazlar için hazır</string>
-    <string name="closed_chats_ready_value">Herkes güncelledi</string>
-    <string name="closed_chats_waiting_members">Üyelerin güncellemesi bekleniyor</string>
-    <string name="closed_chats_waiting_admin">Bir yönetici bekleniyor</string>
-    <string name="closed_chats_too_old">Bağlı cihazlar için çok eski</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">Bu cihazdaki %1$d sohbete henüz bağlı cihaz eklenemiyor.</item>
         <item quantity="other">Bu cihazdaki %1$d sohbete henüz bağlı cihaz eklenemiyor.</item>
@@ -29,28 +24,5 @@
     <plurals name="linked_chats_adding_closed">
         <item quantity="one">%1$d sohbet diğer cihazlarını ekleyemiyor.</item>
         <item quantity="other">%1$d sohbet diğer cihazlarını ekleyemiyor.</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready">
-        <item quantity="one">%1$d sohbette bağlı cihazlara izin ver</item>
-        <item quantity="other">%1$d sohbette bağlı cihazlara izin ver</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready_confirm_title">
-        <item quantity="one">%1$d sohbette bağlı cihazlara izin verilsin mi?</item>
-        <item quantity="other">%1$d sohbette bağlı cihazlara izin verilsin mi?</item>
-    </plurals>
-    <plurals name="closed_chats_count">
-        <item quantity="one">%1$d sohbet</item>
-        <item quantity="other">%1$d sohbet</item>
-    </plurals>
-    <string name="closed_chats_cannot_add_detail">Röleleri yeni bir cihaza ulaşamıyor ya da bu hesabın bu sohbetlerde bir sohbetin izin verdiği kadar cihazı zaten var. Artık kullanmadığın bir cihazı kaldırmak yer açar.</string>
-    <plurals name="closed_chats_cannot_add">
-        <item quantity="one">%1$d sohbet bağlı cihazlara izin veriyor ama şu an başka cihaz ekleyemiyor</item>
-        <item quantity="other">%1$d sohbet bağlı cihazlara izin veriyor ama şu an başka cihaz ekleyemiyor</item>
-    </plurals>
-    <string name="closed_chats_ready_archived">Bağlı cihazlar için hazır arşivlenmiş sohbetler</string>
-    <string name="closed_chats_unknown_detail">Bazı sohbetler kontrol edilemedi, bu yüzden neden henüz bilinmiyor. Cihazlar’ı daha sonra yeniden aç.</string>
-    <plurals name="closed_chats_unknown">
-        <item quantity="one">%1$d sohbet şu an bağlı cihaz ekleyemiyor</item>
-        <item quantity="other">%1$d sohbet şu an bağlı cihaz ekleyemiyor</item>
     </plurals>
 </resources>

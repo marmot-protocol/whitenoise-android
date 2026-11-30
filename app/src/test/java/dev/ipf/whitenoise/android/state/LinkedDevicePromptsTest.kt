@@ -2,16 +2,12 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.conversation.showsAccountDevicesReady
 import dev.ipf.whitenoise.android.ui.devices.LinkedDeviceChatNotice
 import dev.ipf.whitenoise.android.ui.devices.linkedDeviceChatNotice
-import dev.ipf.whitenoise.android.ui.share.chatRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** When the linked-device prompts appear, what Devices groups together, and how long a dismissal lasts. */
+/** When the linked-device prompts appear and how long a dismissal lasts. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LinkedDevicePromptsTest {
@@ -81,69 +77,6 @@ class LinkedDevicePromptsTest {
         hidden.forEach { assertFalse(it.toString(), it.shows()) }
     }
 
-    /** Devices groups MDK's per-chat answers: ready, waiting on members, on an admin, and too old. */
-    @Test
-    fun breakdownGroupsMdkAnswers() {
-        val breakdown =
-            ClosedChatsBreakdown(
-                listOf(
-                    ClosedChat("a", "A", AccountDevicesActivationFfi.ELIGIBLE),
-                    ClosedChat("b", "B", AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE),
-                    ClosedChat("c", "C", AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT),
-                    ClosedChat("d", "D", AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED),
-                    ClosedChat("e", "E", AccountDevicesActivationFfi.NOT_ADMIN),
-                    ClosedChat("f", null, AccountDevicesActivationFfi.LEGACY_GROUP),
-                ),
-            )
-        assertEquals(listOf("a"), breakdown.ready.map { it.groupIdHex })
-        assertEquals(3, breakdown.waitingForMembers)
-        assertEquals(1, breakdown.waitingForAdmin)
-        assertEquals(1, breakdown.tooOld)
-    }
-
-    /**
-     * Chats MDK counts as closed beyond those listed already allow linked devices yet cannot add another device; a
-     * count below the list, read at another moment, never goes negative.
-     */
-    @Test
-    fun closedChatsBeyondTheListCannotAddAnotherDevice() {
-        val breakdown =
-            ClosedChatsBreakdown(
-                listOf(
-                    ClosedChat("a", "A", AccountDevicesActivationFfi.ELIGIBLE),
-                    ClosedChat("b", "B", AccountDevicesActivationFfi.NOT_ADMIN),
-                ),
-            )
-        assertEquals(3, breakdown.cannotAddDevice(5))
-        assertEquals(0, breakdown.cannotAddDevice(2))
-        assertEquals(0, breakdown.cannotAddDevice(1))
-    }
-
-    /** With a chat whose answer could not be read, the chats MDK counts beyond the list have an unknown reason. */
-    @Test
-    fun anUnreadAnswerMakesTheUnlistedReasonUnknown() {
-        val breakdown =
-            ClosedChatsBreakdown(listOf(ClosedChat("a", "A", AccountDevicesActivationFfi.NOT_ADMIN)), unreadable = 1)
-        assertEquals(0, breakdown.cannotAddDevice(3))
-        assertEquals(2, breakdown.unknown(3))
-        assertEquals(0, ClosedChatsBreakdown(breakdown.chats).unknown(3))
-    }
-
-    /** Archived ready chats are counted but never offered to the irreversible bulk action. */
-    @Test
-    fun archivedReadyChatsStayOutOfTheBulkAction() {
-        val breakdown =
-            ClosedChatsBreakdown(
-                listOf(
-                    ClosedChat("a", "A", AccountDevicesActivationFfi.ELIGIBLE),
-                    ClosedChat("b", "B", AccountDevicesActivationFfi.ELIGIBLE, archived = true),
-                ),
-            )
-        assertEquals(listOf("a"), breakdown.ready.map { it.groupIdHex })
-        assertEquals(1, breakdown.readyArchived)
-        assertEquals(0, breakdown.cannotAddDevice(2))
-    }
-
     /** Allowing linked devices anywhere advances one shared mark, so counts read elsewhere are read again. */
     @Test
     fun allowingLinkedDevicesAdvancesTheSharedMark() {
@@ -151,16 +84,6 @@ class LinkedDevicePromptsTest {
         val before = notices.chatsOpened
         notices.chatsOpened()
         assertEquals(before + 1, notices.chatsOpened)
-    }
-
-    /** Only chats the account is actively in count: not invites, past chats, disbanded or unrecoverable ones. */
-    @Test
-    fun onlyActiveChatsCanTakeLinkedDevices() {
-        assertTrue(chatRow("a").activeForLinkedDevices())
-        assertFalse(chatRow("a").copy(pendingConfirmation = true).activeForLinkedDevices())
-        assertFalse(chatRow("a").copy(selfMembership = SelfMembershipFfi.LEFT).activeForLinkedDevices())
-        assertFalse(chatRow("a").copy(lifecycleState = GroupLifecycleStateFfi.DISBANDED).activeForLinkedDevices())
-        assertFalse(chatRow("a").copy(lifecycleState = GroupLifecycleStateFfi.UNRECOVERABLE).activeForLinkedDevices())
     }
 
     /** Dismissing the missing-chats notice lasts for this device's slot only, so linking again brings it back. */

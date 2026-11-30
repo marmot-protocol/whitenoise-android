@@ -17,11 +17,6 @@
     <string name="account_devices_ready_direct">Vocês dois atualizaram. Permita dispositivos vinculados para sincronizar esta conversa nos seus dispositivos.</string>
     <string name="account_devices_ready_group">Todos atualizaram. Permita dispositivos vinculados para que os membros possam adicionar seus outros dispositivos.</string>
     <string name="account_devices_ready_turn_on">Permitir</string>
-    <string name="closed_chats_ready_section">Prontas para dispositivos vinculados</string>
-    <string name="closed_chats_ready_value">Todos atualizaram</string>
-    <string name="closed_chats_waiting_members">Aguardando os membros atualizarem</string>
-    <string name="closed_chats_waiting_admin">Aguardando um administrador</string>
-    <string name="closed_chats_too_old">Antigas demais para dispositivos vinculados</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d conversa neste dispositivo ainda não pode adicionar dispositivos vinculados.</item>
         <item quantity="other">%1$d conversas neste dispositivo ainda não podem adicionar dispositivos vinculados.</item>
@@ -29,28 +24,5 @@
     <plurals name="linked_chats_adding_closed">
         <item quantity="one">%1$d conversa não pode adicionar seus outros dispositivos.</item>
         <item quantity="other">%1$d conversas não podem adicionar seus outros dispositivos.</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready">
-        <item quantity="one">Permitir dispositivos vinculados em %1$d conversa</item>
-        <item quantity="other">Permitir dispositivos vinculados em %1$d conversas</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready_confirm_title">
-        <item quantity="one">Permitir dispositivos vinculados em %1$d conversa?</item>
-        <item quantity="other">Permitir dispositivos vinculados em %1$d conversas?</item>
-    </plurals>
-    <plurals name="closed_chats_count">
-        <item quantity="one">%1$d conversa</item>
-        <item quantity="other">%1$d conversas</item>
-    </plurals>
-    <string name="closed_chats_cannot_add_detail">Os relays delas não alcançam um novo dispositivo, ou esta conta já tem nelas tantos dispositivos quanto uma conversa permite. Remover um dispositivo que você não usa mais libera uma vaga.</string>
-    <plurals name="closed_chats_cannot_add">
-        <item quantity="one">%1$d conversa permite dispositivos vinculados, mas agora não pode adicionar outro</item>
-        <item quantity="other">%1$d conversas permitem dispositivos vinculados, mas agora não podem adicionar outro</item>
-    </plurals>
-    <string name="closed_chats_ready_archived">Conversas arquivadas prontas para dispositivos vinculados</string>
-    <string name="closed_chats_unknown_detail">Não foi possível verificar algumas conversas, então o motivo ainda não é conhecido. Abra Dispositivos de novo mais tarde.</string>
-    <plurals name="closed_chats_unknown">
-        <item quantity="one">%1$d conversa não pode adicionar dispositivos vinculados agora</item>
-        <item quantity="other">%1$d conversas não podem adicionar dispositivos vinculados agora</item>
     </plurals>
 </resources>

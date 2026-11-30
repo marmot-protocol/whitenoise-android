@@ -17,33 +17,10 @@
     <string name="account_devices_ready_direct">你们都已更新。允许已关联设备，即可在你的各个设备上同步此聊天。</string>
     <string name="account_devices_ready_group">所有人都已更新。允许已关联设备，成员就能添加自己的其他设备。</string>
     <string name="account_devices_ready_turn_on">允许</string>
-    <string name="closed_chats_ready_section">可以使用已关联设备</string>
-    <string name="closed_chats_ready_value">所有人都已更新</string>
-    <string name="closed_chats_waiting_members">等待成员更新</string>
-    <string name="closed_chats_waiting_admin">等待管理员</string>
-    <string name="closed_chats_too_old">太旧，无法使用已关联设备</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="other">此设备上有 %1$d 个聊天暂时无法添加已关联设备。</item>
     </plurals>
     <plurals name="linked_chats_adding_closed">
         <item quantity="other">%1$d 个聊天无法添加你的其他设备。</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready">
-        <item quantity="other">在 %1$d 个聊天中允许已关联设备</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready_confirm_title">
-        <item quantity="other">要在 %1$d 个聊天中允许已关联设备吗？</item>
-    </plurals>
-    <plurals name="closed_chats_count">
-        <item quantity="other">%1$d 个聊天</item>
-    </plurals>
-    <string name="closed_chats_cannot_add_detail">这些聊天的中继无法连接新设备，或此账号在其中的设备数已达到聊天允许的上限。移除不再使用的设备即可腾出名额。</string>
-    <plurals name="closed_chats_cannot_add">
-        <item quantity="other">%1$d 个聊天允许已关联设备，但暂时无法再添加设备</item>
-    </plurals>
-    <string name="closed_chats_ready_archived">已归档且可使用已关联设备的聊天</string>
-    <string name="closed_chats_unknown_detail">部分聊天无法检查，因此原因暂不明确。请稍后再打开“设备”。</string>
-    <plurals name="closed_chats_unknown">
-        <item quantity="other">%1$d 个聊天暂时无法添加已关联设备</item>
     </plurals>
 </resources>

@@ -17,11 +17,6 @@
     <string name="account_devices_ready_direct">Вы оба обновились. Разрешите связанные устройства, чтобы синхронизировать этот чат на ваших устройствах.</string>
     <string name="account_devices_ready_group">Все обновились. Разрешите связанные устройства, чтобы участники могли добавить свои другие устройства.</string>
     <string name="account_devices_ready_turn_on">Разрешить</string>
-    <string name="closed_chats_ready_section">Готовы к связанным устройствам</string>
-    <string name="closed_chats_ready_value">Все обновились</string>
-    <string name="closed_chats_waiting_members">Ждут обновления участников</string>
-    <string name="closed_chats_waiting_admin">Ждут администратора</string>
-    <string name="closed_chats_too_old">Слишком старые для связанных устройств</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d чат на этом устройстве пока не может добавить связанные устройства.</item>
         <item quantity="few">%1$d чата на этом устройстве пока не могут добавить связанные устройства.</item>
@@ -33,38 +28,5 @@
         <item quantity="few">%1$d чата не могут добавить ваши другие устройства.</item>
         <item quantity="many">%1$d чатов не могут добавить ваши другие устройства.</item>
         <item quantity="other">%1$d чата не могут добавить ваши другие устройства.</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready">
-        <item quantity="one">Разрешить связанные устройства в %1$d чате</item>
-        <item quantity="few">Разрешить связанные устройства в %1$d чатах</item>
-        <item quantity="many">Разрешить связанные устройства в %1$d чатах</item>
-        <item quantity="other">Разрешить связанные устройства в %1$d чата</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready_confirm_title">
-        <item quantity="one">Разрешить связанные устройства в %1$d чате?</item>
-        <item quantity="few">Разрешить связанные устройства в %1$d чатах?</item>
-        <item quantity="many">Разрешить связанные устройства в %1$d чатах?</item>
-        <item quantity="other">Разрешить связанные устройства в %1$d чата?</item>
-    </plurals>
-    <plurals name="closed_chats_count">
-        <item quantity="one">%1$d чат</item>
-        <item quantity="few">%1$d чата</item>
-        <item quantity="many">%1$d чатов</item>
-        <item quantity="other">%1$d чата</item>
-    </plurals>
-    <string name="closed_chats_cannot_add_detail">Их релеи не могут связаться с новым устройством, или у этого аккаунта в них уже столько устройств, сколько допускает чат. Удаление неиспользуемого устройства освобождает место.</string>
-    <plurals name="closed_chats_cannot_add">
-        <item quantity="one">%1$d чат разрешает связанные устройства, но сейчас не может добавить ещё одно</item>
-        <item quantity="few">%1$d чата разрешают связанные устройства, но сейчас не могут добавить ещё одно</item>
-        <item quantity="many">%1$d чатов разрешают связанные устройства, но сейчас не могут добавить ещё одно</item>
-        <item quantity="other">%1$d чата разрешают связанные устройства, но сейчас не могут добавить ещё одно</item>
-    </plurals>
-    <string name="closed_chats_ready_archived">Архивные чаты, готовые к связанным устройствам</string>
-    <string name="closed_chats_unknown_detail">Некоторые чаты не удалось проверить, поэтому причина пока неизвестна. Откройте «Устройства» позже.</string>
-    <plurals name="closed_chats_unknown">
-        <item quantity="one">%1$d чат сейчас не может добавить связанные устройства</item>
-        <item quantity="few">%1$d чата сейчас не могут добавить связанные устройства</item>
-        <item quantity="many">%1$d чатов сейчас не могут добавить связанные устройства</item>
-        <item quantity="other">%1$d чата сейчас не могут добавить связанные устройства</item>
     </plurals>
 </resources>

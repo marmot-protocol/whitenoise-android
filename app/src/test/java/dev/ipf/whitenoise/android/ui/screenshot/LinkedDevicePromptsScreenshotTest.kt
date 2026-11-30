@@ -17,10 +17,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
-import dev.ipf.whitenoise.android.state.ClosedChat
-import dev.ipf.whitenoise.android.state.ClosedChatsBreakdown
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
@@ -31,11 +28,9 @@ import dev.ipf.whitenoise.android.ui.devices.AddingToChatsBanner
 import dev.ipf.whitenoise.android.ui.devices.LINKED_CHATS_ADDING_DEVICES_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_CHATS_MISSING_DISMISS_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_CHATS_MISSING_WHY_TAG
-import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_ALLOW_READY_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_CHAT_SYNC_INFO_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_LIST_TAG
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesChatSyncInfo
-import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesClosedChats
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
 import dev.ipf.whitenoise.android.ui.devices.MissingOlderChatsBanner
@@ -51,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The prompts that explain which chats reach linked devices: the chat list's progress and missing-chats notices, a
- * chat's banner for its admin, the explanation sheet, and Devices' list of chats that are not syncing.
+ * chat's banner for its admin, the explanation sheet, and the row in Devices that opens it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -183,52 +178,18 @@ class LinkedDevicePromptsScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_amoled_rtl_large_font.png")
     }
 
-    /**
-     * Devices lists the chats ready to allow, how many wait on others, those MDK counts that already allow linked
-     * devices but cannot add another, and the explanation; both actions work.
-     */
+    /** Devices offers the explanation of which chats sync below the closed-chat count; the row opens it. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
-    fun closedChatsOnDevicesLight() {
-        var allowed = 0
-        var info = 0
-        val closed =
-            LinkedDevicesClosedChats(
-                breakdown(),
-                closedCount = 7,
-                onAllowReady = { allowed++ },
-                onShowInfo = { info++ },
-            )
-        show(Look()) { devices(closed) }
-        compose.onNodeWithText("Family").assertExists()
-        compose.onNodeWithText("2 chats allow linked devices but can’t add another right now").assertExists()
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_closed_chats_light.png")
-        compose.onNodeWithTag(LINKED_DEVICES_ALLOW_READY_TAG).performClick()
+    fun chatSyncInfoRowOnDevicesLight() {
+        var opened = 0
+        show(Look()) { devices(onShowInfo = { opened++ }) }
         compose
             .onNodeWithTag(LINKED_DEVICES_LIST_TAG)
             .performScrollToNode(hasTestTag(LINKED_DEVICES_CHAT_SYNC_INFO_TAG))
+        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_chat_sync_info_row_light.png")
         compose.onNodeWithTag(LINKED_DEVICES_CHAT_SYNC_INFO_TAG).performClick()
-        compose.runOnIdle {
-            assertEquals(1, allowed)
-            assertEquals(1, info)
-        }
-    }
-
-    /** While allowing runs, the action is held, in dark theme, right-to-left and large text. */
-    @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2200dp-mdpi")
-    fun closedChatsOnDevicesAllowingDarkRtlLargeFont() {
-        var allowed = 0
-        show(Look(dark = true, rtl = true)) {
-            val closed =
-                LinkedDevicesClosedChats(breakdown(), closedCount = 6, allowing = true, onAllowReady = { allowed++ })
-            devices(closed)
-        }
-        compose
-            .onRoot()
-            .captureRoboImage("src/test/snapshots/linked_devices_closed_chats_allowing_dark_rtl_large_font.png")
-        compose.onNodeWithTag(LINKED_DEVICES_ALLOW_READY_TAG).performClick()
-        compose.runOnIdle { assertEquals(0, allowed) }
+        compose.runOnIdle { assertEquals(1, opened) }
     }
 
     /** The theme, contrast and direction a capture renders in; RTL also doubles the font scale. */
@@ -241,21 +202,9 @@ class LinkedDevicePromptsScreenshotTest {
     /** MDK's progress for a sibling being added to 7 of this device's 12 chats. */
     private fun addingProgress() = LinkChatProgressFfi("sibling", false, 12u, 5u)
 
-    /** Two ready chats and one chat for each reason a chat waits, one of them untitled. */
-    private fun breakdown() =
-        ClosedChatsBreakdown(
-            listOf(
-                ClosedChat("a1", "Family", AccountDevicesActivationFfi.ELIGIBLE),
-                ClosedChat("b2", "Climbing club", AccountDevicesActivationFfi.ELIGIBLE),
-                ClosedChat("c3", "Book group", AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE),
-                ClosedChat("d4", "Work", AccountDevicesActivationFfi.NOT_ADMIN),
-                ClosedChat("e5", null, AccountDevicesActivationFfi.LEGACY_GROUP),
-            ),
-        )
-
-    /** Devices for an account with one other device, MDK's closed-chat count, and [closed]. */
+    /** Devices for an account with one other device and MDK's closed-chat count, with its explanation row. */
     @Composable
-    private fun devices(closed: LinkedDevicesClosedChats) {
+    private fun devices(onShowInfo: () -> Unit) {
         val roster =
             LinkedDeviceRoster(
                 fixtureDevice("this", isThisDevice = true),
@@ -265,8 +214,8 @@ class LinkedDevicePromptsScreenshotTest {
         LinkedDevicesContent(
             LinkedDeviceRosterState(roster = roster),
             onBack = {},
-            health = LinkedDevicesHealth(counts = LinkedDeviceChatCounts(closedToLinkedDevices = closed.closedCount)),
-            closedChats = closed,
+            health = LinkedDevicesHealth(counts = LinkedDeviceChatCounts(closedToLinkedDevices = 5)),
+            onShowChatSyncInfo = onShowInfo,
         )
     }
 

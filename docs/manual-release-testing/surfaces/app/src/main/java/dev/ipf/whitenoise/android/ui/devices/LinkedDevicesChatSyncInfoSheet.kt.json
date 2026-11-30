@@ -8,8 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "fun LinkedDevicesChatSyncInfoSheet(",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -17,8 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "fun ColumnScope.LinkedDevicesChatSyncInfo(",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -26,8 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "fun Reason(",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       }
     ],
@@ -37,8 +34,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.plurals.linked_chat_sync_closed_count",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -46,8 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_admin_detail",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -55,8 +50,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_admin_title",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -64,8 +58,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_how",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -73,8 +66,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_new_detail",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -82,8 +74,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_new_title",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -91,8 +82,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_title",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -100,8 +90,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_title_not_syncing",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -109,8 +98,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_update_detail",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       },
       {
@@ -118,8 +106,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
         "anchor": "R.string.linked_chat_sync_update_title",
         "test_ids": [
-          "SET-091",
-          "SET-092"
+          "SET-091"
         ]
       }
     ]

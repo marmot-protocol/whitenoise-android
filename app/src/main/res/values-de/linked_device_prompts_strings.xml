@@ -17,11 +17,6 @@
     <string name="account_devices_ready_direct">Ihr habt beide aktualisiert. Lass verknüpfte Geräte zu, um diesen Chat auf deinen Geräten zu synchronisieren.</string>
     <string name="account_devices_ready_group">Alle haben aktualisiert. Lass verknüpfte Geräte zu, damit Mitglieder ihre anderen Geräte hinzufügen können.</string>
     <string name="account_devices_ready_turn_on">Zulassen</string>
-    <string name="closed_chats_ready_section">Bereit für verknüpfte Geräte</string>
-    <string name="closed_chats_ready_value">Alle haben aktualisiert</string>
-    <string name="closed_chats_waiting_members">Wartet auf Updates der Mitglieder</string>
-    <string name="closed_chats_waiting_admin">Wartet auf einen Admin</string>
-    <string name="closed_chats_too_old">Zu alt für verknüpfte Geräte</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d Chat auf diesem Gerät kann noch keine verknüpften Geräte aufnehmen.</item>
         <item quantity="other">%1$d Chats auf diesem Gerät können noch keine verknüpften Geräte aufnehmen.</item>
@@ -29,28 +24,5 @@
     <plurals name="linked_chats_adding_closed">
         <item quantity="one">%1$d Chat kann deine anderen Geräte nicht aufnehmen.</item>
         <item quantity="other">%1$d Chats können deine anderen Geräte nicht aufnehmen.</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready">
-        <item quantity="one">Verknüpfte Geräte in %1$d Chat zulassen</item>
-        <item quantity="other">Verknüpfte Geräte in %1$d Chats zulassen</item>
-    </plurals>
-    <plurals name="closed_chats_allow_ready_confirm_title">
-        <item quantity="one">Verknüpfte Geräte in %1$d Chat zulassen?</item>
-        <item quantity="other">Verknüpfte Geräte in %1$d Chats zulassen?</item>
-    </plurals>
-    <plurals name="closed_chats_count">
-        <item quantity="one">%1$d Chat</item>
-        <item quantity="other">%1$d Chats</item>
-    </plurals>
-    <string name="closed_chats_cannot_add_detail">Ihre Relays erreichen kein neues Gerät, oder dieses Konto hat dort schon so viele Geräte, wie ein Chat zulässt. Wenn du ein nicht mehr genutztes Gerät entfernst, wird ein Platz frei.</string>
-    <plurals name="closed_chats_cannot_add">
-        <item quantity="one">%1$d Chat lässt verknüpfte Geräte zu, kann aber gerade kein weiteres aufnehmen</item>
-        <item quantity="other">%1$d Chats lassen verknüpfte Geräte zu, können aber gerade kein weiteres aufnehmen</item>
-    </plurals>
-    <string name="closed_chats_ready_archived">Archivierte Chats, bereit für verknüpfte Geräte</string>
-    <string name="closed_chats_unknown_detail">Einige Chats konnten nicht geprüft werden, daher ist der Grund noch unbekannt. Öffne Geräte später erneut.</string>
-    <plurals name="closed_chats_unknown">
-        <item quantity="one">%1$d Chat kann gerade keine verknüpften Geräte aufnehmen</item>
-        <item quantity="other">%1$d Chats können gerade keine verknüpften Geräte aufnehmen</item>
     </plurals>
 </resources>
