@@ -757,7 +757,7 @@ internal fun ComposerBar(
 
     // Each inset or pane frame re-runs a handoff step through the flow, without recomposing the composer.
     val latestOnBottomInputChanged by rememberUpdatedState(onBottomInputChanged)
-    LaunchedEffect(composerKeyboardRestorePending) {
+    LaunchedEffect(composerKeyboardRestorePending, currentImePaneHeight) {
         if (!composerKeyboardRestorePending) return@LaunchedEffect
         snapshotFlow {
             Triple(

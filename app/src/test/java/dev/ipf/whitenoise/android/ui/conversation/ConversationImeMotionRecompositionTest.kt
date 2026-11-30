@@ -102,6 +102,9 @@ class ConversationImeMotionRecompositionTest {
         val runs =
             countCompositions(traceCounts) {
                 for (frame in 1 until IME_FRAMES.lastIndex) dispatchProgress(composeView, animation, frame)
+                // One more frame without a new inset catches work the last counted inset scheduled for later.
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
             }
 
         dispatchProgress(composeView, animation, frame = IME_FRAMES.lastIndex)
