@@ -121,7 +121,9 @@ class SharedContentScreensScreenshotTest {
         assertTrue(emptyTiles().copy(images = listOf(image)).offersVisualFilters(setOf(AttachmentCategoryFfi.VIDEO)))
         assertTrue(emptyTiles().copy(images = listOf(image), videos = listOf(video)).offersVisualFilters(null))
         renderDestination(SharedContentCategory.Media, showFilters = false)
-        SharedVisualFilter.entries.forEach { composeRule.onNodeWithTag("shared.filter.${it.name}").assertDoesNotExist() }
+        SharedVisualFilter.entries.forEach {
+            composeRule.onNodeWithTag("shared.filter.${it.name}").assertDoesNotExist()
+        }
     }
 
     /** Media filters dark preserve selected category and dispatch changes. */

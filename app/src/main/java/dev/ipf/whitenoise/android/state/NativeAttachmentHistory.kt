@@ -76,8 +76,14 @@ internal suspend fun WhiteNoiseAppState.sharedAttachmentCategories(
     }
 }
 
-private val SHARED_ATTACHMENT_CATEGORIES =
-    setOf(AttachmentCategoryFfi.IMAGE, AttachmentCategoryFfi.VIDEO, AttachmentCategoryFfi.AUDIO, AttachmentCategoryFfi.FILE)
+/** Every category a chat can share; finding all of them ends a presence scan early. */
+internal val SHARED_ATTACHMENT_CATEGORIES =
+    setOf(
+        AttachmentCategoryFfi.IMAGE,
+        AttachmentCategoryFfi.VIDEO,
+        AttachmentCategoryFfi.AUDIO,
+        AttachmentCategoryFfi.FILE,
+    )
 
 /** Gallery rows, as opposed to inline emoji artwork and rejected slots. */
 internal fun AttachmentEntryFfi.isSharedAccepted(): Boolean =
@@ -137,7 +143,12 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentGeneration(
             val read =
                 try {
                     marmotIo {
-                        attachmentHistoryPage(accountRef, groupIdHex, NATIVE_ATTACHMENT_HISTORY_PAGE_LIMIT, previousCursor)
+                        attachmentHistoryPage(
+                            accountRef,
+                            groupIdHex,
+                            NATIVE_ATTACHMENT_HISTORY_PAGE_LIMIT,
+                            previousCursor,
+                        )
                     }
                 } finally {
                     previousCursor?.close()

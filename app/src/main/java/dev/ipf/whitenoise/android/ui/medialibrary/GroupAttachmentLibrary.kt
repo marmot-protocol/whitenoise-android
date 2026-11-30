@@ -5,8 +5,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -19,6 +20,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.SHARED_ATTACHMENT_CATEGORIES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sharedAttachmentCategories
@@ -60,27 +62,49 @@ internal fun rememberGroupAttachmentPager(
             )
         }
     DisposableEffect(pager) { onDispose { pager.close() } }
-    val wakeups = remember(pager) { Channel<Unit>(Channel.CONFLATED) }
-    // Block/retention/local visibility updates also need a probe even when the loaded chat window is unchanged.
-    LaunchedEffect(pager, controller.timeline, controller.deletedMessageIds, appState.runtimeMirrors.blocks.users) {
-        wakeups.send(Unit)
-    }
+    val wakeups = attachmentWakeups(pager, controller, appState, runtime, account, group)
     LaunchedEffect(pager) {
         for (ignored in wakeups) pager.refresh()
-    }
-    LaunchedEffect(pager) {
-        while (true) {
-            observeAttachmentChanges(runtime, account, group, wakeups)
-            delay(ATTACHMENT_OBSERVER_RETRY_MS)
-        }
     }
     return pager
 }
 
 /**
+ * One conflated wakeup stream per [owner]: local visibility inputs (the loaded chat window, deletions, blocks) and
+ * native attachment projection events, which also cover history outside the loaded window. Conflation lets a busy chat
+ * queue one more read instead of cancelling the one in flight.
+ */
+@Composable
+@Suppress("LongParameterList") // The owner and the five inputs that scope one chat's wakeups.
+private fun attachmentWakeups(
+    owner: Any,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    runtime: MarmotInterface?,
+    account: String,
+    group: String,
+): Channel<Unit> {
+    val wakeups = remember(owner) { Channel<Unit>(Channel.CONFLATED) }
+    // Block/retention/local visibility updates also need a probe even when the loaded chat window is unchanged.
+    LaunchedEffect(owner, controller.timeline, controller.deletedMessageIds, appState.runtimeMirrors.blocks.users) {
+        wakeups.send(Unit)
+    }
+    if (runtime != null) {
+        LaunchedEffect(owner) {
+            while (true) {
+                observeAttachmentChanges(runtime, account, group, wakeups)
+                delay(ATTACHMENT_OBSERVER_RETRY_MS)
+            }
+        }
+    }
+    return wakeups
+}
+
+/**
  * Which shared attachment categories MDK's local index holds for this chat, so Details lists only destinations with
- * content. Null until the first read lands or when the index is unavailable; callers fall back to the loaded window.
- * Rereads on the same inputs that wake the attachment pager.
+ * content. Null until the first read lands; callers then use the loaded window alone. A read that fails before any
+ * answer reports every category, so attachments older than the loaded window stay reachable, and a later failure
+ * keeps the last answer. Rereads on the attachment pager's wakeups.
  */
 @Composable
 internal fun rememberSharedAttachmentCategories(
@@ -92,17 +116,19 @@ internal fun rememberSharedAttachmentCategories(
     val generation = appState.runtimeGeneration
     // A new owner starts from null, so another chat's or account's categories never show here.
     return key(account, group, generation) {
-        produceState<Set<AttachmentCategoryFfi>?>(
-            null,
-            controller.timeline,
-            controller.deletedMessageIds,
-            appState.runtimeMirrors.blocks.users,
-        ) {
-            val read = runCatchingCancellable { appState.sharedAttachmentCategories(account, group) }.getOrNull()
-            if (read != null && appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
-                value = read
+        val owner = remember { Any() }
+        val runtime = remember { runCatching { appState.marmot() }.getOrNull() }
+        val wakeups = attachmentWakeups(owner, controller, appState, runtime, account, group)
+        var categories by remember { mutableStateOf<Set<AttachmentCategoryFfi>?>(null) }
+        LaunchedEffect(owner) {
+            for (ignored in wakeups) {
+                val read = runCatchingCancellable { appState.sharedAttachmentCategories(account, group) }.getOrNull()
+                if (appState.runtimeGeneration == generation && appState.activeAccountRef == account) {
+                    categories = read ?: categories ?: SHARED_ATTACHMENT_CATEGORIES
+                }
             }
-        }.value
+        }
+        categories
     }
 }
 
