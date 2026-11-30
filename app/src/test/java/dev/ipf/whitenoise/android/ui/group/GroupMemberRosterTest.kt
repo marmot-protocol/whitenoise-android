@@ -147,7 +147,10 @@ class GroupMemberRosterTest {
         page: dev.ipf.whitenoise.android.ui.settings.SettingsPageMorph,
         list: Rect,
     ) {
-        val token = page.destinations.values.single { it.destination == "members" }.viewportToken
+        val token =
+            page.destinations.values
+                .single { it.destination == "members" }
+                .viewportToken
         val viewport = checkNotNull(page.viewports[token]) { "the roster has no list viewport" }
         assertEquals(list.top, viewport.top, 1f)
         assertEquals(list.bottom, viewport.bottom, 1f)
