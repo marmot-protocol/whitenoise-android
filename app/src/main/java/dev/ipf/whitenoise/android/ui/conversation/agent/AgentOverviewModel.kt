@@ -61,16 +61,19 @@ internal data class AgentOverview(
 /**
  * Builds an overview for each agent in [sessions], in their order, skipping items that are not sessions. [items] are
  * the agents' loaded items in timeline order; only those of the agent's current session count towards its status.
+ * [latestTurns] hold each agent's newest turn, which can sit outside the loaded items; see [withLatestTurn].
  */
 internal fun agentOverviews(
     sessions: List<AgentItem>,
     items: List<AgentItem>,
     viewerPubkeyHex: String?,
+    latestTurns: List<AgentItem> = emptyList(),
 ): List<AgentOverview> =
     sessions.mapNotNull { session ->
         val body = session.body as? AgentItemBody.Session ?: return@mapNotNull null
         val own = items.filter { it.agentPubkeyHex.equals(session.agentPubkeyHex, ignoreCase = true) }
-        val current = own.filter { it.belongsTo(session.session) }
+        val turn = latestTurns.lastOrNull { it.agentPubkeyHex.equals(session.agentPubkeyHex, ignoreCase = true) }
+        val current = own.withLatestTurn(turn).filter { it.belongsTo(session.session) }
         AgentOverview(
             session = session,
             body = body,
@@ -78,6 +81,20 @@ internal fun agentOverviews(
             refusal = own.lastOrNull()?.takeIf { it.isRefusal() },
         )
     }
+
+/**
+ * Adds the agent's latest [turn] to its loaded items. The same row already loaded stays unless [turn] is a newer
+ * version of it.
+ */
+internal fun List<AgentItem>.withLatestTurn(turn: AgentItem?): List<AgentItem> {
+    val loaded = turn?.let { latest -> firstOrNull { it.rowId == latest.rowId } }
+    return when {
+        turn == null -> this
+        loaded == null -> this + turn
+        turn.version > loaded.version -> map { if (it.rowId == turn.rowId) turn else it }
+        else -> this
+    }
+}
 
 /**
  * Waiting comes first, since an open approval or question also leaves its turn open. The rights decide only whether

@@ -122,7 +122,7 @@ internal class ConversationAgentActivity(
     ) {
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
-            val load = rememberAgentOverviews(appState, controller)
+            val load = rememberAgentOverviews(appState, controller, agents.value)
             val overviews = load.overviews
             val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
             AgentActivitySheet(

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.latestAgentSession
+import dev.ipf.whitenoise.android.state.latestAgentTurn
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -23,13 +25,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Reads the chat's latest activity page and, for each agent with items on it, that agent's latest session, then keeps
- * both current as the page updates and sessions change.
+ * Reads the chat's latest activity page and, for each agent on it or already [knownAgents], that agent's latest session
+ * and turn, then keeps them current as the page updates and sessions change. A turn's row can sit outside the page.
  */
 @Composable
 internal fun rememberAgentOverviews(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
+    knownAgents: List<String>,
 ): AgentOverviewLoad {
     val account = controller.conversationAccountRef ?: return AgentOverviewLoad(emptyList(), false) {}
     val group = controller.group.groupIdHex
@@ -47,23 +50,30 @@ internal fun rememberAgentOverviews(
         page?.let { value = withContext(Dispatchers.Default) { agentPageItems(it, deleted) } }
     }
     val senders =
-        remember(items, viewer) {
-            items?.map { it.agentPubkeyHex }?.distinct()?.filterNot { it.equals(viewer, ignoreCase = true) }
+        remember(items, knownAgents, viewer) {
+            items
+                ?.map { it.agentPubkeyHex }
+                .orEmpty()
+                .plus(knownAgents)
+                .distinctBy { it.lowercase() }
+                .filterNot { it.equals(viewer, ignoreCase = true) }
+                .takeIf { items != null }
         }
-    // Sessions are re-read when the agents on the page or their sessions change, not on every item update.
-    var sessions by remember(history) { mutableStateOf<List<AgentItem>?>(null) }
-    LaunchedEffect(changes, senders) {
+    // Re-read when the agents, their sessions or the page change; a newer page cancels the pending read.
+    var reads by remember(history) { mutableStateOf<AgentReads?>(null) }
+    LaunchedEffect(changes, senders, items) {
         val agents = senders ?: return@LaunchedEffect
-        sessions = appState.readAgentSessions(account, group, agents)
+        if (reads != null) delay(AGENT_SESSION_REFRESH_MS)
+        reads = appState.readAgentSessions(account, group, agents)
         for (ignored in changes) {
             delay(AGENT_SESSION_REFRESH_MS)
-            sessions = appState.readAgentSessions(account, group, agents)
+            reads = appState.readAgentSessions(account, group, agents)
         }
     }
     val overviews =
-        remember(sessions, items, viewer) {
-            val loaded = sessions ?: return@remember null
-            agentOverviews(loaded, items ?: return@remember null, viewer)
+        remember(reads, items, viewer) {
+            val loaded = reads ?: return@remember null
+            agentOverviews(loaded.sessions, items ?: return@remember null, viewer, loaded.turns)
         }
     return AgentOverviewLoad(overviews, history.disconnected) { attempt++ }
 }
@@ -84,18 +94,27 @@ internal fun agentPageItems(
         if (unavailable) null else AgentItemReader.read(TimelineProjector.toAppMessageRecord(record), record)
     }
 
-/** Reads each sender's latest usable session item on the Marmot I/O dispatcher; a failed read lists none. */
+/** Each agent's latest session and latest turn items. */
+private class AgentReads(
+    val sessions: List<AgentItem>,
+    val turns: List<AgentItem>,
+)
+
+/** Reads each sender's latest usable session and turn on the Marmot I/O dispatcher; a failed read lists none. */
 private suspend fun WhiteNoiseAppState.readAgentSessions(
     account: String,
     group: String,
     senders: List<String>,
-): List<AgentItem> =
+): AgentReads =
     runCatchingCancellable {
         marmotIo {
-            senders.mapNotNull { agent ->
-                latestAgentSession(account, group, agent)?.let {
+            fun read(record: TimelineMessageRecordFfi?) =
+                record?.let {
                     AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it)
                 }
-            }
+            AgentReads(
+                sessions = senders.mapNotNull { read(latestAgentSession(account, group, it)) },
+                turns = senders.mapNotNull { read(latestAgentTurn(account, group, it)) },
+            )
         }
-    }.getOrDefault(emptyList())
+    }.getOrDefault(AgentReads(emptyList(), emptyList()))

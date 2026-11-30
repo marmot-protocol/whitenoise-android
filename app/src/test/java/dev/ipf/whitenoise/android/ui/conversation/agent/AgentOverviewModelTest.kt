@@ -138,6 +138,32 @@ class AgentOverviewModelTest {
         assertNull(session("null").rights)
     }
 
+    /** An open turn read outside the page still makes the agent Working; a session alone lists the agent. */
+    @Test
+    fun offPageOpenTurnReadsAsWorking() {
+        val session = sessionItem(events = Int.MAX_VALUE)
+        val turn = item(AgentItemBody.Turn(null), AgentItemState.Running)
+
+        assertEquals(AgentStatus.Idle, agentOverviews(listOf(session), emptyList(), VIEWER_ID).single().status)
+        val working = agentOverviews(listOf(session), emptyList(), VIEWER_ID, listOf(turn)).single()
+        assertEquals(AgentStatus.Working, working.status)
+    }
+
+    /** The page's newer version of the turn row wins over the read one; an older version loses. */
+    @Test
+    fun newerPageVersionOfTheTurnWins() {
+        val session = sessionItem(events = Int.MAX_VALUE)
+        val open = item(AgentItemBody.Turn(null), AgentItemState.Running)
+        val closed = open.copy(version = open.version + 1, state = AgentItemState.Done)
+
+        val closedOnPage = agentOverviews(listOf(session), listOf(closed), VIEWER_ID, listOf(open)).single()
+        assertEquals(AgentStatus.Idle, closedOnPage.status)
+        val older = closed.copy(version = open.version - 1)
+        val stale = agentOverviews(listOf(session), listOf(open), VIEWER_ID, listOf(older)).single()
+        assertEquals(AgentStatus.Working, stale.status)
+        assertEquals(listOf(closed), listOf(open).withLatestTurn(closed))
+    }
+
     private fun overview(events: Int): AgentOverview =
         agentOverviews(
             listOf(sessionItem(events)),
