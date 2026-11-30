@@ -2639,9 +2639,13 @@
     <string name="error_directory_lookup_incomplete">No pudimos terminar de comprobar si se puede añadir a esta persona. Revisa tu conexión y vuelve a intentarlo.</string>
     <string name="error_directory_lookup_incomplete_for">No pudimos terminar de comprobar si se puede añadir a %1$s. Revisa tu conexión y vuelve a intentarlo.</string>
     <string name="error_message_not_editable">Este mensaje ya no se puede editar.</string>
-    <string name="group_change_catching_up_title">Puede que este chat no esté al día</string>
-    <string name="group_change_catching_up_message">Puede que este chat no esté al día en este dispositivo. Cambiar el grupo ahora podría dividirlo para todos. ¿Esperar a que se sincronice o continuar de todos modos?</string>
-    <string name="group_change_catching_up_invite_message">Puede que este chat no esté al día en este dispositivo. Si el grupo ha avanzado, las personas que invites ahora podrían recibir una invitación que ya no funciona y el grupo podría dividirse para todos. ¿Esperar a que se sincronice o invitar de todos modos?</string>
+    <string name="group_change_catching_up_title">El grupo aún se está sincronizando</string>
+    <string name="group_change_catching_up_message">A este dispositivo le faltan cambios recientes de este grupo. Cambiarlo ahora podría dividirlo para todos.</string>
+    <string name="group_change_catching_up_invite_message">A este dispositivo le faltan cambios recientes de este grupo. Invitar ahora podría dividirlo para todos, y es posible que la invitación no funcione.</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s y %2$d más</item>
+        <item quantity="other">%1$s y %2$d más</item>
+    </plurals>
     <string name="group_change_undelivered_title">Tu último cambio aún se está entregando</string>
     <string name="group_change_undelivered_message">Tu último cambio en este grupo aún no ha llegado a todos sus relés. Si continúas, los miembros que solo usan esos relés podrían no poder seguir el grupo. ¿Esperar o continuar de todos modos?</string>
     <string name="group_change_wait">Esperar</string>

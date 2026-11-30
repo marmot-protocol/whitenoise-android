@@ -2732,9 +2732,15 @@
     <string name="error_directory_lookup_incomplete">Не удалось до конца проверить, можно ли добавить этого человека. Проверьте подключение и повторите попытку.</string>
     <string name="error_directory_lookup_incomplete_for">Не удалось до конца проверить, можно ли добавить %1$s. Проверьте подключение и повторите попытку.</string>
     <string name="error_message_not_editable">Это сообщение больше нельзя изменить.</string>
-    <string name="group_change_catching_up_title">Этот чат может быть устаревшим</string>
-    <string name="group_change_catching_up_message">Этот чат на этом устройстве может быть устаревшим. Изменение группы сейчас может разделить её для всех. Подождать синхронизации или всё равно продолжить?</string>
-    <string name="group_change_catching_up_invite_message">Этот чат на этом устройстве может быть устаревшим. Если группа ушла вперёд, приглашённые сейчас люди могут получить уже недействительное приглашение, а группа может разделиться для всех. Подождать синхронизации или всё равно пригласить?</string>
+    <string name="group_change_catching_up_title">Группа ещё синхронизируется</string>
+    <string name="group_change_catching_up_message">На этом устройстве нет последних изменений группы. Если изменить её сейчас, она может разделиться для всех.</string>
+    <string name="group_change_catching_up_invite_message">На этом устройстве нет последних изменений группы. Если пригласить сейчас, группа может разделиться для всех, а приглашение может не сработать.</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s и ещё %2$d</item>
+        <item quantity="few">%1$s и ещё %2$d</item>
+        <item quantity="many">%1$s и ещё %2$d</item>
+        <item quantity="other">%1$s и ещё %2$d</item>
+    </plurals>
     <string name="group_change_undelivered_title">Ваше последнее изменение ещё доставляется</string>
     <string name="group_change_undelivered_message">Ваше последнее изменение в этой группе ещё не дошло до всех её реле. Если вы продолжите, участники, которые используют только эти реле, могут потерять связь с группой. Подождать или всё равно продолжить?</string>
     <string name="group_change_wait">Подождать</string>

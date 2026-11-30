@@ -2397,11 +2397,11 @@
         {
           "case": "presentation-modal-group-change-catchingup",
           "selector": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "scope": "Actual app-level question for a catching-up refusal with Wait/Back/reopen and the Continue anyway callback; the answer reaches only the fixture, never acknowledge or a group change. Undelivered and invite wording are pinned by GroupChangeConfirmationScreenshotTest.",
           "entry_assertion": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "visible_on_entry": true
         }
