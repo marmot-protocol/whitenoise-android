@@ -73,8 +73,9 @@ class AgentCommandSuggestionsScreenshotTest {
     fun groupedRtl() {
         render(listOf(claude, codex), rtl = true, mentions = true)
         type("/")
-        composeRule.onNodeWithText("Codex").assertIsDisplayed()
+        composeRule.onNodeWithText("Claude").assertIsDisplayed()
         capture("list_grouped_rtl")
+        composeRule.onNodeWithText("Codex").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("composer.agent_command.review").performScrollTo()
         pick("review", "@npub1codex /review ")
     }
