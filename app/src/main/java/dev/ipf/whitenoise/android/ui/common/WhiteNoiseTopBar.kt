@@ -34,8 +34,8 @@ enum class WhiteNoiseTopBarNavigation { Back, Close }
 /**
  * Destination top bar with a start-aligned title and the scaffold's shared scroll tint.
  *
- * A non-null [onBack] adds the leading [navigation] control. [navigationEnabled] disables it while the page commits work, and
- * [navigationAccessory] sits right after it, for a page that shows which account it acts as.
+ * A non-null [onBack] adds the leading [navigation] control. [navigationEnabled] disables it while the page
+ * commits work. [navigationAccessory] sits right after it and can show which account the page acts as.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongParameterList")

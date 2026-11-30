@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 
 internal enum class FirstRunAction { NewChat, Invite, Support }
 
+private const val ACCOUNT = "first_run_chats_account"
+private const val ACTION = "first_run_chats_action"
+
 internal data class FirstRunChatHandoff(
     val action: FirstRunAction,
     val account: AccountSummaryFfi,
@@ -44,6 +47,11 @@ internal class FirstRunChats(
         private set
 
     private var accepted: FirstRunChatHandoff? = null
+    private val savedAction: FirstRunAction?
+        get() {
+            val value = preferences.getString(ACTION, null)
+            return FirstRunAction.entries.firstOrNull { it.name == value }
+        }
 
     suspend fun prepareWithoutAccount(app: WhiteNoiseAppState) {
         if (app.accounts.isNotEmpty()) {
@@ -93,7 +101,7 @@ internal class FirstRunChats(
         if (preferences.getBoolean(COMPLETE, false) || nickname != null) return
         val saved = preferences.getString(NICKNAME, null)
         if (freshInstall || saved != null) updateNickname(saved ?: suggestNickname())
-        if (saved != null) pendingAction = savedAction()
+        if (saved != null) pendingAction = savedAction
     }
 
     fun updateNickname(value: String) {
@@ -117,7 +125,7 @@ internal class FirstRunChats(
             savedAccount == null && soleAccount && account.localSigning && !account.externalSigning
         if (account.signedOut || (savedAccount != account.label && !createdBeforeReceipt)) return false
         val name = preferences.getString(NICKNAME, null) ?: return false
-        val action = savedAction() ?: return false
+        val action = savedAction ?: return false
         accepted = FirstRunChatHandoff(action, account, runtime, name)
         pendingAction = action
         nickname = name
@@ -178,12 +186,12 @@ internal class FirstRunChats(
         val retrySetup = failed
         failed = false
         try {
-            if (accepted == null) saveConnection(action, account = null)
+            if (accepted == null) preferences.saveFirstRunConnection(action, account = null)
             val request =
                 accepted?.copy(action = action, retrySetup = retrySetup)
                     ?: FirstRunChatHandoff(action, create(name), runtime, name)
             accepted = request
-            saveConnection(action, request.account.label)
+            preferences.saveFirstRunConnection(action, request.account.label)
             // Retry only the wait once native creation and policy qualification have succeeded.
             if (accepted !== request) return false
             awaitReady(request)
@@ -201,24 +209,17 @@ internal class FirstRunChats(
         }
     }
 
-    private fun savedAction(): FirstRunAction? {
-        val value = preferences.getString(ACTION, null)
-        return FirstRunAction.entries.firstOrNull { it.name == value }
-    }
-
-    private suspend fun saveConnection(
-        action: FirstRunAction,
-        account: String?,
-    ) = withContext(Dispatchers.IO) {
-        check(preferences.edit().putString(ACCOUNT, account).putString(ACTION, action.name).commit()) {
-            "Could not save the first-run connection"
-        }
-    }
-
     internal companion object {
         const val NICKNAME = "first_run_chats_nickname"
         const val COMPLETE = "first_run_chats_complete"
-        private const val ACCOUNT = "first_run_chats_account"
-        private const val ACTION = "first_run_chats_action"
+    }
+}
+
+private suspend fun SharedPreferences.saveFirstRunConnection(
+    action: FirstRunAction,
+    account: String?,
+) = withContext(Dispatchers.IO) {
+    check(edit().putString(ACCOUNT, account).putString(ACTION, action.name).commit()) {
+        "Could not save the first-run connection"
     }
 }
