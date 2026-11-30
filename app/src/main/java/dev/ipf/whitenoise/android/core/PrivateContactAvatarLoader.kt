@@ -92,7 +92,8 @@ internal object PrivateContactAvatarLoader {
             }
         val lifetime = AvatarImageLoader.currentCacheLifetime()
         val current = currentReference(selection.first, accountRef)
-        val image = current?.let { decodeStored(it, accountRef, lifetime) }
+        val owner = accountRef ?: activeAccount?.invoke()
+        val image = current?.let { decodeStoredContactPicture(store, it, owner, lifetime) }
         val expired = AvatarImageLoader.currentCacheLifetime() != lifetime
         if (expired || current != currentReference(selection.first, accountRef)) return null
         if (image != null) return image
@@ -106,7 +107,8 @@ internal object PrivateContactAvatarLoader {
 
     /**
      * Decodes only [reference]'s stored file for [accountRef] into the shared cache, for a screen about to show it.
-     * There is no public fallback, so nothing is fetched; a missing or replaced file gives null.
+     * There is no public fallback, so nothing is fetched; a missing file gives null and a replaced handle reads its
+     * newer selection.
      */
     suspend fun loadStored(
         reference: ContactPictureReference,
@@ -114,22 +116,7 @@ internal object PrivateContactAvatarLoader {
     ): ImageBitmap? {
         val lifetime = AvatarImageLoader.currentCacheLifetime()
         val current = currentReference(reference, accountRef) ?: return null
-        return decodeStored(current, accountRef, lifetime, abandonable = true)
-    }
-
-    // A stored private contact picture is only drawn on this device, so it decodes in the local domain.
-    private suspend fun decodeStored(
-        reference: ContactPictureReference,
-        accountRef: String?,
-        lifetime: Long,
-        abandonable: Boolean = false,
-    ): ImageBitmap? {
-        val domain =
-            dev.ipf.whitenoise.android.media.MediaTrustDomain
-                .local(accountRef ?: activeAccount?.invoke())
-        return AvatarImageLoader.loadStored(reference.cacheKey, lifetime, domain, abandonable) {
-            withContext(Dispatchers.IO) { store?.read(reference) }
-        }
+        return decodeStoredContactPicture(store, current, accountRef, lifetime, abandonable = true)
     }
 
     /**
@@ -177,4 +164,20 @@ internal object PrivateContactAvatarLoader {
 
     private const val HANDLE_PARTS = 4
     private const val MAX_SOURCE_LENGTH = 16_384
+}
+
+// A stored private contact picture is only drawn on this device, so it decodes in the local domain.
+private suspend fun decodeStoredContactPicture(
+    store: ContactPictureStore?,
+    reference: ContactPictureReference,
+    owner: String?,
+    lifetime: Long,
+    abandonable: Boolean = false,
+): ImageBitmap? {
+    val domain =
+        dev.ipf.whitenoise.android.media.MediaTrustDomain
+            .local(owner)
+    return AvatarImageLoader.loadStored(reference.cacheKey, lifetime, domain, abandonable) {
+        withContext(Dispatchers.IO) { store?.read(reference) }
+    }
 }

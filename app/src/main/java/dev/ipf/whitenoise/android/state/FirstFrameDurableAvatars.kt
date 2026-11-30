@@ -41,21 +41,16 @@ internal const val FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS = 250L
 internal fun firstFrameDurableAvatarAssets(
     rows: List<PresentedChatRowFfi>,
     draftedAtSeconds: (groupIdHex: String) -> ULong? = { null },
-): List<AvatarAssetFfi> = firstFrameDurableAvatarSelections(rows, null, draftedAtSeconds).map { it.asset }
+): List<AvatarAssetFfi> {
+    val items = firstFrameChatListItems(rows, draftedAtSeconds)
+    return durableAvatarSelectionsOf(items, accountRef = null).map { it.asset }
+}
 
 internal data class FirstFrameAvatarSelection(
     val asset: AvatarAssetFfi,
     val domain: MediaTrustDomain,
     val displayKey: DisplayAvatarKey?,
 )
-
-/** [firstFrameDurableAvatarAssets] with each asset's worker domain and display key, from the selecting row. */
-internal fun firstFrameDurableAvatarSelections(
-    rows: List<PresentedChatRowFfi>,
-    accountRef: String?,
-    draftedAtSeconds: (groupIdHex: String) -> ULong? = { null },
-): List<FirstFrameAvatarSelection> =
-    durableAvatarSelectionsOf(firstFrameChatListItems(rows, draftedAtSeconds), accountRef)
 
 /** The rows the restored chat list draws first, in first-frame order; archived rows are not on it. */
 private fun firstFrameChatListItems(
@@ -70,6 +65,7 @@ private fun firstFrameChatListItems(
         .take(FIRST_FRAME_DURABLE_AVATAR_ROWS)
         .toList()
 
+/** Each renderable asset of [items] with its worker domain and display key, from the selecting row. */
 private fun durableAvatarSelectionsOf(
     items: List<ChatListItem>,
     accountRef: String?,
@@ -181,6 +177,7 @@ private suspend fun WhiteNoiseAppState.prepareFirstFrameAvatarPixels(
                 if (preparation.awaitColdWorkers) workers else selectionsServableNow(workers, accountRef),
                 accountRef,
             )
+            if (!preparation.stillCurrent()) privateDecodes.cancel()
         }
     }
     if (BuildConfig.ENABLE_PERFORMANCE_TEST_SELECTORS && packHit) {

@@ -26,6 +26,7 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ContactPictureStore
 import dev.ipf.whitenoise.android.state.DraftPersistence
@@ -221,6 +222,21 @@ class PrivateContactAvatarSurfaceTest {
             AvatarImageLoader.putCached(PUBLIC_URL, public)
             check(PrivateContactAvatarLoader.isPrivate(checkNotNull(state.contactAvatarSource(PEER, OWNER))))
         }
+        val item = directChatItem(asset)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Box(Modifier.testTag("row-avatar")) { ChatListItemAvatar(item, state, OWNER, "Maya", 64.dp) }
+            }
+        }
+        return {
+            val bitmap = composeRule.onNodeWithTag("row-avatar").captureToImage().asAndroidBitmap()
+            bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+        }
+    }
+
+    /** An unnamed direct chat with [PEER], whose public picture is [asset]. */
+    private fun directChatItem(asset: AvatarAssetFfi): ChatListItem {
         val row =
             notificationChatListRow().copy(
                 groupIdHex = GROUP,
@@ -240,16 +256,7 @@ class PrivateContactAvatarSurfaceTest {
             )
         val item = chatListItemFromProjection(row, presentation, asset, activeAccountIdHex = SELF)
         check(item.avatarAccount == PEER)
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.testTag("row-avatar")) { ChatListItemAvatar(item, state, OWNER, "Maya", 64.dp) }
-            }
-        }
-        return {
-            val bitmap = composeRule.onNodeWithTag("row-avatar").captureToImage().asAndroidBitmap()
-            bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
-        }
+        return item
     }
 
     /** Drafts are irrelevant to avatars. */
