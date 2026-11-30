@@ -178,14 +178,13 @@ internal fun rememberSettingsNativeSurface(
     return modifier to { false }
 }
 
-/** The measured outline inset horizontally; a lazy list's [verticalSpan] narrows it to its placed rows. */
+/** The measured outline inset horizontally; a lazy list's [verticalSpan] sets its group's vertical extent. */
 private fun Rect.nativeOutline(
     inset: Float,
     verticalSpan: (() -> Pair<Float, Float>?)?,
 ): Rect? {
-    if (verticalSpan == null) return Rect(left + inset, top, right - inset, bottom)
-    val (from, to) = verticalSpan() ?: return null
-    return Rect(left + inset, top + from, right - inset, top + to)
+    val span = if (verticalSpan == null) 0f to height else verticalSpan()
+    return span?.let { (from, to) -> Rect(left + inset, top + from, right - inset, top + to) }
 }
 
 /** Row reports belong to the existing group instance and carry only native stroke geometry. */
