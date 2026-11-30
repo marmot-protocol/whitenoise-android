@@ -79,6 +79,7 @@ internal fun OnboardingContent(
     signInField: SignInFieldState? = null,
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
     signingInState: MutableState<Boolean> = remember { mutableStateOf(signingInBusy || loggingInWithAmber) },
+    onSignInCancelled: () -> Unit = {},
 ) {
     var signingIn by signingInState
     val busy = creatingIdentity || signingInBusy || loggingInWithAmber || reactivatingAccountLabel != null
@@ -94,6 +95,7 @@ internal fun OnboardingContent(
             onBack = {
                 onOfflineErrorDismiss()
                 signingIn = false
+                onSignInCancelled()
             },
             onSignIn = { onImportIdentity(identity.trim()) },
             onSignInValue = { onImportIdentity(it.trim()) },

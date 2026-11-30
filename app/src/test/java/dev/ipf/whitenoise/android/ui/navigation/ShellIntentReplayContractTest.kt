@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -47,6 +48,29 @@ import org.robolectric.annotation.Config
 class ShellIntentReplayContractTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    @Test
+    fun personalBrowserInviteSurvivesOnboardingRecreationAndIsConsumedOnce() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val url = "whitenoise://profile/$INVITER_NPUB?from=invite"
+        val invite = Intent(Intent.ACTION_VIEW, Uri.parse(url), context, MainActivity::class.java)
+
+        withLaunchedActivity(invite, initialPhase = AppPhase.Onboarding) { activity, fixture ->
+            val app = fixture.appState
+            assertNull(activity.get().intent.data)
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertNull(app.pendingProfileNpub)
+
+            relaunchWithCurrentIntent(activity)
+            composeRule.runOnIdle { app.phase = AppPhase.Ready }
+            awaitCondition { app.pendingProfileNpub == INVITER_NPUB }
+            val presentationId = app.pendingProfilePresentationId
+
+            relaunchWithCurrentIntent(activity)
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertEquals("recreation must not queue the inviter again", presentationId, app.pendingProfilePresentationId)
+        }
+    }
 
     /** A handled notification tap stays handled: after Back and an Activity recreation the chat list stays. */
     @Test
@@ -110,11 +134,12 @@ class ShellIntentReplayContractTest {
     }
 
     /**
-     * Launches the production Activity with [intent] over a ready fixture whose conversation shows one message, and
+     * Launches the production Activity with [intent] over a fixture whose conversation shows one message, and
      * always releases the seeded bootstrap and the fixture state.
      */
     private fun withLaunchedActivity(
         intent: Intent,
+        initialPhase: AppPhase = AppPhase.Ready,
         exercise: (ActivityController<MainActivity>, ReturnFixture) -> Unit,
     ) {
         val message =
@@ -123,7 +148,7 @@ class ShellIntentReplayContractTest {
         val scripts = List(OPEN_SCRIPTS) { ScriptedConversationTimelineSubscription(timelinePage(message)) }
         val fixture = ReturnFixture(timelineScripts = scripts)
         val seededBootstrap = CompletableDeferred<Unit>()
-        seedReadyStartup(fixture.appState, seededBootstrap)
+        seedStartup(fixture.appState, seededBootstrap, initialPhase)
         ContractShellTestApplication.fixtureAppState = fixture.appState
         try {
             withGlobalSnapshotApply {
@@ -173,17 +198,18 @@ class ShellIntentReplayContractTest {
     }
 
     /**
-     * Puts [appState] on its ready surface with a bootstrap attempt already in flight, so the Activity's own
+     * Puts [appState] on the requested surface with a bootstrap attempt already in flight, so the Activity's own
      * bootstrap call attaches to that attempt and never starts a native runtime.
      */
-    private fun seedReadyStartup(
+    private fun seedStartup(
         appState: WhiteNoiseAppState,
         attempt: CompletableDeferred<Unit>,
+        phase: AppPhase,
     ) {
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setPhase", AppPhase::class.java)
             .apply { isAccessible = true }
-            .invoke(appState, AppPhase.Ready)
+            .invoke(appState, phase)
         runBlocking { appState.accountSession.bootstrapAttempts.currentOrStart { attempt } }
     }
 
@@ -217,6 +243,7 @@ class ShellIntentReplayContractTest {
 
     private companion object {
         const val CONVERSATION_MESSAGE = "replay contract only message"
+        const val INVITER_NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         const val SHARED_TEXT = "shared once"
         const val NOTIFICATION_KEY = "replay-contract-notification"
         const val OPEN_SCRIPTS = 3

@@ -39,7 +39,7 @@ data class ProfileLink(
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) return null
 
-            PersonalInviteLink.npub(trimmed)?.let { return ProfileLink(it) }
+            if (PersonalInviteLink.isInviteUrl(trimmed)) return PersonalInviteLink.npub(trimmed)?.let(::ProfileLink)
             parseUri(trimmed)?.let { return it }
 
             if (trimmed.lowercase().startsWith("nostr:")) {

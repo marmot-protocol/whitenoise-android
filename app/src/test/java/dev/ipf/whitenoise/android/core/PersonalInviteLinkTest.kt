@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersonalInviteLinkTest {
@@ -12,6 +13,18 @@ class PersonalInviteLinkTest {
         assertEquals("$LANDING#$NPUB", url)
         assertEquals(NPUB, PersonalInviteLink.npub(checkNotNull(url)))
         assertEquals(ProfileLink(NPUB), ProfileLink.parse(url))
+    }
+
+    @Test
+    fun browserFallbackIsTheSamePersonalInviteAndRejectsAnInvalidKey() {
+        val fallback = "whitenoise://profile/$NPUB?from=invite"
+        val damaged = fallback.replace(NPUB, NPUB.dropLast(1) + "q")
+
+        assertTrue(PersonalInviteLink.isInviteUrl(" $fallback "))
+        assertEquals(NPUB, PersonalInviteLink.npub(" $fallback "))
+        assertEquals(ProfileLink(NPUB), ProfileLink.parse(fallback))
+        assertTrue(PersonalInviteLink.isInviteUrl(damaged))
+        assertNull(ProfileLink.parse(damaged))
     }
 
     @Test

@@ -212,6 +212,9 @@ internal fun WhiteNoiseApp(
         )
     }
     val snackbarHostState = remember { SnackbarHostState() }
+    val cancelPersonalInvite: () -> Unit = {
+        inboundProfilePayload?.takeIf(PersonalInviteLink::isInviteUrl)?.let(onProfilePayloadHandled)
+    }
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
@@ -583,7 +586,7 @@ internal fun WhiteNoiseApp(
                         val setupController = appState.accountSetup.controller
                         if (setupController != null) {
                             AccountSetupScreen(setupController, appState::randomProfilePseudonym, appState.appLock) {
-                                inboundProfilePayload?.takeIf(PersonalInviteLink::isInviteUrl)?.let(onProfilePayloadHandled)
+                                cancelPersonalInvite()
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
@@ -593,7 +596,7 @@ internal fun WhiteNoiseApp(
                                     hasActiveNetwork = appState::hasActiveNetwork,
                                     randomName = appState::randomProfilePseudonym,
                                     onBack = {
-                                        inboundProfilePayload?.takeIf(PersonalInviteLink::isInviteUrl)?.let(onProfilePayloadHandled)
+                                        cancelPersonalInvite()
                                         appState.dismissProfileSignUp()
                                     },
                                 )
@@ -614,7 +617,9 @@ internal fun WhiteNoiseApp(
                                         foregroundEpoch = warmResumeEpoch,
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
-                                        WarmResumeUsefulSurface { OnboardingScreen(appState) }
+                                        WarmResumeUsefulSurface {
+                                            OnboardingScreen(appState, onSetupCancelled = cancelPersonalInvite)
+                                        }
                                     }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface

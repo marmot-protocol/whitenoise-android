@@ -42,6 +42,7 @@ internal val OnboardingMaxContentWidth = 520.dp
 internal fun OnboardingScreen(
     appState: WhiteNoiseAppState,
     hasActiveNetwork: () -> Boolean = appState::hasActiveNetwork,
+    onSetupCancelled: () -> Unit = {},
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.ONBOARDING)
@@ -148,7 +149,10 @@ internal fun OnboardingScreen(
     remoteSigner?.let { entry ->
         RemoteSignerFlow(
             appState,
-            onClose = { remoteSigner = null },
+            onClose = {
+                remoteSigner = null
+                onSetupCancelled()
+            },
             onFinished = {
                 signInField.replaceText("")
                 remoteSigner = null
@@ -163,7 +167,10 @@ internal fun OnboardingScreen(
             signUp,
             hasActiveNetwork,
             randomName = appState::randomProfilePseudonym,
-            onBack = { appState.dismissProfileSignUp() },
+            onBack = {
+                onSetupCancelled()
+                appState.dismissProfileSignUp()
+            },
         )
         return
     }
@@ -172,6 +179,7 @@ internal fun OnboardingScreen(
         identity = identity,
         signInField = signInField,
         signingInState = signingInState,
+        onSignInCancelled = onSetupCancelled,
         creatingIdentity = false,
         signingInBusy = inFlightAction == OnboardingAction.Importing,
         importErrorRes = importErrorRes,

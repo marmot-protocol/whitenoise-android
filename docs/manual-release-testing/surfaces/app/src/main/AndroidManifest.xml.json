@@ -214,17 +214,17 @@
         ]
       },
       {
-        "surface": "scheme:http",
+        "surface": "intent:http",
         "source": "app/src/main/AndroidManifest.xml",
-        "anchor": "android:scheme=\"http\"",
+        "anchor": "http",
         "test_ids": [
           "SYS-006"
         ]
       },
       {
-        "surface": "scheme:https",
+        "surface": "intent:https",
         "source": "app/src/main/AndroidManifest.xml",
-        "anchor": "android:scheme=\"https\"",
+        "anchor": "https",
         "test_ids": [
           "SYS-006"
         ]
