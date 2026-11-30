@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,7 +63,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.DeletionSourceFfi
@@ -429,16 +427,7 @@ internal fun MessageBubble(
                 }
             }
     val actionAnchorBoundsModifier =
-        Modifier.onGloballyPositioned { coordinates ->
-            val bounds = coordinates.boundsInWindow()
-            pressState.messageBoundsInWindow[0] =
-                IntRect(
-                    left = bounds.left.roundToInt(),
-                    top = bounds.top.roundToInt(),
-                    right = bounds.right.roundToInt(),
-                    bottom = bounds.bottom.roundToInt(),
-                )
-        }
+        Modifier.onGloballyPositioned { coordinates -> pressState.messageCoordinates[0] = coordinates }
     val swipeSettings = appState.swipePreferences.state
     val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeAccount = controller.boundAccountRef
@@ -991,9 +980,7 @@ internal fun MessageBubble(
         Modifier
             .fillMaxWidth()
             .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
-            .onGloballyPositioned {
-                if (replySwipe.atRest) replySwipe.rowBoundsInRoot = it.boundsInRoot()
-            },
+            .swipeRow(replySwipe),
     ) {
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
@@ -1238,7 +1225,7 @@ internal fun MessageBubble(
                                                 windowPosition,
                                             )
                                         }
-                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                     pressState.initiatingMenuHoldActive = true
                                     // Freeze the rendered hit now. The bubble
                                     // can move while its popup is open; an old
@@ -1349,7 +1336,7 @@ internal fun MessageBubble(
                                         // anchor to the bubble top and seed the first word.
                                         pressState.longPressWindowPosition = null
                                         pressState.selectionSeedVisibleOffset = null
-                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                         onActionMenuOpenChange(true)
                                         true
                                     }
@@ -1449,10 +1436,8 @@ internal fun MessageBubble(
                             } else {
                                 Modifier
                             },
-                        ).absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) }
-                        .onGloballyPositioned {
-                            if (replySwipe.atRest) replySwipe.bubbleBoundsInRoot = it.boundsInRoot()
-                        },
+                        ).swipeBubble(replySwipe)
+                        .absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) },
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             ) {
                 val replyReceivedEmoji =
@@ -1695,7 +1680,7 @@ internal fun MessageBubble(
                             if (!selectionMode && !textSelectionMode) {
                                 pressState.longPressWindowPosition = null
                                 pressState.selectionSeedVisibleOffset = null
-                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                 onActionMenuOpenChange(true)
                             }
                         }
@@ -1866,7 +1851,7 @@ internal fun MessageBubble(
                                             if (!deleted && !selectionMode && !textSelectionMode) {
                                                 pressState.longPressWindowPosition = null
                                                 pressState.selectionSeedVisibleOffset = null
-                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                                 onActionMenuOpenChange(true)
                                             }
                                         },
