@@ -16,6 +16,7 @@
     <string name="explanation_privacy_notif_push_retry">重新尝试尚未完成的已保存通知设置工作。下方的消息会说明正在等待哪一步。</string>
     <string name="explanation_privacy_screen_security">阻止截屏，并在 Android 的最近使用应用预览中隐藏 White Noise。如果想允许截屏，请将其关闭。这是设备设置。</string>
     <string name="explanation_privacy_incognito_keyboard">请你的键盘不要从你在 White Noise 中输入的内容中学习。有些键盘会忽略该请求，因此无法保证。这是设备设置。</string>
+    <string name="explanation_privacy_wipe_when_unlinked">当你的另一台设备解除这台设备的关联时，White Noise 会在这台设备得知后立即删除该账号在此设备上的聊天、媒体和密钥，而不是等你手动移除。关机或离线的手机会保留这些内容，直到下次联网。如果删除未完成，账号会留在这里供你移除。这是一项设备设置。</string>
     <string name="explanation_privacy_device_auth">返回 White Noise 时要求验证设备的屏幕锁。需要先在 Android 中设置屏幕锁。这是设备设置。</string>
     <string name="explanation_privacy_security_settings">打开 Android 安全设置，以便你设置屏幕锁。设备验证需要先有屏幕锁才能开启。</string>
     <string name="explanation_privacy_auto_lock">选择 White Noise 在后台停留多久后再次要求验证屏幕锁。选项从立即到 15 分钟。</string>
