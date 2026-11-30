@@ -204,6 +204,20 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "chats/newchat",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -481,6 +495,21 @@
       "policy": "ordinary",
       "test_ids": [
         "CON-060",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/agent",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-064",
         "SCR-001",
         "SCR-002",
         "SCR-003",

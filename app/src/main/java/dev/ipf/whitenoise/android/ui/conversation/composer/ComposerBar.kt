@@ -50,7 +50,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
@@ -399,6 +398,8 @@ internal fun ComposerBar(
     attachmentSheetState: ComposerAttachmentSheetState = rememberAttachmentState(),
     attachmentContent: (@Composable () -> Unit)? = null,
     hasPendingAttachments: Boolean = false,
+    // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
+    agentStop: ComposerStopAction? = null,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
     // Injectable only for deterministic pre-IME Back behavior tests; production
@@ -1500,11 +1501,16 @@ internal fun ComposerBar(
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
                 val voiceOnSend =
                     !configuredToolbar || renderedToolbar.first.voiceOnSend
+                val agentStopShown =
+                    agentStop?.takeIf { composerShowsStop(text, hasPendingAttachments, editingMessageId, voicePhase) }
                 val showConfiguredMic =
                     showMicButton &&
                         (voiceOnSend || isRecordingVoice || configuredVoiceVisible)
                 val configuredVoiceUsesSlot =
                     configuredToolbar && showMicButton && voiceSelected && voiceRecordingController?.locked != true
+                // Stop sits beside a voice launcher that shares Send's spot, so voice notes stay reachable.
+                val stopBesideVoice =
+                    composerStopBesideVoice(agentStopShown != null, showConfiguredMic, configuredVoiceUsesSlot)
                 val lockedVoiceAtStart =
                     showMicButton &&
                         voiceRecordingController.locked &&
@@ -1578,16 +1584,13 @@ internal fun ComposerBar(
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
                     )
+                // Keeps Send's space reserved while the microphone occupies a configured slot.
                 val primaryTrailingActionWidth =
-                    if (dictationActiveInComposer) {
-                        0.dp
-                    } else if (showMicButton && voiceRecordingController.locked) {
-                        actionTargetWidth * 2
-                    } else {
-                        // Keep Send's space reserved while the microphone occupies a configured slot.
-                        // Typing must not move the neighboring shortcuts when Send becomes visible.
-                        actionTargetWidth
-                    }
+                    composerPrimaryActionWidth(
+                        actionTargetWidth,
+                        hidden = dictationActiveInComposer,
+                        twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
+                    )
                 val ordinarySendAlpha = if (originDictationRequiresCompletion()) 0.38f else 1f
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
@@ -1603,20 +1606,16 @@ internal fun ComposerBar(
                         (translation == null || translation.outgoingFor(text) != null)
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {
-                    if (translationSendHidden) {
-                        ComposerTranslationSendSlot(width = actionTargetWidth, pending = translation?.pending == true)
-                    } else {
-                        ComposerActionDisc(
-                            onClick = { submitMessage() },
-                            enabled = primaryActionEnabled,
-                            width = actionTargetWidth,
-                            containerColor = actionColors.container,
-                            contentColor = actionColors.content,
-                            description = stringResource(R.string.send),
-                            icon = R.drawable.ic_arrow_upward,
-                            modifier = Modifier.alpha(alpha = ordinarySendAlpha),
-                        )
-                    }
+                    ComposerSendSlot(
+                        stop = agentStopShown,
+                        translationHidden = translationSendHidden,
+                        translationPending = translation?.pending == true,
+                        enabled = primaryActionEnabled,
+                        width = actionTargetWidth,
+                        actionColors = actionColors,
+                        alpha = ordinarySendAlpha,
+                        onSend = { submitMessage() },
+                    )
                 }
                 val dictationLauncher =
                     startAppOwnedDictation?.takeIf {
@@ -1989,6 +1988,7 @@ internal fun ComposerBar(
                                         ),
                                 )
                             }
+                            if (stopBesideVoice) sendAction()
                         } else if (showPrimaryTrailingAction && !configuredVoiceUsesSlot) {
                             sendAction()
                         }

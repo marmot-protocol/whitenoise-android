@@ -117,6 +117,25 @@ internal fun readLatestAgentSession(
     group: String,
     agent: String,
     read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
+): TimelineMessageRecordFfi? = latestAgentRow(group, agent, "session", read)
+
+/**
+ * Returns the agent's newest usable turn row in the group, paging back through the native timeline, or null when it
+ * has none — a blocking call. A turn's row stays where its first event landed, so it can sit outside the chat's
+ * window.
+ */
+internal fun MarmotInterface.latestAgentTurn(
+    account: String,
+    group: String,
+    agent: String,
+): TimelineMessageRecordFfi? = latestAgentRow(group, agent, "turn") { timelineMessages(account, it) }
+
+/** The agent's newest usable row of [itemType], read page by page from the latest. */
+internal fun latestAgentRow(
+    group: String,
+    agent: String,
+    itemType: String,
+    read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
 ): TimelineMessageRecordFfi? {
     var query =
         TimelineMessageQueryFfi
@@ -124,7 +143,7 @@ internal fun readLatestAgentSession(
             .copy(sender = agent)
     while (true) {
         val page = read(query)
-        page.messages.lastOrNull(TimelineMessageRecordFfi::isUsableAgentSession)?.let { return it }
+        page.messages.lastOrNull { it.isUsableAgentItem(itemType) }?.let { return it }
         val oldest = page.messages.firstOrNull()
         if (oldest == null || !page.hasMoreBefore || oldest.messageIdHex == query.beforeMessageId) return null
         query = query.copy(before = oldest.timelineAt, beforeMessageId = oldest.messageIdHex)
@@ -132,10 +151,13 @@ internal fun readLatestAgentSession(
 }
 
 /** True for session items that are neither deleted nor invalidated. */
-internal fun TimelineMessageRecordFfi.isUsableAgentSession(): Boolean {
-    val isSession = agentItem?.itemType == "session"
-    return isSession && !deleted && invalidationStatus == null
-}
+internal fun TimelineMessageRecordFfi.isUsableAgentSession(): Boolean = isUsableAgentItem("session")
+
+/** True for [itemType] items that are neither deleted nor invalidated. */
+internal fun TimelineMessageRecordFfi.isUsableAgentItem(itemType: String): Boolean =
+    agentItem?.itemType == itemType &&
+        !deleted &&
+        invalidationStatus == null
 
 private val AgentRequest.logName: String
     get() =

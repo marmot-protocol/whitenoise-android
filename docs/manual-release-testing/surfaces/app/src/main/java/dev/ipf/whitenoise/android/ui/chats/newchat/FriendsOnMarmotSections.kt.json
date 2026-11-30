@@ -1,0 +1,123 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FriendsOnMarmotHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotHeader(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "RowScope.FriendsOnMarmotCheckedCount",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun RowScope.FriendsOnMarmotCheckedCount(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotPartialCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotPartialCallout(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotPersonRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotPersonRow(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotNoFollows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotNoFollows(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "FriendsOnMarmotNoneReady",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "fun FriendsOnMarmotNoneReady(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:friends_on_marmot_no_follows_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_no_follows_message",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_no_follows_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_no_follows_title",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_none_ready_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_none_ready_message",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_none_ready_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_none_ready_title",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_section_ready",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_section_ready",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_section_ready_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_section_ready_empty",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:friends_on_marmot_try_again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_try_again",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
+        "surface": "setting:invite_friends",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.invite_friends",
+        "test_ids": [
+          "NCH-011"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

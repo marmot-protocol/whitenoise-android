@@ -97,4 +97,26 @@
     <string name="agent_refused_busy">The agent was busy</string>
     <!-- Opens the rest of a long command, output or diff from an AI agent. -->
     <string name="agent_text_show_all">Show all</string>
+    <!-- Names the entry that opens an AI agent's overview; %1$s is the agent's name. -->
+    <string name="agent_entry">%1$s agent</string>
+    <!-- Names the entry that opens the overview of several AI agents in a chat. -->
+    <string name="agent_entry_several">Agents in this chat</string>
+    <!-- AI agent status: it waits for an answer the viewer may give. -->
+    <string name="agent_status_waiting_for_you">Waiting for you</string>
+    <!-- AI agent status: it waits for an answer from someone else in the chat. -->
+    <string name="agent_status_waiting">Waiting for an answer</string>
+    <!-- AI agent status: it is not working on anything. -->
+    <string name="agent_status_idle">Idle</string>
+    <!-- Who may give an AI agent instructions; %1$s lists them, such as "You, Alice". -->
+    <string name="agent_rights_prompt">Can prompt: %1$s</string>
+    <!-- Who may approve an AI agent's actions; %1$s lists them, such as "You, Alice". -->
+    <string name="agent_rights_approve">Can approve: %1$s</string>
+    <!-- Every member of the chat holds an AI agent's right. -->
+    <string name="agent_rights_everyone">Everyone</string>
+    <!-- No member of the chat holds an AI agent's right. -->
+    <string name="agent_rights_nobody">No one</string>
+    <!-- Heading above the slash commands an AI agent accepts. -->
+    <string name="agent_overview_commands">Commands</string>
+    <!-- Opens the log of an AI agent's activity in the chat. -->
+    <string name="agent_overview_activity">Activity</string>
 </resources>

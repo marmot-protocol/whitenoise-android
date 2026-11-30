@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
@@ -282,6 +283,7 @@ internal fun ConversationBottomBar(
                                 attachmentSheetState = composerAttachmentSheet,
                                 attachmentContent = attachmentContent,
                                 hasPendingAttachments = hasPendingAttachments,
+                                agentStop = rememberComposerStopAction(controller, appState),
                                 attachmentsPreparing = attachmentsPreparing,
                                 onSendAttachments = onSendAttachments,
                                 editingMessageId = controller.editingMessageId,
