@@ -1046,6 +1046,7 @@
     <string name="language_english">English</string>
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
+    <string name="language_finnish">Suomi</string>
     <string name="language_french">Français</string>
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Português</string>
@@ -2891,7 +2892,7 @@
     <string name="remote_signer_group_profile">Profil und Listen</string>
     <string name="remote_signer_group_profile_detail">Aktualisieren Sie Ihr Profil, Folgen, Stummlisten und Relaislisten</string>
     <string name="remote_signer_group_access">Relais, Uploads und Benachrichtigungen</string>
-    <string name="remote_signer_group_access_detail">Anmelden Sie sich bei Relais, autorisieren Sie Medienuploads und registrieren Sie sich für Benachrichtigungen</string>
+    <string name="remote_signer_group_access_detail">Bei Relais anmelden, Medien-Uploads autorisieren und für Benachrichtigungen registrieren</string>
     <string name="remote_signer_group_backup">Sicherung und Löschung</string>
     <string name="remote_signer_group_backup_detail">Speicherort deiner Sicherung hinterlegen und veröffentlichte Inhalte löschen</string>
     <string name="remote_signer_group_other">andere</string>
