@@ -206,7 +206,11 @@ class MessageSearchNativeGateCoverageTest {
         val read = open.indexOf("initialSubscriptionRead.await(")
         assertTrue("openTimeline must hold the search gate", gated >= 0)
         assertTrue("openTimeline must run its bounded read inside the gate", read > gated)
-        assertEquals("openTimeline must read only once", 1, Regex("""initialSubscriptionRead\.await\(""").findAll(open).count())
+        assertEquals(
+            "openTimeline must read only once",
+            1,
+            Regex("""initialSubscriptionRead\.await\(""").findAll(open).count(),
+        )
 
         val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt")
         assertTrue(controller.contains("ConversationTimelineSession(onTimelineRetired ="))
