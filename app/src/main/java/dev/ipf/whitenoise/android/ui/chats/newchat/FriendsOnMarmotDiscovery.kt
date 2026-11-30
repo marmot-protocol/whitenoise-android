@@ -87,15 +87,15 @@ internal class FriendsOnMarmotDiscovery(
     fun stop() {
         val reread = reloadPending || readJob?.isActive == true
         run++
+        // Taken before the cancel: on an immediate dispatcher the refresh's finally clears it during cancel().
+        val refresh = inFlight
+        inFlight = null
         visitJob?.cancel()
         visitJob = null
         readJob?.cancel()
         readJob = null
         reloadPending = false
-        inFlight?.let { refresh ->
-            inFlight = null
-            cleanup.enqueue { cancelNativeRefresh(refresh.baseline) }
-        }
+        refresh?.let { cleanup.enqueue { cancelNativeRefresh(it.baseline) } }
         mutableState.update { state ->
             if (state.phase == FriendsOnMarmotPhase.Done || state.phase == FriendsOnMarmotPhase.Failed) {
                 state
