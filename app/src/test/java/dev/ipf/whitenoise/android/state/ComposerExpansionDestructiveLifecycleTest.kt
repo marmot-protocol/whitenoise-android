@@ -1507,22 +1507,9 @@ class ComposerExpansionDestructiveLifecycleTest {
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
-                "localSendStatus" -> {
-                    calls.localSendStatusReads.incrementAndGet()
-                    null
-                }
-                "sendTextWithClientToken" -> {
-                    calls.sendTokens += arguments!![3] as String
-                    if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
-                        failNativeCall(arguments, MarmotKitException.TransportClosed())
-                    } else {
-                        acceptedTextSend(arguments, countedSendResult(calls, sendResult))
-                    }
-                }
-                "sendText" -> {
-                    calls.legacySend.incrementAndGet()
-                    countedSendResult(calls, sendResult)
-                }
+                "localSendStatus" -> calls.localSendStatusReads.incrementAndGet().let { null }
+                "sendTextWithClientToken" -> tokenTextSend(arguments, calls, sendResult)
+                "sendText" -> calls.legacySend.incrementAndGet().let { countedSendResult(calls, sendResult) }
                 "groupMembers" -> if (soleMember) members().take(1) else members()
                 "groupRoster" -> lifecycleGroupRoster(groupRecord, calls.leave.get() > 0)
                 "groupDetails", "promoteAdminDetailed", "selfDemoteAdminDetailed", "groupManagementState" ->
@@ -1656,6 +1643,20 @@ class ComposerExpansionDestructiveLifecycleTest {
             clientToken = arguments!![3] as String,
             messageIdHex = summary.messageIds.single(),
         )
+
+    /** Scripts token admissions: the configured leading attempts close the transport, later ones are accepted. */
+    private fun tokenTextSend(
+        arguments: Array<out Any?>?,
+        calls: LifecycleCalls,
+        sendResult: () -> SendSummaryFfi,
+    ): Any {
+        calls.sendTokens += arguments!![3] as String
+        return if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
+            failNativeCall(arguments, MarmotKitException.TransportClosed())
+        } else {
+            acceptedTextSend(arguments, countedSendResult(calls, sendResult))
+        }
+    }
 
     private fun countedSendResult(
         calls: LifecycleCalls,
