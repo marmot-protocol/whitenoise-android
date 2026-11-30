@@ -5,9 +5,13 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.animation.LinearInterpolator
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -27,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.foundation.layout.WindowInsets as ComposeWindowInsets
 
 /**
  * A keyboard animation changes the IME inset on every frame. The composer and the transcript host only
@@ -47,6 +53,7 @@ class ConversationImeMotionRecompositionTest {
     val composeRule = createComposeRule()
 
     private var controller: ConversationController? = null
+    private val observedImeBottoms = mutableListOf<Int>()
 
     /** Removes any active composition tracer and cancels conversation and app-state jobs. */
     @After
@@ -67,7 +74,13 @@ class ConversationImeMotionRecompositionTest {
      */
     @Test
     fun midAnimationKeyboardFramesDoNotRecomposeComposerOrTranscriptHost() {
-        val composeView = mountScreen()
+        val mountCounts = mutableMapOf<String, Int>()
+        lateinit var composeView: View
+        countCompositions(mountCounts) { composeView = mountScreen() }
+        // Positive control: the tracer sees both counted sources, so a zero below is not vacuous.
+        for (source in COUNTED_SOURCES) {
+            assertTrue("The tracer never saw $source while mounting", mountCounts.keys.any { source in it })
+        }
         composeRule.mainClock.autoAdvance = false
         dispatchStaticIme(composeView, bottomPx = 0)
         settleCompositions()
@@ -95,6 +108,9 @@ class ConversationImeMotionRecompositionTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
 
+        // Positive control: every counted frame really moved the inset that the screen lays out against.
+        val countedInsets = IME_FRAMES.subList(1, IME_FRAMES.lastIndex)
+        assertTrue("Layout missed inset frames: $observedImeBottoms", observedImeBottoms.containsAll(countedInsets))
         assertEquals("Keyboard animation frames recomposed the composer or transcript host: $traceCounts", 0, runs)
     }
 
@@ -162,6 +178,15 @@ class ConversationImeMotionRecompositionTest {
         lateinit var composeView: View
         composeRule.setContent {
             composeView = LocalView.current
+            val ime = ComposeWindowInsets.ime
+            // Records the live inset in layout, which follows every frame without composing.
+            Spacer(
+                Modifier.layout { measurable, constraints ->
+                    observedImeBottoms += ime.getBottom(this)
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                },
+            )
             WhiteNoiseTheme {
                 ConversationScreen(
                     appState = conversation.appState,

@@ -39,7 +39,7 @@ class ComposerAttachmentMenuWidthTest {
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Box(Modifier.width(WINDOW_WIDTH_DP.dp)) {
                         ComposerAttachmentMenu(
-                            anchorBounds = IntRect(0, 0, WINDOW_WIDTH_DP, 48),
+                            anchorBounds = { IntRect(0, 0, WINDOW_WIDTH_DP, 48) },
                             expanded = true,
                             onDismiss = {},
                             onCamera = {},

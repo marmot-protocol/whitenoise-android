@@ -208,7 +208,7 @@ internal fun ComposerPill(
     onEmojiPickerToggle: () -> Unit,
     onAttachmentsToggle: () -> Unit,
     attachmentSheetOpen: Boolean,
-    attachmentMenu: (@Composable (androidx.compose.ui.unit.IntRect, ComposerMenuTextShortcuts) -> Unit)? = null,
+    attachmentMenu: (@Composable (() -> androidx.compose.ui.unit.IntRect, ComposerMenuTextShortcuts) -> Unit)? = null,
     onPickFromGallery: (() -> Unit)?,
     onPickDocument: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -455,6 +455,7 @@ internal fun ComposerPill(
         anchoredGrowth = { anchoredTextGrowth },
     )
     var attachmentAnchorBounds by remember { mutableStateOf(androidx.compose.ui.unit.IntRect.Zero) }
+    val attachmentAnchor = remember { { attachmentAnchorBounds } } // Read only by the menu's popup, not composition.
     val hasAttachmentAction =
         onPickFromGallery != null ||
             onPickDocument != null ||
@@ -1625,7 +1626,7 @@ internal fun ComposerPill(
                                             onMore = onAttachmentsToggle,
                                             onAnchor = { attachmentAnchorBounds = it },
                                             attachmentMenu = attachmentMenu,
-                                            anchor = attachmentAnchorBounds,
+                                            anchor = attachmentAnchor,
                                             emojiPickerOpen = emojiPickerOpen,
                                             onEmoji = {
                                                 selectingWithoutKeyboard = false
@@ -1642,7 +1643,6 @@ internal fun ComposerPill(
                                     if (hasAttachmentAction) {
                                         Box(
                                             modifier =
-
                                                 Modifier
                                                     .width(ComposerToolbarSlotWidth)
                                                     .height(48.dp)
@@ -1700,7 +1700,7 @@ internal fun ComposerPill(
                                                     )
                                                 }
                                             }
-                                            attachmentMenu?.invoke(attachmentAnchorBounds, ComposerMenuTextShortcuts())
+                                            attachmentMenu?.invoke(attachmentAnchor, ComposerMenuTextShortcuts())
                                         }
                                     }
                                     ComposerToolbarTargets {
@@ -1789,7 +1789,7 @@ internal fun ComposerPill(
                                         onMore = onAttachmentsToggle,
                                         onAnchor = { attachmentAnchorBounds = it },
                                         attachmentMenu = attachmentMenu,
-                                        anchor = attachmentAnchorBounds,
+                                        anchor = attachmentAnchor,
                                         emojiPickerOpen = emojiPickerOpen,
                                         onEmoji = {
                                             selectingWithoutKeyboard = false

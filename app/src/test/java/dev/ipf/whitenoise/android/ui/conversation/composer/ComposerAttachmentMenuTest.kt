@@ -45,7 +45,7 @@ class ComposerAttachmentMenuTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ComposerAttachmentMenu(
-                    IntRect(16, 700, 56, 748),
+                    { IntRect(16, 700, 56, 748) },
                     true,
                     {},
                     onCamera = {},
@@ -72,7 +72,7 @@ class ComposerAttachmentMenuTest {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 ComposerAttachmentMenu(
-                    IntRect(16, 700, 56, 748),
+                    { IntRect(16, 700, 56, 748) },
                     expanded.value,
                     {
                         expanded.value = false
@@ -119,7 +119,7 @@ class ComposerAttachmentMenuTest {
             CompositionLocalProvider(LocalTextToolbar provides toolbar) {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
                     ComposerAttachmentMenu(
-                        IntRect(16, 700, 56, 748),
+                        { IntRect(16, 700, 56, 748) },
                         true,
                         {},
                         onCamera = {},
@@ -159,7 +159,7 @@ class ComposerAttachmentMenuTest {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 ComposerAttachmentMenu(
-                    IntRect(16, 220, 56, 268),
+                    { IntRect(16, 220, 56, 268) },
                     true,
                     { dismissals++ },
                     onCamera = {},
@@ -203,7 +203,7 @@ class ComposerAttachmentMenuTest {
             ) {
                 WhiteNoiseTheme(darkTheme = true, fontScale = 2f) {
                     ComposerAttachmentMenu(
-                        IntRect(304, 220, 344, 268),
+                        { IntRect(304, 220, 344, 268) },
                         true,
                         {},
                         onCamera = {},
@@ -237,7 +237,7 @@ class ComposerAttachmentMenuTest {
     @Test
     fun menuHasTenPixelGapAndUsesBelowFallbackWhenNeeded() {
         val source = IntRect(16, 700, 56, 748)
-        val provider = ComposerAttachmentMenuPositionProvider(source, 10, 8)
+        val provider = ComposerAttachmentMenuPositionProvider({ source }, 10, 8)
         assertEquals(
             IntOffset(16, 354),
             provider.calculatePosition(IntRect.Zero, IntSize(360, 780), LayoutDirection.Ltr, IntSize(220, 336)),
@@ -246,7 +246,7 @@ class ComposerAttachmentMenuTest {
             IntOffset(8, 354),
             provider.calculatePosition(IntRect.Zero, IntSize(360, 780), LayoutDirection.Rtl, IntSize(220, 336)),
         )
-        val upper = ComposerAttachmentMenuPositionProvider(IntRect(16, 40, 56, 88), 10, 8)
+        val upper = ComposerAttachmentMenuPositionProvider({ IntRect(16, 40, 56, 88) }, 10, 8)
         assertEquals(
             IntOffset(16, 98),
             upper.calculatePosition(IntRect.Zero, IntSize(360, 780), LayoutDirection.Ltr, IntSize(220, 336)),
@@ -255,10 +255,22 @@ class ComposerAttachmentMenuTest {
         assertEquals(674, upper.maxHeight(780, 48))
     }
 
+    /** The popup re-reads the Add button bounds on each placement, so a moving button needs no new provider. */
+    @Test
+    fun menuFollowsTheAddButtonWithoutANewProvider() {
+        var source = IntRect(16, 700, 56, 748)
+        val provider = ComposerAttachmentMenuPositionProvider({ source }, 10, 8)
+        val window = IntSize(360, 780)
+        val menu = IntSize(220, 336)
+        assertEquals(IntOffset(16, 354), provider.calculatePosition(IntRect.Zero, window, LayoutDirection.Ltr, menu))
+        source = IntRect(16, 500, 56, 548)
+        assertEquals(IntOffset(16, 154), provider.calculatePosition(IntRect.Zero, window, LayoutDirection.Ltr, menu))
+    }
+
     /** Resizing cannot leave a menu below the visible window, even with a stale captured anchor. */
     @Test
     fun menuClampsToTheResizedWindow() {
-        val provider = ComposerAttachmentMenuPositionProvider(IntRect(16, 700, 56, 748), 10, 8)
+        val provider = ComposerAttachmentMenuPositionProvider({ IntRect(16, 700, 56, 748) }, 10, 8)
         val height = provider.maxHeight(400, 48)
         assertEquals(382, height)
         assertEquals(

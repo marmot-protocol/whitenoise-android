@@ -650,8 +650,9 @@ internal fun ComposerBar(
     val imeInsets = WindowInsets.ime
     val imeTargetInsets = WindowInsets.imeAnimationTarget
     val navigationInsets = WindowInsets.navigationBars
-    // The live inset moves every keyboard frame; read it only in derived state and effects.
-    val currentImePaneHeight = { imeInsets.paneHeightAbove(navigationInsets, density) }
+    // The live inset moves every keyboard frame; read it only in effects and in derived state keyed on this.
+    val currentImePaneHeight =
+        remember(imeInsets, navigationInsets, density) { { imeInsets.paneHeightAbove(navigationInsets, density) } }
     val targetImePaneHeight = imeTargetInsets.paneHeightAbove(navigationInsets, density)
     // Seeded from the process-wide memory: the keyboard's height is a property
     // of the device and IME, not of any one conversation, so the first
@@ -675,7 +676,7 @@ internal fun ComposerBar(
             composerImePaneHeightMemory[windowLayout] = rememberedImePaneHeight
         }
     }
-    val composerKeyboardHeight by remember(targetImePaneHeight, rememberedImePaneHeight, imeInsets, density) {
+    val composerKeyboardHeight by remember(targetImePaneHeight, rememberedImePaneHeight, currentImePaneHeight) {
         derivedStateOf {
             composerEmojiPaneTargetHeight(currentImePaneHeight(), targetImePaneHeight, rememberedImePaneHeight)
         }
@@ -755,6 +756,7 @@ internal fun ComposerBar(
     }
 
     // Each inset or pane frame re-runs a handoff step through the flow, without recomposing the composer.
+    val latestOnBottomInputChanged by rememberUpdatedState(onBottomInputChanged)
     LaunchedEffect(composerKeyboardRestorePending) {
         if (!composerKeyboardRestorePending) return@LaunchedEffect
         snapshotFlow {
@@ -763,15 +765,9 @@ internal fun ComposerBar(
                 imeTargetInsets.paneHeightAbove(navigationInsets, density),
                 emojiPaneHeightAnim.value,
             )
-        }.collect { (currentImeHeight, imeTargetHeight, renderedPaneHeight) ->
+        }.collect { (imeHeight, imeTarget, renderedPaneHeight) ->
             if (attachmentSheetState.isOpen) {
-                if (
-                    shouldSwapComposerEmojiPaneToIme(
-                        keyboardRestorePending = composerKeyboardRestorePending,
-                        currentImeHeight = currentImeHeight,
-                        imeTargetHeight = imeTargetHeight,
-                    )
-                ) {
+                if (shouldSwapComposerEmojiPaneToIme(composerKeyboardRestorePending, imeHeight, imeTarget)) {
                     releasePaneToKeyboard()
                 }
                 return@collect
@@ -779,8 +775,8 @@ internal fun ComposerBar(
             when (
                 composerEmojiPaneRestoreStep(
                     keyboardRestorePending = composerKeyboardRestorePending,
-                    currentImeHeight = currentImeHeight,
-                    imeTargetHeight = imeTargetHeight,
+                    currentImeHeight = imeHeight,
+                    imeTargetHeight = imeTarget,
                     lockedPaneHeight = lockedComposerEmojiPaneHeight,
                     renderedPaneHeight = renderedPaneHeight,
                 )
@@ -792,12 +788,12 @@ internal fun ComposerBar(
                 // animation frames re-run this effect until the rendered pane
                 // occupies exactly the keyboard's space, and only then swap.
                 ComposerPaneRestoreStep.MATCH_PANE_TO_KEYBOARD -> {
-                    lockedComposerEmojiPaneHeight = imeTargetHeight
+                    lockedComposerEmojiPaneHeight = imeTarget
                     // The bottom region is about to change height, so the
                     // bounds-identical-swap assumption behind the suppressed
                     // ime-open re-anchor no longer holds: chase the newest bubble
                     // through the glide so it is not left covered.
-                    onBottomInputChanged()
+                    latestOnBottomInputChanged()
                 }
                 ComposerPaneRestoreStep.SWAP_TO_KEYBOARD -> releasePaneToKeyboard()
             }
@@ -1009,12 +1005,14 @@ internal fun ComposerBar(
     // only keeps whatever part the rising keyboard does not cover yet. Opening
     // from the keyboard takes the keyboard's height on the same frame, before the
     // animated height catches up, so the composer never drops behind the keyboard.
-    val renderedEmojiPaneHeight by remember(imeInsets, density) {
+    val renderedEmojiPaneHeight by remember(currentImePaneHeight) {
         derivedStateOf {
             resolveRenderedEmojiPaneHeight(composerEmojiPickerOpen, emojiPaneHeightAnim.value, currentImePaneHeight())
         }
     }
-    val emojiPaneRendered = showEmojiPane || renderedEmojiPaneHeight > 0.dp
+    val emojiPaneRendered by remember(currentImePaneHeight) {
+        derivedStateOf { composerEmojiPickerOpen || renderedEmojiPaneHeight > 0.dp }
+    }
     LaunchedEffect(emojiPaneRendered) {
         if (!emojiPaneRendered) customInputPaneHeightPx = 0f
     }
