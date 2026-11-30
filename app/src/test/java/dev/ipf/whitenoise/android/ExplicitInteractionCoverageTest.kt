@@ -13,7 +13,7 @@ class ExplicitInteractionCoverageTest {
         val app = source("ui/WhiteNoiseApp.kt")
         assertTrue("hasActiveNetwork: () -> Boolean = appState::hasActiveNetwork" in onboarding)
         assertTrue("ForegroundProfileSignUp(appState, cancelPersonalInvite)" in app)
-        val foregroundSignUp = onboarding.substringAfter("internal fun ForegroundProfileSignUp(").substringBefore("\n}")
+        val foregroundSignUp = onboarding.functionBody("ForegroundProfileSignUp")
         assertTrue("hasActiveNetwork = appState::hasActiveNetwork" in foregroundSignUp)
         assertTrue("if (!hasActiveNetwork())" in signup)
         assertFalse("hasValidatedInternet" in onboarding)

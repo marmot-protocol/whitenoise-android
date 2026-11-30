@@ -117,11 +117,13 @@ internal fun FirstRunSocialAction(
     }
 }
 
+/** True while the handoff's runtime and account are still the active ones. */
 private fun FirstRunChatHandoff.belongsTo(app: WhiteNoiseAppState): Boolean {
     val sameRuntime = runtime == app.runtimeGeneration
     return sameRuntime && account.label == app.activeAccountRef
 }
 
+/** True when the owned handoff can open now: foreground, unlocked, no sign-out or wipe, and Chats active. */
 private fun FirstRunChatHandoff.mayPresent(
     app: WhiteNoiseAppState,
     chatsActive: () -> Boolean,

@@ -106,6 +106,7 @@ internal fun FirstRunChatsScreen(
     }
 }
 
+/** Stateless empty Chats for first run: nickname row, sign-in, help and the social actions. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun FirstRunChatsContent(
@@ -172,6 +173,7 @@ internal fun FirstRunChatsContent(
     }
 }
 
+/** Edits the local nickname; Save stays disabled until the name is valid. */
 @Composable
 @Suppress("FunctionNaming")
 private fun FirstRunNicknameDialog(
@@ -199,6 +201,7 @@ private fun FirstRunNicknameDialog(
     )
 }
 
+/** Confirms first-run setup before a social action and shows its pending or failed state. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun FirstRunConnectionDialog(

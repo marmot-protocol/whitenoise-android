@@ -20,13 +20,18 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppProfileSignUp
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.FirstRunAction
+import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -204,6 +209,34 @@ class AppStateSignUpReentryTest {
         assertEquals(1, f.starts.get())
         assertEquals(1, f.creations.get())
         assertEquals(0, f.publications.get())
+    }
+
+    /** Ordinary sign-up ends a prepared first-run entry, so a later sign-out returns to Welcome, not first-run Chats. */
+    @Test
+    fun ordinarySignUpEndsPreparedFirstRunEntry() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
+        assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
+        f.controller.submit(SignUpProfileDraft("Alice", "About"))
+        idleUntil { f.controller.stage == SignUpStage.Complete }
+        assertEquals("created", f.app.activeAccountRef)
+        assertNull(f.app.firstRunChats.nickname)
+        assertNull(f.app.preferences.getString(FirstRunChats.NICKNAME, null))
+        assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+        assertEquals(1, f.creations.get())
+    }
+
+    /** First-run setup activates its own identity without ending first-run entry before Chats takes the handoff. */
+    @Test
+    fun firstRunSetupKeepsItsEntryUntilChatsTakesTheHandoff() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
+        f.app.connectFirstRun(FirstRunAction.NewChat)
+        idleUntil { f.app.firstRunChats.handoff != null }
+        assertEquals("created", f.app.activeAccountRef)
+        assertEquals("Quiet Otter", checkNotNull(f.app.firstRunChats.handoff).nickname)
+        assertFalse(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+        assertEquals(1, f.creations.get())
     }
 
     /** The real adapter over a native double whose setup readiness each test scripts. */

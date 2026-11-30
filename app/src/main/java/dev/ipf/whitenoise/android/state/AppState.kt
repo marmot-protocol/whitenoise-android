@@ -4003,9 +4003,10 @@ class WhiteNoiseAppState private constructor(
         firstRunChats.connect(action, this, profileSignUp) { phase = AppPhase.Ready }
     }
 
-    /** Activates a newly created identity and invalidates older account-list reads atomically. */
+    /** Activates a new identity atomically; only [firstRun] setup keeps install-only entry until its Chats handoff. */
     private suspend fun activateCreatedIdentity(
         summary: AccountSummaryFfi,
+        firstRun: Boolean,
         mayPublish: () -> Boolean,
     ) = accountSession.publishCreatedIdentity(summary.label) {
         if (!mayPublish()) throw CancellationException("Creating runtime was replaced")
@@ -4017,6 +4018,7 @@ class WhiteNoiseAppState private constructor(
             accounts = accountSummariesWithCreatedIdentity(accounts, summary)
         }
         activeAccountRef = summary.label
+        if (!firstRun) firstRunChats.complete()
         preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
         reloadMediaAutoDownloadMatrix()

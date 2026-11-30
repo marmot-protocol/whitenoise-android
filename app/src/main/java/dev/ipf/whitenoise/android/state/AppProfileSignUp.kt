@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 @Suppress("TooManyFunctions") // These routes share one native identity qualification and lifetime owner.
 internal class AppProfileSignUp(
     private val appState: WhiteNoiseAppState,
-    private val activateCreatedIdentity: suspend (AccountSummaryFfi, () -> Boolean) -> Unit,
+    private val activateCreatedIdentity: suspend (AccountSummaryFfi, Boolean, () -> Boolean) -> Unit,
     private val configurePrivacyRuntime: suspend () -> Unit,
     private val warmProfile: (String) -> Unit,
     private val markReady: () -> Unit,
@@ -165,7 +165,7 @@ internal class AppProfileSignUp(
                         if (!appState.accountSession.handoff.isCurrent(requestedSelection)) {
                             throw kotlinx.coroutines.CancellationException("Identity creation superseded")
                         }
-                        activateCreatedIdentity(summary) { ownsCreatingRuntime(summary) }
+                        activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
                     },
                 )
             markReady()
@@ -194,13 +194,14 @@ internal class AppProfileSignUp(
                     if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
                         throw CancellationException("Identity creation superseded")
                     }
-                    activateCreatedIdentity(account) { ownsCreatingRuntime(account) }
+                    activateCreatedIdentity(account, true) { ownsCreatingRuntime(account) }
                 },
             )
         launchIdentityPostCreateWarmup(summary)
         return summary
     }
 
+    /** Waits for the first-run identity's relay setup, resuming MDK setup when the request retries. */
     suspend fun awaitFirstRunNetworkReadiness(request: FirstRunChatHandoff) {
         awaitOwnedNetworkReadiness(request.account.label, request.runtime, resumeSetup = request.retrySetup)
     }
@@ -263,7 +264,7 @@ internal class AppProfileSignUp(
                     appState.activeAccountRef == creationOwner.accountRef &&
                     appState.accountSession.handoff.isCurrent(creationOwner.selection)
             if (ownsSource && ownsCreatingRuntime(summary) && ownerAvailable()) {
-                activateCreatedIdentity(summary) { ownsCreatingRuntime(summary) }
+                activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
                 SignUpIdentityReconciliation(receiptHandled = true, activated = true)
             } else {
                 appState.refreshAccounts()

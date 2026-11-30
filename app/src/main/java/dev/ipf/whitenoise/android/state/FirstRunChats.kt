@@ -53,6 +53,10 @@ internal class FirstRunChats(
             return FirstRunAction.entries.firstOrNull { it.name == value }
         }
 
+    /**
+     * Prepares the local nickname once the account list is known to be empty. Only an install that was never updated
+     * counts as fresh, so an install updated before its first launch keeps the Welcome route.
+     */
     suspend fun prepareWithoutAccount(app: WhiteNoiseAppState) {
         if (app.accounts.isNotEmpty()) {
             complete()
@@ -68,6 +72,7 @@ internal class FirstRunChats(
         prepare(freshInstall) { app.marmotIo { randomProfilePseudonym() } }
     }
 
+    /** Resumes a confirmed first-run action for its restored account, otherwise ends first-run entry. */
     fun phaseForExistingAccount(
         account: AccountSummaryFfi,
         app: WhiteNoiseAppState,
@@ -79,6 +84,7 @@ internal class FirstRunChats(
         return AppPhase.Ready
     }
 
+    /** Starts the confirmed action's setup on the app's mutation scope and enters Ready once the handoff exists. */
     fun connect(
         action: FirstRunAction,
         app: WhiteNoiseAppState,
@@ -97,6 +103,7 @@ internal class FirstRunChats(
         }
     }
 
+    /** Restores a saved nickname and action, or suggests a nickname on a fresh install that has not completed. */
     suspend fun prepare(
         freshInstall: Boolean,
         suggestNickname: suspend () -> String,
@@ -107,6 +114,7 @@ internal class FirstRunChats(
         if (saved != null) pendingAction = savedAction
     }
 
+    /** Saves an edited nickname while it is still local, unconfirmed and first-run entry has not completed. */
     fun updateNickname(value: String) {
         val clean = ProfileSanitizer.displayName(value) ?: return
         if (!nicknameEditable || preferences.getBoolean(COMPLETE, false)) return
@@ -137,6 +145,7 @@ internal class FirstRunChats(
         return true
     }
 
+    /** Ends first-run entry when any account other than the pending first-run identity becomes active. */
     fun accountActivated(label: String) {
         val pendingOwner = accepted?.account?.label ?: handoff?.account?.label
         if (pendingOwner != label) complete()
@@ -168,12 +177,17 @@ internal class FirstRunChats(
         failed = false
     }
 
+    /** Lets Chats consume the current handoff exactly once, which ends first-run entry. */
     fun takeHandoff(request: FirstRunChatHandoff): Boolean {
         if (handoff !== request) return false
         complete()
         return true
     }
 
+    /**
+     * Creates or reuses the accepted identity for [action] and waits until it is network ready. Returns true when
+     * the handoff is ready for Chats; a failure keeps the accepted account for Retry.
+     */
     @Suppress("ReturnCount", "TooGenericExceptionCaught") // Native failures keep the accepted receipt retryable.
     suspend fun connect(
         action: FirstRunAction,
@@ -218,6 +232,7 @@ internal class FirstRunChats(
     }
 }
 
+/** Commits the confirmed action and its account, if known, before the next native step can run. */
 private suspend fun SharedPreferences.saveFirstRunConnection(
     action: FirstRunAction,
     account: String?,

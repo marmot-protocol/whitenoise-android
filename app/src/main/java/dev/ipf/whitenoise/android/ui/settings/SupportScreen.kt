@@ -243,6 +243,7 @@ internal fun SupportContent(
     }
 }
 
+/** Support needs an account and either an existing chat or configured support relays. */
 private fun canStartSupportChat(
     hasAccount: Boolean,
     hasExistingChat: Boolean,

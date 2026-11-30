@@ -31,6 +31,7 @@ internal fun <T> Result<T>.getOrThrowAtStartupStage(stage: BootstrapStage): T =
         },
     )
 
+/** Maps a bootstrap failure to its host performance outcome: timeout, cancellation or failure. */
 internal fun bootstrapFailureOutcome(error: Throwable): HostPerformanceOutcomeFfi =
     when (error) {
         is TimeoutCancellationException -> HostPerformanceOutcomeFfi.TIMEOUT

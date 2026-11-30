@@ -37,6 +37,7 @@ internal const val ONBOARDING_OFFLINE_NOTICE_TAG = "onboarding-offline-notice"
 // stretching full-bleed (per the `adaptive` skill's max-content-width guidance).
 internal val OnboardingMaxContentWidth = 520.dp
 
+/** Shows first-run Chats for a prepared nickname, or Welcome otherwise and for an unconfirmed personal invite. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun OnboardingRoute(
@@ -60,6 +61,7 @@ internal fun firstRunNicknameForEntry(
     openedFromPersonalInvite: Boolean,
 ): String? = nickname.takeUnless { openedFromPersonalInvite && pendingAction == null }
 
+/** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ForegroundProfileSignUp(
