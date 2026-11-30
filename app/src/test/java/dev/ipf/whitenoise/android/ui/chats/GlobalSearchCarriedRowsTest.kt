@@ -21,7 +21,7 @@ class GlobalSearchCarriedRowsTest {
             listOf(
                 record("g1", "m1", at = 9uL, text = "hello there"),
                 record("g1", "m2", at = 8uL, text = "help me"),
-                record("g2", "m3", at = 7uL, text = "other"),
+                record("g2", "m3", at = 7uL, text = "lunch plans"),
             ),
         )
 
