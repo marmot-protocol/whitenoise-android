@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,11 +18,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.SupportContact
+import dev.ipf.whitenoise.android.share.WhiteNoiseInvite
 import dev.ipf.whitenoise.android.share.activeAccountInvite
+import dev.ipf.whitenoise.android.share.inviteMessageText
 import dev.ipf.whitenoise.android.share.shareAppInvite
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.FirstRunAction
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isJoiningChats
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -59,6 +65,55 @@ internal fun ChatsController.showsFirstRun(
     listEmpty: Boolean,
     otherScope: Boolean,
 ): Boolean = listEmpty && !otherScope && !isLoading && error == null && archivedItems.isEmpty()
+
+/** Resume the confirmed action only in the Chats surface owned by the new identity. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun FirstRunSocialAction(
+    appState: WhiteNoiseAppState,
+    onNewChat: () -> Unit,
+    chatsActive: () -> Boolean,
+) {
+    val request = appState.firstRunChats.handoff ?: return
+    val context = LocalContext.current
+    val currentChatsActive by rememberUpdatedState(chatsActive)
+    val openNewChat by rememberUpdatedState(onNewChat)
+
+    fun ownsRequest(): Boolean =
+        request.runtime == appState.runtimeGeneration &&
+            request.account.label == appState.activeAccountRef
+    fun isCurrent(): Boolean =
+        ownsRequest() &&
+            appState.appInForeground &&
+            !appState.appLock.screenVisible &&
+            !appState.signOutInProgress &&
+            !appState.wipeInProgress &&
+            currentChatsActive()
+
+    val ready = isCurrent()
+    LaunchedEffect(request, ready) {
+        if (!ownsRequest()) {
+            appState.firstRunChats.takeHandoff(request)
+            return@LaunchedEffect
+        }
+        if (!isCurrent()) return@LaunchedEffect
+        when (request.action) {
+            FirstRunAction.NewChat -> openNewChat()
+            FirstRunAction.Support -> appState.presentProfile(SupportContact.NPUB)
+            FirstRunAction.Invite -> {
+                val npub = runCatchingCancellable { appState.marmotIo { npub(request.account.accountIdHex) } }.getOrNull()
+                val text = inviteMessageText(request.nickname, npub)
+                val invite =
+                    WhiteNoiseInvite(
+                        context.getString(R.string.invite_to_white_noise),
+                        context.getString(text.resId, *text.args.toTypedArray()),
+                    )
+                appState.shareAppInvite(context, invite, "FIRST_RUN_INVITE_SHARE", ::isCurrent)
+            }
+        }
+        appState.firstRunChats.takeHandoff(request)
+    }
+}
 
 /** The empty chat list for the profile in view, which says so when its chats are still arriving after linking. */
 @Suppress("FunctionNaming")
@@ -152,6 +207,7 @@ internal fun FirstRunEmptyChats(
     onHelp: (Boolean) -> Unit,
     onInvite: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
+    profile: @Composable ColumnScope.() -> Unit = {},
 ) {
     val (origin, create) =
         rememberMeasuredControlClick {
@@ -162,6 +218,7 @@ internal fun FirstRunEmptyChats(
         title = stringResource(R.string.first_run_chats_title),
         message = stringResource(R.string.first_run_chats_detail),
         scrollState = scrollState,
+        extra = profile,
         primary = StateAction(stringResource(R.string.new_message_invite_friend), onInvite),
         secondary = StateAction(stringResource(R.string.first_run_new_chat), create, modifier = origin),
         footer = {

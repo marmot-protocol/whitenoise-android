@@ -63,7 +63,8 @@
         "anchor": "fun FirstRunEmptyChats(",
         "test_ids": [
           "CHL-001",
-          "NCH-001"
+          "NCH-001",
+          "ONB-032"
         ]
       },
       {
@@ -72,7 +73,8 @@
         "anchor": "fun FirstRunEmptyChatsWithInvite(",
         "test_ids": [
           "CHL-001",
-          "NCH-001"
+          "NCH-001",
+          "ONB-032"
         ]
       },
       {
@@ -109,6 +111,22 @@
         "test_ids": [
           "CHL-001",
           "NCH-001"
+        ]
+      },
+      {
+        "surface": "FirstRunSocialAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEmptyStates.kt",
+        "anchor": "fun FirstRunSocialAction(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.invite_to_white_noise",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEmptyStates.kt",
+        "anchor": "R.string.invite_to_white_noise",
+        "test_ids": [
+          "ONB-032"
         ]
       }
     ],

@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
+import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
@@ -92,6 +93,7 @@ import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
+import dev.ipf.whitenoise.android.ui.onboarding.FirstRunChatsScreen
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingScreen
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
@@ -213,6 +215,7 @@ internal fun WhiteNoiseApp(
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val cancelPersonalInvite = personalInviteCancellation(inboundProfilePayload, onProfilePayloadHandled)
+    val openedFromPersonalInvite = inboundProfilePayload?.let(PersonalInviteLink::isInviteUrl) == true
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
@@ -619,7 +622,12 @@ internal fun WhiteNoiseApp(
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            OnboardingScreen(appState, onSetupCancelled = cancelPersonalInvite)
+                                            val nickname = appState.firstRunChats.nickname
+                                            if (nickname == null || openedFromPersonalInvite) {
+                                                OnboardingScreen(appState, onSetupCancelled = cancelPersonalInvite)
+                                            } else {
+                                                FirstRunChatsScreen(appState, nickname)
+                                            }
                                         }
                                     }
                                 AppPhase.Ready -> {

@@ -43,6 +43,7 @@ internal fun OnboardingScreen(
     appState: WhiteNoiseAppState,
     hasActiveNetwork: () -> Boolean = appState::hasActiveNetwork,
     onSetupCancelled: () -> Unit = {},
+    onBackFromSignIn: (() -> Unit)? = null,
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.ONBOARDING)
@@ -52,7 +53,7 @@ internal fun OnboardingScreen(
     val identity = keyField.text.toString()
     var inFlightAction by remember { mutableStateOf(OnboardingAction.Idle) }
     var remoteSigner by remember { mutableStateOf<RemoteSignerEntry?>(null) }
-    val signingInState = remember { mutableStateOf(false) }
+    val signingInState = remember { mutableStateOf(onBackFromSignIn != null) }
     var importErrorRes by remember { mutableStateOf<Int?>(null) }
     var recoveryConsentVisible by remember { mutableStateOf(false) }
     // The key an acknowledged recovery already ran for, cleared as soon as the
@@ -179,7 +180,10 @@ internal fun OnboardingScreen(
         identity = identity,
         signInField = signInField,
         signingInState = signingInState,
-        onSignInCancelled = onSetupCancelled,
+        onSignInCancelled = {
+            onSetupCancelled()
+            onBackFromSignIn?.invoke()
+        },
         creatingIdentity = false,
         signingInBusy = inFlightAction == OnboardingAction.Importing,
         importErrorRes = importErrorRes,

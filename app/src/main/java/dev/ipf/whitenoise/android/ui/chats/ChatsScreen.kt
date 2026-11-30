@@ -1136,6 +1136,7 @@ internal fun ChatsScreen(
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }
+    FirstRunSocialAction(appState, openNewMessageFlow, chatsActive)
 
     LaunchedEffect(visibleChatIds, selectionMode, completeSelection) {
         if (!selectionMode) return@LaunchedEffect

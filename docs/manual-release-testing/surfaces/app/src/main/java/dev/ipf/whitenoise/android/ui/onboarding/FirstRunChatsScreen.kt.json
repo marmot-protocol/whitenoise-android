@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FirstRunChatsContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunChatsContent(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "FirstRunChatsScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunChatsScreen(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "FirstRunConnectionDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunConnectionDialog(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "FirstRunNicknameDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunNicknameDialog(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

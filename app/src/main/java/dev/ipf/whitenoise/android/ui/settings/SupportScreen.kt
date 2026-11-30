@@ -126,8 +126,9 @@ internal fun SupportContent(
     onStart: (Rect?) -> Unit,
     onRelays: () -> Unit,
     onRetry: () -> Unit,
+    canStartWithoutAccount: Boolean = false,
 ) {
-    val canStart = hasAccount && (hasExistingChat || relayState == SupportRelayState.Configured)
+    val canStart = canStartWithoutAccount || (hasAccount && (hasExistingChat || relayState == SupportRelayState.Configured))
     SettingsScaffold(title = stringResource(R.string.chat_with_support), onBack = onBack) {
         SettingsList {
             item(key = "search.SupportScreen.1") {
@@ -163,11 +164,11 @@ internal fun SupportContent(
                 }
                 SettingsExplainer(stringResource(R.string.support_contact_explainer))
             }
-            if (!hasAccount) {
+            if (!hasAccount && !canStartWithoutAccount) {
                 item(key = "search.SupportScreen.2") {
                     SettingsCallout(text = stringResource(R.string.no_active_account_period))
                 }
-            } else if (!hasExistingChat && relayState != SupportRelayState.Configured) {
+            } else if (hasAccount && !hasExistingChat && relayState != SupportRelayState.Configured) {
                 item(key = "search.SupportScreen.3") {
                     SettingsCallout(
                         title = stringResource(R.string.support_relays_attention),

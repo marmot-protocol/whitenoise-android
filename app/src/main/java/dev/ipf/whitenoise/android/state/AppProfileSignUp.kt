@@ -10,7 +10,10 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpOwner
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
+import dev.ipf.whitenoise.android.ui.onboarding.profileMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -25,6 +28,7 @@ internal class AppProfileSignUp(
     private val markReady: () -> Unit,
 ) {
     private val directIdentityQualification = IdentityPolicyQualification()
+    private val firstRunIdentityQualification = IdentityPolicyQualification()
     private val profileIdentityCoordinator = SignUpIdentityCoordinator()
 
     private data class CreatingRuntime(
@@ -176,6 +180,27 @@ internal class AppProfileSignUp(
     /** The account whose last setup wait expired; its next wait first resumes MDK's stalled setup. */
     private var stalledSetupAccount: String? = null
 
+    /** Uses the same native setup boundary as sign-up, without opening the profile form. */
+    suspend fun createFirstRunIdentity(nickname: String): AccountSummaryFfi {
+        val selection = appState.accountSession.handoff.capture()
+        val owner = SignUpOwner(appState.runtimeGeneration, null, selection)
+        val profile = SignUpProfileDraft(name = nickname, about = "").profileMetadata(picture = null)
+        return firstRunIdentityQualification.createQualifyAndAccept(
+            create = { createOwnedIdentity(owner, profile) },
+            qualify = ::qualifyOwnedIdentity,
+            accept = { summary ->
+                if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
+                    throw CancellationException("Identity creation superseded")
+                }
+                activateCreatedIdentity(summary) { ownsCreatingRuntime(summary) }
+            },
+        ).also(::launchIdentityPostCreateWarmup)
+    }
+
+    suspend fun awaitFirstRunNetworkReadiness(request: FirstRunChatHandoff) {
+        awaitOwnedNetworkReadiness(request.account.label, request.runtime)
+    }
+
     /** How long the profile stage waits for relay setup before offering Retry; tests shorten it. */
     internal var setupWaitTimeoutMillis = ACCOUNT_NETWORK_READY_TIMEOUT_MILLIS
 
@@ -187,7 +212,16 @@ internal class AppProfileSignUp(
      * through `start()`, as the iOS client does. That restart also replaces MDK's product worker and records one
      * more AppStart telemetry sample, which is not a cold start.
      */
-    private suspend fun awaitOwnedNetworkReadiness(account: String) {
+    private suspend fun awaitOwnedNetworkReadiness(
+        account: String,
+        runtime: Int = appState.runtimeGeneration,
+    ) {
+        fun requireOwner() {
+            if (appState.runtimeGeneration != runtime || appState.activeAccountRef != account || !ownerAvailable()) {
+                throw CancellationException("Sign-up owner changed")
+            }
+        }
+        requireOwner()
         val resume: (suspend () -> Unit)? =
             if (stalledSetupAccount == account) {
                 { appState.marmotIo { start() } }
@@ -196,11 +230,10 @@ internal class AppProfileSignUp(
             }
         try {
             awaitAccountNetworkReady(account, setupWaitTimeoutMillis, resume) { ref ->
-                if (appState.activeAccountRef != ref || !ownerAvailable()) {
-                    throw kotlinx.coroutines.CancellationException("Sign-up owner changed")
-                }
+                requireOwner()
                 appState.marmotIo { accountSetupReadiness(ref) }
             }
+            requireOwner()
             stalledSetupAccount = null
         } catch (expired: MarmotKitException.AccountSetupRetryRequired) {
             stalledSetupAccount = account

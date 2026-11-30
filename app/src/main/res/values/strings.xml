@@ -3118,4 +3118,14 @@
     <string name="first_run_chats_title">Start your first conversation</string>
     <string name="first_run_chats_detail">Invite someone you talk to. While you wait, ask the White Noise team anything.</string>
     <string name="first_run_new_chat">New chat</string>
+    <string name="first_run_sign_in_or_restore">Sign in or restore</string>
+    <string name="first_run_nickname">Display name</string>
+    <string name="first_run_edit_nickname">Edit display name</string>
+    <string name="first_run_nickname_local">Only on this device until you connect.</string>
+    <string name="first_run_connect_title">Connect to White Noise?</string>
+    <string name="first_run_connect_detail">Connecting publishes your display name and sets up your profile for messaging.</string>
+    <string name="first_run_connect">Connect</string>
+    <string name="first_run_connection_pending">Preparing your profile for messaging.</string>
+    <string name="first_run_connection_failed">Couldn’t finish connecting. Try again when you’re online.</string>
+    <string name="first_run_continue_to_chats">Continue to Chats</string>
 </resources>

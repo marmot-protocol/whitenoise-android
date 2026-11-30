@@ -410,6 +410,7 @@ class WhiteNoiseAppState private constructor(
     internal val emojiSetLibrary = EmojiSetLibrary()
     internal val preferences =
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+    internal val firstRunChats = FirstRunChats(preferences)
     internal val contactPictureStore =
         ContactPictureStore(preferences, appContext.noBackupFilesDir.resolve("contact-pictures"))
             .also {
@@ -3678,6 +3679,7 @@ class WhiteNoiseAppState private constructor(
             if (targetAccount == null) {
                 completeStartupWithoutAccount()
             } else {
+                firstRunChats.complete()
                 val target = targetAccount.label
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
@@ -3718,6 +3720,17 @@ class WhiteNoiseAppState private constructor(
                 return@withAccountLifetime
             }
             activeAccountRef = null
+            if (startPlatformServices && accountListLoaded && accounts.isEmpty()) {
+                val freshInstall =
+                    withContext(Dispatchers.IO) {
+                        @Suppress("DEPRECATION")
+                        val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+                        info.firstInstallTime == info.lastUpdateTime
+                    }
+                firstRunChats.prepare(freshInstall) { marmotIo { randomProfilePseudonym() } }
+            } else if (accounts.isNotEmpty()) {
+                firstRunChats.complete()
+            }
             preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
             notificationDelivery.localNotificationSettings = null
             pendingStartupUnreadRefresh = null
@@ -3878,7 +3891,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun resumeCompletedBootstrap(): Boolean {
         if (!bootstrapCompleted) return false
         schedulePendingLocalGroupDeleteCleanup()
-        if (accounts.isNotEmpty() && activeAccountRef != null) phase = AppPhase.Ready
+        if (accounts.isNotEmpty() && activeAccountRef != null && firstRunChats.nickname == null) phase = AppPhase.Ready
         val receiverReady = awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())
         appStateDebug { "bootstrap resumed; notification receiver active=$receiverReady" }
         if (accounts.isEmpty()) phase = AppPhase.Onboarding
@@ -4005,6 +4018,23 @@ class WhiteNoiseAppState private constructor(
 
     /** Creates and contains a native identity before publishing it as the active Android account. */
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
+
+    internal fun connectFirstRun(action: FirstRunAction) {
+        launchMutation {
+            val ready =
+                firstRunChats.connect(
+                    action,
+                    runtimeGeneration,
+                    profileSignUp::createFirstRunIdentity,
+                    profileSignUp::awaitFirstRunNetworkReadiness,
+                )
+            if (ready) phase = AppPhase.Ready
+        }
+    }
+
+    internal fun leaveFirstRunConnection() {
+        if (firstRunChats.leaveConnection()) phase = AppPhase.Ready
+    }
 
     /** Activates a newly created identity and invalidates older account-list reads atomically. */
     private suspend fun activateCreatedIdentity(
@@ -4597,6 +4627,7 @@ class WhiteNoiseAppState private constructor(
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
+            firstRunChats.complete()
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
             reloadMediaAutoDownloadMatrix()
