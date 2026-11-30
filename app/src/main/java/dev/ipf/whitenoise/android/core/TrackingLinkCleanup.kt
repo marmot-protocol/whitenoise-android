@@ -1,3 +1,6 @@
+// Mirrors MDK's tracking_links.rs function by function, so the two can be compared directly.
+@file:Suppress("MagicNumber", "ReturnCount", "TooManyFunctions", "CyclomaticComplexMethod", "ComplexCondition")
+
 package dev.ipf.whitenoise.android.core
 
 import java.io.ByteArrayOutputStream
@@ -91,7 +94,8 @@ private fun nextLinkStart(
     return -1
 }
 
-private fun isWordChar(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '/' || c == '.' || c == '@'
+private fun isWordChar(c: Char): Boolean =
+    c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '/' || c == '.' || c == '@'
 
 private fun startsWithAsciiIgnoreCase(
     text: String,

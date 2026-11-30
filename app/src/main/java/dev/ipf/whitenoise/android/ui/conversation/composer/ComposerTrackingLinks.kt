@@ -53,7 +53,7 @@ internal class ComposerTrackingLinks(
 
 /** Tracks [text] for links to clean; [owner] keys the Keep choice to a draft or edit session. */
 @Composable
-internal fun rememberComposerTrackingLinks(
+internal fun rememberTrackingLinks(
     text: String,
     vararg owner: Any?,
 ): ComposerTrackingLinks {
@@ -64,7 +64,7 @@ internal fun rememberComposerTrackingLinks(
 }
 
 /** The composer's accessory column: the existing reply or attachment preview, the translation line, then the notice. */
-internal fun composerAccessoryContent(
+internal fun composerAccessory(
     base: (@Composable () -> Unit)?,
     translation: ComposerTranslationState?,
     text: String,
@@ -122,7 +122,8 @@ internal fun ComposerTrackingLinksNotice(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )
-        val action = stringResource(if (kept) R.string.composer_tracking_links_clean else R.string.composer_tracking_links_keep)
+        val action =
+            stringResource(if (kept) R.string.composer_tracking_links_clean else R.string.composer_tracking_links_keep)
         val description =
             stringResource(
                 if (kept) {

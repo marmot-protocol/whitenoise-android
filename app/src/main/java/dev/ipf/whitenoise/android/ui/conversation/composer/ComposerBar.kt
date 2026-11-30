@@ -894,7 +894,7 @@ internal fun ComposerBar(
     // Keep the selected language while dictation owns the editor, and preview only the finished draft.
     val dictationInComposer = dictationOwnedByComposer && dictationController?.completionControlsRequired == true
     val translation = composerTranslation?.takeIf { editingMessageId == null }
-    val trackingLinks = rememberComposerTrackingLinks(text, draftKey, draftAccountRef, draftGroupIdHex, editingMessageId)
+    val trackingLinks = rememberTrackingLinks(text, draftKey, draftAccountRef, draftGroupIdHex, editingMessageId)
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
     val submitMessage: () -> Unit = submit@{
@@ -1323,9 +1323,9 @@ internal fun ComposerBar(
                     ComposerTranslationSync(it, text, dictationInComposer)
                     ComposerTranslationNotice(it)
                 }
-                // The translation line and tracking notice sit above the typed line, after any reply or attachment preview.
+                // Translation line and tracking notice sit above the typed line, after any reply or attachment preview.
                 val accessoryContent =
-                    composerAccessoryContent(baseAccessoryContent, activeTranslation, text, dictationInComposer, trackingLinks)
+                    composerAccessory(baseAccessoryContent, activeTranslation, text, dictationInComposer, trackingLinks)
                 // #414: live @-mention picker. Compute the open query from the current
                 // caret; suppressed entirely in DMs or with no roster. Edit mode
                 // intentionally shares this exact query/insertion contract so
