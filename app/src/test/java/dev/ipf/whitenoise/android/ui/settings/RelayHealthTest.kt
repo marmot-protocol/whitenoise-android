@@ -1,0 +1,177 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import dev.ipf.marmotkit.AccountRelayHealthFfi
+import dev.ipf.marmotkit.AccountRelayWarningFfi
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.RelayHealthFaultFfi
+import dev.ipf.marmotkit.RelayHealthRowFfi
+import dev.ipf.marmotkit.RelayHealthStateFfi
+import dev.ipf.marmotkit.RelayListPresenceFfi
+import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRoleFfi
+import dev.ipf.marmotkit.RelayStatusFfi
+import dev.ipf.marmotkit.RelayWarningKindFfi
+import dev.ipf.marmotkit.RelayWarningSeverityFfi
+import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** How Relays reads MDK's relay health: row statuses, matching, the offered repair and the inbox check. */
+class RelayHealthTest {
+    /** A relay MDK has not checked shows only its connection state. */
+    @Test
+    fun uncheckedRowShowsItsConnection() {
+        assertEquals(listOf(R.string.relay_health_connected), healthRow().statusLines())
+        assertEquals(emptyList<Int>(), healthRow(liveness = RelayStatusFfi.UNKNOWN).statusLines())
+    }
+
+    /** A checked inbox relay adds the verdict after its connection, and a running check replaces the verdict. */
+    @Test
+    fun checkedRowAddsTheVerdictUnlessACheckIsRunning() {
+        val refused = healthRow(state = RelayHealthStateFfi.FAILING, fault = RelayHealthFaultFfi.PAYMENT_REQUIRED)
+        assertEquals(
+            listOf(R.string.relay_health_connected, R.string.relay_health_inbox_refused),
+            refused.statusLines(),
+        )
+        assertEquals(
+            listOf(R.string.relay_health_connected, R.string.relay_health_checking),
+            refused.copy(checking = true).statusLines(),
+        )
+    }
+
+    /** A relay this device refuses says so once: retired always, otherwise only when the address is not flagged. */
+    @Test
+    fun refusedRowIsNotDescribedTwice() {
+        val retired = healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, fault = RelayHealthFaultFfi.RETIRED)
+        val unsafe = healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, fault = RelayHealthFaultFfi.UNSAFE)
+        assertEquals(listOf(R.string.relay_health_retired), retired.statusLines(addressNoted = true))
+        assertEquals(listOf(R.string.relay_health_not_used), unsafe.statusLines())
+        assertEquals(emptyList<Int>(), unsafe.statusLines(addressNoted = true))
+    }
+
+    /** A list entry spelled differently from MDK's canonical row URL still finds its row and its removal entry. */
+    @Test
+    fun rowsAndInboxEntriesMatchOnTheCanonicalAddress() {
+        val health = health(rows = listOf(healthRow(url = "wss://inbox.example.com")))
+        assertEquals("wss://inbox.example.com", health.rowFor("WSS://Inbox.Example.com/")?.url)
+        assertNull(health.rowFor("wss://other.example.com"))
+        val inbox = listOf("WSS://Inbox.Example.com/", "wss://kept.example.com")
+        val lists = relayLists(nip65 = emptyList(), inbox = inbox)
+        assertEquals(listOf("WSS://Inbox.Example.com/"), inboxEntriesFor(lists, listOf("wss://inbox.example.com")))
+    }
+
+    /** When MDK lists both repairs the screen offers the addition, which never empties the inbox list. */
+    @Test
+    fun bothRepairsOfferTheAdditionFirst() {
+        val both = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY, RelayRepairActionFfi.ADD_INBOX_RELAY)
+        assertEquals(RelayRepairActionFfi.ADD_INBOX_RELAY, warning(actions = both).offeredRepair())
+        assertEquals(
+            RelayRepairActionFfi.REMOVE_INBOX_RELAY,
+            warning(actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY)).offeredRepair(),
+        )
+        assertNull(warning(actions = emptyList()).offeredRepair())
+    }
+
+    /** The check's answer replaces the shown health, and the state only reports checking while it waits. */
+    @Test
+    fun checkShowsItsAnswer() =
+        runTest {
+            val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
+            val state = AccountRelayHealthState(ACCOUNT, read = { health() }, inboxCheck = { answer })
+            state.check()
+            assertSame(answer, state.health)
+            assertFalse(state.checking)
+            assertFalse(state.checkFailed)
+        }
+
+    /** A check MDK is already running is not a failure; the screen re-reads and waits for its change event. */
+    @Test
+    fun checkAlreadyRunningIsNotAFailure() =
+        runTest {
+            val current = health(rows = listOf(healthRow(checking = true)))
+            val state =
+                AccountRelayHealthState(
+                    ACCOUNT,
+                    read = { current },
+                    inboxCheck = { throw MarmotKitException.RelayCheckRunning() },
+                )
+            state.check()
+            assertFalse(state.checkFailed)
+            assertSame(current, state.health)
+            assertTrue(state.checking)
+        }
+
+    /** Any other check failure is reported, keeping the health MDK still answers. */
+    @Test
+    fun failedCheckIsReported() =
+        runTest {
+            val state =
+                AccountRelayHealthState(ACCOUNT, read = { health() }, inboxCheck = { error("account not active") })
+            state.check()
+            assertTrue(state.checkFailed)
+            assertEquals(health(), state.health)
+        }
+
+    /** Only this account's relay-health event re-reads. */
+    @Test
+    fun onlyThisAccountsEventReReads() =
+        runTest {
+            var reads = 0
+            val read = { health().also { reads++ } }
+            val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { health() })
+            state.onEvent(MarmotEventFfi.RelayHealthChanged(accountIdHex = "aa", accountLabel = "other"))
+            assertEquals(0, reads)
+            state.onEvent(MarmotEventFfi.RelayHealthChanged(accountIdHex = "aa", accountLabel = ACCOUNT))
+            assertEquals(1, reads)
+        }
+
+    private companion object {
+        const val ACCOUNT = "account"
+    }
+}
+
+/** One relay-health row, connected and unchecked unless told otherwise. */
+internal fun healthRow(
+    url: String = "wss://relay.example.com",
+    state: RelayHealthStateFfi = RelayHealthStateFfi.UNCHECKED,
+    fault: RelayHealthFaultFfi? = null,
+    liveness: RelayStatusFfi = RelayStatusFfi.CONNECTED,
+    checkedAtUnix: ULong? = null,
+    checking: Boolean = false,
+): RelayHealthRowFfi =
+    RelayHealthRowFfi(
+        url = url,
+        roles = listOf(RelayRoleFfi.INBOX),
+        state = state,
+        fault = fault,
+        liveness = liveness,
+        checkedAtUnix = checkedAtUnix,
+        checking = checking,
+    )
+
+/** One inbox warning with the given repairs. */
+internal fun warning(
+    kind: RelayWarningKindFfi = RelayWarningKindFfi.INBOX_RELAY_FAILING,
+    severity: RelayWarningSeverityFfi = RelayWarningSeverityFfi.WARNING,
+    relays: List<String> = emptyList(),
+    actions: List<RelayRepairActionFfi> = emptyList(),
+): AccountRelayWarningFfi = AccountRelayWarningFfi(kind = kind, severity = severity, relays = relays, actions = actions)
+
+/** MDK's relay health for a published inbox list. */
+internal fun health(
+    rows: List<RelayHealthRowFfi> = emptyList(),
+    warnings: List<AccountRelayWarningFfi> = emptyList(),
+): AccountRelayHealthFfi =
+    AccountRelayHealthFfi(
+        inboxList = RelayListPresenceFfi.PUBLISHED,
+        rows = rows,
+        warnings = warnings,
+        highestSeverity = warnings.firstOrNull()?.severity,
+        fallsBackToDefaults = false,
+    )

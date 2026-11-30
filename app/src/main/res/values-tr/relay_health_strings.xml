@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_connected">Bağlı</string>
+    <string name="relay_health_connecting">Bağlanıyor…</string>
+    <string name="relay_health_offline">Çevrimdışı</string>
+    <string name="relay_health_checking">Gelen kutusu denetleniyor…</string>
+    <string name="relay_health_inbox_verified">Gelen kutusu doğrulandı</string>
+    <string name="relay_health_inbox_unverified">Gelen kutusu doğrulanamadı</string>
+    <string name="relay_health_inbox_refused">Gelen kutunu reddetti</string>
+    <string name="relay_health_retired">Kullanımdan kalktı, kullanılmıyor</string>
+    <string name="relay_health_not_used">Bu cihazda kullanılmıyor</string>
+    <string name="relay_health_not_checked">Henüz denetlenmedi</string>
+    <string name="relay_health_fault_retired">White Noise artık bu röleyi kullanmıyor.</string>
+    <string name="relay_health_fault_invalid">Bu geçerli bir röle adresi değil.</string>
+    <string name="relay_health_fault_unsafe">Bu cihaz şifrelenmemiş, yerel veya onion adreslerine bağlanmaz.</string>
+    <string name="relay_health_fault_authentication">Oturum açılmasını istedi ve hesabını kabul etmedi.</string>
+    <string name="relay_health_fault_payment">Ödeme gerektiriyor.</string>
+    <string name="relay_health_fault_restricted">Hesabını kısıtladı veya engelledi.</string>
+    <string name="relay_health_fault_unreachable">Diğer röleler yanıt verirken bağlanılamadı.</string>
+    <string name="relay_health_fault_timed_out">Diğer röleler yanıt verirken zamanında yanıt gelmedi.</string>
+    <string name="relay_health_fault_unexplained">Denetimi nedenini söylemeden bitirdi.</string>
+    <string name="relay_health_checked_at">Denetlendi: %1$s</string>
+    <string name="relay_health_check">Gelen kutusu rölelerini denetle</string>
+    <string name="relay_health_check_help">Her gelen kutusu rölesine davetlerini iletip iletmediğini sorar.</string>
+    <string name="relay_health_check_failed">Denetlenemedi. Tekrar dene.</string>
+    <string name="relay_health_unreachable_title">Davetler sana ulaşamıyor</string>
+    <string name="relay_health_inbox_empty_detail">Gelen kutusu listende hiç röle yok, bu yüzden sana gönderilen davetlerin gidecek yeri yok.</string>
+    <string name="relay_health_no_allowed_detail">Gelen kutusu rölelerinin hiçbiri çalışmıyor: her biri bu cihazda reddediliyor ya da denetimde gelen kutunu reddetti.</string>
+    <string name="relay_health_not_allowed_title">Bazı gelen kutusu röleleri kullanılamıyor</string>
+    <string name="relay_health_not_allowed_detail">Bu cihaz %1$s kullanmıyor, bu yüzden yalnızca oraya gönderilen davetler ulaşmaz.</string>
+    <string name="relay_health_failing_title">Bazı röleler gelen kutunu reddetti</string>
+    <string name="relay_health_failing_detail">%1$s denetimde davetlerini iletmeyi reddetti.</string>
+    <string name="relay_health_single_title">Tek bir gelen kutusu rölesi</string>
+    <string name="relay_health_single_detail">Davetler sana yalnızca %1$s üzerinden ulaşıyor. Tek bir kesinti onları durdurmasın diye başka bir gelen kutusu rölesi ekle.</string>
+    <string name="relay_health_add_inbox">Gelen kutusu rölesi ekle</string>
+    <string name="relay_health_remove_inbox">Gelen kutusu listesinden kaldır</string>
+    <string name="relay_health_remove_title">Gelen kutusu listenden kaldırılsın mı?</string>
+    <string name="relay_health_remove_detail">Davetler artık %1$s adresine gönderilmeyecek. “Nerede paylaşırım” listende de olan bir röle orada kalır.</string>
+    <string name="explanation_relays_health_repair">Bu uyarıyı gidermek için gelen kutusu listeni değiştirir. Sen onaylayana kadar hiçbir şey yayımlanmaz.</string>
+    <string name="explanation_relays_health_check">Gelen kutusu listendeki her röleden, sana davet gönderen birinin yapacağı gibi davetlerini ister ve hangilerinin yanıt verdiğini gösterir. Hiçbir şeyi değiştirmez.</string>
+    <string name="explanation_relays_health_status">Bu cihazın röleye bağlı olup olmadığı ve bir gelen kutusu rölesi için son denetime yanıt verip vermediği.</string>
+</resources>

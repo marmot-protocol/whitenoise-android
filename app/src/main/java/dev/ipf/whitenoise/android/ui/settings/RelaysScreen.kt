@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -23,7 +24,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MissingRelayListKindFfi
+import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.RelayListKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.addAccountRelay
 import dev.ipf.whitenoise.android.state.canRemoveRelay
@@ -39,10 +42,12 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Relays: the account's published relay lists with their recovery actions, then every relay the account uses with
- * the lists it serves, an Add relay sheet, a detail page per relay and Restore default relays. Every edit goes
+ * the lists it serves, an Add relay sheet, a detail page per relay and Restore default relays. MDK's relay health adds
+ * a status per relay, warnings about the inbox list with the repair each offers, and an inbox check. Every edit goes
  * through MarmotKit's validated publish path; nothing here mutates group routes (D08).
  *
  * The list and one relay are separate Settings pages (#4095): the list opens a relay through [onOpenRelay], and the
@@ -75,6 +80,10 @@ internal fun RelaysScreen(
     var addSheet by rememberSaveable(account) { mutableStateOf(false) }
     var rejectedUrl by rememberSaveable(account) { mutableStateOf<String?>(null) }
     var restoreDialog by rememberSaveable(account) { mutableStateOf(false) }
+    var addRoles by remember(account) { mutableStateOf(AccountRelayRole.entries.toSet()) }
+    var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
+    val relayHealth = rememberAccountRelayHealth(appState, account, lists)
+    val healthScope = rememberCoroutineScope()
 
     /** Runs a relay list publication with progress and feedback. */
     fun runPublication(
@@ -145,6 +154,7 @@ internal fun RelaysScreen(
                 lists = lists,
                 busy = busy,
                 onBack = onBack,
+                health = relayHealth?.health?.rowFor(url),
                 onSetRole = { role, enabled ->
                     runEdit {
                         if (enabled) {
@@ -174,7 +184,10 @@ internal fun RelaysScreen(
         destination = destination,
         onBack = onBack,
         onOpenRelay = onOpenRelay,
-        onAdd = { addSheet = true },
+        onAdd = {
+            addRoles = AccountRelayRole.entries.toSet()
+            addSheet = true
+        },
         onRefresh = {
             runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.refreshAccountRelayLists(it) } }
         },
@@ -182,13 +195,48 @@ internal fun RelaysScreen(
             runPublication(RelayPublicationOperation.PublishMissing) { appState.publishMissingRelayLists(account) }
         },
         onRestore = { restoreDialog = true },
+        health =
+            relayHealth?.health?.let { health ->
+                RelayHealthView(
+                    health = health,
+                    checking = relayHealth.checking,
+                    checkFailed = relayHealth.checkFailed,
+                    onCheck = { healthScope.launch { relayHealth.check() } },
+                    onAddInbox = {
+                        addRoles = setOf(AccountRelayRole.Inbox)
+                        addSheet = true
+                    },
+                    onRemoveInbox = { removeInbox = it },
+                )
+            },
     )
+    removeInbox?.let { urls ->
+        // A relay also in the profile list stays there; only its inbox entry goes.
+        ConfirmDialog(
+            title = stringResource(R.string.relay_health_remove_title),
+            message = stringResource(R.string.relay_health_remove_detail, urls.joinToString { relayName(it) }),
+            confirmLabel = stringResource(R.string.remove),
+            destructive = true,
+            onConfirm = {
+                removeInbox = null
+                runEdit {
+                    var updated = lists
+                    lists?.let { inboxEntriesFor(it, urls) }.orEmpty().forEach { entry ->
+                        updated = appState.removeAccountRelay(account, RelayListKind.Inbox, entry) ?: updated
+                    }
+                    updated
+                }
+            },
+            onDismiss = { removeInbox = null },
+        )
+    }
     if (addSheet) {
         AddRelaySheet(
             existing = relays,
             busy = busy,
             rejectedUrl = rejectedUrl,
             ownerKey = account to appState.runtimeGeneration,
+            initialRoles = addRoles,
             onDismiss = { addSheet = false },
             onAdd = { url, roles, finishExit ->
                 rejectedUrl = null
@@ -228,7 +276,10 @@ internal fun RelaysScreen(
     }
 }
 
-/** The list screen without any state ownership, so tests can render every projection. */
+/**
+ * The list screen without any state ownership, so tests can render every projection. With [health], MDK's inbox
+ * warnings lead the screen with their repair, each relay row carries its status, and Check inbox relays follows Add.
+ */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 internal fun RelaysContent(
@@ -240,6 +291,7 @@ internal fun RelaysContent(
     onPublishMissing: () -> Unit,
     onRestore: () -> Unit,
     destination: SettingsDetail = SettingsDetail.Relays,
+    health: RelayHealthView? = null,
 ) {
     val lists = state.lists
     val relays = lists?.let(::accountRelays).orEmpty()
@@ -247,6 +299,7 @@ internal fun RelaysContent(
     val busy = state.busy || state.publication.running != null
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
         SettingsList {
+            health?.let { relayHealthWarnings(it, busy) }
             // One callout per kind of concern, so an onion relay is never described as an insecure connection.
             relays.map(AccountRelay::attention).distinct().sorted().forEach { attention ->
                 val callout = attention.callout() ?: return@forEach
@@ -281,7 +334,7 @@ internal fun RelaysContent(
                                 onClick = { onOpenRelay(relay.url) },
                                 enabled = !busy,
                                 modifier = Modifier.testTag("relays.row.${relay.url}"),
-                                subtitle = relaySummary(relay),
+                                subtitle = relaySummary(relay, health?.health?.rowFor(relay.url)),
                                 explanation = stringResource(R.string.explanation_relays_relay_row),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_dns) },
                             )
@@ -297,6 +350,7 @@ internal fun RelaysContent(
                             explanation = stringResource(R.string.explanation_relays_add),
                         )
                     }
+                    health?.let { relayHealthCheckRow(it, busy) }
                 }
             }
             item(key = "search.Relays.7") { SettingsExplainer(stringResource(R.string.relays_explanation)) }
@@ -428,7 +482,7 @@ private fun SettingsGroupScope.relayPublicationAction(
     }
 }
 
-/** One relay: its host, address and the lists it serves, with Use-for switches and Remove relay. */
+/** One relay: its host, address, MDK's [health] status and the lists it serves, with Use-for switches and Remove. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun RelayDetailsScreen(
@@ -438,6 +492,7 @@ internal fun RelayDetailsScreen(
     onBack: () -> Unit,
     onSetRole: (AccountRelayRole, Boolean) -> Unit,
     onRemove: () -> Unit,
+    health: RelayHealthRowFfi? = null,
 ) {
     var removeDialog by rememberSaveable(relay.url) { mutableStateOf(false) }
     val blockingRoles =
@@ -462,6 +517,7 @@ internal fun RelayDetailsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_link) },
                         )
                     }
+                    health?.let { relayHealthStatusRow(it) }
                 }
             }
             item(key = "search.Relays.11") { SettingsSection(stringResource(R.string.use_for)) }
