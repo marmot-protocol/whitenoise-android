@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "FriendsOnMarmotCheckedCount",
+        "surface": "RowScope.FriendsOnMarmotCheckedCount",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
-        "anchor": "fun FriendsOnMarmotCheckedCount(",
+        "anchor": "fun RowScope.FriendsOnMarmotCheckedCount(",
         "test_ids": [
           "NCH-011"
         ]

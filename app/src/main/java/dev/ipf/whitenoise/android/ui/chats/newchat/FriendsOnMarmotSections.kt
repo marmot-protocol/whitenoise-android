@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.ui.common.StateAction
@@ -71,13 +73,19 @@ internal fun FriendsOnMarmotHeader(
     }
 }
 
+/** Shares the heading line evenly with the title, so either label wraps rather than squeezing the other out. */
 @Composable
 @Suppress("FunctionNaming")
-private fun FriendsOnMarmotCheckedCount(state: FriendsOnMarmotState) {
+private fun RowScope.FriendsOnMarmotCheckedCount(state: FriendsOnMarmotState) {
     Text(
         text = pluralStringResource(R.plurals.friends_on_marmot_checked, state.total, state.checked, state.total),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        modifier =
+            Modifier
+                .weight(1f)
+                .padding(start = WhiteNoiseSpacing.Related)
+                .semantics { liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.End,
         style = MaterialTheme.typography.labelMedium,
     )
 }
