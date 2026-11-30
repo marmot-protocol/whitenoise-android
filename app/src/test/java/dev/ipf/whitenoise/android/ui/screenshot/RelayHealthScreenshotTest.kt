@@ -1,7 +1,12 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
@@ -41,6 +46,11 @@ class RelayHealthScreenshotTest {
     /** The same warnings and statuses in dark. */
     @Test
     fun warningsDark() = captureList(darkTheme = true, name = "relay_health_warnings_dark.png")
+
+    /** The warnings and statuses in AMOLED, right to left, at twice the font size. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1800dp-mdpi")
+    fun warningsAmoledRtlLargeFont() = captureList(darkTheme = true, name = "relay_health_warnings_amoled_rtl_large_font.png", amoledRtl = true)
 
     /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */
     @Test
@@ -105,19 +115,26 @@ class RelayHealthScreenshotTest {
         name: String,
         view: RelayHealthView = DEFAULT_VIEW,
         inbox: List<String> = listOf(WORKING, FAILING),
+        amoledRtl: Boolean = false,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = false) {
-                RelaysContent(
-                    state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING), inbox = inbox)),
-                    onBack = {},
-                    onOpenRelay = {},
-                    onAdd = {},
-                    onRefresh = {},
-                    onPublishMissing = {},
-                    onRestore = {},
-                    health = view,
-                )
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, if (amoledRtl) 2f else density.fontScale),
+                LocalLayoutDirection provides if (amoledRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoledRtl) {
+                    RelaysContent(
+                        state = RelaysUiState(lists = relayLists(nip65 = listOf(WORKING), inbox = inbox)),
+                        onBack = {},
+                        onOpenRelay = {},
+                        onAdd = {},
+                        onRefresh = {},
+                        onPublishMissing = {},
+                        onRestore = {},
+                        health = view,
+                    )
+                }
             }
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
