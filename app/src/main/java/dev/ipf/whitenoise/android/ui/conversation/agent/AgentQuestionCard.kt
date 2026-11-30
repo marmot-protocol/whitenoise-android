@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
+import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
@@ -64,6 +65,10 @@ internal fun AgentQuestionCard(
     val typed = question.questions.associate { it.id to typing.getValue(it.id).text.toString() }
     val secretBlocked = question.questions.any { it.secret } && !actions.secretAnswers
     val secretWords = stringResource(R.string.agent_question_answered_secret)
+    // A secret answer never reaches the plain rendering every member reads (D-041).
+    val words = { asked: AgentItemBody.Question, given: List<AgentQuestionAnswer> ->
+        if (asked.questions.any { it.secret }) secretWords else agentAnswerSummary(asked.questions, given)
+    }
     val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
     AgentWaitingCard(modifier) {
         question.questions.forEach { asked ->
@@ -81,12 +86,7 @@ internal fun AgentQuestionCard(
                     ),
             )
         }
-        when {
-            secretBlocked || question.answerViaMessage && question.questions.any { it.secret } ->
-                AgentQuestionNote(stringResource(R.string.agent_question_secret))
-            question.answerViaMessage -> AgentQuestionNote(stringResource(R.string.agent_question_reply_in_chat))
-            question.questions.any { it.secret } -> AgentQuestionNote(stringResource(R.string.agent_question_secret_kept))
-        }
+        AgentQuestionFootnote(question, secretBlocked)
         AgentRequestStatusLabel(actions)
         if (answerable) {
             val answers = agentQuestionAnswers(question.questions, selected, typed)
@@ -97,14 +97,7 @@ internal fun AgentQuestionCard(
                     enabled = actions.canSend && answers != null,
                     onClick = {
                         answers?.let {
-                            // A secret answer never reaches the plain rendering every member reads (D-041).
-                            val words =
-                                if (question.questions.any { asked -> asked.secret }) {
-                                    secretWords
-                                } else {
-                                    agentAnswerSummary(question.questions, it)
-                                }
-                            actions.onSend(AgentRequest.Questions(it, words = words))
+                            actions.onSend(AgentRequest.Questions(it, words = words(question, it)))
                             question.questions.filter { asked -> asked.secret }.forEach { asked ->
                                 typing.getValue(asked.id).clearText()
                             }
@@ -193,32 +186,56 @@ private fun AgentAskedQuestion(
                 }
             }
         }
-        if (asked.allowText && asked.secret) {
-            // Obscured and kept out of the keyboard's suggestions; the answer is sent only to the agent's chat.
-            if (controls.secretTyping) {
-                WhiteNoiseSecureTextField(
-                    state = answer.text,
-                    enabled = controls.enabled,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.agent_question_secret_hint)) },
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Done,
-                        ),
-                )
-            }
-        } else if (asked.allowText) {
-            WhiteNoiseTextField(
-                state = answer.text,
-                enabled = controls.enabled,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.agent_question_text_hint)) },
-                textStyle = MaterialTheme.typography.bodyMedium,
-            )
+        if (asked.allowText) AgentAskedTextField(asked.secret, answer.text, controls)
+    }
+}
+
+/** The note under the questions: why one cannot be answered here, or that a secret answer stays in this chat. */
+@Composable
+private fun AgentQuestionFootnote(
+    question: AgentItemBody.Question,
+    secretBlocked: Boolean,
+) {
+    val anySecret = question.questions.any { it.secret }
+    val note =
+        when {
+            secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
+            question.answerViaMessage -> R.string.agent_question_reply_in_chat
+            anySecret -> R.string.agent_question_secret_kept
+            else -> return
         }
+    AgentQuestionNote(stringResource(note))
+}
+
+/** The free-text field; a secret one is obscured, kept from suggestions and shown only where the policy allows. */
+@Composable
+private fun AgentAskedTextField(
+    secret: Boolean,
+    state: TextFieldState,
+    controls: AgentAskedControls,
+) {
+    if (!secret) {
+        WhiteNoiseTextField(
+            state = state,
+            enabled = controls.enabled,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.agent_question_text_hint)) },
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+    } else if (controls.secretTyping) {
+        WhiteNoiseSecureTextField(
+            state = state,
+            enabled = controls.enabled,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.agent_question_secret_hint)) },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+        )
     }
 }
 

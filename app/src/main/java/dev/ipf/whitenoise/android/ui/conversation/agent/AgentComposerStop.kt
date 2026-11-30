@@ -25,8 +25,8 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 import kotlinx.coroutines.delay
 
 /**
- * Every turn Stop can interrupt, most recent first, or none when the viewer cannot send controls. Each agent counts only
- * its latest turn in [items], which are in timeline order, oldest first; of those, only the open ones remain.
+ * Every turn Stop can interrupt, most recent first, or none when the viewer cannot send controls. Each agent counts
+ * only its latest turn in [items], which are in timeline order, oldest first; of those, only the open ones remain.
  */
 internal fun composerStopTurns(
     items: List<AgentItem>,
@@ -62,8 +62,8 @@ internal fun mergeAgentTurns(
 }
 
 /**
- * The turns of agents working now, most recent first, from the chat's loaded timeline and each seen agent's latest turn,
- * which can sit outside that window.
+ * The turns of agents working now, most recent first, from the chat's loaded timeline and each seen agent's latest
+ * turn, which can sit outside that window.
  */
 @Composable
 internal fun rememberWorkingAgentTurns(

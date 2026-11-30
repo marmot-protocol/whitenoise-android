@@ -60,8 +60,9 @@ class AgentRunningBarScreenshotTest {
     @Test fun needsYouDark() = show("agent_needs_you_dark.png", dark = true) { bar(needsYou(1)) }
 
     @Test
-    fun needsYouAmoledLargeRtl() =
+    fun needsYouAmoledLargeRtl() {
         show("agent_needs_you_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) { bar(needsYou(1)) }
+    }
 
     @Test fun needsYouManyLight() = show("agent_needs_you_many_light.png") { bar(needsYou(3)) }
 
