@@ -1,0 +1,103 @@
+{
+  "names": [
+    "White Noise",
+    "Marmot",
+    "Nostr",
+    "Blossom",
+    "npub",
+    "nsec",
+    "NIP"
+  ],
+  "terms": [
+    {
+      "term": "relay",
+      "keys": ["relay", "relays"],
+      "meaning": "A server White Noise uses to exchange events. Not an electrical relay."
+    },
+    {
+      "term": "inbox relays",
+      "keys": ["setup_step_inbox_relays"],
+      "meaning": "The relays where other people send invitations and messages for this account."
+    },
+    {
+      "term": "key package",
+      "keys": ["key_packages", "toast_key_package_deleted"],
+      "meaning": "Published data that lets other people add this account to an encrypted chat."
+    },
+    {
+      "term": "private key",
+      "keys": ["private_key"],
+      "meaning": "The secret (nsec) that controls an account. Keep it distinct from the public key."
+    },
+    {
+      "term": "public key",
+      "keys": ["public_key"],
+      "meaning": "The shareable account identifier (npub)."
+    },
+    {
+      "term": "sign in / sign out",
+      "keys": ["sign_in", "sign_out"],
+      "meaning": "Start or end access to the account on this device. Wiping device data is a separate action."
+    },
+    {
+      "term": "invite",
+      "keys": ["group_change_invite_anyway"],
+      "meaning": "A request to join a conversation or group."
+    },
+    {
+      "term": "chat",
+      "keys": ["chats"],
+      "meaning": "A one-to-one or group conversation."
+    },
+    {
+      "term": "group name",
+      "keys": ["group_name"],
+      "meaning": "The name members see for a group chat."
+    },
+    {
+      "term": "member / admin",
+      "keys": ["member", "members", "admin"],
+      "meaning": "A person in a group, and a member who can manage it."
+    },
+    {
+      "term": "leave / remove / delete",
+      "keys": ["leave", "remove", "delete"],
+      "meaning": "Leaving changes your own membership. Removing takes a chosen item or member out of its context. Deletion copy states what is deleted and for whom."
+    },
+    {
+      "term": "linked device",
+      "keys": ["group_account_devices_title", "link_request_link"],
+      "meaning": "Another device linked to the same account. Which chats it joins depends on the options chosen when linking."
+    },
+    {
+      "term": "archive",
+      "keys": ["chat_row_action_archive", "attachment_type_archive"],
+      "meaning": "The first key is the action that hides a chat from the main list; the second is the noun for an archive file type."
+    },
+    {
+      "term": "history backups / recovery words",
+      "keys": ["history_backups", "history_backups_restore_words"],
+      "meaning": "Encrypted chat-history backups, and the word list that restores them."
+    },
+    {
+      "term": "push notifications",
+      "keys": ["native_push"],
+      "meaning": "Notifications delivered while the app is closed."
+    },
+    {
+      "term": "profile / contacts",
+      "keys": ["profile", "contacts"],
+      "meaning": "An account's public name and picture, and the people you follow."
+    },
+    {
+      "term": "mute / block / report",
+      "keys": ["mute", "profile_block", "report_message"],
+      "meaning": "Silence notifications, stop someone contacting you, and report content."
+    },
+    {
+      "term": "export",
+      "keys": ["export"],
+      "meaning": "Save a copy of data outside the app."
+    }
+  ]
+}
