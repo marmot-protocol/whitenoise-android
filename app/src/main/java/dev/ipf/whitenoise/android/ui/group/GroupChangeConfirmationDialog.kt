@@ -72,8 +72,12 @@ private fun GroupChangeSummary(
     val detail =
         when {
             target.retentionSeconds != null ->
-                stringResource(R.string.disappearing_confirm_message, disappearingMessagesLabel(target.retentionSeconds))
-            action != null && people != null -> stringResource(R.string.group_change_question_action_people, action, people)
+                stringResource(
+                    R.string.disappearing_confirm_message,
+                    disappearingMessagesLabel(target.retentionSeconds),
+                )
+            action != null && people != null ->
+                stringResource(R.string.group_change_question_action_people, action, people)
             else -> action ?: people
         }
     Row(
@@ -101,7 +105,6 @@ private fun groupChangePeople(
     memberIds: List<String>,
     appState: WhiteNoiseAppState?,
 ): String? {
-    if (memberIds.isEmpty()) return null
     val revision = appState?.profileRevisionForCompose
     val names =
         remember(appState, memberIds, revision) {
@@ -115,14 +118,13 @@ private fun groupChangePeople(
                         ?.let { IdentityFormatter.short(it, prefix = 10, suffix = 4) }
             }
         }
-    // Fail closed: members without a name or npub join the count, or are left out when none resolves; never raw hex.
-    if (names.isEmpty()) return null
-    val listed = names.joinToString(", ")
     val more = memberIds.size - names.size
-    return if (more > 0) {
-        pluralStringResource(R.plurals.group_change_question_more_people, more, listed, more)
-    } else {
-        listed
+    // Fail closed: members without a name or npub join the count, or are left out when none resolves; never raw hex.
+    return when {
+        names.isEmpty() -> null
+        more > 0 ->
+            pluralStringResource(R.plurals.group_change_question_more_people, more, names.joinToString(", "), more)
+        else -> names.joinToString(", ")
     }
 }
 
