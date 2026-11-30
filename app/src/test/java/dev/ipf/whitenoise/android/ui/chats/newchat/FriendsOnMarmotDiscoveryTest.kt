@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Paging, rounds, throttling, polling and rereads of the People you follow check. */
 internal class FriendsOnMarmotDiscoveryTest : FriendsOnMarmotDiscoveryFixture() {
     @Test
     fun pagesPastOneHundredAndListsOnlyReadyFollows() =

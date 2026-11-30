@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.TestScope
 
 /** A scripted follow availability reader and discovery on the test scheduler's clock, shared by the discovery tests. */
 internal abstract class FriendsOnMarmotDiscoveryFixture {
+    /** A discovery over [reader] whose clock follows the test scheduler, with a cancel queue private to the test. */
     protected fun TestScope.discovery(
         reader: FakeReader,
         pending: MutableMap<String, Job> = mutableMapOf(),
@@ -23,8 +24,10 @@ internal abstract class FriendsOnMarmotDiscoveryFixture {
 
     private var nowSource: () -> Long = { BASE_SECONDS }
 
+    /** The current second on the clock of the discovery built last. */
     protected fun now(): ULong = nowSource().toULong()
 
+    /** Serves [rows] in pages and records every status, refresh, cancel and page call for the tests to script. */
     protected class FakeReader(
         var rows: List<FollowAvailabilityFfi>,
     ) : FollowAvailabilityReader {
@@ -77,8 +80,10 @@ internal abstract class FriendsOnMarmotDiscoveryFixture {
         val UNKNOWN = FollowAvailabilityStateFfi.UNKNOWN
         val NOT_FOUND = FollowAvailabilityStateFfi.NOT_FOUND
 
+        /** A 64-character hex key unique to [index]. */
         fun hex(index: Int) = index.toString(16).padStart(64, '0')
 
+        /** A follow row for [hex] of [index] in [state]. */
         fun row(
             index: Int,
             state: FollowAvailabilityStateFfi,
@@ -94,6 +99,7 @@ internal abstract class FriendsOnMarmotDiscoveryFixture {
             FollowAvailabilitySourceFfi.NETWORK,
         )
 
+        /** A refresh status in [phase]; [completed] doubles as the total. */
         fun status(
             phase: FollowAvailabilityRefreshPhaseFfi,
             truncated: Boolean = false,

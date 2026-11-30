@@ -13,7 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Leaving the page cancels MDK's refresh exactly once, whenever MDK admits it, and a later page waits for that cancel. */
+/** Leaving the page cancels MDK's refresh once, whenever MDK admits it, and a later page waits for that cancel. */
 internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
     @Test
     fun stopCancelsTheRunningRefreshAndDropsLateResults() =
