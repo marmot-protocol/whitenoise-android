@@ -18,12 +18,14 @@ class WhiteNoiseInviteShareTest {
     /** A named sender with a complete npub gets an invite the friend can act on after installing. */
     @Test
     fun namedSenderWithNpubSharesPersonalInvite() {
-        val text = inviteMessageText(" Carol ", " $SENDER_NPUB ")
+        val (text, qrUrl) = inviteContent(" Carol ", " $SENDER_NPUB ")
+        val inviteUrl = "https://www.whitenoise.chat/invite#$SENDER_NPUB"
 
-        assertEquals(AppText.Resource(R.string.invite_message_personal, listOf("Carol", SENDER_NPUB)), text)
+        assertEquals(inviteUrl, qrUrl)
+        assertEquals(AppText.Resource(R.string.invite_message_personal, listOf("Carol", SENDER_NPUB, inviteUrl)), text)
         assertEquals(
-            "I’m Carol on White Noise, a private messenger that doesn’t need a phone number. Install it, tap New " +
-                "chat and paste my key to message me: $SENDER_NPUB\nDownload: https://www.whitenoise.chat/download",
+            "I’m Carol on White Noise, a private messenger that doesn’t need a phone number. " +
+                "Open my invitation to message me: $inviteUrl\nMy public key: $SENDER_NPUB",
             text.resolve(context),
         )
     }
@@ -31,15 +33,15 @@ class WhiteNoiseInviteShareTest {
     /** Without a visible name or a complete npub the generic invite stays. */
     @Test
     fun missingNameOrNpubFallsBackToGenericInvite() {
-        val generic = AppText.Resource(R.string.invite_message)
+        val generic = WhiteNoiseInviteContent(AppText.Resource(R.string.invite_message), "https://www.whitenoise.chat/download")
 
-        assertEquals(generic, inviteMessageText(null, SENDER_NPUB))
-        assertEquals(generic, inviteMessageText("  ", SENDER_NPUB))
-        assertEquals(generic, inviteMessageText("Carol", null))
-        assertEquals(generic, inviteMessageText("Carol", ""))
-        assertEquals(generic, inviteMessageText("Carol", "npub1carol…xyz"))
-        assertEquals(generic, inviteMessageText("Carol", "ab".repeat(32)))
-        assertEquals(generic, inviteMessageText("Carol", SENDER_NPUB.dropLast(1) + "b"))
+        assertEquals(generic, inviteContent(null, SENDER_NPUB))
+        assertEquals(generic, inviteContent("  ", SENDER_NPUB))
+        assertEquals(generic, inviteContent("Carol", null))
+        assertEquals(generic, inviteContent("Carol", ""))
+        assertEquals(generic, inviteContent("Carol", "npub1carol…xyz"))
+        assertEquals(generic, inviteContent("Carol", "ab".repeat(32)))
+        assertEquals(generic, inviteContent("Carol", SENDER_NPUB.dropLast(1) + "b"))
     }
 
     private companion object {

@@ -212,6 +212,22 @@
         "test_ids": [
           "NTF-058"
         ]
+      },
+      {
+        "surface": "scheme:http",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "android:scheme=\"http\"",
+        "test_ids": [
+          "SYS-006"
+        ]
+      },
+      {
+        "surface": "scheme:https",
+        "source": "app/src/main/AndroidManifest.xml",
+        "anchor": "android:scheme=\"https\"",
+        "test_ids": [
+          "SYS-006"
+        ]
       }
     ],
     "manifest_permissions": [

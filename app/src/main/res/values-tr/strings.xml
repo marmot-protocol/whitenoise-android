@@ -249,7 +249,7 @@
     <string name="start_chat_not_on_white_noise">Bu kişi henüz White Noise’da değil</string>
     <string name="start_chat_not_on_white_noise_detail">Bir davet gönderin. Kişi White Noise’u yükleyip açtığında tekrar deneyin.</string>
     <string name="send_invite">Davet gönder</string>
-    <string name="invite_message_personal">White Noise’da adım %1$s. White Noise, telefon numarası gerektirmeyen özel bir mesajlaşma uygulaması. Uygulamayı yükle, Yeni sohbet’e dokun ve bana yazmak için anahtarımı yapıştır: %2$s\nİndir: https://www.whitenoise.chat/download</string>
+    <string name="invite_message_personal">White Noise’da adım %1$s. White Noise, telefon numarası gerektirmeyen özel bir mesajlaşma uygulaması. Bana yazmak için davetimi aç: %3$s\nAçık anahtarım: %2$s</string>
     <string name="error_invalid_identity_reference">Bu alıcı geçerli bir Nostr genel anahtarı değil. Bir npub, profil bağlantısı veya hex genel anahtarı kullanın.</string>
     <string name="error_group_create_failed_retry">Şifreli sohbet ayarlanırken bir şeyler ters gitti. Bağlantınızı kontrol edip tekrar deneyin.</string>
     <string name="error_no_group_members_selected">Seçtiğiniz kişilerden hiçbiri eklenemedi. Sohbet ayarlarını kontrol etmelerini isteyin veya seçiminizi değiştirin.</string>

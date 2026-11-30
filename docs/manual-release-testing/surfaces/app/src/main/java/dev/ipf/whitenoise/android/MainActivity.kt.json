@@ -73,6 +73,14 @@
         "test_ids": [
           "INT-003"
         ]
+      },
+      {
+        "surface": "Preserve a pending personal invite across recreation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "outState.putString(STATE_PERSONAL_INVITE, pendingInvite)",
+        "test_ids": [
+          "SYS-006"
+        ]
       }
     ]
   },

@@ -203,6 +203,18 @@
                      the flavored scheme above stays for the app's own links. -->
                 <data android:scheme="marmot" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data
+                    android:host="www.whitenoise.chat"
+                    android:path="/invite"
+                    android:scheme="https" />
+            </intent-filter>
             <!-- Private bounded import validates all MIME families before staging. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

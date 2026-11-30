@@ -249,7 +249,7 @@
     <string name="start_chat_not_on_white_noise">Diese Person ist noch nicht bei White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">Senden Sie eine Einladung. Wenn die Person White Noise installiert und geöffnet hat, versuchen Sie es erneut.</string>
     <string name="send_invite">Einladung senden</string>
-    <string name="invite_message_personal">Ich bin %1$s bei White Noise, einem privaten Messenger, der keine Telefonnummer braucht. Installiere ihn, tippe auf Neuer Chat und füge meinen Schlüssel ein, um mir zu schreiben: %2$s\nDownload: https://www.whitenoise.chat/download</string>
+    <string name="invite_message_personal">Ich bin %1$s bei White Noise, einem privaten Messenger, der keine Telefonnummer braucht. Öffne meine Einladung, um mir zu schreiben: %3$s\nMein öffentlicher Schlüssel: %2$s</string>
     <string name="error_invalid_identity_reference">Dieser Empfänger ist kein gültiger öffentlicher Nostr-Schlüssel. Verwenden Sie einen öffentlichen Schlüssel vom Typ npub, Profillink oder hex.</string>
     <string name="error_group_create_failed_retry">Beim Einrichten des verschlüsselten Chats ist etwas schiefgelaufen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
     <string name="error_no_group_members_selected">Keine der ausgewählten Personen konnte hinzugefügt werden. Bitten Sie sie, ihre Chat-Einrichtung zu prüfen, oder ändern Sie Ihre Auswahl.</string>

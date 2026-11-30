@@ -48,6 +48,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
+import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
@@ -203,6 +204,7 @@ internal fun WhiteNoiseApp(
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
+    personalInviteAccountRef: String? = null,
 ) {
     SideEffect {
         mainShellStateHolder.pendingCameraCaptureFiles.retainOwner(
@@ -452,6 +454,7 @@ internal fun WhiteNoiseApp(
         onProfilePayloadHandled,
         onChatLinkResolved,
         showChatLinkOutcome,
+        personalInviteAccountRef,
     )
     chatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
         ChatLinkAccountChooserDialog(
@@ -580,6 +583,7 @@ internal fun WhiteNoiseApp(
                         val setupController = appState.accountSetup.controller
                         if (setupController != null) {
                             AccountSetupScreen(setupController, appState::randomProfilePseudonym, appState.appLock) {
+                                inboundProfilePayload?.takeIf(PersonalInviteLink::isInviteUrl)?.let(onProfilePayloadHandled)
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
@@ -588,7 +592,10 @@ internal fun WhiteNoiseApp(
                                     controller = checkNotNull(appState.profileSignUpForPresentation),
                                     hasActiveNetwork = appState::hasActiveNetwork,
                                     randomName = appState::randomProfilePseudonym,
-                                    onBack = { appState.dismissProfileSignUp() },
+                                    onBack = {
+                                        inboundProfilePayload?.takeIf(PersonalInviteLink::isInviteUrl)?.let(onProfilePayloadHandled)
+                                        appState.dismissProfileSignUp()
+                                    },
                                 )
                             }
                         } else {

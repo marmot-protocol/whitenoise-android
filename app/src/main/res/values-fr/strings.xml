@@ -251,7 +251,7 @@
     <string name="start_chat_not_on_white_noise">Cette personne n’est pas encore sur White Noise</string>
     <string name="start_chat_not_on_white_noise_detail">Envoyez-lui une invitation. Quand elle aura installé et ouvert White Noise, réessayez.</string>
     <string name="send_invite">Envoyer une invitation</string>
-    <string name="invite_message_personal">Je suis %1$s sur White Noise, une messagerie privée qui ne demande pas de numéro de téléphone. Installe-la, touche Nouveau chat et colle ma clé pour m’écrire : %2$s\nTéléchargement : https://www.whitenoise.chat/download</string>
+    <string name="invite_message_personal">Je suis %1$s sur White Noise, une messagerie privée qui ne demande pas de numéro de téléphone. Ouvre mon invitation pour m’écrire : %3$s\nMa clé publique : %2$s</string>
     <string name="error_invalid_identity_reference">Ce destinataire n’est pas une clé publique Nostr valide. Utilisez un npub, un lien de profil ou une clé publique hex.</string>
     <string name="error_group_create_failed_retry">Un problème est survenu lors de la configuration de la discussion chiffrée. Vérifiez votre connexion et réessayez.</string>
     <string name="error_no_group_members_selected">Aucune des personnes sélectionnées n’a pu être ajoutée. Demandez-leur de vérifier la configuration de leur discussion ou modifiez votre sélection.</string>

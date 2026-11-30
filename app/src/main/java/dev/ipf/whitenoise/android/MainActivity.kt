@@ -31,6 +31,7 @@ import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.whitenoise.android.amber.AmberActivityCoordinator
 import dev.ipf.whitenoise.android.audio.clearMicrophoneRecovery
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.diagnostics.AndroidFramePerformanceReporter
 import dev.ipf.whitenoise.android.diagnostics.FramePerformanceCallbackGuard
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
@@ -79,6 +80,7 @@ import javax.crypto.Cipher
 class MainActivity : AppCompatActivity() {
     private val activityCreatedAtElapsedMs = SystemClock.elapsedRealtime()
     private var inboundProfilePayload by mutableStateOf<String?>(null)
+    private var personalInviteAccountRef by mutableStateOf<String?>(null)
     private val notificationInboundState: NotificationInboundState by viewModels()
     private var inboundNotificationTarget: NotificationTarget?
         get() = notificationInboundState.target
@@ -188,6 +190,9 @@ class MainActivity : AppCompatActivity() {
         )
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
+        inboundProfilePayload =
+            savedInstanceState?.getString(STATE_PERSONAL_INVITE)?.takeIf { PersonalInviteLink.npub(it) != null }
+        personalInviteAccountRef = savedInstanceState?.getString(STATE_PERSONAL_INVITE_ACCOUNT)
         consumeIntent(
             intent = intent,
             retainPendingShareOnRecreation = savedInstanceState != null,
@@ -204,6 +209,13 @@ class MainActivity : AppCompatActivity() {
             activityCreatedAtElapsedMs,
         )
         startFramePerformanceReporter()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val pendingInvite = inboundProfilePayload?.takeIf { PersonalInviteLink.npub(it) != null } ?: return
+        outState.putString(STATE_PERSONAL_INVITE, pendingInvite)
+        outState.putString(STATE_PERSONAL_INVITE_ACCOUNT, personalInviteAccountRef)
     }
 
     /** Starts frame sampling with one Activity lifetime and one lazily captured runtime owner. */
@@ -276,7 +288,8 @@ class MainActivity : AppCompatActivity() {
                         warmResumeTraceToken = warmResumeTraceToken,
                         warmResumeEpoch = warmResumeEpoch,
                         inboundProfilePayload = inboundProfilePayload,
-                        onProfilePayloadHandled = { if (inboundProfilePayload == it) inboundProfilePayload = null },
+                        personalInviteAccountRef = personalInviteAccountRef,
+                        onProfilePayloadHandled = ::handleProfilePayload,
                         inboundNotificationTarget = inboundNotificationTarget,
                         inboundNotificationRequestId = inboundNotificationRequestId,
                         onNotificationTargetHandled = ::handleNotificationTarget,
@@ -451,11 +464,13 @@ class MainActivity : AppCompatActivity() {
             )
         val retainedShare = retainPendingShareOnRecreation && inboundShareRequest != null
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
-        val profileData = intent?.dataString.takeUnless { retainNotification }
+        val data = intent?.dataString.takeUnless { retainNotification }
+        val personalInvite = data != null && PersonalInviteLink.isInviteUrl(data)
+        val profileData = data.takeUnless { personalInvite && retainPendingShareOnRecreation }
         pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData)
         applyInboundRouting(parsedTarget, parsedShare, profileData, lifecycleClass)
-        if (parsedTarget != null || parsedShare != null) {
-            // Notification taps and share intents are one-shot navigation requests.
+        if (parsedTarget != null || parsedShare != null || personalInvite) {
+            // Notification taps, shares and personal invitations are one-shot navigation requests.
             // Replace the stored intent after parsing so activity recreation cannot
             // replay the same target after the UI has already consumed it.
             setIntent(Intent(this, MainActivity::class.java))
@@ -472,15 +487,28 @@ class MainActivity : AppCompatActivity() {
         lifecycleClass: WarmResumeLifecycleClass,
     ) {
         // Revoke before ON_RESUME: Compose can still show the old chat when this route arrives.
-        if (target != null || share != null || data != null) appState.conversationDictation.clearMicrophoneRecovery()
+        val hasNewRoute = target != null || share != null || data != null
+        if (hasNewRoute) appState.conversationDictation.clearMicrophoneRecovery()
         val routing = notificationInboundState.route(target, share, data, inboundProfilePayload, inboundShareRequest)
         if (target != null) {
             appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
             foregroundConversationDismissal.onNotificationRouteObserved()
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
+        if (hasNewRoute) {
+            personalInviteAccountRef =
+                routing.profilePayload
+                    ?.takeIf(PersonalInviteLink::isInviteUrl)
+                    ?.let { appState.activeAccountRef }
+        }
         inboundProfilePayload = routing.profilePayload
         inboundShareRequest = routing.shareRequest
+    }
+
+    private fun handleProfilePayload(handled: String) {
+        if (inboundProfilePayload != handled) return
+        inboundProfilePayload = null
+        personalInviteAccountRef = null
     }
 
     /** Acknowledges the Activity-delivered intent without clearing a promoted picker route. */
@@ -851,6 +879,8 @@ private val Configuration.isNightModeActive: Boolean
 
 internal const val BENCHMARK_RECREATE_ACTIVITY_EXTRA =
     "dev.ipf.whitenoise.android.extra.BENCHMARK_RECREATE_ACTIVITY"
+private const val STATE_PERSONAL_INVITE = "pending_personal_invite"
+private const val STATE_PERSONAL_INVITE_ACCOUNT = "pending_personal_invite_account"
 private val appUnlockHostIds = AtomicLong()
 
 internal class AppUnlockPromptHostState : ViewModel() {
