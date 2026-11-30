@@ -1,0 +1,116 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+  "legacy_sha256": "07c03101c22eeecffa312146debaaa16150ed92d8ece6aa4bd5a1367533a2ec8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "SharedContentCategories",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "fun SharedContentCategories(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "SharedContentEmptyState",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "fun SharedContentEmptyState(",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "SharedContentScaffold",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "fun SharedContentScaffold(",
+        "test_ids": [
+          "GRP-018"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:chat_list_filter_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.chat_list_filter_all",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:global_search_content_links",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.global_search_content_links",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:media_type_documents",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.media_type_documents",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_content_in_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.shared_content_in_chat",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_content_loaded_scope",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.shared_content_loaded_scope",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_content_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.shared_content_loading",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_content_photos_videos",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.shared_content_photos_videos",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_media_tab_images",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.shared_media_tab_images",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_media_tab_videos",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.shared_media_tab_videos",
+        "test_ids": [
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "string:shared_media_tab_voice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "R.string.shared_media_tab_voice",
+        "test_ids": [
+          "GRP-018"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
