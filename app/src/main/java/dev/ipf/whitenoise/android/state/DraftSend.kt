@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.isMediaReferenceRefusal
+import java.util.UUID
 
 /**
  * Publishes the composer's text with one engine call, the way the app sent before 0.10.0.
@@ -38,17 +39,33 @@ internal suspend fun MarmotInterface.sendComposerText(
         sendText(accountRef, groupIdHex, text)
     }
 
-/** Publishes a detached dictation only when the native draft has no staged attachments. */
+/**
+ * Admits a detached dictation to MDK's durable send queue only when the native draft has no staged
+ * attachments. Like the mounted composer's send, admission returns before relay publication: the
+ * pending row exists once it returns, so the dictation controls release with it instead of waiting
+ * for relays. One token covers the logical send, so a retried admission probes MDK before sending.
+ */
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
+    val clientToken = UUID.randomUUID().toString()
     val summary =
         withConversationTextSendOrder(request.accountRef, request.groupIdHex) {
-            retryPendingConversationSend(validatedConnectivityRecoveryGeneration) {
+            retryPendingConversationSend(
+                connectivityRecoveryGeneration = validatedConnectivityRecoveryGeneration,
+                retryableFailure = { isTransientRelaySendError(it) || isTransientRuntimeWorkerError(it) },
+            ) { attempt ->
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
                         val selected = selectedDraftOrNull(request.accountRef, request.groupIdHex)
                         if (selected != null && selected.draft?.mediaAttachments.isNullOrEmpty()) {
-                            sendComposerText(request.accountRef, request.groupIdHex, null, request.payload)
+                            sendComposerTextWithToken(
+                                account = request.accountRef,
+                                group = request.groupIdHex,
+                                replyTarget = null,
+                                text = request.payload,
+                                token = clientToken,
+                                probeExistingAdmission = attempt > 1,
+                            )
                         } else {
                             null
                         }
