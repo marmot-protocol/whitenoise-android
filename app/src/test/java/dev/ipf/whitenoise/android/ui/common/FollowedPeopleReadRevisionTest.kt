@@ -107,7 +107,7 @@ class FollowedPeopleReadRevisionTest {
                         check(released[call - 1].await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Read held too long" }
                         if (call == FIRST_READ) emptyList() else listOf(TARGET_HEX)
                     }
-                    "followUser" -> Unit
+                    "followUser" -> listOf(TARGET_HEX)
                     "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "toString" -> "HeldFollowReads"
                     "hashCode" -> System.identityHashCode(proxy)
