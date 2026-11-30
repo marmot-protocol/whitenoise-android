@@ -50,6 +50,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         var controlShown = false
     }
 
+    /** A reversed, keyed transcript that records whether its list left the tail and whether the control showed. */
     @Composable
     private fun Transcript(probe: Probe) {
         val listState = remember { LazyListState() }
@@ -78,6 +79,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         }
     }
 
+    /** Shows a 20-row transcript at its newest edge and clears what the first layout recorded. */
     private fun showTranscript(): Probe {
         val probe = Probe()
         probe.rows.addAll((0 until 20).map { "m$it" })
@@ -100,8 +102,10 @@ class ConversationJumpToNewestIntentCoverageTest {
         composeRule.waitForIdle()
     }
 
+    /** The list index of the newest row. */
     private fun Probe.tailIndex(): Int = requireNotNull(conversationTimelineTailListIndex(rows.size, 0))
 
+    /** Sending a message while at the newest edge never offers the control, though the list briefly leaves the tail. */
     @Test
     fun ownSendNeverShowsTheControl() {
         val probe = showTranscript()
@@ -114,6 +118,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         assertEquals(0, probe.listState.firstVisibleItemIndex)
     }
 
+    /** A message arriving while the reader follows the tail never offers the control. */
     @Test
     fun incomingMessageWhileFollowingNeverShowsTheControl() {
         val probe = showTranscript()
@@ -127,6 +132,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         assertTrue(probe.nearBottom)
     }
 
+    /** The reader scrolling away from the newest edge shows the control. */
     @Test
     fun readerScrollAwayShowsTheControl() {
         val probe = showTranscript()
@@ -144,6 +150,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         assertTrue("the reader scrolled away, so jump-to-newest must appear", probe.controlShown)
     }
 
+    /** Visibility follows scroll intent, and unloaded newer pages always show the control. */
     @Test
     fun visibilityFollowsIntentAndUnloadedNewerPages() =
         runTest {
@@ -183,6 +190,7 @@ class ConversationJumpToNewestIntentCoverageTest {
             jump.join()
         }
 
+    /** The conversation screen decides visibility through the intent-aware rule. */
     @Test
     fun conversationScreenUsesTheIntentAwareVisibility() {
         val screen =
@@ -190,8 +198,7 @@ class ConversationJumpToNewestIntentCoverageTest {
                 .replace(Regex("\\s+"), " ")
         assertTrue(
             screen.contains(
-                "val showNewestJump = conversationJumpToNewestVisible( nearBottom = nearBottom, " +
-                    "hasMoreAfterTimeline = controller.hasMoreAfterTimeline, scrollCoordinator = scrollCoordinator, )",
+                "val showNewestJump = conversationJumpToNewestVisible(nearBottom, controller.hasMoreAfterTimeline, scrollCoordinator)",
             ),
         )
         assertTrue(screen.contains("visible = !selectionMode && showNewestJump"))
@@ -201,6 +208,7 @@ class ConversationJumpToNewestIntentCoverageTest {
         assertTrue(visibility.contains("isFollowingTailThroughPassiveCorrection"))
     }
 
+    /** A scroll writer that holds each scroll until the test releases it. */
     private class BlockingWriter : ConversationScrollWriter {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
