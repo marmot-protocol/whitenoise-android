@@ -31,6 +31,16 @@ internal fun rememberSearchFolderContext(
     val storeState by appState.chatFolderPreferences.state.collectAsState()
     val account = accountRef
     val folders = remember(storeState, account) { account?.let(appState.chatFolderPreferences::foldersFor).orEmpty() }
+    val titleRules =
+        remember(storeState, account, folders) {
+            account != null &&
+                folders.any { folder ->
+                    val rule = appState.chatFolderPreferences.folderRule(account, folder.id)
+                    rule?.smartFilter != null || !rule?.keyword.isNullOrBlank()
+                }
+        }
+    // Only keyword and smart rules match on chat titles; other rules must not recompose the caller on profile updates.
+    val titleRevision = if (titleRules) appState.profileRevisionForCompose else null
     val resolve: (String) -> Set<String> =
         remember(
             storeState,
@@ -38,7 +48,7 @@ internal fun rememberSearchFolderContext(
             activeItems,
             archivedItems,
             titleCopy,
-            appState.profileRevisionForCompose,
+            titleRevision,
             appState.chatFolderMembership?.folders,
         ) {
             { folderId ->
