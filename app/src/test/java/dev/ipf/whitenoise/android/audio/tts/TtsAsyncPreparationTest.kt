@@ -322,4 +322,30 @@ class TtsAsyncPreparationTest {
             assertEquals(0, harness.noisyRoutes.listeners)
             assertTrue(harness.spokenTexts().isEmpty())
         }
+
+    /**
+     * When the playing message ends while the next start applies its language, that start keeps the audio focus and
+     * its headphone listener, so a disconnect before it commits still cancels it instead of letting it play aloud.
+     */
+    @Test
+    fun disconnectAfterTheOldMessageEndsStillCancelsThePendingStart() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.speakConversation("old")
+            val gate = CountDownLatch(1)
+            harness.engine.languageStarted = CountDownLatch(1)
+            harness.engine.languageGate = gate
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            harness.engine.complete(0)
+            assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)
+            harness.noisyRoutes.disconnect()
+            gate.countDown()
+
+            assertFalse(start.await())
+            assertEquals(1, harness.spokenTexts().size)
+            assertEquals(0, harness.noisyRoutes.listeners)
+        }
 }

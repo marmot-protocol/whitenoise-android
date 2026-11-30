@@ -90,13 +90,15 @@ internal class AndroidTtsSpeechEngine(
     /** Applies [locale] and its voice on the playback connection, outside the gate, and reports what changed. */
     @Suppress("ReturnCount")
     private fun applyLanguage(locale: Locale): LanguageChange {
+        val catalogueVoices = voicesWithoutAudibleLookup()
         val status = textToSpeech.setLanguage(locale)
         if (status == TextToSpeech.LANG_NOT_SUPPORTED) return LanguageChange(retire(status))
         // Android keeps its current voice when it rejects a language, so the queued sentences keep theirs too.
         if (status < TextToSpeech.LANG_AVAILABLE) return LanguageChange(status)
         if (enginePackage.isEmpty()) return LanguageChange(status, applied = true, locale = locale)
         val voices =
-            textToSpeech.voices
+            catalogueVoices
+                ?: textToSpeech.voices
                 ?: return LanguageChange(retire(TextToSpeech.LANG_NOT_SUPPORTED), applied = true, locale = locale)
         val requested = selectedVoice()
         val enforce = requireOfflineVoice || requested != null || voices.isNotEmpty()
@@ -110,7 +112,11 @@ internal class AndroidTtsSpeechEngine(
                     voices = voices,
                     requestedKey = requested,
                     setVoice = ::selectFrameworkVoice,
-                    currentVoice = ::currentFrameworkVoice,
+                    currentVoice = {
+                        // Reading the current voice is a lookup on the playback connection too.
+                        playback.awaitSilent { true }
+                        currentFrameworkVoice()
+                    },
                 )
             }
         onVoiceResolved(resolution)
@@ -122,6 +128,18 @@ internal class AndroidTtsSpeechEngine(
             voice = voices.withKey(resolution.effectiveKey),
             enforceOfflineVoice = enforce,
         )
+    }
+
+    /**
+     * A voice lookup holds the playback connection, so while an earlier sentence is audible a stop could wait behind
+     * it. A trusted catalogue connection then lists the voices, returned here. Without one, this waits until nothing
+     * is audible and returns null, so the caller looks up on the silent playback connection. Sentences hold their
+     * final step during a language change, so the connection falls silent, and a stop silences it at once.
+     */
+    private fun voicesWithoutAudibleLookup(): Collection<Voice>? {
+        val listed = voiceCatalogue?.takeIf { playback.audible() }?.read() as? TtsVoiceRead.Listed
+        if (listed == null) playback.awaitSilent { true }
+        return listed?.voices
     }
 
     /** Records an accepted language change for the sentences checked after it. Runs under the gate. */
@@ -362,6 +380,9 @@ private class PlaybackActivity {
         lock.withLock {
             if (active.remove(utteranceId)) changed.signalAll()
         }
+
+    /** Whether an accepted utterance may still be audible. Without a listener reporting their ends, none is known. */
+    fun audible(): Boolean = lock.withLock { tracking && active.isNotEmpty() }
 
     /**
      * Waits until no accepted utterance is audible, or until [current] reports its queue stopped. True when the

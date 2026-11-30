@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio.tts
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +120,68 @@ class AndroidTtsPlaybackCheckTest {
         engine.stop()
 
         assertEquals(listOf("u0", "stop", "u1"), tts.events)
+    }
+
+    /**
+     * Without a trusted catalogue, a language change for the next message calls the playback connection only once the
+     * sentence still audible has ended, so a stop meanwhile reaches the engine at once. The change then completes.
+     */
+    @Test
+    fun languageChangeWaitsUntilTheAudibleSentenceEnds() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        tts.finishAtOnce = false
+        val engine = offlineEngine(tts)
+        engine.recordRefusals()
+        engine.speak("Audible.", "u0")
+        val lookup = CountDownLatch(1)
+        tts.voicesGate = lookup
+        val others = Executors.newFixedThreadPool(2)
+        try {
+            val change = others.submit<Int> { engine.setLanguage(Locale.UK) }
+            assertFalse(
+                "no playback call while a sentence is audible",
+                tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS),
+            )
+
+            others.submit(engine::stop).get(1, TimeUnit.SECONDS)
+            lookup.countDown()
+            change.get(5, TimeUnit.SECONDS)
+        } finally {
+            others.shutdownNow()
+        }
+
+        assertEquals(listOf("u0", "stop"), tts.events)
+    }
+
+    /** With a trusted catalogue, a language change lists voices there, not by a lookup on the playback connection. */
+    @Test
+    fun languageChangeListsVoicesFromATrustedCatalogue() {
+        val offline = voice("Offline", Locale.US, 300)
+        val tts = CountingVoiceTextToSpeech(offline)
+        tts.finishAtOnce = false
+        val engine =
+            AndroidTtsSpeechEngine(
+                tts,
+                enginePackage = "engine.a",
+                requireOfflineVoice = true,
+                voiceCatalogue = FakeCatalogue(listOf(offline)),
+                handOff = Executor(Runnable::run),
+            )
+        engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+        engine.speak("Audible.", "u0")
+        // A playback lookup would now hold the instance until the test ends.
+        tts.voicesGate = CountDownLatch(1)
+        val others = Executors.newSingleThreadExecutor()
+        try {
+            assertEquals(
+                TextToSpeech.LANG_AVAILABLE,
+                others.submit<Int> { engine.setLanguage(Locale.US) }.get(1, TimeUnit.SECONDS),
+            )
+        } finally {
+            others.shutdownNow()
+        }
+        assertEquals(listOf("u0"), tts.spokenIds)
     }
 
     /** An engine that requires an installed offline voice and checks it over the playback connection. */

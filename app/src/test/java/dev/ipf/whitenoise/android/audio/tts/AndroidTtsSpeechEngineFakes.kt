@@ -97,12 +97,13 @@ internal class CountingVoiceTextToSpeech(
         return synchronized(instanceLock) { languageStatus }
     }
 
-    /** Offers only the active voice, optionally holding the read on [voicesGate]. */
-    override fun getVoices(): MutableSet<Voice> {
-        voicesStarted.countDown()
-        voicesGate?.await(5, TimeUnit.SECONDS)
-        return synchronized(instanceLock) { mutableSetOf(activeVoice) }
-    }
+    /** Offers only the active voice, holding the instance like Android and optionally the read on [voicesGate]. */
+    override fun getVoices(): MutableSet<Voice> =
+        synchronized(instanceLock) {
+            voicesStarted.countDown()
+            voicesGate?.await(5, TimeUnit.SECONDS)
+            mutableSetOf(activeVoice)
+        }
 
     /** Accepts the active voice. */
     override fun setVoice(voice: Voice?): Int {

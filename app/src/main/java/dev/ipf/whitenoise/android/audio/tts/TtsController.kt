@@ -879,9 +879,9 @@ class TtsController internal constructor(
             onOwnerSurrender = ::pauseForFocusLoss,
         )
 
-    /** Returns focus and clears the session-specific focus policy. */
+    /** Returns focus, unless a pending start now holds it with its headphone listener, and clears the focus policy. */
     private fun releaseTerminalAudioFocus() {
-        audioFocus.release()
+        if (!preflights.holdsFocus) audioFocus.release()
         activeFocusMode = TtsAudioFocusMode.Full
     }
 
