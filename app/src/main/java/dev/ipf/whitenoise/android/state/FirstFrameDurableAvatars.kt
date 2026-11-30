@@ -165,13 +165,17 @@ private suspend fun WhiteNoiseAppState.prepareFirstFrameAvatarPixels(
     withTimeoutOrNull(FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS) {
         coroutineScope {
             // A private override replaces the public picture on its row, so it shares the same budget.
-            launch { decodeFirstFramePrivateContactPictures(privatePictures, accountRef, preparation) }
+            val privateDecodes =
+                launch { decodeFirstFramePrivateContactPictures(privatePictures, accountRef, preparation) }
             restoreStartupDisplayAvatars(displayKeys, diskGeneration, preparation.stillCurrent) { key, fromPoint ->
                 restored.add(key)
                 rebuildPack = rebuildPack || fromPoint
                 packHit = packHit || !fromPoint
             }
-            if (!preparation.stillCurrent()) return@coroutineScope
+            if (!preparation.stillCurrent()) {
+                privateDecodes.cancel()
+                return@coroutineScope
+            }
             val workers = selections.map { it.asset to it.domain }
             decodeDurableAvatarsWithinBudget(
                 if (preparation.awaitColdWorkers) workers else selectionsServableNow(workers, accountRef),

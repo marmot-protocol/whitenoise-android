@@ -59,14 +59,21 @@ internal object PrivateContactAvatarLoader {
         return store?.belongsToAccount(reference, accountRef) == true
     }
 
-    /** Reads cached pixels for an explicit displayed owner, or the live active owner when none is supplied. */
+    /**
+     * Reads cached pixels for an explicit displayed owner, or the live active owner when none is supplied. With
+     * [storedOnly], a handle whose stored picture exists never answers with its public fallback, so a caller that
+     * would keep that answer shows nothing until the stored picture is read.
+     */
     fun peek(
         source: String,
         accountRef: String? = null,
+        storedOnly: Boolean = false,
     ): ImageBitmap? {
         val selection = parse(source) ?: return null
         val current = currentReference(selection.first, accountRef)
-        return current?.cacheKey?.let(AvatarImageLoader::cachedImage) ?: selection.second?.let(AvatarImageLoader::peek)
+        val stored = current?.cacheKey?.let(AvatarImageLoader::cachedImage)
+        if (storedOnly && current != null) return stored
+        return stored ?: selection.second?.let(AvatarImageLoader::peek)
     }
 
     /**
@@ -105,8 +112,9 @@ internal object PrivateContactAvatarLoader {
         reference: ContactPictureReference,
         accountRef: String,
     ): ImageBitmap? {
+        val lifetime = AvatarImageLoader.currentCacheLifetime()
         val current = currentReference(reference, accountRef) ?: return null
-        return decodeStored(current, accountRef, AvatarImageLoader.currentCacheLifetime(), abandonable = true)
+        return decodeStored(current, accountRef, lifetime, abandonable = true)
     }
 
     // A stored private contact picture is only drawn on this device, so it decodes in the local domain.
@@ -133,11 +141,13 @@ internal object PrivateContactAvatarLoader {
         source: String,
         accountRef: String? = null,
         lifetime: Long,
+        storedOnly: Boolean = false,
     ): ImageBitmap? {
         val selection = parse(source) ?: return null
-        val keys = setOfNotNull(currentReference(selection.first, accountRef)?.cacheKey, selection.second)
+        val stored = currentReference(selection.first, accountRef)?.cacheKey
+        val keys = if (storedOnly && stored != null) setOf(stored) else setOfNotNull(stored, selection.second)
         if (keys.isEmpty()) return null
-        return AvatarImageLoader.awaitPublication(keys, lifetime) { peek(source, accountRef) }
+        return AvatarImageLoader.awaitPublication(keys, lifetime) { peek(source, accountRef, storedOnly) }
     }
 
     /** Revalidates display ownership before resolving a newer immutable selection for a captured handle. */

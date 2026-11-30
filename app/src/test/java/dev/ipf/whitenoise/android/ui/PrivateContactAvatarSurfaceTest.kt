@@ -25,6 +25,7 @@ import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ContactPictureStore
 import dev.ipf.whitenoise.android.state.DraftPersistence
@@ -158,6 +159,15 @@ class PrivateContactAvatarSurfaceTest {
         composeRule.waitUntil(SETTLE_TIMEOUT_MS) { pixel() == Color.RED }
     }
 
+    /** A public picture already decoded elsewhere in the session does not stand in for the pending override. */
+    @Test fun coldDirectRowWithItsPublicPictureCachedWaitsForThePrivateOne() {
+        val pixel = renderColdDirectRow(privateFileMissing = false, publicCachedByUrl = true)
+
+        assertNotEquals("the first frame must not show the replaced public picture", Color.BLUE, pixel())
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitUntil(SETTLE_TIMEOUT_MS) { pixel() == Color.RED }
+    }
+
     /** A private selection whose file is gone still falls back to the peer's public picture. */
     @Test fun coldDirectRowWithAMissingPrivateFileShowsThePublicPicture() {
         val pixel = renderColdDirectRow(privateFileMissing = true)
@@ -171,7 +181,10 @@ class PrivateContactAvatarSurfaceTest {
      * (blue) is decoded, as the first-frame preparation leaves it; the private picture (red) is on disk only.
      * Returns a sampler of the rendered avatar's centre pixel.
      */
-    private fun renderColdDirectRow(privateFileMissing: Boolean): () -> Int {
+    private fun renderColdDirectRow(
+        privateFileMissing: Boolean,
+        publicCachedByUrl: Boolean = false,
+    ): () -> Int {
         val context = RuntimeEnvironment.getApplication()
         val state =
             WhiteNoiseAppState(
@@ -202,6 +215,12 @@ class PrivateContactAvatarSurfaceTest {
         val publicBytes = contactPicturePng(Color.BLUE)
         val public = BitmapFactory.decodeByteArray(publicBytes, 0, publicBytes.size).asImageBitmap()
         check(AvatarImageLoader.restoreStoredAvatar(checkNotNull(asset.cacheKey(OWNER)), public, null))
+        if (publicCachedByUrl) {
+            // The private handle carries the public URL as its fallback, and that URL is already decoded.
+            state.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER, null, "Maya", PUBLIC_URL))
+            AvatarImageLoader.putCached(PUBLIC_URL, public)
+            check(PrivateContactAvatarLoader.isPrivate(checkNotNull(state.contactAvatarSource(PEER, OWNER))))
+        }
         val row =
             notificationChatListRow().copy(
                 groupIdHex = GROUP,
@@ -246,6 +265,7 @@ class PrivateContactAvatarSurfaceTest {
     private companion object {
         const val OWNER = "a"
         const val SETTLE_TIMEOUT_MS = 5_000L
+        const val PUBLIC_URL = "https://example.invalid/peer-cached.png"
         val SELF = "11".repeat(32)
         val PEER = "aa".repeat(32)
         val GROUP = "d1".repeat(16)
