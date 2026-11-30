@@ -2756,6 +2756,24 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunChatsScreen",
+      "bindings": [],
+      "remaining": "Launch a clean install and assert that Chats, help and the existing sign-in route are available before profile creation."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunConnectionDialog",
+      "bindings": [],
+      "remaining": "Open New chat with no profile, assert the publication confirmation, and exercise the offline retry with the same profile."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunNicknameDialog",
+      "bindings": [],
+      "remaining": "Edit the suggested display name before connecting, then reopen the app and assert the saved value."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
       "symbol": "RetainedProfilesSheet",
       "bindings": [
