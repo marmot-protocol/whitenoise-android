@@ -53,6 +53,23 @@ internal fun publicJpegPreviewOwnerCurrent(
             it.label == accountRef && it.accountIdHex == accountId && it.isSignedInSigningAccount()
         }
 
+/** The previews of [urls] already decoded in memory, behind the same consent, owner and network gate as a load. */
+private fun cachedPublicJpegPreviews(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    accountId: String,
+    urls: List<String>,
+): List<Bitmap> {
+    if (accountRef == null) return emptyList()
+    val generation = appState.runtimeGeneration
+    val allowed = {
+        appState.publicJpegPreviewPreferences.enabled(accountId) &&
+            publicJpegPreviewOwnerCurrent(appState, accountRef, accountId, generation) &&
+            appState.publicJpegPreviewNetworkAllowed()
+    }
+    return urls.mapNotNull { url -> appState.publicJpegPreviewLoader.cached("$generation:$accountId", url, allowed) }
+}
+
 /** Only top-level prose destinations; quotes/code/spoiler blocks never initiate automatic requests. */
 @Suppress("CyclomaticComplexMethod") // Bounded typed-inline traversal; quotes/code/spoilers are never visited.
 internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String> {
@@ -134,19 +151,7 @@ private fun PublicJpegLinkedPreviews(
     // A preview already decoded in memory is in the first frame, behind the same gate the loader applies; only
     // a miss waits for the effect below.
     var images by remember(accountRef, messageId, urls, enabled, generation, accountId, policy) {
-        val cached: List<Bitmap> =
-            if (!enabled || accountRef == null) {
-                emptyList()
-            } else {
-                val allowed = {
-                    preferences.enabled(accountId) &&
-                        publicJpegPreviewOwnerCurrent(appState, accountRef, accountId, generation) &&
-                        appState.publicJpegPreviewNetworkAllowed()
-                }
-                val owner = "$generation:$accountId"
-                urls.mapNotNull { url -> appState.publicJpegPreviewLoader.cached(owner, url, allowed) }
-            }
-        mutableStateOf(cached)
+        mutableStateOf(if (enabled) cachedPublicJpegPreviews(appState, accountRef, accountId, urls) else emptyList())
     }
     LaunchedEffect(accountRef, messageId, urls, enabled, generation, accountId, lifecycle, policy) {
         if (!enabled || accountRef == null || urls.isEmpty()) return@LaunchedEffect
