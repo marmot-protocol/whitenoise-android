@@ -1,12 +1,20 @@
 name: Android Production Build
 
 on:
+  push:
+    branches: [master]
   workflow_dispatch:
     inputs:
       expected_version:
-        description: Exact app versionName to build (for example 2026.9.9)
-        required: true
+        description: Optional exact app versionName to verify (defaults to app/build.gradle.kts)
+        required: false
+        default: ''
         type: string
+      upload_play_internal:
+        description: Also queue Google Play internal testing upload after the build succeeds
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: android-production-release
@@ -24,6 +32,7 @@ jobs:
     environment: android-release-signing
     outputs:
       version: ${{ steps.version.outputs.name }}
+      manifest_sha256: ${{ steps.identity.outputs.manifest_sha256 }}
 
     steps:
       - name: Checkout exact release source
@@ -52,7 +61,7 @@ jobs:
           set -euo pipefail
           version_name="$(awk -F'"' '/^[[:space:]]*versionName = "/ { print $2; exit }' app/build.gradle.kts)"
           [[ -n "$version_name" ]]
-          if [[ "$version_name" != "$EXPECTED_VERSION" ]]; then
+          if [[ -n "$EXPECTED_VERSION" && "$version_name" != "$EXPECTED_VERSION" ]]; then
             printf 'Canonical version is %s, workflow requested %s\n' "$version_name" "$EXPECTED_VERSION" >&2
             exit 1
           fi
@@ -144,7 +153,7 @@ jobs:
           WHITENOISE_AUDIT_OTLP_AUTH_TOKEN: ${{ secrets.WHITENOISE_AUDIT_OTLP_AUTH_TOKEN }}
           WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX: ${{ secrets.WHITENOISE_PRODUCTION_PUSH_SERVER_PUBKEY_HEX }}
           WHITENOISE_PUSH_RELAY_HINT: ${{ secrets.WHITENOISE_PUSH_RELAY_HINT }}
-          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          EXPECTED_VERSION: ${{ steps.version.outputs.name }}
         run: ./scripts/prepare-production-release.sh --expected-version "$EXPECTED_VERSION"
 
       - name: Upload verified release bundle
@@ -205,6 +214,7 @@ jobs:
           echo "Dependency inventory FAILED or could not be retained. Release bundle validation/upload is independent." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Record candidate identity for review
+        id: identity
         shell: bash
         run: |
           python3 - <<'PYCODE'
@@ -213,9 +223,93 @@ jobs:
           path = Path("build/production-release/release-manifest.json")
           manifest = json.loads(path.read_text())
           digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"manifest_sha256={digest}\n")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write(f"Candidate {manifest['versionName']} / code {manifest['versionCode']}\n\n")
               summary.write(f"Source: `{manifest['sourceCommit']}`\n\nBuild run: `{os.environ['GITHUB_RUN_ID']}`\n\n")
               summary.write(f"Manifest SHA-256: `{digest}`\n\n")
-              summary.write("No release or store publication occurred. Review and test these artifacts before distribution.\n")
+              summary.write("No public release or store publication occurred. Review and soak this candidate before tagging `v<version>`.\n")
           PYCODE
+
+  play-internal:
+    needs: prepare
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.upload_play_internal)
+    name: Upload reviewed bundle to Play internal testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: google-play-internal
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout trusted workflow tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Download and verify the built bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-production-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/production-release
+      - name: Verify bundle digest and source metadata
+        env:
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
+          MANIFEST_SHA256: ${{ needs.prepare.outputs.manifest_sha256 }}
+          BUILD_RUN_ID: ${{ github.run_id }}
+          BUILD_RUN_ATTEMPT: ${{ github.run_attempt }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
+          import scripts.release_bundle as rb
+          bundle_dir = Path("build/production-release")
+          manifest = rb.verify_bundle(
+              bundle_dir,
+              os.environ["MANIFEST_SHA256"],
+              os.environ["EXPECTED_VERSION"],
+              os.environ["SOURCE_COMMIT"],
+              os.environ["BUILD_RUN_ID"],
+              os.environ["BUILD_RUN_ATTEMPT"],
+              rb.properties(),
+          )
+          rb.verify_source_metadata(bundle_dir, manifest)
+          rb.check_tag(os.environ["SOURCE_COMMIT"], os.environ["EXPECTED_VERSION"])
+          PYCODE
+      - name: Prepare localized Play release notes
+        run: |
+          mkdir -p build/play-whats-new
+          cp build/production-release/release-notes-en-US.txt build/play-whats-new/whatsnew-en-US
+      - name: Upload reviewed AAB to internal testing only
+        id: play_deferred
+        # Play requires changesNotSentForReview while other changes await review and
+        # rejects it when nothing else is pending. Try the deferred commit first.
+        continue-on-error: true
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.ipf.whitenoise.android
+          releaseFiles: build/production-release/*.aab
+          tracks: internal
+          status: completed
+          releaseName: White Noise ${{ needs.prepare.outputs.version }}
+          whatsNewDirectory: build/play-whats-new
+          mappingFile: build/production-release/mapping-${{ needs.prepare.outputs.version }}-play.txt
+          changesNotSentForReview: true
+      - name: Upload reviewed AAB to internal testing only (nothing else pending)
+        if: steps.play_deferred.outcome == 'failure'
+        # A fresh edit that Play sends for review itself. Play accepts this only when
+        # no other changes await review, so it submits this internal release alone.
+        # If the first edit was in fact committed, Play rejects the reused version code.
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.ipf.whitenoise.android
+          releaseFiles: build/production-release/*.aab
+          tracks: internal
+          status: completed
+          releaseName: White Noise ${{ needs.prepare.outputs.version }}
+          whatsNewDirectory: build/play-whats-new
+          mappingFile: build/production-release/mapping-${{ needs.prepare.outputs.version }}-play.txt

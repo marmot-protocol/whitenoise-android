@@ -148,7 +148,7 @@ class BundleTests(unittest.TestCase):
                 path = Path(name)
                 published[path.name] = path.read_bytes()
             return b''
-        with patch.object(bundle, 'check_tag'), patch.object(bundle, 'command', side_effect=fake_command):
+        with patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), patch.object(bundle, 'command', side_effect=fake_command):
             bundle.github_draft(SimpleNamespace(directory=self.path))
         apk = f'whitenoise-android-{VERSION}-arm64-v8a.apk'
         self.assertEqual(set(published), {apk, 'release-manifest.json', 'checksums-sha256.txt'})
@@ -157,11 +157,11 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(set(published['checksums-sha256.txt'].decode().splitlines()), expected)
 
     def test_github_draft_rejects_published_wrong_source_and_private_assets(self):
-        release = dict(tag_name=f'android-v{VERSION}', draft=True, target_commitish=SOURCE, assets=[])
+        release = dict(tag_name=f'v{VERSION}', draft=True, target_commitish=SOURCE, assets=[])
         for changes, message in ((dict(draft=False), 'published'),
                                  (dict(target_commitish='master'), 'target'),
                                  (dict(assets=[dict(name=f'whitenoise-android-{VERSION}-play.aab')]), 'Unexpected')):
-            with self.subTest(changes=changes), patch.object(bundle, 'check_tag'):
+            with self.subTest(changes=changes), patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'):
                 with patch.object(bundle, 'command', return_value=json.dumps([[{**release, **changes}]]).encode()) as command:
                     with self.assertRaisesRegex(ValueError, message):
                         bundle.github_draft(SimpleNamespace(directory=self.path))
@@ -169,7 +169,7 @@ class BundleTests(unittest.TestCase):
 
     def test_github_draft_resume_requires_identical_asset_bytes(self):
         apk = f'whitenoise-android-{VERSION}-arm64-v8a.apk'
-        release = dict(tag_name=f'android-v{VERSION}', draft=True, target_commitish=SOURCE,
+        release = dict(tag_name=f'v{VERSION}', draft=True, target_commitish=SOURCE,
                        assets=[dict(name=apk, id=1)])
         for matches in (False, True):
             with self.subTest(matches=matches):
@@ -177,7 +177,7 @@ class BundleTests(unittest.TestCase):
                     stdout.write((self.path / apk).read_bytes() if matches else b'other candidate')
                 def command(*args):
                     return json.dumps([[release]]).encode() if args[:2] == ('gh', 'api') else b''
-                with patch.object(bundle, 'check_tag'), patch.object(bundle, 'command', side_effect=command) as calls:
+                with patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), patch.object(bundle, 'command', side_effect=command) as calls:
                     with patch.object(bundle.subprocess, 'run', side_effect=download):
                         if matches:
                             bundle.github_draft(SimpleNamespace(directory=self.path))
@@ -186,6 +186,31 @@ class BundleTests(unittest.TestCase):
                             with self.assertRaisesRegex(ValueError, 'another candidate'):
                                 bundle.github_draft(SimpleNamespace(directory=self.path))
                             self.assertEqual(calls.call_count, 1)
+
+    def test_github_release_requires_existing_tag_and_passing_repro_verify(self):
+        tag = f'v{VERSION}'
+        with patch.object(bundle, 'check_tag', return_value=tag), \
+             patch.object(bundle, 'resolve_remote_tag', return_value=None):
+            with self.assertRaisesRegex(ValueError, 'must already exist'):
+                bundle.github_release(SimpleNamespace(directory=self.path, tag=tag))
+
+        with patch.object(bundle, 'check_tag', return_value=tag), \
+             patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+             patch.object(bundle, 'api', return_value={'workflow_runs': []}):
+            with self.assertRaisesRegex(ValueError, 'Reproducible Release Verify'):
+                bundle.github_release(SimpleNamespace(directory=self.path, tag=tag))
+
+        repro = dict(id=777, path=bundle.REPRO_WORKFLOW, conclusion='success', head_sha=SOURCE,
+                     repository={'full_name': bundle.REPOSITORY}, head_repository={'full_name': bundle.REPOSITORY},
+                     event='push')
+        with patch.object(bundle, 'check_tag', return_value=tag), \
+             patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+             patch.object(bundle, 'api', return_value={'workflow_runs': [repro]}), \
+             patch.object(bundle, 'command', side_effect=[b'[[]]', b'']) as calls:
+            bundle.github_release(SimpleNamespace(directory=self.path, tag=tag))
+        self.assertEqual(calls.call_args.args[:4], ('gh', 'release', 'create', tag))
+        self.assertIn('--verify-tag', calls.call_args.args)
+        self.assertNotIn('--draft', calls.call_args.args)
 
 
 class ProvenanceTests(unittest.TestCase):
@@ -219,12 +244,17 @@ class ProvenanceTests(unittest.TestCase):
                         event='workflow_dispatch', head_branch='master', head_sha=SOURCE,
                         status='completed', conclusion='success', run_attempt=1)
 
-    def test_successful_manual_master_build_is_accepted(self):
-        bundle.validate_run(self.run, RUN_ID)
+    def test_successful_manual_or_push_master_build_is_accepted(self):
+        for event in ('workflow_dispatch', 'push'):
+            with self.subTest(event=event):
+                run = copy.deepcopy(self.run)
+                run['event'] = event
+                bundle.validate_run(run, RUN_ID)
 
     def test_non_release_runs_cannot_be_promoted(self):
         for field, value in [('path', '.github/workflows/android-pr-apk.yml'), ('event', 'pull_request'),
-                             ('head_branch', 'feature'), ('status', 'in_progress'), ('conclusion', 'failure'),
+                             ('head_branch', 'develop'), ('head_branch', 'feature'),
+                             ('status', 'in_progress'), ('conclusion', 'failure'),
                              ('id', 1), ('head_repository', {'full_name': 'someone/fork'})]:
             with self.subTest(field=field):
                 run = copy.deepcopy(self.run)
@@ -232,13 +262,47 @@ class ProvenanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bundle.validate_run(run, RUN_ID)
 
-    def test_existing_annotated_tag_must_peel_to_candidate(self):
-        tag = f'refs/tags/android-v{VERSION}'
+    def test_release_tag_parsing_and_existing_annotated_tag_peeling(self):
+        self.assertEqual(bundle.parse_release_tag(f'v{VERSION}'), (VERSION, None))
+        self.assertEqual(bundle.parse_release_tag(f'v{VERSION}-build.29'), (VERSION, 29))
+        for invalid in (f'android-v{VERSION}', f'staging/{VERSION}-1', f'v{VERSION}-build.0', 'latest'):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(ValueError, 'Invalid release tag'):
+                    bundle.parse_release_tag(invalid)
+
+        tag = f'refs/tags/v{VERSION}'
         refs = f'{"c" * 40}\t{tag}\n{SOURCE}\t{tag}^{{}}\n'.encode()
         with patch.object(bundle, 'command', return_value=refs):
-            bundle.check_tag(SOURCE, VERSION)
+            self.assertEqual(bundle.check_tag(SOURCE, VERSION), f'v{VERSION}')
             with self.assertRaisesRegex(ValueError, 'different source'):
                 bundle.check_tag('b' * 40, VERSION)
+
+    def test_resolve_production_run_requires_unique_unexpired_master_bundle(self):
+        artifact_ok = {'id': 9, 'name': f'android-production-{SOURCE}-{RUN_ID}-1', 'expired': False}
+        second_run = {**self.run, 'id': 12346}
+        artifact_two = {'id': 10, 'name': f'android-production-{SOURCE}-12346-1', 'expired': False}
+        with patch.object(bundle, 'command', return_value=b''):
+            with patch.object(bundle, 'api', side_effect=[{'workflow_runs': [self.run]}, {'artifacts': [artifact_ok]}]):
+                run, art = bundle.resolve_production_run(SOURCE)
+                self.assertEqual(run['id'], int(RUN_ID))
+                self.assertEqual(art['id'], 9)
+            with patch.object(bundle, 'api', side_effect=[{'workflow_runs': []}]):
+                with self.assertRaisesRegex(ValueError, 'No unexpired'):
+                    bundle.resolve_production_run(SOURCE)
+            with patch.object(bundle, 'api', side_effect=[
+                {'workflow_runs': [self.run, second_run]},
+                {'artifacts': [artifact_ok]},
+                {'artifacts': [artifact_two]},
+            ]):
+                with self.assertRaisesRegex(ValueError, 'Multiple unexpired'):
+                    bundle.resolve_production_run(SOURCE)
+
+    def test_fetch_rejects_partial_explicit_run_or_manifest_digest(self):
+        for run_id, digest in ((RUN_ID, ''), ('', 'a' * 64)):
+            with self.subTest(run_id=run_id, digest=digest):
+                args = SimpleNamespace(run_id=run_id, manifest_sha256=digest, version=VERSION, tag='', source='', directory=ROOT / 'build/tmp')
+                with self.assertRaisesRegex(ValueError, 'Provide both'):
+                    bundle.fetch(args)
 
     def test_network_failure_is_not_treated_as_absent_tag(self):
         with patch.object(bundle, 'command', side_effect=subprocess.CalledProcessError(1, 'git')):
@@ -741,29 +805,53 @@ class WorkflowBoundaryTests(unittest.TestCase):
                     if changes:
                         self.assertIn('Stable MarmotKit', result.stderr)
 
-    def test_release_workflows_have_only_manual_entrypoints(self):
-        for name in ('android-production-release.yml', 'android-release-distribute.yml', 'android-zapstore-publish.yml'):
-            text = (ROOT / '.github/workflows' / name).read_text()
-            trigger_block = text.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
-            self.assertEqual(re.findall(r'^  ([a-z_]+):', trigger_block, re.MULTILINE), ['workflow_dispatch'])
+    def test_release_workflow_entrypoints_match_security_boundaries(self):
+        expected = {
+            'android-production-release.yml': ['push', 'workflow_dispatch'],
+            'android-release-distribute.yml': ['workflow_dispatch'],
+            'android-github-release.yml': ['push'],
+            'android-zapstore-publish.yml': ['workflow_dispatch'],
+        }
+        for name, triggers in expected.items():
+            with self.subTest(workflow=name):
+                text = (ROOT / '.github/workflows' / name).read_text()
+                trigger_block = text.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
+                self.assertEqual(re.findall(r'^  ([a-z_]+):', trigger_block, re.MULTILINE), triggers)
+                if name == 'android-production-release.yml':
+                    self.assertIn('branches: [master]', trigger_block)
+                elif name == 'android-github-release.yml':
+                    self.assertIn("- 'v*'", trigger_block)
+                    self.assertNotIn('branches:', trigger_block)
 
     def test_build_and_internal_distribution_cannot_reach_zapstore(self):
         build = (ROOT / '.github/workflows/android-production-release.yml').read_text()
         distribute = (ROOT / '.github/workflows/android-release-distribute.yml').read_text()
-        for text in (build, distribute):
+        github_release = (ROOT / '.github/workflows/android-github-release.yml').read_text()
+        for text in (build, distribute, github_release):
             self.assertNotIn('zapstore-production', text)
             self.assertNotIn('SIGN_WITH', text)
             self.assertNotIn('publish-zapstore.sh', text)
-        self.assertEqual(re.findall(r'^          tracks: (.+)$', distribute, re.MULTILINE), ['internal', 'internal'])
-        self.assertEqual(
-            re.findall(r'^          changesNotSentForReview: (.+)$', distribute, re.MULTILINE), ['true']
-        )
-        self.assertIn("if: steps.play_deferred.outcome == 'failure'", distribute)
-        self.assertNotIn('upload-google-play', build)
-        self.assertNotIn('gh release', build)
+        prepare_job, play_job = build.split('\n  play-internal:\n', 1)
+        self.assertNotIn('upload-google-play', prepare_job)
+        self.assertNotIn('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON', prepare_job)
+        self.assertNotIn('gh release', prepare_job)
+        self.assertIn('environment: google-play-internal', play_job)
+        self.assertNotIn('WHITENOISE_PRODUCTION_KEYSTORE', play_job)
+        self.assertNotIn('gh release', play_job)
+        for play_section in (distribute, play_job):
+            self.assertEqual(re.findall(r'^          tracks: (.+)$', play_section, re.MULTILINE), ['internal', 'internal'])
+            self.assertEqual(
+                re.findall(r'^          changesNotSentForReview: (.+)$', play_section, re.MULTILINE), ['true']
+            )
+            self.assertIn("if: steps.play_deferred.outcome == 'failure'", play_section)
+        self.assertNotIn('secrets.', github_release)
+        self.assertNotIn('environment:', github_release)
+        self.assertNotIn('upload-google-play', github_release)
         public = (ROOT / '.github/workflows/android-zapstore-publish.yml').read_text()
         self.assertIn('needs: confirm-publication', public)
         self.assertIn('environment: zapstore-production', public)
+        self.assertNotIn('push:', public)
+        self.assertNotIn('workflow_run:', public)
 
 
 class ScreenshotTests(unittest.TestCase):

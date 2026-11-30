@@ -1,8 +1,12 @@
 # Android release pipeline
 
 The release pipeline builds a candidate once and distributes those exact bytes.
-Building, Play internal testing, GitHub drafts, and public Zapstore publication
-are separate actions. No merge, tag push, or successful build publishes a release.
+Building, Play internal testing, GitHub Releases, and public Zapstore publication
+are isolated jobs with separate approval boundaries. Merging to `master` never
+publishes to public stores; pushing an immutable `vYYYY.MM.DD` tag publishes the
+GitHub Release only after **Android Reproducible Release Verify** passes, while
+Google Play Production and public Zapstore remain explicit operator actions. See
+[release-flow.md](release-flow.md) for the end-to-end `develop` → `master` flow.
 
 Product delivery and qualification remain tracked in
 [#2125](https://github.com/marmot-protocol/whitenoise-android/issues/2125), with
@@ -10,25 +14,28 @@ GitHub/artifact work in #2126, Play in #2127, Zapstore in #2128, qualification i
 #2184, and final public receipts in #2387.
 
 Before distributing a release candidate, require a successful **Android
-Reproducible Release Verify** tag/manual run for that exact candidate SHA.
+Reproducible Release Verify** push/tag/manual run for that exact candidate SHA.
 An earlier nightly result or a source-only PR's intentionally deferred reproduction
 check is insufficient. Retain the run link and source SHA alongside the release
-manifest. This is an operator gate in addition to the automated signing and
-artifact checks below; it does not claim those workflows enforce it automatically.
+manifest. **Android GitHub Release (Tag Promotion)** enforces a passing
+reproduction run automatically before publishing a `v*` GitHub Release.
 
 ## Distribution boundaries
 
-| Manual workflow | Effect | Approval boundary |
+| Workflow | Trigger & Effect | Approval boundary |
 | --- | --- | --- |
-| **Android Production Build** | Build and verify an ARM64 direct APK and four-ABI Play AAB; retain a candidate bundle for 30 days. No GitHub release or store upload. | `android-release-signing` environment |
-| **Android Release - GitHub Draft or Play Internal** | Distribute an existing, reviewed bundle. Default destination is a GitHub **draft**. The other destination releases to Play **internal testing only**. | Explicit dispatch; Play also requires `google-play-internal` approval |
-| **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. | Separate dispatch, version-specific typed confirmation, and `zapstore-production` approval |
+| **Android Production Build** | Triggered on `push` to `master` (or manual dispatch). `prepare` builds and verifies the ARM64 direct APK and four-ABI Play AAB and retains the bundle for 30 days. On `master` push (or `upload_play_internal=true`), an isolated `play-internal` job then uploads the reviewed AAB to Play **internal testing only**. | `android-release-signing` for build; separate `google-play-internal` approval for Play upload |
+| **Android Release - GitHub Draft or Play Internal** | Manual dispatch to prepare a GitHub **draft** or retry Play **internal testing only** from an existing reviewed bundle (auto-resolves the unique verified `master` bundle when `build_run_id` and `manifest_sha256` are omitted). | Explicit dispatch; Play also requires `google-play-internal` approval |
+| **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` (or `vYYYY.MM.DD-build.<N>`) tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Maintainer/admin tag creation ruleset (`v*`); zero signing or store secrets |
+| **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. | Separate manual dispatch, version-specific typed confirmation, and `zapstore-production` approval |
 | **Android Zapstore - PUBLIC Legacy App Deletion** | One-time NIP-09 deletion of the retired `org.parres.whitenoise` listing and its two releases/assets. It cannot target the current app. | Exact app-specific typed confirmation and `zapstore-production` approval |
 
-All workflows run from `master`. Keep required reviewers and the `master` branch
-restriction enabled on all three environments. Never give an automatic build or
-internal distribution workflow access to the Zapstore signing environment.
-Do not add a `workflow_run`, push, or tag trigger to the publication workflow.
+All signing and store workflows run from `master`. Keep required reviewers and the
+`master` branch restriction enabled on all three environments, and keep the tag
+protection rulesets enabled on `staging/*`, `v*`, and `android-v*`. Never give an
+automatic build, tag, or internal distribution workflow access to the Zapstore
+signing environment. Do not add a `workflow_run`, push, or tag trigger to the
+Zapstore publication workflow.
 
 ## Release identity and versions
 
@@ -45,10 +52,11 @@ The upload key signs the AAB; Google Play signs delivered APKs with its configur
 app-signing key. The pipeline validates the two input artifacts' certificates;
 verify Play's app-signing configuration and delivered APK separately.
 
-Each new candidate needs a fresh calendar `versionName` and increasing
+Each new candidate needs a fresh calendar `versionName` (`YYYY.MM.DD`) and increasing
 `versionCode` in `app/build.gradle.kts`. Check codes already used in Play Console
-before choosing one. Do not reuse `android-v2026.9.5` for new source: it already
-identifies the earlier manual release. Existing tags must resolve to the exact
+before choosing one. Release tags use `v<versionName>` (or `v<versionName>-build.<versionCode>`
+for a same-day rebuild), matching `whitenoise-ios` and `whitenoise-mac`; historical
+`android-v*` tags remain immutable. Existing tags must resolve to the exact
 candidate commit, including annotated tags. A conflicting tag fails preparation
 and distribution. The workflow never moves an existing tag.
 
@@ -191,18 +199,27 @@ to upgrade the publishing tool.
 
 ## Build and review
 
-1. Merge the reviewed pipeline/version/listing changes with required CI green.
-2. Dispatch **Android Production Build** on master with the exact versionName.
-3. Approve the signing environment. The build checks configuration, builds both
-   variants, checks APK package/version/signer/ABI and Play bundle validity,
-   package/version/upload signer/four ABIs, and requires separate Play and Zapstore
-   R8 mappings for crash retracing. Both mappings are retained in the reviewed bundle.
-4. Download the candidate artifact. Review its manifest, checksums, release
-   notes, listing archive, APK and AAB; exercise the manual release checklist on
-   authorized test devices. Compare the manifest source with the intended commit.
+1. Merge the reviewed `release/YYYY.MM.DD` PR (with Stable MarmotKit promoted via
+   `just promote-stable`, bumped `versionName`/`versionCode`, changelogs, and
+   Settings baselines) into `master` via a regular merge commit.
+2. Merging to `master` automatically starts **Android Production Build** (and
+   **Android Reproducible Release Verify**). You can also dispatch **Android
+   Production Build** manually on `master`.
+3. Approve `android-release-signing`. The `prepare` job checks configuration,
+   builds both variants, checks APK package/version/signer/ABI and Play bundle
+   validity, package/version/upload signer/four ABIs, and requires separate Play
+   and Zapstore R8 mappings for crash retracing. Both mappings are retained in
+   the reviewed bundle.
+4. On a `master` push, the isolated `play-internal` job then waits for
+   `google-play-internal` approval to upload the exact reviewed AAB to Play
+   internal testing for the multi-day soak. Download the candidate artifact to
+   review its manifest, checksums, release notes, listing archive, APK and AAB,
+   and complete device qualification.
 5. Record the **build run ID** and **manifest SHA-256** shown in the build summary.
    Retain the artifact for qualification. An expired artifact cannot be promoted;
    a new build is a new candidate requiring another review.
+6. Once the soak passes, run `just tag-release` on `origin/master` and push
+   `vYYYY.MM.DD` to publish the GitHub Release from the exact reviewed bundle.
 
 ### Operator commands: build to Play internal
 
@@ -411,9 +428,11 @@ gh workflow run android-zapstore-signer-test.yml --ref master
 This step makes the release public. Do not use it for a build rehearsal.
 
 1. Complete candidate qualification and the preliminary release decision.
-2. Dispatch **Android Zapstore - PUBLIC Publication** with the reviewed build ID,
-   version, and manifest digest. Type `PUBLISH ZAPSTORE <exact-versionName>` in the
-   confirmation field, replacing the placeholder with that same version.
+2. Dispatch **Android Zapstore - PUBLIC Publication** on `master` with the exact
+   `expected_version` and type `PUBLISH ZAPSTORE <exact-versionName>` in the
+   confirmation field. You may omit `build_run_id` and `manifest_sha256` to
+   auto-resolve the unique verified `Android Production Build` for `v<version>`
+   (or `origin/master`), or supply both explicitly.
 3. Independently review and approve the waiting `zapstore-production` environment
    job. Verify the candidate identity and that public exposure is intended.
 4. The job retrieves and rechecks the existing bundle and restores its archived

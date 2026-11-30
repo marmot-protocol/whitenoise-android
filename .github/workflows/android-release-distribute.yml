@@ -3,16 +3,8 @@ name: Android Release - GitHub Draft or Play Internal
 on:
   workflow_dispatch:
     inputs:
-      build_run_id:
-        description: Successful Android Production Build run ID whose artifacts were reviewed
-        required: true
-        type: string
       expected_version:
         description: Exact versionName of the reviewed candidate
-        required: true
-        type: string
-      manifest_sha256:
-        description: SHA-256 of the reviewed release-manifest.json from that build
         required: true
         type: string
       destination:
@@ -23,6 +15,16 @@ on:
         options:
           - github-draft
           - play-internal
+      build_run_id:
+        description: Optional Android Production Build run ID (omit with manifest_sha256 to auto-resolve the unique master build)
+        required: false
+        default: ''
+        type: string
+      manifest_sha256:
+        description: Optional SHA-256 of release-manifest.json (provide both or omit both)
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: android-release-distribution

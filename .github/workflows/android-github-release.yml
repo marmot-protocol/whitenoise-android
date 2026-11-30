@@ -1,0 +1,49 @@
+name: Android GitHub Release (Tag Promotion)
+
+# Promotes the already-built, verified Android Production Build for an immutable
+# vYYYY.MM.DD (or vYYYY.MM.DD-build.N) tag on master into a GitHub Release.
+# Never rebuilds, never touches signing keys, and never publishes to Play or Zapstore.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: android-github-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish-github-release:
+    name: Publish GitHub Release from verified master bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout tagged release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fetch origin master for ancestry verification
+        run: git fetch origin master
+      - name: Resolve and verify the reviewed master production bundle
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          TAG_SHA: ${{ github.sha }}
+        run: >-
+          python3 scripts/release_bundle.py fetch
+          --tag "$TAG_NAME" --source "$TAG_SHA"
+      - name: Verify Repro Verify and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: python3 scripts/release_bundle.py github-release --tag "$TAG_NAME"

@@ -5,26 +5,28 @@ name: Android Zapstore - PUBLIC Publication
 on:
   workflow_dispatch:
     inputs:
-      build_run_id:
-        description: Successful Android Production Build run ID whose artifacts were reviewed
-        required: true
-        type: string
       expected_version:
         description: Exact versionName of the reviewed candidate
         required: true
         type: string
-      manifest_sha256:
-        description: SHA-256 of the reviewed release-manifest.json from that build
+      confirmation:
+        description: 'Public release: type PUBLISH ZAPSTORE followed by a space and the exact versionName'
         required: true
+        type: string
+      build_run_id:
+        description: Optional Android Production Build run ID (omit with manifest_sha256 to auto-resolve the unique master build)
+        required: false
+        default: ''
+        type: string
+      manifest_sha256:
+        description: Optional SHA-256 of release-manifest.json (provide both or omit both)
+        required: false
+        default: ''
         type: string
       verify_only:
         description: Read back a pending/existing submission without publishing again
         type: boolean
         default: false
-      confirmation:
-        description: 'Public release: type PUBLISH ZAPSTORE followed by a space and the exact versionName'
-        required: true
-        type: string
 
 concurrency:
   group: android-zapstore-publication
@@ -92,7 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CONFIRMATION: ${{ inputs.confirmation }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          MANIFEST_SHA256: ${{ steps.candidate.outputs.manifest_sha256 }}
           VERIFY_ONLY: ${{ inputs.verify_only }}
         run: ./scripts/publish-zapstore.sh "$RUNNER_TEMP/bin/zsp" "$RUNNER_TEMP/bin/zapstore-readback" prepare
       # Retained before the public side effect: a lost reply must not cause a retry.
@@ -112,7 +114,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CONFIRMATION: ${{ inputs.confirmation }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          MANIFEST_SHA256: ${{ steps.candidate.outputs.manifest_sha256 }}
           ZSP_INTENT_RECORDED: ${{ steps.intent.outcome == 'success' }}
         run: ./scripts/publish-zapstore.sh "$RUNNER_TEMP/bin/zsp" "$RUNNER_TEMP/bin/zapstore-readback" publish
       - name: Retain sanitized publication receipt
