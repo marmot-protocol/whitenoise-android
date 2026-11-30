@@ -47,4 +47,10 @@
         <item quantity="one">%1$d discussion autorise les appareils associés mais ne peut pas en ajouter un autre pour le moment</item>
         <item quantity="other">%1$d discussions autorisent les appareils associés mais ne peuvent pas en ajouter un autre pour le moment</item>
     </plurals>
+    <string name="closed_chats_ready_archived">Discussions archivées prêtes pour les appareils associés</string>
+    <string name="closed_chats_unknown_detail">Certaines discussions n’ont pas pu être vérifiées, la raison n’est donc pas encore connue. Rouvrez Appareils plus tard.</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="one">%1$d discussion ne peut pas ajouter d’appareils associés pour le moment</item>
+        <item quantity="other">%1$d discussions ne peuvent pas ajouter d’appareils associés pour le moment</item>
+    </plurals>
 </resources>

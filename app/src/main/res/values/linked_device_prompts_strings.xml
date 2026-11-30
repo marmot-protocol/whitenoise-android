@@ -47,4 +47,10 @@
         <item quantity="one">%1$d chat allows linked devices but can’t add another right now</item>
         <item quantity="other">%1$d chats allow linked devices but can’t add another right now</item>
     </plurals>
+    <string name="closed_chats_ready_archived">Archived chats ready for linked devices</string>
+    <string name="closed_chats_unknown_detail">Some chats couldn’t be checked, so the reason isn’t known yet. Open Devices again later.</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="one">%1$d chat can’t add linked devices right now</item>
+        <item quantity="other">%1$d chats can’t add linked devices right now</item>
+    </plurals>
 </resources>

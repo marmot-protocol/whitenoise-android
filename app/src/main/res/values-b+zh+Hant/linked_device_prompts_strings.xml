@@ -41,4 +41,9 @@
     <plurals name="closed_chats_cannot_add">
         <item quantity="other">%1$d 個聊天允許已連結裝置，但暫時無法再加入裝置</item>
     </plurals>
+    <string name="closed_chats_ready_archived">已封存且可使用已連結裝置的聊天</string>
+    <string name="closed_chats_unknown_detail">部分聊天無法檢查，因此原因暫不明確。請稍後再開啟「裝置」。</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="other">%1$d 個聊天暫時無法加入已連結裝置</item>
+    </plurals>
 </resources>

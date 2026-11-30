@@ -59,4 +59,12 @@
         <item quantity="many">%1$d чатов разрешают связанные устройства, но сейчас не могут добавить ещё одно</item>
         <item quantity="other">%1$d чата разрешают связанные устройства, но сейчас не могут добавить ещё одно</item>
     </plurals>
+    <string name="closed_chats_ready_archived">Архивные чаты, готовые к связанным устройствам</string>
+    <string name="closed_chats_unknown_detail">Некоторые чаты не удалось проверить, поэтому причина пока неизвестна. Откройте «Устройства» позже.</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="one">%1$d чат сейчас не может добавить связанные устройства</item>
+        <item quantity="few">%1$d чата сейчас не могут добавить связанные устройства</item>
+        <item quantity="many">%1$d чатов сейчас не могут добавить связанные устройства</item>
+        <item quantity="other">%1$d чата сейчас не могут добавить связанные устройства</item>
+    </plurals>
 </resources>

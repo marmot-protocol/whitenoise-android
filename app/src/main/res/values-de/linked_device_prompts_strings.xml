@@ -47,4 +47,10 @@
         <item quantity="one">%1$d Chat lässt verknüpfte Geräte zu, kann aber gerade kein weiteres aufnehmen</item>
         <item quantity="other">%1$d Chats lassen verknüpfte Geräte zu, können aber gerade kein weiteres aufnehmen</item>
     </plurals>
+    <string name="closed_chats_ready_archived">Archivierte Chats, bereit für verknüpfte Geräte</string>
+    <string name="closed_chats_unknown_detail">Einige Chats konnten nicht geprüft werden, daher ist der Grund noch unbekannt. Öffne Geräte später erneut.</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="one">%1$d Chat kann gerade keine verknüpften Geräte aufnehmen</item>
+        <item quantity="other">%1$d Chats können gerade keine verknüpften Geräte aufnehmen</item>
+    </plurals>
 </resources>

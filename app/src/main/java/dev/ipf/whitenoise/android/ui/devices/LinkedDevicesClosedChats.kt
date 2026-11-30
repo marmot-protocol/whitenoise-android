@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,7 +26,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
-import kotlinx.coroutines.launch
 
 internal const val LINKED_DEVICES_READY_CHATS_TAG = "linked_devices.ready_chats"
 internal const val LINKED_DEVICES_ALLOW_READY_TAG = "linked_devices.allow_ready"
@@ -97,8 +95,10 @@ internal fun LazyListScope.linkedDevicesClosedChats(closed: LinkedDevicesClosedC
 }
 
 /**
- * How many closed chats wait on something else, one row per reason MDK gave, then those of MDK's [closedCount] that
- * already allow linked devices but cannot add another device now, with why. Reasons with no chats are left out.
+ * How many closed chats wait on something else, one row per reason MDK gave, archived ready chats left to their own
+ * details, then the rest of MDK's [closedCount]: chats that already allow linked devices but cannot add another
+ * device now, with why, or, when a chat's answer could not be read, chats whose reason is unknown. Reasons with no
+ * chats are left out.
  */
 private fun LazyListScope.waitingChats(
     breakdown: ClosedChatsBreakdown,
@@ -109,9 +109,11 @@ private fun LazyListScope.waitingChats(
             R.string.closed_chats_waiting_members to breakdown.waitingForMembers,
             R.string.closed_chats_waiting_admin to breakdown.waitingForAdmin,
             R.string.closed_chats_too_old to breakdown.tooOld,
+            R.string.closed_chats_ready_archived to breakdown.readyArchived,
         ).filter { (_, count) -> count > 0 }
     val cannotAdd = closedCount?.let(breakdown::cannotAddDevice) ?: 0
-    if (reasons.isEmpty() && cannotAdd == 0) return
+    val unknown = closedCount?.let(breakdown::unknown) ?: 0
+    if (reasons.isEmpty() && cannotAdd == 0 && unknown == 0) return
     item(key = "waiting-chats") {
         SettingsGroup(modifier = Modifier.testTag(LINKED_DEVICES_WAITING_CHATS_TAG)) {
             reasons.forEach { (text, count) ->
@@ -131,6 +133,16 @@ private fun LazyListScope.waitingChats(
                         title = pluralStringResource(R.plurals.closed_chats_cannot_add, cannotAdd, cannotAdd),
                         value = stringResource(R.string.closed_chats_cannot_add_detail),
                         modifier = Modifier.testTag(LINKED_DEVICES_CANNOT_ADD_TAG),
+                        leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
+                    )
+                }
+            }
+            if (unknown > 0) {
+                row("waiting.unknown") { context ->
+                    SettingsValue(
+                        context = context,
+                        title = pluralStringResource(R.plurals.closed_chats_unknown, unknown, unknown),
+                        value = stringResource(R.string.closed_chats_unknown_detail),
                         leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
                     )
                 }
@@ -167,7 +179,6 @@ internal fun rememberLinkedDevicesClosedChats(
     management: DeviceManagement,
 ): LinkedDevicesClosedChats {
     val closedCount = management.devices.counts.closedToLinkedDevices
-    val scope = rememberCoroutineScope()
     var reads by remember(account) { mutableIntStateOf(0) }
     var allowing by remember(account) { mutableStateOf(false) }
     var confirmOpen by rememberSaveable(account) { mutableStateOf(false) }
@@ -188,7 +199,8 @@ internal fun rememberLinkedDevicesClosedChats(
             onConfirm = {
                 confirmOpen = false
                 allowing = true
-                scope.launch {
+                // On the app's scope, as in Chat details, so leaving Devices does not stop a confirmed run midway.
+                appState.launchMutation {
                     try {
                         val allowed = appState.allowLinkedDevicesIn(account, ready.map { it.groupIdHex })
                         if (allowed > 0) management.refresh()

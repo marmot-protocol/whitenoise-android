@@ -41,4 +41,9 @@
     <plurals name="closed_chats_cannot_add">
         <item quantity="other">%1$d 个聊天允许已关联设备，但暂时无法再添加设备</item>
     </plurals>
+    <string name="closed_chats_ready_archived">已归档且可使用已关联设备的聊天</string>
+    <string name="closed_chats_unknown_detail">部分聊天无法检查，因此原因暂不明确。请稍后再打开“设备”。</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="other">%1$d 个聊天暂时无法添加已关联设备</item>
+    </plurals>
 </resources>

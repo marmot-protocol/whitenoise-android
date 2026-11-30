@@ -47,4 +47,10 @@
         <item quantity="one">%1$d sohbet bağlı cihazlara izin veriyor ama şu an başka cihaz ekleyemiyor</item>
         <item quantity="other">%1$d sohbet bağlı cihazlara izin veriyor ama şu an başka cihaz ekleyemiyor</item>
     </plurals>
+    <string name="closed_chats_ready_archived">Bağlı cihazlar için hazır arşivlenmiş sohbetler</string>
+    <string name="closed_chats_unknown_detail">Bazı sohbetler kontrol edilemedi, bu yüzden neden henüz bilinmiyor. Cihazlar’ı daha sonra yeniden aç.</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="one">%1$d sohbet şu an bağlı cihaz ekleyemiyor</item>
+        <item quantity="other">%1$d sohbet şu an bağlı cihaz ekleyemiyor</item>
+    </plurals>
 </resources>

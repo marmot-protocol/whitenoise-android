@@ -46,9 +46,25 @@
         ]
       },
       {
+        "surface": "R.plurals.closed_chats_unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.plurals.closed_chats_unknown",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
         "surface": "R.string.closed_chats_cannot_add_detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
         "anchor": "R.string.closed_chats_cannot_add_detail",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "R.string.closed_chats_ready_archived",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.closed_chats_ready_archived",
         "test_ids": [
           "SET-092"
         ]
@@ -73,6 +89,14 @@
         "surface": "R.string.closed_chats_too_old",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
         "anchor": "R.string.closed_chats_too_old",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "R.string.closed_chats_unknown_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.closed_chats_unknown_detail",
         "test_ids": [
           "SET-092"
         ]

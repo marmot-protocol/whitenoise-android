@@ -47,4 +47,10 @@
         <item quantity="one">%1$d chat consente i dispositivi collegati ma ora non può aggiungerne un altro</item>
         <item quantity="other">%1$d chat consentono i dispositivi collegati ma ora non possono aggiungerne un altro</item>
     </plurals>
+    <string name="closed_chats_ready_archived">Chat archiviate pronte per i dispositivi collegati</string>
+    <string name="closed_chats_unknown_detail">Non è stato possibile controllare alcune chat, quindi il motivo non è ancora noto. Riapri Dispositivi più tardi.</string>
+    <plurals name="closed_chats_unknown">
+        <item quantity="one">%1$d chat non può aggiungere dispositivi collegati al momento</item>
+        <item quantity="other">%1$d chat non possono aggiungere dispositivi collegati al momento</item>
+    </plurals>
 </resources>

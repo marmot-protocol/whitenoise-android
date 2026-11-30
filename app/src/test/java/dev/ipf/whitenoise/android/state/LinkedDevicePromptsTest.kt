@@ -119,6 +119,31 @@ class LinkedDevicePromptsTest {
         assertEquals(0, breakdown.cannotAddDevice(1))
     }
 
+    /** With a chat whose answer could not be read, the chats MDK counts beyond the list have an unknown reason. */
+    @Test
+    fun anUnreadAnswerMakesTheUnlistedReasonUnknown() {
+        val breakdown =
+            ClosedChatsBreakdown(listOf(ClosedChat("a", "A", AccountDevicesActivationFfi.NOT_ADMIN)), unreadable = 1)
+        assertEquals(0, breakdown.cannotAddDevice(3))
+        assertEquals(2, breakdown.unknown(3))
+        assertEquals(0, ClosedChatsBreakdown(breakdown.chats).unknown(3))
+    }
+
+    /** Archived ready chats are counted but never offered to the irreversible bulk action. */
+    @Test
+    fun archivedReadyChatsStayOutOfTheBulkAction() {
+        val breakdown =
+            ClosedChatsBreakdown(
+                listOf(
+                    ClosedChat("a", "A", AccountDevicesActivationFfi.ELIGIBLE),
+                    ClosedChat("b", "B", AccountDevicesActivationFfi.ELIGIBLE, archived = true),
+                ),
+            )
+        assertEquals(listOf("a"), breakdown.ready.map { it.groupIdHex })
+        assertEquals(1, breakdown.readyArchived)
+        assertEquals(0, breakdown.cannotAddDevice(2))
+    }
+
     /** Allowing linked devices anywhere advances one shared mark, so counts read elsewhere are read again. */
     @Test
     fun allowingLinkedDevicesAdvancesTheSharedMark() {
