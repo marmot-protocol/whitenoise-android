@@ -66,19 +66,28 @@ class SettingsPageMorphCaptureTest {
         assertRecords(dark = true, amoled = true, motion = false, expected = true)
     }
 
+    /** A secure window never records in AMOLED either, nor watches the viewport for a recording it can't make. */
+    @Test
+    fun amoledSecureWindowNeverRecordsOrReadsTheViewport() {
+        assertRecords(dark = true, amoled = true, secure = true, expected = false)
+    }
+
     /** Checks whether a settled page draw reads the viewport and records a Picture for the given theme. */
     private fun assertRecords(
         dark: Boolean,
         amoled: Boolean,
         motion: Boolean = true,
+        secure: Boolean = false,
         expected: Boolean,
     ) {
         val morph = SettingsCardMorph(fullScreen = true)
+        val release = if (secure) morph.holdSecure() else null
         mount(morph, dark, amoled, motion)
         rule.onRoot().captureToImage()
         rule.runOnIdle {
             assertEquals("recorded", expected, requireNotNull(morph.page).hasSettledPicture)
             assertEquals("viewport read while drawing", expected, inputReads > 0)
+            release?.invoke()
         }
     }
 }

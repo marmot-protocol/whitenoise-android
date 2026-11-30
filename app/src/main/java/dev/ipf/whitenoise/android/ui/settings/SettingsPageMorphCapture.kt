@@ -34,14 +34,15 @@ internal fun SettingsPageMorph.capturesAtRest(inputs: Any?) = captureInputs == n
 
 /**
  * Publishes the capture inputs to [SettingsPageMorph.restingCaptureInputs] each time they hold still for one
- * frame, while [capturing] allows a recording. A value that changed again by then is left for its own settle.
+ * frame, while [capturing] allows a recording. A value that changed again by then is left for its own settle, and
+ * a page without capture inputs, or one that may not record, does no work at all.
  */
 internal suspend fun SettingsPageMorph.publishRestingCaptureInputs(capturing: () -> Boolean) {
-    snapshotFlow { if (capturing()) captureInputs?.invoke() else NoRestingCaptureInputs }
+    snapshotFlow { captureInputs?.takeIf { capturing() }?.invoke() ?: NoRestingCaptureInputs }
         .collectLatest { inputs ->
             if (inputs === NoRestingCaptureInputs) return@collectLatest
             withFrameNanos { }
-            if (captureInputs?.invoke() == inputs) restingCaptureInputs = inputs
+            if (capturing() && captureInputs?.invoke() == inputs) restingCaptureInputs = inputs
         }
 }
 
@@ -83,6 +84,7 @@ private class SettingsPageCaptureAtRestNode(
         job?.cancel()
         val page = morph.page ?: return
         val owner = morph
-        if (isAttached) job = coroutineScope.launch { page.publishRestingCaptureInputs { owner.captureContent } }
+        val capturing = { owner.captureContent && owner.recording }
+        if (isAttached) job = coroutineScope.launch { page.publishRestingCaptureInputs(capturing) }
     }
 }

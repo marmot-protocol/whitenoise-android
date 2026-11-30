@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +78,7 @@ internal class SettingsCardMorph(
     private var from: List<SettingsMorphCard> = emptyList()
     private var fan = false
     private var gather: Rect? = null
-    private var secureHolds = 0
+    private var secureHolds by mutableIntStateOf(0)
     var captureContent by mutableStateOf(true)
 
     /** The top-level Settings frame a host's container closes with; purged by every secure hold. */
