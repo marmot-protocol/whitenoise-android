@@ -19,6 +19,14 @@
           "MSG-021",
           "CON-033"
         ]
+      },
+      {
+        "surface": "Timeline open waits for running message search before its bounded read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineSession.kt",
+        "anchor": "awaitMessageSearchIdle()",
+        "test_ids": [
+          "FIND-023"
+        ]
       }
     ]
   },

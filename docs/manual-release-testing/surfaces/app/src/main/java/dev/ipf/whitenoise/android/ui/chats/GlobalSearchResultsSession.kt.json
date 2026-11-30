@@ -21,6 +21,16 @@
           "FIND-018"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Message search reads run one at a time under the shared native search gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsSession.kt",
+        "anchor": "messageSearchNativeGate.read {",
+        "test_ids": [
+          "FIND-023"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
