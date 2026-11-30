@@ -72,9 +72,11 @@ internal data class FriendsOnMarmotState(
  * Poll and retry cadence around MDK's refresh limits at the pinned MarmotKit: `MAX_FOLLOW_AVAILABILITY_TARGETS` (100
  * follows per refresh) and `FOLLOW_AVAILABILITY_REFRESH_CADENCE` (60 seconds per account). MDK enforces the cadence by
  * answering THROTTLED; [roundGapMillis] only avoids asking early, and [throttleBudgetMillis] must exceed the cadence.
+ * [pollMillis] paces status reads during a round and [rowRereadMillis] the full row reads for its progress.
  */
 internal data class FriendsOnMarmotTiming(
     val pollMillis: Long = 1_500,
+    val rowRereadMillis: Long = 6_000,
     val roundGapMillis: Long = 61_000,
     val throttleRetryMillis: Long = 10_000,
     val throttleBudgetMillis: Long = 70_000,

@@ -204,11 +204,21 @@ class FriendsOnMarmotDiscoveryTest {
             assertEquals(listOf(hex(0)), discovery.state.value.readyIds)
         }
 
-    /** Progress comes from MDK's round status; the rows are paged again only when MDK reports a new ready follow. */
+    /**
+     * Counts come from the rows, so a recheck of a follow already counted is not counted twice. A round's progress
+     * rereads them at most every rowRereadMillis; a new ready follow rereads them at once.
+     */
     @Test
-    fun pollingShowsRoundProgressAndRereadsRowsOnlyForNewReadyFollows() =
+    fun pollingRereadsRowsForNewReadyFollowsAndThrottlesProgressReads() =
         runTest {
-            val reader = FakeReader(List(3) { row(it, UNKNOWN, checkedAt = null) })
+            val reader =
+                FakeReader(
+                    listOf(
+                        row(0, NOT_FOUND, checkedAt = 1uL, freshUntil = ULong.MAX_VALUE),
+                        row(1, NOT_FOUND, checkedAt = 1uL, freshUntil = ULong.MAX_VALUE),
+                        row(2, UNKNOWN, checkedAt = null),
+                    ),
+                )
             val running = FollowAvailabilityRefreshPhaseFfi.RUNNING
             reader.statusValue =
                 status(FollowAvailabilityRefreshPhaseFfi.COMPLETE, operationId = 5uL, completed = 3u, ready = 3u)
@@ -222,21 +232,27 @@ class FriendsOnMarmotDiscoveryTest {
             discovery.start()
             runCurrent()
             val reads = reader.pageCursors.size
-            advanceTimeBy(TIMING.pollMillis + 1)
-            assertEquals("the earlier operation's counts are not this round's", 0, discovery.state.value.checked)
-            assertEquals(reads, reader.pageCursors.size)
+            assertEquals(2, discovery.state.value.checked)
+            advanceTimeBy(TIMING.rowRereadMillis + 1)
+            assertEquals("the earlier operation's counts are not this round's", reads, reader.pageCursors.size)
 
+            // MDK rechecks a follow already counted while the unchecked one is still running.
             reader.statusValue = status(running, operationId = 6uL, completed = 1u)
             advanceTimeBy(TIMING.pollMillis)
-            assertEquals(1, discovery.state.value.checked)
-            assertEquals(reads, reader.pageCursors.size)
-
-            reader.rows = listOf(row(0, READY, checkedAt = now()), row(1, NOT_FOUND, checkedAt = now()), reader.rows[2])
-            reader.statusValue = status(running, operationId = 6uL, completed = 2u, ready = 1u)
-            advanceTimeBy(TIMING.pollMillis)
-            assertEquals(listOf(hex(0)), discovery.state.value.readyIds)
-            assertEquals(2, discovery.state.value.checked)
             assertEquals(reads + 1, reader.pageCursors.size)
+            assertEquals(2, discovery.state.value.checked)
+            advanceTimeBy(TIMING.rowRereadMillis - TIMING.pollMillis)
+            assertEquals(reads + 1, reader.pageCursors.size)
+
+            reader.rows = listOf(reader.rows[0], reader.rows[1], row(2, READY, checkedAt = now()))
+            reader.statusValue = status(running, operationId = 6uL, completed = 2u, ready = 1u)
+            reader.pageFailure = MarmotKitException.Runtime("offline")
+            advanceTimeBy(TIMING.pollMillis)
+            assertEquals(emptyList<String>(), discovery.state.value.readyIds)
+            reader.pageFailure = null
+            advanceTimeBy(TIMING.pollMillis)
+            assertEquals("a failed reread is retried", listOf(hex(2)), discovery.state.value.readyIds)
+            assertEquals(3, discovery.state.value.checked)
             assertEquals(FriendsOnMarmotPhase.Checking, discovery.state.value.phase)
             discovery.stop()
         }

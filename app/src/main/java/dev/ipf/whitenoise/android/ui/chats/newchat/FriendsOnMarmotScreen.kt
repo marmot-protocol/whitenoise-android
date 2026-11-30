@@ -91,7 +91,7 @@ private fun friendsOnMarmotPeople(
 ): List<NewMessagePerson> {
     val revision = appState.profileRevisionForCompose
     val locale = LocalConfiguration.current.locales[0]
-    return remember(readyIds, revision, locale) {
+    return remember(appState, readyIds, revision, locale) {
         val collator = Collator.getInstance(locale)
         readyIds
             .map { hex ->

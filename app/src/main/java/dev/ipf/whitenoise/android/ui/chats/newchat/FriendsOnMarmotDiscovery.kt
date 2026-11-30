@@ -153,7 +153,7 @@ internal class FriendsOnMarmotDiscovery(
         var throttledMillis = 0L
         var gaveUp = false
         while (!gaveUp && followAvailabilityWantsRound(summary, rounds)) {
-            val status = refreshOnce(current, sessionStart, summary)
+            val status = refreshOnce(current, sessionStart)
             when (status.phase) {
                 FollowAvailabilityRefreshPhaseFfi.THROTTLED -> {
                     gaveUp = throttledMillis >= timing.throttleBudgetMillis
@@ -186,14 +186,13 @@ internal class FriendsOnMarmotDiscovery(
     }
 
     /**
-     * Awaits one MDK refresh while polling its status from [before], the rows read when the round began; an earlier
-     * screen's cancel lands first. A thrown failure still publishes the rows MDK committed before it.
+     * Awaits one MDK refresh while polling its progress; an earlier screen's cancel lands first. A thrown failure still
+     * publishes the rows MDK committed before it.
      */
     @Suppress("TooGenericExceptionCaught") // Rethrown after the reread.
     private suspend fun refreshOnce(
         current: Long,
         sessionStart: Long,
-        before: FollowAvailabilitySummary,
     ): FollowAvailabilityRefreshStatusFfi {
         cleanup.awaitPending()
         val refresh = InFlightRefresh(baseline = reader.status().operationId)
@@ -201,7 +200,7 @@ internal class FriendsOnMarmotDiscovery(
         inFlight = refresh
         try {
             return coroutineScope {
-                val poll = launch { pollRound(current, sessionStart, before, refresh.baseline) }
+                val poll = launch { pollRound(current, sessionStart, refresh.baseline) }
                 try {
                     reader.refresh()
                 } catch (cancelled: CancellationException) {
@@ -219,45 +218,51 @@ internal class FriendsOnMarmotDiscovery(
     }
 
     /**
-     * Shows a running round's progress from MDK's refresh status, which counts only this round's follows, added to
-     * [before]. The rows are reread only when MDK reports more ready follows, so a long follow list is not paged on
-     * every tick. A status for [baseline], the operation before this refresh, is not this round's.
+     * Follows a running round through MDK's refresh status, whose counts cover only this round and may include follows
+     * already counted as checked, so the page-wide counts always come from the rows. The rows are reread at once when
+     * MDK reports a new ready follow, and otherwise at most every [FriendsOnMarmotTiming.rowRereadMillis] while the
+     * round moves, so a long follow list is not paged on every poll. A status for [baseline], the operation before this
+     * refresh, is not this round's, and a failed reread is retried on the next poll.
      */
     private suspend fun pollRound(
         current: Long,
         sessionStart: Long,
-        before: FollowAvailabilitySummary,
         baseline: ULong?,
     ) {
         var readyRead = 0u
+        var completedRead = 0u
+        var sinceRead = 0L
         while (true) {
             delay(timing.pollMillis)
+            sinceRead += timing.pollMillis
             val status = reader.statusOrNull()
             if (status != null && status.operationId != null && status.operationId != baseline) {
-                if (status.ready > readyRead) {
+                val newReady = status.ready > readyRead
+                val moved = status.completed > completedRead && sinceRead >= timing.rowRereadMillis
+                if ((newReady || moved) && publishQuietly(current, sessionStart, phase = null)) {
                     readyRead = status.ready
-                    publishQuietly(current, sessionStart, phase = null)
+                    completedRead = status.completed
+                    sinceRead = 0L
                 }
-                val checked = before.total - before.needsCheck + minOf(status.completed.toInt(), before.needsCheck)
-                update(current) { it.copy(checked = maxOf(it.checked, checked)) }
             }
         }
     }
 
-    /** A best-effort read; a missed one is replaced by the next poll or the round's final read. */
+    /** A best-effort read, true when it published; a missed one is replaced by a later poll or the round's end. */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun publishQuietly(
         current: Long,
         sessionStart: Long,
         phase: FriendsOnMarmotPhase?,
-    ) {
+    ): Boolean =
         try {
             readAndPublish(current, sessionStart, phase)
+            true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            false
         }
-    }
 
     /** Reads every row and publishes the counts; a null [phase] keeps the current one. */
     private suspend fun readAndPublish(
