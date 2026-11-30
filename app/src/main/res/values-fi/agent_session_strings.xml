@@ -80,4 +80,14 @@
     <string name="agent_selector_description_unknown">%1$s. Agentin valinnat</string>
     <string name="composer_agent_commands">Agenttien komennot</string>
     <string name="agent_command_insert">Lisää komento</string>
+    <string name="agent_question_secret_kept">Tässä keskustelussa ovat vain sinä ja agentti, ja se säilyttää vastauksesi historiassaan.</string>
+    <string name="agent_question_secret_hint">Vastauksesi (yksityinen tässä keskustelussa)</string>
+    <string name="agent_question_answered_secret">Vastattu</string>
+    <string name="agent_needs_you">%1$s tarvitsee sinua</string>
+    <plurals name="agent_needs_you_many">
+        <item quantity="one">%1$d pyyntö tarvitsee sinua</item>
+        <item quantity="other">%1$d pyyntöä tarvitsee sinua</item>
+    </plurals>
+    <string name="agent_needs_you_review">Tarkista</string>
+    <string name="agent_needs_you_review_description">Tarkista pyyntö: %1$s</string>
 </resources>

@@ -81,4 +81,15 @@
     <string name="agent_selector_description_unknown">%1$s. Options de l’agent</string>
     <string name="composer_agent_commands">Commandes d’agent</string>
     <string name="agent_command_insert">Insérer la commande</string>
+    <string name="agent_question_secret_kept">Seuls vous et l’agent êtes dans cette discussion, et il garde votre réponse dans son historique.</string>
+    <string name="agent_question_secret_hint">Votre réponse (privée dans cette discussion)</string>
+    <string name="agent_question_answered_secret">Réponse envoyée</string>
+    <string name="agent_needs_you">%1$s a besoin de vous</string>
+    <plurals name="agent_needs_you_many">
+        <item quantity="one">%1$d demande a besoin de vous</item>
+        <item quantity="many">%1$d de demandes ont besoin de vous</item>
+        <item quantity="other">%1$d demandes ont besoin de vous</item>
+    </plurals>
+    <string name="agent_needs_you_review">Examiner</string>
+    <string name="agent_needs_you_review_description">Examiner la demande de %1$s</string>
 </resources>

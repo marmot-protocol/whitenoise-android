@@ -82,4 +82,16 @@
     <string name="agent_selector_description_unknown">%1$s. Параметры агента</string>
     <string name="composer_agent_commands">Команды агента</string>
     <string name="agent_command_insert">Вставить команду</string>
+    <string name="agent_question_secret_kept">В этом чате только вы и агент, и он хранит ваш ответ в своей истории.</string>
+    <string name="agent_question_secret_hint">Ваш ответ (виден только в этом чате)</string>
+    <string name="agent_question_answered_secret">Ответ отправлен</string>
+    <string name="agent_needs_you">%1$s ждёт вас</string>
+    <plurals name="agent_needs_you_many">
+        <item quantity="one">%1$d запрос ждёт вас</item>
+        <item quantity="few">%1$d запроса ждут вас</item>
+        <item quantity="many">%1$d запросов ждут вас</item>
+        <item quantity="other">%1$d запроса ждут вас</item>
+    </plurals>
+    <string name="agent_needs_you_review">Открыть</string>
+    <string name="agent_needs_you_review_description">Открыть запрос от %1$s</string>
 </resources>

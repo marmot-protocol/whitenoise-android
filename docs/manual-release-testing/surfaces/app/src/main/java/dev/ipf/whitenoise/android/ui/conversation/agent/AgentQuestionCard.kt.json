@@ -12,11 +12,27 @@
         ]
       },
       {
+        "surface": "AgentAskedTextField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "fun AgentAskedTextField(",
+        "test_ids": [
+          "CON-074"
+        ]
+      },
+      {
         "surface": "AgentQuestionCard",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "fun AgentQuestionCard(",
         "test_ids": [
           "CON-058",
+          "CON-074"
+        ]
+      },
+      {
+        "surface": "AgentQuestionFootnote",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "fun AgentQuestionFootnote(",
+        "test_ids": [
           "CON-074"
         ]
       },

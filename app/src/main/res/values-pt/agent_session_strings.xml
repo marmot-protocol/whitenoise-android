@@ -81,4 +81,15 @@
     <string name="agent_selector_description_unknown">%1$s. Opções do agente</string>
     <string name="composer_agent_commands">Comandos do agente</string>
     <string name="agent_command_insert">Inserir comando</string>
+    <string name="agent_question_secret_kept">Só você e o agente estão neste chat, e ele guarda sua resposta no histórico dele.</string>
+    <string name="agent_question_secret_hint">Sua resposta (privada neste chat)</string>
+    <string name="agent_question_answered_secret">Respondida</string>
+    <string name="agent_needs_you">%1$s precisa de você</string>
+    <plurals name="agent_needs_you_many">
+        <item quantity="one">%1$d pedido precisa de você</item>
+        <item quantity="many">%1$d de pedidos precisam de você</item>
+        <item quantity="other">%1$d pedidos precisam de você</item>
+    </plurals>
+    <string name="agent_needs_you_review">Revisar</string>
+    <string name="agent_needs_you_review_description">Revisar o pedido de %1$s</string>
 </resources>

@@ -79,4 +79,13 @@
     <string name="agent_selector_description_unknown">%1$s。代理选项</string>
     <string name="composer_agent_commands">代理命令</string>
     <string name="agent_command_insert">插入命令</string>
+    <string name="agent_question_secret_kept">此聊天中只有你和代理，它会在自己的记录中保留你的回答。</string>
+    <string name="agent_question_secret_hint">你的回答（仅限此聊天）</string>
+    <string name="agent_question_answered_secret">已回答</string>
+    <string name="agent_needs_you">%1$s 需要你</string>
+    <plurals name="agent_needs_you_many">
+        <item quantity="other">%1$d 个请求需要你</item>
+    </plurals>
+    <string name="agent_needs_you_review">查看</string>
+    <string name="agent_needs_you_review_description">查看 %1$s 的请求</string>
 </resources>
