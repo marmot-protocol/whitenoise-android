@@ -92,6 +92,24 @@ class AgentComposerStopTest {
         composerStopTurn(items, canSendControls) != null &&
             composerShowsStop(text, attachments, editing, voice)
 
+    @Test
+    fun mergeKeepsTheHigherVersionPerRow() {
+        val window = listOf(turn("t1", CODEX, AgentItemState.Running))
+        val newer = turn("t1", CODEX, AgentItemState.Done).copy(version = 2)
+        assertEquals(listOf(newer), mergeAgentTurns(window, listOf(newer)))
+        val stale = turn("t1", CODEX, AgentItemState.Done).copy(version = 0)
+        assertEquals(window, mergeAgentTurns(window, listOf(stale)))
+    }
+
+    @Test
+    fun mergePlacesTurnsOutsideTheWindowFirst() {
+        val outside = turn("t0", CODEX, AgentItemState.Running)
+        val window = listOf(turn("t1", CLAUDE, AgentItemState.Done))
+        assertEquals(listOf(outside) + window, mergeAgentTurns(window, listOf(outside)))
+        assertEquals(window, mergeAgentTurns(window, emptyList()))
+        assertEquals(outside, composerStopTurn(mergeAgentTurns(window, listOf(outside)), true))
+    }
+
     private fun turn(
         rowId: String,
         agent: String,
