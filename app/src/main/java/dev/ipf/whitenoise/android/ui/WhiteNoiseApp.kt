@@ -48,7 +48,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
-import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
@@ -212,9 +211,7 @@ internal fun WhiteNoiseApp(
         )
     }
     val snackbarHostState = remember { SnackbarHostState() }
-    val cancelPersonalInvite: () -> Unit = {
-        inboundProfilePayload?.takeIf(PersonalInviteLink::isInviteUrl)?.let(onProfilePayloadHandled)
-    }
+    val cancelPersonalInvite = personalInviteCancellation(inboundProfilePayload, onProfilePayloadHandled)
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }

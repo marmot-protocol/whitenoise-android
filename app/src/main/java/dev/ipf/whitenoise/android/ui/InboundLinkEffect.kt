@@ -12,6 +12,14 @@ import dev.ipf.whitenoise.android.state.ProductObservation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.recordProductObservation
 
+internal fun personalInviteCancellation(
+    payload: String?,
+    onProfilePayloadHandled: (String) -> Unit,
+): () -> Unit =
+    {
+        payload?.takeIf(PersonalInviteLink::isInviteUrl)?.let(onProfilePayloadHandled)
+    }
+
 /** Settles the Activity's current link after startup and reports unsupported links once. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")

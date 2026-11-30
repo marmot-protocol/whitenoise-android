@@ -456,10 +456,7 @@ class MainActivity : AppCompatActivity() {
             ProfileIntentData(intent?.dataString.takeUnless { retainNotification }, retainPendingShareOnRecreation)
         pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData.payload)
         applyInboundRouting(parsedTarget, parsedShare, profileData.payload, lifecycleClass)
-        if (parsedTarget != null || parsedShare != null || profileData.isPersonalInvite) {
-            // Notification taps, shares and personal invitations are one-shot navigation requests.
-            // Replace the stored intent after parsing so activity recreation cannot
-            // replay the same target after the UI has already consumed it.
+        if (profileData.isOneShot(parsedTarget != null, parsedShare != null)) {
             setIntent(Intent(this, MainActivity::class.java))
         }
     }

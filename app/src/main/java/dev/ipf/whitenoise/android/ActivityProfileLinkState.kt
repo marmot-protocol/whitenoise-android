@@ -61,8 +61,14 @@ internal class ProfileIntentData(
     raw: String?,
     restoring: Boolean,
 ) {
-    val isPersonalInvite = raw?.let(PersonalInviteLink::isInviteUrl) == true
+    private val isPersonalInvite = raw?.let(PersonalInviteLink::isInviteUrl) == true
 
     // After recreation only saved pending state can represent the original personal invitation.
     val payload = raw.takeUnless { isPersonalInvite && restoring }
+
+    // Clear the stored intent for one-shot routes so Activity recreation cannot replay them.
+    fun isOneShot(
+        hasNotification: Boolean,
+        hasShare: Boolean,
+    ): Boolean = hasNotification || hasShare || isPersonalInvite
 }
