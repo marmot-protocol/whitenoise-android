@@ -65,14 +65,13 @@ internal fun rememberGroupAvatarPresentation(
             val storedMissing = remember { mutableStateOf(false) }
             val image by rememberRecoverableAvatar(
                 initialImage =
-                    privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef, storedOnly = true) },
+                    privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef) },
                 enabled = privateSource != null,
                 awaitCached = {
                     PrivateContactAvatarLoader.awaitCached(
                         checkNotNull(privateSource),
                         accountRef,
                         lifetime,
-                        storedOnly = true,
                     )
                 },
             ) {

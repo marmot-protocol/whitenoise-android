@@ -60,20 +60,18 @@ internal object PrivateContactAvatarLoader {
     }
 
     /**
-     * Reads cached pixels for an explicit displayed owner, or the live active owner when none is supplied. With
-     * [storedOnly], a handle whose stored picture exists never answers with its public fallback, so a caller that
-     * would keep that answer shows nothing until the stored picture is read.
+     * Reads cached pixels for an explicit displayed owner, or the live active owner when none is supplied. A handle
+     * whose stored picture exists answers only with that picture, never its public fallback: a caller keeps what it
+     * reads first, so the picture the override replaces must not appear while the stored one is read.
      */
     fun peek(
         source: String,
         accountRef: String? = null,
-        storedOnly: Boolean = false,
     ): ImageBitmap? {
         val selection = parse(source) ?: return null
         val current = currentReference(selection.first, accountRef)
-        val stored = current?.cacheKey?.let(AvatarImageLoader::cachedImage)
-        if (storedOnly && current != null) return stored
-        return stored ?: selection.second?.let(AvatarImageLoader::peek)
+        if (current != null) return AvatarImageLoader.cachedImage(current.cacheKey)
+        return selection.second?.let(AvatarImageLoader::peek)
     }
 
     /**
@@ -120,21 +118,20 @@ internal object PrivateContactAvatarLoader {
     }
 
     /**
-     * Adopts pixels another consumer publishes for this handle's stored picture or its public fallback,
-     * without reading the private file itself (#3557). Every wake goes back through [peek], so ownership is
-     * revalidated and another account's handle never adopts anything.
+     * Adopts pixels another consumer publishes for this handle's stored picture, or for its public fallback once no
+     * stored picture is selected, without reading the private file itself (#3557). Every wake goes back through
+     * [peek], so ownership is revalidated and another account's handle never adopts anything.
      */
     suspend fun awaitCached(
         source: String,
         accountRef: String? = null,
         lifetime: Long,
-        storedOnly: Boolean = false,
     ): ImageBitmap? {
         val selection = parse(source) ?: return null
         val stored = currentReference(selection.first, accountRef)?.cacheKey
-        val keys = if (storedOnly && stored != null) setOf(stored) else setOfNotNull(stored, selection.second)
+        val keys = stored?.let(::setOf) ?: setOfNotNull(selection.second)
         if (keys.isEmpty()) return null
-        return AvatarImageLoader.awaitPublication(keys, lifetime) { peek(source, accountRef, storedOnly) }
+        return AvatarImageLoader.awaitPublication(keys, lifetime) { peek(source, accountRef) }
     }
 
     /** Revalidates display ownership before resolving a newer immutable selection for a captured handle. */

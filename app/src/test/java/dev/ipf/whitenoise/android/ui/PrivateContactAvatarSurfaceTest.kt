@@ -203,7 +203,6 @@ class PrivateContactAvatarSurfaceTest {
             check(root.resolve(reference.owner).resolve(reference.fileName).delete())
         }
         AvatarImageLoader.clearStoredAvatars()
-        assertNull(AvatarImageLoader.cachedImage(reference.cacheKey))
         val asset =
             AvatarAssetFfi(
                 GROUP,
@@ -220,9 +219,13 @@ class PrivateContactAvatarSurfaceTest {
             // The private handle carries the public URL as its fallback, and that URL is already decoded.
             state.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER, null, "Maya", PUBLIC_URL))
             AvatarImageLoader.putCached(PUBLIC_URL, public)
-            check(PrivateContactAvatarLoader.isPrivate(checkNotNull(state.contactAvatarSource(PEER, OWNER))))
+            val source = checkNotNull(state.contactAvatarSource(PEER, OWNER))
+            check(PrivateContactAvatarLoader.isPrivate(source))
+            // Every reader of the handle, the row's nested Avatar included, withholds the cached public picture.
+            assertNull(AvatarImageLoader.peek(source))
         }
         val item = directChatItem(asset)
+        assertNull("the private picture is still only on disk", AvatarImageLoader.cachedImage(reference.cacheKey))
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WhiteNoiseTheme {
