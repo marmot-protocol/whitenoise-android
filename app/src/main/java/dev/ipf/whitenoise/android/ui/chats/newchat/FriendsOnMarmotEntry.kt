@@ -14,6 +14,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -31,19 +32,15 @@ internal class AppStateFollowAvailabilityReader(
     override suspend fun page(
         after: String?,
         limit: UInt,
-    ): FollowAvailabilityPageFfi = appState.marmotIo { followAvailabilityPage(accountRef, after, limit) }
+    ): FollowAvailabilityPageFfi = io { followAvailabilityPage(accountRef, after, limit) }
 
-    override suspend fun status(): FollowAvailabilityRefreshStatusFfi {
-        return appState.marmotIo { followAvailabilityStatus(accountRef) }
-    }
+    override suspend fun status(): FollowAvailabilityRefreshStatusFfi = io { followAvailabilityStatus(accountRef) }
 
-    override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi {
-        return appState.marmotIo { refreshFollowAvailability(accountRef) }
-    }
+    override suspend fun refresh(): FollowAvailabilityRefreshStatusFfi = io { refreshFollowAvailability(accountRef) }
 
-    override suspend fun cancel(operationId: ULong): Boolean {
-        return appState.marmotIo { cancelFollowAvailability(accountRef, operationId) }
-    }
+    override suspend fun cancel(operationId: ULong): Boolean = io { cancelFollowAvailability(accountRef, operationId) }
+
+    private suspend fun <T> io(call: suspend MarmotInterface.() -> T): T = appState.marmotIo(call)
 }
 
 /**
