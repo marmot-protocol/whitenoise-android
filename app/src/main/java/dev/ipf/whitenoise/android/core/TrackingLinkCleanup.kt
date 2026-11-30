@@ -45,10 +45,11 @@ internal fun cleanTrackingLinks(text: String): TrackingLinkCleanup {
         if (cleaned != null) {
             out.append(text, copied, start).append(cleaned)
             copied = end
-            links += CleanedTrackingLink(
-                original = text.substring(start, trimmedEnd),
-                cleaned = cleaned.removeSuffix(text.substring(trimmedEnd, end)),
-            )
+            links +=
+                CleanedTrackingLink(
+                    original = text.substring(start, trimmedEnd),
+                    cleaned = cleaned.removeSuffix(text.substring(trimmedEnd, end)),
+                )
         }
         pos = maxOf(end, start + 1)
     }
@@ -60,8 +61,24 @@ internal fun cleanTrackingLinks(text: String): TrackingLinkCleanup {
 /** Keys removed from every host. Entries ending in `_` match as prefixes. */
 private val GLOBAL_KEYS =
     listOf(
-        "utm_", "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "twclid",
-        "ttclid", "li_fat_id", "igshid", "mc_cid", "mc_eid", "yclid", "_hsenc", "_hsmi", "mkt_tok",
+        "utm_",
+        "fbclid",
+        "gclid",
+        "gclsrc",
+        "dclid",
+        "gbraid",
+        "wbraid",
+        "msclkid",
+        "twclid",
+        "ttclid",
+        "li_fat_id",
+        "igshid",
+        "mc_cid",
+        "mc_eid",
+        "yclid",
+        "_hsenc",
+        "_hsmi",
+        "mkt_tok",
     )
 
 /** Keys removed only on the listed hosts and their subdomains. */
@@ -94,8 +111,7 @@ private fun nextLinkStart(
     return -1
 }
 
-private fun isWordChar(c: Char): Boolean =
-    c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '/' || c == '.' || c == '@'
+private fun isWordChar(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "/.@"
 
 private fun startsWithAsciiIgnoreCase(
     text: String,
@@ -106,10 +122,10 @@ private fun startsWithAsciiIgnoreCase(
 private fun asciiLower(c: Char): Char = if (c in 'A'..'Z') c + ('a' - 'A') else c
 
 /** Unicode White_Space, the set Rust's `char::is_whitespace` uses; Kotlin's own differs at a few code points. */
-private fun isUnicodeWhitespace(c: Char): Boolean =
-    c.code in 0x09..0x0D || c.code == 0x20 || c.code == 0x85 || c.code == 0xA0 || c.code == 0x1680 ||
-        c.code in 0x2000..0x200A || c.code == 0x2028 || c.code == 0x2029 || c.code == 0x202F ||
-        c.code == 0x205F || c.code == 0x3000
+private val UNICODE_WHITESPACE: Set<Int> =
+    ((0x09..0x0D) + (0x2000..0x200A) + listOf(0x20, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000)).toSet()
+
+private fun isUnicodeWhitespace(c: Char): Boolean = c.code in UNICODE_WHITESPACE
 
 /**
  * The end of the link token that starts at [start], and the end of the link once trailing sentence punctuation
