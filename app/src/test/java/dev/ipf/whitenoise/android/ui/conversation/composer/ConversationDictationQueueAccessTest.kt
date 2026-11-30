@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
@@ -8,7 +9,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpCaptures
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionListener
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession
+import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as Session
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
@@ -72,11 +73,42 @@ class ConversationDictationQueueAccessTest {
     fun aLiveRecordingKeepsDictateClosedUntilItIsFinished() {
         val fixture = Fixture()
         val controller = fixture.controller
-        controller.state = ConversationDictationState.Listening(1L, fixture.target)
+        controller.state = ConversationDictationState.Listening(1L, fixture.target, 0L)
         controller.finishRequested = false
 
         assertFalse(controller.composerDictationOpen(ACCOUNT, GROUP))
         assertFalse(controller.composerDictationOpen(ACCOUNT, BOB))
+        assertFalse(controller.plusMenu(setOf(ComposerShortcut.Dictation), ACCOUNT, GROUP))
+    }
+
+    @Test
+    fun dictateReopensWhenTheFinishedRecorderReleasesTheMicrophoneLater() {
+        val fixture = Fixture()
+        fixture.platform.closeLater = true
+        val controller = fixture.controller
+        val dictateOpen = derivedStateOf { controller.composerDictationOpen(ACCOUNT, BOB) }
+
+        assertTrue(controller.queueDictation(ACCOUNT, BOB, null))
+        controller.paste()
+        assertFalse(dictateOpen.value)
+
+        fixture.platform.closeRecorders()
+        assertTrue(dictateOpen.value)
+        assertTrue(controller.queueDictation(ACCOUNT, BOB, null))
+    }
+
+    @Test
+    fun plusStaysOpenForAnUnpinnedDictateOnlyWhileItCanQueue() {
+        val controller = Fixture().controller
+        val menu = setOf(ComposerShortcut.Dictation, ComposerShortcut.Camera)
+
+        assertTrue(controller.plusMenu(menu, ACCOUNT, GROUP))
+        assertTrue(controller.plusMenu(menu, ACCOUNT, BOB))
+        assertFalse(controller.plusMenu(setOf(ComposerShortcut.Camera), ACCOUNT, GROUP))
+        assertTrue(controller.plusMenu(setOf(ComposerShortcut.Emoji), ACCOUNT, GROUP))
+
+        controller.finishRequested = false
+        assertFalse(controller.plusMenu(menu, ACCOUNT, GROUP))
     }
 
     @Test
@@ -126,6 +158,14 @@ class ConversationDictationQueueAccessTest {
     private class FakePlatform : ConversationDictationPlatform {
         val open = mutableSetOf<Long>()
         val adopted = mutableListOf<Long>()
+        var closeLater = false
+        private val closing = mutableListOf<() -> Unit>()
+
+        fun closeRecorders() {
+            val closures = closing.toList()
+            closing.clear()
+            closures.forEach { it() }
+        }
 
         override fun hasRecordAudioPermission() = true
 
@@ -141,7 +181,7 @@ class ConversationDictationQueueAccessTest {
                     sessionId: Long,
                     onClosed: () -> Unit,
                 ): Boolean {
-                    onClosed()
+                    if (closeLater) closing += onClosed else onClosed()
                     return sessionId in open
                 }
 
@@ -158,10 +198,8 @@ class ConversationDictationQueueAccessTest {
 
         override fun callerAudioHasPending() = true
 
-        override fun createSession(
-            listener: ConversationDictationRecognitionListener,
-        ): ConversationDictationRecognitionSession =
-            object : ConversationDictationRecognitionSession {
+        override fun createSession(listener: ConversationDictationRecognitionListener): Session =
+            object : Session {
                 override fun usesCallerAudioCapture() = true
 
                 override fun start() = Unit

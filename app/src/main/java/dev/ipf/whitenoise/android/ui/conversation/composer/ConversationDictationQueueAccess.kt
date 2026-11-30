@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.canQueueDictation
 import dev.ipf.whitenoise.android.audio.followUpRecordingFor
+import dev.ipf.whitenoise.android.state.ComposerShortcut
 
 /**
  * Whether this chat's composer may queue a recording behind dictations still being transcribed.
@@ -14,6 +15,15 @@ internal fun ConversationDictationController.queuesFromComposer(
     accountRef: String?,
     groupIdHex: String?,
 ): Boolean = accountRef != null && groupIdHex != null && canQueueDictation(accountRef, groupIdHex)
+
+/** Whether the Plus menu still offers something during a transaction: a draft edit, or a Dictate that can queue. */
+internal fun ConversationDictationController?.plusMenu(
+    hidden: Collection<ComposerShortcut>,
+    accountRef: String?,
+    groupIdHex: String?,
+): Boolean =
+    hidden.any { it in composerDraftEditShortcuts } ||
+        (ComposerShortcut.Dictation in hidden && this?.queuesFromComposer(accountRef, groupIdHex) == true)
 
 /** Dictate starts when no dictation is in progress, or queues behind the dictations still being transcribed. */
 internal fun ConversationDictationController?.composerDictationOpen(
