@@ -33,7 +33,7 @@ class FriendsOnMarmotScreenshotTest {
 
     @Test fun populatedLargeRtl() = capture("friends_on_marmot_populated_large_rtl", Populated, Theme.LargeRtl)
 
-    /** Between rounds with some results: determinate progress, the waiting line and the rows found so far. */
+    /** Checking with some results: the count and bar in the ready heading above the rows found so far. */
     @Test fun checkingSomeLight() = capture("friends_on_marmot_checking_some_light", CheckingSome)
 
     @Test fun checkingSomeAmoled() = capture("friends_on_marmot_checking_some_amoled", CheckingSome, Theme.Amoled)
@@ -41,7 +41,7 @@ class FriendsOnMarmotScreenshotTest {
     @Test
     fun checkingSomeLargeRtl() = capture("friends_on_marmot_checking_some_large_rtl", CheckingSome, Theme.LargeRtl)
 
-    /** Checking with nothing ready yet: progress and the looking line. */
+    /** Checking with nothing ready yet: the plain ready heading with its count and bar. */
     @Test fun checkingZeroLight() = capture("friends_on_marmot_checking_zero_light", CheckingZero)
 
     @Test fun checkingZeroAmoled() = capture("friends_on_marmot_checking_zero_amoled", CheckingZero, Theme.Amoled)
@@ -147,7 +147,7 @@ class FriendsOnMarmotScreenshotTest {
     private companion object {
         val Populated = Fixture(state(FriendsOnMarmotPhase.Done, total = 240, ready = 4), people(4))
         val CheckingSome =
-            Fixture(state(FriendsOnMarmotPhase.Waiting, total = 240, ready = 2, checked = 100), people(2))
+            Fixture(state(FriendsOnMarmotPhase.Checking, total = 240, ready = 2, checked = 100), people(2))
         val CheckingZero =
             Fixture(state(FriendsOnMarmotPhase.Checking, total = 120, ready = 0, checked = 20), emptyList())
         val NoneReady = Fixture(state(FriendsOnMarmotPhase.Done, total = 12, ready = 0), emptyList())

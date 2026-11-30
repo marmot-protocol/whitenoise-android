@@ -195,15 +195,20 @@ internal fun SettingsList(
     }
 }
 
-/** Section label above a settings group at the 32 dp heading line, announced as a heading. */
+/**
+ * Section label above a settings group at the 32 dp heading line, announced as a heading. [trailing] ends on the
+ * same line at the matching end inset.
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun SettingsSection(
     title: String,
     explanation: String? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     SectionHeader(
         text = title,
+        trailing = trailing,
         modifier = Modifier.explainOnLongPress(explanation?.let { Explanation(title, it) }),
         contentPadding =
             PaddingValues(

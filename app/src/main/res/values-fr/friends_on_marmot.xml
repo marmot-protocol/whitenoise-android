@@ -7,17 +7,6 @@
         <item quantity="many">%d prêtes à discuter</item>
         <item quantity="other">%d prêtes à discuter</item>
     </plurals>
-    <plurals name="friends_on_marmot_checking">
-        <item quantity="one">Vérification de %1$d sur %2$d personne suivie</item>
-        <item quantity="many">Vérification de %1$d sur %2$d personnes suivies</item>
-        <item quantity="other">Vérification de %1$d sur %2$d personnes suivies</item>
-    </plurals>
-    <string name="friends_on_marmot_continuing">Vérification des autres dans une minute</string>
-    <plurals name="friends_on_marmot_done_summary">
-        <item quantity="one">%1$d personne suivie sur %2$d est prête à discuter</item>
-        <item quantity="many">%1$d personnes suivies sur %2$d sont prêtes à discuter</item>
-        <item quantity="other">%1$d personnes suivies sur %2$d sont prêtes à discuter</item>
-    </plurals>
     <plurals name="friends_on_marmot_partial">
         <item quantity="one">Impossible de vérifier %d personne.</item>
         <item quantity="many">Impossible de vérifier %d personnes.</item>
@@ -26,7 +15,12 @@
     <string name="friends_on_marmot_try_again">Réessayer</string>
     <string name="friends_on_marmot_error">Impossible de vérifier qui est prêt à discuter.</string>
     <string name="friends_on_marmot_section_ready">Prêtes à discuter (%1$d)</string>
-    <string name="friends_on_marmot_looking">Recherche de personnes à qui écrire…</string>
+    <string name="friends_on_marmot_section_ready_empty">Prêtes à discuter</string>
+    <plurals name="friends_on_marmot_checked">
+        <item quantity="one">%1$d sur %2$d vérifiées</item>
+        <item quantity="many">%1$d sur %2$d vérifiées</item>
+        <item quantity="other">%1$d sur %2$d vérifiées</item>
+    </plurals>
     <string name="friends_on_marmot_no_follows_title">Vous ne suivez encore personne</string>
     <string name="friends_on_marmot_no_follows_message">Les personnes que vous suivez sur Nostr apparaissent ici quand elles sont prêtes à discuter.</string>
     <string name="friends_on_marmot_none_ready_title">Aucune personne suivie n\'est encore prête</string>

@@ -21,7 +21,6 @@ import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.text.Collator
 
@@ -90,8 +89,9 @@ private fun friendsOnMarmotPeople(
 }
 
 /**
- * Renders MDK's rows: empty states when nobody is followed or a complete check found no one ready, else status, a
- * Try again callout for follows left unanswered, the ready list and an explainer. A check or chat error always shows
+ * Renders MDK's rows: empty states when nobody is followed or a complete check found no one ready, else a Try again
+ * callout for follows left unanswered, the ready list under a heading that carries the check's progress, and an
+ * explainer. A check or chat error always shows
  * the list so its recovery stays reachable.
  */
 @Composable
@@ -119,7 +119,7 @@ internal fun FriendsOnMarmotContent(
     }
 }
 
-/** Status, any error or Try again callout, the ready rows and the explainer. */
+/** Any error or Try again callout, then the ready heading with its progress, the ready rows and the explainer. */
 @Composable
 @Suppress("FunctionNaming")
 private fun FriendsOnMarmotList(
@@ -135,14 +135,11 @@ private fun FriendsOnMarmotList(
         contentPadding = PaddingValues(bottom = WhiteNoiseSpacing.Section),
     ) {
         state.error?.let { item { InlineErrorBanner(it, actions.retry) } }
-        item { FriendsOnMarmotStatus(state, readyCount = people.size) }
         if (state.phase == FriendsOnMarmotPhase.Done && state.missing > 0) {
             item { FriendsOnMarmotPartialCallout(state.missing, actions.retry, busy) }
         }
         error?.let { item { StartChatErrorCard(it, actions.retryChat, actions.invite, actions.copyError) } }
-        if (people.isNotEmpty()) {
-            item { SettingsSection(stringResource(R.string.friends_on_marmot_section_ready, people.size)) }
-        }
+        item { FriendsOnMarmotHeader(state, readyCount = people.size) }
         itemsIndexed(people, key = { _, row -> row.candidate.accountIdHex }) { index, row ->
             FriendsOnMarmotPersonRow(
                 person = row,

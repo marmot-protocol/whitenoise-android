@@ -10,18 +10,6 @@
         <item quantity="one">%d ready to chat</item>
         <item quantity="other">%d ready to chat</item>
     </plurals>
-    <!-- Progress line while checking; %1$d people checked so far out of %2$d followed. Quantity follows %2$d. -->
-    <plurals name="friends_on_marmot_checking">
-        <item quantity="one">Checking %1$d of %2$d person you follow</item>
-        <item quantity="other">Checking %1$d of %2$d people you follow</item>
-    </plurals>
-    <!-- Shown under the progress line while the next batch waits for its turn. -->
-    <string name="friends_on_marmot_continuing">Checking the rest in a minute</string>
-    <!-- Finished summary; %1$d ready out of %2$d followed. Quantity follows %1$d. -->
-    <plurals name="friends_on_marmot_done_summary">
-        <item quantity="one">%1$d of %2$d people you follow is ready to chat</item>
-        <item quantity="other">%1$d of %2$d people you follow are ready to chat</item>
-    </plurals>
     <!-- Incomplete result: %d follows got no answer this time (relays did not respond or the check ran out of time). -->
     <plurals name="friends_on_marmot_partial">
         <item quantity="one">Couldn\'t check %d person.</item>
@@ -31,7 +19,13 @@
     <string name="friends_on_marmot_error">Couldn\'t check who\'s ready to chat.</string>
     <!-- Section heading above the list; %1$d is the number of people listed. -->
     <string name="friends_on_marmot_section_ready">Ready to chat (%1$d)</string>
-    <string name="friends_on_marmot_looking">Looking for people you can message…</string>
+    <!-- Ready heading before anyone is found ready. -->
+    <string name="friends_on_marmot_section_ready_empty">Ready to chat</string>
+    <!-- End of the ready heading; %1$d follows checked so far out of %2$d followed. Quantity follows %2$d. -->
+    <plurals name="friends_on_marmot_checked">
+        <item quantity="one">%1$d of %2$d checked</item>
+        <item quantity="other">%1$d of %2$d checked</item>
+    </plurals>
     <string name="friends_on_marmot_no_follows_title">You\'re not following anyone yet</string>
     <string name="friends_on_marmot_no_follows_message">People you follow on Nostr appear here when they\'re ready to chat.</string>
     <string name="friends_on_marmot_none_ready_title">No one you follow is ready yet</string>

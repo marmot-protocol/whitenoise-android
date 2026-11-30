@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,58 +26,60 @@ import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * Where the check stands: an indeterminate bar until the check starts and MDK's rows are read, a determinate bar while
- * checking, and the muted ready summary once done. A failed check, or a done one that found nobody ready while some
- * follows went unanswered, shows nothing here; its banner or Try again callout explains.
+ * The ready list's heading on the settings content line, with how many follows are checked at its end once MDK's
+ * rows are read. While a check runs, a bar spanning the same line tracks it; the bar is indeterminate until the rows
+ * are read and while the next batch waits its turn. Shown while checking or once anyone is ready, so a failed or
+ * unanswered check with nobody ready leaves the explanation to its banner or Try again callout.
  */
 @Composable
 @Suppress("FunctionNaming")
-internal fun FriendsOnMarmotStatus(
+internal fun FriendsOnMarmotHeader(
     state: FriendsOnMarmotState,
     readyCount: Int,
 ) {
-    val unansweredOnly = state.phase == FriendsOnMarmotPhase.Done && readyCount == 0 && state.missing > 0
-    if (state.phase == FriendsOnMarmotPhase.Failed || unansweredOnly) return
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Related)
-            .testTag("friends_on_marmot.status")
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-    ) {
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        val body = MaterialTheme.typography.bodyMedium
-        when {
-            state.phase == FriendsOnMarmotPhase.Done -> {
-                val summary =
-                    pluralStringResource(R.plurals.friends_on_marmot_done_summary, readyCount, readyCount, state.total)
-                Text(summary, color = muted, style = body)
-            }
-            state.phase == FriendsOnMarmotPhase.Idle || !state.loaded || state.total == 0 -> {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(stringResource(R.string.friends_on_marmot_looking), color = muted, style = body)
-            }
-            else -> {
+    val checking = state.phase != FriendsOnMarmotPhase.Done && state.phase != FriendsOnMarmotPhase.Failed
+    if (!checking && readyCount == 0) return
+    val counted = state.loaded && state.total > 0
+    Column(Modifier.fillMaxWidth().testTag("friends_on_marmot.status")) {
+        SettingsSection(
+            title =
+                if (readyCount > 0) {
+                    stringResource(R.string.friends_on_marmot_section_ready, readyCount)
+                } else {
+                    stringResource(R.string.friends_on_marmot_section_ready_empty)
+                },
+            trailing = if (counted) ({ FriendsOnMarmotCheckedCount(state) }) else null,
+        )
+        if (checking) {
+            val bar =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset)
+                    .padding(bottom = WhiteNoiseSpacing.Related)
+            if (counted && state.phase == FriendsOnMarmotPhase.Checking) {
                 val progress = state.checked.toFloat() / state.total
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                Text(
-                    pluralStringResource(R.plurals.friends_on_marmot_checking, state.total, state.checked, state.total),
-                    style = body,
-                )
-                if (state.phase == FriendsOnMarmotPhase.Waiting) {
-                    Text(stringResource(R.string.friends_on_marmot_continuing), color = muted, style = body)
-                }
-                if (readyCount == 0) {
-                    Text(stringResource(R.string.friends_on_marmot_looking), color = muted, style = body)
-                }
+                LinearProgressIndicator(progress = { progress }, modifier = bar)
+            } else {
+                LinearProgressIndicator(bar)
             }
         }
     }
+}
+
+@Composable
+@Suppress("FunctionNaming")
+private fun FriendsOnMarmotCheckedCount(state: FriendsOnMarmotState) {
+    Text(
+        text = pluralStringResource(R.plurals.friends_on_marmot_checked, state.total, state.checked, state.total),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelMedium,
+    )
 }
 
 /** The follows this visit could not answer for, with Try again starting a fresh check. */

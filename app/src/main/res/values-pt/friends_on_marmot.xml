@@ -7,17 +7,6 @@
         <item quantity="many">%d prontas para conversar</item>
         <item quantity="other">%d prontas para conversar</item>
     </plurals>
-    <plurals name="friends_on_marmot_checking">
-        <item quantity="one">Verificando %1$d de %2$d pessoa que você segue</item>
-        <item quantity="many">Verificando %1$d de %2$d pessoas que você segue</item>
-        <item quantity="other">Verificando %1$d de %2$d pessoas que você segue</item>
-    </plurals>
-    <string name="friends_on_marmot_continuing">O restante será verificado em um minuto</string>
-    <plurals name="friends_on_marmot_done_summary">
-        <item quantity="one">%1$d de %2$d pessoas que você segue está pronta para conversar</item>
-        <item quantity="many">%1$d de %2$d pessoas que você segue estão prontas para conversar</item>
-        <item quantity="other">%1$d de %2$d pessoas que você segue estão prontas para conversar</item>
-    </plurals>
     <plurals name="friends_on_marmot_partial">
         <item quantity="one">Não foi possível verificar %d pessoa.</item>
         <item quantity="many">Não foi possível verificar %d pessoas.</item>
@@ -26,7 +15,12 @@
     <string name="friends_on_marmot_try_again">Tentar de novo</string>
     <string name="friends_on_marmot_error">Não foi possível verificar quem está pronto para conversar.</string>
     <string name="friends_on_marmot_section_ready">Prontas para conversar (%1$d)</string>
-    <string name="friends_on_marmot_looking">Procurando pessoas para quem você pode escrever…</string>
+    <string name="friends_on_marmot_section_ready_empty">Prontas para conversar</string>
+    <plurals name="friends_on_marmot_checked">
+        <item quantity="one">%1$d de %2$d verificadas</item>
+        <item quantity="many">%1$d de %2$d verificadas</item>
+        <item quantity="other">%1$d de %2$d verificadas</item>
+    </plurals>
     <string name="friends_on_marmot_no_follows_title">Você ainda não segue ninguém</string>
     <string name="friends_on_marmot_no_follows_message">As pessoas que você segue no Nostr aparecem aqui quando estiverem prontas para conversar.</string>
     <string name="friends_on_marmot_none_ready_title">Ninguém que você segue está pronto ainda</string>
