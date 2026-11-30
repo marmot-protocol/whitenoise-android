@@ -20,7 +20,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphCard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
@@ -47,57 +49,61 @@ internal fun rememberSettingsRouteClick(
     val morph = LocalSettingsCardMorph.current ?: return Modifier to onClick
     val page = morph.page ?: return Modifier to onClick
     val view = LocalView.current
-    val bounds = remember(page) { arrayOf(Rect.Zero) }
+    val coordinates = remember(page) { arrayOfNulls<LayoutCoordinates>(1) }
     val token = remember(page, routeKey) { Any() }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    val endpoint = remember(page, token) { arrayOfNulls<SettingsRouteEndpoint>(1) }
     val attached = remember(page, token) { booleanArrayOf(true) }
     DisposableEffect(page, token) {
         attached[0] = true
         onDispose { attached[0] = false }
     }
-    return Modifier
-        .onGloballyPositioned {
-            val rect = it.fullSettingsMorphBounds(view)
-            val visible = it.motionBoundsOnScreen(view)
-            bounds[0] = rect.takeUnless { visible.isEmpty }?.takeUnless { it.isEmpty } ?: Rect.Zero
-            if (context != null && !rect.isEmpty) {
-                val destination = checkNotNull(routeKey)
-                val shape = context.shapes.shape
-                val corners =
-                    when (val outline = shape.createOutline(rect.size, direction, density)) {
-                        is Outline.Rounded -> outline.roundRect
-                        else -> RoundRect(Rect(Offset.Zero, rect.size))
-                    }
-                val measured =
-                    SettingsRouteEndpoint(
-                        destination,
-                        destination,
-                        rect,
-                        corners,
-                        context.containerColor,
-                        context.borderColor,
-                        (shape as? ConnectedRowShape)?.first ?: true,
-                        (shape as? ConnectedRowShape)?.last ?: true,
-                        if (context.borderColor.isSpecified) {
-                            amoledRowSeamColor(
-                                context.borderColor,
-                            )
-                        } else {
-                            context.borderColor
-                        },
-                        visibleBounds = visible,
-                    )
-                endpoint[0] = measured
-            }
-        } to {
+    // Placement runs on every scroll frame; read the row's geometry only when it is activated.
+    return Modifier.onGloballyPositioned { coordinates[0] = it } to {
         if (attached[0]) {
-            page.pendingOrigin = bounds[0].takeUnless { it.isEmpty }
-            page.pendingEndpoint = endpoint[0]
+            val measured = coordinates[0]?.takeIf { it.isAttached }
+            val visible = measured?.motionBoundsOnScreen(view) ?: Rect.Zero
+            val rect = measured?.fullSettingsMorphBounds(view, visible) ?: Rect.Zero
+            page.pendingOrigin = rect.takeUnless { visible.isEmpty || it.isEmpty }
+            page.pendingEndpoint =
+                if (context != null && !rect.isEmpty) {
+                    settingsRouteEndpoint(checkNotNull(routeKey), context, rect, visible, direction, density)
+                } else {
+                    null
+                }
             onClick()
         }
     }
+}
+
+/** The activating row's outline at [rect], as the route transition starting now will morph from it. */
+@Suppress("LongParameterList") // One endpoint; its inputs belong together.
+private fun settingsRouteEndpoint(
+    destination: Any,
+    context: SettingsRowContext,
+    rect: Rect,
+    visible: Rect,
+    direction: LayoutDirection,
+    density: Density,
+): SettingsRouteEndpoint {
+    val shape = context.shapes.shape
+    val corners =
+        when (val outline = shape.createOutline(rect.size, direction, density)) {
+            is Outline.Rounded -> outline.roundRect
+            else -> RoundRect(Rect(Offset.Zero, rect.size))
+        }
+    return SettingsRouteEndpoint(
+        destination,
+        destination,
+        rect,
+        corners,
+        context.containerColor,
+        context.borderColor,
+        (shape as? ConnectedRowShape)?.first ?: true,
+        (shape as? ConnectedRowShape)?.last ?: true,
+        if (context.borderColor.isSpecified) amoledRowSeamColor(context.borderColor) else context.borderColor,
+        visibleBounds = visible,
+    )
 }
 
 /** A caller declares the actual native group; absent outlines never acquire synthetic chrome. */
@@ -213,8 +219,10 @@ internal fun rememberSettingsNativeRow(
 }
 
 /** Layout origin and size retain a partially clipped row's actual bottom and seam. */
-private fun LayoutCoordinates.fullSettingsMorphBounds(view: View): Rect {
-    val clipped = motionBoundsOnScreen(view)
+private fun LayoutCoordinates.fullSettingsMorphBounds(
+    view: View,
+    clipped: Rect = motionBoundsOnScreen(view),
+): Rect {
     val offset = clipped.topLeft - boundsInWindow().topLeft
     return Rect(
         localToWindow(Offset.Zero) + offset,

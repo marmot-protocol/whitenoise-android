@@ -286,6 +286,7 @@ class ComposeHotPathCoverageTest {
         val swipe = source("conversation/messages/MessageReplySwipe.kt").flat()
         val bubble = source("conversation/messages/MessageBubble.kt").flat()
         val demo = source("settings/LearnMessageDemo.kt").flat()
+        val settingsRoute = source("settings/SettingsPageMorphRegistration.kt").flat()
 
         // Each callback body must be exactly one coordinate assignment, so any bounds read added to it fails here.
         val placementOnlyCallbacks =
@@ -294,6 +295,8 @@ class ComposeHotPathCoverageTest {
                 "ChatRow drag-selection row" to
                     (chatRow to "}.onGloballyPositioned { rowCoordinates[0] = it } } else {"),
                 "measured control" to (control to "Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
+                "settings route row" to
+                    (settingsRoute to "return Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
                 "reply-swipe row" to
                     (
                         swipe to
