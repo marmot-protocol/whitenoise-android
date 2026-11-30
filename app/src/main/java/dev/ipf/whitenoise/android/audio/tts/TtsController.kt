@@ -15,38 +15,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-internal interface TtsSpeechEngine {
-    val effectiveLocale: Locale? get() = null
-
-    fun setLanguage(locale: Locale): Int
-
-    fun setSpeechRate(rate: Float)
-
-    fun setCallbacks(
-        onStart: (String?) -> Unit,
-        onDone: (String?) -> Unit,
-        onError: (String?, Int) -> Unit,
-        onRangeStart: (String?, Int, Int, Int) -> Unit,
-        onStop: (String?, Boolean) -> Unit,
-    )
-
-    fun clearCallbacks()
-
-    fun speak(
-        text: String,
-        utteranceId: String,
-    ): Int
-
-    /** Submits an utterance with a bounded per-utterance volume override. */
-    fun speak(
-        text: String,
-        utteranceId: String,
-        volume: Float,
-    ): Int = speak(text, utteranceId)
-
-    fun stop()
-}
-
 internal interface TtsAudioFocus {
     fun acquire(
         onFocusLoss: () -> Unit,
@@ -212,8 +180,12 @@ class TtsController internal constructor(
 
     /** Prepared starts applying their language off this lock. A newer start, a stop or a silence ends a claim. */
     private val preflights =
-        TtsStartPreflights(preparationRequests, preparationDispatcher, this, this.audioFocus) { speaking, mode ->
-            restorePreviousFocusIfNeeded(speaking, mode)
+        TtsStartPreflights(preparationRequests, preparationDispatcher, this, this.audioFocus) { focus ->
+            if (focus.wasSpeaking) {
+                resume()
+            } else if (state.value is TtsState.Preparing) {
+                queue.stop()
+            }
         }
 
     val state: StateFlow<TtsState> = queue.state
@@ -493,12 +465,12 @@ class TtsController internal constructor(
         return if (failure == null) activeEngine else null
     }
 
-    /** Claims the engine and audio focus for a prepared start, under this lock and without calling the engine. */
+    /** Claims the engine and focus for a prepared start under this lock, pausing a playing message for it. */
     private fun claimLanguagePreflight(entries: List<TtsSpeakableEntry>): LanguagePreflight? =
         validatedEngine(entries)?.let { activeEngine ->
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
-                preflights.claim(activeEngine, focus)
+                preflights.claim(activeEngine, focus).also { if (focus.wasSpeaking) queue.pause() }
             } else {
                 lastStartFailure = TtsStartFailure.AudioFocusDenied
                 restorePreviousFocusIfNeeded(focus.wasSpeaking, focus.previousMode)

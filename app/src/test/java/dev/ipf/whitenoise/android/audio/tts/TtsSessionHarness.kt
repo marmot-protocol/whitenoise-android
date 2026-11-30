@@ -266,12 +266,20 @@ internal class FakeSessionEngine : TtsSpeechEngine {
     @Volatile
     var languageGate: CountDownLatch? = null
 
-    /** Accepts every language, recording the calling thread and waiting on [languageGate]. */
+    /** What the engine answers to a language change. */
+    @Volatile
+    var languageStatus = TextToSpeech.LANG_AVAILABLE
+
+    /** Language changes and stops, in the order the engine received them. */
+    val calls = CopyOnWriteArrayList<String>()
+
+    /** Answers [languageStatus], recording the calling thread and waiting on [languageGate]. */
     override fun setLanguage(locale: Locale): Int {
+        calls += "language"
         languageThreads += Thread.currentThread()
         languageStarted.countDown()
         languageGate?.await(5, TimeUnit.SECONDS)
-        return TextToSpeech.LANG_AVAILABLE
+        return languageStatus
     }
 
     override fun setSpeechRate(rate: Float) = Unit
@@ -298,7 +306,10 @@ internal class FakeSessionEngine : TtsSpeechEngine {
         return TextToSpeech.SUCCESS
     }
 
-    override fun stop() = Unit
+    /** Records the stop. */
+    override fun stop() {
+        calls += "stop"
+    }
 
     fun complete(index: Int) {
         onDone?.invoke(spoken[index].utteranceId)

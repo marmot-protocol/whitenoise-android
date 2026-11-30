@@ -14,6 +14,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * When no catalogue can vouch for the playback engine, each sentence's voice check reads the playback connection.
@@ -123,8 +124,8 @@ class AndroidTtsPlaybackCheckTest {
     }
 
     /**
-     * Without a trusted catalogue, a language change for the next message calls the playback connection only once the
-     * sentence still audible has ended, so a stop meanwhile reaches the engine at once. The change then completes.
+     * A new start's language change calls the playback connection only once the sentence still audible has ended, so a
+     * stop meanwhile reaches the engine at once. The change then completes on the silent connection.
      */
     @Test
     fun languageChangeWaitsUntilTheAudibleSentenceEnds() {
@@ -137,7 +138,7 @@ class AndroidTtsPlaybackCheckTest {
         tts.voicesGate = lookup
         val others = Executors.newFixedThreadPool(2)
         try {
-            val change = others.submit<Int> { engine.setLanguage(Locale.UK) }
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK) { true } }
             assertFalse(
                 "no playback call while a sentence is audible",
                 tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS),
@@ -153,9 +154,12 @@ class AndroidTtsPlaybackCheckTest {
         assertEquals(listOf("u0", "stop"), tts.events)
     }
 
-    /** With a trusted catalogue, a language change lists voices there, not by a lookup on the playback connection. */
+    /**
+     * A trusted catalogue does not let a new start's language change call the playback connection while a sentence is
+     * audible: Android's language change reads the voice list there too, under the lock a stop needs.
+     */
     @Test
-    fun languageChangeListsVoicesFromATrustedCatalogue() {
+    fun languageChangeWaitsForSilenceEvenWithATrustedCatalogue() {
         val offline = voice("Offline", Locale.US, 300)
         val tts = CountingVoiceTextToSpeech(offline)
         tts.finishAtOnce = false
@@ -170,18 +174,80 @@ class AndroidTtsPlaybackCheckTest {
         engine.recordRefusals()
         assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
         engine.speak("Audible.", "u0")
-        // A playback lookup would now hold the instance until the test ends.
-        tts.voicesGate = CountDownLatch(1)
+        tts.languageStarted = CountDownLatch(1)
         val others = Executors.newSingleThreadExecutor()
         try {
-            assertEquals(
-                TextToSpeech.LANG_AVAILABLE,
-                others.submit<Int> { engine.setLanguage(Locale.US) }.get(1, TimeUnit.SECONDS),
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK) { true } }
+            assertFalse(
+                "no playback call while a sentence is audible",
+                tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS),
             )
+
+            requireNotNull(tts.listener).onDone("u0")
+            assertEquals(TextToSpeech.LANG_AVAILABLE, change.get(5, TimeUnit.SECONDS))
         } finally {
             others.shutdownNow()
         }
-        assertEquals(listOf("u0"), tts.spokenIds)
+    }
+
+    /**
+     * Playback stays marked audible until the framework stop returns, so a language change waiting for silence cannot
+     * reach the playback connection while the stop is still silencing it.
+     */
+    @Test
+    fun stopKeepsPlaybackAudibleUntilTheFrameworkStopReturns() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        tts.finishAtOnce = false
+        val engine = offlineEngine(tts)
+        engine.recordRefusals()
+        engine.speak("Audible.", "u0")
+        val stopping = CountDownLatch(1)
+        tts.stopGate = stopping
+        val others = Executors.newFixedThreadPool(2)
+        try {
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK) { true } }
+            // Lets the change reach its wait for silence before the stop begins.
+            assertFalse(tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS))
+            val stop = others.submit(engine::stop)
+            assertTrue(tts.stopStarted.await(5, TimeUnit.SECONDS))
+            assertFalse(
+                "the language change ran while the stop was silencing playback",
+                tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS),
+            )
+
+            stopping.countDown()
+            stop.get(5, TimeUnit.SECONDS)
+            change.get(5, TimeUnit.SECONDS)
+        } finally {
+            others.shutdownNow()
+        }
+
+        assertEquals(0L, tts.languageStarted.count)
+    }
+
+    /** A language change cancelled while it waited for silence never reaches the playback connection. */
+    @Test
+    fun cancelledLanguageChangeNeverReachesTheEngine() {
+        val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300))
+        tts.finishAtOnce = false
+        val engine = offlineEngine(tts)
+        engine.recordRefusals()
+        engine.speak("Audible.", "u0")
+        val current = AtomicBoolean(true)
+        val others = Executors.newSingleThreadExecutor()
+        try {
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, current::get) }
+            assertFalse(tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS))
+            current.set(false)
+            engine.stop()
+
+            assertEquals(TextToSpeech.ERROR, change.get(5, TimeUnit.SECONDS))
+        } finally {
+            others.shutdownNow()
+        }
+
+        assertEquals(1L, tts.languageStarted.count)
+        assertEquals(listOf("u0", "stop"), tts.events)
     }
 
     /** An engine that requires an installed offline voice and checks it over the playback connection. */

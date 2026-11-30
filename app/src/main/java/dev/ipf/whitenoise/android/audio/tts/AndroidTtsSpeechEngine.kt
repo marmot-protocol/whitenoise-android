@@ -72,13 +72,32 @@ internal class AndroidTtsSpeechEngine(
      * gate: a stop never waits for them. Hand-offs hold their final step from the start of the change until it is
      * published, so a sentence is never checked under one voice and spoken under the next.
      */
-    override fun setLanguage(locale: Locale): Int =
+    override fun setLanguage(locale: Locale): Int = changeLanguage(locale, waitForSilence = false) { true }
+
+    /**
+     * [setLanguage] for a new start, applied only once nothing is audible: Android's language change reads the voice
+     * list while holding the playback connection, and a stop needs that connection to silence speech. A request that
+     * [isCurrent] no longer allows, after a stop or a newer start, never reaches the engine.
+     */
+    override fun setLanguageWhenSilent(
+        locale: Locale,
+        isCurrent: () -> Boolean,
+    ): Int = changeLanguage(locale, waitForSilence = true, isCurrent)
+
+    /** Runs one language change, serialized with others; see [setLanguage] and [setLanguageWhenSilent]. */
+    private fun changeLanguage(
+        locale: Locale,
+        waitForSilence: Boolean,
+        isCurrent: () -> Boolean,
+    ): Int =
         languageChanges.withLock {
             if (retired.get()) return@withLock TextToSpeech.LANG_NOT_SUPPORTED
             handOffs.beginVoiceChange { voiceChanges.incrementAndGet() }
             var change: LanguageChange? = null
             try {
-                applyLanguage(locale).also { change = it }.status
+                // No sentence starts from here, so playback falls silent. A stop silences it at once and wakes this.
+                if (waitForSilence) playback.awaitSilent(isCurrent)
+                if (isCurrent()) applyLanguage(locale).also { change = it }.status else TextToSpeech.ERROR
             } finally {
                 handOffs.endVoiceChange {
                     change?.let(::publish)
@@ -90,15 +109,13 @@ internal class AndroidTtsSpeechEngine(
     /** Applies [locale] and its voice on the playback connection, outside the gate, and reports what changed. */
     @Suppress("ReturnCount")
     private fun applyLanguage(locale: Locale): LanguageChange {
-        val catalogueVoices = voicesWithoutAudibleLookup()
         val status = textToSpeech.setLanguage(locale)
         if (status == TextToSpeech.LANG_NOT_SUPPORTED) return LanguageChange(retire(status))
         // Android keeps its current voice when it rejects a language, so the queued sentences keep theirs too.
         if (status < TextToSpeech.LANG_AVAILABLE) return LanguageChange(status)
         if (enginePackage.isEmpty()) return LanguageChange(status, applied = true, locale = locale)
         val voices =
-            catalogueVoices
-                ?: textToSpeech.voices
+            textToSpeech.voices
                 ?: return LanguageChange(retire(TextToSpeech.LANG_NOT_SUPPORTED), applied = true, locale = locale)
         val requested = selectedVoice()
         val enforce = requireOfflineVoice || requested != null || voices.isNotEmpty()
@@ -112,11 +129,7 @@ internal class AndroidTtsSpeechEngine(
                     voices = voices,
                     requestedKey = requested,
                     setVoice = ::selectFrameworkVoice,
-                    currentVoice = {
-                        // Reading the current voice is a lookup on the playback connection too.
-                        playback.awaitSilent { true }
-                        currentFrameworkVoice()
-                    },
+                    currentVoice = ::currentFrameworkVoice,
                 )
             }
         onVoiceResolved(resolution)
@@ -128,18 +141,6 @@ internal class AndroidTtsSpeechEngine(
             voice = voices.withKey(resolution.effectiveKey),
             enforceOfflineVoice = enforce,
         )
-    }
-
-    /**
-     * A voice lookup holds the playback connection, so while an earlier sentence is audible a stop could wait behind
-     * it. A trusted catalogue connection then lists the voices, returned here. Without one, this waits until nothing
-     * is audible and returns null, so the caller looks up on the silent playback connection. Sentences hold their
-     * final step during a language change, so the connection falls silent, and a stop silences it at once.
-     */
-    private fun voicesWithoutAudibleLookup(): Collection<Voice>? {
-        val listed = voiceCatalogue?.takeIf { playback.audible() }?.read() as? TtsVoiceRead.Listed
-        if (listed == null) playback.awaitSilent { true }
-        return listed?.voices
     }
 
     /** Records an accepted language change for the sentences checked after it. Runs under the gate. */
@@ -300,8 +301,11 @@ internal class AndroidTtsSpeechEngine(
      */
     override fun stop() {
         handOffs.stop {
-            val audible = playback.clear()
+            // Playback stays marked audible until the framework stop returns, so a language change waiting for silence
+            // cannot take the connection first while speech still plays.
+            val audible = playback.mayBeAudible()
             if (audible && !retired.get() && textToSpeech.stop() != TextToSpeech.SUCCESS) retire(TextToSpeech.ERROR)
+            playback.clear()
         }
     }
 }
@@ -381,8 +385,8 @@ private class PlaybackActivity {
             if (active.remove(utteranceId)) changed.signalAll()
         }
 
-    /** Whether an accepted utterance may still be audible. Without a listener reporting their ends, none is known. */
-    fun audible(): Boolean = lock.withLock { tracking && active.isNotEmpty() }
+    /** Whether an accepted utterance may still be audible. Without a listener reporting their ends, any may be. */
+    fun mayBeAudible(): Boolean = lock.withLock { !tracking || active.isNotEmpty() }
 
     /**
      * Waits until no accepted utterance is audible, or until [current] reports its queue stopped. True when the
@@ -394,13 +398,11 @@ private class PlaybackActivity {
             current()
         }
 
-    /** Forgets every utterance once a stop is under way and wakes waiting checks. True if any may still be audible. */
-    fun clear(): Boolean =
+    /** Forgets every utterance once a stop has silenced them, and wakes waiting checks and language changes. */
+    fun clear() =
         lock.withLock {
-            val audible = !tracking || active.isNotEmpty()
             active.clear()
             changed.signalAll()
-            audible
         }
 }
 

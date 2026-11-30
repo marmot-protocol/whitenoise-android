@@ -89,7 +89,8 @@ internal class CountingVoiceTextToSpeech(
     }
 
     /** Opened by the next language change, before it waits for the instance. */
-    val languageStarted = CountDownLatch(1)
+    @Volatile
+    var languageStarted = CountDownLatch(1)
 
     /** Answers a language change with [languageStatus], once no voice read holds the instance. */
     override fun setLanguage(locale: Locale?): Int {
@@ -127,9 +128,18 @@ internal class CountingVoiceTextToSpeech(
         return TextToSpeech.SUCCESS
     }
 
+    /** Opened when a framework stop holds the instance. */
+    val stopStarted = CountDownLatch(1)
+
+    /** When set, holds each framework stop, and with it the instance, until a test opens it. */
+    @Volatile
+    var stopGate: CountDownLatch? = null
+
     /** Records the stop without a framework connection, once no voice read holds the instance. */
     override fun stop(): Int =
         synchronized(instanceLock) {
+            stopStarted.countDown()
+            stopGate?.await(5, TimeUnit.SECONDS)
             events += "stop"
             TextToSpeech.SUCCESS
         }
