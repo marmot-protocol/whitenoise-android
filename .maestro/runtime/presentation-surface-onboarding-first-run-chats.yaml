@@ -4,7 +4,7 @@ name: presentation-surface-onboarding-first-run-chats
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Sign in or restore
 - assertVisible: Start your first conversation
-- tapOn: Apricot Heron
+- tapOn: 'Edit display name.*'
 - assertVisible: Edit display name
 - assertVisible: Save
 - tapOn: Cancel

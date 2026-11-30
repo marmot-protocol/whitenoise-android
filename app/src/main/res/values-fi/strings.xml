@@ -3013,4 +3013,12 @@
     <string name="first_run_chats_title">Aloita ensimmäinen keskustelusi</string>
     <string name="first_run_chats_detail">Kutsu joku, jonka kanssa juttelet. Odotellessasi voit kysyä White Noisen tiimiltä mitä tahansa.</string>
     <string name="first_run_new_chat">Uusi keskustelu</string>
+    <string name="first_run_sign_in_or_restore">Kirjaudu sisään tai palauta</string>
+    <string name="first_run_nickname">Näyttönimi</string>
+    <string name="first_run_edit_nickname">Muokkaa näyttönimeä</string>
+    <string name="first_run_connect_title">Yhdistetäänkö White Noiseen?</string>
+    <string name="first_run_connect_detail">Yhdistäminen julkaisee näyttönimesi ja valmistelee profiilisi viestintää varten.</string>
+    <string name="first_run_connect">Yhdistä</string>
+    <string name="first_run_connection_pending">Profiiliasi valmistellaan viestintää varten.</string>
+    <string name="first_run_connection_failed">Yhdistäminen ei onnistunut. Yritä uudelleen, kun olet verkossa.</string>
 </resources>

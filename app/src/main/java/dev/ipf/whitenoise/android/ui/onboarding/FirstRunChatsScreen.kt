@@ -11,12 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +31,8 @@ import dev.ipf.whitenoise.android.ui.chats.FirstRunEmptyChats
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.SupportContent
 import dev.ipf.whitenoise.android.ui.settings.SupportRelayState
@@ -69,8 +67,7 @@ internal fun FirstRunChatsScreen(
                 onInvite = { action = FirstRunAction.Invite },
                 onHelp = { support -> page = if (support) FirstRunPage.Support else FirstRunPage.Learn },
             )
-        FirstRunPage.Learn ->
-            LearnWhiteNoiseScreen(onBack = openChats, onShareProfile = { action = FirstRunAction.Invite })
+        FirstRunPage.Learn -> LearnWhiteNoiseScreen(openChats) { action = FirstRunAction.Invite }
         FirstRunPage.Support ->
             SupportContent(
                 hasAccount = false,
@@ -114,7 +111,6 @@ internal fun FirstRunChatsScreen(
  * Stateless first-run Chats: the same empty view a new profile sees, with the suggested name's avatar in the
  * top bar and Sign in or restore as the bar's action.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun FirstRunChatsContent(
@@ -129,9 +125,12 @@ internal fun FirstRunChatsContent(
     WhiteNoiseScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
+            WhiteNoiseTopBar(
+                title = "",
+                onBack = {},
+                scrollBehavior = null,
+                navigation = WhiteNoiseTopBarNavigation.None,
+                navigationAccessory = {
                     AccountAvatarButton(
                         title = nickname,
                         seed = nickname,
@@ -146,7 +145,6 @@ internal fun FirstRunChatsContent(
                 actions = {
                     TextButton(onClick = onSignIn) { Text(stringResource(R.string.first_run_sign_in_or_restore)) }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
         floatingActionButton = { ChatsNewMessageFabContent(missingRelays = false, onClick = onNewChat) },
@@ -188,7 +186,9 @@ private fun FirstRunNicknameDialog(
     )
 }
 
-/** Confirms first-run setup before a social action, with the name it publishes, and shows its pending or failed state. */
+/**
+ * Confirms first-run setup before a social action, with the name it publishes, and shows its pending or failed state.
+ */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun FirstRunConnectionDialog(

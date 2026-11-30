@@ -27,9 +27,10 @@ internal const val WHITE_NOISE_TOP_BAR_BACK_TAG = "whitenoise.topbar.back"
  * The leading control of a [WhiteNoiseTopBar].
  *
  * [Back] (arrow, "Back") leaves a page that was pushed onto the stack. [Close] (X, "Close") cancels a modal or
- * full-screen flow that returns to where it started, such as a picker that shares or forwards something.
+ * full-screen flow that returns to where it started, such as a picker that shares or forwards something. [None] marks a
+ * top-level destination, which has no leading control and shows only its accessory.
  */
-enum class WhiteNoiseTopBarNavigation { Back, Close }
+enum class WhiteNoiseTopBarNavigation { Back, Close, None }
 
 /**
  * Destination top bar: start-aligned title, one leading [navigation] control, and the scaffold's shared scroll tint.
@@ -59,27 +60,20 @@ fun WhiteNoiseTopBar(
         title = titleContent ?: { Text(title, style = titleStyle) },
         navigationIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onBack,
-                    enabled = navigationEnabled,
-                    modifier = Modifier.testTag(WHITE_NOISE_TOP_BAR_BACK_TAG),
-                ) {
-                    Icon(
-                        painter =
-                            painterResource(
-                                when (navigation) {
-                                    WhiteNoiseTopBarNavigation.Back -> R.drawable.ic_arrow_back
-                                    WhiteNoiseTopBarNavigation.Close -> R.drawable.ic_close
-                                },
-                            ),
-                        contentDescription =
-                            stringResource(
-                                when (navigation) {
-                                    WhiteNoiseTopBarNavigation.Back -> R.string.back
-                                    WhiteNoiseTopBarNavigation.Close -> R.string.close
-                                },
-                            ),
-                    )
+                val (icon, description) =
+                    when (navigation) {
+                        WhiteNoiseTopBarNavigation.Back -> R.drawable.ic_arrow_back to R.string.back
+                        WhiteNoiseTopBarNavigation.Close -> R.drawable.ic_close to R.string.close
+                        WhiteNoiseTopBarNavigation.None -> null to null
+                    }
+                if (icon != null && description != null) {
+                    IconButton(
+                        onClick = onBack,
+                        enabled = navigationEnabled,
+                        modifier = Modifier.testTag(WHITE_NOISE_TOP_BAR_BACK_TAG),
+                    ) {
+                        Icon(painter = painterResource(icon), contentDescription = stringResource(description))
+                    }
                 }
                 navigationAccessory?.invoke()
             }
