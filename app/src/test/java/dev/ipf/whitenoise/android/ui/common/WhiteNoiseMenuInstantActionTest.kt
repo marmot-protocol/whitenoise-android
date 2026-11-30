@@ -1,18 +1,18 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +39,11 @@ class WhiteNoiseMenuInstantActionTest {
                                 calls += "dismiss"
                                 expanded.value = false
                             },
-                            items = listOf(WhiteNoiseMenuItem("Archive", onClick = { calls += "archive" })),
+                            items =
+                                listOf(
+                                    WhiteNoiseMenuItem("Archive", onClick = { calls += "archive" }),
+                                    WhiteNoiseMenuItem("Delete", onClick = { calls += "delete" }),
+                                ),
                         )
                     }
                 }
@@ -68,35 +72,33 @@ class WhiteNoiseMenuInstantActionTest {
         rule.runOnIdle { assertEquals(listOf("dismiss", "archive"), calls) }
     }
 
-    /** The menu popup's window flags; the activity window is the other root. */
-    private fun menuWindowFlags(): Int =
-        rule
-            .onAllNodes(isRoot())
-            .fetchSemanticsNodes()
-            .map { ((it.root as ViewRootForTest).view.rootView.layoutParams as WindowManager.LayoutParams) }
-            .single { it.type == WindowManager.LayoutParams.TYPE_APPLICATION_PANEL }
-            .flags
+    private fun popupWindowFlags(): Int {
+        val popup = checkNotNull(rule.onNode(isPopup()).fetchSemanticsNode().root as? View).rootView
+        return (popup.layoutParams as WindowManager.LayoutParams).flags
+    }
 
     @Test fun exitingMenuReturnsFocusAndTouchesToTheScreen() {
         show()
         open()
         rule.mainClock.advanceTimeBy(400)
-        assertEquals(0, menuWindowFlags() and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        val retired = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        assertEquals(0, popupWindowFlags() and retired)
         rule.onNodeWithText("Archive").performClick()
         rule.mainClock.advanceTimeByFrame()
-        // The action already runs, so a field it focuses must not wait 230 ms for the fading menu's window.
+        // The action already runs, so a field it focuses and taps under the fading menu must not wait 230 ms for it.
         rule.onAllNodes(isRoot()).assertCountEquals(2)
-        assertTrue(menuWindowFlags() and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+        assertEquals(retired, popupWindowFlags() and retired)
     }
 
     @Test fun tapDuringTheOpenAnimationReachesTheRow() {
         show()
         open()
-        // About a third of the 280 ms open curve: the row is drawn under the finger but the motion has not settled.
+        // About a third of the 280 ms open curve: the menu is still scaling, so the lower row is drawn above its
+        // settled place. The tap lands where it is drawn and reaches that row, not its neighbour.
         rule.mainClock.advanceTimeBy(100)
-        rule.onNodeWithText("Archive").performClick()
-        rule.runOnIdle { assertEquals(listOf("dismiss", "archive"), calls) }
+        rule.onNodeWithText("Delete").performClick()
+        rule.runOnIdle { assertEquals(listOf("dismiss", "delete"), calls) }
         rule.mainClock.advanceTimeBy(800)
-        rule.runOnIdle { assertEquals(listOf("dismiss", "archive"), calls) }
+        rule.runOnIdle { assertEquals(listOf("dismiss", "delete"), calls) }
     }
 }

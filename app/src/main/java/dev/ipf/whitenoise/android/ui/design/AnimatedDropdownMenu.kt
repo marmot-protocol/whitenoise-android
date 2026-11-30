@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.design
 
+import android.view.WindowManager
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -80,8 +81,9 @@ internal fun AnimatedDropdownMenu(
     val surface = rememberPopupSurfaceMotion(expanded, onDismissRequest, inputDuringEntry = true)
     if (surface.visible) {
         // Once the owner closes the menu, as a row that acts on the tap does, the exit only draws: keys, Back, focus
-        // and outside taps return to the screen the action may have opened.
+        // and taps, including those under the fading menu, return to the screen the action may have opened.
         val modal = expanded
+        val focusable = modal && !keyboardPreserving
         // A keyboard-preserving menu leaves keys with the activity, so its shortcuts wait for the menu.
         if (modal) HardwareShortcutBlocker()
         if (keyboardPreserving && modal) {
@@ -115,15 +117,26 @@ internal fun AnimatedDropdownMenu(
             onDismissRequest = surface.dismiss,
             properties =
                 PopupProperties(
-                    focusable = modal && !keyboardPreserving,
-                    dismissOnClickOutside = modal && !keyboardPreserving,
-                    excludeFromSystemGesture = !keyboardPreserving,
+                    flags = menuWindowFlags(focusable = focusable, touchable = modal),
+                    dismissOnClickOutside = focusable,
+                    excludeFromSystemGesture = focusable,
                 ),
         ) {
             androidx.compose.foundation.layout
                 .Box(surface.modifier()) { body(surface) }
         }
     }
+}
+
+/** Compose's default popup window flags (clipped, secure policy inherited), plus not-touchable for an exiting menu. */
+private fun menuWindowFlags(
+    focusable: Boolean,
+    touchable: Boolean,
+): Int {
+    var flags = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+    if (!focusable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+    if (!touchable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    return flags
 }
 
 /** Material3 1.5.0-beta01 DropdownMenu placement (Below anchor, zero horizontal margin). */
