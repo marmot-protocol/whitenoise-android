@@ -37,7 +37,7 @@ class FirstRunChatsTest {
             val first = FirstRunChats(preferences)
             first.prepare(freshInstall = true) { "Apricot Heron" }
             assertEquals("Apricot Heron", first.nickname)
-            first.setNickname("  Linden   Swift  ")
+            first.updateNickname("  Linden   Swift  ")
             assertEquals("Linden Swift", first.nickname)
             assertNull(first.handoff)
             assertNull(first.pendingAction)
@@ -113,7 +113,11 @@ class FirstRunChatsTest {
             assertTrue(reopened.failed)
             assertFalse(reopened.nicknameEditable)
 
-            assertTrue(reopened.connect(FirstRunAction.Invite, 2, create = { error("Expected the restored profile") }) {})
+            assertTrue(
+                reopened.connect(FirstRunAction.Invite, 2, create = { error("Expected the restored profile") }) {
+                    assertTrue(it.retrySetup)
+                },
+            )
             val request = checkNotNull(reopened.handoff)
             assertSame(account, request.account)
             assertEquals(2, request.runtime)
@@ -130,6 +134,8 @@ class FirstRunChatsTest {
             assertFalse(first.connect(FirstRunAction.NewChat, 1, create = { error("Process stopped") }) {})
 
             val reopened = FirstRunChats(preferences)
+            reopened.prepare(freshInstall = true) { error("Expected the saved name") }
+            assertEquals(FirstRunAction.NewChat, reopened.pendingAction)
             assertFalse(reopened.restoreConnection(account, runtime = 2, soleAccount = false))
             assertTrue(reopened.restoreConnection(account, runtime = 2, soleAccount = true))
             assertEquals(FirstRunAction.NewChat, reopened.pendingAction)

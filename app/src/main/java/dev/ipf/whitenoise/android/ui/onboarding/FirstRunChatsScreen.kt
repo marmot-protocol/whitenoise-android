@@ -90,7 +90,7 @@ internal fun FirstRunChatsScreen(
             nickname = nickname,
             onDismiss = { editName = false },
             onSave = {
-                setup.setNickname(it)
+                setup.updateNickname(it)
                 editName = false
             },
         )

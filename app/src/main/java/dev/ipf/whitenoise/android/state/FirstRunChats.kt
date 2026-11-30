@@ -16,6 +16,7 @@ internal data class FirstRunChatHandoff(
     val account: AccountSummaryFfi,
     val runtime: Int,
     val nickname: String,
+    val retrySetup: Boolean = false,
 )
 
 /** Holds the install-local name and the social action until the native identity is ready. */
@@ -48,10 +49,11 @@ internal class FirstRunChats(
     ) {
         if (preferences.getBoolean(COMPLETE, false) || nickname != null) return
         val saved = preferences.getString(NICKNAME, null)
-        if (freshInstall || saved != null) setNickname(saved ?: suggestNickname())
+        if (freshInstall || saved != null) updateNickname(saved ?: suggestNickname())
+        if (saved != null) pendingAction = savedAction()
     }
 
-    fun setNickname(value: String) {
+    fun updateNickname(value: String) {
         val clean = ProfileSanitizer.displayName(value) ?: return
         if (!nicknameEditable || preferences.getBoolean(COMPLETE, false)) return
         preferences.edit().putString(NICKNAME, clean).apply()
@@ -71,8 +73,7 @@ internal class FirstRunChats(
         val createdBeforeReceipt = savedAccount == null && soleAccount && account.localSigning && !account.externalSigning
         if (account.signedOut || (savedAccount != account.label && !createdBeforeReceipt)) return false
         val name = preferences.getString(NICKNAME, null) ?: return false
-        val savedAction = preferences.getString(ACTION, null)
-        val action = FirstRunAction.entries.firstOrNull { it.name == savedAction } ?: return false
+        val action = savedAction() ?: return false
         accepted = FirstRunChatHandoff(action, account, runtime, name)
         pendingAction = action
         nickname = name
@@ -130,11 +131,12 @@ internal class FirstRunChats(
         connecting = true
         pendingAction = action
         nicknameEditable = false
+        val retrySetup = failed
         failed = false
         try {
             if (accepted == null) saveConnection(action, account = null)
             val request =
-                accepted?.copy(action = action) ?: FirstRunChatHandoff(action, create(name), runtime, name)
+                accepted?.copy(action = action, retrySetup = retrySetup) ?: FirstRunChatHandoff(action, create(name), runtime, name)
             accepted = request
             saveConnection(action, request.account.label)
             // Retry only the wait once native creation and policy qualification have succeeded.
@@ -152,6 +154,11 @@ internal class FirstRunChats(
         } finally {
             connecting = false
         }
+    }
+
+    private fun savedAction(): FirstRunAction? {
+        val value = preferences.getString(ACTION, null)
+        return FirstRunAction.entries.firstOrNull { it.name == value }
     }
 
     private suspend fun saveConnection(

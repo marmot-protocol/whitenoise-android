@@ -8,6 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.SupportContact
@@ -91,8 +94,10 @@ internal fun FirstRunSocialAction(
             !appState.wipeInProgress &&
             currentChatsActive()
 
+    var foregroundEpoch by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { foregroundEpoch++ }
     val ready = isCurrent()
-    LaunchedEffect(request, ready) {
+    LaunchedEffect(request, ready, foregroundEpoch) {
         if (!ownsRequest()) {
             appState.firstRunChats.takeHandoff(request)
             return@LaunchedEffect

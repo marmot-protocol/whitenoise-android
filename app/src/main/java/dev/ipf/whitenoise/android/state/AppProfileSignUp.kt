@@ -198,7 +198,7 @@ internal class AppProfileSignUp(
     }
 
     suspend fun awaitFirstRunNetworkReadiness(request: FirstRunChatHandoff) {
-        awaitOwnedNetworkReadiness(request.account.label, request.runtime)
+        awaitOwnedNetworkReadiness(request.account.label, request.runtime, resumeSetup = request.retrySetup)
     }
 
     /** How long the profile stage waits for relay setup before offering Retry; tests shorten it. */
@@ -215,6 +215,7 @@ internal class AppProfileSignUp(
     private suspend fun awaitOwnedNetworkReadiness(
         account: String,
         runtime: Int = appState.runtimeGeneration,
+        resumeSetup: Boolean = false,
     ) {
         fun requireOwner() {
             if (appState.runtimeGeneration != runtime || appState.activeAccountRef != account || !ownerAvailable()) {
@@ -223,7 +224,7 @@ internal class AppProfileSignUp(
         }
         requireOwner()
         val resume: (suspend () -> Unit)? =
-            if (stalledSetupAccount == account) {
+            if (resumeSetup || stalledSetupAccount == account) {
                 { appState.marmotIo { start() } }
             } else {
                 null
