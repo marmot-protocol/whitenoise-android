@@ -173,7 +173,8 @@ class ComposerExpansionDestructiveLifecycleTest {
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
 
             assertEquals(2, fixture.calls.tokenSend.get())
-            assertEquals(1, fixture.calls.sendTokens.distinct().size)
+            val tokens = fixture.calls.sendTokens
+            assertEquals(listOf(tokens.first(), tokens.first()), tokens)
             // One recovery read after the closed transport, one probe before the second admission.
             assertEquals(2, fixture.calls.localSendStatusReads.get())
             assertEquals(0, fixture.calls.legacySend.get())
