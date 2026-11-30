@@ -93,8 +93,8 @@ import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
-import dev.ipf.whitenoise.android.ui.onboarding.AppOnboardingScreen
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
+import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
 import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
@@ -215,7 +215,7 @@ internal fun WhiteNoiseApp(
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val cancelPersonalInvite = personalInviteCancellation(inboundProfilePayload, onProfilePayloadHandled)
-    val openedFromPersonalInvite = inboundProfilePayload?.let(PersonalInviteLink::isInviteUrl) == true
+    val fromPersonalInvite = inboundProfilePayload?.let(PersonalInviteLink::isInviteUrl) == true
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
@@ -614,7 +614,7 @@ internal fun WhiteNoiseApp(
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            AppOnboardingScreen(appState, openedFromPersonalInvite, cancelPersonalInvite)
+                                            OnboardingRoute(appState, fromPersonalInvite, cancelPersonalInvite)
                                         }
                                     }
                                 AppPhase.Ready -> {

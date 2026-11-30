@@ -4,9 +4,9 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "AppOnboardingScreen",
+        "surface": "OnboardingRoute",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
-        "anchor": "fun AppOnboardingScreen(",
+        "anchor": "fun OnboardingRoute(",
         "test_ids": [
           "ONB-001",
           "ONB-032",

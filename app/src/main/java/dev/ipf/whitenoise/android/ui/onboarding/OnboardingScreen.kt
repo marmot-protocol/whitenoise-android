@@ -39,7 +39,7 @@ internal val OnboardingMaxContentWidth = 520.dp
 
 @Composable
 @Suppress("FunctionNaming")
-internal fun AppOnboardingScreen(
+internal fun OnboardingRoute(
     appState: WhiteNoiseAppState,
     openedFromPersonalInvite: Boolean,
     onSetupCancelled: () -> Unit,
