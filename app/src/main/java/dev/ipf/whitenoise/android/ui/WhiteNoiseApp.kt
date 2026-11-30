@@ -586,6 +586,7 @@ internal fun WhiteNoiseApp(
                         val setupController = appState.accountSetup.controller
                         if (setupController != null) {
                             AccountSetupScreen(setupController, appState::randomProfilePseudonym, appState.appLock) {
+                                // Leaving unfinished setup returns to sign-in or the previous account.
                                 cancelPersonalInvite()
                                 appState.launchMutation { appState.accountSetup.later() }
                             }

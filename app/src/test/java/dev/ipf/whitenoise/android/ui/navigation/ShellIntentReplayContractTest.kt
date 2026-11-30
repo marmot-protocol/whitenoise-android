@@ -62,13 +62,17 @@ class ShellIntentReplayContractTest {
             assertNull(app.pendingProfileNpub)
 
             relaunchWithCurrentIntent(activity)
-            composeRule.runOnIdle { app.phase = AppPhase.Ready }
+            composeRule.runOnIdle { setPhase(app, AppPhase.Ready) }
             awaitCondition { app.pendingProfileNpub == INVITER_NPUB }
             val presentationId = app.pendingProfilePresentationId
 
             relaunchWithCurrentIntent(activity)
             repeat(SETTLE_ROUNDS) { settle() }
-            assertEquals("recreation must not queue the inviter again", presentationId, app.pendingProfilePresentationId)
+            assertEquals(
+                "recreation must not queue the inviter again",
+                presentationId,
+                app.pendingProfilePresentationId,
+            )
         }
     }
 
@@ -206,11 +210,18 @@ class ShellIntentReplayContractTest {
         attempt: CompletableDeferred<Unit>,
         phase: AppPhase,
     ) {
+        setPhase(appState, phase)
+        runBlocking { appState.accountSession.bootstrapAttempts.currentOrStart { attempt } }
+    }
+
+    private fun setPhase(
+        appState: WhiteNoiseAppState,
+        phase: AppPhase,
+    ) {
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setPhase", AppPhase::class.java)
             .apply { isAccessible = true }
             .invoke(appState, phase)
-        runBlocking { appState.accountSession.bootstrapAttempts.currentOrStart { attempt } }
     }
 
     /** True while the target chat's list row is composed. */

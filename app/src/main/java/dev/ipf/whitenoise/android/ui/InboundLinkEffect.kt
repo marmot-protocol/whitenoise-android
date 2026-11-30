@@ -72,10 +72,14 @@ private fun settlePersonalInvite(
     setupOpen: Boolean,
 ): Boolean {
     val activeAccount = appState.activeAccountRef
-    if (appState.phase == AppPhase.Bootstrapping) return false
-    if (receivingAccount != null && activeAccount != receivingAccount) return true
-    if (appState.phase != AppPhase.Ready || activeAccount == null || setupOpen) return false
-    if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return false
-    if (!appState.presentProfilePayload(payload)) appState.present(R.string.toast_unsupported_link)
-    return true
+    return when {
+        appState.phase == AppPhase.Bootstrapping -> false
+        receivingAccount != null && activeAccount != receivingAccount -> true
+        appState.phase != AppPhase.Ready || activeAccount == null || setupOpen -> false
+        appState.appLock.screenVisible || appState.appLock.evaluationPending -> false
+        else -> {
+            if (!appState.presentProfilePayload(payload)) appState.present(R.string.toast_unsupported_link)
+            true
+        }
+    }
 }

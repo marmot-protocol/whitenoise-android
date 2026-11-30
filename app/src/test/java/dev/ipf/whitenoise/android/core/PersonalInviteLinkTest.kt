@@ -23,8 +23,22 @@ class PersonalInviteLinkTest {
         assertTrue(PersonalInviteLink.isInviteUrl(" $fallback "))
         assertEquals(NPUB, PersonalInviteLink.npub(" $fallback "))
         assertEquals(ProfileLink(NPUB), ProfileLink.parse(fallback))
-        assertTrue(PersonalInviteLink.isInviteUrl(damaged))
-        assertNull(ProfileLink.parse(damaged))
+        listOf(damaged, "$fallback&extra=1", "$fallback#extra").forEach { invalid ->
+            assertTrue(PersonalInviteLink.isInviteUrl(invalid))
+            assertNull(ProfileLink.parse(invalid))
+        }
+        assertEquals(ProfileLink(NPUB), ProfileLink.parse(fallback.replace("invite", "qr")))
+    }
+
+    @Test
+    fun httpAppLinkOpensTheSameProfileWithoutChangingTheSharedUrl() {
+        val http = LANDING.replace("https://", "http://")
+
+        assertTrue(PersonalInviteLink.isInviteUrl("$http#$NPUB"))
+        assertEquals(ProfileLink(NPUB), ProfileLink.parse("$http#$NPUB"))
+        assertEquals("$LANDING#$NPUB", PersonalInviteLink.url(NPUB))
+        assertNull(ProfileLink.parse("$http?extra=1#$NPUB"))
+        assertNull(ProfileLink.parse("http://elsewhere.example/invite#$NPUB"))
     }
 
     @Test
@@ -43,7 +57,6 @@ class PersonalInviteLinkTest {
             "https://www.whitenoise.chat@elsewhere.example/invite#$NPUB",
             "https://elsewhere.example/invite#$NPUB",
             "https://whitenoise.chat/invite#$NPUB",
-            "http://www.whitenoise.chat/invite#$NPUB",
         ).forEach { raw ->
             assertNull(raw, PersonalInviteLink.npub(raw))
             assertNull(raw, ProfileLink.parse(raw))

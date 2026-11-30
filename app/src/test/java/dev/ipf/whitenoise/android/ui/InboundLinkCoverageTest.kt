@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.STARTUP_LOADING_TEST_TAG
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
@@ -40,7 +41,7 @@ class InboundLinkCoverageTest {
         val app = fixture.appState
         val handled = mutableListOf<String>()
         val pending = mutableStateOf<String?>(INVITE)
-        app.phase = AppPhase.Onboarding
+        setPhase(app, AppPhase.Onboarding)
         try {
             composeRule.setContent {
                 InboundLinkEffect(
@@ -59,7 +60,7 @@ class InboundLinkCoverageTest {
                 assertNull(app.pendingProfileNpub)
                 assertEquals(emptyList<String>(), handled)
                 app.setAppLockScreenVisibleForTest(true)
-                app.phase = AppPhase.Ready
+                setPhase(app, AppPhase.Ready)
             }
             composeRule.runOnIdle {
                 assertNull(app.pendingProfileNpub)
@@ -148,6 +149,16 @@ class InboundLinkCoverageTest {
             composeRule.waitForIdle()
             fixture.close()
         }
+    }
+
+    private fun setPhase(
+        app: WhiteNoiseAppState,
+        phase: AppPhase,
+    ) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setPhase", AppPhase::class.java)
+            .apply { isAccessible = true }
+            .invoke(app, phase)
     }
 
     private fun readyAccountFixture(context: Context): NotificationBootstrapTestFixture {

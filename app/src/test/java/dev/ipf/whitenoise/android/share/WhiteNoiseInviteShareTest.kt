@@ -33,7 +33,8 @@ class WhiteNoiseInviteShareTest {
     /** Without a visible name or a complete npub the generic invite stays. */
     @Test
     fun missingNameOrNpubFallsBackToGenericInvite() {
-        val generic = WhiteNoiseInviteContent(AppText.Resource(R.string.invite_message), "https://www.whitenoise.chat/download")
+        val generic =
+            WhiteNoiseInviteContent(AppText.Resource(R.string.invite_message), "https://www.whitenoise.chat/download")
 
         assertEquals(generic, inviteContent(null, SENDER_NPUB))
         assertEquals(generic, inviteContent("  ", SENDER_NPUB))
