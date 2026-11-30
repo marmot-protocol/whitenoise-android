@@ -39,7 +39,7 @@
         <item quantity="other">¿Permitir dispositivos vinculados en %1$d chats?</item>
     </plurals>
     <plurals name="closed_chats_count">
-        <item quantity="one">%1$d chat</item>
-        <item quantity="other">%1$d chats</item>
+        <item quantity="one">%1$d conversación</item>
+        <item quantity="other">%1$d conversaciones</item>
     </plurals>
 </resources>

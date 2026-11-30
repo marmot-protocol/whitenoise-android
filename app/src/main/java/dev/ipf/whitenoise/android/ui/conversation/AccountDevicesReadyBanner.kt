@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,8 @@ internal fun AccountDevicesReadyNotice(
             coolingDown = store.readyBannerCoolingDown(account, groupId),
         )
     var confirmOpen by rememberSaveable(account, groupId) { mutableStateOf(false) }
+    // A confirmation left open when the banner stopped applying never reopens by itself.
+    LaunchedEffect(shows) { if (!shows) confirmOpen = false }
     if (!shows) return
     val scope = rememberCoroutineScope()
     AccountDevicesReadyBanner(

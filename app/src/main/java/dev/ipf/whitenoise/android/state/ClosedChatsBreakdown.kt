@@ -68,8 +68,8 @@ internal suspend fun WhiteNoiseAppState.readClosedChats(account: String): Closed
 /**
  * Allows linked devices in each of [groupIds] in turn, through the same group-change admission as a chat's own
  * details, which holds the chat's commit lock, so a chat still catching up asks the user first. MDK checks
- * eligibility again as it commits. The first failure is shown and ends the run, and the count of chats changed
- * before it is returned.
+ * eligibility again as it commits. The first failure is shown and ends the run, as does choosing to wait for a
+ * chat, and the count of chats changed before it is returned.
  */
 internal suspend fun WhiteNoiseAppState.allowLinkedDevicesIn(
     account: String,
@@ -77,23 +77,27 @@ internal suspend fun WhiteNoiseAppState.allowLinkedDevicesIn(
 ): Int {
     var allowed = 0
     for (groupId in groupIds) {
-        val result =
-            runCatchingCancellable {
-                runGroupChange(account, groupId, actionLabel = R.string.group_account_devices_enable) {
-                    marmotIo { enableAccountDevices(account, groupId) }
-                }
+        val outcome =
+            try {
+                runCatchingCancellable {
+                    runGroupChange(account, groupId, actionLabel = R.string.group_account_devices_enable) {
+                        marmotIo { enableAccountDevices(account, groupId) }
+                    }
+                }.exceptionOrNull()
+            } catch (declined: GroupChangeDeclinedException) {
+                // The user chose to wait for a chat still catching up: stop here, keeping what was allowed.
+                declined
             }
-        val failure = result.exceptionOrNull()
-        if (failure != null) {
-            if (activeAccountRef == account) {
+        if (outcome != null) {
+            if (outcome !is GroupChangeDeclinedException && activeAccountRef == account) {
                 presentFailure(
                     R.string.toast_couldnt_enable_account_devices,
                     "GROUP_ACCOUNT_DEVICES_ENABLE",
-                    failure,
-                    accountDevicesRefusalDetail(failure),
+                    outcome,
+                    accountDevicesRefusalDetail(outcome),
                 )
             }
-            return allowed
+            break
         }
         allowed++
     }

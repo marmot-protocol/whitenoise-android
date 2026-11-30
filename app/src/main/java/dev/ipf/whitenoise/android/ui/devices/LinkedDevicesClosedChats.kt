@@ -4,10 +4,10 @@ package dev.ipf.whitenoise.android.ui.devices
 
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -152,12 +152,16 @@ internal fun rememberLinkedDevicesClosedChats(
     var allowing by remember(account) { mutableStateOf(false) }
     var confirmOpen by rememberSaveable(account) { mutableStateOf(false) }
     var infoOpen by rememberSaveable(account) { mutableStateOf(false) }
-    val breakdown by produceState<ClosedChatsBreakdown?>(null, account, closedCount, reads) {
+    // Keyed to the account, so another profile's chats are never shown, or allowed, under this one.
+    var breakdown by remember(account) { mutableStateOf<ClosedChatsBreakdown?>(null) }
+    LaunchedEffect(account, closedCount, reads) {
         // A count that could not be read keeps the last breakdown rather than calling every chat open.
-        if (closedCount == null) return@produceState
-        value = if (closedCount > 0) appState.readClosedChats(account) ?: value else ClosedChatsBreakdown()
+        if (closedCount == null) return@LaunchedEffect
+        breakdown = if (closedCount > 0) appState.readClosedChats(account) ?: breakdown else ClosedChatsBreakdown()
     }
     val ready = breakdown?.ready.orEmpty()
+    // A confirmation left open when the last ready chat went never reopens by itself.
+    LaunchedEffect(ready.isEmpty()) { if (ready.isEmpty()) confirmOpen = false }
     if (confirmOpen && ready.isNotEmpty()) {
         AllowReadyChatsDialog(
             count = ready.size,
@@ -166,8 +170,8 @@ internal fun rememberLinkedDevicesClosedChats(
                 allowing = true
                 scope.launch {
                     try {
-                        appState.allowLinkedDevicesIn(account, ready.map { it.groupIdHex })
-                        management.refresh()
+                        val allowed = appState.allowLinkedDevicesIn(account, ready.map { it.groupIdHex })
+                        if (allowed > 0) management.refresh()
                     } finally {
                         allowing = false
                         reads++
