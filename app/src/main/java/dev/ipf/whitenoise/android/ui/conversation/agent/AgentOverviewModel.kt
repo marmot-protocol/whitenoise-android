@@ -101,10 +101,16 @@ internal fun agentStatus(
 }
 
 /** True when the agent lists [viewerPubkeyHex] as able to prompt, or states no rights. */
-internal fun AgentSessionRights?.allowsPrompt(viewerPubkeyHex: String?): Boolean = this == null || viewerPubkeyHex != null && prompt.includes(viewerPubkeyHex)
+internal fun AgentSessionRights?.allowsPrompt(viewerPubkeyHex: String?): Boolean =
+    this == null ||
+        viewerPubkeyHex != null &&
+        prompt.includes(viewerPubkeyHex)
 
 /** True when the agent lists [viewerPubkeyHex] as able to approve, or states no rights. */
-internal fun AgentSessionRights?.allowsApprove(viewerPubkeyHex: String?): Boolean = this == null || viewerPubkeyHex != null && approve.includes(viewerPubkeyHex)
+internal fun AgentSessionRights?.allowsApprove(viewerPubkeyHex: String?): Boolean =
+    this == null ||
+        viewerPubkeyHex != null &&
+        approve.includes(viewerPubkeyHex)
 
 /** A setting marked `approve` needs the right to approve; any other setting needs the right to prompt. */
 internal fun AgentSessionRights?.allowsChange(
@@ -136,6 +142,9 @@ internal fun rightHoldersLabel(
     }
 }
 
-private fun AgentItem.belongsTo(session: String?): Boolean = session.isNullOrBlank() || this.session.isNullOrBlank() || this.session == session
+private fun AgentItem.belongsTo(session: String?): Boolean =
+    session.isNullOrBlank() ||
+        this.session.isNullOrBlank() ||
+        this.session == session
 
 private fun AgentItem.isRefusal(): Boolean = (body as? AgentItemBody.Notice)?.kind == AgentNoticeKind.Refused
