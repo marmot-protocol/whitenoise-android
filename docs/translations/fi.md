@@ -16,13 +16,10 @@
   *White Noise Staging*.
 
 Reviews: a native Finnish speaker translated the locale, and a second native
-speaker read through the catalogue as of 19 November 2026. Their corrections
-are in pull request #3845. Two later syncs with `develop` were machine-assisted
-and still need a native read:
-
-- Commit ff9586c4 in that pull request: 169 strings, including agent activity,
-  linked-device sign-in review and security warnings, PDF metadata and the
-  first chat screen.
-- The final sync: People you follow, linked chat sync, wipe when unlinked,
-  `agent_session_title_as_group_name`, the group-change sync warnings and
-  `group_change_question_more_people`.
+speaker read it through on 19 November 2026. Their corrections are in pull
+request #3845. Every string added after that read was drafted without a native
+check and still needs one. In that pull request these are commits fb769fefe3
+(410 strings), 045706d08e (111), 77645ee79a (46) and ff9586c4 (169, plus 20
+rewritten), and the final sync: People you follow, linked chat sync, wipe when
+unlinked, `agent_session_title_as_group_name`, the group-change sync warnings
+and `group_change_question_more_people`.
