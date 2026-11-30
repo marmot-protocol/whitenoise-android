@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">Linkitettyjä laitteita ei voitu sallia</string>
     <string name="device_unlinked_title">Tämän laitteen linkitys poistettiin</string>
     <string name="device_unlinked_detail">Toinen laitteesi poisti tämän laitteen linkityksen tililtä %1$s. Jos haluat käyttää tiliä täällä uudelleen, poista se tältä laitteelta, kirjaudu sitten sisään ja linkitä laite uudelleen.</string>
+    <string name="device_unlinked_wiped_detail">Toinen laitteesi poisti tämän laitteen linkityksen tililtä %1$s, joten sen keskustelut ja tiedot poistettiin tältä laitteelta.</string>
+    <string name="device_unlinked_wiped_partial_detail">Toinen laitteesi poisti tämän laitteen linkityksen tililtä %1$s, joten sen keskustelut poistettiin tältä laitteelta, mutta osa siivouksesta jäi kesken.</string>
+    <string name="wipe_when_unlinked">Tyhjennä, kun linkitys poistetaan</string>
+    <string name="wipe_when_unlinked_detail">Jos toinen laitteesi poistaa tämän laitteen linkityksen, kyseisen tilin keskustelut ja tiedot poistetaan täältä.</string>
     <string name="error_account_unlinked">Tämän laitteen linkitys tähän tiliin poistettiin, joten laite ei voi kirjautua sisään täällä. Poista tili tältä laitteelta ja kirjaudu sitten uudelleen sisään, niin voit linkittää laitteen uudelleen.</string>
     <string name="wipe_report_left_to_other_devices">Muiden laitteidesi viimeisteltäviksi jääneet keskustelut: %1$d</string>
     <string name="wipe_report_other_devices_not_reached">Muita laitteitasi ei voitu pyytää viimeistelemään tämän laitteen uloskirjausta. Ne voivat yhä näyttää tämän laitteen, kunnes poistat sen jollakin niistä.</string>

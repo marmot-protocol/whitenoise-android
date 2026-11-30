@@ -2731,9 +2731,14 @@
     <string name="error_directory_lookup_incomplete">Ei voitu tarkistaa loppuun, voiko tämän henkilön lisätä. Tarkista yhteys ja yritä sitten uudelleen.</string>
     <string name="error_directory_lookup_incomplete_for">Ei voitu tarkistaa loppuun, voiko käyttäjän %1$s lisätä. Tarkista yhteys ja yritä sitten uudelleen.</string>
     <string name="error_message_not_editable">Tätä viestiä ei voi enää muokata.</string>
-    <string name="group_change_catching_up_title">Tämä keskustelu voi olla vanhentunut</string>
-    <string name="group_change_catching_up_message">Tämä keskustelu ei ehkä ole ajan tasalla tällä laitteella. Ryhmän muuttaminen nyt voi jakaa ryhmän kahtia kaikkien osalta. Odotetaanko synkronointia vai jatketaanko silti?</string>
-    <string name="group_change_catching_up_invite_message">Tämä keskustelu ei ehkä ole ajan tasalla tällä laitteella. Jos ryhmä on jo edennyt, nyt kutsumasi henkilöt voivat saada kutsun, joka ei enää toimi, ja ryhmä voi jakautua kahtia kaikkien osalta. Odotetaanko synkronointia vai kutsutaanko silti?</string>
+    <string name="group_change_catching_up_title">Ryhmä synkronoituu vielä</string>
+    <string name="group_change_catching_up_message">Tämä laite ei ole vielä saanut ryhmän viimeisimpiä muutoksia. Ryhmän muuttaminen nyt voi jakaa sen kahtia kaikkien osalta.</string>
+    <string name="group_change_catching_up_invite_message">Tämä laite ei ole vielä saanut ryhmän viimeisimpiä muutoksia. Kutsuminen nyt voi jakaa ryhmän kahtia kaikkien osalta, eikä kutsu välttämättä toimi.</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s ja %2$d muu</item>
+        <item quantity="other">%1$s ja %2$d muuta</item>
+    </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Viimeisintä muutostasi toimitetaan vielä</string>
     <string name="group_change_undelivered_message">Viimeisin muutoksesi tähän ryhmään ei ole vielä tavoittanut kaikkia ryhmän releitä. Jäsenet, jotka käyttävät vain niitä releitä, eivät ehkä pysy ryhmän mukana, jos jatkat. Odotetaanko vai jatketaanko silti?</string>
     <string name="group_change_wait">Odota</string>

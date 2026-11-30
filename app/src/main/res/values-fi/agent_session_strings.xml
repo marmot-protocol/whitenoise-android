@@ -67,4 +67,5 @@
     <string name="agent_rights_nobody">Ei kukaan</string>
     <string name="agent_overview_commands">Komennot</string>
     <string name="agent_overview_activity">Toiminta</string>
+    <string name="agent_session_title_as_group_name">Käytä ryhmän nimenä</string>
 </resources>
