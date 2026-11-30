@@ -91,6 +91,33 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
         with self.assertRaisesRegex(artifact.PreparationError, "schema-2 Stable"):
             promote.parse_stable_release(bad)
 
+    def test_explicit_staging_tag_must_match_develop_merge_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            other_sha = "5" * 40
+            staging_pin = artifact.parse_lock_text(sample_rc_lock(), root / promote.LOCK_PATH)
+
+            def fake_git(_root, *args):
+                if args == ("merge-base", "HEAD", "refs/remotes/origin/develop"):
+                    return STAGING_SHA
+                if args == ("rev-parse", "--verify", "refs/tags/staging/2026.11.28-other^{commit}"):
+                    return other_sha
+                if args == ("rev-parse", "--verify", "refs/tags/staging/2026.11.28-1910^{commit}"):
+                    return STAGING_SHA
+                raise AssertionError(f"Unexpected git args: {args}")
+
+            with patch.object(promote.promotion, "git", side_effect=fake_git), \
+                 patch.object(promote.promotion, "read_staging_pin", return_value=staging_pin):
+                with self.assertRaisesRegex(artifact.PreparationError, "not develop merge-base"):
+                    promote.resolve_staging_bookmark(
+                        root, "0.20.0-rc.4", "staging/2026.11.28-other", create_staging_tag=False
+                    )
+                tag, commit, pin, needs_new = promote.resolve_staging_bookmark(
+                    root, "0.20.0-rc.4", "staging/2026.11.28-1910", create_staging_tag=False
+                )
+            self.assertEqual((tag, commit, pin["artifact-id"], needs_new),
+                             ("staging/2026.11.28-1910", STAGING_SHA, "0.20.0-rc.4", False))
+
     def test_promote_refuses_apply_on_develop_and_mismatched_rc(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

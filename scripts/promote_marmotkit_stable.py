@@ -148,9 +148,14 @@ def resolve_staging_bookmark(
     *,
     create_staging_tag: bool,
 ) -> tuple[str, str, dict[str, str], bool]:
-    """Find or plan a staging/* bookmark tag in origin/develop history without mutating git."""
+    """Find or plan a staging/* bookmark tag at the release branch's origin/develop base."""
+    base_commit = promotion.git(root, "merge-base", "HEAD", "refs/remotes/origin/develop").strip()
     if staging_tag:
         commit = promotion.git(root, "rev-parse", "--verify", f"refs/tags/{staging_tag}^{{commit}}").strip()
+        if commit != base_commit:
+            raise artifact.PreparationError(
+                f"staging tag {staging_tag} points to {commit[:9]}, not develop merge-base {base_commit[:9]}"
+            )
         pin = promotion.read_staging_pin(root, {"staging_tag": staging_tag, "staging_commit": commit})
         if pin["artifact-id"] != expected_rc:
             raise artifact.PreparationError(
@@ -158,7 +163,6 @@ def resolve_staging_bookmark(
             )
         return staging_tag, commit, pin, False
 
-    base_commit = promotion.git(root, "merge-base", "HEAD", "refs/remotes/origin/develop").strip()
     tags = [
         line.strip()
         for line in promotion.git(root, "tag", "--points-at", base_commit, "staging/*").splitlines()
