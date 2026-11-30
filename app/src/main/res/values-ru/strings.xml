@@ -3026,7 +3026,6 @@
     <string name="first_run_sign_in_or_restore">Войти или восстановить профиль</string>
     <string name="first_run_nickname">Отображаемое имя</string>
     <string name="first_run_edit_nickname">Изменить отображаемое имя</string>
-    <string name="first_run_nickname_local">До подключения имя хранится только на этом устройстве.</string>
     <string name="first_run_connect_title">Подключиться к White Noise?</string>
     <string name="first_run_connect_detail">При подключении отображаемое имя публикуется, а профиль настраивается для обмена сообщениями.</string>
     <string name="first_run_connect">Подключиться</string>

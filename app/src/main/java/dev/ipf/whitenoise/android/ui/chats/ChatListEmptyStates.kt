@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -228,7 +227,6 @@ internal fun FirstRunEmptyChats(
     onHelp: (Boolean) -> Unit,
     onInvite: () -> Unit,
     scrollState: ScrollState = rememberScrollState(),
-    profile: @Composable ColumnScope.() -> Unit = {},
 ) {
     val (origin, create) =
         rememberMeasuredControlClick {
@@ -239,7 +237,6 @@ internal fun FirstRunEmptyChats(
         title = stringResource(R.string.first_run_chats_title),
         message = stringResource(R.string.first_run_chats_detail),
         scrollState = scrollState,
-        extra = profile,
         primary = StateAction(stringResource(R.string.new_message_invite_friend), onInvite),
         secondary = StateAction(stringResource(R.string.first_run_new_chat), create, modifier = origin),
         footer = {

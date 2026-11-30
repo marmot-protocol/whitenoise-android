@@ -2927,7 +2927,6 @@
     <string name="first_run_sign_in_or_restore">Entrar ou restaurar</string>
     <string name="first_run_nickname">Nome de exibição</string>
     <string name="first_run_edit_nickname">Editar nome de exibição</string>
-    <string name="first_run_nickname_local">Fica só neste dispositivo até você se conectar.</string>
     <string name="first_run_connect_title">Conectar ao White Noise?</string>
     <string name="first_run_connect_detail">Ao se conectar, seu nome de exibição é publicado e seu perfil é configurado para enviar mensagens.</string>
     <string name="first_run_connect">Conectar</string>

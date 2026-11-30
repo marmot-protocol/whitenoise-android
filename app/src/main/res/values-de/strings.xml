@@ -2939,7 +2939,6 @@
     <string name="first_run_sign_in_or_restore">Anmelden oder wiederherstellen</string>
     <string name="first_run_nickname">Anzeigename</string>
     <string name="first_run_edit_nickname">Anzeigename bearbeiten</string>
-    <string name="first_run_nickname_local">Bis zur Verbindung bleibt der Name auf diesem Gerät.</string>
     <string name="first_run_connect_title">Mit White Noise verbinden?</string>
     <string name="first_run_connect_detail">Beim Verbinden wird dein Anzeigename veröffentlicht und dein Profil für Nachrichten eingerichtet.</string>
     <string name="first_run_connect">Verbinden</string>

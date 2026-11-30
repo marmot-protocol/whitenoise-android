@@ -32,17 +32,17 @@ internal const val WHITE_NOISE_TOP_BAR_BACK_TAG = "whitenoise.topbar.back"
 enum class WhiteNoiseTopBarNavigation { Back, Close }
 
 /**
- * Destination top bar with a start-aligned title and the scaffold's shared scroll tint.
+ * Destination top bar: start-aligned title, one leading [navigation] control, and the scaffold's shared scroll tint.
  *
- * A non-null [onBack] adds the leading [navigation] control. [navigationEnabled] disables it while the page
- * commits work. [navigationAccessory] sits right after it and can show which account the page acts as.
+ * [onBack] runs for either control. [navigationEnabled] disables it while the page commits work, and
+ * [navigationAccessory] sits right after it, for a page that shows which account it acts as.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun WhiteNoiseTopBar(
     title: String,
-    onBack: (() -> Unit)?,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
     scrollBehavior: TopAppBarScrollBehavior? = LocalWhiteNoiseHeaderScroll.current,
@@ -59,29 +59,27 @@ fun WhiteNoiseTopBar(
         title = titleContent ?: { Text(title, style = titleStyle) },
         navigationIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) {
-                    IconButton(
-                        onClick = onBack,
-                        enabled = navigationEnabled,
-                        modifier = Modifier.testTag(WHITE_NOISE_TOP_BAR_BACK_TAG),
-                    ) {
-                        Icon(
-                            painter =
-                                painterResource(
-                                    when (navigation) {
-                                        WhiteNoiseTopBarNavigation.Back -> R.drawable.ic_arrow_back
-                                        WhiteNoiseTopBarNavigation.Close -> R.drawable.ic_close
-                                    },
-                                ),
-                            contentDescription =
-                                stringResource(
-                                    when (navigation) {
-                                        WhiteNoiseTopBarNavigation.Back -> R.string.back
-                                        WhiteNoiseTopBarNavigation.Close -> R.string.close
-                                    },
-                                ),
-                        )
-                    }
+                IconButton(
+                    onClick = onBack,
+                    enabled = navigationEnabled,
+                    modifier = Modifier.testTag(WHITE_NOISE_TOP_BAR_BACK_TAG),
+                ) {
+                    Icon(
+                        painter =
+                            painterResource(
+                                when (navigation) {
+                                    WhiteNoiseTopBarNavigation.Back -> R.drawable.ic_arrow_back
+                                    WhiteNoiseTopBarNavigation.Close -> R.drawable.ic_close
+                                },
+                            ),
+                        contentDescription =
+                            stringResource(
+                                when (navigation) {
+                                    WhiteNoiseTopBarNavigation.Back -> R.string.back
+                                    WhiteNoiseTopBarNavigation.Close -> R.string.close
+                                },
+                            ),
+                    )
                 }
                 navigationAccessory?.invoke()
             }

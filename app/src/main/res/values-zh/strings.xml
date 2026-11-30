@@ -2874,7 +2874,6 @@
     <string name="first_run_sign_in_or_restore">登录或恢复</string>
     <string name="first_run_nickname">显示名称</string>
     <string name="first_run_edit_nickname">编辑显示名称</string>
-    <string name="first_run_nickname_local">连接前仅保存在此设备上。</string>
     <string name="first_run_connect_title">连接到 White Noise？</string>
     <string name="first_run_connect_detail">连接后会发布你的显示名称，并设置用于收发消息的个人资料。</string>
     <string name="first_run_connect">连接</string>

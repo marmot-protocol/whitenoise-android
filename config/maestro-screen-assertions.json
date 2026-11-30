@@ -2798,12 +2798,12 @@
           "selector": {
             "text": "Save"
           },
-          "scope": "The suggested name opens the editable display name dialog.",
+          "scope": "The suggested name's avatar opens the editable display name dialog.",
           "entry_assertion": {
             "text": "Edit display name"
           },
           "opened_by": {
-            "text": "Apricot Heron"
+            "text": "Edit display name.*"
           }
         }
       ],

@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -33,19 +34,36 @@ class FirstRunChatsScreenshotTest {
     @Test fun rtlLargeText() = renderChats("first_run_chats_rtl_200", amoled = true, rtl = true)
 
     @Test
+    fun connectShowsPublishedName() {
+        renderDialog(failed = false)
+        composeRule.onNodeWithText("Apricot Heron").assertIsDisplayed()
+        composeRule.onNodeWithText("Connect").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/first_run_chats_connect.png")
+    }
+
+    @Test
     fun retryShowsConnectionFailure() {
+        renderDialog(failed = true, amoled = true)
+        composeRule.onNodeWithText("Retry").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/first_run_chats_retry.png")
+    }
+
+    private fun renderDialog(
+        failed: Boolean,
+        amoled: Boolean = false,
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
                 FirstRunConnectionDialog(
+                    nickname = "Apricot Heron",
+                    nicknameEditable = true,
                     connecting = false,
-                    failed = true,
+                    failed = failed,
                     onConnect = {},
                     onDismiss = {},
                 )
             }
         }
-        composeRule.onNodeWithText("Retry").assertIsDisplayed()
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/first_run_chats_retry.png")
     }
 
     private fun renderChats(
@@ -72,8 +90,10 @@ class FirstRunChatsScreenshotTest {
             }
         }
         val signIn = composeRule.onNodeWithText("Sign in or restore").assertIsDisplayed()
-        val title = composeRule.onNodeWithText("Chats").assertIsDisplayed()
-        assertTrue(signIn.fetchSemanticsNode().boundsInRoot.top > title.fetchSemanticsNode().boundsInRoot.bottom)
+        val title = composeRule.onNodeWithText("Start your first conversation").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Edit display name", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("New Message").assertIsDisplayed()
+        assertTrue(signIn.fetchSemanticsNode().boundsInRoot.bottom < title.fetchSemanticsNode().boundsInRoot.top)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

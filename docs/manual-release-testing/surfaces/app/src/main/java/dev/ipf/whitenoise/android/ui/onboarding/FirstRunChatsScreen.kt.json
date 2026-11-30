@@ -44,14 +44,6 @@
         ]
       },
       {
-        "surface": "R.string.chats",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-        "anchor": "R.string.chats",
-        "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
         "surface": "R.string.close",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.close",
@@ -119,14 +111,6 @@
         "surface": "R.string.first_run_nickname",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "R.string.first_run_nickname",
-        "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
-        "surface": "R.string.first_run_nickname_local",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-        "anchor": "R.string.first_run_nickname_local",
         "test_ids": [
           "ONB-032"
         ]

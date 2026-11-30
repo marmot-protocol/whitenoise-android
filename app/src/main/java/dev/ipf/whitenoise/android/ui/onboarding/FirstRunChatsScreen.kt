@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,30 +11,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.FirstRunAction
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.account.AccountAvatarButton
+import dev.ipf.whitenoise.android.ui.chats.ChatsNewMessageFabContent
 import dev.ipf.whitenoise.android.ui.chats.FirstRunEmptyChats
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.SupportContent
 import dev.ipf.whitenoise.android.ui.settings.SupportRelayState
@@ -60,7 +60,6 @@ internal fun FirstRunChatsScreen(
             FirstRunChatsContent(
                 nickname = nickname,
                 nicknameEditable = setup.nicknameEditable,
-                connectingFailed = setup.failed,
                 onEditName = { editName = true },
                 onSignIn = {
                     setup.enteringSignIn()
@@ -98,15 +97,24 @@ internal fun FirstRunChatsScreen(
     }
     action?.let { requestedAction ->
         FirstRunConnectionDialog(
+            nickname = nickname,
+            nicknameEditable = setup.nicknameEditable,
             connecting = setup.connecting,
             failed = setup.failed,
-            onConnect = { appState.connectFirstRun(requestedAction) },
+            onConnect = { name ->
+                setup.updateNickname(name)
+                appState.connectFirstRun(requestedAction)
+            },
             onDismiss = { action = null },
         )
     }
 }
 
-/** Stateless empty Chats for first run: nickname row, sign-in, help and the social actions. */
+/**
+ * Stateless first-run Chats: the same empty view a new profile sees, with the suggested name's avatar in the
+ * top bar and Sign in or restore as the bar's action.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun FirstRunChatsContent(
@@ -117,61 +125,40 @@ internal fun FirstRunChatsContent(
     onNewChat: () -> Unit,
     onInvite: () -> Unit,
     onHelp: (Boolean) -> Unit,
-    connectingFailed: Boolean = false,
 ) {
     WhiteNoiseScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            WhiteNoiseTopBar(
-                title = stringResource(R.string.chats),
-                onBack = null,
-                scrollBehavior = null,
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                TextButton(onClick = onSignIn) { Text(stringResource(R.string.first_run_sign_in_or_restore)) }
-            }
-            FirstRunEmptyChats(
-                onCreate = onNewChat,
-                onHelp = onHelp,
-                onInvite = onInvite,
-                profile = {
-                    Text(stringResource(R.string.first_run_nickname), style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = onEditName, enabled = nicknameEditable) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                nickname,
-                                modifier = Modifier.weight(1f, fill = false),
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                painter = painterResource(R.drawable.ic_edit),
-                                contentDescription = stringResource(R.string.first_run_edit_nickname),
-                                modifier = Modifier.padding(start = WhiteNoiseSpacing.Related).size(16.dp),
-                            )
-                        }
-                    }
-                    val nameStatus =
-                        if (connectingFailed) {
-                            R.string.first_run_connection_failed
-                        } else {
-                            R.string.first_run_nickname_local
-                        }
-                    Text(
-                        stringResource(nameStatus),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    AccountAvatarButton(
+                        title = nickname,
+                        seed = nickname,
+                        pictureUrl = null,
+                        size = FIRST_RUN_AVATAR_SIZE,
+                        touchTargetSize = FIRST_RUN_AVATAR_TOUCH_TARGET,
+                        actionDescription = stringResource(R.string.first_run_edit_nickname),
+                        onClick = { if (nicknameEditable) onEditName() },
+                        modifier = Modifier.padding(start = WhiteNoiseSpacing.Related),
                     )
                 },
+                actions = {
+                    TextButton(onClick = onSignIn) { Text(stringResource(R.string.first_run_sign_in_or_restore)) }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
+        },
+        floatingActionButton = { ChatsNewMessageFabContent(missingRelays = false, onClick = onNewChat) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            FirstRunEmptyChats(onCreate = onNewChat, onHelp = onHelp, onInvite = onInvite)
         }
     }
 }
+
+private val FIRST_RUN_AVATAR_SIZE = 40.dp
+private val FIRST_RUN_AVATAR_TOUCH_TARGET = 48.dp
 
 /** Edits the local nickname; Save stays disabled until the name is valid. */
 @Composable
@@ -201,15 +188,19 @@ private fun FirstRunNicknameDialog(
     )
 }
 
-/** Confirms first-run setup before a social action and shows its pending or failed state. */
+/** Confirms first-run setup before a social action, with the name it publishes, and shows its pending or failed state. */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun FirstRunConnectionDialog(
+    nickname: String,
+    nicknameEditable: Boolean,
     connecting: Boolean,
     failed: Boolean,
-    onConnect: () -> Unit,
+    onConnect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val field = rememberTextFieldState(nickname)
+    val name = if (nicknameEditable) ProfileSanitizer.displayName(field.text.toString()) else nickname
     val detail =
         when {
             connecting -> R.string.first_run_connection_pending
@@ -221,11 +212,16 @@ internal fun FirstRunConnectionDialog(
         dismissEnabled = { !connecting },
         title = { Text(stringResource(if (connecting) R.string.connecting else R.string.first_run_connect_title)) },
         text = {
-            Column {
-                if (connecting) {
-                    CircularProgressIndicator(Modifier.padding(bottom = WhiteNoiseSpacing.Related).size(24.dp))
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+                if (connecting) CircularProgressIndicator(Modifier.size(24.dp))
                 Text(stringResource(detail))
+                WhiteNoiseTextField(
+                    state = field,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = nicknameEditable && !connecting,
+                    label = { Text(stringResource(R.string.first_run_nickname)) },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                )
             }
         },
         dismissButton = {
@@ -234,7 +230,7 @@ internal fun FirstRunConnectionDialog(
         },
         confirmButton = {
             val label = if (failed) R.string.retry else R.string.first_run_connect
-            TextButton(onConnect, enabled = !connecting) { Text(stringResource(label)) }
+            TextButton({ name?.let(onConnect) }, enabled = !connecting && name != null) { Text(stringResource(label)) }
         },
     )
 }
