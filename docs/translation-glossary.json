@@ -67,7 +67,7 @@
     {
       "term": "linked device",
       "keys": ["group_account_devices_title", "link_request_link"],
-      "meaning": "Another device signed in to the same account and sharing its chats."
+      "meaning": "Another device linked to the same account. Which chats it joins depends on the options chosen when linking."
     },
     {
       "term": "archive",

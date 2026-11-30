@@ -74,8 +74,9 @@ contributor, including agents.
 
 1. Run `python3 scripts/translation_worklist.py --base "$(git merge-base origin/develop HEAD)"`.
    It lists each new or changed English key. `needs translation` names the
-   locales that lack the key. A changed key also needs retranslating in every
-   locale listed under `in`.
+   locales that lack the key. For a changed key, check the translation in each
+   locale listed under `in` against the new English meaning. Update it if it is
+   stale and keep it if `develop` already updated it.
 2. For each shipped locale, run the same command with `--locale <qualifier>`.
    Translate entries marked `missing`, and retranslate entries marked
    `source changed` to match the new English meaning.

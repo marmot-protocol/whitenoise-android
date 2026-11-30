@@ -2878,7 +2878,7 @@
     <string name="remote_signer_group_messages">Mensajes y grupos</string>
     <string name="remote_signer_group_messages_detail">Selice los mensajes privados, compruebe su cuenta en grupos, publica las claves de invitación y cifrar o descifrar datos privados</string>
     <string name="remote_signer_group_profile">Perfil y listas</string>
-    <string name="remote_signer_group_profile_detail">Actualiza tu perfil, la lista de cuentas que sigues, la lista de cuentas silenciadas y las listas de relés</string>
+    <string name="remote_signer_group_profile_detail">Actualiza tu perfil, la lista de cuentas que sigues, la lista de silenciamiento y las listas de relés</string>
     <string name="remote_signer_group_access">Relés, subidas y notificaciones</string>
     <string name="remote_signer_group_access_detail">Inicia sesión en los relés, autoriza las subidas de medios y regístrate para recibir notificaciones</string>
     <string name="remote_signer_group_backup">* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *</string>
