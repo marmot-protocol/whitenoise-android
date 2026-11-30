@@ -128,6 +128,9 @@ class BlockListMirrorTest {
             assertEquals(true, resolveBlockedState(mirror, "acct", "AA", read))
             assertEquals(false, resolveBlockedState(mirror, "acct", "bb", read))
             assertEquals(0, reads)
+            // Another account's question is never answered from this account's list.
+            assertNull(mirror.blockedOrNull("other", "aa"))
+            assertNull(mirror.blockedOrNull(null, "aa"))
             mirror.stop().drain()
         }
 

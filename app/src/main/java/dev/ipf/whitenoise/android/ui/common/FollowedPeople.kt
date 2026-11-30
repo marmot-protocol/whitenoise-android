@@ -58,7 +58,8 @@ internal class FollowedPeople(
     /**
      * Whether [accountRef] follows [accountIdHex] according to this read, or null when the snapshot holds no list for
      * that account or was read before the follow change that set [relationshipRevision]. Unlike [contains], a read
-     * list answers "not followed" too.
+     * list answers "not followed" too. The revision moves only for follow changes made in this app, so a change synced
+     * from another device can leave the answer behind until the next read replaces the list.
      */
     fun followingOrNull(
         accountRef: String?,
@@ -70,7 +71,10 @@ internal class FollowedPeople(
         return accountIdHex.lowercase(Locale.ROOT) in accountIdsHex
     }
 
-    // Equal lists compare equal, so a re-read that finds nothing new does not recompose every avatar.
+    /**
+     * Equal lists read for the same account and revision compare equal, so a re-read that finds nothing new does not
+     * recompose every avatar.
+     */
     override fun equals(other: Any?): Boolean {
         if (other !is FollowedPeople) return false
         return other.accountIdsHex == accountIdsHex &&
@@ -78,6 +82,7 @@ internal class FollowedPeople(
             other.relationshipRevision == relationshipRevision
     }
 
+    /** Hashes the same fields [equals] compares. */
     override fun hashCode(): Int = Objects.hash(accountIdsHex, accountRef, relationshipRevision)
 
     companion object {
@@ -139,6 +144,7 @@ internal fun rememberFollowedPeople(appState: WhiteNoiseAppState): FollowedPeopl
                 .drop(1)
                 .debounce(FOLLOWED_PEOPLE_READ_DEBOUNCE_MILLIS),
         ).conflate().collect {
+            // Taken before the read, so a follow change landing during it leaves this list on the older revision.
             val revision = appState.relationshipRevision
             val follows =
                 try {
