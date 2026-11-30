@@ -13,13 +13,17 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinator
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundState
+import dev.ipf.whitenoise.android.ui.share.chatRow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,6 +69,19 @@ class ProfileSheetEntryPointTest {
     val composeRule = createComposeRule()
 
     private val app: Application = ApplicationProvider.getApplicationContext()
+
+    /** A hidden chat list a test attached, released after the test. */
+    private var attachedChats: Pair<WhiteNoiseAppState, ChatsController>? = null
+
+    @After
+    fun detachChats() {
+        attachedChats?.let { (state, chats) ->
+            composeRule.runOnIdle {
+                state.attachChatsController(null)
+                chats.onCleared()
+            }
+        }
+    }
 
     /** Unknown follow state leaves the quick action disabled. */
     @Test
@@ -123,8 +140,19 @@ class ProfileSheetEntryPointTest {
     }
 
     @Test
+    fun profileWithoutSharedGroupsHasNoGroupsInCommonRow() {
+        renderProfile { it.presentProfile(TARGET_NPROFILE) }
+        composeRule.onNodeWithTag("person_profile.add_to_group").assertExists()
+        composeRule.onNodeWithTag("person_profile.groups").assertDoesNotExist()
+    }
+
+    @Test
     fun inProfileGroupsHeaderBackRetainsTheProfile() {
-        val state = renderProfile { it.presentProfile(TARGET_NPROFILE) }
+        val state =
+            renderProfile {
+                attachSharedGroup(it)
+                it.presentProfile(TARGET_NPROFILE)
+            }
         composeRule.onNodeWithTag("person_profile.groups").performScrollTo().performClick()
         composeRule.onNodeWithTag("groups_in_common.list").assertExists()
         composeRule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
@@ -170,6 +198,23 @@ class ProfileSheetEntryPointTest {
         return appState
     }
 
+    /** Attaches a hidden chat list holding one group whose roster has both the active account and the target. */
+    private fun attachSharedGroup(state: WhiteNoiseAppState) {
+        val shared = personTestGroup(SHARED_GROUP_ID, "Shared group", members = listOf(ACTIVE_ACCOUNT_HEX, TARGET_HEX))
+        val chats = ChatsController(state, ACTIVE_ACCOUNT_REF) { _, _ -> emptyList() }
+        state.attachChatsController(chats)
+        chats.setChatListVisible(false)
+        chats.applyChatListRow(
+            chatRow(SHARED_GROUP_ID).copy(
+                title = shared.group.name,
+                groupName = shared.group.name,
+                conversationKind = ChatConversationKindFfi.GROUP,
+            ),
+        )
+        chats.applyLocalGroupDetails(shared.group, checkNotNull(shared.memberSnapshot).members)
+        attachedChats = state to chats
+    }
+
     /** Returns the running active account summary for the profile sheet. */
     private fun activeAccount() =
         AccountSummaryFfi(
@@ -200,5 +245,6 @@ class ProfileSheetEntryPointTest {
         const val TARGET_NPROFILE = "nprofile-test-alice"
         const val SELF_NPROFILE = "nprofile-test-self"
         const val OWNER_SURFACE = "Chat list shell"
+        const val SHARED_GROUP_ID = "shared-group"
     }
 }

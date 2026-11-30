@@ -6,7 +6,11 @@ internal enum class ConversationDictationActivity {
     Transcribing,
 }
 
-/** Passive chat-list status: whether this conversation is capturing speech or turning it into text. */
+/**
+ * Passive chat-list status: whether this conversation is capturing speech or turning it into text.
+ * Once the finished transcript is being sent, the row's pending message speaks for it instead,
+ * unless a follow-up recording is still capturing.
+ */
 internal fun ConversationDictationController.chatListActivity(
     accountRef: String,
     groupIdHex: String,
@@ -17,10 +21,10 @@ internal fun ConversationDictationController.chatListActivity(
         is ConversationDictationState.Listening,
         is ConversationDictationState.Processing,
         ->
-            if (captureInProgress && !deliveryInProgress) {
-                ConversationDictationActivity.Listening
-            } else {
-                ConversationDictationActivity.Transcribing
+            when {
+                captureInProgress -> ConversationDictationActivity.Listening
+                deliveryInProgress -> null
+                else -> ConversationDictationActivity.Transcribing
             }
         is ConversationDictationState.ProviderActivityActive -> ConversationDictationActivity.Listening
         // Provider checks and pending launches have not opened capture yet.

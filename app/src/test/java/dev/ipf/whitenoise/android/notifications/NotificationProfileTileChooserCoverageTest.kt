@@ -9,12 +9,15 @@ import android.os.Looper
 import android.service.quicksettings.TileService
 import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
+import dev.ipf.whitenoise.android.ui.customEmojiDomain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,13 +35,18 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowTileService
+import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The Quick Settings chooser fixes its labels when it opens, so a tap during a cold start waits for the device's
  * own emoji before showing profile names (#4371). The decision to show them is made again after that wait.
- * The catalog result is held by leaving the main thread idle: the load resumes there before anything is shown.
+ * The device emoji scan is held on its worker thread until [awaitCatalog] releases it, so every tap below is still
+ * waiting on the catalog. A quick scan could otherwise finish before the load suspends and open the chooser inside
+ * the tap itself.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -47,6 +55,7 @@ class NotificationProfileTileChooserCoverageTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val systemUiCalls = CopyOnWriteArrayList<Pair<String, Array<Any?>?>>()
     private lateinit var controller: ServiceController<NotificationProfileTileService>
+    private val scanGate = CountDownLatch(1)
 
     @Before
     fun setUp() {
@@ -57,6 +66,7 @@ class NotificationProfileTileChooserCoverageTest {
         }
         appPreferences().edit().putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, "account-a").commit()
         assertTrue(NotificationProfilePreferences.forContext(context).save(testProfile("work", name = AUTHORED)))
+        holdEmojiScan(directory)
         controller = Robolectric.buildService(NotificationProfileTileService::class.java).create()
         TileService::class.java.getDeclaredField("mService").apply { isAccessible = true }.set(
             controller.get(),
@@ -64,6 +74,11 @@ class NotificationProfileTileChooserCoverageTest {
         )
         // A cold process: the tile has not read the device's emoji yet.
         assertEquals(AUTHORED, context.emojiPlainText(AUTHORED))
+    }
+
+    @After
+    fun releaseEmojiScan() {
+        scanGate.countDown()
     }
 
     /** The first chooser shown after the tap already reads the custom emoji as its name. */
@@ -167,8 +182,9 @@ class NotificationProfileTileChooserCoverageTest {
         assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
     }
 
-    /** Lets the held catalog result reach the main thread, then runs everything it scheduled. */
+    /** Releases the held emoji scan, lets its result reach the main thread, then runs everything it scheduled. */
     private fun awaitCatalog() {
+        scanGate.countDown()
         val deadline = System.currentTimeMillis() + TIMEOUT_MILLIS
         while (context.emojiPlainText(AUTHORED) != READABLE && System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -176,6 +192,20 @@ class NotificationProfileTileChooserCoverageTest {
         }
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(READABLE, context.emojiPlainText(AUTHORED))
+    }
+
+    /** Gives the app an emoji store whose scan waits on [scanGate] before it reads the device's own emoji. */
+    private fun holdEmojiScan(directory: File) {
+        val app = context as WhiteNoiseApplication
+        val held =
+            CustomEmojiStore(directory) {
+                check(scanGate.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Emoji scan was never released" }
+                customEmojiDomain(app)
+            }
+        WhiteNoiseApplication::class.java.getDeclaredField("customEmojiStore\$delegate").apply {
+            isAccessible = true
+            set(app, lazyOf(held))
+        }
     }
 
     private fun appPreferences() = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)

@@ -19,6 +19,16 @@
           "SYS-006"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Personal invite waits for the selected account and unlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/InboundLinkEffect.kt",
+        "anchor": "if (personalInvite)",
+        "test_ids": [
+          "SYS-006"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

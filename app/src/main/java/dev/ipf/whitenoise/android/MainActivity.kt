@@ -17,7 +17,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -78,7 +77,7 @@ import javax.crypto.Cipher
 
 class MainActivity : AppCompatActivity() {
     private val activityCreatedAtElapsedMs = SystemClock.elapsedRealtime()
-    private var inboundProfilePayload by mutableStateOf<String?>(null)
+    private val profileLinks = ActivityProfileLinkState()
     private val notificationInboundState: NotificationInboundState by viewModels()
     private var inboundNotificationTarget: NotificationTarget?
         get() = notificationInboundState.target
@@ -188,6 +187,7 @@ class MainActivity : AppCompatActivity() {
         )
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
+        profileLinks.attach(savedStateRegistry)
         consumeIntent(
             intent = intent,
             retainPendingShareOnRecreation = savedInstanceState != null,
@@ -275,8 +275,9 @@ class MainActivity : AppCompatActivity() {
                         mainShellStateHolder = mainShellStateHolder,
                         warmResumeTraceToken = warmResumeTraceToken,
                         warmResumeEpoch = warmResumeEpoch,
-                        inboundProfilePayload = inboundProfilePayload,
-                        onProfilePayloadHandled = { if (inboundProfilePayload == it) inboundProfilePayload = null },
+                        inboundProfilePayload = profileLinks.payload,
+                        personalInviteAccountRef = profileLinks.receivingAccount,
+                        onProfilePayloadHandled = profileLinks::handled,
                         inboundNotificationTarget = inboundNotificationTarget,
                         inboundNotificationRequestId = inboundNotificationRequestId,
                         onNotificationTargetHandled = ::handleNotificationTarget,
@@ -451,13 +452,11 @@ class MainActivity : AppCompatActivity() {
             )
         val retainedShare = retainPendingShareOnRecreation && inboundShareRequest != null
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
-        val profileData = intent?.dataString.takeUnless { retainNotification }
-        pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData)
-        applyInboundRouting(parsedTarget, parsedShare, profileData, lifecycleClass)
-        if (parsedTarget != null || parsedShare != null) {
-            // Notification taps and share intents are one-shot navigation requests.
-            // Replace the stored intent after parsing so activity recreation cannot
-            // replay the same target after the UI has already consumed it.
+        val profileData =
+            ProfileIntentData(intent?.dataString.takeUnless { retainNotification }, retainPendingShareOnRecreation)
+        pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData.payload)
+        applyInboundRouting(parsedTarget, parsedShare, profileData.payload, lifecycleClass)
+        if (profileData.isOneShot(parsedTarget != null, parsedShare != null)) {
             setIntent(Intent(this, MainActivity::class.java))
         }
     }
@@ -472,14 +471,15 @@ class MainActivity : AppCompatActivity() {
         lifecycleClass: WarmResumeLifecycleClass,
     ) {
         // Revoke before ON_RESUME: Compose can still show the old chat when this route arrives.
-        if (target != null || share != null || data != null) appState.conversationDictation.clearMicrophoneRecovery()
-        val routing = notificationInboundState.route(target, share, data, inboundProfilePayload, inboundShareRequest)
+        val hasNewRoute = target != null || share != null || data != null
+        if (hasNewRoute) appState.conversationDictation.clearMicrophoneRecovery()
+        val routing = notificationInboundState.route(target, share, data, profileLinks.payload, inboundShareRequest)
         if (target != null) {
             appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
             foregroundConversationDismissal.onNotificationRouteObserved()
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
-        inboundProfilePayload = routing.profilePayload
+        if (hasNewRoute) profileLinks.replace(routing.profilePayload, appState.activeAccountRef)
         inboundShareRequest = routing.shareRequest
     }
 

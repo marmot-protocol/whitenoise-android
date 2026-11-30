@@ -56,4 +56,15 @@
         <item quantity="other">%1$d dosya daha atlandı</item>
     </plurals>
     <string name="agent_text_show_all">Tümünü göster</string>
+    <string name="agent_entry">%1$s ajanı</string>
+    <string name="agent_entry_several">Bu sohbetteki ajanlar</string>
+    <string name="agent_status_waiting_for_you">Seni bekliyor</string>
+    <string name="agent_status_waiting">Yanıt bekliyor</string>
+    <string name="agent_status_idle">Boşta</string>
+    <string name="agent_rights_prompt">Talimat verebilir: %1$s</string>
+    <string name="agent_rights_approve">Onaylayabilir: %1$s</string>
+    <string name="agent_rights_everyone">Herkes</string>
+    <string name="agent_rights_nobody">Hiç kimse</string>
+    <string name="agent_overview_commands">Komutlar</string>
+    <string name="agent_overview_activity">Etkinlik</string>
 </resources>

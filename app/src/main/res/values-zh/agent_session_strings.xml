@@ -55,4 +55,15 @@
         <item quantity="other">另有 %1$d 个文件未显示</item>
     </plurals>
     <string name="agent_text_show_all">显示全部</string>
+    <string name="agent_entry">%1$s 代理</string>
+    <string name="agent_entry_several">此聊天中的代理</string>
+    <string name="agent_status_waiting_for_you">等待你</string>
+    <string name="agent_status_waiting">等待回复</string>
+    <string name="agent_status_idle">空闲</string>
+    <string name="agent_rights_prompt">可发出指令：%1$s</string>
+    <string name="agent_rights_approve">可批准：%1$s</string>
+    <string name="agent_rights_everyone">所有人</string>
+    <string name="agent_rights_nobody">无人</string>
+    <string name="agent_overview_commands">命令</string>
+    <string name="agent_overview_activity">活动</string>
 </resources>

@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
@@ -60,29 +61,46 @@ internal fun SharedMediaTiles.visualsFor(filter: SharedVisualFilter): List<Share
         SharedVisualFilter.Videos -> videos
     }
 
-/** Attachment destinations stay reachable without loading chat history; links retain their bounded count. */
+/** Whether [category] has at least one item in the loaded window or in MDK's attachment [history]. */
+internal fun SharedMediaTiles.hasShared(
+    category: SharedContentCategory,
+    history: Set<AttachmentCategoryFfi>?,
+): Boolean {
+    val indexed = history.orEmpty()
+    return when (category) {
+        SharedContentCategory.Media ->
+            visuals.isNotEmpty() || AttachmentCategoryFfi.IMAGE in indexed || AttachmentCategoryFfi.VIDEO in indexed
+        SharedContentCategory.Links -> urls.isNotEmpty()
+        SharedContentCategory.Documents -> files.isNotEmpty() || AttachmentCategoryFfi.FILE in indexed
+        SharedContentCategory.Voice -> voice.isNotEmpty() || AttachmentCategoryFfi.AUDIO in indexed
+    }
+}
+
+/** Image/video chips only help when the chat holds both; with one kind, All already is that kind. */
+internal fun SharedMediaTiles.offersVisualFilters(history: Set<AttachmentCategoryFfi>?): Boolean {
+    val indexed = history.orEmpty()
+    return (images.isNotEmpty() || AttachmentCategoryFfi.IMAGE in indexed) &&
+        (videos.isNotEmpty() || AttachmentCategoryFfi.VIDEO in indexed)
+}
+
+/**
+ * Lists only categories with something in them, from the loaded window or MDK's whole attachment [history] (null while
+ * it is read). With nothing shared the section is omitted.
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun SharedContentCategories(
     tiles: SharedMediaTiles,
+    history: Set<AttachmentCategoryFfi>?,
     onOpen: (SharedContentCategory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val categories =
-        SharedContentCategory.entries.mapNotNull { category ->
-            val count =
-                when (category) {
-                    SharedContentCategory.Media -> tiles.visuals.size
-                    SharedContentCategory.Links -> tiles.urls.size
-                    SharedContentCategory.Documents -> tiles.files.size
-                    SharedContentCategory.Voice -> tiles.voice.size
-                }
-            if (count > 0 || category != SharedContentCategory.Links) category to count else null
-        }
+    val categories = SharedContentCategory.entries.filter { tiles.hasShared(it, history) }
+    if (categories.isEmpty()) return
 
     SettingsSection(stringResource(R.string.shared_content_in_chat))
     SettingsGroup(modifier = modifier) {
-        categories.forEach { (category, count) ->
+        categories.forEach { category ->
             row(key = category.name) {
                 val icon =
                     when (category) {
@@ -96,13 +114,12 @@ internal fun SharedContentCategories(
                     opensRoute = true,
                     routeKey = "media-$category",
                     title = stringResource(category.titleRes),
+                    // Only links have a complete count; attachment history is paged, so those rows stay title-only.
                     subtitle =
-                        if (category != SharedContentCategory.Links) {
-                            stringResource(R.string.shared_content_browse_history)
-                        } else if (tiles.isLoading) {
-                            stringResource(R.string.shared_content_loading)
+                        if (category == SharedContentCategory.Links) {
+                            pluralStringResource(R.plurals.shared_item_count, tiles.urls.size, tiles.urls.size)
                         } else {
-                            pluralStringResource(R.plurals.shared_item_count, count, count)
+                            null
                         },
                     leading = { SettingsLeadingIcon(icon) },
                     modifier = Modifier.testTag("shared.category.${category.name}"),
@@ -114,8 +131,8 @@ internal fun SharedContentCategories(
 }
 
 /**
- * Shared settings frame with the prototype media-only filter chips, which a non-null [selectionBar] replaces while
- * selecting; native content retains its scroll owner.
+ * Shared settings frame with the media-only filter chips (shown when [showFilters]), which a non-null [selectionBar]
+ * replaces while selecting; native content retains its scroll owner.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -129,6 +146,7 @@ internal fun SharedContentScaffold(
     onLoadMore: () -> Unit = {},
     selectionBar: (@Composable () -> Unit)? = null,
     filterRowAction: @Composable RowScope.() -> Unit = {},
+    showFilters: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     SettingsScaffold(title = stringResource(category.titleRes), onBack = onBack) {
@@ -141,13 +159,15 @@ internal fun SharedContentScaffold(
                         Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SharedVisualFilter.entries.forEach { value ->
-                            WhiteNoiseFilterChip(
-                                selected = filter == value,
-                                onClick = { onFilter(value) },
-                                label = { Text(stringResource(value.titleRes)) },
-                                modifier = Modifier.testTag("shared.filter.${value.name}"),
-                            )
+                        if (showFilters) {
+                            SharedVisualFilter.entries.forEach { value ->
+                                WhiteNoiseFilterChip(
+                                    selected = filter == value,
+                                    onClick = { onFilter(value) },
+                                    label = { Text(stringResource(value.titleRes)) },
+                                    modifier = Modifier.testTag("shared.filter.${value.name}"),
+                                )
+                            }
                         }
                     }
                     filterRowAction()

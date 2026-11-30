@@ -39,14 +39,12 @@ class ConversationTailAlignmentStateTest {
         val first = fixture.requireCapture()
 
         composeRule.runOnUiThread {
-            first.bottom.measuredBottomChromeHeightPx.value = 240
             first.bottom.bottomInputRevision.longValue = 7L
             first.bottom.routePresentationFrozen.value = false
             first.seeded.initialTimelineAnchored.value = true
             first.seeded.committed.value = true
             first.seeded.recoveryVisible.value = true
             first.seeded.retryGeneration.longValue = 3L
-            first.legacyBottom.measuredBottomChromeHeightPx.value = 240
             first.legacyBottom.bottomInputRevision.longValue = 7L
             first.legacyBottom.routePresentationFrozen.value = false
             first.legacySeeded.initialTimelineAnchored.value = true
@@ -66,7 +64,6 @@ class ConversationTailAlignmentStateTest {
         assertTrue(current.transcriptVisibilityCommitted)
         assertTrue(current.seeded.recoveryVisible.value)
         assertEquals(3L, current.seeded.retryGeneration.longValue)
-        assertEquals(240, current.bottom.measuredBottomChromeHeightPx.value)
         assertEquals(7L, current.bottom.bottomInputRevision.longValue)
         assertFalse(current.bottom.routePresentationFrozen.value)
     }
@@ -244,7 +241,6 @@ class ConversationTailAlignmentStateTest {
             }
         val legacyBottom =
             LegacyBottom(
-                measuredBottomChromeHeightPx = remember(controller) { mutableStateOf<Int?>(null) },
                 bottomInputRevision = remember(controller) { mutableLongStateOf(0L) },
                 routePresentationFrozen = remember(controller) { mutableStateOf(fixture.routeSeed.value) },
             )
@@ -329,7 +325,6 @@ class ConversationTailAlignmentStateTest {
     }
 
     private data class LegacyBottom(
-        val measuredBottomChromeHeightPx: MutableState<Int?>,
         val bottomInputRevision: MutableLongState,
         val routePresentationFrozen: MutableState<Boolean>,
     )
