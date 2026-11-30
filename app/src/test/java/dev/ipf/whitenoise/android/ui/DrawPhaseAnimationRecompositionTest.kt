@@ -44,8 +44,11 @@ class DrawPhaseAnimationRecompositionTest {
     @Test fun storagePlaceholderHoldsStillWithSystemAnimationsOff() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
-                WhiteNoiseTheme { StorageUsagePanel(usage = null) }
+            // The theme supplies the system setting, so the override has to sit inside it.
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                    StorageUsagePanel(usage = null)
+                }
             }
         }
         rule.mainClock.advanceTimeByFrame()
