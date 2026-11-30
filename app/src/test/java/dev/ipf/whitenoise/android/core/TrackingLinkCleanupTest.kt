@@ -34,14 +34,15 @@ class TrackingLinkCleanupTest {
         assertEquals("https://www.instagram.com/p/x/", clean("https://www.instagram.com/p/x/?igsh=abc"))
         assertEquals("https://open.spotify.com/track/1", clean("https://open.spotify.com/track/1?si=abc"))
         // The same keys mean something else elsewhere.
-        for (text in
+        val cases =
             listOf(
                 "https://example.com/?si=1&s=2&t=3",
                 "www.example.com/go/https://youtu.be/abc?si=1",
                 "https://example.com/go/https://youtu.be/abc?si=1",
                 "https://notyoutube.com/?si=1",
                 "https://youtube.com.evil.example/?si=1",
-            )) {
+            )
+        for (text in cases) {
             assertEquals(text, clean(text))
         }
     }
@@ -144,7 +145,7 @@ class TrackingLinkCleanupTest {
 
     @Test
     fun leavesSignedFragmentOnlyAndNonLinksUnchanged() {
-        for (text in
+        val cases =
             listOf(
                 "https://bucket.s3.amazonaws.com/f?utm_source=a&X-Amz-Signature=abc",
                 "https://example.com/f?utm_source=a&sig=abc",
@@ -154,7 +155,8 @@ class TrackingLinkCleanupTest {
                 "xhttps://example.com/?utm_source=a",
                 "nothing to see",
                 "",
-            )) {
+            )
+        for (text in cases) {
             val cleanup = cleanTrackingLinks(text)
             assertEquals(text, cleanup.text)
             assertTrue(text, cleanup.links.isEmpty())
@@ -173,7 +175,7 @@ class TrackingLinkCleanupTest {
 
     @Test
     fun isIdempotent() {
-        for (text in
+        val cases =
             listOf(
                 "see https://youtu.be/x?si=a&t=3 and [y](https://example.com/?utm_id=1&q=2#f)",
                 "https://example.com/?fbclid_&utm_source=x",
@@ -181,7 +183,8 @@ class TrackingLinkCleanupTest {
                 "https://example.com/?a=1&utm_source=b.",
                 "<https://example.com/?utm_source=a)b>",
                 "“https://youtu.be/abc?si=xyz”。",
-            )) {
+            )
+        for (text in cases) {
             val once = clean(text)
             assertEquals(text, once, clean(once))
             assertTrue(text, cleanTrackingLinks(once).links.isEmpty())
