@@ -4,7 +4,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Admits one native message-search read at a time and lets a conversation open wait for it to finish.
+ * Admits one native message-search read at a time and keeps searches off the connection while a conversation opens.
  *
  * A MarmotKit text search scans the stored messages while holding the account's only database connection, and
  * it cannot be interrupted: cancelling the Kotlin caller leaves the scan running. Typing in search used to leave
@@ -13,16 +13,14 @@ import kotlinx.coroutines.sync.withLock
  *
  * [read] runs [block] under the gate. A blocking native call inside `withContext` keeps its caller suspended
  * until the call returns, even after cancellation, so the gate stays held for exactly as long as the scan
- * occupies the connection. A search cancelled while still waiting for the gate never starts its scan.
- * [awaitIdle] queues behind the running scan (the mutex is fair), so a conversation open starts its bounded
- * read only once the connection is free of search work.
+ * occupies the connection. A search cancelled while still waiting for the gate never starts its scan. The
+ * conversation open runs its bounded initial read under the same gate: it queues behind the running scan (the
+ * mutex is fair), and no search page can start a scan until the open's read has returned or timed out.
  */
 internal class MessageSearchNativeGate {
     private val mutex = Mutex()
 
     suspend fun <T> read(block: suspend () -> T): T = mutex.withLock { block() }
-
-    suspend fun awaitIdle() = mutex.withLock {}
 }
 
 /** The process-wide gate: every account's searches and opens share the single native runtime. */

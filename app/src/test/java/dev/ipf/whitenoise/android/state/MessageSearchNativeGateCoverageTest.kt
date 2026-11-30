@@ -32,7 +32,8 @@ import org.robolectric.annotation.Config
  * message-search scans. MarmotKit text search holds the account's database connection for a whole uninterruptible
  * scan, so every native message-search reader runs under [MessageSearchNativeGate]: at most one scan at a time,
  * the gate held until a cancelled scan's native call actually returns, and a search cancelled while queued never
- * scanning at all. The conversation timeline open waits for the gate before its bounded read starts.
+ * scanning at all. The conversation timeline open runs its bounded read under the gate, so it starts after the
+ * running scan and no new scan starts until the read returns.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -126,7 +127,7 @@ class MessageSearchNativeGateCoverageTest {
                     }
                 }
             scanRunning.await()
-            val session = ConversationTimelineSession(onTimelineRetired = {}, awaitMessageSearchIdle = gate::awaitIdle)
+            val session = ConversationTimelineSession(onTimelineRetired = {}, messageSearchGate = gate)
             val openRead = CompletableDeferred<Unit>()
             val open =
                 launch(Dispatchers.Default) {
@@ -148,6 +149,37 @@ class MessageSearchNativeGateCoverageTest {
             session.dispose {}
         }
 
+    /** A search page that arrives while the open's bounded read is running does not scan until that read returns. */
+    @Test
+    fun searchArrivingDuringTheOpenWaitsForItsBoundedRead() =
+        runBlocking {
+            val gate = MessageSearchNativeGate()
+            val session = ConversationTimelineSession(onTimelineRetired = {}, messageSearchGate = gate)
+            val openReading = CompletableDeferred<Unit>()
+            val openReturns = CompletableDeferred<Unit>()
+            val open =
+                launch(Dispatchers.Default) {
+                    runCatching {
+                        session.openTimeline {
+                            openReading.complete(Unit)
+                            openReturns.await()
+                            error("probe read")
+                        }
+                    }
+                }
+            openReading.await()
+            val scanned = CompletableDeferred<Unit>()
+            val search = launch(Dispatchers.Default) { gate.read { scanned.complete(Unit) } }
+
+            assertNull(withTimeoutOrNull(OPEN_WAIT_PROBE_MILLIS) { scanned.await() })
+
+            openReturns.complete(Unit)
+            withTimeout(OPEN_START_DEADLINE_MILLIS) { scanned.await() }
+            search.join()
+            open.join()
+            session.dispose {}
+        }
+
     /** Every production message-search reader runs under the gate. */
     @Test
     fun everyMessageSearchReaderRunsUnderTheGate() {
@@ -161,25 +193,26 @@ class MessageSearchNativeGateCoverageTest {
         assertGatedSearchRead("conversation history search", historyReader.substringBefore("): List<"))
     }
 
-    /** The production open path waits for the shared gate before its bounded read. */
+    /** The production open path runs its bounded read under the shared gate. */
     @Test
-    fun conversationTimelineOpenWaitsForTheSharedGate() {
+    fun conversationTimelineOpenRunsUnderTheSharedGate() {
         val session = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineSession.kt")
         assertTrue(
             "ConversationTimelineSession must default to the process-wide search gate",
-            session.contains("awaitMessageSearchIdle: suspend () -> Unit = messageSearchNativeGate::awaitIdle"),
+            session.contains("messageSearchGate: MessageSearchNativeGate = messageSearchNativeGate"),
         )
         val open = session.functionBody("openTimeline")
-        val wait = open.indexOf("awaitMessageSearchIdle()")
+        val gated = open.indexOf("messageSearchGate.read {")
         val read = open.indexOf("initialSubscriptionRead.await(")
-        assertTrue("openTimeline must wait for the search gate", wait >= 0)
-        assertTrue("openTimeline must wait before its bounded read", read > wait)
+        assertTrue("openTimeline must hold the search gate", gated >= 0)
+        assertTrue("openTimeline must run its bounded read inside the gate", read > gated)
+        assertEquals("openTimeline must read only once", 1, Regex("""initialSubscriptionRead\.await\(""").findAll(open).count())
 
         val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationController.kt")
         assertTrue(controller.contains("ConversationTimelineSession(onTimelineRetired ="))
         assertFalse(
             "production controllers must keep the shared gate",
-            controller.contains("awaitMessageSearchIdle ="),
+            controller.contains("messageSearchGate ="),
         )
     }
 
