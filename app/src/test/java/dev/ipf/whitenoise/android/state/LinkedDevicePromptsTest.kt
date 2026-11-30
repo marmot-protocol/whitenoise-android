@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.ui.conversation.showsAccountDevicesReady
 import dev.ipf.whitenoise.android.ui.devices.LinkedDeviceChatNotice
+import dev.ipf.whitenoise.android.ui.devices.chatSyncInfoEntry
 import dev.ipf.whitenoise.android.ui.devices.linkedDeviceChatNotice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -75,6 +76,15 @@ class LinkedDevicePromptsTest {
                 shown.copy(coolingDown = true),
             )
         hidden.forEach { assertFalse(it.toString(), it.shows()) }
+    }
+
+    /** Devices offers the explanation only while MDK counts chats closed to linked devices, as iOS does. */
+    @Test
+    fun devicesOffersTheExplanationOnlyWithClosedChats() {
+        val open = {}
+        assertEquals(open, chatSyncInfoEntry(2, open))
+        assertNull(chatSyncInfoEntry(0, open))
+        assertNull(chatSyncInfoEntry(null, open))
     }
 
     /** Allowing linked devices anywhere advances one shared mark, so counts read elsewhere are read again. */

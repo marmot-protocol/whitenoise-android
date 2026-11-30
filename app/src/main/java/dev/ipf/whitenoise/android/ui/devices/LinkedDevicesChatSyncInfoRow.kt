@@ -37,17 +37,21 @@ internal fun LazyListScope.linkedDevicesChatSyncInfo(onShowInfo: () -> Unit) {
 
 /**
  * Shows the explanation sheet for [account] while it is open, leading with [management]'s closed-chat count, and
- * returns the action that opens it.
+ * returns the action that opens it, or null while MDK counts no closed chats, so Devices offers it only then.
  */
 @Composable
 internal fun rememberLinkedDevicesChatSyncInfo(
     account: String,
     management: DeviceManagement,
-): () -> Unit {
+): (() -> Unit)? {
     var open by rememberSaveable(account) { mutableStateOf(false) }
-    if (open) {
-        val closed = management.devices.counts.closedToLinkedDevices ?: 0
-        LinkedDevicesChatSyncInfoSheet(closed, onDismiss = { open = false })
-    }
-    return { open = true }
+    val closed = management.devices.counts.closedToLinkedDevices
+    if (open) LinkedDevicesChatSyncInfoSheet(closed ?: 0, onDismiss = { open = false })
+    return chatSyncInfoEntry(closed) { open = true }
 }
+
+/** The explanation's [open] action while MDK counts [closed] chats above zero, as Devices offers it, else null. */
+internal fun chatSyncInfoEntry(
+    closed: Int?,
+    open: () -> Unit,
+): (() -> Unit)? = open.takeIf { (closed ?: 0) > 0 }

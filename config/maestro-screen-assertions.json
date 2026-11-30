@@ -7230,22 +7230,11 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
       "symbol": "LinkedDevicesChatSyncInfoSheet",
-      "bindings": [
-        {
-          "case": "settings-linked-devices",
-          "selector": {
-            "id": "linked_devices.chat_sync_info"
-          },
-          "scope": "Opens the explanation of how chats come to take linked devices from Devices and closes it with Back.",
-          "entry_assertion": {
-            "text": "Everyone needs an updated app"
-          },
-          "opened_by": {
-            "id": "linked_devices.chat_sync_info_row"
-          }
-        }
-      ],
-      "remaining": "SET-091 still exercises opening it from the chat list's missing-chats notice and its closed-chat count."
+      "bindings": [],
+      "remaining": "This explanation opens only on an account with linked devices: from the chat list's missing-chats notice on a newly linked device, or from Devices while MDK counts chats closed to linked devices, which it reports only once the account has linked devices. The single-emulator runner cannot provide that; JVM tests cover its states and SET-091 the device check.",
+      "second_device": [
+        "SET-091"
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
