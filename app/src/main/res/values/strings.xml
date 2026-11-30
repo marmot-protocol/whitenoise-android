@@ -3127,5 +3127,4 @@
     <string name="first_run_connect">Connect</string>
     <string name="first_run_connection_pending">Preparing your profile for messaging.</string>
     <string name="first_run_connection_failed">Couldn’t finish connecting. Try again when you’re online.</string>
-    <string name="first_run_continue_to_chats">Continue to Chats</string>
 </resources>

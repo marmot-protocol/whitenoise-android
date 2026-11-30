@@ -3679,7 +3679,8 @@ class WhiteNoiseAppState private constructor(
             if (targetAccount == null) {
                 completeStartupWithoutAccount()
             } else {
-                firstRunChats.complete()
+                val resumesFirstRun = firstRunChats.restoreConnection(targetAccount, runtimeGeneration, soleAccount = accounts.size == 1)
+                if (!resumesFirstRun) firstRunChats.complete()
                 val target = targetAccount.label
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
@@ -3690,7 +3691,7 @@ class WhiteNoiseAppState private constructor(
                             deferUnreadRefresh = true,
                             preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION,
                             awaitPostActivationWork = { completeReceiverGatedStartup() },
-                            onActivated = { phase = AppPhase.Ready },
+                            onActivated = { phase = if (resumesFirstRun) AppPhase.Onboarding else AppPhase.Ready },
                         )
                     }
                 check(activated || accountSetup.controller != null) { "startup account activation did not complete" }
@@ -4030,10 +4031,6 @@ class WhiteNoiseAppState private constructor(
                 )
             if (ready) phase = AppPhase.Ready
         }
-    }
-
-    internal fun leaveFirstRunConnection() {
-        if (firstRunChats.leaveConnection()) phase = AppPhase.Ready
     }
 
     /** Activates a newly created identity and invalidates older account-list reads atomically. */
@@ -4627,7 +4624,7 @@ class WhiteNoiseAppState private constructor(
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
-            firstRunChats.complete()
+            firstRunChats.accountActivated(label)
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
             reloadMediaAutoDownloadMatrix()

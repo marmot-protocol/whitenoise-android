@@ -86,6 +86,7 @@ internal fun FirstRunSocialAction(
         ownsRequest() &&
             appState.appInForeground &&
             !appState.appLock.screenVisible &&
+            !appState.appLock.evaluationPending &&
             !appState.signOutInProgress &&
             !appState.wipeInProgress &&
             currentChatsActive()
@@ -109,6 +110,7 @@ internal fun FirstRunSocialAction(
                         context.getString(text.resId, *text.args.toTypedArray()),
                     )
                 appState.shareAppInvite(context, invite, "FIRST_RUN_INVITE_SHARE", ::isCurrent)
+                if (!isCurrent()) return@LaunchedEffect
             }
         }
         appState.firstRunChats.takeHandoff(request)

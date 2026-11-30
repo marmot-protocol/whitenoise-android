@@ -36,7 +36,6 @@ class FirstRunChatsScreenshotTest {
                 FirstRunConnectionDialog(
                     connecting = false,
                     failed = true,
-                    hasProfile = true,
                     onConnect = {},
                     onDismiss = {},
                 )

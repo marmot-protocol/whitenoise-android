@@ -51,7 +51,7 @@ internal fun FirstRunChatsScreen(
 ) {
     val setup = appState.firstRunChats
     var page by rememberSaveable { mutableStateOf(FirstRunPage.Chats) }
-    var action by rememberSaveable { mutableStateOf<FirstRunAction?>(null) }
+    var action by rememberSaveable { mutableStateOf(setup.pendingAction) }
     var editName by rememberSaveable { mutableStateOf(false) }
     val openChats = { page = FirstRunPage.Chats }
     BackHandler(enabled = page != FirstRunPage.Chats) { openChats() }
@@ -60,8 +60,12 @@ internal fun FirstRunChatsScreen(
             FirstRunChatsContent(
                 nickname = nickname,
                 nicknameEditable = setup.nicknameEditable,
+                connectingFailed = setup.failed,
                 onEditName = { editName = true },
-                onSignIn = { page = FirstRunPage.SignIn },
+                onSignIn = {
+                    setup.enteringSignIn()
+                    page = FirstRunPage.SignIn
+                },
                 onNewChat = { action = FirstRunAction.NewChat },
                 onInvite = { action = FirstRunAction.Invite },
                 onHelp = { support -> page = if (support) FirstRunPage.Support else FirstRunPage.Learn },
@@ -95,12 +99,8 @@ internal fun FirstRunChatsScreen(
         FirstRunConnectionDialog(
             connecting = setup.connecting,
             failed = setup.failed,
-            hasProfile = setup.hasAcceptedProfile,
             onConnect = { appState.connectFirstRun(requestedAction) },
-            onDismiss = {
-                appState.leaveFirstRunConnection()
-                action = null
-            },
+            onDismiss = { action = null },
         )
     }
 }
@@ -116,6 +116,7 @@ internal fun FirstRunChatsContent(
     onNewChat: () -> Unit,
     onInvite: () -> Unit,
     onHelp: (Boolean) -> Unit,
+    connectingFailed: Boolean = false,
 ) {
     WhiteNoiseScaffold(
         modifier = Modifier.fillMaxSize(),
@@ -145,8 +146,10 @@ internal fun FirstRunChatsContent(
                             )
                         }
                     }
+                    val nameStatus =
+                        if (connectingFailed) R.string.first_run_connection_failed else R.string.first_run_nickname_local
                     Text(
-                        stringResource(R.string.first_run_nickname_local),
+                        stringResource(nameStatus),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -188,7 +191,6 @@ private fun FirstRunNicknameDialog(
 internal fun FirstRunConnectionDialog(
     connecting: Boolean,
     failed: Boolean,
-    hasProfile: Boolean,
     onConnect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -209,7 +211,7 @@ internal fun FirstRunConnectionDialog(
             }
         },
         dismissButton = {
-            val label = if (hasProfile) R.string.first_run_continue_to_chats else R.string.cancel
+            val label = if (failed) R.string.close else R.string.cancel
             TextButton(onDismiss, enabled = !connecting) { Text(stringResource(label)) }
         },
         confirmButton = {

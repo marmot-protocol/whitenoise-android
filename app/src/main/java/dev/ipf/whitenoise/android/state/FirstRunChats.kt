@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal enum class FirstRunAction { NewChat, Invite, Support }
 
@@ -35,8 +37,10 @@ internal class FirstRunChats(
     var handoff by mutableStateOf<FirstRunChatHandoff?>(null)
         private set
 
+    var pendingAction by mutableStateOf<FirstRunAction?>(null)
+        private set
+
     private var accepted: FirstRunChatHandoff? = null
-    val hasAcceptedProfile: Boolean get() = accepted != null
 
     suspend fun prepare(
         freshInstall: Boolean,
@@ -54,19 +58,63 @@ internal class FirstRunChats(
         nickname = clean
     }
 
+    /** A cold start can retry the confirmed action once the same signed-in profile is restored. */
+    @Suppress("ReturnCount") // Missing or unmatched ownership data stays on the ordinary account route.
+    fun restoreConnection(
+        account: AccountSummaryFfi,
+        runtime: Int,
+        soleAccount: Boolean = false,
+    ): Boolean {
+        if (preferences.getBoolean(COMPLETE, false)) return false
+        val savedAccount = preferences.getString(ACCOUNT, null)
+        // Until the native call returns, only a single newly present local profile can own the confirmed action.
+        val createdBeforeReceipt = savedAccount == null && soleAccount && account.localSigning && !account.externalSigning
+        if (account.signedOut || (savedAccount != account.label && !createdBeforeReceipt)) return false
+        val name = preferences.getString(NICKNAME, null) ?: return false
+        val savedAction = preferences.getString(ACTION, null)
+        val action = FirstRunAction.entries.firstOrNull { it.name == savedAction } ?: return false
+        accepted = FirstRunChatHandoff(action, account, runtime, name)
+        pendingAction = action
+        nickname = name
+        nicknameEditable = false
+        failed = true
+        return true
+    }
+
+    fun accountActivated(label: String) {
+        val pendingOwner = accepted?.account?.label ?: handoff?.account?.label
+        if (pendingOwner != label) complete()
+    }
+
+    /** A deliberate sign-in can supersede an attempt which has no accepted account yet. */
+    fun enteringSignIn() {
+        if (accepted == null) {
+            preferences.edit().remove(ACTION).apply()
+            pendingAction = null
+        }
+    }
+
     /** An existing or newly activated profile ends install-only entry for this device. */
     fun complete() {
         if (!preferences.getBoolean(COMPLETE, false)) {
-            preferences.edit().remove(NICKNAME).putBoolean(COMPLETE, true).apply()
+            preferences
+                .edit()
+                .remove(NICKNAME)
+                .remove(ACCOUNT)
+                .remove(ACTION)
+                .putBoolean(COMPLETE, true)
+                .apply()
         }
         nickname = null
         accepted = null
+        handoff = null
+        pendingAction = null
         failed = false
     }
 
     fun takeHandoff(request: FirstRunChatHandoff): Boolean {
         if (handoff !== request) return false
-        handoff = null
+        complete()
         return true
     }
 
@@ -80,17 +128,22 @@ internal class FirstRunChats(
         val name = nickname ?: return false
         if (connecting) return false
         connecting = true
+        pendingAction = action
         nicknameEditable = false
         failed = false
         try {
+            if (accepted == null) saveConnection(action, account = null)
             val request =
                 accepted?.copy(action = action) ?: FirstRunChatHandoff(action, create(name), runtime, name)
             accepted = request
+            saveConnection(action, request.account.label)
             // Retry only the wait once native creation and policy qualification have succeeded.
+            if (accepted !== request) return false
             awaitReady(request)
             if (accepted !== request) return false
             handoff = request
-            complete()
+            nickname = null
+            accepted = null
             return true
         } catch (failure: Exception) {
             rethrowIfCancellation(failure)
@@ -101,16 +154,19 @@ internal class FirstRunChats(
         }
     }
 
-    fun leaveConnection(): Boolean {
-        if (connecting) return false
-        failed = false
-        if (accepted == null) return false
-        complete()
-        return true
+    private suspend fun saveConnection(
+        action: FirstRunAction,
+        account: String?,
+    ) = withContext(Dispatchers.IO) {
+        check(preferences.edit().putString(ACCOUNT, account).putString(ACTION, action.name).commit()) {
+            "Could not save the first-run connection"
+        }
     }
 
     internal companion object {
         const val NICKNAME = "first_run_chats_nickname"
         const val COMPLETE = "first_run_chats_complete"
+        private const val ACCOUNT = "first_run_chats_account"
+        private const val ACTION = "first_run_chats_action"
     }
 }

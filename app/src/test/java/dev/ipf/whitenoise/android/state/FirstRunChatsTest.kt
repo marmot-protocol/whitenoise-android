@@ -40,7 +40,7 @@ class FirstRunChatsTest {
             first.setNickname("  Linden   Swift  ")
             assertEquals("Linden Swift", first.nickname)
             assertNull(first.handoff)
-            assertFalse(first.hasAcceptedProfile)
+            assertNull(first.pendingAction)
 
             val reopened = FirstRunChats(preferences)
             reopened.prepare(freshInstall = false) { error("Expected the saved local name") }
@@ -82,7 +82,7 @@ class FirstRunChatsTest {
             allowFailure.complete(Unit)
             assertFalse(attempt.await())
             assertTrue(first.failed)
-            assertTrue(first.hasAcceptedProfile)
+            assertEquals(FirstRunAction.Invite, first.pendingAction)
             assertNull(first.handoff)
 
             assertTrue(
@@ -96,5 +96,45 @@ class FirstRunChatsTest {
             assertTrue(first.takeHandoff(request))
             assertFalse(first.takeHandoff(request))
             assertNull(first.nickname)
+        }
+
+    @Test
+    fun coldRestartRestoresTheConfirmedActionOnlyForItsAcceptedProfile() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            first.prepare(freshInstall = true) { "Apricot Heron" }
+            assertFalse(first.connect(FirstRunAction.Invite, 1, create = { account }) { error("Offline") })
+
+            val reopened = FirstRunChats(preferences)
+            assertFalse(reopened.restoreConnection(account.copy(label = "other"), runtime = 2))
+            assertTrue(reopened.restoreConnection(account, runtime = 2))
+            reopened.accountActivated(account.label)
+            assertEquals(FirstRunAction.Invite, reopened.pendingAction)
+            assertTrue(reopened.failed)
+            assertFalse(reopened.nicknameEditable)
+
+            assertTrue(reopened.connect(FirstRunAction.Invite, 2, create = { error("Expected the restored profile") }) {})
+            val request = checkNotNull(reopened.handoff)
+            assertSame(account, request.account)
+            assertEquals(2, request.runtime)
+            assertTrue(reopened.takeHandoff(request))
+            assertFalse(FirstRunChats(preferences).restoreConnection(account, runtime = 3))
+        }
+
+    @Test
+    fun onlyAConfirmedCreationCanRecoverTheSoleLocalProfileBeforeTheReceiptWasSaved() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            first.prepare(freshInstall = true) { "Apricot Heron" }
+            assertFalse(FirstRunChats(preferences).restoreConnection(account, runtime = 1, soleAccount = true))
+            assertFalse(first.connect(FirstRunAction.NewChat, 1, create = { error("Process stopped") }) {})
+
+            val reopened = FirstRunChats(preferences)
+            assertFalse(reopened.restoreConnection(account, runtime = 2, soleAccount = false))
+            assertTrue(reopened.restoreConnection(account, runtime = 2, soleAccount = true))
+            assertEquals(FirstRunAction.NewChat, reopened.pendingAction)
+
+            first.enteringSignIn()
+            assertFalse(FirstRunChats(preferences).restoreConnection(account, runtime = 3, soleAccount = true))
         }
 }
