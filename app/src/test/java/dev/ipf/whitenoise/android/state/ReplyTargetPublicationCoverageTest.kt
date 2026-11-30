@@ -78,7 +78,7 @@ class ReplyTargetPublicationCoverageTest {
     @Test
     fun detachedDictationSendsNoReply() {
         val detached = appModuleSource(DRAFT_SEND).functionBody("sendDetachedDictationText")
-        assertTrue("sendComposerText(request.accountRef, request.groupIdHex, null," in detached)
+        assertTrue("replyTarget = null," in detached && "sendComposerTextWithToken(" in detached)
     }
 
     /** Names each reply-carrying call in [source] with its enclosing function, skipping declarations and comments. */
@@ -137,8 +137,8 @@ class ReplyTargetPublicationCoverageTest {
                 "publishTextWithRetry <- state/ConversationController.kt#send",
                 "replyToMessage <- state/DraftSend.kt#sendComposerText",
                 "replyToMessageWithClientToken <- state/DurableLocalSends.kt#sendComposerTextWithToken",
-                "sendComposerText <- state/DraftSend.kt#sendDetachedDictationText",
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
+                "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
                 "sendTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
                 "sendTextWithCustomEmoji <- state/ConversationControllerSend.kt#publishComposerTextOnce",

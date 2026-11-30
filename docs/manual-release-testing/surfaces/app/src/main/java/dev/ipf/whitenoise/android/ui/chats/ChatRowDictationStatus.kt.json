@@ -24,7 +24,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowDictationStatus.kt",
         "anchor": "R.string.dictation_processing",
         "test_ids": [
-          "CHL-038"
+          "CHL-038",
+          "DIC-024"
         ]
       }
     ]

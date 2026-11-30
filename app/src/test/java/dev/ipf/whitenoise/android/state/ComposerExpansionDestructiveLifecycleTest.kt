@@ -141,57 +141,23 @@ class ComposerExpansionDestructiveLifecycleTest {
             assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
         }
 
+    /**
+     * A detached Send hands off at MDK's durable local admission, not relay publication, so the dictation
+     * controls release with the pending row. It never uses the relay-blocking legacy send.
+     */
     @Test
-    fun detachedPublishedSummaryWithoutIdsClearsOnlyItsSubmittedDraft() =
+    fun detachedDictationReleasesAtDurableLocalAdmission() =
         runBlocking {
-            val fixture =
-                fixture(
-                    sendResult = { emptySendSummary().copy(acceptDisposition = SendAcceptDispositionFfi.PUBLISHED) },
-                    attachConversationController = false,
-                )
+            val fixture = fixture(attachConversationController = false)
             fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-            var pendingCallbacks = 0
-            val request = dictationRequest(fixture.appState, "typed").copy(onPendingShown = { pendingCallbacks += 1 })
-            retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
+            val settled = mutableListOf<Boolean>()
+            val request = dictationRequest(fixture.appState, "typed").copy(onTextSendSettled = { settled += it })
 
             assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
 
-            assertEquals(1, fixture.calls.send.get())
-            assertEquals(1, pendingCallbacks)
-            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
-            assertNull(fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID))
-        }
-
-    @Test
-    fun detachedRetainedSummariesWithoutIdsKeepRecoveryAndDispatchOwnership() =
-        runBlocking {
-            for (disposition in SendAcceptDispositionFfi.entries.filter { it != SendAcceptDispositionFfi.PUBLISHED }) {
-                val fixture =
-                    fixture(
-                        sendResult = { emptySendSummary().copy(acceptDisposition = disposition) },
-                        attachConversationController = false,
-                    )
-                fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
-                var pending = 0
-                var rejected = 0
-                val request =
-                    dictationRequest(fixture.appState, "typed").copy(
-                        onPendingShown = { pending += 1 },
-                        onDispatchRejectedBeforeTransport = { rejected += 1 },
-                    )
-                val retained = retainExpansion(fixture.appState, draftGeneration = request.expectedDraftRevision)
-
-                assertFalse(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
-
-                assertEquals(1, fixture.calls.send.get())
-                assertEquals(0, pending)
-                assertEquals(0, rejected)
-                assertEquals("typed", fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID))
-                assertEquals(
-                    retained,
-                    fixture.appState.composerExpansionStateRetention.preferenceFor(ACCOUNT_REF, GROUP_ID),
-                )
-            }
+            assertEquals(1, fixture.calls.tokenSend.get())
+            assertEquals(0, fixture.calls.legacySend.get())
+            assertEquals(listOf(true), settled)
         }
 
     @Test
@@ -640,14 +606,6 @@ class ComposerExpansionDestructiveLifecycleTest {
             published = 1u,
             messageIds = listOf("dictation-commit"),
             acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-        )
-
-    private fun emptySendSummary() =
-        SendSummaryFfi(
-            published = 0u,
-            messageIds = emptyList(),
-            acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
             maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
         )
 
@@ -1529,8 +1487,14 @@ class ComposerExpansionDestructiveLifecycleTest {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
                 "localSendStatus" -> null
-                "sendTextWithClientToken" -> acceptedTextSend(arguments, countedSendResult(calls, sendResult))
-                "sendText" -> countedSendResult(calls, sendResult)
+                "sendTextWithClientToken" -> {
+                    calls.tokenSend.incrementAndGet()
+                    acceptedTextSend(arguments, countedSendResult(calls, sendResult))
+                }
+                "sendText" -> {
+                    calls.legacySend.incrementAndGet()
+                    countedSendResult(calls, sendResult)
+                }
                 "groupMembers" -> if (soleMember) members().take(1) else members()
                 "groupRoster" -> lifecycleGroupRoster(groupRecord, calls.leave.get() > 0)
                 "groupDetails", "promoteAdminDetailed", "selfDemoteAdminDetailed", "groupManagementState" ->
@@ -1835,6 +1799,8 @@ class ComposerExpansionDestructiveLifecycleTest {
         var onChatListRow: () -> Unit = {}
         val order = mutableListOf<String>()
         val send = AtomicInteger()
+        val tokenSend = AtomicInteger()
+        val legacySend = AtomicInteger()
         val leave = AtomicInteger()
         val delete = AtomicInteger()
         val chatList = AtomicInteger()
