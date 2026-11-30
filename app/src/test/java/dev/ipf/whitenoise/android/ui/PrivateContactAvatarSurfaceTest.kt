@@ -202,6 +202,11 @@ class PrivateContactAvatarSurfaceTest {
             val root = context.noBackupFilesDir.resolve("contact-pictures")
             check(root.resolve(reference.owner).resolve(reference.fileName).delete())
         }
+        if (publicCachedByUrl) {
+            // Seeding the profile warms the private picture off the main thread. Seed before the clear below, which
+            // evicts a warm that already landed and retires one still decoding, so the picture stays only on disk.
+            state.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER, null, "Maya", PUBLIC_URL))
+        }
         AvatarImageLoader.clearStoredAvatars()
         val asset =
             AvatarAssetFfi(
@@ -217,7 +222,6 @@ class PrivateContactAvatarSurfaceTest {
         check(AvatarImageLoader.restoreStoredAvatar(checkNotNull(asset.cacheKey(OWNER)), public, null))
         if (publicCachedByUrl) {
             // The private handle carries the public URL as its fallback, and that URL is already decoded.
-            state.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER, null, "Maya", PUBLIC_URL))
             AvatarImageLoader.putCached(PUBLIC_URL, public)
             val source = checkNotNull(state.contactAvatarSource(PEER, OWNER))
             check(PrivateContactAvatarLoader.isPrivate(source))
