@@ -7,10 +7,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -30,7 +29,7 @@ internal fun DisclosureChevron(
 ) {
     val motionEnabled = rememberSystemAnimationsEnabled()
     val target = if (expanded) EXPANDED_ROTATION_DEGREES else 0f
-    val rotation by animateFloatAsState(
+    val rotation = animateFloatAsState(
         targetValue = target,
         animationSpec = if (motionEnabled) tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing) else snap(),
         label = "Disclosure chevron",
@@ -38,7 +37,11 @@ internal fun DisclosureChevron(
     Icon(
         painterResource(R.drawable.ic_expand_more),
         contentDescription = null,
-        modifier = modifier.size(Dimens.spaceXl).rotate(if (motionEnabled) rotation else target),
+        // Read the turn while drawing, so each animation frame redraws the chevron without recomposing it.
+        modifier =
+            modifier
+                .size(Dimens.spaceXl)
+                .graphicsLayer { rotationZ = if (motionEnabled) rotation.value else target },
         tint = tint,
     )
 }

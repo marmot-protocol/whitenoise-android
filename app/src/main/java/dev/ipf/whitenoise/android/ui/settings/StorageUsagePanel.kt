@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.StorageUsage
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.PillShape
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -370,16 +372,20 @@ internal fun storageSegmentAt(
     return sliver?.first ?: bounds.indices.firstOrNull { at <= bounds[it].second + gap / 2 } ?: weights.lastIndex
 }
 
-/** The empty track, pulsing while the first figures load. */
+/** The empty track, pulsing while the first figures load; it holds still with system animations off. */
 @Composable
 private fun StorageUsagePlaceholderBar() {
-    val pulse by
-        rememberInfiniteTransition(label = "storage.calculating").animateFloat(
-            initialValue = StorageUsageDefaults.PulseLowAlpha,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(StorageUsageDefaults.PulseMillis), RepeatMode.Reverse),
-            label = "storage.calculating.alpha",
-        )
+    val pulse =
+        if (rememberSystemAnimationsEnabled()) {
+            rememberInfiniteTransition(label = "storage.calculating").animateFloat(
+                initialValue = StorageUsageDefaults.PulseLowAlpha,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(StorageUsageDefaults.PulseMillis), RepeatMode.Reverse),
+                label = "storage.calculating.alpha",
+            )
+        } else {
+            null
+        }
     Box(
         Modifier.fillMaxWidth().height(StorageUsageDefaults.BarTouchHeight),
         contentAlignment = Alignment.Center,
@@ -388,8 +394,11 @@ private fun StorageUsagePlaceholderBar() {
             Modifier
                 .fillMaxWidth()
                 .height(StorageUsageDefaults.BarHeight)
-                .alpha(pulse)
-                .clip(PillShape)
+                // Each pulse frame only redraws the track instead of recomposing it.
+                .graphicsLayer {
+                    alpha = pulse?.value ?: 1f
+                    clip = true
+                }.clip(PillShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
     }
