@@ -2564,9 +2564,8 @@
     <string name="diagnostics_prompt_intro">Мы создали диагностику с той же заботой о приватности, что и весь White Noise. Она никогда не включает ваши сообщения, имена профилей или групп и закрытые ключи. Она показывает, где приложение сбоит или тормозит, чтобы мы могли это исправить.</string>
     <string name="diagnostics_invitation_decline">Нет, спасибо</string>
     <string name="diagnostics_invitation_review">Посмотреть и отправить</string>
-    <string name="diagnostics_invitation_body_later">Поделитесь техническими журналами, чтобы мы нашли и исправили сбои. В них никогда нет ваших сообщений, имён профилей или групп и ключей.</string>
-    <string name="diagnostics_invitation_body">С момента настройки технические журналы хранятся только на этом телефоне, не дольше суток. В них никогда нет ваших сообщений, имён профилей или групп и ключей. Поделитесь ими, чтобы мы нашли и исправили сбои. Выберите «Нет, спасибо», и мы их удалим.</string>
-    <string name="diagnostics_invitation_title">Помогите сделать White Noise лучше</string>
+    <string name="diagnostics_invitation_body">Поделитесь диагностикой, чтобы показать нам, что не работает. Без ваших сообщений, имён и ключей.</string>
+    <string name="diagnostics_invitation_title">Помогите быстрее исправлять ошибки</string>
     <string name="diagnostics_disable_disclosure">Выключение останавливает новую запись и загрузки; текущая может завершиться. Существующие журналы здесь или на наших серверах не удаляются.</string>
     <string name="diagnostics_storage_device">На этом устройстве</string>
     <string name="diagnostics_clear_confirm_title">Очистить диагностические журналы?</string>

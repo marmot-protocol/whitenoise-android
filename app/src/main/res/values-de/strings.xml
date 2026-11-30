@@ -2487,9 +2487,8 @@
     <string name="diagnostics_prompt_intro">Wir haben die Diagnose mit derselben Sorgfalt für Privatsphäre gebaut wie den Rest von White Noise. Sie enthält nie deine Nachrichten, Profil- oder Gruppennamen oder privaten Schlüssel. Sie zeigt uns, wo die App fehlschlägt oder langsam wird, damit wir das beheben können.</string>
     <string name="diagnostics_invitation_decline">Nein danke</string>
     <string name="diagnostics_invitation_review">Ansehen &amp; teilen</string>
-    <string name="diagnostics_invitation_body_later">Teile technische Protokolle, damit wir Fehler finden und beheben können. Sie enthalten nie deine Nachrichten, Profil- oder Gruppennamen oder Schlüssel.</string>
-    <string name="diagnostics_invitation_body">Seit der Einrichtung bleiben technische Protokolle nur auf diesem Telefon, höchstens einen Tag lang. Sie enthalten nie deine Nachrichten, Profil- oder Gruppennamen oder Schlüssel. Teile sie, damit wir Fehler finden und beheben können. Wähle „Nein danke“, und wir löschen sie.</string>
-    <string name="diagnostics_invitation_title">Hilf uns, White Noise besser zu machen</string>
+    <string name="diagnostics_invitation_body">Teile Diagnosedaten und zeig uns, was nicht funktioniert. Nie deine Nachrichten, Namen oder Schlüssel.</string>
+    <string name="diagnostics_invitation_title">Hilf uns, Fehler schneller zu beheben</string>
     <string name="diagnostics_disable_disclosure">Beim Ausschalten enden neue Aufzeichnungen und Uploads; ein laufender Upload kann noch abschließen. Bestehende Protokolle hier oder auf unseren Servern werden nicht gelöscht.</string>
     <string name="diagnostics_storage_device">Auf diesem Gerät</string>
     <string name="diagnostics_clear_confirm_title">Diagnoseprotokolle löschen?</string>

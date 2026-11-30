@@ -65,7 +65,7 @@ card in the private key reminder's style (the key reminder comes first). Review
 without turning logs on, saves a decline for both choices, stops recording and
 deletes the kept logs, except MDK's key-reveal record. Turning logs on uploads the
 kept logs through MDK's normal backlog delivery. If 24 hours pass unanswered, the
-kept logs are deleted and recording stops, and the card stays with shorter text. A
+kept logs are deleted and recording stops, and the card stays. A
 failed deletion is retried at the next start. The host flags in
 `DiagnosticsInvitation` never authorize an upload.
 

@@ -2468,9 +2468,8 @@
     <string name="diagnostics_prompt_intro">Tanılamayı, White Noise\'un geri kalanıyla aynı gizlilik özeniyle geliştirdik. Mesajlarınızı, profil veya grup adlarını ya da özel anahtarları asla içermez. Uygulamanın nerede hata verdiğini veya yavaşladığını gösterir, böylece düzeltebiliriz.</string>
     <string name="diagnostics_invitation_decline">Hayır, teşekkürler</string>
     <string name="diagnostics_invitation_review">İncele ve paylaş</string>
-    <string name="diagnostics_invitation_body_later">Bozulanı bulup düzeltebilmemiz için teknik günlükleri paylaşın. Mesajlarınızı, profil veya grup adlarını ya da anahtarları asla içermez.</string>
-    <string name="diagnostics_invitation_body">Kurulumdan beri teknik günlükler yalnızca bu telefonda, en fazla bir gün kaldı. Mesajlarınızı, profil veya grup adlarını ya da anahtarları asla içermez. Bozulanı bulup düzeltebilmemiz için paylaşın. “Hayır, teşekkürler” seçeneğini seçerseniz onları sileriz.</string>
-    <string name="diagnostics_invitation_title">White Noise\'u daha iyi yapmamıza yardım edin</string>
+    <string name="diagnostics_invitation_body">Neyin bozulduğunu görmemiz için tanılamayı paylaşın. Mesajlarınız, adlar veya anahtarlar asla paylaşılmaz.</string>
+    <string name="diagnostics_invitation_title">Hataları daha hızlı düzeltmemize yardım edin</string>
     <string name="diagnostics_disable_disclosure">Kapatmak yeni kaydı ve yüklemeleri durdurur; süren bir yükleme tamamlanabilir. Burada veya sunucularımızda bulunan günlükler silinmez.</string>
     <string name="diagnostics_storage_device">Bu Cihazda</string>
     <string name="diagnostics_clear_confirm_title">Tanılama günlükleri temizlensin mi?</string>

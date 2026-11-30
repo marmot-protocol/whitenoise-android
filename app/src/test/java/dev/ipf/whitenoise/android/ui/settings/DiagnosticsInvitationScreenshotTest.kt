@@ -53,8 +53,6 @@ class DiagnosticsInvitationScreenshotTest {
 
     @Test fun cardDark() = captureCard("dark", dark = true)
 
-    @Test fun cardAfterRecordingEnded() = captureCard("later", dark = false, logsKept = false)
-
     @Test
     @Config(qualifiers = "ar-w360dp-h780dp-mdpi")
     fun cardLargeRtl() = captureCard("large_rtl", dark = true, fontScale = 1.6f, rtl = true)
@@ -105,7 +103,6 @@ class DiagnosticsInvitationScreenshotTest {
         dark: Boolean,
         fontScale: Float = 1f,
         rtl: Boolean = false,
-        logsKept: Boolean = true,
     ) {
         var reviews = 0
         var declines = 0
@@ -118,15 +115,13 @@ class DiagnosticsInvitationScreenshotTest {
                             DiagnosticsInvitationBanner(
                                 onReview = { reviews++ },
                                 onDecline = { declines++ },
-                                logsKept = logsKept,
                             )
                         }
                     }
                 }
             }
         }
-        val body = if (logsKept) R.string.diagnostics_invitation_body else R.string.diagnostics_invitation_body_later
-        composeRule.onNodeWithText(context.getString(body)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.diagnostics_invitation_body)).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/diagnostics_invitation_card_$name.png")
         composeRule.onNodeWithTag(DIAGNOSTICS_INVITATION_DECLINE_TAG).performClick()
         composeRule.onNodeWithTag(DIAGNOSTICS_INVITATION_REVIEW_TAG).performClick()

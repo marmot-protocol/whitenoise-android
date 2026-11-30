@@ -12,14 +12,6 @@
         ]
       },
       {
-        "surface": "Chat list: R.string.diagnostics_invitation_body_later",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
-        "anchor": "R.string.diagnostics_invitation_body_later",
-        "test_ids": [
-          "SEC-019"
-        ]
-      },
-      {
         "surface": "Chat list: R.string.diagnostics_invitation_decline",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListReminders.kt",
         "anchor": "R.string.diagnostics_invitation_decline",

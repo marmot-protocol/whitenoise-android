@@ -72,7 +72,6 @@ internal fun DiagnosticsInvitationReminder(
     val ready = appState.activeAccountRef != null && appState.diagnostics.snapshot != null
     if (!askable || !ready || invitation.openRequested) return
     DiagnosticsInvitationBanner(
-        logsKept = invitation.recording,
         enabled = !declining,
         onReview = { invitation.openRequested = true },
         onDecline = {
@@ -94,15 +93,11 @@ internal fun DiagnosticsInvitationBanner(
     onReview: () -> Unit,
     onDecline: () -> Unit,
     modifier: Modifier = Modifier,
-    logsKept: Boolean = true,
     enabled: Boolean = true,
 ) {
     ChatListReminderCard(
         title = stringResource(R.string.diagnostics_invitation_title),
-        body =
-            stringResource(
-                if (logsKept) R.string.diagnostics_invitation_body else R.string.diagnostics_invitation_body_later,
-            ),
+        body = stringResource(R.string.diagnostics_invitation_body),
         dismissLabel = stringResource(R.string.diagnostics_invitation_decline),
         actionLabel = stringResource(R.string.diagnostics_invitation_review),
         onDismiss = onDecline,

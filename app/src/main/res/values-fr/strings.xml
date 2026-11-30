@@ -2475,9 +2475,8 @@
     <string name="diagnostics_prompt_intro">Nous avons conçu les diagnostics avec le même souci de confidentialité que le reste de White Noise. Ils n’incluent jamais vos messages, noms de profil ou de groupe, ni vos clés privées. Ils nous montrent où l’app échoue ou ralentit, pour que nous puissions corriger.</string>
     <string name="diagnostics_invitation_decline">Non merci</string>
     <string name="diagnostics_invitation_review">Vérifier et partager</string>
-    <string name="diagnostics_invitation_body_later">Partagez les journaux techniques pour que nous trouvions et corrigions ce qui ne marche pas. Ils ne contiennent jamais vos messages, noms de profil ou de groupe, ni vos clés.</string>
-    <string name="diagnostics_invitation_body">Depuis la configuration, les journaux techniques sont restés uniquement sur ce téléphone, pendant un jour au plus. Ils ne contiennent jamais vos messages, noms de profil ou de groupe, ni vos clés. Partagez-les pour que nous trouvions et corrigions ce qui ne marche pas. Choisissez « Non merci » et nous les supprimons.</string>
-    <string name="diagnostics_invitation_title">Aidez-nous à améliorer White Noise</string>
+    <string name="diagnostics_invitation_body">Partagez les diagnostics pour nous montrer ce qui ne marche pas. Jamais vos messages, noms ni clés.</string>
+    <string name="diagnostics_invitation_title">Aidez-nous à corriger les bugs plus vite</string>
     <string name="diagnostics_disable_disclosure">Désactiver arrête les nouveaux enregistrements et envois ; un envoi en cours peut se terminer. Les journaux existants ici ou sur nos serveurs ne sont pas supprimés.</string>
     <string name="diagnostics_storage_device">Sur cet appareil</string>
     <string name="diagnostics_clear_confirm_title">Effacer les journaux de diagnostic ?</string>

@@ -1343,9 +1343,8 @@
     <string name="private_key_reminder_body">If you lose this phone, your key is the only way to keep this identity and your contacts.</string>
     <string name="private_key_reminder_save">Save key</string>
     <string name="private_key_reminder_not_now">Not now</string>
-    <string name="diagnostics_invitation_title">Help us make White Noise better</string>
-    <string name="diagnostics_invitation_body">Since setup, technical logs have stayed only on this phone, for up to a day. They never contain your messages, profile or group names, or keys. Share them so we can find and fix what breaks. Choose No thanks and we delete them.</string>
-    <string name="diagnostics_invitation_body_later">Share technical logs so we can find and fix what breaks. They never contain your messages, profile or group names, or keys.</string>
+    <string name="diagnostics_invitation_title">Help us fix bugs faster</string>
+    <string name="diagnostics_invitation_body">Share diagnostics to show us what breaks. Never your messages, names or keys.</string>
     <string name="diagnostics_invitation_review">Review &amp; share</string>
     <string name="diagnostics_invitation_decline">No thanks</string>
     <string name="history_notice_dismiss_failed">Couldn\'t dismiss the history notice. Try again.</string>

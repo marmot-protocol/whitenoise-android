@@ -2475,9 +2475,8 @@
     <string name="diagnostics_prompt_intro">Creamos los diagnósticos con el mismo cuidado por la privacidad que el resto de White Noise. Nunca incluyen tus mensajes, nombres de perfil o de grupo, ni claves privadas. Nos muestran dónde falla o se ralentiza la app, para que podamos arreglarlo.</string>
     <string name="diagnostics_invitation_decline">No, gracias</string>
     <string name="diagnostics_invitation_review">Revisar y compartir</string>
-    <string name="diagnostics_invitation_body_later">Comparte registros técnicos para que encontremos y arreglemos lo que falla. Nunca contienen tus mensajes, nombres de perfil o de grupo, ni claves.</string>
-    <string name="diagnostics_invitation_body">Desde la configuración, los registros técnicos se han quedado solo en este teléfono, durante un día como máximo. Nunca contienen tus mensajes, nombres de perfil o de grupo, ni claves. Compártelos para que encontremos y arreglemos lo que falla. Elige «No, gracias» y los borramos.</string>
-    <string name="diagnostics_invitation_title">Ayúdanos a mejorar White Noise</string>
+    <string name="diagnostics_invitation_body">Comparte diagnósticos para mostrarnos qué falla. Nunca tus mensajes, nombres ni claves.</string>
+    <string name="diagnostics_invitation_title">Ayúdanos a corregir errores más rápido</string>
     <string name="diagnostics_disable_disclosure">Al desactivar, terminan los nuevos registros y subidas; una subida en curso puede completarse. Los registros existentes aquí o en nuestros servidores no se borran.</string>
     <string name="diagnostics_storage_device">En este dispositivo</string>
     <string name="diagnostics_clear_confirm_title">¿Borrar registros de diagnóstico?</string>

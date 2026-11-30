@@ -2475,9 +2475,8 @@
     <string name="diagnostics_prompt_intro">Abbiamo creato la diagnostica con la stessa attenzione alla privacy del resto di White Noise. Non include mai i tuoi messaggi, nomi di profilo o di gruppo, né chiavi private. Ci mostra dove l’app si blocca o rallenta, così possiamo correggerla.</string>
     <string name="diagnostics_invitation_decline">No, grazie</string>
     <string name="diagnostics_invitation_review">Rivedi e condividi</string>
-    <string name="diagnostics_invitation_body_later">Condividi i log tecnici per aiutarci a trovare e correggere ciò che non funziona. Non contengono mai i tuoi messaggi, nomi di profilo o di gruppo, né chiavi.</string>
-    <string name="diagnostics_invitation_body">Dalla configurazione, i log tecnici sono rimasti solo su questo telefono, per al massimo un giorno. Non contengono mai i tuoi messaggi, nomi di profilo o di gruppo, né chiavi. Condividili per aiutarci a trovare e correggere ciò che non funziona. Scegli “No, grazie” e li eliminiamo.</string>
-    <string name="diagnostics_invitation_title">Aiutaci a migliorare White Noise</string>
+    <string name="diagnostics_invitation_body">Condividi la diagnostica per mostrarci cosa non funziona. Mai i tuoi messaggi, nomi o chiavi.</string>
+    <string name="diagnostics_invitation_title">Aiutaci a correggere i bug più in fretta</string>
     <string name="diagnostics_disable_disclosure">Disattivando si fermano nuove registrazioni e caricamenti; uno in corso può concludersi. I log esistenti qui o sui nostri server non vengono eliminati.</string>
     <string name="diagnostics_storage_device">Su questo dispositivo</string>
     <string name="diagnostics_clear_confirm_title">Cancellare i log diagnostici?</string>

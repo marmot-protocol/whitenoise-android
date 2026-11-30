@@ -2425,9 +2425,8 @@
     <string name="diagnostics_prompt_intro">我们以与 White Noise 其他部分同样重视隐私的方式构建了诊断功能。它从不包含您的消息、个人资料或群组名称以及私钥。它让我们知道应用在哪里出错或变慢，以便修复。</string>
     <string name="diagnostics_invitation_decline">不用了</string>
     <string name="diagnostics_invitation_review">查看并分享</string>
-    <string name="diagnostics_invitation_body_later">分享技术日志，帮助我们找到并修复问题。它们从不包含您的消息、个人资料或群组名称以及密钥。</string>
-    <string name="diagnostics_invitation_body">自设置以来，技术日志只保存在这部手机上，最多一天。它们从不包含您的消息、个人资料或群组名称以及密钥。分享它们，帮助我们找到并修复问题。选择“不用了”，我们就会删除它们。</string>
-    <string name="diagnostics_invitation_title">帮助我们改进 White Noise</string>
+    <string name="diagnostics_invitation_body">分享诊断信息，让我们知道哪里出了问题。绝不包含您的消息、名称或密钥。</string>
+    <string name="diagnostics_invitation_title">帮助我们更快修复问题</string>
     <string name="diagnostics_disable_disclosure">关闭会停止新的记录和上传；进行中的上传可能会完成。此处或我们服务器上的现有日志不会被删除。</string>
     <string name="diagnostics_storage_device">在此设备上</string>
     <string name="diagnostics_clear_confirm_title">清除诊断日志？</string>
