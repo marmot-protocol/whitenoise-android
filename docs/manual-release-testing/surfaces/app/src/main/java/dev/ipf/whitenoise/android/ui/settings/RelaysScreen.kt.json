@@ -127,6 +127,22 @@
         ]
       },
       {
+        "surface": "string:relay_health_remove_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
+        "anchor": "R.string.relay_health_remove_detail",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "string:relay_health_remove_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
+        "anchor": "R.string.relay_health_remove_title",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
         "surface": "string:relay_list_publish",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "R.string.relay_list_publish",
@@ -224,6 +240,14 @@
           "SYS-001",
           "SYS-002",
           "SYS-003"
+        ]
+      },
+      {
+        "surface": "string:remove",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
+        "anchor": "R.string.remove",
+        "test_ids": [
+          "SET-093"
         ]
       },
       {
