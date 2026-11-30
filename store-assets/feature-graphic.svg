@@ -1,6 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
-  <rect width="1024" height="500" fill="#0f1112"/>
-  <circle cx="205" cy="250" r="132" fill="#08b8cf"/>
-  <text x="390" y="226" fill="#ffffff" font-family="sans-serif" font-size="70" font-weight="700">White Noise</text>
-  <text x="394" y="292" fill="#a9e8ef" font-family="sans-serif" font-size="34">Private chats. No phone number.</text>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="500" viewBox="0 0 1024 500">
+  <!-- Rendered by scripts/generate-store-assets.sh from this directory with the app's Manrope fonts. -->
+  <rect width="1024" height="500" fill="#ffffff"/>
+  <circle cx="790" cy="300" r="215" fill="#f2f2f5"/>
+  <!-- The phone is the top of the curated conversations screenshot, scaled to 40%. -->
+  <clipPath id="phone"><rect x="620" y="64" width="354" height="520" rx="50"/></clipPath>
+  <g clip-path="url(#phone)">
+    <image x="582" y="-140.8" width="432" height="768" xlink:href="../fastlane/metadata/android/en-US/images/phoneScreenshots/01-conversations.png"/>
+  </g>
+  <!-- White Noise mark from app/src/main/res/drawable/ic_wn_mark.xml. -->
+  <path transform="translate(64 100) scale(0.0769) translate(-174 -252)" fill="#000000" fill-rule="evenodd" d="M174.057,771.956V252.044H348.115V411.296L424.971,252.044H599.029V411.296L675.885,252.044H849.943V771.956H675.885V612.704L599.029,771.956H424.971V612.704L348.115,771.956H174.057ZM320.989,279.17H201.183V715.749L320.989,467.503V279.17ZM703.011,744.83H822.817V308.251L703.011,556.497V744.83ZM582,744.83L806.732,279.17H692.914L468.182,744.83H582ZM555.818,279.17H442L217.268,744.83H331.086L555.818,279.17ZM571.903,308.251L452.097,556.497V715.749L571.903,467.503V308.251Z"/>
+  <text x="130" y="132" fill="#000000" font-family="Manrope" font-weight="700" font-size="30">White Noise</text>
+  <text x="62" y="252" fill="#000000" font-family="Manrope" font-weight="700" font-size="56">Private chats.</text>
+  <text x="62" y="316" fill="#000000" font-family="Manrope" font-weight="700" font-size="56">No phone number.</text>
+  <text x="64" y="372" fill="#737373" font-family="Manrope" font-weight="500" font-size="24">Encrypted, free and open source.</text>
 </svg>

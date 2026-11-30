@@ -825,6 +825,7 @@ class ScreenshotTests(unittest.TestCase):
             root = Path(directory)
             (root / 'scripts').mkdir()
             (root / 'bin').mkdir()
+            (root / 'store-assets').mkdir()
             images = root / 'fastlane/metadata/android/en-US/images/phoneScreenshots'
             images.mkdir(parents=True)
             (images / 'custom.png').write_bytes(b'user artwork')
