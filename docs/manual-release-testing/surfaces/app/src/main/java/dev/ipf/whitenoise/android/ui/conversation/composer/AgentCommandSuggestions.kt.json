@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/AgentCommandSuggestions.kt",
         "anchor": "fun AgentCommandSuggestions(",
         "test_ids": [
-          "CON-068"
+          "CON-071"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/AgentCommandSuggestions.kt",
         "anchor": "fun AgentCommandRow(",
         "test_ids": [
-          "CON-068"
+          "CON-071"
         ]
       }
     ],
@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/AgentCommandSuggestions.kt",
         "anchor": "R.string.agent_command_insert",
         "test_ids": [
-          "CON-068"
+          "CON-071"
         ]
       }
     ]

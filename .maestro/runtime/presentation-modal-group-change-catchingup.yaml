@@ -3,9 +3,9 @@ name: presentation-modal-group-change-catchingup
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: This chat may be out of date
+    text: Group still syncing
 - assertVisible:
-    text: This chat may be out of date on this device\. Changing the group now could split it for everyone\. Wait for it to sync, or continue anyway\?
+    text: This device is behind on recent changes to this group\. Changing it now could split it for everyone\.
 - assertVisible:
     text: Fixture confirmation group
     id: group.change.target
@@ -18,18 +18,18 @@ name: presentation-modal-group-change-catchingup
 - tapOn:
     id: confirmation.cancel
 - assertNotVisible:
-    text: This chat may be out of date
+    text: Group still syncing
 - tapOn:
     text: Reopen group change question
 - assertVisible:
-    text: This chat may be out of date
+    text: Group still syncing
 - back
 - assertNotVisible:
-    text: This chat may be out of date
+    text: Group still syncing
 - tapOn:
     text: Reopen group change question
 - assertVisible:
-    text: This chat may be out of date
+    text: Group still syncing
 - tapOn:
     id: confirmation.confirm
 - assertVisible:

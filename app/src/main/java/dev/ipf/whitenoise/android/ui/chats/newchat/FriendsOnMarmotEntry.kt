@@ -40,6 +40,7 @@ internal class AppStateFollowAvailabilityReader(
 
     override suspend fun cancel(operationId: ULong): Boolean = io { cancelFollowAvailability(accountRef, operationId) }
 
+    /** Runs one binding call on the runtime's IO dispatcher, never on the main thread. */
     private suspend fun <T> io(call: suspend MarmotInterface.() -> T): T = appState.marmotIo(call)
 }
 
@@ -76,6 +77,7 @@ internal data class FriendsOnMarmotEntry(
     val readyCount: Int?,
 )
 
+/** The New message row for [discovery], or null without an account or while it follows nobody. */
 @Composable
 internal fun friendsOnMarmotEntry(discovery: FriendsOnMarmotDiscovery?): FriendsOnMarmotEntry? {
     discovery ?: return null

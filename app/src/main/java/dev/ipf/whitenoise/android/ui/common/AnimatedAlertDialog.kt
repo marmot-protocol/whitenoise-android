@@ -94,6 +94,7 @@ internal fun AnimatedAlertDialog(
             onDismissStart = onDismissStart,
             presentationReady = presentationReady,
             animate = !measured || sourceCurrent,
+            inputDuringEntry = !measured,
         )
     if (!surface.visible) return
     // Frames read presence in layout and draw; composition only needs the moment the morph ends.
@@ -232,7 +233,13 @@ internal fun AnimatedBasicAlertDialog(
 ) {
     val appWindowWidth = LocalWindowInfo.current.containerDpSize.width
     val surface =
-        rememberPopupSurfaceMotion(true, onDismissRequest, ownerKey = ownerKey, dismissEnabled = dismissEnabled)
+        rememberPopupSurfaceMotion(
+            true,
+            onDismissRequest,
+            ownerKey = ownerKey,
+            dismissEnabled = dismissEnabled,
+            inputDuringEntry = true,
+        )
     if (!surface.visible) return
     androidx.compose.material3.BasicAlertDialog(
         onDismissRequest = surface.dismiss,

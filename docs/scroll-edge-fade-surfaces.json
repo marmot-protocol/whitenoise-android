@@ -601,7 +601,7 @@
       "family": "conversation/composer",
       "policy": "ordinary",
       "test_ids": [
-        "CON-068",
+        "CON-071",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -1052,7 +1052,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembersScreen.kt",
       "calls": {
-        "whiteNoiseVerticalScroll": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "group",
       "policy": "ordinary",
@@ -2331,6 +2331,21 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "common",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-091"
       ]
     },
     {

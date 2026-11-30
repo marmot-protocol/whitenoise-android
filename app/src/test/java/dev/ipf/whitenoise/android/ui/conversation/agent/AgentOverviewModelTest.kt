@@ -196,4 +196,16 @@ class AgentOverviewModelTest {
         /** A clock at the epoch, before any recorded row could expire. */
         const val NOW = 0L
     }
+
+    @Test
+    fun sessionTitleNamesTheGroupOnOneLine() {
+        assertEquals("Fix the greeting", sessionTitleGroupName("  Fix the\n greeting ", "Agent"))
+    }
+
+    @Test
+    fun noTitleOrTheSameNameOffersNoRename() {
+        assertNull(sessionTitleGroupName(null, "Agent"))
+        assertNull(sessionTitleGroupName(" \n ", "Agent"))
+        assertNull(sessionTitleGroupName("Fix the greeting", " Fix the greeting "))
+    }
 }

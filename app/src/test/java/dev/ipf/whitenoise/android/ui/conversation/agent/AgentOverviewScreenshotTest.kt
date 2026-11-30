@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,24 @@ class AgentOverviewScreenshotTest {
         composeRule.onNodeWithText("New session").assertIsNotEnabled()
     }
 
+    /** An admin can name the group after the session's title from Actions; one tap runs the rename once. */
+    @Test
+    fun renameLight() {
+        var renames = 0
+        val rename = AgentGroupRename("Fix the greeting", enabled = true) { renames++ }
+        record(overview(AgentStatus.Idle, rights = PROMPT_ONLY), dark = false, "agent_overview_rename_light", rename)
+        composeRule.onNodeWithText("Use as group name").assertIsEnabled().performClick()
+        assertEquals(1, renames)
+    }
+
+    /** The rename row while another group change runs, in the dark theme. */
+    @Test
+    fun renameBusyDark() {
+        val rename = AgentGroupRename("Fix the greeting", enabled = false) {}
+        record(overview(AgentStatus.Idle, rights = PROMPT_ONLY), dark = true, "agent_overview_rename_busy_dark", rename)
+        composeRule.onNodeWithText("Use as group name").assertIsNotEnabled()
+    }
+
     /** An agent without a session item keeps the activity log under its old title, here at its empty state. */
     @Test
     fun noSessionLight() = recordNoSession(dark = false, "agent_overview_no_session_light")
@@ -115,6 +134,7 @@ class AgentOverviewScreenshotTest {
         overview: AgentOverview,
         dark: Boolean,
         name: String,
+        rename: AgentGroupRename? = null,
     ): List<AgentRequest> {
         val requests = mutableListOf<AgentRequest>()
         setContent(dark) {
@@ -124,9 +144,11 @@ class AgentOverviewScreenshotTest {
                     overview = overview,
                     people = AgentOverviewPeople(VIEWER_ID, "Codex", null) { if (it == ALICE) "Alice" else it },
                     actions = AgentItemActions("Codex", enabled = true, onSend = { requests += it }),
+                    rename = rename,
                 )
             }
         }
+        if (rename != null) composeRule.onNodeWithText("Use as group name").performScrollTo()
         composeRule.onNodeWithText("Activity").assertIsEnabled()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
         return requests

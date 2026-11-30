@@ -68,6 +68,7 @@
     <string name="agent_rights_nobody">Nessuno</string>
     <string name="agent_overview_commands">Comandi</string>
     <string name="agent_overview_activity">Attività</string>
+    <string name="agent_session_title_as_group_name">Usa come nome del gruppo</string>
     <string name="composer_agent_commands">Comandi dell’agente</string>
     <string name="agent_command_insert">Inserisci comando</string>
 </resources>

@@ -66,6 +66,7 @@
     <string name="agent_rights_nobody">无人</string>
     <string name="agent_overview_commands">命令</string>
     <string name="agent_overview_activity">活动</string>
+    <string name="agent_session_title_as_group_name">用作群组名称</string>
     <string name="composer_agent_commands">代理命令</string>
     <string name="agent_command_insert">插入命令</string>
 </resources>
