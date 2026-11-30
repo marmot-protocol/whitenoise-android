@@ -4,12 +4,16 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
 
 /** How long a new install keeps diagnostic logs on the device while the person has not been asked yet. */
 internal const val DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS = 24L * 60 * 60 * 1000
 
 /** How long a ready account uses the app before the chat list asks, unless a conversation exists sooner. */
 internal const val DIAGNOSTICS_INVITATION_ASK_DELAY_MS = 5L * 60 * 1000
+
+/** How often a running process rechecks the recording window; a coroutine delay pauses while the device sleeps. */
+internal const val DIAGNOSTICS_INVITATION_EXPIRY_CHECK_MS = 60L * 1000
 
 /**
  * The deferred diagnostics question for a new install.
@@ -45,6 +49,12 @@ internal class DiagnosticsInvitation(
         get() =
             if (recording) preferences.getLong(STARTED_KEY, 0L) + DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS else null
 
+    /** Wall-clock time left in unanswered recording, or null when it is not running. */
+    fun recordingRemainingMs(): Long? = recordingDeadlineMs?.let { it - now() }
+
+    /** The in-process watch that ends unanswered recording on time. Not persisted. */
+    var expiryWatch: Job? = null
+
     /** Unanswered recording has run its window. A clock moved backwards also ends it rather than extending it. */
     fun recordingDue(): Boolean {
         if (!recording) return false
@@ -68,7 +78,13 @@ internal class DiagnosticsInvitation(
 
     /** Ends unanswered recording; the question stays pending, but sharing now starts fresh. */
     fun expire() {
-        check(preferences.edit().putBoolean(EXPIRED_KEY, true).putBoolean(PURGE_KEY, true).commit()) {
+        check(
+            preferences
+                .edit()
+                .putBoolean(EXPIRED_KEY, true)
+                .putBoolean(PURGE_KEY, true)
+                .commit(),
+        ) {
             "Could not save diagnostics invitation expiry"
         }
     }

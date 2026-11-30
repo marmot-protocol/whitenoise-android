@@ -7602,7 +7602,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun configurePrivacyRuntime() {
         runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                marmot().configurePrivacyRuntime()
+                marmot().configurePrivacyRuntime().also { watchDiagnosticsRecordingExpiry() }
             }
         }.onFailure {
             appStateDebug(it) { "privacy runtime config failed: ${it.readableMessage()}" }

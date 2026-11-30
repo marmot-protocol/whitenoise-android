@@ -26,17 +26,30 @@ internal suspend fun MarmotInterface.deleteUnsharedAuditLogs() {
     failure?.let { throw it }
 }
 
-/**
- * Finishes audit setup after native startup: deletes logs left by an earlier decline or expiry, and ends
- * unanswered recording when its window passes while this process is still running.
- */
+/** Finishes audit setup after native startup: deletes logs left by an earlier decline or expiry. */
 internal suspend fun WhiteNoiseAppState.afterAuditRuntimeStart(runtime: MarmotInterface) {
     auditLogSettingsMutex.withLock { auditUploadConsent.purgeUnsharedLogs { runtime.deleteUnsharedAuditLogs() } }
-    val deadline = diagnosticsInvitation.recordingDeadlineMs ?: return
-    notificationScope.launch {
-        delay((deadline - System.currentTimeMillis()).coerceAtLeast(0L))
-        expireUnansweredDiagnosticsRecording()
-    }
+    watchDiagnosticsRecordingExpiry()
+}
+
+/**
+ * Ends unanswered recording when its window passes while this process runs. The window is wall-clock time, so the
+ * watch rechecks at least every minute instead of sleeping until the deadline, which would stretch in deep sleep.
+ * Idempotent; called whenever recording may have started.
+ */
+internal fun WhiteNoiseAppState.watchDiagnosticsRecordingExpiry() {
+    val invitation = diagnosticsInvitation
+    if (!invitation.recording || invitation.expiryWatch?.isActive == true) return
+    invitation.expiryWatch =
+        notificationScope.launch {
+            while (invitation.recording) {
+                if (invitation.recordingDue()) expireUnansweredDiagnosticsRecording()
+                val remaining = invitation.recordingRemainingMs() ?: break
+                // A failed expiry leaves the window overdue; retry after a full interval.
+                val interval = DIAGNOSTICS_INVITATION_EXPIRY_CHECK_MS
+                delay(remaining.takeIf { it > 0L }?.coerceAtMost(interval) ?: interval)
+            }
+        }
 }
 
 /** Stops unanswered recording at the end of its window and deletes what it kept. */

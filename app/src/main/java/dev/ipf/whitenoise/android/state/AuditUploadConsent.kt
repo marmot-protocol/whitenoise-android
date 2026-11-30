@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AuditLogSettingsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
+import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import kotlinx.coroutines.CancellationException
@@ -47,8 +48,11 @@ internal class AuditUploadConsent(
     }
 
     /** Presents unshared invitation recording as off: only an acknowledged recorder is a sharing choice. */
-    fun presented(settings: AuditLogSettingsFfi): AuditLogSettingsFfi =
-        if (invitation.recording && !granted) settings.copy(enabled = false) else settings
+    fun presented(settings: AuditLogSettingsFfi): AuditLogSettingsFfi = if (invitation.recording && !granted) {
+        settings.copy(enabled = false)
+    } else {
+        settings
+    }
 
     /** Deletes logs kept before a decline or expiry; a failure keeps the mark so the next start retries. */
     @Suppress("TooGenericExceptionCaught") // A failed deletion is retried later and must not fail the choice.
@@ -104,6 +108,12 @@ internal class AuditUploadConsent(
                 throw failure
             }
             return persistSettings(settings).also { purgeUnsharedLogs(purgeLogs) }
+        }
+        // Logs from an ended or declined unanswered window are deleted before a grant can share them.
+        if (invitation.recordingDue()) invitation.expire()
+        if (invitation.purgePending) {
+            purgeLogs()
+            invitation.purged()
         }
         // Recording is configured without upload authorization. A failed recorder
         // write or receipt write cannot authorize a fresh grant.
@@ -186,7 +196,10 @@ internal class AuditUploadConsent(
         return true
     }
 
-    /** No logs receipt or renewal, recorder still off, and no usage answer; an earlier usage decline keeps logs off. */
+    /**
+     * No logs receipt or renewal, recorder still off, and a usage receipt that was never saved. MDK reports a saved
+     * grant as needing acceptance until the analytics config is applied, so the decision alone cannot tell.
+     */
     private suspend fun neverAnswered(
         runtime: MarmotInterface,
         settings: AuditLogSettingsFfi,
@@ -194,10 +207,16 @@ internal class AuditUploadConsent(
         !preferences.contains(revisionKey) &&
             !preferences.getBoolean(renewalKey, false) &&
             !settings.enabled &&
-            runCatchingCancellable {
-                runtime.usageDiagnosticsSettings().decision == UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED
-            }.getOrDefault(false)
+            runCatchingCancellable { runtime.usageDiagnosticsSettings().neverSaved() }.getOrDefault(false)
 }
+
+/** MDK's fresh-install receipt: no decision, no policy, never written and no legacy telemetry opt-in. */
+internal fun UsageDiagnosticsSettingsFfi.neverSaved(): Boolean =
+    decision == UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED &&
+        updatedAtMs == 0L &&
+        policyRevision.isEmpty() &&
+        registryRevision.isEmpty() &&
+        !previouslyEnabled
 
 /** Keeps startup usable with local recording if native validation rejects the consented route. */
 @Suppress("TooGenericExceptionCaught", "SwallowedException")

@@ -70,7 +70,28 @@ class DiagnosticsInvitationTest {
     @Test
     fun earlierUsageAnswerNeverStartsLocalRecording() =
         runTest {
-            val native = Native(decision = UsageDiagnosticsDecisionFfi.DECLINED)
+            val native = Native(usage = saved(UsageDiagnosticsDecisionFfi.DECLINED))
+            val consent = consent()
+            consent.prepare(native.runtime)
+            assertFalse(consent.invitation.pending)
+            assertFalse(native.enabled)
+        }
+
+    /** Before the analytics config is applied, MDK reports a saved grant as needing acceptance again. */
+    @Test
+    fun savedUsageGrantReadBeforeConfigNeverStartsLocalRecording() =
+        runTest {
+            val native = Native(usage = saved(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED))
+            val consent = consent()
+            consent.prepare(native.runtime)
+            assertFalse(consent.invitation.pending)
+            assertFalse(native.enabled)
+        }
+
+    @Test
+    fun legacyTelemetryOptInNeverStartsLocalRecording() =
+        runTest {
+            val native = Native(usage = NEVER_SAVED.copy(previouslyEnabled = true))
             val consent = consent()
             consent.prepare(native.runtime)
             assertFalse(consent.invitation.pending)
@@ -166,6 +187,42 @@ class DiagnosticsInvitationTest {
         }
 
     @Test
+    fun grantAfterTheWindowDeletesTheExpiredLogsBeforeSharing() =
+        runTest {
+            val native = Native()
+            val consent = consent()
+            consent.prepare(native.runtime)
+            clock = START + DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS
+            consent.grant(native)
+            assertEquals(listOf(SEGMENT), native.deleted)
+            assertTrue(consent.granted)
+            assertFalse(consent.invitation.purgePending)
+            assertTrue(native.enabled)
+        }
+
+    @Test
+    fun failedDeletionOfDeclinedLogsFailsALaterGrant() =
+        runTest {
+            val native = Native(failDelete = true)
+            val consent = consent()
+            consent.prepare(native.runtime)
+            consent.choose(false)
+            consent.purgeUnsharedLogs { native.runtime.deleteUnsharedAuditLogs() }
+            assertTrue(runCatching { consent.grant(native) }.isFailure)
+            assertFalse(consent.granted)
+            assertTrue(consent.invitation.purgePending)
+            assertFalse(native.enabled)
+        }
+
+    private suspend fun AuditUploadConsent.grant(native: Native) =
+        applyChoice(
+            AuditLogSettingsFfi(true),
+            configureUpload = {},
+            persistSettings = { native.runtime.setAuditLogSettings(it) },
+            purgeLogs = { native.runtime.deleteUnsharedAuditLogs() },
+        )
+
+    @Test
     fun chatListAsksAfterAConversationOrFiveMinutesOfUse() {
         val invitation = DiagnosticsInvitation(preferences) { clock }
         invitation.start()
@@ -181,7 +238,7 @@ class DiagnosticsInvitationTest {
 
     private class Native(
         var enabled: Boolean = false,
-        val decision: UsageDiagnosticsDecisionFfi = UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED,
+        val usage: UsageDiagnosticsSettingsFfi = NEVER_SAVED,
         val failDelete: Boolean = false,
     ) {
         val mutations = mutableListOf<String>()
@@ -203,8 +260,7 @@ class DiagnosticsInvitationTest {
                             enabled = it.enabled
                             mutations += if (enabled) "enable" else "disable"
                         }
-                    "usageDiagnosticsSettings" ->
-                        UsageDiagnosticsSettingsFfi(decision, "test-policy", "test-registry", 0L, false)
+                    "usageDiagnosticsSettings" -> usage
                     "auditLogFiles" -> listOf(file(SEGMENT), file("/logs/$KEY_REVEAL_AUDIT_FILE"))
                     "deleteAuditLogFile" -> {
                         if (failDelete) throw MarmotKitException.Io("permission denied")
@@ -229,5 +285,10 @@ class DiagnosticsInvitationTest {
         const val START = 1_800_000_000_000L
         const val HOUR = 60L * 60 * 1000
         const val SEGMENT = "/logs/audit-personal-v5.jsonl"
+        val NEVER_SAVED =
+            UsageDiagnosticsSettingsFfi(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED, "", "", 0L, false)
+
+        fun saved(decision: UsageDiagnosticsDecisionFfi) =
+            UsageDiagnosticsSettingsFfi(decision, "test-policy", "test-registry", START - HOUR, false)
     }
 }
