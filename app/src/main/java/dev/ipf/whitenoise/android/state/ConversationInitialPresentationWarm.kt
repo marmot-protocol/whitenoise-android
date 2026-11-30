@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCacheRead
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -36,6 +38,13 @@ internal fun initialPresentationProfileSenders(
     }
     return senders.take(maxProfiles)
 }
+
+/** One still image on a conversation's first page whose persisted display thumbnail is read before the route opens. */
+internal data class InitialThumbnailTarget(
+    val messageIdHex: String,
+    val attachmentIndex: Int,
+    val reference: MediaAttachmentReferenceFfi,
+)
 
 /**
  * The local presentation a conversation's first page warms before the route shows it: sender profiles, the newest
@@ -146,7 +155,9 @@ internal class ConversationInitialPresentationWarmCoordinator(
     private suspend fun warmQuickPresentation(work: InitialPresentationWarmWork) =
         coroutineScope {
             if (work.displayThumbnails.isNotEmpty()) {
-                launch { runCatchingCancellable { warmDisplayThumbnails(work.displayThumbnails) } }
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    runCatchingCancellable { warmDisplayThumbnails(work.displayThumbnails) }
+                }
             }
             if (work.senders.isNotEmpty()) warmProfiles(work.senders)
         }

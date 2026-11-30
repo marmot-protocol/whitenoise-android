@@ -1,19 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-
-/** One still image on a conversation's first page whose persisted display thumbnail is read before the route opens. */
-internal data class InitialThumbnailTarget(
-    val messageIdHex: String,
-    val attachmentIndex: Int,
-    val reference: MediaAttachmentReferenceFfi,
-)
 
 /**
  * The still images of the newest rows on [records], newest first and at most [maxAttachments]. These are the rows an
@@ -43,25 +36,34 @@ internal fun initialPresentationThumbnailTargets(
  * so an opened conversation shows those images at once instead of a tint, then a thumbhash, then the image.
  *
  * This is the bubble's own derivative read, made earlier: the same account and source fences, the same native
- * retention check, and no original read, transfer or download-policy change. Reads run off the main thread side by
- * side and each lands in memory as soon as it is read, so a budget that cancels the warm keeps what already arrived.
- * A miss leaves the bubble's own load in charge, as before.
+ * retention check (an original MDK no longer retains is skipped), and no original read, transfer or download-policy
+ * change. Reads run off the main thread side by side and each lands in memory as soon as it is read, so a budget that
+ * cancels the warm keeps what already arrived. A miss or failure leaves the bubble's own load in charge, as before.
  */
 internal suspend fun ConversationController.warmInitialDisplayThumbnails(targets: List<InitialThumbnailTarget>) =
     coroutineScope {
-        for (target in targets) {
-            val messageIdHex = target.messageIdHex
-            val index = target.attachmentIndex
-            if (thumbnailEntryFor(messageIdHex, index) != null) continue
-            val request = displayThumbnailRequest(messageIdHex, index, target.reference) ?: continue
-            launch {
-                val nativeState = displayAttachmentNativeState(messageIdHex, index) ?: return@launch
-                val thumbnail =
-                    appState.readDisplayThumbnail(request, maxEdgePx = 0, nativeState = nativeState) ?: return@launch
-                cacheThumbnail(messageIdHex, index, thumbnail.bitmap, thumbnail.maxEdgePx)
+        targets
+            .filter { thumbnailEntryFor(it.messageIdHex, it.attachmentIndex) == null }
+            .forEach { target ->
+                val request = displayThumbnailRequest(target.messageIdHex, target.attachmentIndex, target.reference)
+                if (request != null) {
+                    launch(start = CoroutineStart.UNDISPATCHED) { warmDisplayThumbnail(target, request) }
+                }
             }
-        }
     }
+
+/** One target's read; a failure leaves the other targets' reads running and the bubble's own load in charge. */
+private suspend fun ConversationController.warmDisplayThumbnail(
+    target: InitialThumbnailTarget,
+    request: DisplayThumbnailRequest,
+) {
+    runCatchingCancellable {
+        val nativeState = displayAttachmentNativeState(target.messageIdHex, target.attachmentIndex)
+        if (nativeState == null || nativeState.removesDisplayThumbnail()) return
+        val thumbnail = appState.readDisplayThumbnail(request, maxEdgePx = 0, nativeState = nativeState) ?: return
+        cacheThumbnail(target.messageIdHex, target.attachmentIndex, thumbnail.bitmap, thumbnail.maxEdgePx)
+    }
+}
 
 /** The first page's newest still images read ahead of the route; enough to fill an opened conversation's screen. */
 private const val INITIAL_PRESENTATION_THUMBNAIL_LIMIT = 6

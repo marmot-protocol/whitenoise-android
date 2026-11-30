@@ -25,11 +25,7 @@ import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.state.warmInitialDisplayThumbnails
 import dev.ipf.whitenoise.android.ui.conversation.nostr.eventCardTimelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,7 +52,6 @@ class InitialDisplayThumbnailWarmFirstFrameTest {
 
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
-    private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** A real controller and host cache over a network-free native boundary; automatic downloads stay off. */
     @Before
@@ -69,10 +64,9 @@ class InitialDisplayThumbnailWarmFirstFrameTest {
             )
     }
 
-    /** Ends the warm scope and removes the fixture's private caches. */
+    /** Removes the fixture's private caches. */
     @After
     fun tearDown() {
-        warmScope.cancel()
         fixture.close()
     }
 
@@ -101,6 +95,7 @@ class InitialDisplayThumbnailWarmFirstFrameTest {
         composeRule.onNodeWithContentDescription(reference(0).fileName).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.media_tap_to_download)).assertDoesNotExist()
         composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
         assertEquals(0, fixture.nativeAssetReads.get())
         assertEquals(0, fixture.calls.size)
     }
@@ -127,11 +122,10 @@ class InitialDisplayThumbnailWarmFirstFrameTest {
         assertNull(controller.thumbnailEntryFor(request(0).messageIdHex, 0))
     }
 
-    /** Runs the production warm for one received image row on the main thread, as the controller does. */
+    /** Runs the production warm for one received image row; its reads resume on the main thread, as in the app. */
     private fun warm() {
         val targets = initialPresentationThumbnailTargets(rows())
-        val job = warmScope.launch { controller.warmInitialDisplayThumbnails(targets) }
-        composeRule.waitUntil(10_000) { job.isCompleted }
+        runBlocking { controller.warmInitialDisplayThumbnails(targets) }
     }
 
     /** One received row carrying the synthetic image as an accepted attachment. */

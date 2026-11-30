@@ -122,8 +122,9 @@ derivative read moved earlier: it checks the same account, source and
 native-retention fences, runs off the main thread, never reads an original or
 starts a transfer, and ignores download settings exactly as the bubble does
 for a thumbnail it already holds. The reads share the 100 ms profile budget,
-so a chat-list open never waits longer than before: what is read in time is
-in memory when the route opens, and the rest load in their bubbles as before.
+so a chat-list open never waits longer than that existing budget: what is read
+in time is in memory when the route opens, and the rest load in their bubbles
+as before.
 Animated images and video keep their own decoders and are not read here.
 
 ### Conversation history pages
