@@ -101,7 +101,7 @@ private fun rememberLatestAgentTurns(
 ): State<List<AgentItem>> =
     produceState(emptyList(), controller, agents, timeline) {
         if (agents.isNotEmpty()) delay(LATEST_TURN_DEBOUNCE_MS)
-        val account = controller.conversationAccountRef
+        val account = controller.conversationAccountRef ?: return@produceState
         val group = controller.group.groupIdHex
         value =
             runCatchingCancellable {
