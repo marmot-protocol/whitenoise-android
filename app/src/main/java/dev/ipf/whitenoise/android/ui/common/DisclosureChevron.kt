@@ -29,11 +29,12 @@ internal fun DisclosureChevron(
 ) {
     val motionEnabled = rememberSystemAnimationsEnabled()
     val target = if (expanded) EXPANDED_ROTATION_DEGREES else 0f
-    val rotation = animateFloatAsState(
-        targetValue = target,
-        animationSpec = if (motionEnabled) tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing) else snap(),
-        label = "Disclosure chevron",
-    )
+    val rotation =
+        animateFloatAsState(
+            targetValue = target,
+            animationSpec = if (motionEnabled) tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing) else snap(),
+            label = "Disclosure chevron",
+        )
     Icon(
         painterResource(R.drawable.ic_expand_more),
         contentDescription = null,
