@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
+import dev.ipf.whitenoise.android.state.messageSearchNativeGate
 import dev.ipf.whitenoise.android.state.nativeSenderFilter
 import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.searchableTimelineRecord
@@ -75,7 +76,7 @@ internal suspend fun searchConversationHistoryMatches(
     query: String,
     constraints: MessageSearchConstraints? = null,
     readPage: HistoryPageReader = { account, pageQuery ->
-        appState.marmotIo { timelineMessages(account, pageQuery) }
+        messageSearchNativeGate.read { appState.marmotIo { timelineMessages(account, pageQuery) } }
     },
 ): List<ConversationSearchMatch>? {
     val needle = query.trim()

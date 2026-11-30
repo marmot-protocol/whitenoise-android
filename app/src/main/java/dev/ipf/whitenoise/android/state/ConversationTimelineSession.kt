@@ -33,6 +33,7 @@ import kotlin.coroutines.coroutineContext
 @Suppress("TooManyFunctions") // One lifecycle owner exposes admission, reads and retirement to the facade.
 internal class ConversationTimelineSession(
     private val onTimelineRetired: () -> Unit,
+    private val messageSearchGate: MessageSearchNativeGate = messageSearchNativeGate,
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val lock = Any()
@@ -130,11 +131,16 @@ internal class ConversationTimelineSession(
         retrySignal.trySend(Unit)
     }
 
-    /** Opens once, retaining bounded-read ownership until a late native result can be released. */
+    /**
+     * Opens once, retaining bounded-read ownership until a late native result can be released. The bounded
+     * read runs under [MessageSearchNativeGate]: it starts after any running message search releases the
+     * database connection, and no search scan starts until it returns, so an open from search results never
+     * spends its budget queued behind a scan.
+     */
     suspend fun openTimeline(
         openPinnedConversationSubscription: suspend () -> ConversationTimelineSubscriptionHandle,
     ): ConversationTimelineSubscriptionHandle? {
-        val stream = initialSubscriptionRead.await(openPinnedConversationSubscription)
+        val stream = messageSearchGate.read { initialSubscriptionRead.await(openPinnedConversationSubscription) }
         val admitted =
             synchronized(lock) {
                 if (accountTeardownRequested || cleared) {

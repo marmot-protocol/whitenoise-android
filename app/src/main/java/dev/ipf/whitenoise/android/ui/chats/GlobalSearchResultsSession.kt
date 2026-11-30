@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.MarmotTraceSection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
+import dev.ipf.whitenoise.android.state.messageSearchNativeGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -50,8 +51,10 @@ internal fun rememberGlobalSearchResults(
     val create: (CoroutineScope) -> GlobalSearchResultsController = { scope ->
         GlobalSearchResultsController(
             reader = { pageQuery ->
-                appState.measureHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEARCH) {
-                    appState.marmotIo(MarmotTraceSection.MESSAGE_SEARCH) { timelineMessages(active, pageQuery) }
+                messageSearchNativeGate.read {
+                    appState.measureHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEARCH) {
+                        appState.marmotIo(MarmotTraceSection.MESSAGE_SEARCH) { timelineMessages(active, pageQuery) }
+                    }
                 }
             },
             scope = scope,
