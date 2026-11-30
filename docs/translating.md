@@ -73,7 +73,9 @@ updates every shipped locale in the same pull request. This applies to every
 contributor, including agents.
 
 1. Run `python3 scripts/translation_worklist.py --base "$(git merge-base origin/develop HEAD)"`.
-   It lists each new or changed English key and the locales that still need it.
+   It lists each new or changed English key. `needs translation` names the
+   locales that lack the key. A changed key also needs retranslating in every
+   locale listed under `in`.
 2. For each shipped locale, run the same command with `--locale <qualifier>`.
    Translate entries marked `missing`, and retranslate entries marked
    `source changed` to match the new English meaning.

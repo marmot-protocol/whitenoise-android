@@ -16,4 +16,7 @@
   *White Noise Staging*.
 
 Reviews: a native Finnish speaker translated the locale, and a second native
-speaker read it through. Their corrections are in pull request #3845.
+speaker read it through. Their corrections are in pull request #3845. The
+strings `develop` added before the merge (People you follow, linked chat sync,
+wipe when unlinked and the group-change sync warnings) were machine-assisted
+and still need a native read.
