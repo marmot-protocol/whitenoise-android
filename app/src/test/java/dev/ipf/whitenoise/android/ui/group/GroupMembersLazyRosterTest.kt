@@ -146,6 +146,7 @@ class GroupMembersLazyRosterTest {
                             ) = Unit
                         },
                     ),
+                accountIdHexResolver = { it },
                 accounts = accounts(),
                 activeAccountRef = ACCOUNT_REF,
                 profileReader = { key ->

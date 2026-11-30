@@ -134,14 +134,6 @@ internal fun rememberSettingsNativeSurface(
     if (page == null && onMeasured == null) return Modifier to { false }
     val modifier =
         Modifier.onGloballyPositioned { coordinates ->
-            // A lazy list reports the part of itself its group's rows occupy; none placed means no group on screen.
-            val span =
-                verticalSpan?.let {
-                    it() ?: run {
-                        page?.removeDestination(token)
-                        return@onGloballyPositioned
-                    }
-                }
             // boundsInWindow clips tall content; layout size and local origin retain the true perimeter.
             val clipped = coordinates.motionBoundsOnScreen(view)
             val local = coordinates.localToWindow(Offset.Zero)
@@ -154,9 +146,12 @@ internal fun rememberSettingsNativeSurface(
                     androidx.compose.ui.geometry
                         .Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()),
                 )
-            val top = measured.top + (span?.first ?: 0f)
-            val bottom = if (span == null) measured.bottom else measured.top + span.second
-            val rect = Rect(measured.left + inset, top, measured.right - inset, bottom)
+            val rect = measured.nativeOutline(inset, verticalSpan)
+            if (rect == null) {
+                // A lazy list with none of its group's rows placed has no group on screen.
+                page?.removeDestination(token)
+                return@onGloballyPositioned
+            }
             val corners =
                 when (val native = shape.createOutline(rect.size, direction, density)) {
                     is Outline.Rounded -> native.roundRect
@@ -181,6 +176,16 @@ internal fun rememberSettingsNativeSurface(
             onMeasured?.invoke(endpoint.bubbleCard())
         }
     return modifier to { false }
+}
+
+/** The measured outline inset horizontally; a lazy list's [verticalSpan] narrows it to its placed rows. */
+private fun Rect.nativeOutline(
+    inset: Float,
+    verticalSpan: (() -> Pair<Float, Float>?)?,
+): Rect? {
+    if (verticalSpan == null) return Rect(left + inset, top, right - inset, bottom)
+    val (from, to) = verticalSpan() ?: return null
+    return Rect(left + inset, top + from, right - inset, top + to)
 }
 
 /** Row reports belong to the existing group instance and carry only native stroke geometry. */
