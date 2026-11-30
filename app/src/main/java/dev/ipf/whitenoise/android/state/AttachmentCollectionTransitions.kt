@@ -31,10 +31,10 @@ internal fun AttachmentCollectionOperation.withChunkState(
     )
 }
 
-/** Records the MDK send token for [chunkId] before its upload starts, so a restart can ask MDK about it. */
+/** Records the send token before upload, or clears it after the associated send was withdrawn. */
 internal fun AttachmentCollectionOperation.withChunkToken(
     chunkId: String,
-    token: String,
+    token: String?,
     nowMs: Long,
 ): AttachmentCollectionOperation =
     copy(

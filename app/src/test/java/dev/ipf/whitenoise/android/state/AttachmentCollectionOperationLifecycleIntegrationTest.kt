@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import android.net.Uri
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionSender
+import dev.ipf.whitenoise.android.ui.conversation.CollectionRun
 import dev.ipf.whitenoise.android.ui.conversation.CollectionTokenStatus
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.cancelCollection
@@ -13,6 +16,7 @@ import dev.ipf.whitenoise.android.ui.conversation.retryCollectionChunk
 import dev.ipf.whitenoise.android.ui.conversation.skipCollectionChunk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -229,6 +233,112 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
                 "the retried chunk kept its token",
                 fixture.controller.timeline.any { it.id == collectionChunkKey(token) },
             )
+        }
+
+    /** An evicted failed bubble relinquishes its token and the retry sends the original sources once. */
+    @Test
+    fun evictedFailedBubbleReplansOnlyItsUnsentChunk() =
+        lifecycle(uploadFailures = setOf(2)) { fixture ->
+            val picks = fixture.readableDocuments()
+            fixture.send(images = emptyList(), documents = picks, caption = "First document")
+            awaitUntil("second chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            val token = requireNotNull(fixture.operation?.nextChunk?.clientToken)
+            val key = collectionChunkKey(token)
+            val failed = fixture.controller.optimisticMessages.getValue(key)
+            assertEquals(MessageStatus.Failed, failed.status)
+            assertTrue(fixture.controller.pendingAttachmentsList(token).isNotEmpty())
+            fixture.controller.retainedMediaUploads.remove(key)
+
+            fixture.controller.retryFailedSend(failed)
+            fixture.controller.retryFailedSend(failed)
+            awaitUntil("retry finished") { fixture.operation == null }
+
+            assertFalse(fixture.controller.optimisticMessages.containsKey(key))
+            assertEquals(picks.map { it.second.fileName }, fixture.calls.uploads.flatten())
+            assertEquals(2, fixture.calls.publishes.size)
+            assertEquals(1, fixture.calls.publishes.count { it == "First document" })
+        }
+
+    /** The panel retries from the original sources, naming an unavailable item without blocking later items. */
+    @Test
+    fun panelRetryPromptsToReselectAnUnreadableSource() =
+        lifecycle(uploadFailures = setOf(1)) { fixture ->
+            val picks = fixture.readableDocuments()
+            fixture.send(images = emptyList(), documents = picks, caption = "Caption survives")
+            awaitUntil("first chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            val operation = requireNotNull(fixture.operation)
+            val failed = requireNotNull(operation.nextChunk)
+            val key = collectionChunkKey(requireNotNull(failed.clientToken))
+            fixture.controller.retainedMediaUploads.remove(key)
+            assertTrue(File(requireNotNull(picks.first().first.path)).delete())
+
+            fixture.controller.retryCollectionChunk(operation.id, failed.id)
+            awaitUntil("retry finished") { fixture.operation == null }
+
+            assertFalse(fixture.controller.optimisticMessages.containsKey(key))
+            assertEquals(listOf(listOf(picks.last().second.fileName)), fixture.calls.uploads)
+            assertEquals(listOf("Caption survives"), fixture.calls.publishes)
+            assertEquals(AppText.Resource(R.string.attachment_collection_reselect), fixture.state.toast?.detail)
+        }
+
+    /** Real readable file URIs give a replan an independent source after the prepared bytes are released. */
+    private fun Fixture.readableDocuments(): List<Pair<Uri, PendingAttachment>> =
+        List(2) { index ->
+            val file = File(state.appContext.cacheDir, "retry-collection-$index.txt")
+            file.writeText("document $index")
+            Uri.fromFile(file) to PendingAttachment(file.readBytes(), "text/plain", file.name)
+        }
+
+    /** A token that could not be written is withdrawn before upload and the panel can retry after repair. */
+    @Test
+    fun panelRetriesAfterFailedTokenWriteWithNoBubble() =
+        lifecycle { fixture ->
+            val (uri, attachment) = document(0)
+            val planned = PlannedCollectionItem("first", CollectionItemKind.DOCUMENT, 64L)
+            val now = fixture.registry.now()
+            val operation =
+                AttachmentCollectionOperation(
+                    id = "unwritable-token",
+                    accountRef = requireNotNull(fixture.controller.boundAccountRef),
+                    groupIdHex = fixture.controller.group.groupIdHex,
+                    items = listOf(CollectionItem(planned.id, uri.toString(), planned.kind)),
+                    chunks = planAttachmentChunks("unwritable-token", listOf(planned)),
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                )
+            assertTrue(fixture.registry.start(operation))
+            val journal = fixture.journalFiles.single()
+            // Atomic writes use this temporary path. A directory there refuses writes regardless of Unix uid.
+            val blockedWrite = File(journal.parentFile, "${journal.name}.tmp")
+            assertTrue(blockedWrite.mkdir())
+            val run =
+                CollectionRun(
+                    operation.id,
+                    operation.accountRef,
+                    operation.groupIdHex,
+                    fixture.state.mediaUploadSessionEpoch(),
+                    caption = null,
+                    preparedDocuments = mapOf(uri to attachment),
+                )
+            val sender = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+            try {
+                awaitUntil("journal failure and withdrawal") {
+                    fixture.operation?.phase == CollectionOperationPhase.BLOCKED
+                }
+                assertTrue(fixture.controller.optimisticMessages.isEmpty())
+                assertTrue(fixture.calls.uploads.isEmpty())
+                val failed = requireNotNull(fixture.operation?.nextChunk)
+                assertNull(failed.clientToken)
+                assertTrue(blockedWrite.delete())
+
+                fixture.controller.retryCollectionChunk(operation.id, failed.id)
+                awaitUntil("retry finished") { fixture.operation == null }
+                assertEquals(listOf(listOf(attachment.fileName)), fixture.calls.uploads)
+                assertEquals(1, fixture.calls.publishes.size)
+            } finally {
+                blockedWrite.delete()
+                sender.cancel()
+            }
         }
 
     /** Skipping a failed chunk names its items skipped and lets the later chunks go. */

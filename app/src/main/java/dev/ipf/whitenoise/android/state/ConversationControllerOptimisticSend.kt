@@ -88,13 +88,15 @@ internal fun ConversationController.optimisticSendKey(message: AppMessageRecordF
 
 /**
  * Competes with native admission under the group commit lock. Cancelling
- * before admission removes the optimistic row and wakes its sleeping retry;
- * once native owns the send, the canonical pending row remains intact.
+ * before admission removes the optimistic row and wakes its sleeping retry.
+ * [beforeWithdrawal] lets an owning collection replace its recorded token in the same transaction.
+ * Once native owns the send, the canonical pending row remains intact.
  */
 @Suppress("ReturnCount") // Distinct unavailable-account/key exits precede the single lock-arbitrated result.
 internal suspend fun ConversationController.cancelOptimisticSendResult(
     message: AppMessageRecordFfi,
     optimisticKeyOverride: String? = null,
+    beforeWithdrawal: () -> Boolean = { true },
 ): Result<Unit> {
     val account =
         conversationAccountRef
@@ -112,6 +114,9 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         when {
             phase == OptimisticSendPhase.CANCELLED -> Result.success(Unit)
             current?.status == MessageStatus.Failed || phase == OptimisticSendPhase.PRE_ACCEPTANCE -> {
+                if (!beforeWithdrawal()) {
+                    return@withGroupCommitLock Result.failure(IllegalStateException("Send ownership changed"))
+                }
                 val retryInFlight = current?.status == MessageStatus.Pending
                 optimisticSendPhases[optimisticKey] = OptimisticSendPhase.CANCELLED
                 optimisticCancellationGeneration.value += 1

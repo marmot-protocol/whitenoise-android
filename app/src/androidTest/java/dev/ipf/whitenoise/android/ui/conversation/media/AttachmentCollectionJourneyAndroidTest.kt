@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
@@ -164,6 +165,27 @@ class AttachmentCollectionJourneyAndroidTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    /** Retries the first blocked photo send from its message after leaving and returning. */
+    @Test
+    @ManualDeviceFixture
+    fun retriesBeforeFirstPhotoAfterReturning() {
+        PhotoCollectionRecoveryFixture(composeRule).verify(acceptedBeforeFailure = 0)
+    }
+
+    /** A retry after partial success publishes only the remaining photo. */
+    @Test
+    @ManualDeviceFixture
+    fun retriesOnlyTheUnsentPhotoAfterReturning() {
+        PhotoCollectionRecoveryFixture(composeRule).verify(acceptedBeforeFailure = 1)
+    }
+
+    /** An unreadable source is named for re-selection and the readable photo still arrives. */
+    @Test
+    @ManualDeviceFixture
+    fun identifiesAnUnavailableSourceAfterReturning() {
+        PhotoCollectionRecoveryFixture(composeRule).verify(acceptedBeforeFailure = 0, removeSource = true)
     }
 
     private companion object {
