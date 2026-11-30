@@ -50,7 +50,10 @@ class RelayHealthScreenshotTest {
     /** The warnings and statuses in AMOLED, right to left, at twice the font size. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1800dp-mdpi")
-    fun warningsAmoledRtlLargeFont() = captureList(darkTheme = true, name = "relay_health_warnings_amoled_rtl_large_font.png", amoledRtl = true)
+    fun warningsAmoledRtlLargeFont() {
+        val name = "relay_health_warnings_amoled_rtl_large_font.png"
+        captureList(darkTheme = true, name = name, amoledRtl = true)
+    }
 
     /** No inbox relay works: the critical warning offers Add, and the check row shows its progress. */
     @Test
