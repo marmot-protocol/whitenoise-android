@@ -211,7 +211,7 @@ class AppStateSignUpReentryTest {
         assertEquals(0, f.publications.get())
     }
 
-    /** Ordinary sign-up ends a prepared first-run entry, so a later sign-out returns to Welcome, not first-run Chats. */
+    /** Ordinary sign-up ends a prepared first-run entry, so a later sign-out returns to Welcome. */
     @Test
     fun ordinarySignUpEndsPreparedFirstRunEntry() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
@@ -295,7 +295,8 @@ class AppStateSignUpReentryTest {
                     DraftStore.forContext(context),
                     { null },
                     emptyList(),
-                    "",
+                    // A fresh install has no active account; first-run setup captures that null owner.
+                    null,
                     initialMarmotRuntime = AppMarmotRuntime(context.cacheDir.resolve("signup-wait-test").path, native),
                 )
             WhiteNoiseAppState::class.java
