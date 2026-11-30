@@ -2643,9 +2643,10 @@
     <string name="group_change_catching_up_message">A questo dispositivo mancano le ultime modifiche del gruppo. Modificarlo ora potrebbe dividerlo per tutti.</string>
     <string name="group_change_catching_up_invite_message">A questo dispositivo mancano le ultime modifiche del gruppo. Invitare ora potrebbe dividerlo per tutti, e l’invito potrebbe non funzionare.</string>
     <plurals name="group_change_question_more_people">
-        <item quantity="one">%1$s e altri %2$d</item>
+        <item quantity="one">%1$s e un altro</item>
         <item quantity="other">%1$s e altri %2$d</item>
     </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">La tua ultima modifica è ancora in consegna</string>
     <string name="group_change_undelivered_message">La tua ultima modifica a questo gruppo non ha ancora raggiunto tutti i suoi relay. Se continui, i membri che usano solo quei relay potrebbero non riuscire a seguire il gruppo. Aspettare o continuare comunque?</string>
     <string name="group_change_wait">Aspetta</string>

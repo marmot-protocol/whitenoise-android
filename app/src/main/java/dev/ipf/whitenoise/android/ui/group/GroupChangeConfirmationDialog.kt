@@ -14,7 +14,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.GroupChangeCaution
 import dev.ipf.whitenoise.android.state.GroupChangeConfirmation
 import dev.ipf.whitenoise.android.state.GroupChangeTarget
@@ -112,19 +111,17 @@ private fun groupChangePeople(
                 val profile = appState?.userProfile(id)
                 reviewMemberPublicName(profile?.name)
                     ?: reviewMemberPublicName(profile?.displayName)
-                    ?: appState
-                        ?.npubForDisplay(id)
-                        ?.takeIf(String::isNotBlank)
-                        ?.let { IdentityFormatter.short(it, prefix = 10, suffix = 4) }
+                    ?: appState?.shortNpub(id)?.takeIf(String::isNotBlank)
             }
         }
     val more = memberIds.size - names.size
-    // Fail closed: members without a name or npub join the count, or are left out when none resolves; never raw hex.
+    val listed = names.joinToString(stringResource(R.string.group_change_question_people_separator))
+    // Fail closed: members without a name or npub join the count, and only the count shows when none resolves.
     return when {
-        names.isEmpty() -> null
-        more > 0 ->
-            pluralStringResource(R.plurals.group_change_question_more_people, more, names.joinToString(", "), more)
-        else -> names.joinToString(", ")
+        memberIds.isEmpty() -> null
+        names.isEmpty() -> pluralStringResource(R.plurals.selected_members_count, more, more)
+        more > 0 -> pluralStringResource(R.plurals.group_change_question_more_people, more, listed, more)
+        else -> listed
     }
 }
 

@@ -2596,6 +2596,7 @@
         <item quantity="one">%1$s 等另外 %2$d 人</item>
         <item quantity="other">%1$s 等另外 %2$d 人</item>
     </plurals>
+    <string name="group_change_question_people_separator">、</string>
     <string name="group_change_undelivered_title">你的上一次變更仍在傳送中</string>
     <string name="group_change_undelivered_message">你對此群組的上一次變更尚未到達其所有中繼。如果繼續，只使用這些中繼的成員可能無法繼續跟上群組。等待，還是仍要繼續？</string>
     <string name="group_change_wait">等待</string>

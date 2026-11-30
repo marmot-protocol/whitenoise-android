@@ -2848,6 +2848,7 @@
         <item quantity="one">%1$s and %2$d more</item>
         <item quantity="other">%1$s and %2$d more</item>
     </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Your last change is still being delivered</string>
     <string name="group_change_undelivered_message">Your last change to this group hasn’t reached all of its relays yet. Members who only use those relays may not be able to follow the group if you continue. Wait, or continue anyway?</string>
     <string name="group_change_wait">Wait</string>

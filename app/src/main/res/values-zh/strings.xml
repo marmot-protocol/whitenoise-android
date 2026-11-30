@@ -2591,9 +2591,10 @@
     <string name="group_change_catching_up_message">此设备缺少该群组的最新更改。现在更改群组可能会使其对所有人分裂。</string>
     <string name="group_change_catching_up_invite_message">此设备缺少该群组的最新更改。现在邀请可能会使群组对所有人分裂，且邀请可能无效。</string>
     <plurals name="group_change_question_more_people">
-        <item quantity="one">%1$s 等 %2$d 人</item>
-        <item quantity="other">%1$s 等 %2$d 人</item>
+        <item quantity="one">%1$s 等另外 %2$d 人</item>
+        <item quantity="other">%1$s 等另外 %2$d 人</item>
     </plurals>
+    <string name="group_change_question_people_separator">、</string>
     <string name="group_change_undelivered_title">你的上一次更改仍在投递中</string>
     <string name="group_change_undelivered_message">你对此群组的上一次更改尚未到达其所有中继。如果继续，只使用这些中继的成员可能无法继续跟上群组。等待，还是仍然继续？</string>
     <string name="group_change_wait">等待</string>

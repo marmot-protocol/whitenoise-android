@@ -2646,6 +2646,7 @@
         <item quantity="one">%1$s et %2$d autre</item>
         <item quantity="other">%1$s et %2$d autres</item>
     </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Votre dernière modification est encore en cours de distribution</string>
     <string name="group_change_undelivered_message">Votre dernière modification de ce groupe n’a pas encore atteint tous ses relais. Si vous continuez, les membres qui n’utilisent que ces relais pourraient ne plus pouvoir suivre le groupe. Attendre ou continuer quand même ?</string>
     <string name="group_change_wait">Attendre</string>

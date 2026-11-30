@@ -2639,6 +2639,7 @@
         <item quantity="one">%1$s ve %2$d kişi daha</item>
         <item quantity="other">%1$s ve %2$d kişi daha</item>
     </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Son değişikliğiniz hâlâ iletiliyor</string>
     <string name="group_change_undelivered_message">Bu gruptaki son değişikliğiniz henüz grubun tüm rölelerine ulaşmadı. Devam ederseniz yalnızca bu röleleri kullanan üyeler grubu takip edemeyebilir. Beklemek mi yoksa yine de devam etmek mi istersiniz?</string>
     <string name="group_change_wait">Bekle</string>

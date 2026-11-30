@@ -71,6 +71,21 @@ class GroupChangeConfirmationScreenshotTest {
         composeRule.onNodeWithText("and 2 more", substring = true).assertExists()
     }
 
+    /** The compact row in RTL at default type: chat, action and people mirror without scrolling. */
+    @Test
+    fun catchingUpRemoveManyRtl() {
+        render(GroupChangeCaution.CatchingUp, removed = MANY, rtl = true)
+        capture("catching_up_remove_many_rtl")
+    }
+
+    /** When no affected person resolves to a name or npub, the row still shows how many people the change affects. */
+    @Test
+    fun catchingUpUnresolvedPeopleKeepTheirCount() {
+        render(GroupChangeCaution.CatchingUp, removed = MANY, resolveNpubs = false)
+
+        composeRule.onNodeWithText("Remove member · 5 selected").assertExists()
+    }
+
     /** An undelivered last change at large RTL type keeps both actions reachable. */
     @Test
     fun undeliveredLargeRtl() {
@@ -107,6 +122,7 @@ class GroupChangeConfirmationScreenshotTest {
         fontScale: Float = 1f,
         refused: Boolean = false,
         removed: Int = 0,
+        resolveNpubs: Boolean = true,
     ): CompletableDeferred<Boolean> {
         val decision = CompletableDeferred<Boolean>()
         val state =
@@ -114,7 +130,7 @@ class GroupChangeConfirmationScreenshotTest {
                 .withGroupReviewActorNpub()
         val members = if (removed > 0) List(removed) { "%064x".format(it + 1) } else listOf("b".repeat(64))
         // Named by npub, as members without a published profile are.
-        members.forEachIndexed { index, id -> state.withGroupReviewActorNpub(id, memberNpub(index)) }
+        if (resolveNpubs) members.forEachIndexed { index, id -> state.withGroupReviewActorNpub(id, memberNpub(index)) }
         val target =
             TARGET.copy(
                 actionLabel =

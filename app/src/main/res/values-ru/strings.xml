@@ -2741,6 +2741,7 @@
         <item quantity="many">%1$s и ещё %2$d</item>
         <item quantity="other">%1$s и ещё %2$d</item>
     </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Ваше последнее изменение ещё доставляется</string>
     <string name="group_change_undelivered_message">Ваше последнее изменение в этой группе ещё не дошло до всех её реле. Если вы продолжите, участники, которые используют только эти реле, могут потерять связь с группой. Подождать или всё равно продолжить?</string>
     <string name="group_change_wait">Подождать</string>
