@@ -116,6 +116,15 @@
           "FIND-018"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsList.kt",
+        "anchor": "state.showsCarried ->",
+        "test_ids": [
+          "FIND-018"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

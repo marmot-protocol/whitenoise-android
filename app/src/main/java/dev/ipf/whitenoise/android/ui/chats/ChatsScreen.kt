@@ -832,7 +832,7 @@ internal fun ChatsScreen(
         }
     // Pending until the session adopts this query, and on a return to a held session (#1945) until its first
     // recheck lands, so a restored deep viewport never measures a shorter list and no row unverified since the
-    // reader came back is shown. Rows of an older query are never shown.
+    // reader came back is shown. An older query's rows stay listed only while just the typed text changed.
     // A failed recheck stays pending too, so a restored deep anchor keeps its guard until Retry succeeds.
     val messageResultsPending =
         messageResultsMode &&
