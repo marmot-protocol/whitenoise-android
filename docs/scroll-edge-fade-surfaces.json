@@ -601,7 +601,7 @@
       "family": "conversation/composer",
       "policy": "ordinary",
       "test_ids": [
-        "CON-062",
+        "CON-068",
         "SCR-001",
         "SCR-002",
         "SCR-003",
