@@ -201,6 +201,20 @@ class DiagnosticsInvitationTest {
         }
 
     @Test
+    fun failedDeletionAfterTheWindowFailsTheGrantWithTheRecorderStopped() =
+        runTest {
+            val native = Native(failDelete = true)
+            val consent = consent()
+            consent.prepare(native.runtime)
+            assertTrue(native.enabled)
+            clock = START + DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS
+            assertTrue(runCatching { consent.grant(native) }.isFailure)
+            assertFalse(consent.granted)
+            assertTrue(consent.invitation.purgePending)
+            assertFalse(native.enabled)
+        }
+
+    @Test
     fun failedDeletionOfDeclinedLogsFailsALaterGrant() =
         runTest {
             val native = Native(failDelete = true)

@@ -109,8 +109,12 @@ internal class AuditUploadConsent(
             }
             return persistSettings(settings).also { purgeUnsharedLogs(purgeLogs) }
         }
-        // Logs from an ended or declined unanswered window are deleted before a grant can share them.
-        if (invitation.recordingDue()) invitation.expire()
+        // Logs from an ended or declined unanswered window are deleted before a grant can share them. An expiry
+        // stops the recorder first, so a failed deletion cannot leave unanswered recording running.
+        if (invitation.recordingDue()) {
+            invitation.expire()
+            persistSettings(settings.copy(enabled = false))
+        }
         if (invitation.purgePending) {
             purgeLogs()
             invitation.purged()
