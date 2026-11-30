@@ -4853,7 +4853,7 @@ class WhiteNoiseAppState private constructor(
     private val contactClearGuard = Any()
     private val contactRefsBeingCleared = mutableSetOf<String>()
 
-    private fun isContactRefBeingCleared(accountRef: String): Boolean =
+    internal fun isContactRefBeingCleared(accountRef: String): Boolean =
         synchronized(contactClearGuard) {
             contactRefsBeingCleared.any { it.equals(accountRef.trim(), ignoreCase = true) }
         }
@@ -5293,7 +5293,7 @@ class WhiteNoiseAppState private constructor(
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
-                                deviceLinkRequests.forgetAccount(wipedRef)
+                                forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
                                 // Native wipe invalidates registration while the push-sync mutex is held.
                                 notificationDelivery.perAccountSyncedFingerprints.remove(wipedRef)

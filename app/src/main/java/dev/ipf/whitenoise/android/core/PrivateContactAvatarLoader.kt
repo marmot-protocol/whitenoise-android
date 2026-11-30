@@ -59,47 +59,72 @@ internal object PrivateContactAvatarLoader {
         return store?.belongsToAccount(reference, accountRef) == true
     }
 
-    /** Reads cached pixels for an explicit displayed owner, or the live active owner when none is supplied. */
+    /**
+     * Reads cached pixels for an explicit displayed owner, or the live active owner when none is supplied. A handle
+     * whose stored picture exists answers only with that picture, never its public fallback: a caller keeps what it
+     * reads first, so the picture the override replaces must not appear while the stored one is read.
+     */
     fun peek(
         source: String,
         accountRef: String? = null,
     ): ImageBitmap? {
         val selection = parse(source) ?: return null
         val current = currentReference(selection.first, accountRef)
-        return current?.cacheKey?.let(AvatarImageLoader::cachedImage) ?: selection.second?.let(AvatarImageLoader::peek)
+        if (current != null) return AvatarImageLoader.cachedImage(current.cacheKey)
+        return selection.second?.let(AvatarImageLoader::peek)
     }
 
-    /** Decodes under the displayed account; a missing/corrupt file uses only its public fallback. */
+    /**
+     * Decodes under the displayed account; a missing/corrupt file uses only its public fallback, and a read a network
+     * recovery retired gives null so the recovery retry reads it again. [onStoredMissing] runs
+     * once the stored file is known not to give pixels, before that fallback is fetched.
+     */
     suspend fun load(
         source: String,
         accountRef: String? = null,
+        onStoredMissing: () -> Unit = {},
     ): ImageBitmap? {
-        val selection = parse(source) ?: return null
-        val lifetime = AvatarImageLoader.currentCacheLifetime()
-        val current = currentReference(selection.first, accountRef)
-        val image =
-            current?.let { ref ->
-                // A stored private contact picture is only drawn on this device, so it decodes in the local domain.
-                val domain =
-                    dev.ipf.whitenoise.android.media.MediaTrustDomain
-                        .local(accountRef ?: activeAccount?.invoke())
-                AvatarImageLoader.loadStored(ref.cacheKey, lifetime, domain) {
-                    withContext(Dispatchers.IO) { store?.read(ref) }
-                }
+        val selection =
+            parse(source) ?: run {
+                onStoredMissing()
+                return null
             }
+        val lifetime = AvatarImageLoader.currentCacheLifetime()
+        val recovery = AvatarLoadRecovery.currentRevision()
+        val current = currentReference(selection.first, accountRef)
+        val owner = accountRef ?: activeAccount?.invoke()
+        val image = current?.let { decodeStoredContactPicture(store, it, owner, lifetime) }
         val expired = AvatarImageLoader.currentCacheLifetime() != lifetime
         if (expired || current != currentReference(selection.first, accountRef)) return null
+        if (image != null) return image
+        // A network recovery retired the read, not a missing file: stay empty so its retry reads the file again.
+        if (current != null && AvatarLoadRecovery.currentRevision() != recovery) return null
+        onStoredMissing()
         // The fallback is the contact's published picture.
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(accountRef ?: activeAccount?.invoke())
-        return image ?: selection.second?.let { AvatarImageLoader.load(it, published) }
+        return selection.second?.let { AvatarImageLoader.load(it, published) }
     }
 
     /**
-     * Adopts pixels another consumer publishes for this handle's stored picture or its public fallback,
-     * without reading the private file itself (#3557). Every wake goes back through [peek], so ownership is
-     * revalidated and another account's handle never adopts anything.
+     * Decodes only [reference]'s stored file for [accountRef] into the shared cache, for a screen about to show it.
+     * There is no public fallback, so nothing is fetched; a missing file gives null and a replaced handle reads its
+     * newer selection.
+     */
+    suspend fun loadStored(
+        reference: ContactPictureReference,
+        accountRef: String,
+    ): ImageBitmap? {
+        val lifetime = AvatarImageLoader.currentCacheLifetime()
+        val current = currentReference(reference, accountRef) ?: return null
+        return decodeStoredContactPicture(store, current, accountRef, lifetime, abandonable = true)
+    }
+
+    /**
+     * Adopts pixels another consumer publishes for this handle's stored picture, or for its public fallback once no
+     * stored picture is selected, without reading the private file itself (#3557). Every wake goes back through
+     * [peek], so ownership is revalidated and another account's handle never adopts anything.
      */
     suspend fun awaitCached(
         source: String,
@@ -107,7 +132,8 @@ internal object PrivateContactAvatarLoader {
         lifetime: Long,
     ): ImageBitmap? {
         val selection = parse(source) ?: return null
-        val keys = setOfNotNull(currentReference(selection.first, accountRef)?.cacheKey, selection.second)
+        val stored = currentReference(selection.first, accountRef)?.cacheKey
+        val keys = stored?.let(::setOf) ?: setOfNotNull(selection.second)
         if (keys.isEmpty()) return null
         return AvatarImageLoader.awaitPublication(keys, lifetime) { peek(source, accountRef) }
     }
@@ -139,4 +165,20 @@ internal object PrivateContactAvatarLoader {
 
     private const val HANDLE_PARTS = 4
     private const val MAX_SOURCE_LENGTH = 16_384
+}
+
+// A stored private contact picture is only drawn on this device, so it decodes in the local domain.
+private suspend fun decodeStoredContactPicture(
+    store: ContactPictureStore?,
+    reference: ContactPictureReference,
+    owner: String?,
+    lifetime: Long,
+    abandonable: Boolean = false,
+): ImageBitmap? {
+    val domain =
+        dev.ipf.whitenoise.android.media.MediaTrustDomain
+            .local(owner)
+    return AvatarImageLoader.loadStored(reference.cacheKey, lifetime, domain, abandonable) {
+        withContext(Dispatchers.IO) { store?.read(reference) }
+    }
 }

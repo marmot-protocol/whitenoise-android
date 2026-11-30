@@ -1107,6 +1107,8 @@ class LocalizationResourceTest {
                 // A group-change notice joins its translated headline and reason with a full stop, which only the
                 // Chinese locales change.
                 "group_change_notice_detail",
+                // The list separator for the people a group change affects; only the Chinese locales use "、".
+                "group_change_question_people_separator",
                 // "Audio" is the established media label in German, Spanish, French and Italian.
                 "library_audio",
                 // Pure positional-format string ("current/total"); no

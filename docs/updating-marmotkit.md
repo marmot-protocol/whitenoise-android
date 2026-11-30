@@ -170,6 +170,22 @@ refused comparison. The silent-relay case reproduced
 Required review and CI still apply. Production and later pins require their own
 qualification.
 
+### Android 0.20.0-rc.6 staging decision
+
+On November 30, 2026, the maintainer approved a staging waiver for
+MarmotKit `0.20.0-rc.6` (`4de77e1ede51a6e2a86c66b73b87b50507f66b8d`) on
+Android `develop` and internal staging. It covers a missed first incoming
+message in `healthyAccountReceivesAfterLocalDeletionAndRestart` only when
+the relay silently ignores history comparison, in either audit setting.
+Track that behavior in [MDK #3643](https://github.com/marmot-protocol/mdk/issues/3643).
+
+Complete and record both audit settings in the
+[RC6 qualification run](https://github.com/marmot-protocol/whitenoise-android/actions/runs/46413661032)
+on Android commit `de34221009`. The populated upgrade, cold restart, the
+explicit-refusal cases and all other recovery cases still require passing
+results. Required review and CI still apply. Production and later pins
+require their own qualification.
+
 ## 1. Select and inspect the release
 
 ### Manual RC sync for develop
