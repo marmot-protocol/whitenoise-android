@@ -5,6 +5,18 @@
     <string name="video_failed">Video yüklenemedi</string>
     <string name="video_seek_failed">Videonun bu noktasına gidilemedi</string>
     <string name="conversation_new_message_from">%1$s kişisinden yeni mesaj</string>
+    <plurals name="composer_tracking_links_removed">
+        <item quantity="one">%1$d bağlantıdan izleme kaldırıldı</item>
+        <item quantity="other">%1$d bağlantıdan izleme kaldırıldı</item>
+    </plurals>
+    <plurals name="composer_tracking_links_kept">
+        <item quantity="one">%1$d bağlantı yazıldığı gibi gönderilecek</item>
+        <item quantity="other">%1$d bağlantı yazıldığı gibi gönderilecek</item>
+    </plurals>
+    <string name="composer_tracking_links_keep">Koru</string>
+    <string name="composer_tracking_links_keep_description">Bağlantılardaki izlemeyi koru ve yazıldığı gibi gönder</string>
+    <string name="composer_tracking_links_clean">Kaldır</string>
+    <string name="composer_tracking_links_clean_description">Gönderirken bağlantılardaki izlemeyi kaldır</string>
     <plurals name="conversation_new_messages">
         <item quantity="one">%1$d yeni mesaj</item>
         <item quantity="other">%1$d yeni mesaj</item>

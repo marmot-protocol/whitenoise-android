@@ -5,6 +5,18 @@
     <string name="video_failed">Video konnte nicht geladen werden</string>
     <string name="video_seek_failed">Sprung zu dieser Stelle nicht möglich</string>
     <string name="conversation_new_message_from">Neue Nachricht von %1$s</string>
+    <plurals name="composer_tracking_links_removed">
+        <item quantity="one">Tracking aus %1$d Link entfernt</item>
+        <item quantity="other">Tracking aus %1$d Links entfernt</item>
+    </plurals>
+    <plurals name="composer_tracking_links_kept">
+        <item quantity="one">%1$d Link wird unverändert gesendet</item>
+        <item quantity="other">%1$d Links werden unverändert gesendet</item>
+    </plurals>
+    <string name="composer_tracking_links_keep">Behalten</string>
+    <string name="composer_tracking_links_keep_description">Tracking in Links behalten und sie unverändert senden</string>
+    <string name="composer_tracking_links_clean">Entfernen</string>
+    <string name="composer_tracking_links_clean_description">Tracking beim Senden aus Links entfernen</string>
     <plurals name="conversation_new_messages">
         <item quantity="one">%1$d neue Nachricht</item>
         <item quantity="other">%1$d neue Nachrichten</item>

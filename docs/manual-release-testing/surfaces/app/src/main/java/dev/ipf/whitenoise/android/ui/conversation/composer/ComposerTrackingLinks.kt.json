@@ -10,6 +10,38 @@
         "test_ids": [
           "CON-061"
         ]
+      },
+      {
+        "surface": "R.string.composer_tracking_links_clean",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
+        "anchor": "R.string.composer_tracking_links_clean",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "R.string.composer_tracking_links_clean_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
+        "anchor": "R.string.composer_tracking_links_clean_description",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "R.string.composer_tracking_links_keep",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
+        "anchor": "R.string.composer_tracking_links_keep",
+        "test_ids": [
+          "CON-061"
+        ]
+      },
+      {
+        "surface": "R.string.composer_tracking_links_keep_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTrackingLinks.kt",
+        "anchor": "R.string.composer_tracking_links_keep_description",
+        "test_ids": [
+          "CON-061"
+        ]
       }
     ]
   },

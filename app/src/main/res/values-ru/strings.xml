@@ -5,6 +5,22 @@
     <string name="video_failed">Не удалось загрузить видео</string>
     <string name="video_seek_failed">Не удалось перейти к этому моменту</string>
     <string name="conversation_new_message_from">Новое сообщение от %1$s</string>
+    <plurals name="composer_tracking_links_removed">
+        <item quantity="one">Отслеживание удалено из %1$d ссылки</item>
+        <item quantity="few">Отслеживание удалено из %1$d ссылок</item>
+        <item quantity="many">Отслеживание удалено из %1$d ссылок</item>
+        <item quantity="other">Отслеживание удалено из %1$d ссылки</item>
+    </plurals>
+    <plurals name="composer_tracking_links_kept">
+        <item quantity="one">%1$d ссылка будет отправлена как есть</item>
+        <item quantity="few">%1$d ссылки будут отправлены как есть</item>
+        <item quantity="many">%1$d ссылок будут отправлены как есть</item>
+        <item quantity="other">%1$d ссылки будут отправлены как есть</item>
+    </plurals>
+    <string name="composer_tracking_links_keep">Оставить</string>
+    <string name="composer_tracking_links_keep_description">Оставить отслеживание в ссылках и отправить их как есть</string>
+    <string name="composer_tracking_links_clean">Удалить</string>
+    <string name="composer_tracking_links_clean_description">Удалять отслеживание из ссылок при отправке</string>
     <plurals name="conversation_new_messages">
         <item quantity="one">%1$d новое сообщение</item>
         <item quantity="few">%1$d новых сообщения</item>

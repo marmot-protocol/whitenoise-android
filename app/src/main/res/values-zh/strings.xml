@@ -5,6 +5,16 @@
     <string name="video_failed">视频加载失败</string>
     <string name="video_seek_failed">无法跳转到此时间点</string>
     <string name="conversation_new_message_from">来自 %1$s 的新消息</string>
+    <plurals name="composer_tracking_links_removed">
+        <item quantity="other">已从 %1$d 个链接中移除跟踪参数</item>
+    </plurals>
+    <plurals name="composer_tracking_links_kept">
+        <item quantity="other">将按原样发送 %1$d 个链接</item>
+    </plurals>
+    <string name="composer_tracking_links_keep">保留</string>
+    <string name="composer_tracking_links_keep_description">保留链接中的跟踪参数并按原样发送</string>
+    <string name="composer_tracking_links_clean">移除</string>
+    <string name="composer_tracking_links_clean_description">发送时移除链接中的跟踪参数</string>
     <plurals name="conversation_new_messages">
         <item quantity="other">%1$d 条新消息</item>
     </plurals>
