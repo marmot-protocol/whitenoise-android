@@ -81,7 +81,7 @@ def resolve_remote_tag(tag_name):
 
 
 def read_tag_candidate(tag_name, *, require_local=False):
-    """Read optional pinned Production build / Manifest SHA-256 identity from an annotated tag."""
+    """Read pinned Production build / Manifest SHA-256 identity from an annotated v* release tag."""
     parse_release_tag(tag_name)
     try:
         command("git", "rev-parse", "--verify", f"refs/tags/{tag_name}")
@@ -89,11 +89,9 @@ def read_tag_candidate(tag_name, *, require_local=False):
         require(not require_local, f"Local tag {tag_name} is missing; run git fetch origin --tags before resolving")
         return None
     body = command("git", "tag", "-l", "--format=%(contents)", tag_name).decode()
-    if not body:
-        return None
     builds = TAG_BUILD_RE.findall(body)
     digests = TAG_MANIFEST_RE.findall(body)
-    if not builds and not digests:
+    if not builds and not digests and not require_local:
         return None
     require(len(builds) == 1 and len(digests) == 1,
             f"Tag {tag_name} must specify exactly one Production build and one Manifest SHA-256")
@@ -305,9 +303,11 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
     tag_name = getattr(args, "tag", None) or None
     version = args.version or None
     source_hint = None
+    inferred_source_version = None
     pinned_run_id = args.run_id if explicit_run else None
     pinned_digest = args.manifest_sha256 if explicit_digest else None
     pinned_attempt = int(expected_attempt) if expected_attempt is not None else None
+    tag_pin = None
 
     if tag_name:
         tag_version = parse_release_tag(tag_name)
@@ -317,15 +317,18 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
         source_hint = resolve_remote_tag(tag_name)
         require(source_hint is not None, f"Release tag {tag_name} does not exist on origin")
         tag_pin = read_tag_candidate(tag_name, require_local=True)
-    elif version:
-        validate_version(version)
+    else:
+        if not version:
+            require(not pinned_run_id, "Provide --version or --tag")
+            source_hint = command("git", "rev-parse", "origin/master").decode().strip()
+            version = _source_version_name(source_hint)
+            inferred_source_version = (source_hint, version)
+        else:
+            validate_version(version)
         remote_tag_sha = resolve_remote_tag(f"v{version}")
-        tag_pin = None
         if remote_tag_sha is not None:
             source_hint = remote_tag_sha
             tag_pin = read_tag_candidate(f"v{version}", require_local=True)
-    else:
-        tag_pin = None
 
     if tag_pin is not None:
         tag_run_id, tag_digest, tag_attempt = tag_pin
@@ -356,11 +359,11 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
         if not source_hint:
             source_hint = command("git", "rev-parse", "origin/master").decode().strip()
         source = source_hint
-        source_version = _source_version_name(source)
-        if version:
-            require(source_version == version, f"Source {source} has versionName {source_version}, expected {version}")
+        if inferred_source_version == (source, version):
+            source_version = version
         else:
-            version = source_version
+            source_version = _source_version_name(source)
+        require(source_version == version, f"Source {source} has versionName {source_version}, expected {version}")
         run, attempt, artifact_entry = resolve_production_run(source)
         attempts = [(attempt, artifact_entry)]
         run_id = str(run["id"])

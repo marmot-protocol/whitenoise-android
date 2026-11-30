@@ -456,10 +456,73 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(fetched_manifest['buildRunAttempt'], '1')
             self.assertEqual(bundle.sha256(dest / 'release-manifest.json'), digest_a1)
 
-    def test_read_tag_candidate_fails_closed_when_required_local_tag_is_missing(self):
+    def test_read_tag_candidate_fails_closed_when_required_local_tag_is_missing_or_unpinned(self):
         with patch.object(bundle, 'command', side_effect=subprocess.CalledProcessError(1, 'git')):
             with self.assertRaisesRegex(ValueError, 'Local tag v2026.9.9 is missing'):
                 bundle.read_tag_candidate(f'v{VERSION}', require_local=True)
+
+        def unpinned_tag_cmd(*args):
+            if args[:3] == ('git', 'rev-parse', '--verify'):
+                return SOURCE.encode()
+            if args[:3] == ('git', 'tag', '-l'):
+                return b'Hand-created tag without pin\n'
+            raise AssertionError(f'Unexpected command: {args}')
+
+        with patch.object(bundle, 'command', side_effect=unpinned_tag_cmd):
+            with self.assertRaisesRegex(ValueError, 'must specify exactly one Production build'):
+                bundle.read_tag_candidate(f'v{VERSION}', require_local=True)
+
+    def test_omitted_selectors_enforce_release_tag_pin_when_pinned_build_expired(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, digest_a1 = self._make_bundle_zip(root, 12345, 1, 'soaked-A1')
+            tag_body = (
+                f'White Noise Android {VERSION} (versionCode 28)\n\n'
+                f'Production build: 12345, attempt 1\n'
+                f'Manifest SHA-256: {digest_a1}\n'
+            ).encode()
+            run_a = {**self.run, 'id': 12345, 'run_attempt': 1}
+            jobs_a = {'jobs': [
+                {'name': bundle.PRODUCER_JOB_NAME, 'status': 'completed', 'conclusion': 'success', 'run_attempt': 1},
+            ]}
+            expired_artifacts_a = {'artifacts': [
+                {'id': 101, 'name': f'android-production-{SOURCE}-12345-1', 'expired': True},
+            ]}
+
+            def fake_command(*args):
+                if args == ('git', 'rev-parse', 'origin/master'):
+                    return SOURCE.encode()
+                if args == ('git', 'show', f'{SOURCE}:app/build.gradle.kts'):
+                    return f'versionName = "{VERSION}"\n'.encode()
+                if args[:3] == ('git', 'rev-parse', '--verify'):
+                    return SOURCE.encode()
+                if args[:3] == ('git', 'tag', '-l'):
+                    return tag_body
+                if args[:3] == ('git', 'merge-base', '--is-ancestor'):
+                    return b''
+                raise AssertionError(f'Unexpected command: {args}')
+
+            def fake_api(path):
+                if path == 'actions/runs/12345':
+                    return run_a
+                if path.startswith('actions/runs/12345/jobs'):
+                    return jobs_a
+                if path.startswith('actions/runs/12345/artifacts'):
+                    return expired_artifacts_a
+                # Must never list workflow runs to fall back to a newer unsoaked build B.
+                raise AssertionError(f'Unexpected API call (must not bypass expired tag pin): {path}')
+
+            for fn in (bundle.fetch, bundle.resolve):
+                with self.subTest(fn=fn.__name__):
+                    args = SimpleNamespace(
+                        run_id='', manifest_sha256='', version='', tag='',
+                        directory=root / f'out-{fn.__name__}',
+                    )
+                    with patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+                         patch.object(bundle, 'command', side_effect=fake_command), \
+                         patch.object(bundle, 'api', side_effect=fake_api):
+                        with self.assertRaisesRegex(ValueError, 'unexpired producer artifact for run 12345'):
+                            fn(args)
 
     def test_explicit_inputs_cannot_override_existing_release_tag_pin(self):
         with tempfile.TemporaryDirectory() as tmp:
