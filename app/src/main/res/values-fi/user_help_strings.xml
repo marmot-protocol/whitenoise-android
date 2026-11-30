@@ -5,7 +5,7 @@
     <string name="learn_share_title">Jaa profiilisi</string>
     <string name="learn_share_body">Anna toiselle julkisen profiilisi linkki tai näytä QR-koodisi, niin hän löytää sinut White Noisesta. Pidä yksityinen kirjautumisavaimesi omana tietonasi.</string>
     <string name="learn_actions_title">Vastaa tai reagoi</string>
-    <string name="learn_actions_body">Vastaa pyyhkäisemällä viestiä keskustelun keskikohtaa kohti. Paina viestiä pitkään, niin näet lisää toimintoja, myös reaktiot.</string>
+    <string name="learn_actions_body">Oletuksena vastaat pyyhkäisemällä viestiä keskikohtaa kohti. Voit muuttaa pyyhkäisyjä kohdassa Asetukset → Keskustelut → Pyyhkäisytoiminnot. Paina pitkään, niin näet reaktiot ja muuta.</string>
     <string name="learn_example_question">Nähdäänkö huomenna?</string>
     <string name="learn_example_message">Nähdään huomenna!</string>
     <string name="learn_show_actions">Näytä viestin toiminnot</string>

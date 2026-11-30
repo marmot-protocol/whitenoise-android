@@ -5,6 +5,10 @@
         <item quantity="one">PDF · %d sivu</item>
         <item quantity="other">PDF · %d sivua</item>
     </plurals>
+    <string name="composer_pdf_metadata_options">PDF-metatietojen vaihtoehdot</string>
+    <string name="composer_pdf_keep_metadata">Säilytä metatiedot</string>
+    <string name="composer_pdf_remove_metadata">Poista metatiedot</string>
+    <string name="composer_pdf_metadata_options_body">Vastaanottajat voivat lukea tiedoston %1$s alkuperäisestä kopiosta tekijän, päivämäärät ja muut ominaisuudet.</string>
     <!-- Composer card states for the PDF's hidden document details: author, apps, dates and similar. -->
     <string name="composer_pdf_metadata_removed">Metatiedot poistettu</string>
     <string name="composer_pdf_metadata_removed_on_send">Metatiedot poistetaan lähetettäessä</string>

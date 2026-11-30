@@ -9,6 +9,8 @@
     <string name="attachment_collection_cancel">Peruuta lähetys</string>
     <string name="attachment_collection_show_items">Näytä kohteet</string>
     <string name="attachment_collection_hide_items">Piilota kohteet</string>
+    <string name="attachment_collection_not_sent">%1$d/%2$d jäi lähettämättä</string>
+    <string name="attachment_collection_hide_details">Piilota tiedot</string>
     <string name="attachment_collection_state_queued">Odottaa</string>
     <string name="attachment_collection_state_preparing">Valmistellaan</string>
     <string name="attachment_collection_state_uploading">Lähetetään</string>

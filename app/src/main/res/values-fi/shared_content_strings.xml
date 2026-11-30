@@ -25,6 +25,7 @@
     <string name="shared_media_video_not_selectable">Video, ei valittavissa</string>
     <string name="shared_media_share_photos_failed">Kuvia ei voitu jakaa</string>
     <string name="shared_media_share_photos_unavailable">Osa valituista kuvista ei ole enää saatavilla, joten mitään ei jaettu. Niiden valinta on poistettu. Yritä uudelleen.</string>
+    <string name="shared_media_share_photo_unreadable">Käyttäjän %1$s lähettämää kuvaa ei voitu ladata, joten mitään ei jaettu. Sen valinta on poistettu. Jaa uudelleen, niin muut lähetetään.</string>
     <string name="shared_media_share_photos_too_large">Nämä kuvat ovat liian suuria jaettaviksi kerralla. Valitse vähemmän ja yritä uudelleen.</string>
     <string name="shared_media_jump_to_date">Siirry päivämäärään</string>
 </resources>
