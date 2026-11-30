@@ -725,8 +725,6 @@ internal fun ConversationScreen(
         }
     var acceptedSendRevealedTranscript by
         remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
-    val transcriptPresentationCommitted =
-        transcriptVisibilityCommitted || acceptedSendRevealedTranscript
     // A completed empty page has no row to anchor. Commit that presentation
     // directly, but keep every loading, error, ownership, and roster gate.
     val authoritativeEmptyPresentationReady =
@@ -745,13 +743,15 @@ internal fun ConversationScreen(
                     !controller.group.pendingConfirmation,
             inviteAcceptanceResolutionPending = controller.inviteAcceptanceResolutionPending,
         )
-    val transcriptReadyToReveal =
+    val transcriptRevealReady = {
         conversationTranscriptReadyToReveal(
             initialPresentationCommitted =
-                transcriptPresentationCommitted || authoritativeEmptyPresentationReady,
+                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
             notificationOpenRequestId = notificationOpenRequestId,
             transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
         )
+    }
+    val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
     SideEffect {
@@ -4062,12 +4062,12 @@ internal fun ConversationScreen(
                                                 timelinePublication,
                                             ).trackWhiteNoiseHeader(listState)
                                             .padding(horizontal = 12.dp)
-                                            // Paint, TalkBack exposure, and first-useful-frame
-                                            // reporting share one predicate. An oversized cached
-                                            // final row or unknown notification roster therefore
-                                            // cannot become observable before both owners commit.
+                                            // Paint reads the reveal gate after this frame's measure, so
+                                            // settled rows paint a frame before TalkBack exposure and
+                                            // first-useful-frame reporting. An oversized cached final row
+                                            // or unknown notification roster still waits for both owners.
                                             .drawWithContent {
-                                                if (transcriptReadyToReveal) {
+                                                if (transcriptRevealReady()) {
                                                     drawContent()
                                                     ConversationTranscriptDrawProbe.drawn(
                                                         controller,
@@ -4078,7 +4078,7 @@ internal fun ConversationScreen(
                                                     ConversationTranscriptDrawProbe.retire(controller)
                                                 }
                                             }.graphicsLayer {
-                                                alpha = if (transcriptReadyToReveal) 1f else 0f
+                                                alpha = if (transcriptRevealReady()) 1f else 0f
                                             }.semantics {
                                                 if (!transcriptReadyToReveal) hideFromAccessibility()
                                             }.performanceTestTag(

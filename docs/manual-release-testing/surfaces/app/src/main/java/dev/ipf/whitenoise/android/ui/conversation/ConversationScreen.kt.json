@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "A short cached transcript paints in the frame that measures it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "if (transcriptRevealReady()) {",
+        "test_ids": [
+          "NAV-015"
+        ]
+      },
+      {
         "surface": "Empty timeline recovery clears the composer",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": ".padding(bottom = overlayPadding)",
