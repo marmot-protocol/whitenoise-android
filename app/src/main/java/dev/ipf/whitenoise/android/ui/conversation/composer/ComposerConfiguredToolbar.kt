@@ -3,11 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
@@ -23,6 +19,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -33,6 +30,7 @@ import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.composerDraftJumpShortcuts
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -182,9 +180,10 @@ internal data class ComposerTranslateToggle(
 )
 
 /**
- * A single root contains every configured slot. Adjacent actions have separate 48 dp touch areas.
+ * A single root contains every configured slot that is currently [shown]. Hidden slots leave no gap: the rest stay in
+ * their saved order, packed against the group's edge. Adjacent actions have separate 48 dp touch areas. With
+ * [motion], slots that join after the composer's first frame grow in and their neighbours glide aside.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("LongParameterList") // The renderer keeps transient callbacks separate from its geometry inputs.
 internal fun ComposerConfiguredToolbar(
@@ -195,57 +194,69 @@ internal fun ComposerConfiguredToolbar(
     singleRowOverflow: Boolean = false,
     endAligned: Boolean = false,
     defaultFocus: FocusRequester? = null,
+    shown: (ComposerShortcut) -> Boolean = { true },
+    motion: ComposerAccessoryEntranceGate? = null,
     content: @Composable (ComposerShortcut, Modifier) -> Unit,
 ) {
     val scroll = rememberScrollState()
     val focusTarget = bindings.shortcuts.firstOrNull { it.takesDefaultFocus }
     val latestVoiceBounds by rememberUpdatedState(bindings.onVoiceBounds)
     DisposableEffect(Unit) { onDispose { latestVoiceBounds(null) } }
-    val slots: @Composable () -> Unit = {
-        bindings.shortcuts.forEach { shortcut ->
-            key(shortcut) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(ComposerShortcutPitch)
-                            .height(ComposerShortcutTarget)
-                            .testTag("composer.shortcut.${shortcut.id}")
-                            .then(bindings.slotModifier(shortcut))
-                            .then(composerVoiceBoundsModifier(shortcut, bindings.onVoiceBounds)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val actionModifier =
-                        Modifier
-                            .width(ComposerShortcutPitch)
-                            .height(ComposerShortcutTarget)
-                            .then(
-                                if (shortcut == focusTarget &&
-                                    defaultFocus != null
-                                ) {
-                                    Modifier.focusRequester(defaultFocus)
-                                } else {
-                                    Modifier
-                                },
-                            ).explainComposerShortcut(shortcut, bindings)
-                    content(shortcut, actionModifier)
-                }
-            }
-        }
-    }
+    val motionEnabled = motion != null && rememberSystemAnimationsEnabled()
     // A dictation leaves draft edits usable, so a scrolled toolbar can still bring them into view.
     val scrollAllowed = bindings.scrollEnabled && (!bindings.transactionActive || bindings.draftEditsOpen)
     val viewport = modifier.width(width.coerceAtLeast(ComposerShortcutPitch)).testTag("composer.shortcuts")
-    if (singleRowOverflow) {
-        Row(viewport.horizontalScroll(scroll, enabled = scrollAllowed)) { slots() }
-    } else {
-        FlowRow(
-            modifier =
+    val columns = floor(width.value / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1)
+    val heightCap = heightLimit.coerceAtLeast(ComposerShortcutTarget)
+    // The viewport keeps every reserved row, so a slot wrapping in or out never moves the group; the scrolled content
+    // spans only the shown rows, so a hidden slot never leaves the viewport scrolled to an empty row.
+    val reservedHeight = ComposerShortcutTarget * ((bindings.shortcuts.size + columns - 1) / columns)
+    ComposerToolbarSlotLayout(
+        columns = columns,
+        endAligned = endAligned,
+        motion = motionEnabled,
+        modifier =
+            if (singleRowOverflow) {
+                viewport.horizontalScroll(scroll, enabled = scrollAllowed)
+            } else {
                 viewport
-                    .heightIn(max = heightLimit.coerceAtLeast(ComposerShortcutTarget))
-                    .fadingVerticalScroll(scroll, enabled = scrollAllowed),
-            horizontalArrangement = if (endAligned) Arrangement.End else Arrangement.Start,
-            maxItemsInEachRow = floor(width.value / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1),
-        ) { slots() }
+                    .heightIn(min = minOf(reservedHeight, heightCap), max = heightCap)
+                    .fadingVerticalScroll(scroll, enabled = scrollAllowed)
+            },
+    ) {
+        bindings.shortcuts.forEach { shortcut ->
+            if (shown(shortcut)) {
+                key(shortcut) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .layoutId(shortcut)
+                                .composerSlotEntrance(animate = motionEnabled && motion?.armed == true)
+                                .width(ComposerShortcutPitch)
+                                .height(ComposerShortcutTarget)
+                                .testTag("composer.shortcut.${shortcut.id}")
+                                .then(bindings.slotModifier(shortcut))
+                                .then(composerVoiceBoundsModifier(shortcut, bindings.onVoiceBounds)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val actionModifier =
+                            Modifier
+                                .width(ComposerShortcutPitch)
+                                .height(ComposerShortcutTarget)
+                                .then(
+                                    if (shortcut == focusTarget &&
+                                        defaultFocus != null
+                                    ) {
+                                        Modifier.focusRequester(defaultFocus)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).explainComposerShortcut(shortcut, bindings)
+                        content(shortcut, actionModifier)
+                    }
+                }
+            }
+        }
     }
 }
 

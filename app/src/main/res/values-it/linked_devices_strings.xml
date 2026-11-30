@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">Impossibile consentire i dispositivi collegati</string>
     <string name="device_unlinked_title">Questo dispositivo è stato scollegato</string>
     <string name="device_unlinked_detail">Un altro dei tuoi dispositivi ha scollegato questo da %1$s. Per usare di nuovo l’account qui, rimuovilo da questo dispositivo, accedi e collega di nuovo il dispositivo.</string>
+    <string name="device_unlinked_wiped_detail">Un altro dei tuoi dispositivi ha scollegato questo da %1$s, quindi le sue conversazioni e i suoi dati sono stati eliminati da questo dispositivo.</string>
+    <string name="device_unlinked_wiped_partial_detail">Un altro dei tuoi dispositivi ha scollegato questo da %1$s, quindi le sue conversazioni sono state eliminate da questo dispositivo, ma una parte della pulizia non è stata completata.</string>
+    <string name="wipe_when_unlinked">Cancella quando scollegato</string>
+    <string name="wipe_when_unlinked_detail">Se un altro dei tuoi dispositivi scollega questo, elimina qui le conversazioni e i dati di quell’account.</string>
     <string name="error_account_unlinked">Questo dispositivo è stato scollegato da questo account, quindi non può accedere qui. Rimuovi l’account da questo dispositivo, poi accedi di nuovo per collegarlo nuovamente.</string>
     <string name="wipe_report_left_to_other_devices">Chat che completeranno gli altri tuoi dispositivi: %1$d</string>
     <string name="wipe_report_other_devices_not_reached">Non è stato possibile chiedere agli altri tuoi dispositivi di completare la disconnessione di questo. Potrebbero continuare a elencarlo finché non lo rimuovi da uno di essi.</string>

@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -21,9 +22,12 @@ import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
 import dev.ipf.whitenoise.android.state.beginReadinessRefresh
+import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -256,6 +260,108 @@ class ChatListConnectivityLifecycleTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         assertEquals("the new owner takes its own fresh sample on resume", countAtStop + 1, refreshCount)
+    }
+
+    /**
+     * The chat list leaves composition while a conversation is open and returns in a new shell scene
+     * with its own lifecycle. Coming back within the same foreground must not read as a resume,
+     * because each foreground revalidation starts an account catch-up; a real STOP/START while the
+     * list was away still revalidates once on its return.
+     */
+    @Test
+    fun returningToTheListRevalidatesOnlyAfterARealForeground() {
+        val lifecycleOwner = StartedLifecycleOwner()
+        val owner = Any()
+        var listShown by mutableStateOf(true)
+        var foregroundCount = 0
+        var sceneOwner: LifecycleOwner? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                if (listShown) {
+                    ShellNavDisplay(stack = listOf(ShellRoute.Chats)) {
+                        sceneOwner = LocalLifecycleOwner.current
+                        ConnectivityEdgeRefreshEffects(
+                            effectOwner = owner,
+                            activeAccountRef = ACCOUNT,
+                            runtimeGeneration = RUNTIME_GENERATION,
+                            hasValidatedInternet = true,
+                            relaysConnected = true,
+                            foregroundEpoch = rememberConnectivityForegroundEpoch(),
+                            revalidateConnectionReadiness = { error("explicit sources must be used") },
+                            revalidateOnForeground = { foregroundCount += 1 },
+                            revalidateOnRelaySample = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertNotSame("the shell gives the list its own scene lifecycle", lifecycleOwner, sceneOwner)
+        assertEquals("the first composition revalidates the foreground it starts in", 1, foregroundCount)
+
+        repeat(2) {
+            composeRule.runOnUiThread { listShown = false }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { listShown = true }
+            composeRule.waitForIdle()
+        }
+        assertEquals("returning within the same foreground is not a resume", 1, foregroundCount)
+
+        composeRule.runOnUiThread { listShown = false }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
+            lifecycleOwner.handle(Lifecycle.Event.ON_STOP)
+            lifecycleOwner.handle(Lifecycle.Event.ON_START)
+            lifecycleOwner.handle(Lifecycle.Event.ON_RESUME)
+            listShown = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("a resume while the list was away revalidates once on return", 2, foregroundCount)
+    }
+
+    /**
+     * Settings keeps the shell in place and replaces only the list's content, so the list leaves
+     * composition and returns under the same host. That return is not a resume either.
+     */
+    @Test
+    fun returningFromSettingsInTheSameShellDoesNotRevalidate() {
+        val lifecycleOwner = StartedLifecycleOwner()
+        val owner = Any()
+        var stack by mutableStateOf(listOf<ShellRoute>(ShellRoute.Chats))
+        var foregroundCount = 0
+        var listCompositions = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                ShellNavDisplay(stack = stack) { route ->
+                    if (route == ShellRoute.Chats) {
+                        remember { listCompositions += 1 }
+                        ConnectivityEdgeRefreshEffects(
+                            effectOwner = owner,
+                            activeAccountRef = ACCOUNT,
+                            runtimeGeneration = RUNTIME_GENERATION,
+                            hasValidatedInternet = true,
+                            relaysConnected = true,
+                            foregroundEpoch = rememberConnectivityForegroundEpoch(),
+                            revalidateConnectionReadiness = { error("explicit sources must be used") },
+                            revalidateOnForeground = { foregroundCount += 1 },
+                            revalidateOnRelaySample = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals("the first composition revalidates the foreground it starts in", 1, foregroundCount)
+
+        repeat(2) {
+            composeRule.runOnUiThread { stack = listOf(ShellRoute.Chats, ShellRoute.Settings(detail = null)) }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { stack = listOf(ShellRoute.Chats) }
+            composeRule.waitForIdle()
+        }
+        assertEquals("the list left composition under Settings and returned each time", 3, listCompositions)
+        assertEquals("returning from Settings within the same foreground is not a resume", 1, foregroundCount)
     }
 
     /** Retained readiness and source counters around the production lifecycle effects. */
