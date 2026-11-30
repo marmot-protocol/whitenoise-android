@@ -119,7 +119,7 @@ internal fun AnimatedDropdownMenu(
                 PopupProperties(
                     flags = menuWindowFlags(focusable = focusable, touchable = modal),
                     dismissOnClickOutside = focusable,
-                    excludeFromSystemGesture = focusable,
+                    excludeFromSystemGesture = !keyboardPreserving,
                 ),
         ) {
             androidx.compose.foundation.layout
