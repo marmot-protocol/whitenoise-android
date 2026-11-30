@@ -14,14 +14,22 @@ internal const val COMPOSER_DICTATION_EMOJI_TAG = "composer.dictation.emoji"
 internal val DictationEmojiWidth = ComposerShortcutPitch + ComposerToolbarGutter
 
 /**
- * Whether the short active dictation row has room for its Emoji entry, where this is the compact tool room: the row's
- * width less its protected controls, which include the current [dictationControlsWidth], and a readable editor. The
- * entry also leaves room for the widest dictation commands, so it never makes the mandatory outcomes scroll and does
- * not come and go as those commands resize.
+ * Whether the short active dictation row has room for its Emoji entry. [compactToolRoom] is the row's width less its
+ * protected controls, which include the current [dictationControlsWidth], and an editor of [compactMinimumTextWidth].
+ * The entry also leaves room for the widest dictation commands and for the editor reserve those commands are capped by,
+ * linear in the system [fontScale]. So it never makes the mandatory outcomes scroll, and it does not come and go as
+ * those commands resize.
  */
-internal fun Float.fitsDictationEmoji(dictationControlsWidth: Dp): Boolean {
+internal fun composerDictationEmojiFits(
+    compactToolRoom: Float,
+    compactMinimumTextWidth: Dp,
+    dictationControlsWidth: Dp,
+    fontScale: Float,
+): Boolean {
+    val editorShortfall =
+        (ComposerMinimumTextWidth * fontScale.coerceAtLeast(1f) - compactMinimumTextWidth).coerceAtLeast(0.dp)
     val commandGrowth = (DICTATION_ACTIVE_ACTIONS_WIDTH - dictationControlsWidth).coerceAtLeast(0.dp)
-    return this - commandGrowth.value - DictationEmojiWidth.value >= 0f
+    return compactToolRoom - (editorShortfall + commandGrowth + DictationEmojiWidth).value >= 0f
 }
 
 /** Sizes the short dictation row's Emoji entry like a toolbar slot. */

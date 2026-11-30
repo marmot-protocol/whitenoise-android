@@ -502,7 +502,14 @@ internal fun ComposerPill(
     val compactProtectedWidth = toolbarGeometryPrimaryWidth + minimumDictationWidth + sendAccessoryWidth + 4.dp
     var draftJumpsAdmitted by remember(scrollOwnerKey) { mutableStateOf(false) }
     val compactToolRoom = (navigationSurfaceWidth - compactProtectedWidth - compactMinimumTextWidth).value
-    val dictationEmoji = configuredActionsSuppressed && compactToolRoom.fitsDictationEmoji(minimumDictationWidth)
+    val dictationEmoji =
+        configuredActionsSuppressed &&
+            composerDictationEmojiFits(
+                compactToolRoom,
+                compactMinimumTextWidth,
+                minimumDictationWidth,
+                density.fontScale,
+            )
     val draftJumpsFit =
         !multilineControlsSuppressed || composerCompactRowFits(compactToolRoom, toolbar?.shortcuts?.size ?: 0)
     val draftJumpsShown = toolbarPreview || draftJumpsAdmitted && draftJumpsFit

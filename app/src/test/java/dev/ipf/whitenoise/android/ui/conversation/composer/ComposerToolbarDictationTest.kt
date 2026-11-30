@@ -110,6 +110,27 @@ class ComposerToolbarDictationTest {
         }
     }
 
+    /**
+     * At 200% system text, nonlinear scaling gives the editor less room than the commands' linear text reserve. In a
+     * row just wide enough for the Emoji entry by the first measure alone, it is left out rather than making the widest
+     * dictation commands scroll.
+     */
+    @Test
+    @Config(fontScale = 2f, qualifiers = "+w464dp")
+    fun shortRowEmojiNeverNarrowsTheCommandsAtLargeSystemText() {
+        val controller = renderDictating(listOf(ComposerShortcut.Camera), height = 100, style = RowStyle(width = 464))
+        try {
+            val commands =
+                composeRule
+                    .onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+            assertTrue("the widest commands keep their full viewport", commands.width >= 191f)
+        } finally {
+            controller.cancel()
+        }
+    }
+
     /** The short row's Emoji entry sits at the start of a light, left-to-right row. */
     @Test fun shortActiveRowEmojiLight() = captureShortRow("light")
 
@@ -122,8 +143,8 @@ class ComposerToolbarDictationTest {
     fun shortActiveRowEmojiLargeFont() = captureShortRow("large_font", fontScale = 1.5f, width = 640)
 
     /**
-     * An emoji picked from the toolbar while dictation listens is still in the draft once the dictation is pasted and
-     * finalized, next to the finalized transcript, and the composer leaves its dictation transaction.
+     * An emoji picked from the toolbar while dictation listens is still in the draft once Paste finalizes the
+     * dictation, next to the finalized transcript, and the composer leaves its dictation transaction.
      */
     @Test
     fun emojiPickedMidDictationSurvivesFinalization() {
@@ -133,7 +154,9 @@ class ComposerToolbarDictationTest {
             pickGrinningFace()
             assertEquals("😀", storedDraft.text)
 
-            controller.paste()
+            composeRule
+                .onNodeWithContentDescription(context.getString(R.string.paste_dictation_transcript))
+                .performClick()
             platform.listener.onResult("hello there")
             composeRule.waitForIdle()
 
