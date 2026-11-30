@@ -132,7 +132,8 @@ class DiagnosticsCopyScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("diagnostics.logs.details").performClick()
+        // The sheet intro pushes the logs choice below the fold at large text sizes.
+        composeRule.onNodeWithTag("diagnostics.logs.details").performScrollTo().performClick()
         composeRule
             .onNodeWithText(context.getString(R.string.diagnostics_disable_disclosure))
             .performScrollTo()

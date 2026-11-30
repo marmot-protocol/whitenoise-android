@@ -79,7 +79,7 @@ internal fun PrivateKeyReminderBanner(
     )
 }
 
-/** A chat-list reminder: title and reason above its two actions, which wrap below the text at any width or font size. */
+/** A chat-list reminder: title and reason above two actions that wrap below the text at any width or font size. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatListReminderCard(

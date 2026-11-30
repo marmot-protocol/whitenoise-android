@@ -42,7 +42,8 @@ internal class DiagnosticsInvitation(
 
     /** When unanswered local recording ends, or null when it is not running. */
     val recordingDeadlineMs: Long?
-        get() = if (recording) preferences.getLong(STARTED_KEY, 0L) + DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS else null
+        get() =
+            if (recording) preferences.getLong(STARTED_KEY, 0L) + DIAGNOSTICS_INVITATION_RECORDING_WINDOW_MS else null
 
     /** Unanswered recording has run its window. A clock moved backwards also ends it rather than extending it. */
     fun recordingDue(): Boolean {
@@ -114,8 +115,7 @@ internal class DiagnosticsInvitation(
 
     /** Milliseconds until [askable] turns true by time alone, or null when it never will. */
     fun askDelayRemainingMs(nowMs: Long = now()): Long? {
-        val ready = readyAtMs ?: return null
-        if (!pending) return null
+        val ready = readyAtMs?.takeIf { pending } ?: return null
         return (ready + DIAGNOSTICS_INVITATION_ASK_DELAY_MS - nowMs).coerceAtLeast(0L)
     }
 

@@ -176,15 +176,8 @@ internal class AuditUploadConsent(
         runtime: MarmotInterface,
         settings: AuditLogSettingsFfi,
     ): Boolean {
-        val unanswered = !preferences.contains(revisionKey) && !preferences.getBoolean(renewalKey, false)
         if (!invitation.pending) {
-            if (!unanswered || settings.enabled) return false
-            // Only an install that has never answered either question; an earlier usage decline keeps logs off.
-            val firstChoice =
-                runCatchingCancellable {
-                    runtime.usageDiagnosticsSettings().decision == UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED
-                }.getOrDefault(false)
-            if (!firstChoice) return false
+            if (!neverAnswered(runtime, settings)) return false
             invitation.start()
         }
         if (invitation.recordingDue()) invitation.expire()
@@ -192,6 +185,18 @@ internal class AuditUploadConsent(
         if (settings.enabled != keep) runtime.setAuditLogSettings(settings.copy(enabled = keep))
         return true
     }
+
+    /** No logs receipt or renewal, recorder still off, and no usage answer; an earlier usage decline keeps logs off. */
+    private suspend fun neverAnswered(
+        runtime: MarmotInterface,
+        settings: AuditLogSettingsFfi,
+    ): Boolean =
+        !preferences.contains(revisionKey) &&
+            !preferences.getBoolean(renewalKey, false) &&
+            !settings.enabled &&
+            runCatchingCancellable {
+                runtime.usageDiagnosticsSettings().decision == UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED
+            }.getOrDefault(false)
 }
 
 /** Keeps startup usable with local recording if native validation rejects the consented route. */

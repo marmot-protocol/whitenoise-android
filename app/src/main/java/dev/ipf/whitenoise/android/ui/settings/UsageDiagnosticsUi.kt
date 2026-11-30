@@ -267,15 +267,24 @@ private fun ColumnScope.UsageDiagnosticsPromptBody(
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (appState.auditUploadConsentRequired) {
-                Text(stringResource(R.string.audit_upload_renew), style = MaterialTheme.typography.bodySmall)
-            }
-            if (appState.diagnosticsInvitation.recording) {
-                Text(stringResource(R.string.diagnostics_unshared_logs_note), style = MaterialTheme.typography.bodySmall)
-            }
-            if (showFeedback) UsageDiagnosticsFeedback(appState)
+        UsageDiagnosticsPromptNotes(appState, showFeedback)
+    }
+}
+
+/** Renewal and unshared-log notes below the choices, then loading/save feedback. */
+@Composable
+private fun UsageDiagnosticsPromptNotes(
+    appState: WhiteNoiseAppState,
+    showFeedback: Boolean,
+) {
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (appState.auditUploadConsentRequired) {
+            Text(stringResource(R.string.audit_upload_renew), style = MaterialTheme.typography.bodySmall)
         }
+        if (appState.diagnosticsInvitation.recording) {
+            Text(stringResource(R.string.diagnostics_unshared_logs_note), style = MaterialTheme.typography.bodySmall)
+        }
+        if (showFeedback) UsageDiagnosticsFeedback(appState)
     }
 }
 

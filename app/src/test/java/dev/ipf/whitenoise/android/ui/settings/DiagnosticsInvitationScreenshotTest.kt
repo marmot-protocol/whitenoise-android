@@ -110,7 +110,8 @@ class DiagnosticsInvitationScreenshotTest {
         var reviews = 0
         var declines = 0
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
                     Surface(color = MaterialTheme.colorScheme.surface) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
