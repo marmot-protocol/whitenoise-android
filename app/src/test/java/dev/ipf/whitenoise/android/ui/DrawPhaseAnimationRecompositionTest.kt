@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -8,10 +9,12 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.settings.StorageUsagePanel
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +39,21 @@ class DrawPhaseAnimationRecompositionTest {
 
         assertFalse("the calculating pulse must keep moving", before.sameAs(frame()))
         assertEquals("the calculating pulse must not recompose the placeholder track", 0, runs)
+    }
+
+    @Test fun storagePlaceholderHoldsStillWithSystemAnimationsOff() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                WhiteNoiseTheme { StorageUsagePanel(usage = null) }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val before = frame()
+
+        advanceFrames(FRAMES)
+
+        assertTrue("the placeholder track must not pulse with system animations off", before.sameAs(frame()))
     }
 
     @Test fun disclosureChevronTurnRecomposesOnlyForTheToggle() {
