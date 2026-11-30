@@ -15,9 +15,10 @@ import androidx.compose.ui.platform.LocalView
 @Composable
 internal fun rememberMeasuredControlClick(onClick: (Rect?) -> Unit): Pair<Modifier, () -> Unit> {
     val view = LocalView.current
-    val bounds = remember { arrayOf(Rect.Zero) }
-    return Modifier.onGloballyPositioned { bounds[0] = it.motionBoundsOnScreen(view) } to {
-        onClick(bounds[0].takeUnless { it.isEmpty })
+    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return Modifier.onGloballyPositioned { coordinates[0] = it } to {
+        val bounds = coordinates[0]?.takeIf { it.isAttached }?.motionBoundsOnScreen(view)
+        onClick(bounds?.takeUnless { it.isEmpty })
     }
 }
 

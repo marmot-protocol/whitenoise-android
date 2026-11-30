@@ -67,8 +67,8 @@ internal fun rememberAgentRequestSender(
     item: AgentItem,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    progress: AgentRequestProgress = LocalAgentRequestProgress.current,
 ): AgentRequestSender {
-    val progress = LocalAgentRequestProgress.current
     val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
     return remember(progress, controller, target) {
         AgentRequestSender(progress, item.rowId, item.agentPubkeyHex) { request, token, onCompleted ->

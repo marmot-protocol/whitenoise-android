@@ -8,7 +8,8 @@
         "anchor": "fun ActivityButton(",
         "test_ids": [
           "CON-060",
-          "CON-059"
+          "CON-059",
+          "CON-064"
         ]
       },
       {
@@ -17,7 +18,8 @@
         "anchor": "fun ActivitySheet(",
         "test_ids": [
           "CON-060",
-          "CON-059"
+          "CON-059",
+          "CON-064"
         ]
       },
       {
@@ -26,7 +28,8 @@
         "anchor": "fun AgentActivityButton(",
         "test_ids": [
           "CON-060",
-          "CON-059"
+          "CON-059",
+          "CON-064"
         ]
       },
       {
@@ -52,7 +55,16 @@
         "anchor": "fun AgentActivitySheet(",
         "test_ids": [
           "CON-060",
-          "CON-059"
+          "CON-059",
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "AgentSheetBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+        "anchor": "fun AgentSheetBody(",
+        "test_ids": [
+          "CON-064"
         ]
       },
       {
@@ -61,7 +73,8 @@
         "anchor": "R.string.agent_activity",
         "test_ids": [
           "CON-060",
-          "CON-059"
+          "CON-059",
+          "CON-064"
         ]
       },
       {
@@ -70,6 +83,26 @@
         "anchor": "R.string.agent_activity_empty",
         "test_ids": [
           "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.agent_entry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+        "anchor": "R.string.agent_entry",
+        "test_ids": [
+          "CON-060",
+          "CON-059",
+          "CON-064"
+        ]
+      },
+      {
+        "surface": "R.string.agent_entry_several",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+        "anchor": "R.string.agent_entry_several",
+        "test_ids": [
+          "CON-060",
+          "CON-059",
+          "CON-064"
         ]
       },
       {
@@ -85,9 +118,10 @@
       {
         "surface": "string:agent_activity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
-        "anchor": "title = stringResource(R.string.agent_activity)",
+        "anchor": "title = title ?: stringResource(R.string.agent_activity)",
         "test_ids": [
-          "CON-060"
+          "CON-060",
+          "CON-064"
         ]
       }
     ]

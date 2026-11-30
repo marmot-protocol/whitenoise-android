@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">Couldn\'t allow linked devices</string>
     <string name="device_unlinked_title">This device was unlinked</string>
     <string name="device_unlinked_detail">Another of your devices unlinked this one from %1$s. To use the account here again, remove it from this device, then sign in and link again.</string>
+    <string name="device_unlinked_wiped_detail">Another of your devices unlinked this one from %1$s, so its chats and data were deleted from this device.</string>
+    <string name="device_unlinked_wiped_partial_detail">Another of your devices unlinked this one from %1$s, so its chats were deleted from this device, but some cleanup did not finish.</string>
+    <string name="wipe_when_unlinked">Wipe when unlinked</string>
+    <string name="wipe_when_unlinked_detail">If another of your devices unlinks this one, delete that account\'s chats and data here.</string>
     <string name="error_account_unlinked">This device was unlinked from this account, so it can\'t sign in here. Remove the account from this device, then sign in again to link this device anew.</string>
     <string name="wipe_report_left_to_other_devices">Chats left for your other devices to finish: %1$d</string>
     <string name="wipe_report_other_devices_not_reached">Your other devices couldn\'t be asked to finish signing this one out. They may still list this device until you remove it from one of them.</string>

@@ -10,7 +10,8 @@
         "test_ids": [
           "SET-039",
           "CON-037"
-        ]
+        ],
+        "behavior": "Scrolling only records where the row is laid out. The tapped row's bounds and outline are read when it is tapped, so a row tapped right after scrolling still opens from where it is drawn."
       },
       {
         "surface": "rememberSettingsNativeSurface",

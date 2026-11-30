@@ -940,8 +940,8 @@ class WhiteNoiseAppState private constructor(
 
     @Volatile
     private var bootstrapCompleted = false
-    private val auditLogSettingsMutex = Mutex()
-    private val auditUploadConsent = AuditUploadConsent(preferences)
+    internal val auditLogSettingsMutex = Mutex()
+    internal val auditUploadConsent = AuditUploadConsent(preferences)
     val auditUploadConsentRequired: Boolean get() = auditUploadConsent.requiresChoice
     internal val conversationVibrationChannelMutex = Mutex()
 
@@ -3695,6 +3695,7 @@ class WhiteNoiseAppState private constructor(
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
+            wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
@@ -3734,10 +3735,6 @@ class WhiteNoiseAppState private constructor(
             migrateLegacyDrafts()
             migrateLegacyMutePreferences()
         }
-
-    /** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
-    private fun bootstrapFailure(error: Throwable): ErrorPresentation =
-        privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
 
     /** Restores only a native signed-in profile; retained signed-out identities require an explicit selection. */
     private fun startupAccount(): AccountSummaryFfi? =
@@ -3869,6 +3866,7 @@ class WhiteNoiseAppState private constructor(
         }
         runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
         StartupDiagnostics.stage(StartupDiagnosticStage.POST_START_READINESS) {
+            afterAuditRuntimeStart(runtime.marmot)
             runtime.marmot.emitAuditRuntimeReadinessAfterStart(auditUploadConsent.readyForStartupMarker)
             runtimeMirrors.attention.start(this, runtime.marmot)
         }
@@ -4355,6 +4353,7 @@ class WhiteNoiseAppState private constructor(
                     accountListLoaded = true
                     refreshNativeAttachmentPermissions()
                     releaseContactClearGuardForSignedInAccounts(refreshedAccounts)
+                    forgetRelinkedKeptAccounts(refreshedAccounts)
                     publishedAccounts = refreshedAccounts
                 }
             if (accepted) {
@@ -5455,7 +5454,7 @@ class WhiteNoiseAppState private constructor(
         auditLogSettingsMutex.withLock {
             // A failed re-read keeps what is on screen rather than presenting a settled choice as off.
             runCatchingCancellable { marmotIo { auditLogSettings() } }.getOrNull()?.let {
-                auditLogSettings = it
+                auditLogSettings = auditUploadConsent.presented(it)
                 DictationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                 DmCreationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
             }
@@ -5523,15 +5522,13 @@ class WhiteNoiseAppState private constructor(
             // Stop the local sink before a revoke/save, including a failed native update.
             DictationDiagnostics.setEnabled(false)
             DmCreationDiagnostics.setEnabled(false)
-            // setAuditLogSettings now applies the switch to every live session
-            // in place via a recorder hot-swap (enable → live recorder,
-            // disable → flush + close); no session reopen or runtime restart
-            // required on the host side.
+            // setAuditLogSettings applies the switch to every live session in place via a recorder hot-swap
+            // (enable → live recorder, disable → flush + close); no session reopen or runtime restart.
             updateAuditLogSettingsSerialized(
                 mutex = auditLogSettingsMutex,
                 cachedSettings = { auditLogSettings },
                 storeCachedSettings = {
-                    auditLogSettings = it
+                    auditLogSettings = auditUploadConsent.presented(it)
                     DictationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                     DmCreationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                 },
@@ -5544,6 +5541,7 @@ class WhiteNoiseAppState private constructor(
                             settings,
                             configureUpload = { runtime.configureAuditRuntime(uploadConsentGranted = it) },
                             persistSettings = { runtime.setAuditLogSettings(it) },
+                            purgeLogs = { runtime.deleteUnsharedAuditLogs() },
                         )
                     }
                 },
@@ -6161,7 +6159,7 @@ class WhiteNoiseAppState private constructor(
             scheduleForegroundDisplayThumbnailReconciliation()
         }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
-            notificationDelivery.startBackgroundConnectionService()
+            notificationDelivery.resumeBackgroundConnectionService()
         }
         if (foreground) notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
@@ -7602,7 +7600,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun configurePrivacyRuntime() {
         runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                marmot().configurePrivacyRuntime()
+                marmot().configurePrivacyRuntime().also { watchDiagnosticsRecordingExpiry() }
             }
         }.onFailure {
             appStateDebug(it) { "privacy runtime config failed: ${it.readableMessage()}" }

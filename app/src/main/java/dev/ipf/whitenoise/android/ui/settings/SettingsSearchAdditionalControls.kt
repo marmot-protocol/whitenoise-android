@@ -77,6 +77,15 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "review_demo",
         )
         control(
+            "Privacy.wipe_when_unlinked",
+            R.string.wipe_when_unlinked,
+            R.string.settings_privacy_security,
+            SettingsDetail.DevicePrivacy,
+            "search.DevicePrivacy.2",
+            "wipe_when_unlinked",
+            R.string.wipe_when_unlinked_detail,
+        )
+        control(
             "Privacy.auto_lock",
             R.string.auto_lock,
             R.string.settings_privacy_security,

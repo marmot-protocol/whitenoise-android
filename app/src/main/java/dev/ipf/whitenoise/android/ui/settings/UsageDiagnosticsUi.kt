@@ -98,7 +98,7 @@ private fun UsageDiagnosticsChoice(
 
 /** Keeps loading and failed-save recovery visible without replacing or moving either choice. */
 @Composable
-private fun UsageDiagnosticsFeedback(appState: WhiteNoiseAppState) {
+internal fun UsageDiagnosticsFeedback(appState: WhiteNoiseAppState) {
     val state = appState.diagnostics
     if (state.snapshot == null && !state.failed) {
         Text(stringResource(R.string.usage_diagnostics_loading), style = MaterialTheme.typography.bodySmall)
@@ -220,6 +220,12 @@ private fun ColumnScope.UsageDiagnosticsPromptBody(
             .fadingVerticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.ConversationCluster),
     ) {
+        Text(
+            stringResource(R.string.diagnostics_prompt_intro),
+            modifier = Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -260,12 +266,7 @@ private fun ColumnScope.UsageDiagnosticsPromptBody(
                 }
             }
         }
-        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (appState.auditUploadConsentRequired) {
-                Text(stringResource(R.string.audit_upload_renew), style = MaterialTheme.typography.bodySmall)
-            }
-            if (showFeedback) UsageDiagnosticsFeedback(appState)
-        }
+        UsageDiagnosticsPromptNotes(appState, showFeedback)
     }
 }
 
