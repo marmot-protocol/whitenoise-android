@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultsQuery
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.controller
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.page
@@ -202,10 +203,10 @@ class MessageSearchNativeGateCoverageTest {
             session.contains("messageSearchGate: MessageSearchNativeGate = messageSearchNativeGate"),
         )
         val open = session.functionBody("openTimeline")
-        val gated = open.indexOf("messageSearchGate.read {")
-        val read = open.indexOf("initialSubscriptionRead.await(")
-        assertTrue("openTimeline must hold the search gate", gated >= 0)
-        assertTrue("openTimeline must run its bounded read inside the gate", read > gated)
+        assertTrue(
+            "openTimeline must run its bounded read inside the gate",
+            open.gateBlock("messageSearchGate.read {").contains("initialSubscriptionRead.await("),
+        )
         assertEquals(
             "openTimeline must read only once",
             1,
@@ -224,10 +225,17 @@ class MessageSearchNativeGateCoverageTest {
         name: String,
         reader: String,
     ) {
-        val gate = reader.indexOf("messageSearchNativeGate.read {")
-        val native = reader.indexOf("timelineMessages(")
-        assertTrue("$name reader must run its native read under messageSearchNativeGate", gate >= 0)
-        assertTrue("$name reader must call timelineMessages inside the gate", native > gate)
+        assertTrue(
+            "$name reader must call timelineMessages inside messageSearchNativeGate.read",
+            reader.gateBlock("messageSearchNativeGate.read {").contains("timelineMessages("),
+        )
+    }
+
+    /** The braces-matched body of the first [call], so a read placed after an empty gate block does not count. */
+    private fun String.gateBlock(call: String): String {
+        val start = indexOf(call)
+        assertTrue("missing $call", start >= 0)
+        return kotlinBlockFrom(start + call.length - 1, call)
     }
 
     private companion object {
