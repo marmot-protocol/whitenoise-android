@@ -469,8 +469,7 @@ internal fun ComposerPill(
         derivedStateOf { composerScrollState.value > 0 }
     }
     val sendingIdentityWidth = if (sendingIdentity != null) ComposerToolbarSlotWidth else 0.dp
-    // A short active dictation row gives its disabled optional launchers' space to text and
-    // scrollable mandatory outcomes. The saved selection is restored when capture finishes.
+    // A short active dictation row gives optional launchers' space to text and outcomes until capture ends.
     val configuredActionsSuppressed = toolbar != null && multilineControlsSuppressed && dictationControls != null
     val primaryTrailingWidth =
         (if (expandedTrailingActionInset > 0.dp) expandedTrailingActionInset + 4.dp else 0.dp) +
@@ -510,6 +509,7 @@ internal fun ComposerPill(
     val compactProtectedWidth = toolbarGeometryPrimaryWidth + minimumDictationWidth + sendAccessoryWidth + 4.dp
     var draftJumpsAdmitted by remember(scrollOwnerKey) { mutableStateOf(false) }
     val compactToolRoom = (navigationSurfaceWidth - compactProtectedWidth - compactMinimumTextWidth).value
+    val dictationEmoji = configuredActionsSuppressed && compactToolRoom.fitsDictationEmoji(minimumDictationWidth)
     val draftJumpsFit =
         !multilineControlsSuppressed || composerCompactRowFits(compactToolRoom, toolbar?.shortcuts?.size ?: 0)
     val draftJumpsShown = toolbarPreview || draftJumpsAdmitted && draftJumpsFit
@@ -561,7 +561,7 @@ internal fun ComposerPill(
     val leadingControlsWidth =
         if (toolbar != null) {
             when {
-                configuredActionsSuppressed -> EditingEditorStartInset
+                configuredActionsSuppressed -> if (dictationEmoji) DictationEmojiWidth else EditingEditorStartInset
                 toolbarExpanded -> expandedLeadingWidth + ComposerToolbarGutter
                 multilineControlsSuppressed ->
                     composerToolbarCompactWidth(
@@ -1635,20 +1635,20 @@ internal fun ComposerPill(
                                     ).alpha(if (inputContentVisible) 1f else 0f)
                                     .then(if (inputContentVisible) Modifier else Modifier.clearAndSetSemantics {}),
                         ) {
-                            if (toolbar != null) {
-                                if (!configuredActionsSuppressed) {
-                                    ComposerConfiguredToolbar(
-                                        checkNotNull(leadingToolbar),
-                                        toolbarWidth,
-                                        toolbarHeight,
-                                        singleRowOverflow = multilineControlsSuppressed,
-                                        defaultFocus = defaultActionFocus.takeIf { defaultFocusOnLeadingToolbar },
-                                        shown = shownShortcut,
-                                        motion = toolbarMotion,
-                                        content = configuredAction,
-                                    )
-                                }
-                            } else {
+                            if (toolbar != null && !configuredActionsSuppressed) {
+                                ComposerConfiguredToolbar(
+                                    checkNotNull(leadingToolbar),
+                                    toolbarWidth,
+                                    toolbarHeight,
+                                    singleRowOverflow = multilineControlsSuppressed,
+                                    defaultFocus = defaultActionFocus.takeIf { defaultFocusOnLeadingToolbar },
+                                    shown = shownShortcut,
+                                    motion = toolbarMotion,
+                                    content = configuredAction,
+                                )
+                            } else if (dictationEmoji) {
+                                configuredAction(ComposerShortcut.Emoji, ComposerDictationEmojiSlot)
+                            } else if (toolbar == null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (inputContentVisible) sendingIdentity?.invoke(Modifier.composerControlTarget())
                                     if (hasAttachmentAction) {
