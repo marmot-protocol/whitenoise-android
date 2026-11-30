@@ -94,6 +94,14 @@
         ]
       },
       {
+        "surface": "setting:friends_on_marmot_section_ready_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
+        "anchor": "R.string.friends_on_marmot_section_ready_empty",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
         "surface": "setting:friends_on_marmot_try_again",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotSections.kt",
         "anchor": "R.string.friends_on_marmot_try_again",

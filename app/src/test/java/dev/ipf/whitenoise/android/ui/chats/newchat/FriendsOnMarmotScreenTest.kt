@@ -216,7 +216,10 @@ class FriendsOnMarmotScreenTest {
 
     @Test
     fun checkingShowsTheProgressInTheReadyHeading() {
-        setScreen(actions(), state(FriendsOnMarmotPhase.Checking, total = 240, ready = 2, checked = 100, unchecked = 140))
+        setScreen(
+            actions(),
+            state(FriendsOnMarmotPhase.Checking, total = 240, ready = 2, checked = 100, unchecked = 140),
+        )
 
         rule.onNodeWithText("Ready to chat (2)").assertExists()
         rule.onNodeWithText("100 of 240 checked").assertExists()
@@ -224,7 +227,10 @@ class FriendsOnMarmotScreenTest {
 
     @Test
     fun checkingWithNobodyReadyYetKeepsTheHeading() {
-        setScreen(actions(), state(FriendsOnMarmotPhase.Waiting, total = 240, ready = 0, checked = 100, unchecked = 140))
+        setScreen(
+            actions(),
+            state(FriendsOnMarmotPhase.Waiting, total = 240, ready = 0, checked = 100, unchecked = 140),
+        )
 
         rule.onNodeWithText("Ready to chat").assertExists()
         rule.onNodeWithText("100 of 240 checked").assertExists()

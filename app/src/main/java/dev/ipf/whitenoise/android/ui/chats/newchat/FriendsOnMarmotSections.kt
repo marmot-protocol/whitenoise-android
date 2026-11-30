@@ -31,10 +31,10 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * The ready list's heading on the settings content line, with how many follows are checked at its end once MDK's
- * rows are read. While a check runs, a bar spanning the same line tracks it; the bar is indeterminate until the rows
- * are read and while the next batch waits its turn. Shown while checking or once anyone is ready, so a failed or
- * unanswered check with nobody ready leaves the explanation to its banner or Try again callout.
+ * The ready list's heading on the settings content line. While a check runs, how many follows are checked ends the
+ * heading and a bar spans the same line beneath it; the bar is indeterminate until MDK's rows are read and while the
+ * next batch waits its turn. Shown while checking or once anyone is ready, so a failed or unanswered check with
+ * nobody ready leaves the explanation to its banner or Try again callout.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -44,7 +44,7 @@ internal fun FriendsOnMarmotHeader(
 ) {
     val checking = state.phase != FriendsOnMarmotPhase.Done && state.phase != FriendsOnMarmotPhase.Failed
     if (!checking && readyCount == 0) return
-    val counted = state.loaded && state.total > 0
+    val counted = checking && state.loaded && state.total > 0
     Column(Modifier.fillMaxWidth().testTag("friends_on_marmot.status")) {
         SettingsSection(
             title =

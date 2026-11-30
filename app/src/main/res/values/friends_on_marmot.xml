@@ -21,7 +21,7 @@
     <string name="friends_on_marmot_section_ready">Ready to chat (%1$d)</string>
     <!-- Ready heading before anyone is found ready. -->
     <string name="friends_on_marmot_section_ready_empty">Ready to chat</string>
-    <!-- End of the ready heading; %1$d follows checked so far out of %2$d followed. Quantity follows %2$d. -->
+    <!-- End of the ready heading while checking; %1$d follows checked so far out of %2$d followed. Quantity follows %2$d. -->
     <plurals name="friends_on_marmot_checked">
         <item quantity="one">%1$d of %2$d checked</item>
         <item quantity="other">%1$d of %2$d checked</item>
