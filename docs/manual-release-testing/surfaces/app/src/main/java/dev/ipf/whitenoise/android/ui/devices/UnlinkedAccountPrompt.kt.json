@@ -32,6 +32,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/UnlinkedAccountPrompt.kt",
         "anchor": "fun UnlinkedAccountPrompt(",
         "test_ids": [
+          "ACC-026",
           "SET-066"
         ]
       },

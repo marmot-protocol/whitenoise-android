@@ -17,7 +17,8 @@
         "anchor": "fun DiagnosticsContent(",
         "test_ids": [
           "SET-021",
-          "SET-072"
+          "SET-072",
+          "SET-085"
         ]
       },
       {
@@ -156,6 +157,26 @@
         ]
       },
       {
+        "surface": "string:copy_performance_logs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
+        "anchor": "R.string.copy_performance_logs",
+        "test_ids": [
+          "NTF-024",
+          "SET-020",
+          "SET-021"
+        ]
+      },
+      {
+        "surface": "string:copy_performance_logs_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
+        "anchor": "R.string.copy_performance_logs_detail",
+        "test_ids": [
+          "NTF-024",
+          "SET-020",
+          "SET-021"
+        ]
+      },
+      {
         "surface": "string:diagnostic_send_to_self_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
         "anchor": "R.string.diagnostic_send_to_self_failed",
@@ -286,15 +307,6 @@
         ]
       },
       {
-        "surface": "string:performance_logs_export_included",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
-        "anchor": "R.string.performance_logs_export_included",
-        "test_ids": [
-          "SET-021",
-          "SEC-009"
-        ]
-      },
-      {
         "surface": "string:performance_logs_description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
         "anchor": "R.string.performance_logs_description",
@@ -302,6 +314,15 @@
           "NTF-024",
           "SET-020",
           "SET-021"
+        ]
+      },
+      {
+        "surface": "string:performance_logs_export_included",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
+        "anchor": "R.string.performance_logs_export_included",
+        "test_ids": [
+          "SET-021",
+          "SEC-009"
         ]
       },
       {
@@ -318,6 +339,26 @@
         "surface": "string:refresh",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
         "anchor": "R.string.refresh",
+        "test_ids": [
+          "NTF-024",
+          "SET-020",
+          "SET-021"
+        ]
+      },
+      {
+        "surface": "string:relay_health",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
+        "anchor": "R.string.relay_health",
+        "test_ids": [
+          "NTF-024",
+          "SET-020",
+          "SET-021"
+        ]
+      },
+      {
+        "surface": "string:runtime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
+        "anchor": "R.string.runtime",
         "test_ids": [
           "NTF-024",
           "SET-020",
@@ -358,46 +399,6 @@
         "surface": "string:waiting_for_events",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
         "anchor": "R.string.waiting_for_events",
-        "test_ids": [
-          "NTF-024",
-          "SET-020",
-          "SET-021"
-        ]
-      },
-      {
-        "surface": "string:copy_performance_logs",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
-        "anchor": "R.string.copy_performance_logs",
-        "test_ids": [
-          "NTF-024",
-          "SET-020",
-          "SET-021"
-        ]
-      },
-      {
-        "surface": "string:copy_performance_logs_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
-        "anchor": "R.string.copy_performance_logs_detail",
-        "test_ids": [
-          "NTF-024",
-          "SET-020",
-          "SET-021"
-        ]
-      },
-      {
-        "surface": "string:relay_health",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
-        "anchor": "R.string.relay_health",
-        "test_ids": [
-          "NTF-024",
-          "SET-020",
-          "SET-021"
-        ]
-      },
-      {
-        "surface": "string:runtime",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt",
-        "anchor": "R.string.runtime",
         "test_ids": [
           "NTF-024",
           "SET-020",

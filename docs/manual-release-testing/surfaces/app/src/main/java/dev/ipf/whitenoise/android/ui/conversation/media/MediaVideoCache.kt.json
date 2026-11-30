@@ -11,6 +11,17 @@
           "MED-030"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Video playback copies use the purgeable message-id name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideoCache.kt",
+        "anchor": "playbackPlaintextFileName(",
+        "test_ids": [
+          "GRP-017",
+          "MSG-008"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

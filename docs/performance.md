@@ -112,6 +112,22 @@ typically 23 to 36 ms on a Pixel 9a and at most the budget. Live windows
 arriving meanwhile queue behind the one being read, as they queue behind any
 apply.
 
+### First-page image thumbnails
+
+The same first-page warm reads the persisted display thumbnails of the newest
+six visible still images on the page (an album counts only the frames it
+shows) into the shared in-memory thumbnail cache, so an
+image bubble's first frame after a process start shows its picture instead of
+a tint, then a thumbhash, then the picture. Each read is the bubble's own
+derivative read moved earlier: it checks the same account, source and
+native-retention fences, runs off the main thread, never reads an original or
+starts a transfer, and ignores download settings exactly as the bubble does
+for a thumbnail it already holds. The reads share the 100 ms profile budget,
+so a chat-list open never waits longer than that existing budget: what is read
+in time is in memory when the route opens, and the rest load in their bubbles
+as before.
+Animated images and video keep their own decoders and are not read here.
+
 ### Conversation history pages
 
 `op=chat_history_page` covers one page of history in either direction: older,
@@ -1197,9 +1213,23 @@ hot path: startup through the chat list, inbound share routing or the recipient
 picker, conversation open, transcript rendering or scrolling, or the member
 roster. Also regenerate after a MarmotKit, Compose or AGP upgrade that changes
 those paths, and add a generator journey when a new hot path deserves coverage.
-Profile age alone does not justify regeneration. Compare matching release-like
-runs of `StartupBenchmark` and `ConversationScrollBenchmark` with and without the
-update, and report neutral or adverse results as well.
+Profile age alone does not justify regeneration, but drift does. Rules name methods
+by exact signature, and Compose appends a hash of the parameter types to a
+composable that takes inline-class parameters (`ComposerBar-uw92nbY`), so a
+parameter change renames the method and its rule stops matching. ART ignores
+such rules and runs that code interpreted. CI's `Check Baseline Profile drift`
+step runs `scripts/baseline_profile_drift.py` on `devZapstoreBenchmarkRelease`
+and warns when more than 10% of the app's method rules (excluding
+`$$ExternalSynthetic` lambdas) name no method in it:
+
+```bash
+python3 scripts/baseline_profile_drift.py \
+  --apk app/build/outputs/apk/devZapstore/benchmarkRelease/app-dev-zapstore-universal-benchmarkRelease.apk
+```
+
+Compare matching release-like runs of `StartupBenchmark` and
+`ConversationScrollBenchmark` with and without the update, and report neutral or
+adverse results as well.
 
 ## Compose compiler reports
 

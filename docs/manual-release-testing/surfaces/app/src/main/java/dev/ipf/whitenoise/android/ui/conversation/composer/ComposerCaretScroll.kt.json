@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerCaretScroll.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerCaretFollowEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerCaretScroll.kt",
+        "anchor": "fun ComposerCaretFollowEffect(",
+        "test_ids": [
+          "CON-024",
+          "CON-013"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MentionProfileResolution.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Mention hex conversion memo and deferred profile fetch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MentionProfileResolution.kt",
+        "anchor": "internal class NostrEntityAccountIdCache(",
+        "test_ids": [
+          "CON-011"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

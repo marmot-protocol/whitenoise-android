@@ -9,7 +9,8 @@
         "anchor": "fun AnimatedAlertDialog(",
         "test_ids": [
           "NAV-011",
-          "CON-035"
+          "CON-035",
+          "NAV-018"
         ]
       },
       {
@@ -27,7 +28,8 @@
         "anchor": "fun DialogWindowMotion(",
         "test_ids": [
           "NAV-011",
-          "CON-035"
+          "CON-035",
+          "NAV-018"
         ]
       }
     ]

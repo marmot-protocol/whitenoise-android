@@ -245,8 +245,8 @@ internal fun emojiEditableText(
             }
         }
         if (enabled) {
-            copyText { copyAuthoredSelection(state, context, cut = false) }
-            if (!readOnly) cutText { copyAuthoredSelection(state, context, cut = true) }
+            copyText { copyAuthoredSelection(state, context, custom, cut = false) }
+            if (!readOnly) cutText { copyAuthoredSelection(state, context, custom, cut = true) }
         }
     }
 }
@@ -278,13 +278,32 @@ private fun TextMeasurer.authoredLayout(
     )
 }
 
+/** Widens [selection] over every rendered emoji it touches, so an action never splits a shortcode. */
+private fun wholeEmojiRange(
+    text: String,
+    selection: TextRange,
+    custom: CustomEmojiSet,
+): TextRange {
+    var start = selection.min
+    var end = selection.max
+    for (code in EmojiShortcodes.presentationRanges(text)) {
+        val overlaps = start < code.end && end > code.start
+        if (overlaps && EmojiShortcodes.art(code.item, custom, emptyMap()) != null) {
+            start = minOf(start, code.start)
+            end = maxOf(end, code.end)
+        }
+    }
+    return TextRange(start, end)
+}
+
 private fun copyAuthoredSelection(
     state: TextFieldState,
     context: Context,
+    custom: CustomEmojiSet,
     cut: Boolean,
 ): Boolean {
-    val selected = state.selection
-    if (selected.collapsed) return false
+    if (state.selection.collapsed) return false
+    val selected = wholeEmojiRange(state.text.toString(), state.selection, custom)
     val text = state.text.subSequence(selected.min, selected.max).toString()
     val copied = copyToClipboard(context, "plain text", text)
     if (copied) {

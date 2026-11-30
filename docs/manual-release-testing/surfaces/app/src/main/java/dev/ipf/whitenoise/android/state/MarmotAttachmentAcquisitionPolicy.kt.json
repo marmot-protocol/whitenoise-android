@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "Per-runtime record of accounts whose attachment policy is already enforced",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MarmotAttachmentAcquisitionPolicy.kt",
+        "anchor": "internal class EnforcedAttachmentPolicyAccounts",
+        "test_ids": [
+          "MED-019"
+        ]
+      },
+      {
         "surface": "Generated identity relay-list split",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MarmotAttachmentAcquisitionPolicy.kt",
         "anchor": "createIdentity(whiteNoiseNip65Relays, relays, whiteNoiseInboxRelays)",

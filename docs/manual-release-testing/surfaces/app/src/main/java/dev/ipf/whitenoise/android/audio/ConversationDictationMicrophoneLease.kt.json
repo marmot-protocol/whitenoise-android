@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationMicrophoneLease.kt",
         "anchor": "fun heldByOtherSession(sessionId: Long): Boolean",
         "test_ids": [
-          "DIC-002"
+          "DIC-002",
+          "DIC-025"
         ]
       }
     ]

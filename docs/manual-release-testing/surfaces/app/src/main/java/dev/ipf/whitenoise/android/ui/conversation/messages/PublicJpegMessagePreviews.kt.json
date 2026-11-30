@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-040"
         ]
+      },
+      {
+        "surface": "PublicJpegLinkedPreviews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt",
+        "anchor": "fun PublicJpegLinkedPreviews(",
+        "test_ids": [
+          "MED-040"
+        ]
       }
     ],
     "string_resources": [
@@ -25,6 +33,16 @@
         "surface": "Conversation polish ui/conversation/messages/PublicJpegMessagePreviews.kt R.string.public_jpeg_preview_image",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt",
         "anchor": "R.string.public_jpeg_preview_image",
+        "test_ids": [
+          "MED-040"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "A preview already decoded in memory is drawn with its bubble's first frame, behind the same consent, account and network gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/PublicJpegMessagePreviews.kt",
+        "anchor": "publicJpegPreviewLoader.cached(",
         "test_ids": [
           "MED-040"
         ]

@@ -60,13 +60,15 @@ internal fun unsupportedVideo(): Nothing = throw VideoScrubRefusal(VideoScrubRes
  * nothing.
  *
  * ISO BMFF and QuickTime (MP4, MOV, M4V, 3GP, 3G2):
- * - `udta`, `meta`, `uuid` and `prft` boxes in the movie, track, media and fragment structure, and every top-level
- *   box that is not part of the movie layout, become `free` boxes with zeroed payloads.
+ * - `udta`, `meta`, `uuid`, `prft` and QuickTime reference-movie (`rmra`) boxes in the movie, track, media and
+ *   fragment structure, and every top-level box that is not part of the movie layout, become `free` boxes with zeroed
+ *   payloads.
  * - Existing `free`, `skip` and `wide` payloads are zeroed.
  * - `mvhd`, `tkhd` and `mdhd` creation and modification times are zeroed.
  * - Everything after each handler's type is zeroed: the QuickTime component manufacturer, flags and mask, and the
  *   handler name.
  * - The vendor of every audio and video sample entry, and each video entry's compressor name, are zeroed.
+ * - Everything after the version and flags of each self-contained data reference is zeroed, such as a leftover path.
  * - Every sample of a timed-metadata track (any handler other than video, audio, auxiliary video, picture, subtitle
  *   and text, for example location, timecode, camera motion or hint tracks) is zeroed inside its `mdat`.
  *
@@ -76,8 +78,9 @@ internal fun unsupportedVideo(): Nothing = throw VideoScrubRefusal(VideoScrubRes
  *
  * Matroska and WebM: `Tags`, `Attachments`, `Chapters`, unknown segment-level elements and the `CRC-32` elements of
  * the rewritten masters become `Void` elements of the same length. Segment and neighbouring file names, the
- * recording date, the title and track and codec names are voided, and the muxing and writing application strings
- * are zeroed.
+ * recording date, the title, track and codec names, the deprecated codec settings and URLs, and block addition names
+ * are voided, and the muxing and writing application strings are zeroed. An unknown-size Cluster ends at the first
+ * element that cannot be one of its children, so an element after it is still voided.
  *
  * Kept: track structure, timing, edit lists, rotation matrices, sample descriptions other than their vendor and
  * compressor name, codec configuration, language, random segment identifiers, seek and cue indexes, and subtitle and

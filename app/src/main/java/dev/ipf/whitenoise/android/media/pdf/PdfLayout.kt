@@ -5,9 +5,9 @@ private const val LOW_BITS = 0xFFFFFFFFL
 private const val MAX_OBJECTS = 250_000
 private const val INITIAL_OBJECTS = 256
 
-/** A stream the metadata plan reads: its object, its dictionary and its data range. */
+/** A stream the metadata plan reads: its object number and generation, its dictionary and its data range. */
 internal class PdfStream(
-    val objectNumber: Int,
+    val reference: Pair<Int, Int>,
     val dict: PdfDict,
     val dataStart: Int,
     val dataEnd: Int,
@@ -25,7 +25,7 @@ internal class PdfGuessedStream(
     val endKeyword: Int,
 )
 
-/** What one walk over an uncompressed PDF file found. */
+/** What one walk over an uncompressed PDF file found. [streams] holds every stream it could delimit. */
 internal class PdfLayout(
     private val objects: PdfObjectIndex,
     val trailers: List<PdfDict>,
@@ -41,6 +41,10 @@ internal class PdfLayout(
     /** Streams whose end the walk had to guess; the plan confirms each before trusting what followed it. */
     val guessed: List<PdfGuessedStream>,
     val strings: List<IntRange>,
+    /** Objects a `/Metadata` entry names in an uncompressed object. */
+    val metadataReferences: Set<Pair<Int, Int>>,
+    /** Whether a trailer, an object header or a stream's dictionary could not be read, so it may hide metadata. */
+    val unreadableStructure: Boolean,
 ) {
     /** Every uncompressed object numbered [number] with [generation], oldest revision first. */
     fun positions(

@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -52,6 +53,23 @@ internal fun publicJpegPreviewOwnerCurrent(
             it.label == accountRef && it.accountIdHex == accountId && it.isSignedInSigningAccount()
         }
 
+/** The previews of [urls] already decoded in memory, behind the same consent, owner and network gate as a load. */
+private fun cachedPublicJpegPreviews(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    accountId: String,
+    urls: List<String>,
+): List<Bitmap> {
+    if (accountRef == null) return emptyList()
+    val generation = appState.runtimeGeneration
+    val allowed = {
+        appState.publicJpegPreviewPreferences.enabled(accountId) &&
+            publicJpegPreviewOwnerCurrent(appState, accountRef, accountId, generation) &&
+            appState.publicJpegPreviewNetworkAllowed()
+    }
+    return urls.mapNotNull { url -> appState.publicJpegPreviewLoader.cached("$generation:$accountId", url, allowed) }
+}
+
 /** Only top-level prose destinations; quotes/code/spoiler blocks never initiate automatic requests. */
 @Suppress("CyclomaticComplexMethod") // Bounded typed-inline traversal; quotes/code/spoilers are never visited.
 internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String> {
@@ -92,7 +110,6 @@ internal fun publicJpegPreviewUrls(document: MarkdownDocumentFfi?): List<String>
  * Original Markdown links remain visible and usable whether this optional decoration succeeds or fails. The
  * linked images decode in a worker serving only [domain], the message's conversation.
  */
-@Suppress("LongMethod") // One lifecycle-owned acquisition and render pass.
 @Composable
 internal fun PublicJpegMessagePreviews(
     appState: WhiteNoiseAppState,
@@ -101,6 +118,20 @@ internal fun PublicJpegMessagePreviews(
     document: MarkdownDocumentFfi?,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain =
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+) {
+    // Most bubbles link no JPEG: they skip the preference and connectivity subscriptions entirely.
+    val urls = remember(document) { publicJpegPreviewUrls(document) }
+    if (urls.isNotEmpty()) PublicJpegLinkedPreviews(appState, accountRef, messageId, urls, domain)
+}
+
+@Suppress("LongMethod") // One lifecycle-owned acquisition and render pass.
+@Composable
+private fun PublicJpegLinkedPreviews(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    messageId: String,
+    urls: List<String>,
+    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
 ) {
     val preferences = appState.publicJpegPreviewPreferences
     val choices by preferences.state.collectAsStateWithLifecycle()
@@ -115,11 +146,12 @@ internal fun PublicJpegMessagePreviews(
         )
     val accountId = appState.accounts.firstOrNull { it.label == accountRef && !it.signedOut }?.accountIdHex
     val enabled = accountId != null && choices[accountId] == true
-    val urls = remember(document) { publicJpegPreviewUrls(document) }
     val generation = appState.runtimeGeneration
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // A preview already decoded in memory is in the first frame, behind the same gate the loader applies; only
+    // a miss waits for the effect below.
     var images by remember(accountRef, messageId, urls, enabled, generation, accountId, policy) {
-        mutableStateOf<List<ImageBitmap>>(emptyList())
+        mutableStateOf(if (enabled) cachedPublicJpegPreviews(appState, accountRef, accountId, urls) else emptyList())
     }
     LaunchedEffect(accountRef, messageId, urls, enabled, generation, accountId, lifecycle, policy) {
         if (!enabled || accountRef == null || urls.isEmpty()) return@LaunchedEffect
@@ -143,13 +175,14 @@ internal fun PublicJpegMessagePreviews(
                                 fetch = { target, maxBytes ->
                                     appState.marmot().downloadProfileImage(target, maxBytes)
                                 },
-                            )?.asImageBitmap()
+                            )
                     }
+                // The same cached bitmaps compare equal, so a fully seeded bubble does not recompose here.
                 if (allowed()) images = loaded
             }
         }
     }
-    images.forEach { image -> PublicJpegPreviewImage(image) }
+    images.forEach { bitmap -> PublicJpegPreviewImage(remember(bitmap) { bitmap.asImageBitmap() }) }
 }
 
 @Composable

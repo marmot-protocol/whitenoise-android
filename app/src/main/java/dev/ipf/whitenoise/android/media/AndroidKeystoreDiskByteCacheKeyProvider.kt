@@ -52,9 +52,9 @@ internal class AndroidKeystoreDiskByteCacheKeyProvider(
         return generator.generateKey()
     }
 
-    private companion object {
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "whitenoise.decrypted_media_cache.aes_gcm.v1"
-        const val KEY_BITS = 256
+    companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        internal const val KEY_ALIAS = "whitenoise.decrypted_media_cache.aes_gcm.v1"
+        private const val KEY_BITS = 256
     }
 }

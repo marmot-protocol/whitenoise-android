@@ -6,7 +6,9 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
@@ -104,4 +106,42 @@ internal fun rememberClipboardCopier(): ClipboardCopier {
     return remember(context, confirmCopied, reportNotCopied) {
         ClipboardCopier(context, confirmCopied, reportNotCopied)
     }
+}
+
+/**
+ * Routes a [SelectionContainer][androidx.compose.foundation.text.selection.SelectionContainer]'s toolbar Copy
+ * through the shared [ClipboardCopier], so copying selected public text confirms like every other public copy.
+ * Provide it around the container. [onCopyCompleted] runs after each confirmed copy, for example to close a dialog
+ * so the Copied notice is not hidden behind it.
+ */
+@Composable
+internal fun publicSelectionClipboard(onCopyCompleted: () -> Unit = {}): ProvidedValue<Clipboard> =
+    LocalClipboard provides rememberSelectionCopyClipboard(onCopyCompleted)
+
+/** A [SelectionCopyClipboard] over the current clipboard; [onCopyCompleted] runs after each confirmed copy. */
+@Composable
+internal fun rememberSelectionCopyClipboard(onCopyCompleted: () -> Unit = {}): Clipboard {
+    val delegate = LocalClipboard.current
+    val copier = rememberClipboardCopier()
+    val latestOnCopyCompleted by rememberUpdatedState(onCopyCompleted)
+    return remember(delegate, copier) {
+        SelectionCopyClipboard(delegate, copier) { latestOnCopyCompleted() }
+    }
+}
+
+/** Passes native selection clips, with their formatting and label, to [ClipboardCopier.copySelection]. */
+internal class SelectionCopyClipboard(
+    private val delegate: Clipboard,
+    private val copier: ClipboardCopier,
+    private val onCopyCompleted: () -> Unit,
+) : Clipboard {
+    override suspend fun getClipEntry(): ClipEntry? = delegate.getClipEntry()
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+        if (copier.copySelection(delegate, clipEntry)) onCopyCompleted()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override val nativeClipboard: ClipboardManager
+        get() = delegate.nativeClipboard
 }

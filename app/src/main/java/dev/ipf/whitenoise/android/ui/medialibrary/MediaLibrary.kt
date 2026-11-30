@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,13 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
@@ -58,7 +54,6 @@ import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.Nip30Emoji
-import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -67,19 +62,18 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
-import dev.ipf.whitenoise.android.ui.common.scrollEdgeFade
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.OpenAttachmentResult
-import dev.ipf.whitenoise.android.ui.conversation.media.attachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeDescription
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeLabel
 import dev.ipf.whitenoise.android.ui.conversation.media.fileIconFor
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
-import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
@@ -87,9 +81,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChrom
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
-import dev.ipf.whitenoise.android.ui.conversation.media.shareAttachmentExternally
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
-import dev.ipf.whitenoise.android.ui.design.AnimatedDropdownMenu
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
@@ -328,16 +320,6 @@ internal fun sharedMediaFallbackContent(
         else -> SharedMediaFallback(SharedMediaFallbackType.Generic)
     }
 
-/** Opens available per-chat categories from the same bounded, visibility-filtered source. */
-@Composable
-internal fun SharedMediaSection(
-    tiles: SharedMediaTiles,
-    onOpenCategory: (SharedContentCategory) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SharedContentCategories(tiles, onOpenCategory, modifier)
-}
-
 /** Gallery viewer pages follow its newest-first grid while preserving authored album slots. */
 internal fun List<SharedMediaTile>.toGalleryViewerPages(): List<MediaViewerPage> =
     map {
@@ -369,6 +351,7 @@ private fun List<SharedMediaTile>.newestFirstMessageGroupsToChronological(): Lis
 @Composable
 internal fun MediaLibraryRoute(
     tiles: SharedMediaTiles,
+    history: Set<AttachmentCategoryFfi>?,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
@@ -401,7 +384,9 @@ internal fun MediaLibraryRoute(
                 onJumpToMessage,
                 paging = state,
                 onLoadMore = { scope.launch { pager?.loadMore() } },
+                showVisualFilters = nativeTiles.offersVisualFilters(history),
                 resolvePhotos = pager?.selectedPhotoResolver { controller.boundAccountIdHex },
+                resolveFile = pager?.libraryFileResolver { controller.boundAccountIdHex },
             )
         }
     }
@@ -420,9 +405,14 @@ private fun MediaLibraryContent(
     paging: GroupAttachmentState? = null,
     onLoadMore: () -> Unit = {},
     resolvePhotos: SelectedPhotoResolver? = null,
+    resolveFile: LibraryFileResolver? = null,
+    showVisualFilters: Boolean = true,
 ) {
-    var filter by rememberSaveable { mutableStateOf(SharedVisualFilter.All) }
+    var chosenFilter by rememberSaveable { mutableStateOf(SharedVisualFilter.All) }
+    val filter = if (showVisualFilters) chosenFilter else SharedVisualFilter.All
     val photoShare = rememberSharedPhotoShare(tiles, controller, appState, resolvePhotos)
+    // Owned above the loading state, so loading another page does not cancel a file share.
+    val fileShares = rememberLibraryFileShares(controller, appState, resolveFile)
     var pendingDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val viewerSelection = remember { SharedMediaViewerSelection() }
     val viewerChromeIcons = rememberMediaViewerChromeIconProvider()
@@ -479,7 +469,7 @@ private fun MediaLibraryContent(
         filter = filter,
         onFilter = {
             photoShare.exit()
-            filter = it
+            chosenFilter = it
             pendingDay = null
         },
         onBack = photoShare.backOr(onBack),
@@ -488,6 +478,7 @@ private fun MediaLibraryContent(
         onLoadMore = onLoadMore,
         selectionBar = photoShare.selectionBar(tiles.isLoading),
         filterRowAction = { MediaDateJumpAction(sections, gridState, jumpReady) { pendingDay = it } },
+        showFilters = showVisualFilters,
     ) {
         val selectedEmpty =
             when (category) {
@@ -519,6 +510,7 @@ private fun MediaLibraryContent(
                         listState = filesListState,
                         controller = controller,
                         appState = appState,
+                        shares = fileShares,
                         onJumpToMessage = onJumpToMessage,
                     )
                 SharedContentCategory.Voice ->
@@ -591,13 +583,15 @@ internal fun <T> MonthSectionedColumn(
     }
 }
 
-/** Files tab of the library. */
+/** Files tab of the library; [shares] belong to the library, so a reload of this tab does not cancel them. */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun FileLibraryTab(
     tiles: SharedMediaTiles,
     listState: androidx.compose.foundation.lazy.LazyListState,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    shares: LibraryFileShares,
     onJumpToMessage: (String) -> Unit,
 ) {
     val documentSaveFallback = rememberDocumentSaveFallback(appState, controller.group.groupIdHex)
@@ -614,6 +608,7 @@ private fun FileLibraryTab(
             controller = controller,
             appState = appState,
             documentSaveFallback = documentSaveFallback,
+            shares = shares,
         )
     }
 }
@@ -657,18 +652,17 @@ internal suspend fun downloadLibraryFile(
     }
 }
 
-/** One file row with open and save actions. */
+/** One file row with open, save and share actions; its share runs in [shares], which outlives the row. */
 @Composable
 internal fun FileLibraryRow(
     row: SharedMediaRow,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     documentSaveFallback: dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback,
+    shares: LibraryFileShares,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val currentRow by rememberUpdatedState(row)
-    val shareChooserTitle = stringResource(R.string.shared_media_share)
     var inFlight by remember(row.messageIdHex, row.attachmentIndex) { mutableStateOf(false) }
     var menuOpen by remember(row.messageIdHex, row.attachmentIndex) { mutableStateOf(false) }
     val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt)
@@ -723,7 +717,7 @@ internal fun FileLibraryRow(
                 .clip(MaterialTheme.shapes.large)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .amoledSurfaceBorder(MaterialTheme.shapes.large)
-                .clickable(enabled = !inFlight) {
+                .clickable(enabled = !inFlight && !shares.isSharing(row)) {
                     inFlight = true
                     scope.launch {
                         val downloaded =
@@ -789,7 +783,7 @@ internal fun FileLibraryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (inFlight) {
+        if (inFlight || shares.isSharing(row)) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
                 strokeWidth = 2.dp,
@@ -803,105 +797,54 @@ internal fun FileLibraryRow(
                         contentDescription = stringResource(R.string.shared_media_file_actions),
                     )
                 }
-                val menuScrollState = rememberScrollState()
-                AnimatedDropdownMenu(
-                    scrollState = menuScrollState,
-                    modifier = Modifier.scrollEdgeFade(menuScrollState, stableRenderTarget = true),
+                WhiteNoiseDropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
-                    shape = MenuDefaults.shape,
-                    border = amoledSurfaceBorderStroke(),
-                ) { surface ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.shared_media_save)) },
-                        onClick = {
-                            surface.close {
-                                menuOpen = false
-                                scope.launch {
-                                    val outcome =
-                                        runCatchingCancellable {
-                                            val file = fetchFile()
-                                            val saved =
-                                                saveDocumentWithFallback(
-                                                    context = context,
-                                                    source = file,
-                                                    fileName = row.reference.fileName,
-                                                    mediaType = row.reference.mediaType,
-                                                    fallback = documentSaveFallback,
-                                                )
-                                            check(saved) { "MediaStore save returned false" }
-                                        }
-                                    appState.presentMediaSaveOutcome(
-                                        outcome = outcome,
-                                        successTitleRes = R.string.shared_media_saved,
-                                        failureTitleRes = R.string.shared_media_save_failed,
-                                        operationCode = "MEDIA_LIBRARY_FILE_SAVE",
-                                    )
-                                }
-                            }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.shared_media_share)) },
-                        onClick = {
-                            surface.close {
-                                menuOpen = false
-                                scope.launch {
-                                    val sharedRow = row
-                                    runCatchingCancellable {
-                                        shareLibraryFile(
-                                            context = context,
-                                            accountRef = checkNotNull(controller.conversationAccountRef),
-                                            row = sharedRow,
-                                            chooserTitle = shareChooserTitle,
-                                            currentRow = {
-                                                currentRow.takeIf { controller.ownsRetainedForegroundPresentation }
-                                            },
-                                        ) {
-                                            attachmentSource(
-                                                controller,
-                                                sharedRow.messageIdHex,
-                                                sharedRow.attachmentIndex,
-                                                sharedRow.reference,
-                                                sharedRow.mine,
-                                            )
-                                        }
-                                    }.onFailure { error ->
-                                        appState.presentMediaLaunchFailure(
-                                            R.string.media_couldnt_open,
-                                            "MEDIA_LIBRARY_FILE_SHARE",
-                                            error,
+                    items =
+                        listOf(
+                            WhiteNoiseMenuItem(
+                                label = stringResource(R.string.shared_media_save),
+                                onClick = {
+                                    scope.launch {
+                                        val outcome =
+                                            runCatchingCancellable {
+                                                val file = fetchFile()
+                                                val saved =
+                                                    saveDocumentWithFallback(
+                                                        context = context,
+                                                        source = file,
+                                                        fileName = row.reference.fileName,
+                                                        mediaType = row.reference.mediaType,
+                                                        fallback = documentSaveFallback,
+                                                    )
+                                                check(saved) { "MediaStore save returned false" }
+                                            }
+                                        appState.presentMediaSaveOutcome(
+                                            outcome = outcome,
+                                            successTitleRes = R.string.shared_media_saved,
+                                            failureTitleRes = R.string.shared_media_save_failed,
+                                            operationCode = "MEDIA_LIBRARY_FILE_SAVE",
                                         )
                                     }
-                                }
-                            }
-                        },
-                    )
-                }
+                                },
+                            ),
+                            WhiteNoiseMenuItem(
+                                label = stringResource(R.string.shared_media_share),
+                                // The tab owns the share and it starts on the tap, so neither the menu's exit nor this
+                                // row scrolling away can cancel it. The row closes the menu itself, since a closing
+                                // item would run only after the exit animation.
+                                closesMenu = false,
+                                onClick = {
+                                    shares.start(row)
+                                    menuOpen = false
+                                },
+                            ),
+                        ),
+                )
             }
         }
     }
 }
-
-private fun SharedMediaRow.attachmentKey() = messageIdHex to attachmentIndex
-
-/** Streams a verified file under its original name while [currentRow] still identifies [row]. */
-internal suspend fun shareLibraryFile(
-    context: Context,
-    accountRef: String,
-    row: SharedMediaRow,
-    chooserTitle: String,
-    currentRow: () -> SharedMediaRow?,
-    source: suspend () -> AttachmentPlaintext,
-) = shareAttachmentExternally(
-    context = context,
-    accountRef = accountRef,
-    attachmentIndex = row.attachmentIndex,
-    reference = row.reference,
-    chooserTitle = chooserTitle,
-    isCurrent = { currentRow()?.attachmentKey() == row.attachmentKey() },
-    plaintext = source,
-)
 
 @Composable
 internal fun rememberRelativeTimestamp(recordedAt: ULong): String {

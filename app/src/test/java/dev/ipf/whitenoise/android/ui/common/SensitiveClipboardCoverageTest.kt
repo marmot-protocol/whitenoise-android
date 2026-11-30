@@ -103,7 +103,6 @@ class SensitiveClipboardCoverageTest {
                 "common/Clipboard.kt",
                 "common/ClipboardCopier.kt",
                 "conversation/messages/MessageBubble.kt",
-                "conversation/messages/MessageTextSelection.kt",
             )
         const val HELPER = "dev/ipf/whitenoise/android/ui/common/Clipboard.kt#copySensitiveToClipboard"
     }

@@ -28,7 +28,8 @@
         "anchor": "fun TranslationLanguagePicker(",
         "test_ids": [
           "SET-033",
-          "SET-036"
+          "SET-036",
+          "SET-089"
         ]
       },
       {

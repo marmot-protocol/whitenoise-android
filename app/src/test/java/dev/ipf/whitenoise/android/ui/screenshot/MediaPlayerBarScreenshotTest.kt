@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -152,7 +153,7 @@ class MediaPlayerBarScreenshotTest {
                             appState = appState,
                             searchOpen = false,
                             searchQuery = "",
-                            searchFocusRequester = FocusRequester(),
+                            searchFocusRequester = remember { FocusRequester() },
                             onSearchQueryChange = {},
                             onSearchOpen = {},
                             onSearchClose = {},

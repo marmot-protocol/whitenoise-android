@@ -103,7 +103,8 @@ internal suspend fun downloadNostrVideo(
 
 /**
  * Copies at most [maxBytes]; a longer stream is refused rather than truncated into a different file. Free space is
- * rechecked every few MiB, so an undeclared length cannot fill the volume past the app's reserve.
+ * checked before the first write and the observed headroom caps writes until the next check, which also runs every
+ * few MiB, so an undeclared length of any size cannot fill the volume past the app's reserve.
  */
 private suspend fun copyBounded(
     input: InputStream,
@@ -113,17 +114,19 @@ private suspend fun copyBounded(
 ) {
     val buffer = ByteArray(COPY_BUFFER_BYTES)
     var written = 0L
+    // Bytes that fit above the reserve as of the last check; zero forces a check before the first write.
+    var headroom = 0L
     while (true) {
         currentCoroutineContext().ensureActive()
         val read = input.read(buffer)
         if (read < 0) return
         written += read
         if (written > maxBytes) throw IOException("Referenced video exceeds the decoder input limit")
-        if (written / SPACE_CHECK_BYTES != (written - read) / SPACE_CHECK_BYTES &&
-            usableBytes() < FILE_BACKED_DISK_RESERVE_BYTES + read
-        ) {
-            throw IOException("Referenced video would fill the app's disk reserve")
+        if (read > headroom || written / SPACE_CHECK_BYTES != (written - read) / SPACE_CHECK_BYTES) {
+            headroom = usableBytes() - FILE_BACKED_DISK_RESERVE_BYTES
+            if (read > headroom) throw IOException("Referenced video would fill the app's disk reserve")
         }
+        headroom -= read
         output.write(buffer, 0, read)
     }
 }

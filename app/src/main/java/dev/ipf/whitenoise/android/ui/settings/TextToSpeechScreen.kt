@@ -31,12 +31,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceOption
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
 import dev.ipf.whitenoise.android.audio.tts.TtsVoiceUnavailableReason
 import dev.ipf.whitenoise.android.audio.tts.shouldReportNoTtsEngine
 import dev.ipf.whitenoise.android.state.TtsMediaMixVolume
-import dev.ipf.whitenoise.android.state.TtsRatePreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resolvedTtsEnginePackage
 import dev.ipf.whitenoise.android.state.selectTtsVoice
@@ -45,7 +45,8 @@ import dev.ipf.whitenoise.android.state.setTtsMediaMixVolume
 import dev.ipf.whitenoise.android.state.ttsEngineChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.SpeechChoiceEditor
+import dev.ipf.whitenoise.android.ui.common.SpeechChoicePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.group.TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -56,8 +57,9 @@ private enum class SpeechSetting { Engine, Voice, Rate, Volume }
 
 /**
  * Read Aloud: engine, voice and rate first, then the discovery status as a callout, then the auto-read and
- * speak-over-media preferences, then Refresh and Android's own speech settings. Every option list is a dialog
- * whose rows carry their own availability, because a listed voice can still be unselectable (M063, M064).
+ * speak-over-media preferences, then Refresh and Android's own speech settings. Engine, rate and volume are short
+ * radio dialogs and the voices a catalog page (#4094); every row carries its own availability, because a listed
+ * voice can still be unselectable (M063, M064). The rate's Custom editor opens inside its dialog.
  */
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -114,7 +116,7 @@ internal fun TextToSpeechScreen(
                                 title = stringResource(R.string.tts_settings_engine_title),
                                 onClick = { picker = SpeechSetting.Engine },
                                 explanation = stringResource(R.string.explanation_appearance_tts_engine),
-                                value = engineLabel ?: stringResource(R.string.theme_system),
+                                value = engineLabel ?: stringResource(R.string.tts_settings_engine_not_chosen),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_memory) },
                             )
                         }
@@ -247,24 +249,15 @@ internal fun TextToSpeechScreen(
             SpeechChoiceDialog(
                 title = stringResource(R.string.tts_settings_engine_title),
                 choices =
-                    engineChoice.engines.map { engine ->
-                        val trust =
-                            stringResource(
-                                if (engine.trust == EngineTrust.Local) {
-                                    R.string.tts_settings_engine_local
-                                } else {
-                                    R.string.tts_settings_engine_unknown
-                                },
-                            )
-                        SpeechChoice(engine.label, engine.packageName == resolvedPackage, trust) {
-                            picker = null
-                            appState.selectTtsEngine(engine.packageName)
-                        }
+                    speechEngineChoices(engineChoice, resolvedPackage) { enginePackage ->
+                        picker = null
+                        appState.selectTtsEngine(enginePackage)
                     },
                 onDismiss = { picker = null },
             )
+        // Voices are a catalog that can run to dozens of entries, so they get a page with Back (#4094).
         SpeechSetting.Voice ->
-            SpeechChoiceDialog(
+            SpeechChoicePage(
                 title = stringResource(R.string.tts_voice_title),
                 choices =
                     listOf(
@@ -289,23 +282,33 @@ internal fun TextToSpeechScreen(
             SpeechChoiceDialog(
                 title = stringResource(R.string.tts_settings_rate_title),
                 choices =
-                    listOf(
-                        SpeechChoice(stringResource(R.string.tts_settings_rate_system), rateOverride == null) {
+                    speechRateChoices(
+                        rateOverride = rateOverride,
+                        locale = locale,
+                        onPick = { rate ->
                             picker = null
-                            appState.setTtsRateOverride(null)
+                            appState.setTtsRateOverride(rate)
                         },
-                    ) +
-                        TtsRatePreferences.PRESET_RATES.map { rate ->
-                            SpeechChoice(ttsRateLabel(rate, locale), rateOverride == rate) {
-                                picker = null
-                                appState.setTtsRateOverride(rate)
-                            }
-                        } +
-                        SpeechChoice(stringResource(R.string.tts_rate_custom), isTtsCustomRate(rateOverride)) {
+                        onCustom = { customRateOpen = true },
+                    ),
+                onDismiss = {
+                    picker = null
+                    customRateOpen = false
+                },
+                editor =
+                    if (customRateOpen) {
+                        speechCustomRateEditor(
+                            initialRate = rateOverride ?: appState.ttsRatePreferences.resolvedRate(),
+                            locale = locale,
+                            onBack = { customRateOpen = false },
+                        ) { rate ->
                             picker = null
-                            customRateOpen = true
-                        },
-                onDismiss = { picker = null },
+                            customRateOpen = false
+                            appState.setTtsRateOverride(rate)
+                        }
+                    } else {
+                        null
+                    },
             )
         SpeechSetting.Volume ->
             SpeechChoiceDialog(
@@ -325,18 +328,35 @@ internal fun TextToSpeechScreen(
             )
         null -> Unit
     }
-    if (customRateOpen) {
-        SpeechCustomRateDialog(
-            initialRate = rateOverride ?: appState.ttsRatePreferences.resolvedRate(),
-            locale = locale,
-            onDismiss = { customRateOpen = false },
-            onRateSelected = {
-                appState.setTtsRateOverride(it)
-                customRateOpen = false
-            },
-        )
-    }
 }
+
+/**
+ * The Engine dialog's rows, each with its trust line, and Android's default engine also labelled "System default"
+ * (#4348). Only the engine Read Aloud uses ([resolvedPackage]) is selected. With none resolved, no engine is attached
+ * until one is chosen, so every row stays unselected. [onPick] receives the tapped engine's package.
+ */
+@Composable
+internal fun speechEngineChoices(
+    engineChoice: TtsEngineChoice,
+    resolvedPackage: String?,
+    onPick: (String) -> Unit,
+): List<SpeechChoice> =
+    engineChoice.engines.map { engine ->
+        val trust =
+            stringResource(
+                if (engine.trust == EngineTrust.Local) {
+                    R.string.tts_settings_engine_local
+                } else {
+                    R.string.tts_settings_engine_unknown
+                },
+            )
+        val systemDefault = engine.packageName == engineChoice.defaultPackage
+        SpeechChoice(
+            title = engine.label,
+            selected = engine.packageName == resolvedPackage,
+            subtitle = if (systemDefault) stringResource(R.string.tts_settings_engine_system_default, trust) else trust,
+        ) { onPick(engine.packageName) }
+    }
 
 /** One voice with its language and why it can or cannot be used. */
 @Composable
@@ -367,42 +387,46 @@ internal fun speechVoiceChoice(
     )
 }
 
-/** A rate outside the presets, typed and applied only when it parses inside the supported range. */
-@Suppress("FunctionNaming")
+/**
+ * The Speech rate dialog's Custom editor: a rate outside the presets, typed in place of the rows and applied through
+ * [onRateSelected] only when it parses inside the supported range. Back returns to the rows.
+ */
 @Composable
-private fun SpeechCustomRateDialog(
+private fun speechCustomRateEditor(
     initialRate: Float,
     locale: Locale,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onRateSelected: (Float) -> Unit,
-) {
+): SpeechChoiceEditor {
     val input = rememberTextFieldState(ttsRateInputValue(initialRate, locale))
     var attempted by remember { mutableStateOf(false) }
     val parsed = parseTtsRateInput(input.text.toString(), locale)
-    WhiteNoiseAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tts_rate_custom)) },
-        text = {
+    val invalidMessage = if (attempted && parsed == null) stringResource(R.string.tts_rate_custom_error) else null
+    val title = stringResource(R.string.tts_rate_custom)
+    return SpeechChoiceEditor(
+        title = title,
+        onBack = onBack,
+        content = {
             WhiteNoiseTextField(
                 state = input,
                 modifier = Modifier.fillMaxWidth().testTag("speech.custom_rate"),
                 label = { Text(stringResource(R.string.tts_settings_rate_title)) },
                 supportingText = { Text(stringResource(R.string.tts_rate_custom_error)) },
-                errorMessage =
-                    if (attempted && parsed == null) stringResource(R.string.tts_rate_custom_error) else null,
+                errorMessage = invalidMessage,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 lineLimits = TextFieldLineLimits.SingleLine,
             )
         },
-        confirmButton = {
+        confirm = {
             TextButton(
                 onClick = {
                     attempted = true
                     parsed?.let { rate -> close { onRateSelected(rate) } }
                 },
+                enabled = acceptsInput,
+                modifier = Modifier.testTag("speech.custom_rate.apply"),
             ) { Text(stringResource(R.string.tts_rate_apply)) }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -425,10 +449,21 @@ private fun ttsStatusRes(
         shouldReportNoTtsEngine(appState.ttsResolution) ->
             SpeechStatus(R.string.speech_no_engine, R.drawable.ic_warning)
         !appState.ttsDiscoveryComplete -> SpeechStatus(R.string.speech_discovering, R.drawable.ic_info)
+        needsSpeechEngineChoice(appState.ttsEngineChoice(), appState.resolvedTtsEnginePackage()) ->
+            SpeechStatus(R.string.speech_choose_engine, R.drawable.ic_info)
         hasUnavailableTtsVoiceCatalog(voiceResolution) ->
             SpeechStatus(R.string.tts_voice_unavailable, R.drawable.ic_warning)
         else -> null
     }
+
+/**
+ * True when engines are installed but none resolves: several engines, an Android default that is not a known
+ * on-device engine and no saved choice. No engine is attached then, so Read Aloud waits for the person to choose.
+ */
+internal fun needsSpeechEngineChoice(
+    engineChoice: TtsEngineChoice,
+    resolvedPackage: String?,
+): Boolean = engineChoice.engines.isNotEmpty() && resolvedPackage == null
 
 /** Hands off to Android's own speech settings, falling back to the settings root. */
 private fun openSpeechSettings(context: android.content.Context): Boolean =

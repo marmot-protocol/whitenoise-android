@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarSlotLayout.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerToolbarSlotLayout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarSlotLayout.kt",
+        "anchor": "fun ComposerToolbarSlotLayout(",
+        "test_ids": [
+          "CON-051"
+        ]
+      },
+      {
+        "surface": "Modifier.composerSlotEntrance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarSlotLayout.kt",
+        "anchor": "fun Modifier.composerSlotEntrance(",
+        "test_ids": [
+          "CON-051"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

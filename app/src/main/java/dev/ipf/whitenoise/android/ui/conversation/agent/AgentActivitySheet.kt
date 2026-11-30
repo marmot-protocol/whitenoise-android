@@ -1,0 +1,303 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.StateContent
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
+import dev.ipf.whitenoise.android.ui.settings.SettingsLink
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
+
+/** Keeps the sheet and action progress bound to the account's current conversation. */
+@Composable
+internal fun rememberConversationAgentActivity(controller: ConversationController): ConversationAgentActivity {
+    val timeline = controller.timeline
+    val hasActivity = remember(controller) { mutableStateOf(false) }
+    val windowHasActivity = remember(timeline) { timeline.any { it.projected?.agentItem != null } }
+    if (windowHasActivity) SideEffect { hasActivity.value = true }
+    val showShortcut = windowHasActivity || hasActivity.value
+    // The entry keeps naming the agents it last saw while the viewport moves past their rows.
+    val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
+    val windowAgents =
+        remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
+    if (windowAgents.isNotEmpty()) SideEffect { agents.value = windowAgents.distinct() }
+    val open = remember(controller) { mutableStateOf(false) }
+    val logOpen = remember(controller) { mutableStateOf(false) }
+    val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
+    val progress = rememberAgentRequestProgress(controller)
+    val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
+    ObserveAgentSettlements(controller, progress, projected)
+    ObserveAgentSettlementEvents(controller, progress)
+    return remember(controller, showShortcut) {
+        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress)
+    }
+}
+
+@Stable
+internal class ConversationAgentActivity(
+    private val controller: ConversationController,
+    private val showShortcut: Boolean,
+    private val agents: State<List<String>>,
+    private val open: MutableState<Boolean>,
+    private val logOpen: MutableState<Boolean>,
+    private val threadPath: MutableState<List<String>>,
+    val requestProgress: AgentRequestProgress,
+) {
+    val headerSlots: Int get() = if (showShortcut) 1 else 0
+
+    /** Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview. */
+    fun show() {
+        threadPath.value = emptyList()
+        logOpen.value = false
+        open.value = true
+    }
+
+    /**
+     * Opens the sheet on the task's thread, pushing it onto the thread path or popping back to it when it is already on
+     * the path.
+     */
+    fun showThread(taskId: String) {
+        val path = threadPath.value
+        val existingIndex = path.indexOf(taskId)
+        threadPath.value = if (existingIndex < 0) path + taskId else path.take(existingIndex + 1)
+        logOpen.value = true
+        open.value = true
+    }
+
+    /** Shows the activity shortcut when enabled, calling `onOpen` before opening the sheet at the top level. */
+    @Composable
+    fun ActivityButton(onOpen: () -> Unit) {
+        if (showShortcut) {
+            AgentActivityButton(entryLabel()) {
+                onOpen()
+                show()
+            }
+        }
+    }
+
+    /** Names the agent the entry opens, "Agents in this chat" for several, or the log before any agent is seen. */
+    @Composable
+    fun entryLabel(): String = agentEntryLabel(agents.value, controller)
+
+    /**
+     * Keeps the sheet in the current chat's composition and action scope. It opens on the agents' overview, which
+     * pushes the log; a chat whose agents have no session item shows the log directly, as before.
+     */
+    @Composable
+    fun ActivitySheet(
+        appState: WhiteNoiseAppState,
+        readOnly: Boolean,
+    ) {
+        if (open.value && controller.ownsRetainedForegroundPresentation) {
+            val taskId = threadPath.value.lastOrNull()
+            val load = rememberAgentOverviews(appState, controller, agents.value)
+            val overviews = load.overviews
+            val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
+            AgentActivitySheet(
+                title = sheetTitle(taskId, showLog, overviews, controller),
+                onClose = {
+                    open.value = false
+                    logOpen.value = false
+                    threadPath.value = emptyList()
+                },
+                onBack =
+                    when {
+                        taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
+                        logOpen.value && !overviews.isNullOrEmpty() -> ({ logOpen.value = false })
+                        else -> null
+                    },
+            ) {
+                val sheetReadOnly = readOnly || controller.group.pendingConfirmation
+                AgentSheetBody(load, showLog, taskId, appState, controller, sheetReadOnly) { logOpen.value = true }
+            }
+        }
+    }
+
+    @Composable
+    private fun sheetTitle(
+        taskId: String?,
+        showLog: Boolean,
+        overviews: List<AgentOverview>?,
+        controller: ConversationController,
+    ): String =
+        when {
+            taskId != null -> stringResource(R.string.agent_thread_title)
+            showLog -> stringResource(R.string.agent_activity)
+            else -> agentEntryLabel(overviews?.map { it.agentPubkeyHex } ?: agents.value, controller)
+        }
+}
+
+/** The thread or log when [showLog], the loading state until the overviews are read, otherwise the overview. */
+@Composable
+private fun AgentSheetBody(
+    load: AgentOverviewLoad,
+    showLog: Boolean,
+    taskId: String?,
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    readOnly: Boolean,
+    onOpenLog: () -> Unit,
+) {
+    val overviews = load.overviews
+    when {
+        showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
+        overviews == null ->
+            AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
+        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog)
+    }
+}
+
+/** "Codex agent" for one agent, "Agents in this chat" for several, and "Agent activity" before any is known. */
+@Composable
+private fun agentEntryLabel(
+    agents: List<String>,
+    controller: ConversationController,
+): String =
+    when (agents.size) {
+        0 -> stringResource(R.string.agent_activity)
+        1 -> {
+            val name = controller.appState.displayNameForAccount(controller.conversationAccountRef, agents.single())
+            stringResource(R.string.agent_entry, name)
+        }
+        else -> stringResource(R.string.agent_entry_several)
+    }
+
+/** One stable entry point, independent of the number or state of incoming agent steps, named by [label]. */
+@Composable
+internal fun AgentActivityButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        Icon(painter = painterResource(R.drawable.ic_ai_agents), contentDescription = label)
+    }
+}
+
+/** Provides an entry point from Chat details even when no agent rows are loaded, titled like the top bar's. */
+internal fun SettingsGroupScope.agentActivityDetailsRow(
+    title: String?,
+    onOpen: () -> Unit,
+) {
+    row("agent_activity") { context ->
+        SettingsLink(
+            context = context,
+            title = title ?: stringResource(R.string.agent_activity),
+            onClick = onOpen,
+            leading = { SettingsLeadingIcon(R.drawable.ic_ai_agents) },
+        )
+    }
+}
+
+/**
+ * Presents the agents' overview or the activity log under [title] without changing the chat's scroll position. [onBack]
+ * goes up one level, from a subagent thread or from the log to the overview, from the header's Back and from system
+ * Back; Close dismisses the whole sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AgentActivitySheet(
+    title: String,
+    onClose: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    WhiteNoiseModalBottomSheet(onDismissRequest = onClose, containerColor = amoledSheetContainerColor()) {
+        BackHandler(enabled = onBack != null) { onBack?.invoke() }
+        WhiteNoiseSheetHeader(title, onClose = onClose, onBack = onBack)
+        content()
+    }
+}
+
+/** Opens at the latest loaded turn, with older retained events above it. */
+@Composable
+internal fun AgentActivityList(
+    rows: List<TimelineMessage>,
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    readOnly: Boolean,
+    activeSessions: Map<String, String> = emptyMap(),
+) {
+    val account = controller.conversationAccountRef
+    val latestTurn = rows.indexOfLast { it.projected?.agentItem?.itemType == "turn" }
+    val answeredBy = rememberAgentAnswerAttribution(controller, rows)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = latestTurn.coerceAtLeast(0))
+    WhiteNoiseLazyColumn(
+        state = state,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = LocalWindowInfo.current.containerDpSize.height * SHEET_LIST_HEIGHT_SHARE),
+        contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.Section, vertical = WhiteNoiseSpacing.Related),
+    ) {
+        itemsIndexed(rows, key = { _, row -> row.presentationId }) { index, row ->
+            val item = remember(row) { AgentItemReader.read(row.record, row.projected) }
+            if (item == null) {
+                row.projected?.let { AgentThreadMessage(it, appState.displayNameForAccount(account, it.sender)) }
+            } else {
+                val previous = rows.getOrNull(index - 1)
+                val showSenderName =
+                    item.body is AgentItemBody.Turn ||
+                        !item.agentPubkeyHex.equals(previous?.record?.sender, ignoreCase = true)
+                AgentItemTimelineRow(
+                    agentItem = item,
+                    controller = controller,
+                    appState = appState,
+                    context =
+                        AgentItemRowContext(
+                            showSenderName = showSenderName,
+                            readOnly = readOnly,
+                            sessionControls = row.id == activeSessions[row.record.sender],
+                            threadTaskId = item.rowId.takeIf { (item.body as? AgentItemBody.Task)?.kind == "subagent" },
+                            answeredBy = answeredBy[row.id]?.let { appState.displayNameForAccount(account, it) },
+                        ),
+                )
+            }
+        }
+    }
+}
+
+internal const val SHEET_LIST_HEIGHT_SHARE = 0.7f
+
+/**
+ * The shared state layout for a stretch of the chat that holds no agent activity. A centered, muted message
+ * rather than a headline, since it is a one-line note at the foot of a short sheet.
+ */
+@Composable
+internal fun AgentActivityEmpty(modifier: Modifier = Modifier) {
+    StateContent(
+        modifier = modifier.fillMaxWidth().padding(WhiteNoiseSpacing.Section),
+        message = stringResource(R.string.agent_activity_empty),
+    )
+}

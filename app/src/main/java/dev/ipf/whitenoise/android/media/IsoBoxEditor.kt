@@ -140,12 +140,21 @@ internal class IsoBoxEditor(
         }
     }
 
-    /** Whether every entry of a `dref` is self-contained. Any other entry names a file outside this one. */
-    fun dataReferencesSelfContained(dref: IsoBox): Boolean {
+    /**
+     * Zeroes everything after the version and flags of each self-contained `dref` entry, where a writer may still
+     * leave the source file's location, and keeps every entry's size. Returns whether every entry is self-contained.
+     * Any other entry names a file outside this one.
+     */
+    fun scrubDataReferences(dref: IsoBox): Boolean {
         var selfContained = true
         forEachEntry(dref) { entry ->
             if (entry.payloadSize < FULL_BOX_FIELDS) malformedVideo()
-            if (reader.u32(entry.payload) and SELF_CONTAINED_FLAG == 0L) selfContained = false
+            if (reader.u32(entry.payload) and SELF_CONTAINED_FLAG == 0L) {
+                selfContained = false
+            } else if (entry.payloadSize > FULL_BOX_FIELDS) {
+                reader.store.zero(entry.payload + FULL_BOX_FIELDS, entry.payloadSize - FULL_BOX_FIELDS)
+                zeroedFields += 1
+            }
         }
         return selfContained
     }

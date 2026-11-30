@@ -10,6 +10,14 @@
         "test_ids": [
           "MSG-023"
         ]
+      },
+      {
+        "surface": "Started shell Activities feed the retained chat list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShellProcessState.kt",
+        "anchor": "fun observeChatListHost(lifecycle: Lifecycle)",
+        "test_ids": [
+          "CHL-015"
+        ]
       }
     ]
   },

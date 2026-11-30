@@ -69,6 +69,21 @@ class BootstrapSplashHandoffTest {
         )
     }
 
+    /** The splash waits on bootstrap, so the first composition must not delay its start. */
+    @Test
+    fun bootstrapStartsBeforeTheFirstComposition() {
+        val onCreate =
+            mainActivitySource()
+                .substringAfter("override fun onCreate(savedInstanceState: Bundle?)")
+                .substringBefore("\n    }\n")
+        val bootstrapIndex = onCreate.indexOf("appState.bootstrap()")
+        val amberIndex = onCreate.indexOf("registerAmberSignerLauncher()")
+
+        assertTrue("onCreate must start bootstrap", bootstrapIndex >= 0)
+        assertTrue("bootstrap may need the Amber launcher", amberIndex in 0 until bootstrapIndex)
+        assertTrue(bootstrapIndex < onCreate.indexOf("installComposeContent()"))
+    }
+
     @Test
     fun splashDeadlineStartsBeforeActivityAndApplicationSetup() {
         val source = mainActivitySource()

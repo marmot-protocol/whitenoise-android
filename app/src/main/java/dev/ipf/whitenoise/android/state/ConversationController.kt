@@ -923,6 +923,7 @@ class ConversationController(
             scope = controllerScope,
             warmProfiles = { senders -> appState.warmProfilePresentationsBlocking(senders) },
             warmEventCards = { work -> eventCardPresentation.warmInitialEventCards(work) },
+            warmDisplayThumbnails = { targets -> warmInitialDisplayThumbnails(targets) },
             onReady = {
                 // Rows and the readiness flag change together, so the opened route never sees a held page.
                 releaseInitialPageEventCardHold()
@@ -2960,7 +2961,7 @@ class ConversationController(
         get() = hasMoreAfter
 
     /** Pages the subscription window older; true when the window actually advanced. */
-    suspend fun loadOlderTimelinePage(): Boolean = loadOlderPage()
+    suspend fun loadOlderTimelinePage(anchorMessageIdHex: String? = null): Boolean = loadOlderPage(anchorMessageIdHex)
 
     /** Pages the subscription window newer; true when the window actually advanced. */
     suspend fun loadNewerTimelinePage(origin: PagingOrigin = PagingOrigin.EXPLICIT): Boolean = loadNewerPage(origin)
