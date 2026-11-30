@@ -79,6 +79,15 @@ internal class BlockListMirror {
     /** Whether [userAccountIdHex] is blocked by the bound account. */
     fun isBlocked(userAccountIdHex: String): Boolean = userAccountIdHex.lowercase(Locale.ROOT) in blockedIds
 
+    /** [accountRef]'s answer for [userAccountIdHex] once this mirror holds that account's list, else null. */
+    fun blockedOrNull(
+        accountRef: String?,
+        userAccountIdHex: String?,
+    ): Boolean? {
+        val bound = accountRef != null && accountRef == this.accountRef && revision != null
+        return if (bound && userAccountIdHex != null) isBlocked(userAccountIdHex) else null
+    }
+
     /** Replaces any running mirror with one bound to [accountRef]; a null account only stops the current one. */
     fun bind(
         accountRef: String?,
@@ -212,6 +221,6 @@ internal suspend fun resolveBlockedState(
     userAccountIdHex: String,
     read: suspend () -> Boolean,
 ): Boolean? {
-    if (mirror.accountRef == accountRef && mirror.revision != null) return mirror.isBlocked(userAccountIdHex)
+    mirror.blockedOrNull(accountRef, userAccountIdHex)?.let { return it }
     return runCatchingCancellable { read() }.getOrNull()
 }
