@@ -25,6 +25,8 @@ internal data class AgentItemActions(
     val status: AgentRequestStatus = AgentRequestStatus.Idle,
     val onSend: (AgentRequest) -> Unit = {},
     val sessionControls: Boolean = false,
+    /** True only in a chat of the viewer and the agent alone, the one place a secret answer may be typed (D-041). */
+    val secretAnswers: Boolean = false,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 }

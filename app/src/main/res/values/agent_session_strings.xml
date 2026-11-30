@@ -73,6 +73,23 @@
     <string name="agent_question_reply_in_chat">Reply in the chat to answer.</string>
     <!-- The answer is secret and cannot be sent through the chat. -->
     <string name="agent_question_secret">Answer it at the terminal.</string>
+    <!-- Shown under a secret question the viewer may answer: only the agent is in this chat, but history keeps the answer. -->
+    <string name="agent_question_secret_kept">Only you and the agent are in this chat, and it keeps your answer in its history.</string>
+    <!-- Hint for a secret answer, typed only in a chat of the viewer and the agent alone. -->
+    <string name="agent_question_secret_hint">Your answer (private to this chat)</string>
+    <!-- The plain text sent with, and shown for, a secret answer; it never repeats the answer itself. -->
+    <string name="agent_question_answered_secret">Answered</string>
+    <!-- Above the composer while one agent waits for the viewer. %1$s is the agent's name. -->
+    <string name="agent_needs_you">%1$s needs you</string>
+    <!-- Above the composer while several approvals or questions wait. %1$d is how many. -->
+    <plurals name="agent_needs_you_many">
+        <item quantity="one">%1$d request needs you</item>
+        <item quantity="other">%1$d requests need you</item>
+    </plurals>
+    <!-- Button that scrolls the chat to the oldest waiting approval or question. -->
+    <string name="agent_needs_you_review">Review</string>
+    <!-- Accessibility name of that button. %1$s is the agent's name. -->
+    <string name="agent_needs_you_review_description">Review the request from %1$s</string>
     <!-- A question that was answered. %1$s lists the answers. -->
     <string name="agent_question_answered">Answered: %1$s</string>
     <string name="agent_answered_by">Answered by %1$s</string>

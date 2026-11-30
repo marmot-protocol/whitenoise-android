@@ -3336,6 +3336,7 @@ internal fun ConversationScreen(
             bottomBar = {
                 ConversationBottomBarFrame(routeMorph, density.heldImeBottomDp(presentedImeBottom), translator) {
                     ConversationBottomBar(
+                        onReviewAgentItem = { messageId -> messageNavigator.scrollToSearchMatch(messageId) },
                         onCustomizeComposer = {
                             settingsMotion.launchFromComposer(
                                 captureMenuImeBackdrop(displayedMenuImeBottom, imeInsets.getBottom(density)),

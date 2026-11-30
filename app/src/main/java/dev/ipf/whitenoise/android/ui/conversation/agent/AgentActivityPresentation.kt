@@ -136,7 +136,13 @@ private fun questionTitle(
     return when {
         item.state == AgentItemState.Cancelled -> stringResource(R.string.agent_question_closed)
         answers != null ->
-            stringResource(R.string.agent_question_answered, agentAnswerSummary(question.questions, answers))
+            agentAnswerSummary(question.questions, answers).let { summary ->
+                if (summary.isEmpty()) {
+                    stringResource(R.string.agent_question_answered_secret)
+                } else {
+                    stringResource(R.string.agent_question_answered, summary)
+                }
+            }
         else -> item.title
     }
 }

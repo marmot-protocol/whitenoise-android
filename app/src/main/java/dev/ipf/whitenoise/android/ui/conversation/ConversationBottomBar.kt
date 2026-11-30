@@ -28,10 +28,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
@@ -61,6 +64,7 @@ internal fun ConversationBottomBar(
     compactHeight: Boolean = false,
     // Opens the full-screen composer settings route owned by the conversation screen.
     onCustomizeComposer: (() -> Unit)? = null,
+    onReviewAgentItem: (String) -> Unit = {},
     dictationControlsVisible: Boolean = true,
     dictationOriginVisible: Boolean = dictationControlsVisible,
     selectionMode: Boolean,
@@ -237,6 +241,14 @@ internal fun ConversationBottomBar(
                             controller.editingMessageId?.let { id ->
                                 controller.timeline.firstOrNull { it.record.messageIdHex == id }?.record
                             }
+                        val workingAgents = rememberWorkingAgentTurns(controller, appState)
+                        AgentRunningBar(
+                            waiting = rememberAgentWaitingItems(controller),
+                            working = workingAgents,
+                            controller = controller,
+                            appState = appState,
+                            onReview = onReviewAgentItem,
+                        )
                         ExplainAboveComposer {
                             ComposerBar(
                                 conversationEmoji =
@@ -288,7 +300,7 @@ internal fun ConversationBottomBar(
                                 attachmentSheetState = composerAttachmentSheet,
                                 attachmentContent = attachmentContent,
                                 hasPendingAttachments = hasPendingAttachments,
-                                agentStop = rememberComposerStopAction(controller, appState),
+                                agentStop = rememberComposerStopAction(workingAgents, controller, appState),
                                 agentSelector = rememberAgentComposerSelector(appState, controller, agentActivity),
                                 attachmentsPreparing = attachmentsPreparing,
                                 onSendAttachments = onSendAttachments,

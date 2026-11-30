@@ -25,20 +25,26 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 import kotlinx.coroutines.delay
 
 /**
- * The turn the composer's Stop interrupts, or null when the viewer cannot send controls or no agent is working.
- * Each agent counts only its latest turn in [items], which are in timeline order, oldest first; of those still open,
- * the most recent wins.
+ * Every turn Stop can interrupt, most recent first, or none when the viewer cannot send controls. Each agent counts only
+ * its latest turn in [items], which are in timeline order, oldest first; of those, only the open ones remain.
  */
-internal fun composerStopTurn(
+internal fun composerStopTurns(
     items: List<AgentItem>,
     canSendControls: Boolean,
-): AgentItem? =
+): List<AgentItem> =
     items
         .takeIf { canSendControls }
         ?.asReversed()
         ?.filter { it.body is AgentItemBody.Turn }
         ?.distinctBy { it.agentPubkeyHex.lowercase() }
-        ?.firstOrNull { it.state.isOpen }
+        ?.filter { it.state.isOpen }
+        .orEmpty()
+
+/** The turn the composer's Stop interrupts: the most recent of [composerStopTurns]. */
+internal fun composerStopTurn(
+    items: List<AgentItem>,
+    canSendControls: Boolean,
+): AgentItem? = composerStopTurns(items, canSendControls).firstOrNull()
 
 /**
  * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
@@ -56,15 +62,14 @@ internal fun mergeAgentTurns(
 }
 
 /**
- * Stop for the composer from the turns in the chat's loaded timeline and each seen agent's latest turn, which can sit
- * outside that window. It sends the turn line's interrupt through the same retained request progress, so the turn line
- * and the composer read Stopping together.
+ * The turns of agents working now, most recent first, from the chat's loaded timeline and each seen agent's latest turn,
+ * which can sit outside that window.
  */
 @Composable
-internal fun rememberComposerStopAction(
+internal fun rememberWorkingAgentTurns(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-): ComposerStopAction? {
+): List<AgentItem> {
     val timeline = controller.timeline
     val windowTurns =
         remember(timeline) {
@@ -79,7 +84,21 @@ internal fun rememberComposerStopAction(
     if (!seenAgents.value.containsAll(windowAgents)) SideEffect { seenAgents.value += windowAgents }
     val latestTurns by rememberLatestAgentTurns(controller, appState, seenAgents.value + windowAgents, timeline)
     val canSendControls = controller.canSendMessages && !controller.group.pendingConfirmation
-    val turn = composerStopTurn(mergeAgentTurns(windowTurns, latestTurns), canSendControls) ?: return null
+    return composerStopTurns(mergeAgentTurns(windowTurns, latestTurns), canSendControls)
+}
+
+/**
+ * Stop for the composer while exactly one agent works. With several, [AgentRunningBar] names each and offers its own
+ * Stop, so the disc does not guess. It sends the turn line's interrupt through the same retained request progress, so
+ * the turn line and the composer read Stopping together.
+ */
+@Composable
+internal fun rememberComposerStopAction(
+    turns: List<AgentItem>,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): ComposerStopAction? {
+    val turn = turns.singleOrNull() ?: return null
     val progress = rememberAgentRequestProgress(controller)
     val sender = rememberAgentRequestSender(turn, controller, appState, progress)
     val stopWords = stringResource(R.string.agent_turn_stop)

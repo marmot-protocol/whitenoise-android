@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +30,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -37,6 +41,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -57,7 +62,9 @@ internal fun AgentQuestionCard(
     val typing = remember(item.rowId) { HashMap<String, TextFieldState>() }
     question.questions.forEach { typing.getOrPut(it.id, ::TextFieldState) }
     val typed = question.questions.associate { it.id to typing.getValue(it.id).text.toString() }
-    val answerable = !question.answerViaMessage && question.questions.none { it.secret } && actions.enabled
+    val secretBlocked = question.questions.any { it.secret } && !actions.secretAnswers
+    val secretWords = stringResource(R.string.agent_question_answered_secret)
+    val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
     AgentWaitingCard(modifier) {
         question.questions.forEach { asked ->
             AgentAskedQuestion(
@@ -67,6 +74,7 @@ internal fun AgentQuestionCard(
                 controls =
                     AgentAskedControls(
                         enabled = answerable && actions.canSend,
+                        secretTyping = actions.secretAnswers,
                         onSelect = { optionId ->
                             selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
                         },
@@ -74,8 +82,10 @@ internal fun AgentQuestionCard(
             )
         }
         when {
-            question.questions.any { it.secret } -> AgentQuestionNote(stringResource(R.string.agent_question_secret))
+            secretBlocked || question.answerViaMessage && question.questions.any { it.secret } ->
+                AgentQuestionNote(stringResource(R.string.agent_question_secret))
             question.answerViaMessage -> AgentQuestionNote(stringResource(R.string.agent_question_reply_in_chat))
+            question.questions.any { it.secret } -> AgentQuestionNote(stringResource(R.string.agent_question_secret_kept))
         }
         AgentRequestStatusLabel(actions)
         if (answerable) {
@@ -87,8 +97,17 @@ internal fun AgentQuestionCard(
                     enabled = actions.canSend && answers != null,
                     onClick = {
                         answers?.let {
-                            val words = agentAnswerSummary(question.questions, it)
+                            // A secret answer never reaches the plain rendering every member reads (D-041).
+                            val words =
+                                if (question.questions.any { asked -> asked.secret }) {
+                                    secretWords
+                                } else {
+                                    agentAnswerSummary(question.questions, it)
+                                }
                             actions.onSend(AgentRequest.Questions(it, words = words))
+                            question.questions.filter { asked -> asked.secret }.forEach { asked ->
+                                typing.getValue(asked.id).clearText()
+                            }
                         }
                     },
                 )
@@ -104,6 +123,7 @@ private class AgentAskedAnswer(
 
 private class AgentAskedControls(
     val enabled: Boolean,
+    val secretTyping: Boolean,
     val onSelect: (String) -> Unit,
 )
 
@@ -125,8 +145,8 @@ private fun toggled(
 }
 
 /**
- * Renders one asked question with its header, choice hint, option pills and, unless the answer is secret, a free-text
- * field.
+ * Renders one asked question with its header, choice hint, option pills and a free-text field, obscured when the
+ * answer is secret.
  */
 @Composable
 private fun AgentAskedQuestion(
@@ -173,7 +193,24 @@ private fun AgentAskedQuestion(
                 }
             }
         }
-        if (asked.allowText && !asked.secret) {
+        if (asked.allowText && asked.secret) {
+            // Obscured and kept out of the keyboard's suggestions; the answer is sent only to the agent's chat.
+            if (controls.secretTyping) {
+                WhiteNoiseSecureTextField(
+                    state = answer.text,
+                    enabled = controls.enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.agent_question_secret_hint)) },
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done,
+                        ),
+                )
+            }
+        } else if (asked.allowText) {
             WhiteNoiseTextField(
                 state = answer.text,
                 enabled = controls.enabled,

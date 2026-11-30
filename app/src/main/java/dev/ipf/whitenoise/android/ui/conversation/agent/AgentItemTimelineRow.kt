@@ -52,6 +52,7 @@ internal fun AgentItemTimelineRow(
             status = requests.status,
             onSend = requests::send,
             sessionControls = context.sessionControls,
+            secretAnswers = controller.membersLoaded && controller.memberCount == 2,
         )
     if (agentItemLayout(agentItem) == AgentItemLayout.Session) {
         AgentItemContent(agentItem, actions)
