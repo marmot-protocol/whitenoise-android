@@ -258,7 +258,8 @@ private fun hostOf(beforeQuery: String): String? {
         }
     val validPort = port.isEmpty() || (port[0] == ':' && port.drop(1).all { it in '0'..'9' })
     if (!validHost || !validPort) return null
-    return host.trimEnd('.').takeIf { it.isNotEmpty() }?.map(::asciiLower)?.joinToString("")
+    val name = host.trimEnd('.')
+    return name.takeIf { it.isNotEmpty() }?.map(::asciiLower)?.joinToString("")
 }
 
 /** Whether [host] is [domain] or one of its subdomains. */

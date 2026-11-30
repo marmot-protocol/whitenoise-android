@@ -65,10 +65,12 @@ internal class ComposerTrackingLinks(
     fun clearAccepted(
         textState: ComposerTextState,
         token: ComposerAcceptanceToken,
-    ): Boolean =
-        textState.clearAccepted(token).also { cleared ->
-            if (cleared || textState.valueState.value.text.isEmpty()) keep = false
-        }
+    ): Boolean {
+        val cleared = textState.clearAccepted(token)
+        val field = textState.valueState.value
+        if (cleared || field.text.isEmpty()) keep = false
+        return cleared
+    }
 }
 
 /**
