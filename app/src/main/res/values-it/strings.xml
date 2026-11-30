@@ -764,7 +764,7 @@
     <string name="size">Dimensioni</string>
     <string name="bytes_count">%1$d byte</string>
     <string name="local">Locale</string>
-    <string name="relay">Relè</string>
+    <string name="relay">Relay</string>
     <string name="unknown">Gruppo sconosciuto</string>
     <string name="unknown_publish_time">Orario di pubblicazione sconosciuto</string>
     <string name="send_to_self">Invia a se stesso</string>
@@ -788,7 +788,7 @@
     <string name="runtime">Durata</string>
     <string name="active_account">Conto attivo</string>
     <string name="accounts">Conti</string>
-    <string name="bootstrap_relays">Relè di bootstrap</string>
+    <string name="bootstrap_relays">Relay di bootstrap</string>
     <string name="none">nessuno</string>
     <string name="waiting_for_events">In attesa degli eventi.</string>
     <string name="notification_channel_messages">Messaggi</string>
@@ -850,8 +850,8 @@
     <string name="toast_identity_created">Identità creata</string>
     <string name="toast_couldnt_create_identity">Impossibile creare l’identità</string>
     <string name="toast_identity_imported">Identità importata</string>
-    <string name="toast_relay_list_updated">Elenco relè aggiornato</string>
-    <string name="toast_relay_update_failed">Aggiornamento del relè non riuscito</string>
+    <string name="toast_relay_list_updated">Elenco relay aggiornato</string>
+    <string name="toast_relay_update_failed">Aggiornamento del relay non riuscito</string>
     <string name="error_remove_invalid_relay_urls_first">Rimuovi prima gli URL relay non validi.</string>
     <string name="error_no_safe_key_package_source_relay">Non è disponibile alcun relay di origine sicuro. Aggiorna i pacchetti chiavi e riprova.</string>
     <string name="error_couldnt_verify_relay_hosts">Impossibile verificare gli host dei relay. Controlla la connessione e riprova.</string>

@@ -1375,6 +1375,8 @@ class LocalizationResourceTest {
                     setOf(
                         // "emoji" is the loan word used for emoji counts in this locale.
                         "emoji_sets_item_count",
+                        // "Relay" is the loan word Italian uses for relays everywhere else in the app.
+                        "relay",
                         // "sticker" is the established Italian term in messaging apps.
                         "sticker",
                         "sticker_alt",
