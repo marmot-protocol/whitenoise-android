@@ -13,7 +13,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -76,7 +78,7 @@ internal class SettingsCardMorph(
     private var fan = false
     private var gather: Rect? = null
     private var secureHolds = 0
-    var captureContent = true
+    var captureContent by mutableStateOf(true)
 
     /** The top-level Settings frame a host's container closes with; purged by every secure hold. */
     internal val routeSnapshot = SettingsCardSnapshot()
@@ -567,6 +569,7 @@ internal fun Modifier.settingsCardMorphHost(
                 }
             }
         }.drawWithContent { with(morph) { drawMorph(colors) } }
+        .settingsPageCaptureAtRest(morph)
         // Full-screen pages already transform during draw and always have unit page alpha.
         // An extra retained layer here can hide nested redraws from an ancestor's recorder.
         .then(if (morph.page == null) Modifier.graphicsLayer { alpha = morph.pageAlpha() } else Modifier)
