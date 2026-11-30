@@ -116,10 +116,15 @@ internal fun FirstRunSocialAction(
     }
 }
 
-private fun FirstRunChatHandoff.belongsTo(app: WhiteNoiseAppState): Boolean =
-    runtime == app.runtimeGeneration && account.label == app.activeAccountRef
+private fun FirstRunChatHandoff.belongsTo(app: WhiteNoiseAppState): Boolean {
+    val sameRuntime = runtime == app.runtimeGeneration
+    return sameRuntime && account.label == app.activeAccountRef
+}
 
-private fun FirstRunChatHandoff.mayPresent(app: WhiteNoiseAppState, chatsActive: () -> Boolean): Boolean =
+private fun FirstRunChatHandoff.mayPresent(
+    app: WhiteNoiseAppState,
+    chatsActive: () -> Boolean,
+): Boolean =
     belongsTo(app) &&
         app.appInForeground &&
         !app.appLock.screenVisible &&

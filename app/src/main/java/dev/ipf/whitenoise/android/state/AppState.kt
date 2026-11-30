@@ -4002,8 +4002,9 @@ class WhiteNoiseAppState private constructor(
     /** Creates and contains a native identity before publishing it as the active Android account. */
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
 
-    internal fun connectFirstRun(action: FirstRunAction) =
+    internal fun connectFirstRun(action: FirstRunAction) {
         firstRunChats.connect(action, this, profileSignUp) { phase = AppPhase.Ready }
+    }
 
     /** Activates a newly created identity and invalidates older account-list reads atomically. */
     private suspend fun activateCreatedIdentity(
@@ -5524,8 +5525,7 @@ class WhiteNoiseAppState private constructor(
             // Stop the local sink before a revoke/save, including a failed native update.
             DictationDiagnostics.setEnabled(false)
             DmCreationDiagnostics.setEnabled(false)
-            // setAuditLogSettings applies the switch to every live session in place via a recorder hot-swap
-            // (enable → live recorder, disable → flush + close); no session reopen or runtime restart.
+            // The recorder hot-swaps across live sessions without a runtime restart.
             updateAuditLogSettingsSerialized(
                 mutex = auditLogSettingsMutex,
                 cachedSettings = { auditLogSettings },

@@ -68,7 +68,10 @@ internal class FirstRunChats(
         prepare(freshInstall) { app.marmotIo { randomProfilePseudonym() } }
     }
 
-    fun phaseForExistingAccount(account: AccountSummaryFfi, app: WhiteNoiseAppState): AppPhase {
+    fun phaseForExistingAccount(
+        account: AccountSummaryFfi,
+        app: WhiteNoiseAppState,
+    ): AppPhase {
         if (restoreConnection(account, app.runtimeGeneration, soleAccount = app.accounts.size == 1)) {
             return AppPhase.Onboarding
         }

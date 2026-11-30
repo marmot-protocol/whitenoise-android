@@ -243,5 +243,8 @@ internal fun SupportContent(
     }
 }
 
-private fun canStartSupportChat(hasAccount: Boolean, hasExistingChat: Boolean, relayState: SupportRelayState): Boolean =
-    hasAccount && (hasExistingChat || relayState == SupportRelayState.Configured)
+private fun canStartSupportChat(
+    hasAccount: Boolean,
+    hasExistingChat: Boolean,
+    relayState: SupportRelayState,
+): Boolean = hasAccount && (hasExistingChat || relayState == SupportRelayState.Configured)

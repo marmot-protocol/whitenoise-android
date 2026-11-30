@@ -186,16 +186,19 @@ internal class AppProfileSignUp(
         val selection = appState.accountSession.handoff.capture()
         val owner = SignUpOwner(appState.runtimeGeneration, null, selection)
         val profile = SignUpProfileDraft(name = nickname, about = "").profileMetadata(picture = null)
-        return firstRunIdentityQualification.createQualifyAndAccept(
-            create = { createOwnedIdentity(owner, profile) },
-            qualify = ::qualifyOwnedIdentity,
-            accept = { summary ->
-                if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
-                    throw CancellationException("Identity creation superseded")
-                }
-                activateCreatedIdentity(summary) { ownsCreatingRuntime(summary) }
-            },
-        ).also(::launchIdentityPostCreateWarmup)
+        val summary =
+            firstRunIdentityQualification.createQualifyAndAccept(
+                create = { createOwnedIdentity(owner, profile) },
+                qualify = ::qualifyOwnedIdentity,
+                accept = { account ->
+                    if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
+                        throw CancellationException("Identity creation superseded")
+                    }
+                    activateCreatedIdentity(account) { ownsCreatingRuntime(account) }
+                },
+            )
+        launchIdentityPostCreateWarmup(summary)
+        return summary
     }
 
     suspend fun awaitFirstRunNetworkReadiness(request: FirstRunChatHandoff) {
