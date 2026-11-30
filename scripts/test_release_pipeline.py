@@ -306,7 +306,7 @@ class ProvenanceTests(unittest.TestCase):
             {'id': 42, 'name': f'android-production-{SOURCE}-{RUN_ID}-1', 'expired': False},
         ]}
         with patch.object(bundle, 'api', side_effect=[jobs, artifacts]):
-            attempt, art = bundle.resolve_producer_artifact(run)
+            attempt, art = bundle.resolve_producer_artifacts(run)[0]
         self.assertEqual(attempt, 1)
         self.assertEqual(art['id'], 42)
 
@@ -316,7 +316,7 @@ class ProvenanceTests(unittest.TestCase):
         ]}
         with patch.object(bundle, 'api', return_value=failed_jobs):
             with self.assertRaisesRegex(ValueError, 'Producer job'):
-                bundle.resolve_producer_artifact(run)
+                bundle.resolve_producer_artifacts(run)
 
     def test_release_tag_parsing_and_existing_annotated_tag_peeling(self):
         self.assertEqual(bundle.parse_release_tag(f'v{VERSION}'), VERSION)
@@ -434,6 +434,8 @@ class ProvenanceTests(unittest.TestCase):
                 stdout.write(payload_by_id[art_id])
 
             def fake_command(*args):
+                if args[:3] == ('git', 'rev-parse', '--verify'):
+                    return SOURCE.encode()
                 if args[:3] == ('git', 'tag', '-l'):
                     return tag_body
                 if args[:3] == ('git', 'merge-base', '--is-ancestor'):
@@ -453,6 +455,11 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(fetched_manifest['buildRunId'], '12345')
             self.assertEqual(fetched_manifest['buildRunAttempt'], '1')
             self.assertEqual(bundle.sha256(dest / 'release-manifest.json'), digest_a1)
+
+    def test_read_tag_candidate_fails_closed_when_required_local_tag_is_missing(self):
+        with patch.object(bundle, 'command', side_effect=subprocess.CalledProcessError(1, 'git')):
+            with self.assertRaisesRegex(ValueError, 'Local tag v2026.9.9 is missing'):
+                bundle.read_tag_candidate(f'v{VERSION}', require_local=True)
 
     def test_network_failure_is_not_treated_as_absent_tag(self):
         with patch.object(bundle, 'command', side_effect=subprocess.CalledProcessError(1, 'git')):

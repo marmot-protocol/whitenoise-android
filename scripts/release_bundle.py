@@ -80,9 +80,14 @@ def resolve_remote_tag(tag_name):
     return targets.get(tag + "^{}", targets.get(tag))
 
 
-def read_tag_candidate(tag_name):
+def read_tag_candidate(tag_name, *, require_local=False):
     """Read optional pinned Production build / Manifest SHA-256 identity from an annotated tag."""
     parse_release_tag(tag_name)
+    try:
+        command("git", "rev-parse", "--verify", f"refs/tags/{tag_name}")
+    except subprocess.CalledProcessError:
+        require(not require_local, f"Local tag {tag_name} is missing; run git fetch origin --tags before resolving")
+        return None
     body = command("git", "tag", "-l", "--format=%(contents)", tag_name).decode()
     if not body:
         return None
@@ -146,11 +151,6 @@ def resolve_producer_artifacts(run, expected_attempt=None):
             matched.append((attempt, hits[0]))
     require(bool(matched), f"Expected an unexpired producer artifact for run {run_id}")
     return matched
-
-
-def resolve_producer_artifact(run, expected_attempt=None):
-    """Return the unique or latest successful producer attempt and unexpired artifact for run."""
-    return resolve_producer_artifacts(run, expected_attempt=expected_attempt)[0]
 
 
 def verify_repro_passed(source):
@@ -317,7 +317,7 @@ def _resolve_and_download(args, directory):
         source_hint = resolve_remote_tag(tag_name)
         require(source_hint is not None, f"Release tag {tag_name} does not exist on origin")
         if not pinned_run_id:
-            pinned = read_tag_candidate(tag_name)
+            pinned = read_tag_candidate(tag_name, require_local=True)
             if pinned is not None:
                 pinned_run_id, pinned_digest, pinned_attempt = pinned
 
@@ -326,7 +326,7 @@ def _resolve_and_download(args, directory):
         remote_tag_sha = resolve_remote_tag(f"v{version}")
         if remote_tag_sha is not None:
             source_hint = remote_tag_sha
-            pinned = read_tag_candidate(f"v{version}")
+            pinned = read_tag_candidate(f"v{version}", require_local=True)
             if pinned is not None:
                 pinned_run_id, pinned_digest, pinned_attempt = pinned
 
@@ -386,6 +386,17 @@ def fetch(args):
     directory.parent.mkdir(parents=True, exist_ok=True)
     result = _resolve_and_download(args, directory)
     _emit_candidate_outputs(*result)
+
+
+def verify_candidate_bundle(run_id, manifest_sha256, version, *, expected_attempt=None):
+    """Download and verify an explicit candidate in a temp dir without leaving files behind."""
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary) / "bundle"
+        args = argparse.Namespace(run_id=run_id, manifest_sha256=manifest_sha256, version=version, tag="")
+        manifest, source, resolved_version, resolved_run_id, attempt, digest = _resolve_and_download(args, directory)
+    if expected_attempt is not None:
+        require(str(attempt) == str(expected_attempt), f"Verified bundle is attempt {attempt}, expected {expected_attempt}")
+    return manifest, source, resolved_version, resolved_run_id, attempt, digest
 
 
 def resolve(args):

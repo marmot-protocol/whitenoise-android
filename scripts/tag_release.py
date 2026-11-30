@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create an immutable annotated vYYYY.MM.DD release tag pinned to a qualified build."""
+"""Create an immutable annotated vYYYY.MM.DD release tag pinned to a verified master build."""
 
 from __future__ import annotations
 
@@ -38,14 +38,6 @@ def resolve_remote_master(root: Path) -> str:
     parts = line.split()
     bundle.require(len(parts) >= 2 and bool(re.fullmatch(r"[0-9a-f]{40}", parts[0])), "Could not resolve origin/master")
     return parts[0]
-
-
-def local_tag_exists(root: Path, tag: str) -> bool:
-    return subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "--verify", f"refs/tags/{tag}"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    ).returncode == 0
 
 
 def build_tag_message(
@@ -107,7 +99,19 @@ def create_release_tag(
             f"Release tag {tag} already exists on origin ({remote_base[:9]}); "
             "bump versionName and versionCode for a replacement release"
         )
-    bundle.require(not local_tag_exists(root, tag), f"Local tag {tag} already exists; refusing to overwrite")
+
+    # Verify the pinned CI build and manifest digest match HEAD before creating an immutable tag.
+    manifest, source, _, _, verified_attempt, _ = bundle.verify_candidate_bundle(
+        build_run_id, manifest_sha256, version, expected_attempt=build_attempt
+    )
+    bundle.require(
+        source == head,
+        f"Build {build_run_id} was built from {source[:9]}, not HEAD ({head[:9]})",
+    )
+    bundle.require(
+        manifest["versionCode"] == version_code,
+        f"Build {build_run_id} has versionCode {manifest['versionCode']}, expected {version_code}",
+    )
 
     message = build_tag_message(
         version,
@@ -116,11 +120,11 @@ def create_release_tag(
         head,
         build_run_id=build_run_id,
         manifest_sha256=manifest_sha256,
-        build_attempt=build_attempt,
+        build_attempt=str(verified_attempt),
         repro_run_id=repro_run_id,
     )
     git(root, "tag", "-a", tag, head, "-m", message)
-    print(f"Created annotated release tag {tag} at {head[:9]} (build {build_run_id}).")
+    print(f"Created annotated release tag {tag} at {head[:9]} (build {build_run_id}/{verified_attempt}).")
     print(f"Push when ready to publish GitHub Release: git push origin {tag}")
     return tag
 
