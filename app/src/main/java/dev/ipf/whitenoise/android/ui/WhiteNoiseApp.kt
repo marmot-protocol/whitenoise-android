@@ -45,7 +45,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
@@ -107,32 +106,6 @@ import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Keeps exactly one dictation control visible without duplicating the origin composer. */
-internal fun shouldShowConversationDictationPersistentControl(
-    state: ConversationDictationState,
-    originVisible: Boolean,
-    appLockScreenVisible: Boolean,
-    recoveryHandedToComposer: Boolean = false,
-): Boolean =
-    !appLockScreenVisible &&
-        !originVisible &&
-        state.requiresCompletionControls(recoveryHandedToComposer) &&
-        when (state) {
-            is ConversationDictationState.Starting,
-            is ConversationDictationState.CheckingProvider,
-            is ConversationDictationState.Listening,
-            is ConversationDictationState.Processing,
-            is ConversationDictationState.ProviderActivityRequired,
-            is ConversationDictationState.ProviderActivityActive,
-            is ConversationDictationState.Failed,
-            -> true
-            ConversationDictationState.Idle,
-            is ConversationDictationState.ProviderSelectionRequired,
-            is ConversationDictationState.DisclosureRequired,
-            is ConversationDictationState.PermissionRequired,
-            -> false
-        }
 
 /**
  * Notice layout (#3312): persistent top strips, temporary-banner slot, destination, then durable bottom controls.
