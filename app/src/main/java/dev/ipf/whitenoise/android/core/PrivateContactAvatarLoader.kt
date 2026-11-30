@@ -75,7 +75,8 @@ internal object PrivateContactAvatarLoader {
     }
 
     /**
-     * Decodes under the displayed account; a missing/corrupt file uses only its public fallback. [onStoredMissing] runs
+     * Decodes under the displayed account; a missing/corrupt file uses only its public fallback, and a read a network
+     * recovery retired gives null so the recovery retry reads it again. [onStoredMissing] runs
      * once the stored file is known not to give pixels, before that fallback is fetched.
      */
     suspend fun load(
@@ -89,12 +90,15 @@ internal object PrivateContactAvatarLoader {
                 return null
             }
         val lifetime = AvatarImageLoader.currentCacheLifetime()
+        val requests = AvatarImageLoader.currentRequestLifetime()
         val current = currentReference(selection.first, accountRef)
         val owner = accountRef ?: activeAccount?.invoke()
         val image = current?.let { decodeStoredContactPicture(store, it, owner, lifetime) }
         val expired = AvatarImageLoader.currentCacheLifetime() != lifetime
         if (expired || current != currentReference(selection.first, accountRef)) return null
         if (image != null) return image
+        // A network recovery retired the read, not a missing file: stay empty so its retry reads the file again.
+        if (current != null && AvatarImageLoader.currentRequestLifetime() != requests) return null
         onStoredMissing()
         // The fallback is the contact's published picture.
         val published =
