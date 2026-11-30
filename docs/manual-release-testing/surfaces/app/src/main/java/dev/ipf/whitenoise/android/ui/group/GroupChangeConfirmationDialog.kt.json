@@ -136,6 +136,22 @@
         "test_ids": [
           "GRP-034"
         ]
+      },
+      {
+        "surface": "Reviewed group action context: separator between named people",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
+        "anchor": "R.string.group_change_question_people_separator",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Reviewed group action context: count when no affected person resolves",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
+        "anchor": "R.plurals.selected_members_count",
+        "test_ids": [
+          "GRP-034"
+        ]
       }
     ]
   },
