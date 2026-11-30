@@ -251,11 +251,12 @@ class AndroidTtsPlaybackCheckTest {
     }
 
     /**
-     * When Android accepts a language that has no installed offline voice, the change is refused and the previous voice
-     * comes back, so a message paused for the change still passes its voice check when it resumes.
+     * When Android accepts a language that has no installed offline voice, the change is refused and no voice stays
+     * recorded: even the trusted catalogue's listing of the earlier offline voice lets no sentence through until a
+     * later language change applies one.
      */
     @Test
-    fun refusedLanguageKeepsTheVoiceSentencesAreCheckedAgainst() {
+    fun refusedLanguageDropsTheVoiceSentencesAreCheckedAgainst() {
         val offline = voice("Offline", Locale.US, 300)
         val tts = CountingVoiceTextToSpeech(offline)
         val engine =
@@ -270,36 +271,7 @@ class AndroidTtsPlaybackCheckTest {
         assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
 
         assertEquals(TextToSpeech.LANG_NOT_SUPPORTED, engine.setLanguageWhenSilent(Locale.FRANCE) { true })
-        engine.speak("Resumed.", "u0")
-
-        assertEquals(Locale.US, engine.effectiveLocale)
-        assertEquals(listOf("u0"), tts.spokenIds)
-        assertEquals(emptyList<String>(), refused)
-    }
-
-    /**
-     * When Android switches a refused language to its network default voice and then cannot reload the previous
-     * offline voice, that voice is dropped and the refused language recorded: no sentence passes its check, and the
-     * controller ends the paused message instead of resuming it on the network voice.
-     */
-    @Test
-    fun failedVoiceRestoreDropsTheVoice() {
-        val offline = voice("Offline", Locale.US, 300)
-        val tts = CountingVoiceTextToSpeech(offline)
-        val engine =
-            AndroidTtsSpeechEngine(
-                tts,
-                enginePackage = "engine.a",
-                requireOfflineVoice = true,
-                voiceCatalogue = FakeCatalogue(listOf(offline)),
-                handOff = Executor(Runnable::run),
-            )
-        val refused = engine.recordRefusals()
-        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
-        tts.voiceAfterLanguage = Voice("Network", Locale.FRANCE, 300, 100, true, emptySet())
-
-        assertEquals(TextToSpeech.LANG_NOT_SUPPORTED, engine.setLanguageWhenSilent(Locale.FRANCE) { true })
-        engine.speak("Resumed.", "u0")
+        engine.speak("After the refusal.", "u0")
 
         assertEquals(Locale.FRANCE, engine.effectiveLocale)
         assertEquals(emptyList<String?>(), tts.spokenIds)

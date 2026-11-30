@@ -325,12 +325,11 @@ class TtsAsyncPreparationTest {
         }
 
     /**
-     * A playing message pauses for a new start before that start's language is applied, so nothing is audible while
-     * the engine changes language. A headphone disconnect before the start commits cancels it, releasing its focus and
-     * listener, and the paused message stays paused.
+     * A new start ends the playing message before its language is applied, so nothing is audible while the engine
+     * changes language. A headphone disconnect before the start commits cancels it, releasing its focus and listener.
      */
     @Test
-    fun newStartPausesThePlayingMessageAndADisconnectCancelsIt() =
+    fun newStartStopsThePlayingMessageAndADisconnectCancelsIt() =
         runTest {
             val harness = SessionHarness(this)
             harness.speakConversation("old")
@@ -341,7 +340,7 @@ class TtsAsyncPreparationTest {
             val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
             runCurrent()
             assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
-            assertTrue(harness.controller.state.value is TtsState.Paused)
+            assertTrue(harness.controller.state.value is TtsState.Idle)
             val calls = harness.engine.calls.toList()
             assertTrue("stopped before the language change", calls.lastIndexOf("stop") < calls.lastIndexOf("language"))
             assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)
@@ -349,14 +348,14 @@ class TtsAsyncPreparationTest {
             gate.countDown()
 
             assertFalse(start.await())
-            assertTrue(harness.controller.state.value is TtsState.Paused)
+            assertTrue(harness.controller.state.value is TtsState.Idle)
             assertEquals(1, harness.spokenTexts().size)
             assertEquals(0, harness.noisyRoutes.listeners)
         }
 
-    /** A new start the engine refuses resumes the message it paused, from that message's current sentence. */
+    /** A new start the engine refuses leaves nothing playing, and reports the refusal instead of resuming. */
     @Test
-    fun refusedStartResumesThePausedMessage() =
+    fun refusedStartLeavesNothingPlaying() =
         runTest {
             val harness = SessionHarness(this)
             harness.speakConversation("old")
@@ -364,9 +363,9 @@ class TtsAsyncPreparationTest {
 
             assertFalse(harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true })
 
-            assertTrue(harness.controller.state.value is TtsState.Speaking)
+            assertTrue(harness.controller.state.value is TtsState.Idle)
             assertEquals(TtsStartFailure.UnsupportedLanguage, harness.controller.lastStartFailure)
-            assertEquals(2, harness.spokenTexts().size)
-            assertEquals(harness.spokenTexts().first(), harness.spokenTexts().last())
+            assertEquals(1, harness.spokenTexts().size)
+            assertEquals(0, harness.noisyRoutes.listeners)
         }
 }

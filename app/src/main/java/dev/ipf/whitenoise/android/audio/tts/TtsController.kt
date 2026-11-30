@@ -180,7 +180,7 @@ class TtsController internal constructor(
 
     /** Prepared starts applying their language off this lock. A newer start, a stop or a silence ends a claim. */
     private val preflights =
-        TtsStartPreflights(preparationRequests, preparationDispatcher, this, this.audioFocus, ::afterDroppedStart)
+        TtsStartPreflights(preparationRequests, preparationDispatcher, this, this.audioFocus)
 
     val state: StateFlow<TtsState> = queue.state
 
@@ -238,6 +238,7 @@ class TtsController internal constructor(
         locale: Locale,
         startSentenceIndex: Int = 0,
     ): Boolean {
+        cancelPendingStart()
         preparationRequests.advance()
         return speakPrepared(entries, locale, startSentenceIndex)
     }
@@ -378,7 +379,7 @@ class TtsController internal constructor(
                     stillOwned = { isCurrent() && engine === claim.engine },
                     onUnsupported = { lastStartFailure = TtsStartFailure.UnsupportedLanguage },
                 ) { effective ->
-                    activeFocusMode = claim.focus.requestedMode
+                    activeFocusMode = claim.focusMode
                     queueLocale = effective
                     queue.beginTextPreparation()
                 }
@@ -459,12 +460,18 @@ class TtsController internal constructor(
         return if (failure == null) activeEngine else null
     }
 
-    /** Claims the engine and focus for a prepared start under this lock, pausing a playing message for it. */
+    /**
+     * Claims the engine and focus for a prepared start under this lock. The new start replaces whatever was playing
+     * or preparing, so that ends here: the new language is then applied with nothing audible and no session left to
+     * resume or play while the engine's language changes.
+     */
     private fun claimLanguagePreflight(entries: List<TtsSpeakableEntry>): LanguagePreflight? =
         validatedEngine(entries)?.let { activeEngine ->
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
-                preflights.claim(activeEngine, focus).also { if (focus.wasSpeaking) queue.pause() }
+                preflights.claim(activeEngine, focus.requestedMode).also {
+                    if (state.value !is TtsState.Idle) queue.stop()
+                }
             } else {
                 lastStartFailure = TtsStartFailure.AudioFocusDenied
                 restorePreviousFocusIfNeeded(focus.wasSpeaking, focus.previousMode)
@@ -567,42 +574,14 @@ class TtsController internal constructor(
 
     @Synchronized
     fun resume() {
-        if (state.value !is TtsState.Paused || !acquireFocusToResume()) return
+        if (state.value !is TtsState.Paused || !acquireAudioFocus()) return
         queue.resume()
-    }
-
-    /** Ends a start still applying its language, which playing the paused message supersedes, then takes focus. */
-    private fun acquireFocusToResume(): Boolean {
-        preflights.cancel(speechGivesBackFocus = false)
-        return acquireAudioFocus()
     }
 
     /** Cancels a start still applying its language; a speaking or preparing queue stopped next gives focus back. */
     private fun cancelPendingStart() {
         val queueGivesBackFocus = state.value is TtsState.Speaking || state.value is TtsState.Preparing
         preflights.cancel(speechGivesBackFocus = queueGivesBackFocus)
-    }
-
-    /**
-     * After a dropped start: a message it paused resumes in its own language or ends, a parked seek takes its focus
-     * back and carries on, and a superseded start still preparing ends.
-     */
-    private fun afterDroppedStart(focus: TtsStartFocus) {
-        when (val current = state.value) {
-            is TtsState.Paused ->
-                when {
-                    !focus.wasSpeaking -> Unit
-                    (engine?.effectiveLocale ?: queueLocale) == queueLocale -> resume()
-                    else -> queue.stop()
-                }
-            is TtsState.Preparing ->
-                when {
-                    current.retained !is TtsState.Speaking -> queue.stop()
-                    !acquireAudioFocus() -> queue.pauseParked()
-                    else -> Unit
-                }
-            else -> Unit
-        }
     }
 
     @Synchronized
@@ -671,7 +650,7 @@ class TtsController internal constructor(
         val wasPaused = state.value is TtsState.Paused
         // A tap-to-jump is a playback intent. Do not silently move the paused
         // cursor when another audio owner refuses focus.
-        if (wasPaused && !acquireFocusToResume()) return TtsSeekResult.SessionInactive
+        if (wasPaused && !acquireAudioFocus()) return TtsSeekResult.SessionInactive
         val result = queue.seekTo(messageIdHex, sentenceIndex)
         if (
             wasPaused &&
@@ -786,7 +765,7 @@ class TtsController internal constructor(
         // A headphone disconnect while the target loaded paused the session;
         // the seek still moves the cursor but must not resume speech.
         val wasPaused = state.value is TtsState.Paused && targetSeekMayResume()
-        if (wasPaused && !acquireFocusToResume()) return false
+        if (wasPaused && !acquireAudioFocus()) return false
         val installed =
             queue.replaceWindow(
                 merged,

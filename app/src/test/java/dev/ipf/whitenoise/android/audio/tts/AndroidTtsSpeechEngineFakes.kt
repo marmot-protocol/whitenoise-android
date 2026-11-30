@@ -92,17 +92,10 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var languageStarted = CountDownLatch(1)
 
-    /** When set, the voice Android switches to on the next language change, as a language default would be. */
-    @Volatile
-    var voiceAfterLanguage: Voice? = null
-
     /** Answers a language change with [languageStatus], once no voice read holds the instance. */
     override fun setLanguage(locale: Locale?): Int {
         languageStarted.countDown()
-        return synchronized(instanceLock) {
-            voiceAfterLanguage?.let { activeVoice = it }
-            languageStatus
-        }
+        return synchronized(instanceLock) { languageStatus }
     }
 
     /** Offers only the active voice, holding the instance like Android and optionally the read on [voicesGate]. */
