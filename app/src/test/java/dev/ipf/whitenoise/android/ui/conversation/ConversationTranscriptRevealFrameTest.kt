@@ -22,7 +22,6 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
 import org.junit.After
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,45 +55,67 @@ class ConversationTranscriptRevealFrameTest {
     }
 
     /**
-     * Steps a paused frame clock from the first composition. Each step lays out and draws the root, then
-     * checks the composition-time reveal tag. The transcript draw must come in an earlier frame than the
-     * tag: the draw reads the gate after its own frame's measure, and the tag waits for recomposition.
+     * Steps a paused frame clock from the first composition. Each step draws the root, then checks the
+     * composition-time reveal tag. The transcript draw must come in an earlier frame than the tag: the draw
+     * reads the gate after its own frame's measure, and the tag waits for recomposition. That early frame
+     * must already look like the recomposed one, so rows neither jump nor paint invisibly.
      */
     @Test
     fun shortCachedTranscriptDrawsInTheFrameThatMeasuresIt() {
-        var drawn = false
-        ConversationTranscriptDrawProbe.observer = { drawn = true }
+        var painted: ConversationTranscriptDraw? = null
+        ConversationTranscriptDrawProbe.observer = { painted = it }
         composeRule.mainClock.autoAdvance = false
-        val view = mountScreen()
+        val (view, messageIds) = mountScreen()
 
-        var firstDrawFrame: Int? = null
-        var firstTagFrame: Int? = null
+        var firstDraw: Pair<Int, Bitmap>? = null
+        var firstTag: Pair<Int, Bitmap>? = null
         for (frame in 0 until MAX_FRAMES) {
             if (frame > 0) composeRule.mainClock.advanceTimeByFrame()
-            drawRoot(view)
-            if (drawn && firstDrawFrame == null) firstDrawFrame = frame
-            if (firstTagFrame == null && revealTagPresent()) firstTagFrame = frame
-            if (firstDrawFrame != null && firstTagFrame != null) break
+            val bitmap = drawRoot(view)
+            val draw = painted
+            if (firstDraw == null && draw != null) {
+                assertTrue("Frame $frame painted other rows: $draw", draw.messageIds.containsAll(messageIds))
+                assertTrue("Frame $frame painted no visible row: $draw", draw.visibleItemKeys.isNotEmpty())
+                firstDraw = frame to bitmap
+            }
+            if (firstTag == null && revealTagPresent()) firstTag = frame to bitmap
+            if (firstDraw != null && firstTag != null) break
         }
 
-        val frames = "first draw frame $firstDrawFrame, composed reveal frame $firstTagFrame"
-        assertNotNull("The cached transcript never drew: $frames", firstDrawFrame)
-        assertNotNull("The cached transcript never revealed in composition: $frames", firstTagFrame)
-        assertTrue(
-            "The transcript waited for recomposition before painting: $frames",
-            checkNotNull(firstDrawFrame) < checkNotNull(firstTagFrame),
-        )
+        val frames = "first draw frame ${firstDraw?.first}, composed reveal frame ${firstTag?.first}"
+        val (drawFrame, drawPixels) = checkNotNull(firstDraw) { "The cached transcript never drew: $frames" }
+        val (tagFrame, tagPixels) = checkNotNull(firstTag) { "The transcript never revealed in composition: $frames" }
+        assertTrue("The transcript waited for recomposition before painting: $frames", drawFrame < tagFrame)
+        val difference = pixelDifference(drawPixels, tagPixels)
+        assertTrue("The early frame differs from the recomposed one ($frames): $difference", difference == null)
     }
 
-    /** Lays out and draws the root once, as one frame's traversal does, and reports probe evidence. */
-    private fun drawRoot(view: View) {
+    /** Describes where two frames differ, or returns null when every pixel matches. */
+    private fun pixelDifference(
+        early: Bitmap,
+        later: Bitmap,
+    ): String? {
+        if (early.sameAs(later)) return null
+        val changed = mutableListOf<Pair<Int, Int>>()
+        for (y in 0 until early.height) {
+            for (x in 0 until early.width) if (early.getPixel(x, y) != later.getPixel(x, y)) changed += x to y
+        }
+        val xs = changed.map { it.first }
+        val ys = changed.map { it.second }
+        return "${changed.size} pixels in x ${xs.min()}..${xs.max()}, y ${ys.min()}..${ys.max()}"
+    }
+
+    /** Draws the root once, as one frame's traversal does, reports probe evidence and returns the pixels. */
+    private fun drawRoot(view: View): Bitmap {
+        lateinit var bitmap: Bitmap
         composeRule.runOnUiThread {
-            val bitmap = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), ARGB)
+            assertTrue("The root has no size to draw", view.width > 0 && view.height > 0)
+            bitmap = Bitmap.createBitmap(view.width, view.height, ARGB)
             val completeRootDraw = ConversationTranscriptDrawProbe.beginRootDraw()
             view.draw(Canvas(bitmap))
             completeRootDraw?.invoke()
-            bitmap.recycle()
         }
+        return bitmap
     }
 
     private fun revealTagPresent(): Boolean =
@@ -104,7 +125,7 @@ class ConversationTranscriptRevealFrameTest {
             .isNotEmpty()
 
     /** Mounts the production ConversationScreen over two cached messages that fit on screen. */
-    private fun mountScreen(): View {
+    private fun mountScreen(): Pair<View, List<String>> {
         val group = conversationTimelineTestGroup()
         val records =
             listOf(
@@ -155,7 +176,7 @@ class ConversationTranscriptRevealFrameTest {
                 )
             }
         }
-        return composeView
+        return composeView to records.map { it.messageIdHex }
     }
 
     private companion object {

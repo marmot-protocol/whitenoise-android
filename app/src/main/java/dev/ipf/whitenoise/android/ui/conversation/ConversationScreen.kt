@@ -743,12 +743,12 @@ internal fun ConversationScreen(
                     !controller.group.pendingConfirmation,
             inviteAcceptanceResolutionPending = controller.inviteAcceptanceResolutionPending,
         )
-    // Draw calls this after the frame's measure, so rows already at their physical end paint in that frame.
     val transcriptRevealReady = {
         conversationTranscriptReadyToReveal(
-            transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
-            notificationOpenRequestId,
-            controller.hasKnownTranscriptPresentation,
+            initialPresentationCommitted =
+                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
+            notificationOpenRequestId = notificationOpenRequestId,
+            transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
         )
     }
     val transcriptReadyToReveal = transcriptRevealReady()
@@ -4062,10 +4062,10 @@ internal fun ConversationScreen(
                                                 timelinePublication,
                                             ).trackWhiteNoiseHeader(listState)
                                             .padding(horizontal = 12.dp)
-                                            // Paint, TalkBack exposure, and first-useful-frame
-                                            // reporting share one predicate. An oversized cached
-                                            // final row or unknown notification roster therefore
-                                            // cannot become observable before both owners commit.
+                                            // Paint reads the reveal gate after this frame's measure, so
+                                            // settled rows paint a frame before TalkBack exposure and
+                                            // first-useful-frame reporting. An oversized cached final row
+                                            // or unknown notification roster still waits for both owners.
                                             .drawWithContent {
                                                 if (transcriptRevealReady()) {
                                                     drawContent()
