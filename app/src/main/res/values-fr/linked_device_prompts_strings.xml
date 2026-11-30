@@ -42,4 +42,9 @@
         <item quantity="one">%1$d discussion</item>
         <item quantity="other">%1$d discussions</item>
     </plurals>
+    <string name="closed_chats_cannot_add_detail">Leurs relais ne peuvent pas joindre un nouvel appareil, ou ce compte y a déjà autant d’appareils qu’une discussion le permet. Retirer un appareil que vous n’utilisez plus libère une place.</string>
+    <plurals name="closed_chats_cannot_add">
+        <item quantity="one">%1$d discussion autorise les appareils associés mais ne peut pas en ajouter un autre pour le moment</item>
+        <item quantity="other">%1$d discussions autorisent les appareils associés mais ne peuvent pas en ajouter un autre pour le moment</item>
+    </plurals>
 </resources>

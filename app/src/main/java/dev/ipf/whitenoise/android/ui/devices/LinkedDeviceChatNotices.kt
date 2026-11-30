@@ -97,8 +97,10 @@ private fun AccountLinkedDeviceChatNotices(
     val notice = linkedDeviceChatNotice(snapshot, hasChats, awaiting, dismissed)
     var infoOpen by rememberSaveable(account) { mutableStateOf(false) }
     var devicesOpen by rememberSaveable(account) { mutableStateOf(false) }
-    // The count is read for the notice on screen and for an open explanation, which outlives the notice.
-    val closed = rememberClosedChats(appState, account, notice?.let { it::class }, enabled = notice != null || infoOpen)
+    // The count is read for the notice on screen and for an open explanation, which outlives the notice, and again
+    // when the notice changes kind or this device allows linked devices in a chat.
+    val reread = notice?.let { it::class } to store.chatsOpened
+    val closed = rememberClosedChats(appState, account, reread, enabled = notice != null || infoOpen)
     when (notice) {
         is LinkedDeviceChatNotice.AddingToChats ->
             AddingToChatsBanner(notice.progress, closed, onDevices = { devicesOpen = true })
@@ -181,9 +183,10 @@ private fun rememberThisDeviceSlot(
 }
 
 /**
- * MDK's count of [account]'s chats that cannot take a linked device, read while [enabled] and again when the notice
- * [kind] changes, not on every progress step. Null while unread, after a failed read and for another account, so a
- * count that could not be read is never shown as zero or under the wrong profile.
+ * MDK's count of [account]'s chats that cannot take a linked device, read while [enabled] and again when [kind]
+ * changes: the notice's kind, or a chat opened to linked devices, never every progress step. Null while unread,
+ * after a failed read and for another account, so a count that could not be read is never shown as zero or under
+ * the wrong profile.
  */
 @Composable
 private fun rememberClosedChats(

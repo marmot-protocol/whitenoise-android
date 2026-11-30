@@ -42,4 +42,9 @@
         <item quantity="one">%1$d sohbet</item>
         <item quantity="other">%1$d sohbet</item>
     </plurals>
+    <string name="closed_chats_cannot_add_detail">Röleleri yeni bir cihaza ulaşamıyor ya da bu hesabın bu sohbetlerde bir sohbetin izin verdiği kadar cihazı zaten var. Artık kullanmadığın bir cihazı kaldırmak yer açar.</string>
+    <plurals name="closed_chats_cannot_add">
+        <item quantity="one">%1$d sohbet bağlı cihazlara izin veriyor ama şu an başka cihaz ekleyemiyor</item>
+        <item quantity="other">%1$d sohbet bağlı cihazlara izin veriyor ama şu an başka cihaz ekleyemiyor</item>
+    </plurals>
 </resources>

@@ -42,4 +42,9 @@
         <item quantity="one">%1$d conversación</item>
         <item quantity="other">%1$d conversaciones</item>
     </plurals>
+    <string name="closed_chats_cannot_add_detail">Sus relays no llegan a un dispositivo nuevo, o esta cuenta ya tiene en ellos tantos dispositivos como permite un chat. Si quitas un dispositivo que ya no usas, se libera un hueco.</string>
+    <plurals name="closed_chats_cannot_add">
+        <item quantity="one">%1$d chat permite dispositivos vinculados, pero ahora no puede añadir otro</item>
+        <item quantity="other">%1$d chats permiten dispositivos vinculados, pero ahora no pueden añadir otro</item>
+    </plurals>
 </resources>

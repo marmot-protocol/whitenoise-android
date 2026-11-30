@@ -9,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,8 +25,8 @@ import dev.ipf.whitenoise.android.state.enableAccountDevices
 import dev.ipf.whitenoise.android.state.readAccountDevicesActivation
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkNoticeBanner
 import dev.ipf.whitenoise.android.ui.group.GroupAccountDevicesConfirmDialog
+import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.group.rememberAccountDevicesActivation
-import kotlinx.coroutines.launch
 
 internal const val ACCOUNT_DEVICES_READY_TAG = "conversation.account_devices_ready"
 internal const val ACCOUNT_DEVICES_READY_TURN_ON_TAG = "conversation.account_devices_ready.turn_on"
@@ -68,6 +67,7 @@ internal fun AccountDevicesReadyNotice(
             read = controller::readAccountDevicesActivation,
         )
     val store = remember { LinkedDeviceNotices.shared(appState.appContext) }
+    val reviewedRuntime = remember(controller) { appState.runtimeGeneration }
     val group = controller.group
     val shows =
         showsAccountDevicesReady(
@@ -83,7 +83,6 @@ internal fun AccountDevicesReadyNotice(
     // A confirmation left open when the banner stopped applying never reopens by itself.
     LaunchedEffect(shows) { if (!shows) confirmOpen = false }
     if (!shows) return
-    val scope = rememberCoroutineScope()
     AccountDevicesReadyBanner(
         direct = controller.isDm,
         busy = controller.mutationInFlight,
@@ -95,7 +94,10 @@ internal fun AccountDevicesReadyNotice(
             enabled = !controller.mutationInFlight,
             onConfirm = {
                 confirmOpen = false
-                scope.launch { controller.enableAccountDevices() }
+                // Starting the change hides the banner, so it runs on the app's scope, as in Chat details.
+                if (!controller.mutationInFlight && controller.isCurrentGroupMutationOwner(appState, reviewedRuntime)) {
+                    appState.launchMutation { controller.enableAccountDevices() }
+                }
             },
             onDismiss = { confirmOpen = false },
         )

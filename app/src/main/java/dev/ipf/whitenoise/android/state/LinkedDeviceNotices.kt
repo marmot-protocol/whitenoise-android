@@ -22,6 +22,18 @@ internal class LinkedDeviceNotices(
     // Bumped on every write so composables that read a dismissal are redrawn.
     private var revision by mutableIntStateOf(0)
 
+    /**
+     * Advances whenever this device allows linked devices in a chat, so a closed-chat count read elsewhere, which MDK
+     * announces no event for, is read again.
+     */
+    var chatsOpened by mutableIntStateOf(0)
+        private set
+
+    /** Records that linked devices were allowed in at least one chat. */
+    fun chatsOpened() {
+        chatsOpened++
+    }
+
     /** Whether the post-link notice was dismissed for [account] while this device held [slotIdHex]. */
     fun postLinkNoticeDismissed(
         account: String,

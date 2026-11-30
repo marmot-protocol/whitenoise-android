@@ -32,11 +32,13 @@ import kotlinx.coroutines.launch
 internal const val LINKED_DEVICES_READY_CHATS_TAG = "linked_devices.ready_chats"
 internal const val LINKED_DEVICES_ALLOW_READY_TAG = "linked_devices.allow_ready"
 internal const val LINKED_DEVICES_WAITING_CHATS_TAG = "linked_devices.waiting_chats"
+internal const val LINKED_DEVICES_CANNOT_ADD_TAG = "linked_devices.cannot_add_chats"
 internal const val LINKED_DEVICES_CHAT_SYNC_INFO_TAG = "linked_devices.chat_sync_info_row"
 
 /** Which of this device's chats cannot take linked devices yet, and the actions Devices offers for them. */
 internal data class LinkedDevicesClosedChats(
     val breakdown: ClosedChatsBreakdown? = null,
+    val closedCount: Int? = null,
     val allowing: Boolean = false,
     val onAllowReady: () -> Unit = {},
     val onShowInfo: () -> Unit = {},
@@ -78,7 +80,7 @@ internal fun LazyListScope.linkedDevicesClosedChats(closed: LinkedDevicesClosedC
             }
         }
     }
-    breakdown?.let(::waitingChats)
+    breakdown?.let { waitingChats(it, closed.closedCount) }
     item(key = "chat-sync-info") {
         SettingsGroup {
             row("chat-sync-info") { context ->
@@ -94,15 +96,22 @@ internal fun LazyListScope.linkedDevicesClosedChats(closed: LinkedDevicesClosedC
     }
 }
 
-/** How many closed chats wait on someone else, one row per reason MDK gave, leaving out reasons with none. */
-private fun LazyListScope.waitingChats(breakdown: ClosedChatsBreakdown) {
+/**
+ * How many closed chats wait on something else, one row per reason MDK gave, then those of MDK's [closedCount] that
+ * already allow linked devices but cannot add another device now, with why. Reasons with no chats are left out.
+ */
+private fun LazyListScope.waitingChats(
+    breakdown: ClosedChatsBreakdown,
+    closedCount: Int?,
+) {
     val reasons =
         listOf(
             R.string.closed_chats_waiting_members to breakdown.waitingForMembers,
             R.string.closed_chats_waiting_admin to breakdown.waitingForAdmin,
             R.string.closed_chats_too_old to breakdown.tooOld,
         ).filter { (_, count) -> count > 0 }
-    if (reasons.isEmpty()) return
+    val cannotAdd = closedCount?.let(breakdown::cannotAddDevice) ?: 0
+    if (reasons.isEmpty() && cannotAdd == 0) return
     item(key = "waiting-chats") {
         SettingsGroup(modifier = Modifier.testTag(LINKED_DEVICES_WAITING_CHATS_TAG)) {
             reasons.forEach { (text, count) ->
@@ -111,6 +120,17 @@ private fun LazyListScope.waitingChats(breakdown: ClosedChatsBreakdown) {
                         context = context,
                         title = stringResource(text),
                         value = pluralStringResource(R.plurals.closed_chats_count, count, count),
+                        leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
+                    )
+                }
+            }
+            if (cannotAdd > 0) {
+                row("waiting.cannot-add") { context ->
+                    SettingsValue(
+                        context = context,
+                        title = pluralStringResource(R.plurals.closed_chats_cannot_add, cannotAdd, cannotAdd),
+                        value = stringResource(R.string.closed_chats_cannot_add_detail),
+                        modifier = Modifier.testTag(LINKED_DEVICES_CANNOT_ADD_TAG),
                         leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
                     )
                 }
@@ -184,6 +204,7 @@ internal fun rememberLinkedDevicesClosedChats(
     if (infoOpen) LinkedDevicesChatSyncInfoSheet(closedCount ?: 0, onDismiss = { infoOpen = false })
     return LinkedDevicesClosedChats(
         breakdown = breakdown,
+        closedCount = closedCount,
         allowing = allowing,
         onAllowReady = { confirmOpen = true },
         onShowInfo = { infoOpen = true },

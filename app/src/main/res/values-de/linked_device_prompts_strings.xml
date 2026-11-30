@@ -42,4 +42,9 @@
         <item quantity="one">%1$d Chat</item>
         <item quantity="other">%1$d Chats</item>
     </plurals>
+    <string name="closed_chats_cannot_add_detail">Ihre Relays erreichen kein neues Gerät, oder dieses Konto hat dort schon so viele Geräte, wie ein Chat zulässt. Wenn du ein nicht mehr genutztes Gerät entfernst, wird ein Platz frei.</string>
+    <plurals name="closed_chats_cannot_add">
+        <item quantity="one">%1$d Chat lässt verknüpfte Geräte zu, kann aber gerade kein weiteres aufnehmen</item>
+        <item quantity="other">%1$d Chats lassen verknüpfte Geräte zu, können aber gerade kein weiteres aufnehmen</item>
+    </plurals>
 </resources>

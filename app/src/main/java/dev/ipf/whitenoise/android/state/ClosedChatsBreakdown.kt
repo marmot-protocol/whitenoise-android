@@ -37,6 +37,13 @@ internal data class ClosedChatsBreakdown(
 
     /** Chats too old ever to take linked devices. */
     val tooOld: Int get() = chats.count { it.activation == AccountDevicesActivationFfi.LEGACY_GROUP }
+
+    /**
+     * Of MDK's [closedCount], the chats that already allow linked devices yet cannot add another device of this
+     * account now, because their relays cannot reach one or the account holds the most devices a chat allows. MDK
+     * counts them but does not say which chats they are, so they are the count beyond the chats listed here.
+     */
+    fun cannotAddDevice(closedCount: Int): Int = (closedCount - chats.size).coerceAtLeast(0)
 }
 
 /** Whether [row] is a chat this account is actively in, the only kind that can take linked devices. */
@@ -47,13 +54,13 @@ internal fun ChatListRowFfi.activeForLinkedDevices(): Boolean =
         lifecycleState != GroupLifecycleStateFfi.UNRECOVERABLE
 
 /**
- * Reads [account]'s unarchived active chats and asks MDK, chat by chat, whether each can take linked devices, keeping
- * those that cannot yet. A chat whose answer could not be read is left out rather than given a reason. Null when the
- * chat list itself could not be read.
+ * Reads [account]'s active chats, archived ones included as in MDK's closed-chat count, and asks MDK, chat by chat,
+ * whether each can take linked devices, keeping those that cannot yet. A chat whose answer could not be read is
+ * left out rather than given a reason. Null when the chat list itself could not be read.
  */
 internal suspend fun WhiteNoiseAppState.readClosedChats(account: String): ClosedChatsBreakdown? {
     val rows =
-        runCatchingCancellable { marmotIo { chatList(account, includeArchived = false) } }.getOrNull() ?: return null
+        runCatchingCancellable { marmotIo { chatList(account, includeArchived = true) } }.getOrNull() ?: return null
     val closed =
         rows.filter { it.activeForLinkedDevices() }.mapNotNull { row ->
             val activation =
@@ -101,5 +108,6 @@ internal suspend fun WhiteNoiseAppState.allowLinkedDevicesIn(
         }
         allowed++
     }
+    if (allowed > 0) LinkedDeviceNotices.shared(appContext).chatsOpened()
     return allowed
 }

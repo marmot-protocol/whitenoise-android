@@ -101,6 +101,33 @@ class LinkedDevicePromptsTest {
         assertEquals(1, breakdown.tooOld)
     }
 
+    /**
+     * Chats MDK counts as closed beyond those listed already allow linked devices yet cannot add another device; a
+     * count below the list, read at another moment, never goes negative.
+     */
+    @Test
+    fun closedChatsBeyondTheListCannotAddAnotherDevice() {
+        val breakdown =
+            ClosedChatsBreakdown(
+                listOf(
+                    ClosedChat("a", "A", AccountDevicesActivationFfi.ELIGIBLE),
+                    ClosedChat("b", "B", AccountDevicesActivationFfi.NOT_ADMIN),
+                ),
+            )
+        assertEquals(3, breakdown.cannotAddDevice(5))
+        assertEquals(0, breakdown.cannotAddDevice(2))
+        assertEquals(0, breakdown.cannotAddDevice(1))
+    }
+
+    /** Allowing linked devices anywhere advances one shared mark, so counts read elsewhere are read again. */
+    @Test
+    fun allowingLinkedDevicesAdvancesTheSharedMark() {
+        val notices = notices { 0L }
+        val before = notices.chatsOpened
+        notices.chatsOpened()
+        assertEquals(before + 1, notices.chatsOpened)
+    }
+
     /** Only chats the account is actively in count: not invites, past chats, disbanded or unrecoverable ones. */
     @Test
     fun onlyActiveChatsCanTakeLinkedDevices() {

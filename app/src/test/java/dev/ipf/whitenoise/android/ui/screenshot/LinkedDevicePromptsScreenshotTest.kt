@@ -183,15 +183,25 @@ class LinkedDevicePromptsScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_amoled_rtl_large_font.png")
     }
 
-    /** Devices lists the chats ready to allow, how many wait on others, and the explanation; both actions work. */
+    /**
+     * Devices lists the chats ready to allow, how many wait on others, those MDK counts that already allow linked
+     * devices but cannot add another, and the explanation; both actions work.
+     */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
     fun closedChatsOnDevicesLight() {
         var allowed = 0
         var info = 0
-        val closed = LinkedDevicesClosedChats(breakdown(), onAllowReady = { allowed++ }, onShowInfo = { info++ })
+        val closed =
+            LinkedDevicesClosedChats(
+                breakdown(),
+                closedCount = 7,
+                onAllowReady = { allowed++ },
+                onShowInfo = { info++ },
+            )
         show(Look()) { devices(closed) }
         compose.onNodeWithText("Family").assertExists()
+        compose.onNodeWithText("2 chats allow linked devices but can’t add another right now").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_closed_chats_light.png")
         compose.onNodeWithTag(LINKED_DEVICES_ALLOW_READY_TAG).performClick()
         compose
@@ -210,7 +220,9 @@ class LinkedDevicePromptsScreenshotTest {
     fun closedChatsOnDevicesAllowingDarkRtlLargeFont() {
         var allowed = 0
         show(Look(dark = true, rtl = true)) {
-            devices(LinkedDevicesClosedChats(breakdown(), allowing = true, onAllowReady = { allowed++ }))
+            val closed =
+                LinkedDevicesClosedChats(breakdown(), closedCount = 6, allowing = true, onAllowReady = { allowed++ })
+            devices(closed)
         }
         compose
             .onRoot()
@@ -253,7 +265,7 @@ class LinkedDevicePromptsScreenshotTest {
         LinkedDevicesContent(
             LinkedDeviceRosterState(roster = roster),
             onBack = {},
-            health = LinkedDevicesHealth(counts = LinkedDeviceChatCounts(closedToLinkedDevices = 5)),
+            health = LinkedDevicesHealth(counts = LinkedDeviceChatCounts(closedToLinkedDevices = closed.closedCount)),
             closedChats = closed,
         )
     }

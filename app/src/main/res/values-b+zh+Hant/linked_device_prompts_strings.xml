@@ -37,4 +37,8 @@
     <plurals name="closed_chats_count">
         <item quantity="other">%1$d 個聊天</item>
     </plurals>
+    <string name="closed_chats_cannot_add_detail">這些聊天的中繼無法連線新裝置，或此帳號在其中的裝置數已達聊天允許的上限。移除不再使用的裝置即可騰出名額。</string>
+    <plurals name="closed_chats_cannot_add">
+        <item quantity="other">%1$d 個聊天允許已連結裝置，但暫時無法再加入裝置</item>
+    </plurals>
 </resources>

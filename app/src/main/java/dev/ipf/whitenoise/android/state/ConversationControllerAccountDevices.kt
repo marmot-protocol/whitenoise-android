@@ -55,6 +55,7 @@ internal suspend fun ConversationController.enableAccountDevices(): Boolean =
                 }
             }
             refreshManagementState()
+            LinkedDeviceNotices.shared(appState.appContext).chatsOpened()
             true
         }.onFailure {
             recordMutationFailure(
