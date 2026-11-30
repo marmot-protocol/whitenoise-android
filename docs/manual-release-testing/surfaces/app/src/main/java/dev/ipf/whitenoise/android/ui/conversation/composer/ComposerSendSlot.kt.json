@@ -1,0 +1,47 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendSlot.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerSendSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendSlot.kt",
+        "anchor": "fun ComposerSendSlot(",
+        "test_ids": [
+          "MSG-001",
+          "CON-045",
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_stop_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendSlot.kt",
+        "anchor": "R.string.agent_turn_stop_description",
+        "test_ids": [
+          "CON-059"
+        ]
+      },
+      {
+        "surface": "R.string.agent_turn_stopping",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendSlot.kt",
+        "anchor": "R.string.agent_turn_stopping",
+        "test_ids": [
+          "CON-059"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendSlot.kt",
+        "anchor": "R.string.send",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007",
+          "SET-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -73,6 +73,23 @@ internal class ConversationForegroundRecord(
         connectionServiceType = type
     }
 
+    /** True while the connection card is already this record's authorized foreground state (#3780). */
+    val connectionPublished: Boolean
+        get() =
+            isCurrent() &&
+                foregroundPromoted &&
+                !showingDeadlinePlaceholder &&
+                pendingStartDeadlineId == null &&
+                !hasCaptureLease &&
+                connectionServiceType != 0 &&
+                publishedServiceType == connectionServiceType &&
+                publishedNotificationId == BackgroundConnectionNotification.NOTIFICATION_ID
+
+    /** Redraws a published connection card, for example in a new language, without a foreground start (#3780). */
+    fun refreshConnectionPresentation() {
+        if (connectionPublished) notifyPresentation(connectionNotification)
+    }
+
     /** Publishes or updates the active foreground notification and clears any pending start deadline. */
     @Suppress("TooGenericExceptionCaught") // Android foreground rejection subclasses RuntimeException.
     private fun publishForeground(

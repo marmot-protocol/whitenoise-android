@@ -64,18 +64,6 @@
         ]
       }
     ],
-    "settings_controls": [
-      {
-        "surface": "string:send",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "R.string.send",
-        "test_ids": [
-          "MSG-004",
-          "MSG-007",
-          "SET-004"
-        ]
-      }
-    ],
     "source_coverage": [
       {
         "surface": "R.string.reply_you",
@@ -207,6 +195,15 @@
         "anchor": "rememberComposerToolbarBindings(",
         "test_ids": [
           "CON-041"
+        ]
+      },
+      {
+        "surface": "Keyboard animation frames reach the composer through derived heights",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "val renderedEmojiPaneHeight by remember(currentImePaneHeight)",
+        "test_ids": [
+          "CON-010",
+          "CON-013"
         ]
       }
     ]

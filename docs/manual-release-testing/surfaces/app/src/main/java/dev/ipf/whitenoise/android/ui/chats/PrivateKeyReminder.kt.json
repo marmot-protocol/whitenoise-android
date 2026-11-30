@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "ChatListReminderCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
+        "anchor": "fun ChatListReminderCard(",
+        "test_ids": [
+          "CHL-042",
+          "SEC-019"
+        ]
+      },
+      {
         "surface": "Chat list: R.string.private_key_reminder_body",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
         "anchor": "R.string.private_key_reminder_body",

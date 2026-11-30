@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.ui.common.isCanonicalNpub
+import dev.ipf.whitenoise.android.core.isCanonicalNpub
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

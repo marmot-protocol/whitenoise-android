@@ -497,6 +497,13 @@ internal class NotificationDeliveryController(
         appStateDebug { "background connection enabled=$enabled" }
     }
 
+    /** App return reuses an already published connection instead of re-entering onStartCommand (#3780). */
+    internal fun resumeBackgroundConnectionService(): Boolean {
+        val resumed = NotificationStreamForegroundService.resume(appContext)
+        appStateDebug { "background connection service resume=$resumed" }
+        return resumed
+    }
+
     internal fun startBackgroundConnectionService(): Boolean {
         val started =
             NotificationStreamForegroundService.start(

@@ -41,7 +41,8 @@
         "anchor": "fun StorageUsagePlaceholderBar(",
         "test_ids": [
           "SET-047"
-        ]
+        ],
+        "behavior": "The empty track pulses under \"Calculating…\" until figures arrive and holds still at full strength with system animations off. Each pulse frame only redraws the track."
       }
     ],
     "settings_controls": [

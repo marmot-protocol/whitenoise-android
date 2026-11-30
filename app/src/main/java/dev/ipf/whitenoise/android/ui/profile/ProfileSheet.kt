@@ -590,7 +590,7 @@ internal fun ProfileSheet(
                         promotableGroupsState.groups.isNotEmpty() ||
                             promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
                     ),
-            showSharedGroups = hex != null && !targetIsSelf,
+            showSharedGroups = hex != null && !targetIsSelf && (sharedRows.isNotEmpty() || shared.readFailed),
             copied = copied,
             onBack = { if (!creatingChat) dismissProfile() },
             onMessage = { openOrCreateProfileChat() },

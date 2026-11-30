@@ -261,6 +261,10 @@
           "represented_by": "DevicePrivacy.incognito_keyboard"
         },
         {
+          "declaration": "\"wipe_when_unlinked\"",
+          "represented_by": "Privacy.wipe_when_unlinked"
+        },
+        {
           "declaration": "\"screen_security\"",
           "represented_by": "DevicePrivacy.screen_security"
         },

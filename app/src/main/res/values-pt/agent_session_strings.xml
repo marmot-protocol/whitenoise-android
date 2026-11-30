@@ -57,4 +57,15 @@
         <item quantity="other">%1$d arquivos a mais omitidos</item>
     </plurals>
     <string name="agent_text_show_all">Mostrar tudo</string>
+    <string name="agent_entry">Agente %1$s</string>
+    <string name="agent_entry_several">Agentes nesta conversa</string>
+    <string name="agent_status_waiting_for_you">Aguardando você</string>
+    <string name="agent_status_waiting">Aguardando uma resposta</string>
+    <string name="agent_status_idle">Ocioso</string>
+    <string name="agent_rights_prompt">Pode dar instruções: %1$s</string>
+    <string name="agent_rights_approve">Pode aprovar: %1$s</string>
+    <string name="agent_rights_everyone">Todos</string>
+    <string name="agent_rights_nobody">Ninguém</string>
+    <string name="agent_overview_commands">Comandos</string>
+    <string name="agent_overview_activity">Atividade</string>
 </resources>

@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.LayoutDirection
@@ -457,7 +458,11 @@ class DetailRouteMotionScreenshotTest {
                         retainedMember.fetchSemanticsNode().boundsInRoot,
                     )
                 }
-                retainedMember.performScrollTo().assertIsDisplayed()
+                // The roster is lazy: the last card is composed only once the list scrolls to it.
+                rule
+                    .onNodeWithTag("chat_info.members_list")
+                    .performScrollToKey(fixtureMembers.last().memberIdHex)
+                retainedMember.assertIsDisplayed()
                 retainedMemberBounds = retainedMember.fetchSemanticsNode().boundsInRoot
                 rule.mainClock.autoAdvance = false
             }
@@ -546,16 +551,20 @@ class DetailRouteMotionScreenshotTest {
     private fun captureSharedContentCategories(populated: Boolean) {
         rule.onNode(opensDetails()).performClick()
         rule.waitForIdle()
-        // URL projection runs on Dispatchers.Default; freeze the measured clock only after it arrives.
+        // Details lists only categories with content: the plain fixture shares a link, the populated one everything.
+        val categories = if (populated) listOf("Media", "Documents", "Voice", "Links") else listOf("Links")
+        // Projection and history reads run off the main thread; freeze the measured clock only after they arrive.
         rule.waitUntil(timeoutMillis = 5_000) {
-            rule
-                .onAllNodes(
-                    androidx.compose.ui.test
-                        .hasTestTag("shared.category.Links"),
-                ).fetchSemanticsNodes()
-                .size == 1
+            categories.all { category ->
+                rule
+                    .onAllNodes(
+                        androidx.compose.ui.test
+                            .hasTestTag("shared.category.$category"),
+                    ).fetchSemanticsNodes()
+                    .size == 1
+            }
         }
-        listOf("Media", "Documents", "Voice", "Links").forEach { category ->
+        categories.forEach { category ->
             repeat(3) { cycle ->
                 rule.mainClock.autoAdvance = true
                 rule.onNodeWithTag("chat_info.shared_media").performScrollTo()

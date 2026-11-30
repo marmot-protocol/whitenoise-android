@@ -591,7 +591,6 @@ internal fun ConversationScreen(
                 initialRoutePresentationFrozen = routeTransitionInProgress,
             )
         }
-    var measuredBottomChromeHeightPx by bottomInsetState.measuredBottomChromeHeightPx
     var bottomInputRevision by bottomInsetState.bottomInputRevision
     var routePresentationFrozen by bottomInsetState.routePresentationFrozen
     val translator =
@@ -725,8 +724,6 @@ internal fun ConversationScreen(
         }
     var acceptedSendRevealedTranscript by
         remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
-    val transcriptPresentationCommitted =
-        transcriptVisibilityCommitted || acceptedSendRevealedTranscript
     // A completed empty page has no row to anchor. Commit that presentation
     // directly, but keep every loading, error, ownership, and roster gate.
     val authoritativeEmptyPresentationReady =
@@ -745,13 +742,15 @@ internal fun ConversationScreen(
                     !controller.group.pendingConfirmation,
             inviteAcceptanceResolutionPending = controller.inviteAcceptanceResolutionPending,
         )
-    val transcriptReadyToReveal =
+    val transcriptRevealReady = {
         conversationTranscriptReadyToReveal(
             initialPresentationCommitted =
-                transcriptPresentationCommitted || authoritativeEmptyPresentationReady,
+                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
             notificationOpenRequestId = notificationOpenRequestId,
             transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
         )
+    }
+    val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
     SideEffect {
@@ -3206,10 +3205,8 @@ internal fun ConversationScreen(
                     autoOpenMembers = openMembersOnDetails,
                     onAutoOpenMembersConsumed = { openMembersOnDetails = false },
                     onOpenSearch = openConversationSearch,
-                    onOpenActivity = {
-                        showDetails = false
-                        agentActivity.show()
-                    },
+                    onOpenActivity = { agentActivity.show().also { showDetails = false } },
+                    activityTitle = agentActivity.entryLabel(),
                     onStartGroupWithPeer = onStartGroupWithPeer,
                     onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
                 )
@@ -3900,9 +3897,6 @@ internal fun ConversationScreen(
                         onBottomChromeMeasured = { heightPx ->
                             timelineViewport.onBottomChromeMeasured(heightPx)
                             bottomChromeHeightObserver.onMeasured(heightPx)
-                            if (measuredBottomChromeHeightPx != heightPx) {
-                                measuredBottomChromeHeightPx = heightPx
-                            }
                         },
                     )
                 }
@@ -3926,7 +3920,10 @@ internal fun ConversationScreen(
                         ?.let { ConversationSearchMarking(it, effectiveSearchMatchIds.toSet()) },
             ) {
                 agentActivity.ActivitySheet(appState, readOnly = composerGate != ComposerGate.COMPOSER)
-                val overlayPadding = timelineViewport.overlayPadding(density, timelineUnderlayEnabled)
+                // The bottom chrome height moves every keyboard frame; the overlap it caps usually does not.
+                val overlayPadding by remember(timelineViewport, density, timelineUnderlayEnabled) {
+                    derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
+                }
                 ConversationTransientNoticeLayout(
                     notice = appState.transientNotice,
                     accountRef = conversationAccountRef,
@@ -3943,6 +3940,7 @@ internal fun ConversationScreen(
                             // The scaffold padding above already clears a side cutout or side navigation
                             // bar, so the banner row inside must not pad for them again (#3312).
                             .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                    persistentNotice = { AccountDevicesReadyNotice(controller, appState, navigationState.searchOpen) },
                 ) {
                     when {
                         navigationState.initialTimelineBackfillNoProgress && !controller.inviteBlocksHistory ->
@@ -4062,12 +4060,12 @@ internal fun ConversationScreen(
                                                 timelinePublication,
                                             ).trackWhiteNoiseHeader(listState)
                                             .padding(horizontal = 12.dp)
-                                            // Paint, TalkBack exposure, and first-useful-frame
-                                            // reporting share one predicate. An oversized cached
-                                            // final row or unknown notification roster therefore
-                                            // cannot become observable before both owners commit.
+                                            // Paint reads the reveal gate after this frame's measure, so
+                                            // settled rows paint a frame before TalkBack exposure and
+                                            // first-useful-frame reporting. An oversized cached final row
+                                            // or unknown notification roster still waits for both owners.
                                             .drawWithContent {
-                                                if (transcriptReadyToReveal) {
+                                                if (transcriptRevealReady()) {
                                                     drawContent()
                                                     ConversationTranscriptDrawProbe.drawn(
                                                         controller,
@@ -4078,7 +4076,7 @@ internal fun ConversationScreen(
                                                     ConversationTranscriptDrawProbe.retire(controller)
                                                 }
                                             }.graphicsLayer {
-                                                alpha = if (transcriptReadyToReveal) 1f else 0f
+                                                alpha = if (transcriptRevealReady()) 1f else 0f
                                             }.semantics {
                                                 if (!transcriptReadyToReveal) hideFromAccessibility()
                                             }.performanceTestTag(
