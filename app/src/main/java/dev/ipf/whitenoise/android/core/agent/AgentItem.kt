@@ -27,6 +27,8 @@ data class AgentItem(
     /** How many file diffs the agent left out to fit the 64 KB limit. */
     val diffsCut: Int = 0,
     val firstEventMissing: Boolean = false,
+    /** The harness the agent runs, such as `codex`, as the agent names it. */
+    val harness: String = "",
 )
 
 /** An item's state, as MDK reports it. */
@@ -119,11 +121,17 @@ sealed interface AgentItemBody {
         val code: Long?,
     ) : AgentItemBody
 
-    /** The start of a session, with settings such as the model. */
+    /**
+     * The start of a session, with settings such as the model, the harness's version, the session's title and who may
+     * prompt and approve.
+     */
     data class Session(
         val settings: List<AgentSessionSetting>,
         val actions: List<AgentSessionAction> = emptyList(),
         val commands: List<AgentSessionCommand> = emptyList(),
+        val harnessVersion: String? = null,
+        val title: String? = null,
+        val rights: AgentSessionRights? = null,
     ) : AgentItemBody
 
     /** A type this app does not know yet. The row falls back to the plain rendering. */
@@ -235,7 +243,36 @@ data class AgentSessionSetting(
     val label: String,
     val value: String?,
     val options: List<String> = emptyList(),
+    /** True when changing it needs the right to approve rather than the right to prompt. */
+    val approve: Boolean = false,
 )
+
+/**
+ * Who in the chat may prompt and who may approve, as the agent states it. Only the agent enforces its rights, so an app
+ * uses this to show who may act and never to grant or deny anything.
+ */
+@Immutable
+data class AgentSessionRights(
+    val prompt: AgentRightHolders,
+    val approve: AgentRightHolders,
+)
+
+/** Who holds one right: everyone in the chat, or the listed members by their keys in hex. */
+@Immutable
+sealed interface AgentRightHolders {
+    data object Everyone : AgentRightHolders
+
+    data class Members(
+        val keys: List<String>,
+    ) : AgentRightHolders
+
+    /** True when [pubkeyHex] holds the right. */
+    fun includes(pubkeyHex: String): Boolean =
+        when (this) {
+            Everyone -> true
+            is Members -> keys.any { it.equals(pubkeyHex, ignoreCase = true) }
+        }
+}
 
 @Immutable
 data class AgentSessionAction(

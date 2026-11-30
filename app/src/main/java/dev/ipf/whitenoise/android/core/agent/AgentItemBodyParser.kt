@@ -130,7 +130,10 @@ internal object AgentItemBodyParser {
                 },
         )
 
-    /** Reads session settings, actions and commands, dropping entries that lack their id or name. */
+    /**
+     * Reads session settings, actions, commands, version, title and rights, dropping entries that lack their id or
+     * name.
+     */
     private fun session(body: JSONObject): AgentItemBody.Session =
         AgentItemBody.Session(
             settings =
@@ -140,6 +143,7 @@ internal object AgentItemBodyParser {
                         label = setting.optString("label"),
                         value = setting.stringOrNull("value"),
                         options = setting.optJSONArray("options").strings(),
+                        approve = setting.optBoolean("approve"),
                     )
                 },
             actions =
@@ -152,6 +156,9 @@ internal object AgentItemBodyParser {
                     val name = command.stringOrNull("name") ?: return@mapNotNull null
                     AgentSessionCommand(name, command.optString("hint"), command.stringOrNull("description"))
                 },
+            harnessVersion = body.stringOrNull("harness_version"),
+            title = body.stringOrNull("title"),
+            rights = AgentRightsParser.parse(body.optJSONObject("rights")),
         )
 
     /** Returns the array's object elements, skipping non-objects, or an empty list for a missing array. */

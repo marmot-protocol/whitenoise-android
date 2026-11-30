@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AppLockDelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -12,6 +15,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +106,32 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("1 week", substring = true).assertExists()
     }
 
+    /** Blocked users is listed, on the screen and in Settings search, only while someone is blocked. */
+    @Test
+    fun blockedUsersRowAppearsOnlyWhileSomeoneIsBlocked() {
+        val state = privacyState(UsageDiagnosticsDecisionFfi.GRANTED, "privacy-behaviour-blocked")
+        show(state, secure = false)
+        composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertDoesNotExist()
+        composeRule.runOnIdle { assertTrue(state.blockedUsersHiddenFromSearch()) }
+
+        composeRule.runOnIdle {
+            state.runtimeMirrors.blocks.install(
+                BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi("a".repeat(64), isPrivate = false, createdAtMs = 1L))),
+            )
+        }
+        composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertExists()
+        composeRule.runOnIdle { assertFalse(state.blockedUsersHiddenFromSearch()) }
+
+        composeRule.runOnIdle { state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList())) }
+        composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertDoesNotExist()
+        composeRule.runOnIdle { state.runtimeMirrors.blocks.markUnavailable() }
+        composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertExists()
+    }
+
+    /** Whether Settings search currently leaves out the Blocked users row. */
+    private fun WhiteNoiseAppState.blockedUsersHiddenFromSearch(): Boolean =
+        BLOCKED_USERS_SEARCH_ID in settingsSearchEligibilitySnapshot(this, pushAvailable = true).hiddenIds
+
     /** The shared privacy fake on its own preference file. */
     private fun privacyState(
         decision: UsageDiagnosticsDecisionFfi,
@@ -124,5 +154,10 @@ class PrivacySecurityScreenBehaviorTest {
                 )
             }
         }
+    }
+
+    private companion object {
+        const val BLOCKED_USERS_GROUP = "privacy.blocked_users.group"
+        const val BLOCKED_USERS_SEARCH_ID = "DevicePrivacy.blocked_users"
     }
 }

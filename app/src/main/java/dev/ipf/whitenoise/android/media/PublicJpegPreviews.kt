@@ -215,6 +215,20 @@ internal class PublicJpegPreviewLoader {
     }
 
     /**
+     * The decoded preview already in memory for [owner], behind the same [allowed] gate as [load]. It never waits for
+     * the worker, so a cached preview is not held up by another preview's download and can be read during
+     * composition. Never fetches, decodes or touches disk.
+     */
+    fun cached(
+        owner: String,
+        url: String,
+        allowed: () -> Boolean,
+    ): Bitmap? {
+        val digest = publicJpegDigest(url) ?: return null
+        return if (allowed()) pixels.get("$owner:$digest") else null
+    }
+
+    /**
      * One serialized, cancellable acquisition and admission boundary. The linked JPEG is inspected and
      * decoded in a worker serving only [domain], the conversation whose message links it.
      */
@@ -225,8 +239,10 @@ internal class PublicJpegPreviewLoader {
         allowed: () -> Boolean,
         domain: MediaTrustDomain = MediaTrustDomain.Unique,
         fetch: suspend (String, ULong) -> ByteArray,
-    ): Bitmap? =
-        withContext(Dispatchers.IO) {
+    ): Bitmap? {
+        // A memory hit needs neither the I/O dispatcher nor the worker another preview's download may hold.
+        cached(owner, url, allowed)?.let { return it }
+        return withContext(Dispatchers.IO) {
             val digest = publicJpegDigest(url) ?: return@withContext null
             val key = "$owner:$digest"
             worker.withLock {
@@ -270,4 +286,5 @@ internal class PublicJpegPreviewLoader {
                 }
             }
         }
+    }
 }

@@ -58,4 +58,15 @@
         <item quantity="other">Пропущено ещё %1$d файла</item>
     </plurals>
     <string name="agent_text_show_all">Показать всё</string>
+    <string name="agent_entry">Агент %1$s</string>
+    <string name="agent_entry_several">Агенты в этом чате</string>
+    <string name="agent_status_waiting_for_you">Ждёт вас</string>
+    <string name="agent_status_waiting">Ждёт ответа</string>
+    <string name="agent_status_idle">Не занят</string>
+    <string name="agent_rights_prompt">Может давать указания: %1$s</string>
+    <string name="agent_rights_approve">Может одобрять: %1$s</string>
+    <string name="agent_rights_everyone">Все</string>
+    <string name="agent_rights_nobody">Никто</string>
+    <string name="agent_overview_commands">Команды</string>
+    <string name="agent_overview_activity">Активность</string>
 </resources>

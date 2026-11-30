@@ -53,8 +53,8 @@ internal fun ComposerConfiguredAction(
     onPaste: () -> Boolean,
     onMore: () -> Unit,
     onAnchor: (IntRect) -> Unit,
-    attachmentMenu: (@Composable (IntRect, ComposerMenuTextShortcuts) -> Unit)?,
-    anchor: IntRect,
+    attachmentMenu: (@Composable (() -> IntRect, ComposerMenuTextShortcuts) -> Unit)?,
+    anchor: () -> IntRect,
     emojiPickerOpen: Boolean,
     onEmoji: () -> Unit,
     onDictation: (() -> Unit)?,
@@ -223,7 +223,7 @@ private fun ComposerOptionalShortcutAction(
 
 /**
  * Plus-menu text actions follow the toolbar's rule and guards: Emoji edits the draft, so it stays while a dictation
- * runs, while Dictate and Translate are left out of the menu until the transaction ends.
+ * runs, Dictate stays while it can queue another recording, and Translate is left out until the transaction ends.
  */
 private fun ComposerToolbarBindings.menuTextShortcuts(
     onEmoji: () -> Unit,

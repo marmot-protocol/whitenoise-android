@@ -57,4 +57,15 @@
         <item quantity="other">%1$d altri file omessi</item>
     </plurals>
     <string name="agent_text_show_all">Mostra tutto</string>
+    <string name="agent_entry">Agente %1$s</string>
+    <string name="agent_entry_several">Agenti in questa chat</string>
+    <string name="agent_status_waiting_for_you">Ti sta aspettando</string>
+    <string name="agent_status_waiting">In attesa di una risposta</string>
+    <string name="agent_status_idle">Inattivo</string>
+    <string name="agent_rights_prompt">Può dare istruzioni: %1$s</string>
+    <string name="agent_rights_approve">Può approvare: %1$s</string>
+    <string name="agent_rights_everyone">Tutti</string>
+    <string name="agent_rights_nobody">Nessuno</string>
+    <string name="agent_overview_commands">Comandi</string>
+    <string name="agent_overview_activity">Attività</string>
 </resources>

@@ -235,6 +235,8 @@ SEMANTIC_OWNER_IDS = {
         "intent:android.speech.RecognitionService": {"DIC-001", "DIC-002"},
         "intent:android.speech.action.RECOGNIZE_SPEECH": {"DIC-001", "DIC-002"},
         "intent:com.google.firebase.MESSAGING_EVENT": {"NTF-002", "NTF-003", "NTF-006", "NTF-019", "NTF-020"},
+        "intent:http": {"SYS-006"},
+        "intent:https": {"SYS-006"},
         "intent:marmot": {"SYS-006"},
         "intent:nostrsigner": {"ONB-010", "ONB-011", "ONB-012"},
         "android-direct-share:conversation-shortcuts": {"SYS-011"},

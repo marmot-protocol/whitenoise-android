@@ -191,7 +191,8 @@ internal data class GlobalSearchPageRequest(
  * stopped: loaded rows older than it have not been reread since the change that asked for the recheck, so the
  * controller keeps rechecking from there until the whole loaded range is covered. [withdrawn] holds rows MDK reported
  * removed, which no later page or reread of this session, in any generation, may list again unless MDK reports them
- * live again.
+ * live again. [carried] holds the rows the previous query showed, kept on screen while this generation's first batch
+ * reads so typing does not blank the list; they are display only and never seed paging or deduplication.
  */
 internal data class GlobalSearchResultsState(
     val generation: Int = 0,
@@ -206,9 +207,16 @@ internal data class GlobalSearchResultsState(
     val launches: Long = 0L,
     val validateFrom: GlobalSearchCursor? = null,
     val withdrawn: Set<String> = emptySet(),
+    val carried: List<GlobalSearchResult> = emptyList(),
 ) {
-    /** The earliest deadline of a loaded disappearing match, when the rows must be checked again. */
-    val nextExpiry: ULong? = results.mapNotNull { it.expiresAt }.minOrNull()
+    /** The earliest deadline of a loaded or carried disappearing match, when the rows must be checked again. */
+    val nextExpiry: ULong? = (results + carried).mapNotNull { it.expiresAt }.minOrNull()
+
+    /** The previous query's rows are on screen because this generation's first batch is still to come. */
+    val showsCarried: Boolean get() = batches == 0 && !failed && !endReached && carried.isNotEmpty()
+
+    /** The rows the screen lists: the previous query's while [showsCarried], else this generation's. */
+    val shownRows: List<GlobalSearchResult> get() = if (showsCarried) carried else results
 
     /** A page is being read; a background refresh keeps the boundary settled and is not loading. */
     val loading: Boolean get() = inFlight != null && !inFlight.refresh
@@ -230,10 +238,18 @@ internal data class GlobalSearchResultsState(
 internal object GlobalSearchResultsReducer {
     /**
      * A new query or filter set: drops every row, cursor and request, and opens the next generation. Withdrawn keys
-     * carry over, so a removal the store has not caught up with stays out however often the query changes.
+     * carry over, so a removal the store has not caught up with stays out however often the query changes. With
+     * [keepRows] the rows on screen stay [GlobalSearchResultsState.carried] until the first batch lands or fails.
      */
-    fun restart(state: GlobalSearchResultsState): GlobalSearchResultsState =
-        GlobalSearchResultsState(generation = state.generation + 1, withdrawn = state.withdrawn)
+    fun restart(
+        state: GlobalSearchResultsState,
+        keepRows: Boolean = false,
+    ): GlobalSearchResultsState =
+        GlobalSearchResultsState(
+            generation = state.generation + 1,
+            withdrawn = state.withdrawn,
+            carried = if (keepRows) state.shownRows else emptyList(),
+        )
 
     /** Starts the next batch, or returns null while one is in flight or after MDK's end. */
     fun begin(state: GlobalSearchResultsState): Pair<GlobalSearchResultsState, GlobalSearchPageRequest>? {
@@ -266,6 +282,7 @@ internal object GlobalSearchResultsReducer {
             inFlight = null,
             emptyBatches = emptyBatches,
             batches = state.batches + 1,
+            carried = emptyList(),
         )
     }
 
@@ -355,9 +372,9 @@ internal object GlobalSearchResultsReducer {
         state: GlobalSearchResultsState,
         nowSeconds: ULong,
     ): GlobalSearchResultsState {
-        val expired = state.results.filter { result -> result.expiresAt?.let { it <= nowSeconds } == true }
-        if (expired.isEmpty()) return state
-        return state.copy(results = state.results - expired.toSet())
+        fun live(result: GlobalSearchResult) = result.expiresAt?.let { it <= nowSeconds } != true
+        if (state.results.all(::live) && state.carried.all(::live)) return state
+        return state.copy(results = state.results.filter(::live), carried = state.carried.filter(::live))
     }
 
     /**
@@ -369,7 +386,11 @@ internal object GlobalSearchResultsReducer {
         keys: Set<String>,
     ): GlobalSearchResultsState {
         if (keys.isEmpty()) return state
-        return state.copy(results = state.results.filter { it.key !in keys }, withdrawn = state.withdrawn + keys)
+        return state.copy(
+            results = state.results.filter { it.key !in keys },
+            withdrawn = state.withdrawn + keys,
+            carried = state.carried.filter { it.key !in keys },
+        )
     }
 
     /** Applies a drained queue once; any removal drops the current row, while the last change controls admission. */
@@ -390,6 +411,7 @@ internal object GlobalSearchResultsReducer {
         return state.copy(
             results = if (removed.isEmpty()) state.results else state.results.filter { it.key !in removed },
             withdrawn = withdrawn,
+            carried = if (removed.isEmpty()) state.carried else state.carried.filter { it.key !in removed },
         )
     }
 
@@ -399,7 +421,7 @@ internal object GlobalSearchResultsReducer {
         request: GlobalSearchPageRequest,
     ): GlobalSearchResultsState {
         val current = request == state.inFlight
-        return if (current) state.copy(inFlight = null, failed = true) else state
+        return if (current) state.copy(inFlight = null, failed = true, carried = emptyList()) else state
     }
 
     /** Forgets a cancelled request without marking a failure, so the same cursor can be read again. */

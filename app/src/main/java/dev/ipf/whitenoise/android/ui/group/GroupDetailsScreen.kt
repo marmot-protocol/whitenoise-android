@@ -135,8 +135,9 @@ import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.medialibrary.MediaLibraryRoute
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
-import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaSection
+import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
@@ -262,6 +263,7 @@ internal fun GroupDetailsScreen(
     // Close details and raise the conversation's message search.
     onOpenSearch: (() -> Unit)? = null,
     onOpenActivity: (() -> Unit)? = null,
+    activityTitle: String? = null,
     onStartGroupWithPeer: (RecipientSearch.Candidate) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
 ) {
@@ -789,6 +791,7 @@ internal fun GroupDetailsScreen(
         }
 
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
+        val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
         val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
         val autoReadOverride =
             remember(ttsAutoReadPrefs, appState.activeAccountRef, controller.group.groupIdHex) {
@@ -817,6 +820,7 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 MediaLibraryRoute(
                     tiles = sharedMediaTiles,
+                    history = sharedAttachmentHistory,
                     controller = controller,
                     appState = appState,
                     category = category,
@@ -1833,9 +1837,10 @@ internal fun GroupDetailsScreen(
                         }
                     }
 
-                    SharedMediaSection(
+                    SharedContentCategories(
                         tiles = sharedMediaTiles,
-                        onOpenCategory = { mediaLibraryCategory = it },
+                        history = sharedAttachmentHistory,
+                        onOpen = { mediaLibraryCategory = it },
                         modifier = Modifier.testTag("chat_info.shared_media"),
                     )
 
@@ -1983,7 +1988,7 @@ internal fun GroupDetailsScreen(
                                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
                             )
                         }
-                        if (onOpenActivity != null) agentActivityDetailsRow(onOpenActivity)
+                        if (onOpenActivity != null) agentActivityDetailsRow(activityTitle, onOpenActivity)
                         row("bubble_colors") { rowContext ->
                             SettingsLink(
                                 context = rowContext,

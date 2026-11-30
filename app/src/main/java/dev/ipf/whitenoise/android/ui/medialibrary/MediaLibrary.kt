@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
@@ -319,16 +320,6 @@ internal fun sharedMediaFallbackContent(
         else -> SharedMediaFallback(SharedMediaFallbackType.Generic)
     }
 
-/** Opens available per-chat categories from the same bounded, visibility-filtered source. */
-@Composable
-internal fun SharedMediaSection(
-    tiles: SharedMediaTiles,
-    onOpenCategory: (SharedContentCategory) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SharedContentCategories(tiles, onOpenCategory, modifier)
-}
-
 /** Gallery viewer pages follow its newest-first grid while preserving authored album slots. */
 internal fun List<SharedMediaTile>.toGalleryViewerPages(): List<MediaViewerPage> =
     map {
@@ -360,6 +351,7 @@ private fun List<SharedMediaTile>.newestFirstMessageGroupsToChronological(): Lis
 @Composable
 internal fun MediaLibraryRoute(
     tiles: SharedMediaTiles,
+    history: Set<AttachmentCategoryFfi>?,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     category: SharedContentCategory,
@@ -392,6 +384,7 @@ internal fun MediaLibraryRoute(
                 onJumpToMessage,
                 paging = state,
                 onLoadMore = { scope.launch { pager?.loadMore() } },
+                showVisualFilters = nativeTiles.offersVisualFilters(history),
                 resolvePhotos = pager?.selectedPhotoResolver { controller.boundAccountIdHex },
                 resolveFile = pager?.libraryFileResolver { controller.boundAccountIdHex },
             )
@@ -413,8 +406,10 @@ private fun MediaLibraryContent(
     onLoadMore: () -> Unit = {},
     resolvePhotos: SelectedPhotoResolver? = null,
     resolveFile: LibraryFileResolver? = null,
+    showVisualFilters: Boolean = true,
 ) {
-    var filter by rememberSaveable { mutableStateOf(SharedVisualFilter.All) }
+    var chosenFilter by rememberSaveable { mutableStateOf(SharedVisualFilter.All) }
+    val filter = if (showVisualFilters) chosenFilter else SharedVisualFilter.All
     val photoShare = rememberSharedPhotoShare(tiles, controller, appState, resolvePhotos)
     // Owned above the loading state, so loading another page does not cancel a file share.
     val fileShares = rememberLibraryFileShares(controller, appState, resolveFile)
@@ -474,7 +469,7 @@ private fun MediaLibraryContent(
         filter = filter,
         onFilter = {
             photoShare.exit()
-            filter = it
+            chosenFilter = it
             pendingDay = null
         },
         onBack = photoShare.backOr(onBack),
@@ -483,6 +478,7 @@ private fun MediaLibraryContent(
         onLoadMore = onLoadMore,
         selectionBar = photoShare.selectionBar(tiles.isLoading),
         filterRowAction = { MediaDateJumpAction(sections, gridState, jumpReady) { pendingDay = it } },
+        showFilters = showVisualFilters,
     ) {
         val selectedEmpty =
             when (category) {
