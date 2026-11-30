@@ -27,10 +27,17 @@ class AgentOverviewModelTest {
         assertEquals(AGENT_ID, overview.agentPubkeyHex)
         assertEquals("codex", overview.session.harness)
         assertEquals("0.169.0", overview.body.harnessVersion)
-        assertEquals("low", overview.body.settings.single { it.id == "effort" }.value)
+        assertEquals(
+            "low",
+            overview.body.settings
+                .single { it.id == "effort" }
+                .value,
+        )
         assertEquals(
             listOf("approval_policy", "sandbox"),
-            overview.body.settings.filter { it.approve }.map { it.id },
+            overview.body.settings
+                .filter { it.approve }
+                .map { it.id },
         )
         assertTrue(overview.sessionCanSend)
         assertEquals(AgentStatus.Idle, overview.status)
@@ -103,8 +110,7 @@ class AgentOverviewModelTest {
     /** The holders read compactly: the viewer first as You, others by name, Everyone and No one as words. */
     @Test
     fun rightHoldersNameTheViewerFirst() {
-        fun label(holders: AgentRightHolders) =
-            rightHoldersLabel(holders, VIEWER_ID, "Everyone", "You", "No one") { if (it == OTHER_ID) "Alice" else it }
+        fun label(holders: AgentRightHolders) = rightHoldersLabel(holders, VIEWER_ID, "Everyone", "You", "No one") { if (it == OTHER_ID) "Alice" else it }
 
         assertEquals("You, Alice", label(members(OTHER_ID, VIEWER_ID.uppercase(), VIEWER_ID)))
         assertEquals("Alice", label(members(OTHER_ID)))
@@ -128,8 +134,7 @@ class AgentOverviewModelTest {
         assertNull(session("null").rights)
     }
 
-    private fun overview(events: Int): AgentOverview =
-        agentOverviews(listOf(sessionItem(events)), pageItems(events), VIEWER_ID).single()
+    private fun overview(events: Int): AgentOverview = agentOverviews(listOf(sessionItem(events)), pageItems(events), VIEWER_ID).single()
 
     private fun pageItems(events: Int): List<AgentItem> {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = events, prompt = "Run greet.py")
@@ -141,8 +146,7 @@ class AgentOverviewModelTest {
     private fun item(
         body: AgentItemBody,
         state: AgentItemState,
-    ): AgentItem =
-        sessionItem(events = Int.MAX_VALUE).copy(rowId = "%064x".format(body.hashCode()), body = body, state = state)
+    ): AgentItem = sessionItem(events = Int.MAX_VALUE).copy(rowId = "%064x".format(body.hashCode()), body = body, state = state)
 
     private fun members(vararg keys: String) = AgentRightHolders.Members(keys.toList())
 
