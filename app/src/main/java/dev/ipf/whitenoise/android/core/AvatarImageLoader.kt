@@ -590,9 +590,6 @@ object AvatarImageLoader {
         synchronized(lock) { retireRequestsLocked() }
     }
 
-    /** The request lifetime a read captures to tell a recovery that retired it from a read that found nothing. */
-    internal fun currentRequestLifetime(): Long = synchronized(lock) { requestLifetime.capture() }
-
     /** Advance before waking waiters so queued work and late failures cannot enter the new lifetime. */
     private fun retireRequestsLocked() {
         requestLifetime.advance()

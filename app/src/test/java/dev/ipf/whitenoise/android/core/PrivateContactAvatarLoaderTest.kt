@@ -144,7 +144,7 @@ class PrivateContactAvatarLoaderTest {
                     AvatarImageLoader.loadStored(ref.cacheKey, lifetime, MediaTrustDomain.local("a")) { held.await() }
                 }
             val row = async(start = CoroutineStart.UNDISPATCHED) { PrivateContactAvatarLoader.load(source) }
-            AvatarImageLoader.prepareForRecovery()
+            AvatarLoadRecovery.onNetworkRestored()
             assertNull(row.await())
             held.complete(null)
             holder.await()

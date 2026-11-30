@@ -90,7 +90,7 @@ internal object PrivateContactAvatarLoader {
                 return null
             }
         val lifetime = AvatarImageLoader.currentCacheLifetime()
-        val requests = AvatarImageLoader.currentRequestLifetime()
+        val recovery = AvatarLoadRecovery.currentRevision()
         val current = currentReference(selection.first, accountRef)
         val owner = accountRef ?: activeAccount?.invoke()
         val image = current?.let { decodeStoredContactPicture(store, it, owner, lifetime) }
@@ -98,7 +98,7 @@ internal object PrivateContactAvatarLoader {
         if (expired || current != currentReference(selection.first, accountRef)) return null
         if (image != null) return image
         // A network recovery retired the read, not a missing file: stay empty so its retry reads the file again.
-        if (current != null && AvatarImageLoader.currentRequestLifetime() != requests) return null
+        if (current != null && AvatarLoadRecovery.currentRevision() != recovery) return null
         onStoredMissing()
         // The fallback is the contact's published picture.
         val published =
