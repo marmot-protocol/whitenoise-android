@@ -109,8 +109,8 @@ internal fun globalSearchResultsContent(
 ): GlobalSearchResultsContent {
     val you = stringResource(R.string.you)
     val accountRef = appState.activeAccountRef
-    val profileRevision = appState.profileRevisionForCompose
     val results = state?.results.orEmpty()
+    val profileRevision = if (results.isEmpty()) null else appState.profileRevisionForCompose
     val rows =
         remember(results, chats, titleCopy, you, accountRef, profileRevision) {
             // Names resolve once per distinct chat and sender, not once per result row.

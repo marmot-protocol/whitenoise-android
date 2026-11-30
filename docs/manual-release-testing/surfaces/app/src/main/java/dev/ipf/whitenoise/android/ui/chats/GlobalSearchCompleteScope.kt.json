@@ -9,7 +9,8 @@
         "anchor": "fun rememberGlobalSearchCompleteScope(",
         "test_ids": [
           "FIND-003",
-          "FIND-016"
+          "FIND-016",
+          "FLD-007"
         ]
       },
       {

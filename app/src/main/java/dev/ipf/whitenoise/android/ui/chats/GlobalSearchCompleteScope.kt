@@ -280,7 +280,8 @@ private fun rememberResolvedScope(
     val currentFence by rememberUpdatedState(fence)
     val items = controller.items
     val archived = controller.archivedItems
-    val profileRevision = appState.profileRevisionForCompose
+    // Read only while enabled; a disabled scope would otherwise recompose the chat list on every profile update.
+    val profileRevision: Any = if (enabled) appState.profileRevisionForCompose else Unit
     val preferences = appState.chatFolderPreferences
     val needsRosters =
         fence.activeAccountRef?.let { account ->

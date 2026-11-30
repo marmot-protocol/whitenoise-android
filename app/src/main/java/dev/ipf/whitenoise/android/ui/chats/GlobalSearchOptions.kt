@@ -83,16 +83,19 @@ internal fun rememberGlobalSearchFilterOptions(
     appState: WhiteNoiseAppState,
     scope: GlobalSearchFilterScope,
     enabled: Boolean = true,
-): GlobalSearchFilterOptions =
-    rememberProjectedGlobalSearchFilterOptions(scope, appState.profileRevisionForCompose, enabled) {
+): GlobalSearchFilterOptions {
+    // Read only while open: a closed search must not recompose its caller on every profile update.
+    val profileRevision = if (enabled) appState.profileRevisionForCompose else null
+    return rememberProjectedGlobalSearchFilterOptions(scope, profileRevision, enabled) {
         globalSearchFilterOptions(appState, it)
     }
+}
 
 /** Keeps current-scope UI choices during refresh, but never across account, scope or close boundaries. */
 @Composable
 internal fun rememberProjectedGlobalSearchFilterOptions(
     scope: GlobalSearchFilterScope,
-    profileRevision: ProfilePresentationRevision,
+    profileRevision: ProfilePresentationRevision?,
     enabled: Boolean = true,
     project: suspend (GlobalSearchFilterScope) -> GlobalSearchFilterOptions,
 ): GlobalSearchFilterOptions {
