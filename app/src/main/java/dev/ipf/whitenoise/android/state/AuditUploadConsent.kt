@@ -48,10 +48,9 @@ internal class AuditUploadConsent(
     }
 
     /** Presents unshared invitation recording as off: only an acknowledged recorder is a sharing choice. */
-    fun presented(settings: AuditLogSettingsFfi): AuditLogSettingsFfi = if (invitation.recording && !granted) {
-        settings.copy(enabled = false)
-    } else {
-        settings
+    fun presented(settings: AuditLogSettingsFfi): AuditLogSettingsFfi {
+        val hidden = invitation.recording && !granted
+        return if (hidden) settings.copy(enabled = false) else settings
     }
 
     /** Deletes logs kept before a decline or expiry; a failure keeps the mark so the next start retries. */
