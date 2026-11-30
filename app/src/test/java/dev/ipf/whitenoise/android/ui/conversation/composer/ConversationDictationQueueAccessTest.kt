@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationFollowUpCaptures
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationPlatform
 import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionListener
-import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as Session
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTimeoutHandle
@@ -24,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as Session
 
 /** Dictate in a composer keeps adding recordings to the queue while earlier dictations are transcribed. */
 @RunWith(RobolectricTestRunner::class)
