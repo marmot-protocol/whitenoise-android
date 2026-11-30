@@ -7,6 +7,7 @@ import android.view.WindowInsetsAnimation
 import android.view.animation.LinearInterpolator
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
@@ -178,15 +179,7 @@ class ConversationImeMotionRecompositionTest {
         lateinit var composeView: View
         composeRule.setContent {
             composeView = LocalView.current
-            val ime = ComposeWindowInsets.ime
-            // Records the live inset in layout, which follows every frame without composing.
-            Spacer(
-                Modifier.layout { measurable, constraints ->
-                    observedImeBottoms += ime.getBottom(this)
-                    val placeable = measurable.measure(constraints)
-                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                },
-            )
+            ImeBottomRecorder()
             WhiteNoiseTheme {
                 ConversationScreen(
                     appState = conversation.appState,
@@ -212,6 +205,19 @@ class ConversationImeMotionRecompositionTest {
                 .isNotEmpty()
         }
         return composeView
+    }
+
+    /** Records the live inset in layout, which follows every frame without composing. */
+    @Composable
+    private fun ImeBottomRecorder() {
+        val ime = ComposeWindowInsets.ime
+        Spacer(
+            Modifier.layout { measurable, constraints ->
+                observedImeBottoms += ime.getBottom(this)
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            },
+        )
     }
 
     /** Advances frames until [QUIET_FRAMES] consecutive frames run no counted scope. */
