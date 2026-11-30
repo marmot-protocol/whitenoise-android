@@ -106,6 +106,7 @@ internal class FriendsOnMarmotDiscovery(
         if (reread) load()
     }
 
+    /** Reads the rows, runs the refresh rounds and ends as Done, or as Failed with a retryable error. */
     @Suppress("TooGenericExceptionCaught") // Host and runtime failures keep the cached ready rows with a retry.
     private suspend fun runVisit(
         current: Long,
@@ -152,7 +153,7 @@ internal class FriendsOnMarmotDiscovery(
         var throttledMillis = 0L
         var gaveUp = false
         while (!gaveUp && followAvailabilityWantsRound(summary, rounds)) {
-            val status = refreshOnce(current, sessionStart)
+            val status = refreshOnce(current, sessionStart, summary)
             when (status.phase) {
                 FollowAvailabilityRefreshPhaseFfi.THROTTLED -> {
                     gaveUp = throttledMillis >= timing.throttleBudgetMillis
@@ -185,13 +186,14 @@ internal class FriendsOnMarmotDiscovery(
     }
 
     /**
-     * Awaits one MDK refresh while polling its committed rows; an earlier screen's cancel lands first. A thrown failure
-     * still publishes the rows MDK committed before it.
+     * Awaits one MDK refresh while polling its status from [before], the rows read when the round began; an earlier
+     * screen's cancel lands first. A thrown failure still publishes the rows MDK committed before it.
      */
     @Suppress("TooGenericExceptionCaught") // Rethrown after the reread.
     private suspend fun refreshOnce(
         current: Long,
         sessionStart: Long,
+        before: FollowAvailabilitySummary,
     ): FollowAvailabilityRefreshStatusFfi {
         cleanup.awaitPending()
         val refresh = InFlightRefresh(baseline = reader.status().operationId)
@@ -199,7 +201,7 @@ internal class FriendsOnMarmotDiscovery(
         inFlight = refresh
         try {
             return coroutineScope {
-                val poll = launch { pollRows(current, sessionStart) }
+                val poll = launch { pollRound(current, sessionStart, before, refresh.baseline) }
                 try {
                     reader.refresh()
                 } catch (cancelled: CancellationException) {
@@ -216,13 +218,29 @@ internal class FriendsOnMarmotDiscovery(
         }
     }
 
-    private suspend fun pollRows(
+    /**
+     * Shows a running round's progress from MDK's refresh status, which counts only this round's follows, added to
+     * [before]. The rows are reread only when MDK reports more ready follows, so a long follow list is not paged on
+     * every tick. A status for [baseline], the operation before this refresh, is not this round's.
+     */
+    private suspend fun pollRound(
         current: Long,
         sessionStart: Long,
+        before: FollowAvailabilitySummary,
+        baseline: ULong?,
     ) {
+        var readyRead = 0u
         while (true) {
             delay(timing.pollMillis)
-            publishQuietly(current, sessionStart, FriendsOnMarmotPhase.Checking)
+            val status = reader.statusOrNull()
+            if (status != null && status.operationId != null && status.operationId != baseline) {
+                if (status.ready > readyRead) {
+                    readyRead = status.ready
+                    publishQuietly(current, sessionStart, phase = null)
+                }
+                val checked = before.total - before.needsCheck + minOf(status.completed.toInt(), before.needsCheck)
+                update(current) { it.copy(checked = maxOf(it.checked, checked)) }
+            }
         }
     }
 
@@ -297,6 +315,17 @@ internal class FriendsOnMarmotDiscovery(
         val baseline: ULong?,
     )
 }
+
+/** A best-effort status read; a missed one is replaced by the next poll. */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun FollowAvailabilityReader.statusOrNull(): FollowAvailabilityRefreshStatusFfi? =
+    try {
+        status()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
 /** MDK ended a refresh as FAILED; the visit shows the retryable check error. */
 internal class FollowAvailabilityRefreshFailed : IllegalStateException("follow availability refresh failed")

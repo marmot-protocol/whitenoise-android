@@ -204,13 +204,16 @@ class FriendsOnMarmotDiscoveryTest {
             assertEquals(listOf(hex(0)), discovery.state.value.readyIds)
         }
 
+    /** Progress comes from MDK's round status; the rows are paged again only when MDK reports a new ready follow. */
     @Test
-    fun pollingPublishesRowsWhileTheRefreshRuns() =
+    fun pollingShowsRoundProgressAndRereadsRowsOnlyForNewReadyFollows() =
         runTest {
-            val reader = FakeReader(List(2) { row(it, UNKNOWN, checkedAt = null) })
+            val reader = FakeReader(List(3) { row(it, UNKNOWN, checkedAt = null) })
+            val running = FollowAvailabilityRefreshPhaseFfi.RUNNING
+            reader.statusValue =
+                status(FollowAvailabilityRefreshPhaseFfi.COMPLETE, operationId = 5uL, completed = 3u, ready = 3u)
             val gate = CompletableDeferred<Unit>()
             reader.onRefresh = {
-                reader.rows = listOf(row(0, READY, checkedAt = now()), reader.rows[1])
                 gate.await()
                 status(FollowAvailabilityRefreshPhaseFfi.COMPLETE)
             }
@@ -218,10 +221,22 @@ class FriendsOnMarmotDiscoveryTest {
 
             discovery.start()
             runCurrent()
-            assertEquals(emptyList<String>(), discovery.state.value.readyIds)
+            val reads = reader.pageCursors.size
             advanceTimeBy(TIMING.pollMillis + 1)
-            assertEquals(listOf(hex(0)), discovery.state.value.readyIds)
+            assertEquals("the earlier operation's counts are not this round's", 0, discovery.state.value.checked)
+            assertEquals(reads, reader.pageCursors.size)
+
+            reader.statusValue = status(running, operationId = 6uL, completed = 1u)
+            advanceTimeBy(TIMING.pollMillis)
             assertEquals(1, discovery.state.value.checked)
+            assertEquals(reads, reader.pageCursors.size)
+
+            reader.rows = listOf(row(0, READY, checkedAt = now()), row(1, NOT_FOUND, checkedAt = now()), reader.rows[2])
+            reader.statusValue = status(running, operationId = 6uL, completed = 2u, ready = 1u)
+            advanceTimeBy(TIMING.pollMillis)
+            assertEquals(listOf(hex(0)), discovery.state.value.readyIds)
+            assertEquals(2, discovery.state.value.checked)
+            assertEquals(reads + 1, reader.pageCursors.size)
             assertEquals(FriendsOnMarmotPhase.Checking, discovery.state.value.phase)
             discovery.stop()
         }
@@ -773,6 +788,8 @@ class FriendsOnMarmotDiscoveryTest {
             phase: FollowAvailabilityRefreshPhaseFfi,
             truncated: Boolean = false,
             operationId: ULong? = null,
-        ) = FollowAvailabilityRefreshStatusFfi(operationId, phase, 0u, 0u, 0u, 0u, 0u, 0u, truncated)
+            completed: UInt = 0u,
+            ready: UInt = 0u,
+        ) = FollowAvailabilityRefreshStatusFfi(operationId, phase, completed, completed, ready, 0u, 0u, 0u, truncated)
     }
 }
