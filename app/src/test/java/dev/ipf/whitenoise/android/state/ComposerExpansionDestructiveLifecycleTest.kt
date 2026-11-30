@@ -160,6 +160,27 @@ class ComposerExpansionDestructiveLifecycleTest {
             assertEquals(listOf(true), settled)
         }
 
+    /** A retried detached admission reuses its token and asks MDK about it first, so it never sends twice. */
+    @Test
+    fun detachedDictationRetryReusesItsTokenAndProbesFirst() =
+        runBlocking {
+            val fixture = fixture(attachConversationController = false)
+            fixture.calls.tokenSendTransportFailures = 1
+            fixture.appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val settled = mutableListOf<Boolean>()
+            val request = dictationRequest(fixture.appState, "typed").copy(onTextSendSettled = { settled += it })
+
+            assertTrue(fixture.appState.sendDictationTranscriptIfOriginUnchanged(request))
+
+            assertEquals(2, fixture.calls.tokenSend.get())
+            assertEquals(1, fixture.calls.sendTokens.distinct().size)
+            // One recovery read after the closed transport, one probe before the second admission.
+            assertEquals(2, fixture.calls.localSendStatusReads.get())
+            assertEquals(0, fixture.calls.legacySend.get())
+            assertEquals(listOf(true), settled)
+            assertTrue(fixture.appState.draftFor(ACCOUNT_REF, GROUP_ID).isNullOrEmpty())
+        }
+
     @Test
     fun detachedNativeFailureStillRetainsDraftWithoutPendingCallback() =
         runBlocking {
@@ -1486,10 +1507,17 @@ class ComposerExpansionDestructiveLifecycleTest {
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "selectedMessageDraft" -> SelectedMessageDraftFfi(emptyDraftRevision, calls.selectedDraft)
-                "localSendStatus" -> null
+                "localSendStatus" -> {
+                    calls.localSendStatusReads.incrementAndGet()
+                    null
+                }
                 "sendTextWithClientToken" -> {
-                    calls.tokenSend.incrementAndGet()
-                    acceptedTextSend(arguments, countedSendResult(calls, sendResult))
+                    calls.sendTokens += arguments!![3] as String
+                    if (calls.tokenSend.incrementAndGet() <= calls.tokenSendTransportFailures) {
+                        failNativeCall(arguments, MarmotKitException.TransportClosed())
+                    } else {
+                        acceptedTextSend(arguments, countedSendResult(calls, sendResult))
+                    }
                 }
                 "sendText" -> {
                     calls.legacySend.incrementAndGet()
@@ -1801,6 +1829,9 @@ class ComposerExpansionDestructiveLifecycleTest {
         val send = AtomicInteger()
         val tokenSend = AtomicInteger()
         val legacySend = AtomicInteger()
+        var tokenSendTransportFailures = 0
+        val sendTokens = mutableListOf<String>()
+        val localSendStatusReads = AtomicInteger()
         val leave = AtomicInteger()
         val delete = AtomicInteger()
         val chatList = AtomicInteger()
