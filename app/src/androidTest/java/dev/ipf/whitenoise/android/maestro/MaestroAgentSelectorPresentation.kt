@@ -57,7 +57,10 @@ private val MAESTRO_AGENT_ENTRIES =
             lab = AgentLab.OpenAi,
             settings =
                 listOf(
-                    AgentSelectorSetting(AgentSessionSetting("model", "Model", "gpt-5.1", listOf("gpt-5.1", "o3")), true),
+                    AgentSelectorSetting(
+                        AgentSessionSetting("model", "Model", "gpt-5.1", listOf("gpt-5.1", "o3")),
+                        true,
+                    ),
                     AgentSelectorSetting(
                         AgentSessionSetting("effort", "Reasoning effort", "medium", listOf("low", "medium", "high")),
                         true,
