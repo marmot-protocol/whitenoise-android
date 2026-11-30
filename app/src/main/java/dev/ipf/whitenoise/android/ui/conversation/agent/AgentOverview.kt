@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupPanel
@@ -83,6 +84,7 @@ internal fun AgentOverviews(
     onOpenActivity: () -> Unit,
 ) {
     val account = controller.conversationAccountRef
+    val canRename = !controller.isDm && controller.canEditGroupSettings
     AgentOverviewLayout(onOpenActivity) {
         overviews.forEach { overview ->
             key(overview.agentPubkeyHex) {
@@ -105,6 +107,16 @@ internal fun AgentOverviews(
                             status = requests.status,
                             onSend = requests::send,
                         ),
+                    rename =
+                        sessionTitleGroupName(overview.body.title, controller.group.name)
+                            ?.takeIf { canRename }
+                            ?.let { name ->
+                                AgentGroupRename(name, enabled = !readOnly && !controller.mutationInFlight) {
+                                    appState.launchMutation {
+                                        controller.updateGroupProfile(name, controller.group.description)
+                                    }
+                                }
+                            },
                 )
             }
         }
@@ -120,6 +132,7 @@ internal fun AgentOverviewSection(
     overview: AgentOverview,
     people: AgentOverviewPeople,
     actions: AgentItemActions,
+    rename: AgentGroupRename? = null,
 ) {
     val body = overview.body
     val rights = body.rights
@@ -134,7 +147,7 @@ internal fun AgentOverviewSection(
             overview.refusal?.let { AgentActivityLine(it) }
         }
         AgentSettingsGroup(body.settings, rights, viewer, actions)
-        AgentActionsGroup(body.actions, rights.allowsPrompt(viewer) && actions.canSend, actions)
+        AgentActionsGroup(body.actions, rights.allowsPrompt(viewer) && actions.canSend, actions, rename)
         if (body.commands.isNotEmpty()) {
             SettingsSection(stringResource(R.string.agent_overview_commands))
             SettingsGroup {
@@ -170,12 +183,16 @@ private fun AgentSettingsGroup(
     }
 }
 
-/** The New session action and the agent's own actions, enabled only when the viewer may prompt. */
+/**
+ * The New session action and the agent's own actions, enabled only when the viewer may prompt, then naming the group
+ * after the session's title when [rename] offers it.
+ */
 @Composable
 private fun AgentActionsGroup(
     ownActions: List<AgentSessionAction>,
     canPrompt: Boolean,
     actions: AgentItemActions,
+    rename: AgentGroupRename?,
 ) {
     SettingsSection(stringResource(R.string.actions))
     SettingsGroup {
@@ -197,6 +214,18 @@ private fun AgentActionsGroup(
                     subtitle = action.description,
                     enabled = canPrompt,
                     onClick = { actions.onSend(AgentRequest.Own(action.id, action.label)) },
+                    leading = null,
+                )
+            }
+        }
+        if (rename != null) {
+            row("group_name") { context ->
+                SettingsAction(
+                    context = context,
+                    title = stringResource(R.string.agent_session_title_as_group_name),
+                    subtitle = rename.name,
+                    enabled = rename.enabled,
+                    onClick = rename.onRename,
                     leading = null,
                 )
             }
