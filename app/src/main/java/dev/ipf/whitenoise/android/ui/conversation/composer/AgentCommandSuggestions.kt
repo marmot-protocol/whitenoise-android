@@ -83,13 +83,16 @@ private fun AgentCommandRow(
     onPick: () -> Unit,
 ) {
     val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
+    // Commands are typed left to right, so they stay in that order in a right-to-left layout.
     val headline =
         buildAnnotatedString {
+            append(LEFT_TO_RIGHT_ISOLATE)
             append("/${command.name}")
             if (command.hint.isNotBlank()) {
                 append(" ")
                 withStyle(SpanStyle(color = hintColor)) { append(command.hint) }
             }
+            append(POP_DIRECTIONAL_ISOLATE)
         }
     ListItem(
         headlineContent = { Text(headline, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -104,3 +107,6 @@ private fun AgentCommandRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
+
+private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
+private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
