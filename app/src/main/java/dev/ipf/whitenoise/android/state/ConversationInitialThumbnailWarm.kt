@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.ui.conversation.media.MAX_VISIBLE_GALLERY_FRAMES
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -21,15 +22,28 @@ internal fun initialPresentationThumbnailTargets(
         .sortedWith(NEWEST_TIMELINE_RECORD_FIRST)
         .asSequence()
         .flatMap { record ->
-            MessageAttachments
-                .accepted(record.media)
-                .asSequence()
-                .filter { (_, reference) ->
-                    MediaReferenceSupport.isImageMedia(reference) &&
-                        MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
-                }.map { (index, reference) -> InitialThumbnailTarget(record.messageIdHex, index, reference) }
+            visibleStillImages(record).map { (index, reference) ->
+                InitialThumbnailTarget(record.messageIdHex, index, reference)
+            }
         }.take(maxAttachments.coerceAtLeast(0))
         .toList()
+
+/**
+ * The still images [record]'s bubble actually shows: its photos and videos in protocol order, cut to the album's
+ * visible frames before animated and video media are dropped, so a hidden album photo never takes a visible one's read.
+ */
+private fun visibleStillImages(record: TimelineMessageRecordFfi) =
+    MessageAttachments
+        .accepted(record.media)
+        .filter { (_, reference) ->
+            MediaReferenceSupport.isImageMedia(reference) || MediaReferenceSupport.isVideoMedia(reference)
+        }.sortedBy { it.index }
+        .take(MAX_VISIBLE_GALLERY_FRAMES)
+        .asSequence()
+        .filter { (_, reference) ->
+            MediaReferenceSupport.isImageMedia(reference) &&
+                MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
+        }
 
 /**
  * Reads the persisted display thumbnails of [targets] into the memory cache their bubbles read on their first frame,

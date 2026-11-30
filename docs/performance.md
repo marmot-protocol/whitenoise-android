@@ -115,7 +115,8 @@ apply.
 ### First-page image thumbnails
 
 The same first-page warm reads the persisted display thumbnails of the newest
-six still images on the page into the shared in-memory thumbnail cache, so an
+six visible still images on the page (an album counts only the frames it
+shows) into the shared in-memory thumbnail cache, so an
 image bubble's first frame after a process start shows its picture instead of
 a tint, then a thumbhash, then the picture. Each read is the bubble's own
 derivative read moved earlier: it checks the same account, source and

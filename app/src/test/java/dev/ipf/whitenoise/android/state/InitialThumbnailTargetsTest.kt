@@ -33,6 +33,23 @@ class InitialThumbnailTargetsTest {
         assertEquals(listOf(InitialThumbnailTarget("mixed", 2, reference(3))), targets)
     }
 
+    /** Only an album's visible frames are read, so its hidden photos never displace a visible older photo. */
+    @Test
+    fun hiddenAlbumPhotosDoNotDisplaceVisiblePhotos() {
+        val video = reference(0).copy(mediaType = "video/mp4", fileName = "clip.mp4")
+        val album =
+            eventCardTimelineRecord("album", "", timelineAt = 2uL)
+                .copy(media = MessageAttachments.acceptedOutcomes(listOf(video) + List(6) { reference(it + 1) }))
+        val single = imageRow("single", 1uL)
+
+        val targets = initialPresentationThumbnailTargets(listOf(single, album))
+
+        assertEquals(
+            listOf("album" to 1, "album" to 2, "album" to 3, "album" to 4, "single" to 0),
+            targets.map { it.messageIdHex to it.attachmentIndex },
+        )
+    }
+
     /** A received row carrying one synthetic still image. */
     private fun imageRow(
         id: String,
