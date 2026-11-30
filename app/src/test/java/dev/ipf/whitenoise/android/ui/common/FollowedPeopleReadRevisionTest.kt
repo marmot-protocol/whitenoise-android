@@ -51,6 +51,7 @@ class FollowedPeopleReadRevisionTest {
             WhiteNoiseAppState(
                 context = context,
                 draftStore = DraftStore(EmptyDraftPersistence),
+                accountIdHexResolver = { null },
                 accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, SELF_HEX, true, false, false, true, false)),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = AppMarmotRuntime("followed-people-revision-test", native.marmot),
@@ -76,7 +77,9 @@ class FollowedPeopleReadRevisionTest {
         }
 
         native.release(SECOND_READ)
-        composeRule.waitUntil(TIMEOUT_MILLIS) { latest.followingOrNull(ACCOUNT_REF, CHANGED_REVISION, TARGET_HEX) == true }
+        composeRule.waitUntil(TIMEOUT_MILLIS) {
+            latest.followingOrNull(ACCOUNT_REF, CHANGED_REVISION, TARGET_HEX) == true
+        }
     }
 
     /**
