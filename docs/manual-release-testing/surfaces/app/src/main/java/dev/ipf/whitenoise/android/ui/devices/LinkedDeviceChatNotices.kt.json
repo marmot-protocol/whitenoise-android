@@ -1,0 +1,98 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "LinkedDeviceChatNotices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "fun LinkedDeviceChatNotices(",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "AccountLinkedDeviceChatNotices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "fun AccountLinkedDeviceChatNotices(",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "AddingToChatsBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "fun AddingToChatsBanner(",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "MissingOlderChatsBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "fun MissingOlderChatsBanner(",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.plurals.linked_chats_adding_closed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "R.plurals.linked_chats_adding_closed",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.linked_chats_adding_keep_open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "R.string.linked_chats_adding_keep_open",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.linked_chats_missing_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "R.string.linked_chats_missing_detail",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.linked_chats_missing_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "R.string.linked_chats_missing_title",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.linked_chats_why",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "R.string.linked_chats_why",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.linked_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "R.string.linked_devices",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
+    ]
+  }
+}
