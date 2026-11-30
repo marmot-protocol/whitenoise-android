@@ -68,4 +68,14 @@
     <string name="agent_overview_commands">Komennot</string>
     <string name="agent_overview_activity">Toiminta</string>
     <string name="agent_session_title_as_group_name">Käytä ryhmän nimenä</string>
+    <string name="agent_composer_shortcut">Agentti</string>
+    <string name="explanation_composer_agent">Näyttää tämän keskustelun agentin ja sen, mitä se tekee. Napauta vaihtaaksesi agentin mallia ja muita istunnon asetuksia tai avataksesi sen tiedot.</string>
+    <string name="agent_selector_ready">Valmis</string>
+    <string name="agent_selector_description_ready">%1$s, valmis. Agentin valinnat</string>
+    <string name="agent_selector_description_working">%1$s, työskentelee. Agentin valinnat</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, odottaa sinua. Agentin valinnat</string>
+    <string name="agent_selector_description_waiting">%1$s, odottaa vastausta. Agentin valinnat</string>
+    <string name="agent_selector_details">Agentin tiedot</string>
+    <string name="agent_selector_loading">Ladataan…</string>
+    <string name="agent_selector_description_unknown">%1$s. Agentin valinnat</string>
 </resources>

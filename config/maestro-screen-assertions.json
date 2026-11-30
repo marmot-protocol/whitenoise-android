@@ -1363,8 +1363,22 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
       "symbol": "AgentSelectorPopup",
-      "bindings": [],
-      "remaining": "The menu opens only from the composer's agent button, which needs a chat with an agent session; the generated fixtures have none. CON-072 covers the agent list, setting options, Agent details and dismissal."
+      "bindings": [
+        {
+          "case": "presentation-extra-composer-agent-selector",
+          "selector": {
+            "id": "composer.agent.menu"
+          },
+          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
+          "entry_assertion": {
+            "id": "composer.agent.menu"
+          },
+          "opened_by": {
+            "id": "composer.agent"
+          }
+        }
+      ],
+      "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
