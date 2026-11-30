@@ -66,7 +66,7 @@ class ProfileSheetRelationshipFirstFrameTest {
     /** A followed person's sheet offers Remove Contact, enabled and without a spinner, on its first frame. */
     @Test
     fun followedPersonOpensOnRemoveContact() {
-        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF))
+        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))
 
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
@@ -82,10 +82,12 @@ class ProfileSheetRelationshipFirstFrameTest {
     @Test
     fun followedPersonKeepsRemoveContactWhileTheReadIsOut() {
         val held = HeldFollowRead().also { native = it }
-        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF), native = held)
+        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION), native = held)
 
         composeRule.mainClock.advanceTimeByFrame()
         idleMainUntil { held.readEntered }
+        // Draw a frame with the read out, so a loading state set when it started would show here.
+        composeRule.mainClock.advanceTimeByFrame()
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
         held.release()
@@ -96,7 +98,7 @@ class ProfileSheetRelationshipFirstFrameTest {
     /** A read list that does not hold the person answers "not followed" at once, so Add Contact is usable. */
     @Test
     fun unfollowedPersonOpensOnEnabledAddContact() {
-        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF))
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))
 
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow)
         assertNoSpinner(PROFILE_FOLLOW_ACTION_TAG)
@@ -105,7 +107,18 @@ class ProfileSheetRelationshipFirstFrameTest {
     /** Another account's list must not answer for the active one: the row waits for the binding read instead. */
     @Test
     fun anotherAccountsFollowListDoesNotSeedTheRow() {
-        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, accountRef = "bob"))
+        show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, "bob", CURRENT_REVISION))
+
+        assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
+    }
+
+    /**
+     * A list read under another relationship revision, such as one read before a follow change whose refresh is still
+     * out, must not offer the action that change replaced: the row waits for the binding read instead.
+     */
+    @Test
+    fun followListFromAnotherRelationshipRevisionDoesNotSeedTheRow() {
+        show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, STALE_REVISION))
 
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_follow, enabled = false)
     }
@@ -272,6 +285,10 @@ class ProfileSheetRelationshipFirstFrameTest {
 
     private companion object {
         const val ACCOUNT_REF = "alice"
+
+        /** A fresh app state's relationship revision: no follow change has been made. */
+        const val CURRENT_REVISION = 0L
+        const val STALE_REVISION = CURRENT_REVISION - 1
         const val PUBLIC_KEY = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
         const val MIRROR_TIMEOUT_MILLIS = 5_000L
         const val IDLE_POLL_MILLIS = 5L

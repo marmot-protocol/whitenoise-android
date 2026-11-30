@@ -6,13 +6,19 @@ import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 
 /**
  * Whether the active account follows [accountIdHex] according to the follow list the app already holds, so the
- * profile's Follow row opens on its answer. Null when that list is unread or belongs to another account.
+ * profile's Follow row opens on its answer. Null when that list is unread, belongs to another account or was read
+ * before the latest follow change.
  */
 @Composable
 internal fun cachedProfileFollowing(
     appState: WhiteNoiseAppState,
     accountIdHex: String?,
-): Boolean? = LocalFollowedPeople.current.followingOrNull(appState.activeAccountRef, accountIdHex)
+): Boolean? =
+    LocalFollowedPeople.current.followingOrNull(
+        accountRef = appState.activeAccountRef,
+        relationshipRevision = appState.relationshipRevision,
+        accountIdHex = accountIdHex,
+    )
 
 /**
  * Whether the active account blocks [accountIdHex] according to the live block-list mirror, so the profile's Block

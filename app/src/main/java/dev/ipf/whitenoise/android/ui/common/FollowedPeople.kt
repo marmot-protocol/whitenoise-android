@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import java.util.Locale
+import java.util.Objects
 
 /**
  * The people the active account follows, as canonical lowercase public-key hex. MDK owns the list; this is the
@@ -48,29 +49,36 @@ internal class FollowedPeople(
     private val accountIdsHex: Set<String>,
     /** The account whose list was read; null when no list was read, so the snapshot answers nobody's relationship. */
     private val accountRef: String? = null,
+    /** The app's relationship revision when the read started; a later follow change makes the read stale. */
+    private val relationshipRevision: Long? = null,
 ) {
     /** Whether [accountIdHex] is followed; null, npub and non-canonical references are never matched. */
     fun contains(accountIdHex: String?): Boolean = accountIdHex != null && accountIdHex in accountIdsHex
 
     /**
      * Whether [accountRef] follows [accountIdHex] according to this read, or null when the snapshot holds no list for
-     * that account. Unlike [contains], a read list answers "not followed" too.
+     * that account or was read before the follow change that set [relationshipRevision]. Unlike [contains], a read
+     * list answers "not followed" too.
      */
     fun followingOrNull(
         accountRef: String?,
+        relationshipRevision: Long,
         accountIdHex: String?,
     ): Boolean? {
-        if (accountRef == null || accountRef != this.accountRef || accountIdHex == null) return null
+        val readForAccount = accountRef != null && accountRef == this.accountRef
+        if (!readForAccount || relationshipRevision != this.relationshipRevision || accountIdHex == null) return null
         return accountIdHex.lowercase(Locale.ROOT) in accountIdsHex
     }
 
     // Equal lists compare equal, so a re-read that finds nothing new does not recompose every avatar.
     override fun equals(other: Any?): Boolean {
         if (other !is FollowedPeople) return false
-        return other.accountIdsHex == accountIdsHex && other.accountRef == accountRef
+        return other.accountIdsHex == accountIdsHex &&
+            other.accountRef == accountRef &&
+            other.relationshipRevision == relationshipRevision
     }
 
-    override fun hashCode(): Int = 31 * accountIdsHex.hashCode() + accountRef.hashCode()
+    override fun hashCode(): Int = Objects.hash(accountIdsHex, accountRef, relationshipRevision)
 
     companion object {
         val None = FollowedPeople(emptySet())
@@ -80,10 +88,12 @@ internal class FollowedPeople(
             follows: Collection<String>,
             ownAccountIdHex: String?,
             accountRef: String? = null,
+            relationshipRevision: Long? = null,
         ): FollowedPeople {
             val ids = follows.toHashSet()
             ownAccountIdHex?.let(ids::remove)
-            return if (ids.isEmpty() && accountRef == null) None else FollowedPeople(ids, accountRef)
+            if (ids.isEmpty() && accountRef == null) return None
+            return FollowedPeople(ids, accountRef, relationshipRevision)
         }
     }
 }
@@ -129,6 +139,7 @@ internal fun rememberFollowedPeople(appState: WhiteNoiseAppState): FollowedPeopl
                 .drop(1)
                 .debounce(FOLLOWED_PEOPLE_READ_DEBOUNCE_MILLIS),
         ).conflate().collect {
+            val revision = appState.relationshipRevision
             val follows =
                 try {
                     appState.marmotIo { accountFollows(accountRef) }
@@ -137,7 +148,7 @@ internal fun rememberFollowedPeople(appState: WhiteNoiseAppState): FollowedPeopl
                 } catch (_: Exception) {
                     return@collect
                 }
-            followed = FollowedPeople.of(follows, ownAccountIdHex, accountRef)
+            followed = FollowedPeople.of(follows, ownAccountIdHex, accountRef, revision)
         }
     }
     return followed
