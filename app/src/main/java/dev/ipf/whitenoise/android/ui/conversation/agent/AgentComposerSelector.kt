@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -14,7 +13,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +40,8 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
+import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
@@ -197,37 +197,36 @@ internal fun AgentSelectorButton(
     enabled: Boolean = true,
 ) {
     val description = stringResource(entry.status.selectorDescription, entry.name)
+    val press = remember { MutableInteractionSource() }
     Box(
         modifier
             .width(ComposerShortcutTarget)
             .height(ComposerActionRowHeight)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = false, radius = AgentButtonSize / 2),
-                enabled = enabled,
-                role = Role.DropdownList,
-                onClick = onClick,
-            ).semantics { contentDescription = description }
+            .shapedTouchTarget(press, onClick, enabled = enabled, role = Role.DropdownList)
+            .semantics { contentDescription = description }
             .testTag(AGENT_SELECTOR_BUTTON_TAG),
         contentAlignment = Alignment.Center,
     ) {
         val openTint = MaterialTheme.colorScheme.onSurface.copy(alpha = OPEN_STATE_ALPHA)
-        Box(
-            Modifier
-                .size(AgentButtonSize)
-                .background(if (expanded) openTint else Color.Transparent, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (entry.status == AgentStatus.Working) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(AgentRingSize),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    strokeWidth = 2.dp,
-                    trackColor = MaterialTheme.colorScheme.outlineVariant,
-                )
-                AgentLabAvatar(entry, AgentRingedAvatarSize)
-            } else {
-                AgentLabAvatar(entry, AgentAvatarSize)
+        Box(Modifier.size(AgentButtonSize)) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .shapedPressFeedback(press, CircleShape)
+                    .background(if (expanded) openTint else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (entry.status == AgentStatus.Working) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(AgentRingSize),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        strokeWidth = 2.dp,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    AgentLabAvatar(entry, AgentRingedAvatarSize)
+                } else {
+                    AgentLabAvatar(entry, AgentAvatarSize)
+                }
             }
             if (entry.status == AgentStatus.WaitingForYou) {
                 Badge(Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp))

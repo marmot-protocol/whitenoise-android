@@ -42,6 +42,30 @@
         "test_ids": [
           "CON-072"
         ]
+      },
+      {
+        "surface": "R.string.agent_selector_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+        "anchor": "R.string.agent_selector_details",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_selector_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+        "anchor": "R.string.agent_selector_loading",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.back",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+        "anchor": "R.string.back",
+        "test_ids": [
+          "CON-072"
+        ]
       }
     ]
   },

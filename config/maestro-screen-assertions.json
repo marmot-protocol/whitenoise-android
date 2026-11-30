@@ -1361,6 +1361,12 @@
       "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+      "symbol": "AgentSelectorPopup",
+      "bindings": [],
+      "remaining": "The menu opens only from the composer's agent button, which needs a chat with an agent session; the generated fixtures have none. CON-072 covers the agent list, setting options, Agent details and dismissal."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
       "symbol": "EmojiPickerContent",
       "bindings": [
