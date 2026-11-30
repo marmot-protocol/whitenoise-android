@@ -26,6 +26,14 @@
           "SET-028",
           "SET-087"
         ]
+      },
+      {
+        "surface": "Privacy blocked users row visibility",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "fun BlockListMirror.offersBlockedUsersRow(",
+        "test_ids": [
+          "SEC-014"
+        ]
       }
     ],
     "settings_controls": [
