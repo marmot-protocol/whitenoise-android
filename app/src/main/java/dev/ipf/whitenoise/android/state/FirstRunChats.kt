@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ internal data class FirstRunChatHandoff(
 /** Holds the install-local name and the social action until the native identity is ready. */
 internal class FirstRunChats(
     private val preferences: SharedPreferences,
+    private val context: Context? = null,
 ) {
     var nickname by mutableStateOf<String?>(null)
         private set
@@ -42,6 +44,47 @@ internal class FirstRunChats(
         private set
 
     private var accepted: FirstRunChatHandoff? = null
+
+    suspend fun prepareWithoutAccount(app: WhiteNoiseAppState) {
+        if (app.accounts.isNotEmpty()) {
+            complete()
+            return
+        }
+        if (!app.accountListLoaded || context == null) return
+        val freshInstall =
+            withContext(Dispatchers.IO) {
+                @Suppress("DEPRECATION")
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                info.firstInstallTime == info.lastUpdateTime
+            }
+        prepare(freshInstall) { app.marmotIo { randomProfilePseudonym() } }
+    }
+
+    fun phaseForExistingAccount(account: AccountSummaryFfi, app: WhiteNoiseAppState): AppPhase {
+        if (restoreConnection(account, app.runtimeGeneration, soleAccount = app.accounts.size == 1)) {
+            return AppPhase.Onboarding
+        }
+        complete()
+        return AppPhase.Ready
+    }
+
+    fun connect(
+        action: FirstRunAction,
+        app: WhiteNoiseAppState,
+        signUp: AppProfileSignUp,
+        markReady: () -> Unit,
+    ) {
+        app.launchMutation {
+            val ready =
+                connect(
+                    action,
+                    app.runtimeGeneration,
+                    signUp::createFirstRunIdentity,
+                    signUp::awaitFirstRunNetworkReadiness,
+                )
+            if (ready) markReady()
+        }
+    }
 
     suspend fun prepare(
         freshInstall: Boolean,
@@ -70,7 +113,8 @@ internal class FirstRunChats(
         if (preferences.getBoolean(COMPLETE, false)) return false
         val savedAccount = preferences.getString(ACCOUNT, null)
         // Until the native call returns, only a single newly present local profile can own the confirmed action.
-        val createdBeforeReceipt = savedAccount == null && soleAccount && account.localSigning && !account.externalSigning
+        val createdBeforeReceipt =
+            savedAccount == null && soleAccount && account.localSigning && !account.externalSigning
         if (account.signedOut || (savedAccount != account.label && !createdBeforeReceipt)) return false
         val name = preferences.getString(NICKNAME, null) ?: return false
         val action = savedAction() ?: return false
@@ -136,7 +180,8 @@ internal class FirstRunChats(
         try {
             if (accepted == null) saveConnection(action, account = null)
             val request =
-                accepted?.copy(action = action, retrySetup = retrySetup) ?: FirstRunChatHandoff(action, create(name), runtime, name)
+                accepted?.copy(action = action, retrySetup = retrySetup)
+                    ?: FirstRunChatHandoff(action, create(name), runtime, name)
             accepted = request
             saveConnection(action, request.account.label)
             // Retry only the wait once native creation and policy qualification have succeeded.

@@ -128,7 +128,7 @@ internal fun SupportContent(
     onRetry: () -> Unit,
     canStartWithoutAccount: Boolean = false,
 ) {
-    val canStart = canStartWithoutAccount || (hasAccount && (hasExistingChat || relayState == SupportRelayState.Configured))
+    val canStart = canStartWithoutAccount || canStartSupportChat(hasAccount, hasExistingChat, relayState)
     SettingsScaffold(title = stringResource(R.string.chat_with_support), onBack = onBack) {
         SettingsList {
             item(key = "search.SupportScreen.1") {
@@ -242,3 +242,6 @@ internal fun SupportContent(
         }
     }
 }
+
+private fun canStartSupportChat(hasAccount: Boolean, hasExistingChat: Boolean, relayState: SupportRelayState): Boolean =
+    hasAccount && (hasExistingChat || relayState == SupportRelayState.Configured)

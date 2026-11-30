@@ -34,7 +34,7 @@ class StartupUnreadHydrationCoverageTest {
     fun bootstrapPublishesReadyOnlyAtTheLocalActivationBoundary() {
         val bootstrap = appStateSource().readText().functionBody("bootstrapLocked")
         val activate = bootstrap.indexOf("setActiveAccount(")
-        val ready = bootstrap.indexOf("onActivated = { phase = AppPhase.Ready }", startIndex = activate)
+        val ready = bootstrap.indexOf("onActivated = { phase = startupPhase }", startIndex = activate)
         val requireActivation =
             bootstrap.indexOf("check(activated || accountSetup.controller != null)", startIndex = ready)
 

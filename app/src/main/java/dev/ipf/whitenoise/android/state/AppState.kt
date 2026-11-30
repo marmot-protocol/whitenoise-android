@@ -231,7 +231,7 @@ private data class StartupUnreadRefresh(
 class WhiteNoiseAppState private constructor(
     context: Context,
     val draftStore: DraftStore,
-    private val startPlatformServices: Boolean,
+    startPlatformServices: Boolean,
     private val accountIdHexResolver: (suspend (String) -> String?)?,
     internal val profileReader: (suspend (String) -> UserProfileMetadataFfi?)?,
     internal val profileDisplayNameReader: (suspend (String) -> String?)?,
@@ -410,7 +410,7 @@ class WhiteNoiseAppState private constructor(
     internal val emojiSetLibrary = EmojiSetLibrary()
     internal val preferences =
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
-    internal val firstRunChats = FirstRunChats(preferences)
+    internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
     internal val contactPictureStore =
         ContactPictureStore(preferences, appContext.noBackupFilesDir.resolve("contact-pictures"))
             .also {
@@ -3679,8 +3679,7 @@ class WhiteNoiseAppState private constructor(
             if (targetAccount == null) {
                 completeStartupWithoutAccount()
             } else {
-                val resumesFirstRun = firstRunChats.restoreConnection(targetAccount, runtimeGeneration, soleAccount = accounts.size == 1)
-                if (!resumesFirstRun) firstRunChats.complete()
+                val startupPhase = firstRunChats.phaseForExistingAccount(targetAccount, this)
                 val target = targetAccount.label
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
@@ -3691,7 +3690,7 @@ class WhiteNoiseAppState private constructor(
                             deferUnreadRefresh = true,
                             preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION,
                             awaitPostActivationWork = { completeReceiverGatedStartup() },
-                            onActivated = { phase = if (resumesFirstRun) AppPhase.Onboarding else AppPhase.Ready },
+                            onActivated = { phase = startupPhase },
                         )
                     }
                 check(activated || accountSetup.controller != null) { "startup account activation did not complete" }
@@ -3721,17 +3720,7 @@ class WhiteNoiseAppState private constructor(
                 return@withAccountLifetime
             }
             activeAccountRef = null
-            if (startPlatformServices && accountListLoaded && accounts.isEmpty()) {
-                val freshInstall =
-                    withContext(Dispatchers.IO) {
-                        @Suppress("DEPRECATION")
-                        val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-                        info.firstInstallTime == info.lastUpdateTime
-                    }
-                firstRunChats.prepare(freshInstall) { marmotIo { randomProfilePseudonym() } }
-            } else if (accounts.isNotEmpty()) {
-                firstRunChats.complete()
-            }
+            firstRunChats.prepareWithoutAccount(this)
             preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
             notificationDelivery.localNotificationSettings = null
             pendingStartupUnreadRefresh = null
@@ -3791,13 +3780,6 @@ class WhiteNoiseAppState private constructor(
             throw error
         }
     }
-
-    private fun bootstrapFailureOutcome(error: Throwable): HostPerformanceOutcomeFfi =
-        when (error) {
-            is TimeoutCancellationException -> HostPerformanceOutcomeFfi.TIMEOUT
-            is CancellationException -> HostPerformanceOutcomeFfi.CANCELLED
-            else -> HostPerformanceOutcomeFfi.FAILURE
-        }
 
     private suspend fun openBootstrapRuntimeLocked(): AppMarmotRuntime =
         bootstrapRuntime.open(
@@ -4020,18 +4002,8 @@ class WhiteNoiseAppState private constructor(
     /** Creates and contains a native identity before publishing it as the active Android account. */
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
 
-    internal fun connectFirstRun(action: FirstRunAction) {
-        launchMutation {
-            val ready =
-                firstRunChats.connect(
-                    action,
-                    runtimeGeneration,
-                    profileSignUp::createFirstRunIdentity,
-                    profileSignUp::awaitFirstRunNetworkReadiness,
-                )
-            if (ready) phase = AppPhase.Ready
-        }
-    }
+    internal fun connectFirstRun(action: FirstRunAction) =
+        firstRunChats.connect(action, this, profileSignUp) { phase = AppPhase.Ready }
 
     /** Activates a newly created identity and invalidates older account-list reads atomically. */
     private suspend fun activateCreatedIdentity(

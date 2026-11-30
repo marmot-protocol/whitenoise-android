@@ -12,7 +12,7 @@ class AppStartupReadinessTest {
 
         val snapshot = bootstrap.indexOf("refreshAccountSnapshot")
         val signer = bootstrap.indexOf("reregisterExternalSigners()")
-        val ready = bootstrap.indexOf("onActivated = { phase = AppPhase.Ready }")
+        val ready = bootstrap.indexOf("onActivated = { phase = startupPhase }")
         val blockingFold = bootstrap.indexOf("refreshAccountUnreadCounts")
 
         assertTrue(snapshot >= 0)

@@ -3023,4 +3023,13 @@
     <string name="first_run_chats_title">Начните первую беседу</string>
     <string name="first_run_chats_detail">Пригласите кого-нибудь, с кем вы общаетесь. Пока ждёте, можете задать любой вопрос команде White Noise.</string>
     <string name="first_run_new_chat">Новый чат</string>
+    <string name="first_run_sign_in_or_restore">Войти или восстановить профиль</string>
+    <string name="first_run_nickname">Отображаемое имя</string>
+    <string name="first_run_edit_nickname">Изменить отображаемое имя</string>
+    <string name="first_run_nickname_local">До подключения имя хранится только на этом устройстве.</string>
+    <string name="first_run_connect_title">Подключиться к White Noise?</string>
+    <string name="first_run_connect_detail">При подключении отображаемое имя публикуется, а профиль настраивается для обмена сообщениями.</string>
+    <string name="first_run_connect">Подключиться</string>
+    <string name="first_run_connection_pending">Готовим ваш профиль для обмена сообщениями.</string>
+    <string name="first_run_connection_failed">Не удалось завершить подключение. Повторите попытку, когда будете в сети.</string>
 </resources>

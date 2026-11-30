@@ -2917,4 +2917,13 @@
     <string name="first_run_chats_title">İlk sohbetinizi başlatın</string>
     <string name="first_run_chats_detail">Konuştuğunuz birini davet edin. Beklerken White Noise ekibine dilediğinizi sorun.</string>
     <string name="first_run_new_chat">Yeni sohbet</string>
+    <string name="first_run_sign_in_or_restore">Oturum aç veya geri yükle</string>
+    <string name="first_run_nickname">Görünen ad</string>
+    <string name="first_run_edit_nickname">Görünen adı düzenle</string>
+    <string name="first_run_nickname_local">Bağlanana kadar yalnızca bu cihazda kalır.</string>
+    <string name="first_run_connect_title">White Noise’a bağlanılsın mı?</string>
+    <string name="first_run_connect_detail">Bağlanınca görünen adınız yayımlanır ve profiliniz mesajlaşmaya hazırlanır.</string>
+    <string name="first_run_connect">Bağlan</string>
+    <string name="first_run_connection_pending">Profiliniz mesajlaşmaya hazırlanıyor.</string>
+    <string name="first_run_connection_failed">Bağlantı tamamlanamadı. Çevrimiçi olduğunuzda tekrar deneyin.</string>
 </resources>

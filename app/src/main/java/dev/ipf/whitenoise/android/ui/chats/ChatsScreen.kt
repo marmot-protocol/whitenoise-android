@@ -1127,8 +1127,7 @@ internal fun ChatsScreen(
         onPresentProfile(npub, visibleHead)
     }
 
-    // Taken while the list is still on screen, since it may already include the new chat
-    // by the time the flow completes (#3529).
+    // Capture the visible list before the new chat appears (#3529).
     var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
         mutableStateOf<NewMessageFlowLaunch?>(null)
     }

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,12 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.ui.chats.FirstRunEmptyChats
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.SupportContent
 import dev.ipf.whitenoise.android.ui.settings.SupportRelayState
@@ -70,7 +71,8 @@ internal fun FirstRunChatsScreen(
                 onInvite = { action = FirstRunAction.Invite },
                 onHelp = { support -> page = if (support) FirstRunPage.Support else FirstRunPage.Learn },
             )
-        FirstRunPage.Learn -> LearnWhiteNoiseScreen(onBack = openChats, onShareProfile = { action = FirstRunAction.Invite })
+        FirstRunPage.Learn ->
+            LearnWhiteNoiseScreen(onBack = openChats, onShareProfile = { action = FirstRunAction.Invite })
         FirstRunPage.Support ->
             SupportContent(
                 hasAccount = false,
@@ -105,7 +107,6 @@ internal fun FirstRunChatsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun FirstRunChatsContent(
@@ -118,18 +119,28 @@ internal fun FirstRunChatsContent(
     onHelp: (Boolean) -> Unit,
     connectingFailed: Boolean = false,
 ) {
+    val stackSignIn = LocalDensity.current.fontScale >= 1.5f
+    val signIn: @Composable () -> Unit = {
+        TextButton(onClick = onSignIn) { Text(stringResource(R.string.first_run_sign_in_or_restore)) }
+    }
     WhiteNoiseScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.chats)) },
-                actions = {
-                    TextButton(onClick = onSignIn) { Text(stringResource(R.string.first_run_sign_in_or_restore)) }
-                },
+            WhiteNoiseTopBar(
+                title = stringResource(R.string.chats),
+                onBack = null,
+                scrollBehavior = null,
+                actions = { if (!stackSignIn) signIn() },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (stackSignIn) {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+                    contentAlignment = Alignment.CenterEnd,
+                ) { signIn() }
+            }
             FirstRunEmptyChats(
                 onCreate = onNewChat,
                 onHelp = onHelp,
@@ -138,7 +149,11 @@ internal fun FirstRunChatsContent(
                     Text(stringResource(R.string.first_run_nickname), style = MaterialTheme.typography.labelLarge)
                     TextButton(onClick = onEditName, enabled = nicknameEditable) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(nickname, modifier = Modifier.weight(1f, fill = false), overflow = TextOverflow.Ellipsis)
+                            Text(
+                                nickname,
+                                modifier = Modifier.weight(1f, fill = false),
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             Icon(
                                 painter = painterResource(R.drawable.ic_edit),
                                 contentDescription = stringResource(R.string.first_run_edit_nickname),
@@ -147,7 +162,11 @@ internal fun FirstRunChatsContent(
                         }
                     }
                     val nameStatus =
-                        if (connectingFailed) R.string.first_run_connection_failed else R.string.first_run_nickname_local
+                        if (connectingFailed) {
+                            R.string.first_run_connection_failed
+                        } else {
+                            R.string.first_run_nickname_local
+                        }
                     Text(
                         stringResource(nameStatus),
                         style = MaterialTheme.typography.bodySmall,
@@ -206,7 +225,9 @@ internal fun FirstRunConnectionDialog(
         title = { Text(stringResource(if (connecting) R.string.connecting else R.string.first_run_connect_title)) },
         text = {
             Column {
-                if (connecting) CircularProgressIndicator(Modifier.padding(bottom = WhiteNoiseSpacing.Related).size(24.dp))
+                if (connecting) {
+                    CircularProgressIndicator(Modifier.padding(bottom = WhiteNoiseSpacing.Related).size(24.dp))
+                }
                 Text(stringResource(detail))
             }
         },

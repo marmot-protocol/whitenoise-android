@@ -2924,4 +2924,13 @@
     <string name="first_run_chats_title">Inicia tu primera conversación</string>
     <string name="first_run_chats_detail">Invita a alguien con quien suelas hablar. Mientras esperas, puedes preguntarle lo que quieras al equipo de White Noise.</string>
     <string name="first_run_new_chat">Nuevo chat</string>
+    <string name="first_run_sign_in_or_restore">Iniciar sesión o restaurar</string>
+    <string name="first_run_nickname">Nombre visible</string>
+    <string name="first_run_edit_nickname">Editar nombre visible</string>
+    <string name="first_run_nickname_local">Solo en este dispositivo hasta que te conectes.</string>
+    <string name="first_run_connect_title">¿Conectar con White Noise?</string>
+    <string name="first_run_connect_detail">Al conectarte se publica tu nombre visible y se configura tu perfil para enviar mensajes.</string>
+    <string name="first_run_connect">Conectar</string>
+    <string name="first_run_connection_pending">Estamos preparando tu perfil para enviar mensajes.</string>
+    <string name="first_run_connection_failed">No se pudo completar la conexión. Vuelve a intentarlo cuando tengas conexión.</string>
 </resources>

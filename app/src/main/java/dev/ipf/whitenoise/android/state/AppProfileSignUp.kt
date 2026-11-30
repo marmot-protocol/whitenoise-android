@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
  * Binds the process-owned profile form to native account creation and publication.
  * Private account activation, privacy configuration and phase mutation stay owned by AppState.
  */
+@Suppress("TooManyFunctions") // These routes share one native identity qualification and lifetime owner.
 internal class AppProfileSignUp(
     private val appState: WhiteNoiseAppState,
     private val activateCreatedIdentity: suspend (AccountSummaryFfi, () -> Boolean) -> Unit,

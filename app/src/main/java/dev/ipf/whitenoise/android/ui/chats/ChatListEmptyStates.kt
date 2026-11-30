@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.share.inviteMessageText
 import dev.ipf.whitenoise.android.share.shareAppInvite
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.FirstRunAction
+import dev.ipf.whitenoise.android.state.FirstRunChatHandoff
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isJoiningChats
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -79,26 +81,17 @@ internal fun FirstRunSocialAction(
 ) {
     val request = appState.firstRunChats.handoff ?: return
     val context = LocalContext.current
+    val resources = LocalResources.current
     val currentChatsActive by rememberUpdatedState(chatsActive)
     val openNewChat by rememberUpdatedState(onNewChat)
 
-    fun ownsRequest(): Boolean =
-        request.runtime == appState.runtimeGeneration &&
-            request.account.label == appState.activeAccountRef
-    fun isCurrent(): Boolean =
-        ownsRequest() &&
-            appState.appInForeground &&
-            !appState.appLock.screenVisible &&
-            !appState.appLock.evaluationPending &&
-            !appState.signOutInProgress &&
-            !appState.wipeInProgress &&
-            currentChatsActive()
+    fun isCurrent(): Boolean = request.mayPresent(appState, currentChatsActive)
 
     var foregroundEpoch by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { foregroundEpoch++ }
     val ready = isCurrent()
     LaunchedEffect(request, ready, foregroundEpoch) {
-        if (!ownsRequest()) {
+        if (!request.belongsTo(appState)) {
             appState.firstRunChats.takeHandoff(request)
             return@LaunchedEffect
         }
@@ -107,12 +100,13 @@ internal fun FirstRunSocialAction(
             FirstRunAction.NewChat -> openNewChat()
             FirstRunAction.Support -> appState.presentProfile(SupportContact.NPUB)
             FirstRunAction.Invite -> {
-                val npub = runCatchingCancellable { appState.marmotIo { npub(request.account.accountIdHex) } }.getOrNull()
+                val npub =
+                    runCatchingCancellable { appState.marmotIo { npub(request.account.accountIdHex) } }.getOrNull()
                 val text = inviteMessageText(request.nickname, npub)
                 val invite =
                     WhiteNoiseInvite(
-                        context.getString(R.string.invite_to_white_noise),
-                        context.getString(text.resId, *text.args.toTypedArray()),
+                        resources.getString(R.string.invite_to_white_noise),
+                        resources.getString(text.resId, *text.args.toTypedArray()),
                     )
                 appState.shareAppInvite(context, invite, "FIRST_RUN_INVITE_SHARE", ::isCurrent)
                 if (!isCurrent()) return@LaunchedEffect
@@ -121,6 +115,18 @@ internal fun FirstRunSocialAction(
         appState.firstRunChats.takeHandoff(request)
     }
 }
+
+private fun FirstRunChatHandoff.belongsTo(app: WhiteNoiseAppState): Boolean =
+    runtime == app.runtimeGeneration && account.label == app.activeAccountRef
+
+private fun FirstRunChatHandoff.mayPresent(app: WhiteNoiseAppState, chatsActive: () -> Boolean): Boolean =
+    belongsTo(app) &&
+        app.appInForeground &&
+        !app.appLock.screenVisible &&
+        !app.appLock.evaluationPending &&
+        !app.signOutInProgress &&
+        !app.wipeInProgress &&
+        chatsActive()
 
 /** The empty chat list for the profile in view, which says so when its chats are still arriving after linking. */
 @Suppress("FunctionNaming")
