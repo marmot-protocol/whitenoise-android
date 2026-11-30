@@ -94,11 +94,19 @@ class ConversationTranscriptRevealFrameTest {
     private fun pixelDifference(
         early: Bitmap,
         later: Bitmap,
-    ): String? {
-        if (early.sameAs(later)) return null
-        if (early.width != later.width || early.height != later.height) {
-            return "size ${early.width}x${early.height} became ${later.width}x${later.height}"
+    ): String? =
+        when {
+            early.sameAs(later) -> null
+            early.width != later.width || early.height != later.height ->
+                "size ${early.width}x${early.height} became ${later.width}x${later.height}"
+            else -> changedPixels(early, later)
         }
+
+    /** Bounds the pixels that differ between two frames of the same size. */
+    private fun changedPixels(
+        early: Bitmap,
+        later: Bitmap,
+    ): String {
         val changed = mutableListOf<Pair<Int, Int>>()
         for (y in 0 until early.height) {
             for (x in 0 until early.width) if (early.getPixel(x, y) != later.getPixel(x, y)) changed += x to y
