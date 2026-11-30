@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
         "anchor": "fun AgentComposerSelector(",
         "test_ids": [
-          "CON-067"
+          "CON-072"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt",
         "anchor": "fun AgentSelectorButton(",
         "test_ids": [
-          "CON-067"
+          "CON-072"
         ]
       }
     ]

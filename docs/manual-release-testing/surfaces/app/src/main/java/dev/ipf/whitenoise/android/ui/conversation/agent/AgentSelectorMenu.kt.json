@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorPopup(",
         "test_ids": [
-          "CON-067"
+          "CON-072"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorMenuContent(",
         "test_ids": [
-          "CON-067"
+          "CON-072"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorHeader(",
         "test_ids": [
-          "CON-067"
+          "CON-072"
         ]
       },
       {
@@ -32,7 +32,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorRow(",
         "test_ids": [
-          "CON-067"
+          "CON-072"
         ]
       },
       {
@@ -40,7 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorOptionsContent(",
         "test_ids": [
-          "CON-067"
+          "CON-072"
         ]
       }
     ]
