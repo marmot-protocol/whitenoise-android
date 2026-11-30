@@ -22,11 +22,13 @@ import dev.ipf.whitenoise.android.state.ProductObservation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.setDefaultDisappearingMessagesSeconds
+import dev.ipf.whitenoise.android.state.turnOnWipeWhenUnlinked
 import dev.ipf.whitenoise.android.state.wipeWhenUnlinked
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.group.DefaultDisappearingTimerDialog
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import kotlinx.coroutines.launch
 
 internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
 
@@ -108,9 +110,17 @@ internal fun DevicePrivacyScreen(
                             title = stringResource(R.string.wipe_when_unlinked),
                             checked = wipeWhenUnlinked,
                             modifier = Modifier.testTag(WIPE_WHEN_UNLINKED_TAG),
-                            onCheckedChange = {
-                                appState.wipeWhenUnlinked = it
-                                wipeWhenUnlinked = it
+                            onCheckedChange = { on ->
+                                wipeWhenUnlinked = on
+                                if (on) {
+                                    appState.mutationsScope.launch {
+                                        // The setting turns on after MDK's account list is read; until then it is off.
+                                        val turnedOn = appState.turnOnWipeWhenUnlinked { wipeWhenUnlinked }
+                                        if (!turnedOn) wipeWhenUnlinked = false
+                                    }
+                                } else {
+                                    appState.wipeWhenUnlinked = false
+                                }
                             },
                             subtitle = stringResource(R.string.wipe_when_unlinked_detail),
                             explanation = stringResource(R.string.explanation_privacy_wipe_when_unlinked),

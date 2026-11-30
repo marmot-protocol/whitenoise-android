@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.Application
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
@@ -42,6 +43,7 @@ class UnlinkedDeviceWipeTest {
     private var localCleanupCompleted = true
     private var eventStream: Job? = null
     private var wipeRanInEventStream: Boolean? = null
+    private var accountListFails = false
 
     private fun account(
         label: String,
@@ -88,7 +90,7 @@ class UnlinkedDeviceWipeTest {
                         siblingsNotReached = false,
                     )
                 }
-                "listAccounts" -> listing()
+                "listAccounts" -> listing().also { check(!accountListFails) { "account list unavailable" } }
                 "signInAccount" -> Unit
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
@@ -257,7 +259,81 @@ class UnlinkedDeviceWipeTest {
             assertEquals(UNLINKED, state.toast?.unlinkedAccount)
         }
 
-    /** A wipe the user chose but that could not start yet is not kept, so the next startup sweep tries again. */
+    /**
+     * MDK signed the account out before this app heard of it, so the list in memory still shows it linked when the
+     * user turns the setting on. The setting reads the list from MDK first and keeps the account.
+     */
+    @Test
+    fun turningTheSettingOnKeepsAnAccountMdkUnlinkedBeforeTheListInMemoryShowedIt() =
+        runBlocking {
+            val state = appState(active = OTHER)
+            assertFalse(state.accounts.first { it.label == UNLINKED }.unlinked)
+
+            assertTrue(state.turnOnWipeWhenUnlinked())
+            state.wipeAccountsUnlinkedWhileAway()
+            state.presentDeviceUnlinked(UNLINKED)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue(state.wipeWhenUnlinked)
+            assertNull("an account unlinked before the setting was on is kept", wipeTarget)
+            assertEquals(UNLINKED, state.toast?.unlinkedAccount)
+        }
+
+    @Test
+    fun theSettingStaysOffWhenTheAccountListCannotBeReadOrTheSwitchWasTurnedOffMeanwhile() =
+        runBlocking {
+            assertFalse(appState(active = OTHER).turnOnWipeWhenUnlinked(stillWanted = { false }))
+            assertFalse(appState(active = OTHER).wipeWhenUnlinked)
+            accountListFails = true
+            assertFalse(appState(active = OTHER).turnOnWipeWhenUnlinked())
+            assertFalse(appState(active = OTHER).wipeWhenUnlinked)
+        }
+
+    @Test
+    fun thePrivacySwitchTurnsTheSettingOnOnlyThroughAFreshAccountListRead() {
+        val screen = appModuleSource(PRIVACY_SCREEN_PATH)
+        assertTrue("turnOnWipeWhenUnlinked" in screen)
+        assertFalse("the switch must not turn the setting on from memory", "wipeWhenUnlinked = it" in screen)
+        assertTrue("appState.wipeWhenUnlinked = false" in screen)
+    }
+
+    /** Another wipe runs when startup looks for accounts unlinked while away; such an account waits its turn. */
+    @Test
+    fun theStartupSweepWaitsForAWipeAlreadyRunningAndThenWipes() {
+        appState(active = OTHER).wipeWhenUnlinked = true
+        val state = appState(active = OTHER, unlinkedAtStart = true).apply { wipeInProgress = true }
+
+        state.wipeAccountsUnlinkedWhileAway()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(wipeTarget)
+        state.wipeInProgress = false
+        Snapshot.sendApplyNotifications()
+        awaitMain { state.toast != null }
+
+        assertEquals(UNLINKED, wipeTarget)
+        assertFalse(state.accounts.any { it.label == UNLINKED })
+        assertFalse(state.wipeInProgress)
+    }
+
+    /** Two accounts unlinked at once: the second unlink waits for the first wipe instead of only showing the notice. */
+    @Test
+    fun anUnlinkReportedWhileAnotherWipeRunsIsWipedOnceThatWipeEnds() {
+        val state = appState(active = OTHER).apply { wipeWhenUnlinked = true }
+        state.wipeInProgress = true
+
+        runBlocking { state.presentDeviceUnlinked(UNLINKED) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(wipeTarget)
+        assertNull("the notice is not shown for an unlink that is waiting to be wiped", state.toast)
+        state.wipeInProgress = false
+        Snapshot.sendApplyNotifications()
+        awaitMain { state.toast != null }
+
+        assertEquals(UNLINKED, wipeTarget)
+        assertEquals(R.string.device_unlinked_wiped_detail, (state.toast?.detail as? AppText.Resource)?.resId)
+    }
+
+    /** A wipe the user chose but the app stopped before it started is not kept, so the next startup tries again. */
     @Test
     fun aChosenWipeThatCouldNotStartIsRetriedAtStartup() {
         runBlocking {
@@ -334,6 +410,7 @@ class UnlinkedDeviceWipeTest {
     private companion object {
         const val UNLINKED = "unlinked"
         const val OTHER = "other"
+        const val PRIVACY_SCREEN_PATH = "src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt"
         const val APP_STATE_PATH = "src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"
     }
 }

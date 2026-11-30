@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val WIPE_WHEN_UNLINKED_KEY = "wipe_when_unlinked"
@@ -12,7 +15,8 @@ private const val KEPT_UNLINKED_ACCOUNTS_KEY = "wipe_when_unlinked_kept_accounts
  * turns it on, because the wipe cannot be undone. It is a device setting, so it still applies once MDK has signed
  * the account out. Turning it on leaves accounts that are already unlinked alone: the user kept those when the
  * setting was off, so only later unlinks are wiped. Those are the accounts listed as unlinked when it is turned on,
- * plus every account whose unlink was announced while it was off, in case the list in memory is older than that.
+ * plus every account whose unlink was announced while it was off. The settings switch turns it on through
+ * [turnOnWipeWhenUnlinked], which reads that list from MDK first.
  */
 internal var WhiteNoiseAppState.wipeWhenUnlinked: Boolean
     get() = preferences.getBoolean(WIPE_WHEN_UNLINKED_KEY, false)
@@ -24,6 +28,20 @@ internal var WhiteNoiseAppState.wipeWhenUnlinked: Boolean
         }
         editor.apply()
     }
+
+/**
+ * Turns [wipeWhenUnlinked] on once the account list has been read again from MDK, and returns whether it is on. MDK
+ * can sign an account out before this app hears of it, so the list in memory may still show that account linked,
+ * and it would then be wiped although it was unlinked while the setting was off. Until the read finishes the setting
+ * stays off, so an unlink reported meanwhile is kept as well. When the list cannot be read, or [stillWanted] says the
+ * user turned the switch off again meanwhile, the setting stays off.
+ */
+internal suspend fun WhiteNoiseAppState.turnOnWipeWhenUnlinked(stillWanted: () -> Boolean = { true }): Boolean {
+    if (wipeWhenUnlinked) return true
+    val read = runCatchingCancellable { refreshAccounts() }.isSuccess
+    if (read && stillWanted()) wipeWhenUnlinked = true
+    return wipeWhenUnlinked
+}
 
 /** Accounts the user kept after their unlink, which neither the startup sweep nor an unlink event wipes. */
 private val WhiteNoiseAppState.keptUnlinkedAccounts: Set<String>
@@ -40,28 +58,37 @@ internal fun WhiteNoiseAppState.keepUnlinkedAccount(accountRef: String) {
 
 /**
  * Starts wiping [accountRef] from this device after another device unlinked it, when the user chose that, and returns
- * whether it started. It does not start when the setting is off, the user kept the account, another wipe is running,
- * or the reported [copy] was already removed. The wipe runs on the app's mutation scope, as a manual removal does,
- * never on the event stream that reported the unlink: wiping the active profile stops that stream and waits for it,
- * so a wipe running inside it would wait for itself. Once done it says so, or shows the usual notice when the copy
- * is still here so the user can remove it by hand. Stages that did not finish are reported as a manual removal
- * reports them.
+ * whether it took the unlink over. It does not when the setting is off, the user kept the account, or the reported
+ * [copy] was already removed. A wipe that is already running is waited for, since only one runs at a time; should
+ * the wipe no longer be due once it ends, the usual notice is shown instead. The wipe runs on the app's mutation
+ * scope, as a manual removal does, never on the event stream that reported the unlink: wiping the active profile
+ * stops that stream and waits for it, so a wipe running inside it would wait for itself. Once done it says so, or
+ * shows the usual notice when the copy is still here so the user can remove it by hand. Stages that did not finish
+ * are reported as a manual removal reports them.
  */
 internal fun WhiteNoiseAppState.startUnlinkedAccountWipeIfChosen(
     accountRef: String,
     copy: Long,
     name: String?,
 ): Boolean {
-    val chosen = claimUnlinkedAccountWipe(accountRef, copy)
-    if (chosen) mutationsScope.launch { finishUnlinkedAccountWipe(accountRef, copy, name) }
-    return chosen
+    if (!unlinkedAccountWipeDue(accountRef, copy)) return false
+    mutationsScope.launch {
+        if (awaitUnlinkedAccountWipeClaim(accountRef, copy)) {
+            finishUnlinkedAccountWipe(accountRef, copy, name)
+        } else {
+            if (!wipeWhenUnlinked) keepUnlinkedAccount(accountRef)
+            announceDeviceUnlinked(accountRef, copy, name)
+        }
+    }
+    return true
 }
 
 /**
  * Wipes, one after another, the accounts that were unlinked while this app was not running, when the user chose
  * that. Startup calls this once the account list is loaded, since the unlink event for such an account was never
  * handled: the app was closed, or stopped before the wipe could start. Accounts that were already unlinked when the
- * setting was turned on stay.
+ * setting was turned on stay. A wipe that is already running, such as one for an unlink reported since startup, is
+ * waited for rather than skipped.
  */
 internal fun WhiteNoiseAppState.wipeAccountsUnlinkedWhileAway() {
     if (!wipeWhenUnlinked) return
@@ -73,7 +100,7 @@ internal fun WhiteNoiseAppState.wipeAccountsUnlinkedWhileAway() {
     if (targets.isEmpty()) return
     mutationsScope.launch {
         targets.forEach { (account, copy) ->
-            if (claimUnlinkedAccountWipe(account.label, copy)) {
+            if (awaitUnlinkedAccountWipeClaim(account.label, copy)) {
                 finishUnlinkedAccountWipe(account.label, copy, unlinkedAccountName(account.accountIdHex))
             }
         }
@@ -91,21 +118,25 @@ internal fun WhiteNoiseAppState.forgetRelinkedKeptAccounts(refreshed: List<Accou
     if (relinked.isNotEmpty()) preferences.edit().putStringSet(KEPT_UNLINKED_ACCOUNTS_KEY, kept - relinked).apply()
 }
 
+/** Whether [copy] of [accountRef] is to be wiped: the setting is on, the user did not keep it and it is current. */
+private fun WhiteNoiseAppState.unlinkedAccountWipeDue(
+    accountRef: String,
+    copy: Long,
+): Boolean =
+    wipeWhenUnlinked && accountRef !in keptUnlinkedAccounts && accountSession.copyLifetimes.isCurrent(accountRef, copy)
+
 /**
- * Marks a wipe of [accountRef] as running when the setting is on, the user did not keep the account, no other wipe
- * runs and [copy] is current.
+ * Waits until no wipe runs, then marks a wipe of [accountRef] as running if it is still due, and returns whether it
+ * did. Only the main thread starts or ends a wipe, so the check and the mark cannot be split by another one.
  */
-private fun WhiteNoiseAppState.claimUnlinkedAccountWipe(
+private suspend fun WhiteNoiseAppState.awaitUnlinkedAccountWipeClaim(
     accountRef: String,
     copy: Long,
 ): Boolean {
-    val chosen =
-        wipeWhenUnlinked &&
-            accountRef !in keptUnlinkedAccounts &&
-            !wipeInProgress &&
-            accountSession.copyLifetimes.isCurrent(accountRef, copy)
-    if (chosen) wipeInProgress = true
-    return chosen
+    while (wipeInProgress) snapshotFlow { wipeInProgress }.first { !it }
+    val due = unlinkedAccountWipeDue(accountRef, copy)
+    if (due) wipeInProgress = true
+    return due
 }
 
 /** Runs the wipe [startUnlinkedAccountWipeIfChosen] started and tells the user what it did. */
@@ -157,6 +188,8 @@ private suspend fun WhiteNoiseAppState.wipeUnlinkedAccount(accountRef: String): 
             runCatchingCancellable { removeUnlinkedAccountForOutcome(accountRef) }
         } finally {
             wipeInProgress = false
+            // Wakes a wipe waiting for this one even while no screen is drawn to deliver state changes.
+            Snapshot.sendApplyNotifications()
         }
     val completion = result.getOrNull()
     completion?.report?.takeUnless { it.clean }?.let { pendingWipeReport = it }
