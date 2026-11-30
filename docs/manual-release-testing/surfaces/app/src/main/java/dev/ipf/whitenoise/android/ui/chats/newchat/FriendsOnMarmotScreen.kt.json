@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "FriendsOnMarmotVisit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
+        "anchor": "fun FriendsOnMarmotVisit(",
+        "test_ids": [
+          "NCH-011"
+        ]
+      },
+      {
         "surface": "FriendsOnMarmotContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
         "anchor": "fun FriendsOnMarmotContent(",

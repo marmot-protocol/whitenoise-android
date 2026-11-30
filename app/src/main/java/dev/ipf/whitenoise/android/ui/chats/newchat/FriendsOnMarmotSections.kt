@@ -19,9 +19,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.R
@@ -75,7 +72,10 @@ internal fun FriendsOnMarmotHeader(
     }
 }
 
-/** Shares the heading line evenly with the title, so either label wraps rather than squeezing the other out. */
+/**
+ * Shares the heading line evenly with the title, so either label wraps rather than squeezing the other out. It is not a
+ * live region: it changes every few seconds, and a screen reader would keep announcing it through a long check.
+ */
 @Composable
 @Suppress("FunctionNaming")
 private fun RowScope.FriendsOnMarmotCheckedCount(state: FriendsOnMarmotState) {
@@ -84,8 +84,7 @@ private fun RowScope.FriendsOnMarmotCheckedCount(state: FriendsOnMarmotState) {
         modifier =
             Modifier
                 .weight(1f)
-                .padding(start = WhiteNoiseSpacing.Related)
-                .semantics { liveRegion = LiveRegionMode.Polite },
+                .padding(start = WhiteNoiseSpacing.Related),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         // Follow the row, not the text: English copy in an RTL layout would otherwise hug the middle.
         textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Left else TextAlign.Right,
@@ -187,6 +186,7 @@ internal fun FriendsOnMarmotNoneReady(onInvite: () -> Unit) {
     )
 }
 
+/** The Invite friends action both empty states offer. */
 @Composable
 private fun friendsOnMarmotInvite(onInvite: () -> Unit) =
     StateAction(
