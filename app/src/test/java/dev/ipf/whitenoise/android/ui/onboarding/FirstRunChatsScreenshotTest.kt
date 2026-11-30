@@ -1,15 +1,18 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,8 +56,9 @@ class FirstRunChatsScreenshotTest {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = if (rtl) 2f else 1f),
             ) {
-                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
                     FirstRunChatsContent(
                         nickname = "Apricot Heron",
                         nicknameEditable = true,
@@ -67,7 +71,9 @@ class FirstRunChatsScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithText("Sign in or restore").assertIsDisplayed()
+        val signIn = composeRule.onNodeWithText("Sign in or restore").assertIsDisplayed()
+        val title = composeRule.onNodeWithText("Chats").assertIsDisplayed()
+        assertTrue(signIn.fetchSemanticsNode().boundsInRoot.top > title.fetchSemanticsNode().boundsInRoot.bottom)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

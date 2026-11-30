@@ -22,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,10 +118,6 @@ internal fun FirstRunChatsContent(
     onHelp: (Boolean) -> Unit,
     connectingFailed: Boolean = false,
 ) {
-    val stackSignIn = LocalDensity.current.fontScale >= 1.5f
-    val signIn: @Composable () -> Unit = {
-        TextButton(onClick = onSignIn) { Text(stringResource(R.string.first_run_sign_in_or_restore)) }
-    }
     WhiteNoiseScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -130,16 +125,15 @@ internal fun FirstRunChatsContent(
                 title = stringResource(R.string.chats),
                 onBack = null,
                 scrollBehavior = null,
-                actions = { if (!stackSignIn) signIn() },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (stackSignIn) {
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-                    contentAlignment = Alignment.CenterEnd,
-                ) { signIn() }
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                TextButton(onClick = onSignIn) { Text(stringResource(R.string.first_run_sign_in_or_restore)) }
             }
             FirstRunEmptyChats(
                 onCreate = onNewChat,
