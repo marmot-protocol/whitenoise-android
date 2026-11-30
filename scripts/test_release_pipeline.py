@@ -814,6 +814,12 @@ class ScreenshotTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 metadata.require_png(path, dimensions=(1, 1), color_type=2, allow_opaque_rgba=True)
 
+    def test_zapstore_summary_is_read_from_its_single_line(self):
+        self.assertEqual(metadata.zapstore_summary('name: "X"\nsummary: "Private chats."\n'), 'Private chats.')
+        self.assertEqual(metadata.zapstore_summary("summary: Plain text\n"), 'Plain text')
+        with self.assertRaises(SystemExit):
+            metadata.zapstore_summary('name: "X"\n')
+
     def test_generator_preserves_curated_screenshots(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

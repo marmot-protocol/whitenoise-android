@@ -1,4 +1,4 @@
-Message friends, family and groups without giving anyone your phone number. Pick a name and you’re in: no phone number, no email, no account on anyone’s server.
+Message friends, family and groups without giving anyone your phone number. Pick a name and you’re in: no email, no account on anyone’s server.
 
 White Noise is a private messenger built on the open Marmot Protocol and Nostr.
 
