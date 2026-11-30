@@ -22,6 +22,8 @@ REPRO_WORKFLOW = ".github/workflows/android-repro-verify.yml"
 REPRO_WORKFLOW_FILE = "android-repro-verify.yml"
 VERSION_RE = re.compile(r"20\d{2}\.\d{1,2}\.\d{1,2}")
 RELEASE_TAG_RE = re.compile(r"^v(20\d{2}\.\d{1,2}\.\d{1,2})$")
+TAG_BUILD_RE = re.compile(r"^Production build:\s*([1-9][0-9]*)(?:,\s*attempt\s+([1-9][0-9]*))?\s*$", re.MULTILINE)
+TAG_MANIFEST_RE = re.compile(r"^Manifest SHA-256:\s*([0-9a-f]{64})\s*$", re.MULTILINE)
 
 
 def require(condition, message):
@@ -78,6 +80,22 @@ def resolve_remote_tag(tag_name):
     return targets.get(tag + "^{}", targets.get(tag))
 
 
+def read_tag_candidate(tag_name):
+    """Read optional pinned Production build / Manifest SHA-256 identity from an annotated tag."""
+    parse_release_tag(tag_name)
+    body = command("git", "tag", "-l", "--format=%(contents)", tag_name).decode()
+    if not body:
+        return None
+    builds = TAG_BUILD_RE.findall(body)
+    digests = TAG_MANIFEST_RE.findall(body)
+    if not builds and not digests:
+        return None
+    require(len(builds) == 1 and len(digests) == 1,
+            f"Tag {tag_name} must specify exactly one Production build and one Manifest SHA-256")
+    run_id, attempt = builds[0]
+    return run_id, digests[0], int(attempt) if attempt else None
+
+
 def check_tag(source, version):
     validate_version(version)
     require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
@@ -99,8 +117,8 @@ def validate_run(run, run_id=None):
     require(re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]), "Invalid build source")
 
 
-def resolve_producer_artifact(run):
-    """Verify the build producer job succeeded and match its exact attempt's unexpired bundle."""
+def resolve_producer_artifacts(run, expected_attempt=None):
+    """Return all successful producer attempts with unexpired bundles for run (newest first)."""
     run_id = str(run["id"])
     source = run["head_sha"]
     jobs = api(f"actions/runs/{run_id}/jobs?filter=all&per_page=100").get("jobs", [])
@@ -116,14 +134,23 @@ def resolve_producer_artifact(run):
         },
         reverse=True,
     )
+    if expected_attempt is not None:
+        successful_attempts = [a for a in successful_attempts if a == expected_attempt]
     require(bool(successful_attempts), f"Producer job '{PRODUCER_JOB_NAME}' has not completed successfully for run {run_id}")
     artifacts = api(f"actions/runs/{run_id}/artifacts?per_page=100").get("artifacts", [])
+    matched = []
     for attempt in successful_attempts:
         expected_name = f"android-production-{source}-{run_id}-{attempt}"
-        matches = [a for a in artifacts if a["name"] == expected_name and not a["expired"]]
-        if len(matches) == 1:
-            return attempt, matches[0]
-    raise ValueError(f"Expected one unexpired producer artifact for run {run_id}")
+        hits = [a for a in artifacts if a["name"] == expected_name and not a["expired"]]
+        if len(hits) == 1:
+            matched.append((attempt, hits[0]))
+    require(bool(matched), f"Expected an unexpired producer artifact for run {run_id}")
+    return matched
+
+
+def resolve_producer_artifact(run, expected_attempt=None):
+    """Return the unique or latest successful producer attempt and unexpired artifact for run."""
+    return resolve_producer_artifacts(run, expected_attempt=expected_attempt)[0]
 
 
 def verify_repro_passed(source):
@@ -227,21 +254,47 @@ def _source_version_name(source):
 
 
 def resolve_production_run(source):
-    """Select the latest master production build whose producer job succeeded with an unexpired bundle."""
+    """Require a unique unexpired successful master production build when no explicit run is pinned."""
     require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
     command("git", "merge-base", "--is-ancestor", source, "origin/master")
     runs = api(
         f"actions/workflows/{BUILD_WORKFLOW_FILE}/runs?head_sha={source}&branch=master&per_page=100"
     ).get("workflow_runs", [])
-    ordered = sorted(runs, key=lambda item: int(item.get("id", 0)), reverse=True)
-    for run in ordered:
+    candidates = []
+    for run in runs:
         try:
             validate_run(run)
-            attempt, artifact_entry = resolve_producer_artifact(run)
-            return run, attempt, artifact_entry
+            attempts = resolve_producer_artifacts(run)
         except ValueError:
             continue
-    raise ValueError(f"No unexpired successful Android Production Build found for {source}")
+        for attempt, artifact_entry in attempts:
+            candidates.append((run, attempt, artifact_entry))
+    require(len(candidates) > 0, f"No unexpired successful Android Production Build found for {source}")
+    if len(candidates) > 1:
+        ids = ", ".join(f"{run['id']}/{attempt}" for run, attempt, _ in candidates)
+        raise ValueError(
+            f"Multiple unexpired Android Production Builds exist for {source} ({ids}); "
+            "pin Production build and Manifest SHA-256 in the release tag or pass --run-id and --manifest-sha256"
+        )
+    return candidates[0]
+
+
+def _download_and_verify_attempt(artifact_entry, temp, expected_digest, version, source, run_id, attempt):
+    archive = temp / f"artifact-{attempt}.zip"
+    with archive.open("wb") as output:
+        subprocess.run(["gh", "api", f"repos/{REPOSITORY}/actions/artifacts/{artifact_entry['id']}/zip"],
+                       cwd=ROOT, stdout=output, check=True)
+    extracted = temp / f"bundle-{attempt}"
+    extracted.mkdir()
+    extract_flat_archive(archive, extracted)
+    manifest_path = extracted / "release-manifest.json"
+    require(manifest_path.is_file() and not manifest_path.is_symlink(), "Missing regular manifest file")
+    digest = sha256(manifest_path)
+    if expected_digest is not None and digest != expected_digest:
+        return None
+    manifest = verify_bundle(extracted, expected_digest or digest, version, source, run_id, attempt, properties())
+    verify_source_metadata(extracted, manifest)
+    return extracted, manifest, digest
 
 
 def _resolve_and_download(args, directory):
@@ -252,6 +305,9 @@ def _resolve_and_download(args, directory):
     tag_name = getattr(args, "tag", None) or None
     version = args.version or None
     source_hint = None
+    pinned_run_id = args.run_id if explicit_run else None
+    pinned_digest = args.manifest_sha256 if explicit_digest else None
+    pinned_attempt = None
 
     if tag_name:
         tag_version = parse_release_tag(tag_name)
@@ -260,25 +316,34 @@ def _resolve_and_download(args, directory):
         version = tag_version
         source_hint = resolve_remote_tag(tag_name)
         require(source_hint is not None, f"Release tag {tag_name} does not exist on origin")
+        if not pinned_run_id:
+            pinned = read_tag_candidate(tag_name)
+            if pinned is not None:
+                pinned_run_id, pinned_digest, pinned_attempt = pinned
 
-    if explicit_run:
-        require(re.fullmatch(r"[1-9][0-9]*", args.run_id), "Invalid run ID")
+    if not pinned_run_id and not tag_name and version:
+        validate_version(version)
+        remote_tag_sha = resolve_remote_tag(f"v{version}")
+        if remote_tag_sha is not None:
+            source_hint = remote_tag_sha
+            pinned = read_tag_candidate(f"v{version}")
+            if pinned is not None:
+                pinned_run_id, pinned_digest, pinned_attempt = pinned
+
+    if pinned_run_id:
+        require(re.fullmatch(r"[1-9][0-9]*", pinned_run_id), "Invalid run ID")
         require(bool(version), "Provide --version or --tag")
-        run = api(f"actions/runs/{args.run_id}")
-        validate_run(run, args.run_id)
+        run = api(f"actions/runs/{pinned_run_id}")
+        validate_run(run, pinned_run_id)
         source = run["head_sha"]
         if source_hint:
             require(source == source_hint, "Build run source commit does not match release tag")
         command("git", "merge-base", "--is-ancestor", source, "origin/master")
-        attempt, artifact_entry = resolve_producer_artifact(run)
-        run_id = args.run_id
+        attempts = resolve_producer_artifacts(run, expected_attempt=pinned_attempt)
+        run_id = pinned_run_id
     else:
         if not source_hint:
-            if version:
-                validate_version(version)
-                source_hint = resolve_remote_tag(f"v{version}")
-            if not source_hint:
-                source_hint = command("git", "rev-parse", "origin/master").decode().strip()
+            source_hint = command("git", "rev-parse", "origin/master").decode().strip()
         source = source_hint
         source_version = _source_version_name(source)
         if version:
@@ -286,25 +351,21 @@ def _resolve_and_download(args, directory):
         else:
             version = source_version
         run, attempt, artifact_entry = resolve_production_run(source)
+        attempts = [(attempt, artifact_entry)]
         run_id = str(run["id"])
 
     check_tag(source, version)
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
         temp = Path(temp)
-        archive = temp / "artifact.zip"
-        with archive.open("wb") as output:
-            subprocess.run(["gh", "api", f"repos/{REPOSITORY}/actions/artifacts/{artifact_entry['id']}/zip"],
-                           cwd=ROOT, stdout=output, check=True)
-        extracted = temp / "bundle"
-        extracted.mkdir()
-        extract_flat_archive(archive, extracted)
-        manifest_path = extracted / "release-manifest.json"
-        require(manifest_path.is_file() and not manifest_path.is_symlink(), "Missing regular manifest file")
-        digest = args.manifest_sha256 if explicit_digest else sha256(manifest_path)
-        manifest = verify_bundle(extracted, digest, version, source, run_id, attempt, properties())
-        verify_source_metadata(extracted, manifest)
-        shutil.move(extracted, directory)
-    return manifest, source, version, run_id, attempt, digest
+        for attempt, artifact_entry in attempts:
+            matched = _download_and_verify_attempt(
+                artifact_entry, temp, pinned_digest, version, source, run_id, attempt
+            )
+            if matched is not None:
+                extracted, manifest, digest = matched
+                shutil.move(extracted, directory)
+                return manifest, source, version, run_id, attempt, digest
+    raise ValueError("Manifest does not match the reviewed SHA-256")
 
 
 def _emit_candidate_outputs(manifest, source, version, run_id, attempt, digest):
@@ -390,9 +451,10 @@ def github_release(args):
     """Publish a GitHub Release for an immutable v* tag on master after Repro Verify."""
     manifest = json.loads((args.directory / "release-manifest.json").read_text())
     version, source = manifest["versionName"], manifest["sourceCommit"]
-    tag = check_tag(source, version)
-    tag_commit = resolve_remote_tag(tag)
-    require(tag_commit == source, f"Release tag {tag} must already exist on origin pointing to {source}")
+    validate_version(version)
+    require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
+    tag = f"v{version}"
+    require(resolve_remote_tag(tag) == source, f"Release tag {tag} must already exist on origin pointing to {source}")
     repro = verify_repro_passed(source)
     releases = json.loads(command("gh", "api", "--paginate", "--slurp",
                                  f"repos/{REPOSITORY}/releases?per_page=100"))

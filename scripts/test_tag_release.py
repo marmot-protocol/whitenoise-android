@@ -9,7 +9,10 @@ import unittest
 from unittest.mock import patch
 
 from scripts import prepare_marmotkit_artifact as artifact
+from scripts import release_bundle as bundle
 from scripts import tag_release
+
+DIGEST = "d" * 64
 
 
 def init_repo(root: Path, *, version_name: str = "2026.12.1", version_code: int = 28, marmot_id: str = "0.20.0") -> str:
@@ -54,52 +57,53 @@ def init_repo(root: Path, *, version_name: str = "2026.12.1", version_code: int 
 
 
 class TagReleaseTest(unittest.TestCase):
-    def test_creates_annotated_v_tag_on_clean_stable_master(self):
+    def test_creates_annotated_v_tag_pinned_to_build_and_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sha = init_repo(root)
             with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
                  patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None):
                 tag = tag_release.create_release_tag(
-                    root, build_run_id="999", repro_run_id="888"
+                    root, build_run_id="999", manifest_sha256=DIGEST, build_attempt="1", repro_run_id="888"
                 )
             self.assertEqual(tag, "v2026.12.1")
             peeled = subprocess.check_output(
                 ["git", "-C", str(root), "rev-parse", "refs/tags/v2026.12.1^{commit}"], text=True
             ).strip()
             self.assertEqual(peeled, sha)
-            msg = subprocess.check_output(
-                ["git", "-C", str(root), "tag", "-l", "--format=%(contents)", "v2026.12.1"], text=True
-            )
-            self.assertIn("Production build: 999", msg)
-            self.assertIn("Reproducible verify: 888", msg)
+            with patch.object(bundle, "ROOT", root):
+                self.assertEqual(bundle.read_tag_candidate("v2026.12.1"), ("999", DIGEST, 1))
 
-    def test_rejects_rc_pin_stale_master_dirty_tree_and_existing_remote_tag(self):
+    def test_rejects_bad_identity_rc_pin_stale_master_dirty_tree_and_existing_tag(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sha = init_repo(root, marmot_id="0.20.0-rc.4")
+            with self.assertRaisesRegex(ValueError, "Invalid --build-run-id"):
+                tag_release.create_release_tag(root, build_run_id="abc", manifest_sha256=DIGEST)
+            with self.assertRaisesRegex(ValueError, "Invalid --manifest-sha256"):
+                tag_release.create_release_tag(root, build_run_id="999", manifest_sha256="short")
             with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
                  patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None):
                 with self.assertRaisesRegex(artifact.PreparationError, "final X.Y.Z"):
-                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
+                    tag_release.create_release_tag(root, build_run_id="999", manifest_sha256=DIGEST)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sha = init_repo(root)
             with patch.object(tag_release, "resolve_remote_master", return_value="b" * 40):
                 with self.assertRaisesRegex(ValueError, "live origin/master"):
-                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
+                    tag_release.create_release_tag(root, build_run_id="999", manifest_sha256=DIGEST)
 
             (root / "dirty.txt").write_text("x", encoding="utf-8")
             with patch.object(tag_release, "resolve_remote_master", return_value=sha):
                 with self.assertRaisesRegex(ValueError, "clean"):
-                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
+                    tag_release.create_release_tag(root, build_run_id="999", manifest_sha256=DIGEST)
             (root / "dirty.txt").unlink()
 
             with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
                  patch.object(tag_release.bundle, "resolve_remote_tag", return_value=sha):
                 with self.assertRaisesRegex(ValueError, "already exists"):
-                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
+                    tag_release.create_release_tag(root, build_run_id="999", manifest_sha256=DIGEST)
 
 
 if __name__ == "__main__":

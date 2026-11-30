@@ -67,11 +67,11 @@ When Staging looks healthy and you are ready to start a multi-day release soak:
 
 Once internal soak and **Android Reproducible Release Verify** pass on that exact `master` commit:
 
-1. **Tag the qualified `master` commit:**
+1. **Tag the qualified `master` commit** (pinning the soaked build run ID and manifest SHA-256 in the tag annotation so promotion never drifts to a later unsoaked build):
    ```bash
    git fetch origin master --tags
    git checkout origin/master
-   just tag-release --build-run-id <run-id> --repro-run-id <repro-id>
+   just tag-release --build-run-id <run-id> --manifest-sha256 <manifest-sha256> --repro-run-id <repro-id>
    git push origin vYYYY.MM.DD
    ```
    Never move or delete an existing tag. Once `vYYYY.MM.DD` has shipped publicly,

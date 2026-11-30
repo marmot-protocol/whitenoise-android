@@ -220,8 +220,11 @@ to upgrade the publishing tool.
 5. Record the **build run ID** and **manifest SHA-256** shown in the build summary.
    Retain the artifact for qualification. An expired artifact cannot be promoted;
    a new build is a new candidate requiring another review.
-6. Once the soak passes, run `just tag-release` on `origin/master` and push
-   `vYYYY.MM.DD` to publish the GitHub Release from the exact reviewed bundle.
+6. Once the soak passes, run
+   `just tag-release --build-run-id <run-id> --manifest-sha256 <manifest-sha256>`
+   on `origin/master` and push `vYYYY.MM.DD`. The tag annotation pins that exact
+   reviewed build and manifest so GitHub Release and Zapstore promotion reuse the
+   exact soaked bundle even if another build later runs on the same commit.
 
 ### Operator commands: build to Play internal
 

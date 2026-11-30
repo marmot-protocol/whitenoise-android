@@ -32,7 +32,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Resolve and verify the reviewed master production bundle
-        id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.ref_name }}
