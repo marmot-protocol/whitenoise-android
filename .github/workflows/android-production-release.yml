@@ -17,7 +17,7 @@ on:
         type: boolean
 
 concurrency:
-  group: android-production-release
+  group: android-production-release-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:
@@ -33,6 +33,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.name }}
       manifest_sha256: ${{ steps.identity.outputs.manifest_sha256 }}
+      bundle_attempt: ${{ github.run_attempt }}
+      artifact_name: android-production-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       - name: Checkout exact release source
@@ -248,17 +250,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Download and verify the built bundle
+      - name: Download the verified producer bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: android-production-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.prepare.outputs.artifact_name }}
           path: build/production-release
       - name: Verify bundle digest and source metadata
         env:
           EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
           MANIFEST_SHA256: ${{ needs.prepare.outputs.manifest_sha256 }}
           BUILD_RUN_ID: ${{ github.run_id }}
-          BUILD_RUN_ATTEMPT: ${{ github.run_attempt }}
+          BUILD_RUN_ATTEMPT: ${{ needs.prepare.outputs.bundle_attempt }}
           SOURCE_COMMIT: ${{ github.sha }}
         run: |
           python3 - <<'PYCODE'
@@ -278,38 +280,8 @@ jobs:
           rb.verify_source_metadata(bundle_dir, manifest)
           rb.check_tag(os.environ["SOURCE_COMMIT"], os.environ["EXPECTED_VERSION"])
           PYCODE
-      - name: Prepare localized Play release notes
-        run: |
-          mkdir -p build/play-whats-new
-          cp build/production-release/release-notes-en-US.txt build/play-whats-new/whatsnew-en-US
-      - name: Upload reviewed AAB to internal testing only
-        id: play_deferred
-        # Play requires changesNotSentForReview while other changes await review and
-        # rejects it when nothing else is pending. Try the deferred commit first.
-        continue-on-error: true
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+      - name: Upload reviewed AAB to Play internal testing
+        uses: ./.github/actions/upload-play-internal
         with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: dev.ipf.whitenoise.android
-          releaseFiles: build/production-release/*.aab
-          tracks: internal
-          status: completed
-          releaseName: White Noise ${{ needs.prepare.outputs.version }}
-          whatsNewDirectory: build/play-whats-new
-          mappingFile: build/production-release/mapping-${{ needs.prepare.outputs.version }}-play.txt
-          changesNotSentForReview: true
-      - name: Upload reviewed AAB to internal testing only (nothing else pending)
-        if: steps.play_deferred.outcome == 'failure'
-        # A fresh edit that Play sends for review itself. Play accepts this only when
-        # no other changes await review, so it submits this internal release alone.
-        # If the first edit was in fact committed, Play rejects the reused version code.
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: dev.ipf.whitenoise.android
-          releaseFiles: build/production-release/*.aab
-          tracks: internal
-          status: completed
-          releaseName: White Noise ${{ needs.prepare.outputs.version }}
-          whatsNewDirectory: build/play-whats-new
-          mappingFile: build/production-release/mapping-${{ needs.prepare.outputs.version }}-play.txt
+          service-account-json: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          version: ${{ needs.prepare.outputs.version }}

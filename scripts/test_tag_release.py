@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from scripts import prepare_marmotkit_artifact as artifact
 from scripts import tag_release
 
 
@@ -49,9 +50,7 @@ def init_repo(root: Path, *, version_name: str = "2026.12.1", version_code: int 
     )
     run("add", ".")
     run("commit", "-m", "release")
-    sha = run("rev-parse", "HEAD")
-    run("update-ref", "refs/remotes/origin/master", sha)
-    return sha
+    return run("rev-parse", "HEAD")
 
 
 class TagReleaseTest(unittest.TestCase):
@@ -59,9 +58,10 @@ class TagReleaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sha = init_repo(root)
-            with patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None):
+            with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
+                 patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None):
                 tag = tag_release.create_release_tag(
-                    root, rebuild=False, push=False, build_run_id="999", repro_run_id="888"
+                    root, build_run_id="999", repro_run_id="888"
                 )
             self.assertEqual(tag, "v2026.12.1")
             peeled = subprocess.check_output(
@@ -74,42 +74,32 @@ class TagReleaseTest(unittest.TestCase):
             self.assertIn("Production build: 999", msg)
             self.assertIn("Reproducible verify: 888", msg)
 
-    def test_rejects_rc_pin_dirty_tree_and_existing_remote_tag(self):
+    def test_rejects_rc_pin_stale_master_dirty_tree_and_existing_remote_tag(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            init_repo(root, marmot_id="0.20.0-rc.4")
-            with patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None):
-                with self.assertRaises(Exception):
-                    tag_release.create_release_tag(
-                        root, rebuild=False, push=False, build_run_id=None, repro_run_id=None
-                    )
+            sha = init_repo(root, marmot_id="0.20.0-rc.4")
+            with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
+                 patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None):
+                with self.assertRaisesRegex(artifact.PreparationError, "final X.Y.Z"):
+                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sha = init_repo(root)
-            (root / "dirty.txt").write_text("x", encoding="utf-8")
-            with patch.object(tag_release.bundle, "resolve_remote_tag", return_value=None):
-                with self.assertRaisesRegex(ValueError, "clean"):
-                    tag_release.create_release_tag(
-                        root, rebuild=False, push=False, build_run_id=None, repro_run_id=None
-                    )
-            (root / "dirty.txt").unlink()
-            with patch.object(tag_release.bundle, "resolve_remote_tag", return_value=sha):
-                with self.assertRaisesRegex(ValueError, "already exists"):
-                    tag_release.create_release_tag(
-                        root, rebuild=False, push=False, build_run_id=None, repro_run_id=None
-                    )
+            with patch.object(tag_release, "resolve_remote_master", return_value="b" * 40):
+                with self.assertRaisesRegex(ValueError, "live origin/master"):
+                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
 
-    def test_rebuild_creates_build_suffixed_tag_when_base_tag_points_elsewhere(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            init_repo(root, version_name="2026.12.1", version_code=29)
-            other = "b" * 40
-            with patch.object(tag_release.bundle, "resolve_remote_tag", side_effect=[other, None]):
-                tag = tag_release.create_release_tag(
-                    root, rebuild=True, push=False, build_run_id=None, repro_run_id=None
-                )
-            self.assertEqual(tag, "v2026.12.1-build.29")
+            (root / "dirty.txt").write_text("x", encoding="utf-8")
+            with patch.object(tag_release, "resolve_remote_master", return_value=sha):
+                with self.assertRaisesRegex(ValueError, "clean"):
+                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
+            (root / "dirty.txt").unlink()
+
+            with patch.object(tag_release, "resolve_remote_master", return_value=sha), \
+                 patch.object(tag_release.bundle, "resolve_remote_tag", return_value=sha):
+                with self.assertRaisesRegex(ValueError, "already exists"):
+                    tag_release.create_release_tag(root, build_run_id=None, repro_run_id=None)
 
 
 if __name__ == "__main__":

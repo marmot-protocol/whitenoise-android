@@ -64,6 +64,21 @@ def sample_stable_metadata(promoted_from: str = "0.20.0-rc.4", source_sha: str =
     }
 
 
+def make_stable_pin(staging_pin: dict[str, str]) -> dict[str, str]:
+    return {
+        **staging_pin,
+        "mdk-sha": STABLE_SHA,
+        "mdk-short-sha": STABLE_SHA[:8],
+        "mdk-branch": "master",
+        "artifact-id": "0.20.0",
+        "artifact-tag": "marmotkit-v0.20.0",
+        "artifact-url": "https://github.com/marmot-protocol/mdk/releases/download/marmotkit-v0.20.0/marmotkit-android-0.20.0.zip",
+        "artifact-sha256": BUNDLE_SHA,
+        "archive-root": "marmotkit-android-0.20.0",
+        "workspace-version": "0.20.0",
+    }
+
+
 class PromoteMarmotkitStableTest(unittest.TestCase):
     def test_parse_stable_release_validates_schema_and_assets(self):
         parsed = promote.parse_stable_release(sample_stable_metadata())
@@ -89,37 +104,66 @@ class PromoteMarmotkitStableTest(unittest.TestCase):
                                     create_staging_tag=False, apply=True)
 
             staging_pin = artifact.parse_lock_text(sample_rc_lock(), lock)
-            with patch.object(promote.promotion, "git", return_value="release/2026.12.1"), \
-                 patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA)), \
-                 patch.object(promote.promotion, "read_staging_pin", return_value=staging_pin), \
+            with patch.object(promote.promotion, "git", return_value="release/2026.12.1") as git_mock, \
+                 patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA, staging_pin, True)), \
                  patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata(promoted_from="0.20.0-rc.5")):
                 with self.assertRaisesRegex(artifact.PreparationError, "was promoted from 0.20.0-rc.5"):
-                    promote.promote(root, staging_tag="staging/2026.11.28-1910", meta_commit=META_SHA,
-                                    create_staging_tag=False, apply=True)
+                    promote.promote(root, staging_tag=None, meta_commit=META_SHA,
+                                    create_staging_tag=True, apply=True)
+            # Tag must never be created when promotion validation fails.
+            self.assertEqual(git_mock.call_count, 1)
 
-    def test_promote_apply_writes_lock_and_stable_promotion_json(self):
+    def test_preview_mode_does_not_create_staging_tag_or_modify_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             lock = root / promote.LOCK_PATH
             lock.parent.mkdir(parents=True)
-            lock.write_text(sample_rc_lock(), encoding="utf-8")
-            staging_pin = artifact.parse_lock_text(sample_rc_lock(), lock)
-            stable_pin = {
-                **staging_pin,
-                "mdk-sha": STABLE_SHA,
-                "mdk-short-sha": STABLE_SHA[:8],
-                "mdk-branch": "master",
-                "artifact-id": "0.20.0",
-                "artifact-tag": "marmotkit-v0.20.0",
-                "artifact-url": "https://github.com/marmot-protocol/mdk/releases/download/marmotkit-v0.20.0/marmotkit-android-0.20.0.zip",
-                "artifact-sha256": BUNDLE_SHA,
-                "archive-root": "marmotkit-android-0.20.0",
-                "workspace-version": "0.20.0",
-            }
+            original = sample_rc_lock()
+            lock.write_text(original, encoding="utf-8")
+            staging_pin = artifact.parse_lock_text(original, lock)
+            stable_pin = make_stable_pin(staging_pin)
 
+            with patch.object(promote.promotion, "git", return_value="release/2026.12.1") as git_mock, \
+                 patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.12.01-4444444", STAGING_SHA, staging_pin, True)), \
+                 patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata()), \
+                 patch.object(promote.promotion, "verify_staging_archive"), \
+                 patch.object(promote, "build_stable_lock", return_value=stable_pin), \
+                 patch.object(promote.promotion, "verify_promotion"):
+                promote.promote(root, staging_tag=None, meta_commit=META_SHA,
+                                create_staging_tag=True, apply=False)
+
+            self.assertEqual(git_mock.call_count, 1)
+            self.assertEqual(lock.read_text(encoding="utf-8"), original)
+            self.assertFalse((root / promote.PROMOTION_PATH).exists())
+
+    def test_promote_apply_writes_files_and_rolls_back_lock_if_record_replace_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock = root / promote.LOCK_PATH
+            lock.parent.mkdir(parents=True)
+            original = sample_rc_lock()
+            lock.write_text(original, encoding="utf-8")
+            staging_pin = artifact.parse_lock_text(original, lock)
+            stable_pin = make_stable_pin(staging_pin)
+
+            # Simulate STABLE_PROMOTION.json being a directory so the second os.replace fails.
+            (root / promote.PROMOTION_PATH).mkdir()
             with patch.object(promote.promotion, "git", return_value="release/2026.12.1"), \
-                 patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA)), \
-                 patch.object(promote.promotion, "read_staging_pin", return_value=staging_pin), \
+                 patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA, staging_pin, False)), \
+                 patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata()), \
+                 patch.object(promote.promotion, "verify_staging_archive"), \
+                 patch.object(promote, "build_stable_lock", return_value=stable_pin), \
+                 patch.object(promote.promotion, "verify_promotion"):
+                with self.assertRaises(OSError):
+                    promote.promote(root, staging_tag="staging/2026.11.28-1910", meta_commit=META_SHA,
+                                    create_staging_tag=False, apply=True)
+            # Lock must have been restored to its original RC contents so retry works.
+            self.assertEqual(lock.read_text(encoding="utf-8"), original)
+
+            # Remove the blocking directory and confirm the retry succeeds cleanly.
+            (root / promote.PROMOTION_PATH).rmdir()
+            with patch.object(promote.promotion, "git", return_value="release/2026.12.1"), \
+                 patch.object(promote, "resolve_staging_bookmark", return_value=("staging/2026.11.28-1910", STAGING_SHA, staging_pin, False)), \
                  patch.object(promote.promotion, "read_stable_metadata", return_value=sample_stable_metadata()), \
                  patch.object(promote.promotion, "verify_staging_archive"), \
                  patch.object(promote, "build_stable_lock", return_value=stable_pin), \

@@ -132,14 +132,23 @@ def build_stable_lock(stable: dict[str, object], current: dict[str, str], work: 
     return pin
 
 
+def _read_commit_rc_pin(root: Path, commit: str, expected_rc: str) -> dict[str, str]:
+    pin = artifact.parse_lock_text(promotion.git(root, "show", f"{commit}:{LOCK_PATH.as_posix()}"), LOCK_PATH)
+    if pin["artifact-id"] != expected_rc:
+        raise artifact.PreparationError(
+            f"develop commit {commit[:9]} pins {pin['artifact-id']}, not {expected_rc}"
+        )
+    return pin
+
+
 def resolve_staging_bookmark(
     root: Path,
     expected_rc: str,
     staging_tag: str | None,
     *,
     create_staging_tag: bool,
-) -> tuple[str, str]:
-    """Find or optionally create the staging/ bookmark tag in origin/develop history."""
+) -> tuple[str, str, dict[str, str], bool]:
+    """Find or plan a staging/* bookmark tag in origin/develop history without mutating git."""
     if staging_tag:
         commit = promotion.git(root, "rev-parse", "--verify", f"refs/tags/{staging_tag}^{{commit}}").strip()
         pin = promotion.read_staging_pin(root, {"staging_tag": staging_tag, "staging_commit": commit})
@@ -147,7 +156,7 @@ def resolve_staging_bookmark(
             raise artifact.PreparationError(
                 f"staging tag {staging_tag} pins {pin['artifact-id']}, not {expected_rc}"
             )
-        return staging_tag, commit
+        return staging_tag, commit, pin, False
 
     base_commit = promotion.git(root, "merge-base", "HEAD", "refs/remotes/origin/develop").strip()
     tags = [
@@ -161,22 +170,13 @@ def resolve_staging_bookmark(
         except artifact.PreparationError:
             continue
         if pin["artifact-id"] == expected_rc:
-            return candidate, base_commit
+            return candidate, base_commit, pin, False
 
     suggested = f"staging/{dt.date.today().strftime('%Y.%m.%d')}-{base_commit[:7]}"
     if create_staging_tag:
-        promotion.git(
-            root,
-            "tag",
-            "-a",
-            suggested,
-            base_commit,
-            "-m",
-            f"Android staging bookmark for Stable promotion ({expected_rc})",
-        )
-        print(f"Created local staging bookmark tag {suggested} at {base_commit[:9]}.")
-        print(f"Push it before opening the release PR: git push origin {suggested}")
-        return suggested, base_commit
+        # Validate the untagged develop commit's RC pin before planning any tag creation.
+        pin = _read_commit_rc_pin(root, base_commit, expected_rc)
+        return suggested, base_commit, pin, True
 
     raise artifact.PreparationError(
         f"no staging/* tag points to develop commit {base_commit[:9]} ({expected_rc}); "
@@ -203,10 +203,9 @@ def promote(
     if not rc_sync.RC_VERSION.fullmatch(current_rc):
         raise artifact.PreparationError(f"current pin {current_rc} is not a SemVer RC; nothing to promote")
 
-    resolved_tag, staging_commit = resolve_staging_bookmark(
+    resolved_tag, staging_commit, staging_pin, needs_new_tag = resolve_staging_bookmark(
         root, current_rc, staging_tag, create_staging_tag=create_staging_tag
     )
-    staging_pin = promotion.read_staging_pin(root, {"staging_tag": resolved_tag, "staging_commit": staging_commit})
 
     with tempfile.TemporaryDirectory(prefix="marmotkit-stable-") as directory:
         work = Path(directory)
@@ -234,6 +233,8 @@ def promote(
 
     print(f"Verified Stable promotion: {current_rc} → {stable_pin['artifact-id']} via {resolved_tag}")
     if not apply:
+        if needs_new_tag:
+            print(f"Will create staging bookmark tag {resolved_tag} at {staging_commit[:9]} when run with --apply.")
         print("".join(difflib.unified_diff(
             original.decode("utf-8").splitlines(keepends=True),
             candidate_lock.splitlines(keepends=True),
@@ -244,15 +245,36 @@ def promote(
         print("Run again with --apply to write both files.")
         return
 
+    if needs_new_tag:
+        promotion.git(
+            root,
+            "tag",
+            "-a",
+            resolved_tag,
+            staging_commit,
+            "-m",
+            f"Android staging bookmark for Stable promotion ({current_rc})",
+        )
+        print(f"Created local staging bookmark tag {resolved_tag} at {staging_commit[:9]}.")
+        print(f"Push it before opening the release PR: git push origin {resolved_tag}")
+
+    lock_mode = lock.stat().st_mode & 0o777
     with tempfile.TemporaryDirectory(prefix=".marmotkit-stable-", dir=lock.parent) as tmp_dir:
         tmp = Path(tmp_dir)
         pending_lock = tmp / lock.name
         pending_lock.write_text(candidate_lock, encoding="utf-8")
-        pending_lock.chmod(lock.stat().st_mode & 0o777)
+        pending_lock.chmod(lock_mode)
         pending_promo = tmp / PROMOTION_PATH.name
         pending_promo.write_text(promotion_record, encoding="utf-8")
         os.replace(pending_lock, lock)
-        os.replace(pending_promo, root / PROMOTION_PATH)
+        try:
+            os.replace(pending_promo, root / PROMOTION_PATH)
+        except OSError:
+            rollback = tmp / f"{lock.name}.rollback"
+            rollback.write_bytes(original)
+            rollback.chmod(lock_mode)
+            os.replace(rollback, lock)
+            raise
     print(f"Updated {LOCK_PATH} and wrote {PROMOTION_PATH}.")
 
 
@@ -263,7 +285,7 @@ def main() -> int:
     parser.add_argument(
         "--create-staging-tag",
         action="store_true",
-        help="Create a local staging/YYYY.MM.DD-<sha> bookmark on the develop merge-base if none exists",
+        help="Create a local staging/YYYY.MM.DD-<sha> bookmark on the develop merge-base when run with --apply",
     )
     parser.add_argument("--apply", action="store_true", help="Write MARMOT_VERSION and STABLE_PROMOTION.json")
     args = parser.parse_args()

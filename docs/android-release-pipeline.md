@@ -26,7 +26,7 @@ reproduction run automatically before publishing a `v*` GitHub Release.
 | --- | --- | --- |
 | **Android Production Build** | Triggered on `push` to `master` (or manual dispatch). `prepare` builds and verifies the ARM64 direct APK and four-ABI Play AAB and retains the bundle for 30 days. On `master` push (or `upload_play_internal=true`), an isolated `play-internal` job then uploads the reviewed AAB to Play **internal testing only**. | `android-release-signing` for build; separate `google-play-internal` approval for Play upload |
 | **Android Release - GitHub Draft or Play Internal** | Manual dispatch to prepare a GitHub **draft** or retry Play **internal testing only** from an existing reviewed bundle (auto-resolves the unique verified `master` bundle when `build_run_id` and `manifest_sha256` are omitted). | Explicit dispatch; Play also requires `google-play-internal` approval |
-| **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` (or `vYYYY.MM.DD-build.<N>`) tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Maintainer/admin tag creation ruleset (`v*`); zero signing or store secrets |
+| **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Maintainer/admin tag creation ruleset (`v*`); zero signing or store secrets |
 | **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. | Separate manual dispatch, version-specific typed confirmation, and `zapstore-production` approval |
 | **Android Zapstore - PUBLIC Legacy App Deletion** | One-time NIP-09 deletion of the retired `org.parres.whitenoise` listing and its two releases/assets. It cannot target the current app. | Exact app-specific typed confirmation and `zapstore-production` approval |
 
@@ -54,11 +54,13 @@ verify Play's app-signing configuration and delivered APK separately.
 
 Each new candidate needs a fresh calendar `versionName` (`YYYY.MM.DD`) and increasing
 `versionCode` in `app/build.gradle.kts`. Check codes already used in Play Console
-before choosing one. Release tags use `v<versionName>` (or `v<versionName>-build.<versionCode>`
-for a same-day rebuild), matching `whitenoise-ios` and `whitenoise-mac`; historical
-`android-v*` tags remain immutable. Existing tags must resolve to the exact
-candidate commit, including annotated tags. A conflicting tag fails preparation
-and distribution. The workflow never moves an existing tag.
+before choosing one. Release tags use `v<versionName>`, matching `whitenoise-ios`
+and `whitenoise-mac`; historical `android-v*` tags remain immutable. Existing tags
+must resolve to the exact candidate commit, including annotated tags. A conflicting
+tag fails preparation and distribution. The workflow never moves an existing tag.
+During an untagged soak on `master`, fixes increment `versionCode` while keeping
+the same `versionName`; once `v<versionName>` ships publicly, any replacement
+release uses a fresh `versionName` and higher `versionCode`.
 
 For a new version, update deterministic Settings version fixtures and affected
 Roborazzi baselines, add `fastlane/metadata/android/en-US/changelogs/<code>.txt`,
@@ -223,24 +225,21 @@ to upgrade the publishing tool.
 
 ### Operator commands: build to Play internal
 
-Run these from the repository with authenticated `gh`, Python 3, and Git.
-First inspect `git status --short` and preserve any existing work. Complete the
-version changes above and their required CI before dispatching. Full PR CI may
-run automatically for a version change; distribution itself does not repeat
-compilation or the Android test suite.
+Merging the release PR to `master` automatically starts **Android Production Build**
+(and **Android Reproducible Release Verify**). Do not dispatch a second build unless
+you intentionally need a fresh candidate run.
 
 ```bash
 gh auth status
-git fetch origin master
+git fetch origin master --tags
 release_version='REPLACE_WITH_VERSION'
-gh workflow run android-production-release.yml --ref master \
-  -f expected_version="$release_version"
+gh run list --workflow android-production-release.yml --branch master --limit 5
 ```
 
-Use the run URL returned by `gh` to record its numeric ID. Review its source SHA
-against the intended `origin/master`, approve `android-release-signing` through
-the authorized reviewer, and wait for success. Do not pick a candidate solely
-because it is the latest run; another operator may also be building.
+Find the auto-started run for the intended `origin/master` SHA and record its numeric
+`build_run_id`. Approve `android-release-signing` for `prepare`, wait for the build to
+succeed, and then approve `google-play-internal` for the isolated `play-internal` job
+in the same workflow run.
 
 ```bash
 build_run_id='REPLACE_WITH_BUILD_RUN_ID'
@@ -248,9 +247,10 @@ gh run view "$build_run_id" --json headSha,status,conclusion,url
 gh run watch "$build_run_id" --exit-status
 ```
 
-Read the manifest digest from that successful run's summary. Fetch into a fresh
-directory; this command verifies the workflow/run/attempt, source, policy,
-payload hashes, and archived metadata against the exact source commit.
+Read the manifest digest from `prepare`'s summary. Fetch into a fresh directory for
+local inspection and device qualification; this command verifies the producer job,
+attempt, source, policy, payload hashes, and archived metadata against the exact
+source commit.
 
 ```bash
 manifest_sha256='REPLACE_WITH_REVIEWED_MANIFEST_SHA256'
@@ -266,17 +266,18 @@ release, hand off `whitenoise-android-<version>-arm64-v8a.apk` from this directo
 with its SHA-256 and source commit. The AAB is a separate Play artifact from the
 same candidate run. Do not substitute a local rebuild under the same filename.
 
-Only when internal distribution is requested, dispatch with an explicit
-destination (the workflow's default is a GitHub draft):
+If `play-internal` fails (for example from a transient Play error) or you need a
+manual GitHub draft, you can either click **Re-run failed jobs** on the build run
+(which reuses `prepare`'s exact bundle attempt without rebuilding) or dispatch
+`android-release-distribute.yml` explicitly on `master`:
 
 ```bash
 gh workflow run android-release-distribute.yml --ref master \
-  -f build_run_id="$build_run_id" -f expected_version="$release_version" \
-  -f manifest_sha256="$manifest_sha256" -f destination=play-internal
+  -f expected_version="$release_version" -f destination=play-internal \
+  -f build_run_id="$build_run_id" -f manifest_sha256="$manifest_sha256"
 ```
 
-Record this separate distribution run ID, approve `google-play-internal` through
-the authorized reviewer, and wait for success. When other changes await review,
+Approve `google-play-internal` through the authorized reviewer, and wait for success. When other changes await review,
 the workflow commits the edit without sending it, so the internal release waits in
 Play Console's **Publishing overview** under **Changes not yet sent for review**.
 Read that whole list first: **Send for review** submits every change in it, not

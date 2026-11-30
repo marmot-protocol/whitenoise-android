@@ -74,8 +74,8 @@ Once internal soak and **Android Reproducible Release Verify** pass on that exac
    just tag-release --build-run-id <run-id> --repro-run-id <repro-id>
    git push origin vYYYY.MM.DD
    ```
-   For a rare same-day rebuild after `vYYYY.MM.DD` already shipped, pass `--rebuild` to create
-   `vYYYY.MM.DD-build.<versionCode>`. Never move or delete an existing tag.
+   Never move or delete an existing tag. Once `vYYYY.MM.DD` has shipped publicly,
+   any replacement release uses a fresh calendar `versionName` and higher `versionCode`.
 2. **GitHub Release (automatic on `v*` tag push):** `.github/workflows/android-github-release.yml`
    verifies `origin/master` ancestry, verifies **Android Reproducible Release Verify** passed for
    the tagged commit, reuses the exact verified `Android Production Build` bundle (no rebuild),

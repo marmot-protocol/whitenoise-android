@@ -16,9 +16,12 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "marmot-protocol/whitenoise-android"
 BUILD_WORKFLOW = ".github/workflows/android-production-release.yml"
+BUILD_WORKFLOW_FILE = "android-production-release.yml"
+PRODUCER_JOB_NAME = "Build and verify release bundle"
 REPRO_WORKFLOW = ".github/workflows/android-repro-verify.yml"
+REPRO_WORKFLOW_FILE = "android-repro-verify.yml"
 VERSION_RE = re.compile(r"20\d{2}\.\d{1,2}\.\d{1,2}")
-RELEASE_TAG_RE = re.compile(r"^v(20\d{2}\.\d{1,2}\.\d{1,2})(?:-build\.([1-9]\d*))?$")
+RELEASE_TAG_RE = re.compile(r"^v(20\d{2}\.\d{1,2}\.\d{1,2})$")
 
 
 def require(condition, message):
@@ -64,8 +67,7 @@ def validate_version(version):
 def parse_release_tag(tag_name):
     match = RELEASE_TAG_RE.fullmatch(tag_name)
     require(match is not None, f"Invalid release tag: {tag_name}")
-    version, build = match.groups()
-    return version, int(build) if build is not None else None
+    return match.group(1)
 
 
 def resolve_remote_tag(tag_name):
@@ -76,18 +78,17 @@ def resolve_remote_tag(tag_name):
     return targets.get(tag + "^{}", targets.get(tag))
 
 
-def check_tag(source, version, tag_name=None):
+def check_tag(source, version):
     validate_version(version)
     require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
-    resolved_tag = tag_name or f"v{version}"
-    tag_version, _ = parse_release_tag(resolved_tag)
-    require(tag_version == version, "Release tag version differs from candidate version")
-    actual = resolve_remote_tag(resolved_tag)
+    tag_name = f"v{version}"
+    actual = resolve_remote_tag(tag_name)
     require(actual is None or actual == source, "Release tag already points to a different source commit; choose a new version")
-    return resolved_tag
+    return tag_name
 
 
 def validate_run(run, run_id=None):
+    """Verify run provenance; producer job completion is checked separately so Play retries stay valid."""
     if run_id is not None:
         require(str(run["id"]) == run_id, "Build run ID mismatch")
     require(run["repository"]["full_name"] == REPOSITORY and
@@ -95,13 +96,41 @@ def validate_run(run, run_id=None):
     require(run["path"] == BUILD_WORKFLOW, "Run is not the production build workflow")
     require(run["event"] in ("workflow_dispatch", "push") and run["head_branch"] == "master",
             "Only master production builds may be distributed")
-    require(run["status"] == "completed" and run["conclusion"] == "success", "Build run must have completed successfully")
     require(re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]), "Invalid build source")
+
+
+def resolve_producer_artifact(run):
+    """Verify the build producer job succeeded and match its exact attempt's unexpired bundle."""
+    run_id = str(run["id"])
+    source = run["head_sha"]
+    jobs = api(f"actions/runs/{run_id}/jobs?filter=all&per_page=100").get("jobs", [])
+    successful_attempts = sorted(
+        {
+            int(job["run_attempt"])
+            for job in jobs
+            if job.get("name") == PRODUCER_JOB_NAME
+            and job.get("status") == "completed"
+            and job.get("conclusion") == "success"
+            and isinstance(job.get("run_attempt"), int)
+            and job["run_attempt"] > 0
+        },
+        reverse=True,
+    )
+    require(bool(successful_attempts), f"Producer job '{PRODUCER_JOB_NAME}' has not completed successfully for run {run_id}")
+    artifacts = api(f"actions/runs/{run_id}/artifacts?per_page=100").get("artifacts", [])
+    for attempt in successful_attempts:
+        expected_name = f"android-production-{source}-{run_id}-{attempt}"
+        matches = [a for a in artifacts if a["name"] == expected_name and not a["expired"]]
+        if len(matches) == 1:
+            return attempt, matches[0]
+    raise ValueError(f"Expected one unexpired producer artifact for run {run_id}")
 
 
 def verify_repro_passed(source):
     require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
-    runs = api(f"actions/runs?head_sha={source}&status=completed&per_page=100").get("workflow_runs", [])
+    runs = api(
+        f"actions/workflows/{REPRO_WORKFLOW_FILE}/runs?head_sha={source}&status=completed&per_page=100"
+    ).get("workflow_runs", [])
     matches = [
         run for run in runs
         if run.get("path") == REPRO_WORKFLOW
@@ -109,7 +138,8 @@ def verify_repro_passed(source):
         and run.get("head_sha") == source
         and run.get("repository", {}).get("full_name") == REPOSITORY
         and run.get("head_repository", {}).get("full_name") == REPOSITORY
-        and run.get("event") in ("push", "workflow_dispatch", "merge_group")
+        # Only push and workflow_dispatch runs execute both independent builds and byte comparison.
+        and run.get("event") in ("push", "workflow_dispatch")
     ]
     require(bool(matches), f"No passing Android Reproducible Release Verify run found for {source}")
     return matches[0]
@@ -188,59 +218,48 @@ def verify_source_metadata(directory, manifest):
     require((directory / "release-notes-en-US.txt").read_bytes() == notes, "Release notes differ from source")
 
 
-def _source_version_info(source):
+def _source_version_name(source):
     gradle = command("git", "show", f"{source}:app/build.gradle.kts").decode()
     names = re.findall(r'versionName = "([^"]+)"', gradle)
-    codes = re.findall(r'versionCode = (\d+)', gradle)
-    require(len(names) == 1 and len(codes) == 1, f"Could not read canonical version from {source}")
+    require(len(names) == 1, f"Could not read canonical versionName from {source}")
     validate_version(names[0])
-    return names[0], int(codes[0])
+    return names[0]
 
 
 def resolve_production_run(source):
-    """Find the unique passing master production build with an unexpired bundle for source."""
+    """Select the latest master production build whose producer job succeeded with an unexpired bundle."""
     require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
     command("git", "merge-base", "--is-ancestor", source, "origin/master")
-    runs = api(f"actions/runs?head_sha={source}&branch=master&status=completed&per_page=100").get("workflow_runs", [])
-    candidates = []
-    for run in runs:
+    runs = api(
+        f"actions/workflows/{BUILD_WORKFLOW_FILE}/runs?head_sha={source}&branch=master&per_page=100"
+    ).get("workflow_runs", [])
+    ordered = sorted(runs, key=lambda item: int(item.get("id", 0)), reverse=True)
+    for run in ordered:
         try:
             validate_run(run)
+            attempt, artifact_entry = resolve_producer_artifact(run)
+            return run, attempt, artifact_entry
         except ValueError:
             continue
-        run_id = str(run["id"])
-        artifact_name = f"android-production-{source}-{run_id}-{run['run_attempt']}"
-        artifacts = api(f"actions/runs/{run_id}/artifacts?per_page=100").get("artifacts", [])
-        matches = [a for a in artifacts if a["name"] == artifact_name and not a["expired"]]
-        if len(matches) == 1:
-            candidates.append((run, matches[0]))
-    require(len(candidates) > 0, f"No unexpired successful Android Production Build found for {source}")
-    if len(candidates) > 1:
-        ids = ", ".join(str(run["id"]) for run, _ in candidates)
-        raise ValueError(f"Multiple unexpired Android Production Builds exist for {source} ({ids}); specify --run-id and --manifest-sha256")
-    return candidates[0]
+    raise ValueError(f"No unexpired successful Android Production Build found for {source}")
 
 
-def fetch(args):
+def _resolve_and_download(args, directory):
     explicit_run = bool(args.run_id)
     explicit_digest = bool(args.manifest_sha256)
     require(explicit_run == explicit_digest, "Provide both --run-id and --manifest-sha256, or omit both to auto-resolve")
 
     tag_name = getattr(args, "tag", None) or None
-    expected_build = None
     version = args.version or None
-    source_hint = getattr(args, "source", None) or None
+    source_hint = None
 
     if tag_name:
-        tag_version, expected_build = parse_release_tag(tag_name)
+        tag_version = parse_release_tag(tag_name)
         if version:
             require(version == tag_version, "Tag version differs from --version")
         version = tag_version
-        tag_commit = resolve_remote_tag(tag_name)
-        require(tag_commit is not None, f"Release tag {tag_name} does not exist on origin")
-        if source_hint:
-            require(source_hint == tag_commit, f"Tag {tag_name} points to {tag_commit}, not {source_hint}")
-        source_hint = tag_commit
+        source_hint = resolve_remote_tag(tag_name)
+        require(source_hint is not None, f"Release tag {tag_name} does not exist on origin")
 
     if explicit_run:
         require(re.fullmatch(r"[1-9][0-9]*", args.run_id), "Invalid run ID")
@@ -249,13 +268,9 @@ def fetch(args):
         validate_run(run, args.run_id)
         source = run["head_sha"]
         if source_hint:
-            require(source == source_hint, "Build run source commit does not match requested source/tag")
+            require(source == source_hint, "Build run source commit does not match release tag")
         command("git", "merge-base", "--is-ancestor", source, "origin/master")
-        artifact_name = f"android-production-{source}-{args.run_id}-{run['run_attempt']}"
-        artifacts = api(f"actions/runs/{args.run_id}/artifacts?per_page=100")
-        matches = [a for a in artifacts["artifacts"] if a["name"] == artifact_name and not a["expired"]]
-        require(len(matches) == 1, "Expected exactly one unexpired artifact for this build attempt")
-        artifact_entry = matches[0]
+        attempt, artifact_entry = resolve_producer_artifact(run)
         run_id = args.run_id
     else:
         if not source_hint:
@@ -265,20 +280,15 @@ def fetch(args):
             if not source_hint:
                 source_hint = command("git", "rev-parse", "origin/master").decode().strip()
         source = source_hint
-        source_version, source_code = _source_version_info(source)
+        source_version = _source_version_name(source)
         if version:
             require(source_version == version, f"Source {source} has versionName {source_version}, expected {version}")
         else:
             version = source_version
-        if expected_build is not None:
-            require(source_code == expected_build, f"Source {source} has versionCode {source_code}, tag requires {expected_build}")
-        run, artifact_entry = resolve_production_run(source)
+        run, attempt, artifact_entry = resolve_production_run(source)
         run_id = str(run["id"])
 
-    check_tag(source, version, tag_name=tag_name)
-    directory = args.directory.resolve()
-    require(not directory.exists(), "Output directory already exists; use a fresh destination")
-    directory.parent.mkdir(parents=True, exist_ok=True)
+    check_tag(source, version)
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
         temp = Path(temp)
         archive = temp / "artifact.zip"
@@ -291,21 +301,38 @@ def fetch(args):
         manifest_path = extracted / "release-manifest.json"
         require(manifest_path.is_file() and not manifest_path.is_symlink(), "Missing regular manifest file")
         digest = args.manifest_sha256 if explicit_digest else sha256(manifest_path)
-        manifest = verify_bundle(extracted, digest, version, source,
-                                 run_id, run["run_attempt"], properties())
+        manifest = verify_bundle(extracted, digest, version, source, run_id, attempt, properties())
         verify_source_metadata(extracted, manifest)
-        if expected_build is not None:
-            require(manifest["versionCode"] == expected_build, "Bundle versionCode differs from release tag")
         shutil.move(extracted, directory)
+    return manifest, source, version, run_id, attempt, digest
+
+
+def _emit_candidate_outputs(manifest, source, version, run_id, attempt, digest):
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             output.write(f"source={source}\nversion={version}\nbuild_run_id={run_id}\nmanifest_sha256={digest}\n")
-    print(f"Verified {version}, code {manifest['versionCode']}, source {source}, build {run_id}/{run['run_attempt']}")
+    print(f"Verified {version}, code {manifest['versionCode']}, source {source}, build {run_id}/{attempt}")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
             output.write(f"Reviewed candidate: `{version}` / code `{manifest['versionCode']}`\n\n"
-                         f"Source: `{source}`; build: `{run_id}/{run['run_attempt']}`\n\n"
+                         f"Source: `{source}`; build: `{run_id}/{attempt}`\n\n"
                          f"Manifest SHA-256: `{digest}`\n")
+
+
+def fetch(args):
+    directory = args.directory.resolve()
+    require(not directory.exists(), "Output directory already exists; use a fresh destination")
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    result = _resolve_and_download(args, directory)
+    _emit_candidate_outputs(*result)
+
+
+def resolve(args):
+    """Resolve and verify a candidate before an approval gate without leaving files on disk."""
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary) / "bundle"
+        result = _resolve_and_download(args, directory)
+    _emit_candidate_outputs(*result)
 
 
 def _stage_public_release_files(directory, public, version):
@@ -316,17 +343,19 @@ def _stage_public_release_files(directory, public, version):
     return {path.name: path for path in public.iterdir()}
 
 
-def _verify_existing_draft(release, source, files):
-    require(release["draft"], "Refusing to modify a published GitHub release")
-    require(release["target_commitish"] == source, "Draft target differs from source")
+def _verify_release_assets_match(release, files, *, require_complete=False):
+    seen = set()
     for asset in release["assets"]:
-        require(asset["name"] in files, "Unexpected draft asset")
+        require(asset["name"] in files, "Unexpected release asset")
+        seen.add(asset["name"])
         with tempfile.TemporaryFile() as stream:
             subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream",
                             f"repos/{REPOSITORY}/releases/assets/{asset['id']}"], stdout=stream, check=True)
             stream.seek(0)
             require(hashlib.file_digest(stream, "sha256").hexdigest() == sha256(files[asset["name"]]),
-                    "Existing draft contains another candidate's bytes")
+                    "Existing release contains another candidate's bytes")
+    if require_complete:
+        require(seen == set(files), "Existing published release has incomplete asset set")
 
 
 def github_draft(args):
@@ -334,7 +363,7 @@ def github_draft(args):
     # another candidate's draft, including a previous build of the same source.
     manifest = json.loads((args.directory / "release-manifest.json").read_text())
     version, source = manifest["versionName"], manifest["sourceCommit"]
-    tag = check_tag(source, version, tag_name=getattr(args, "tag", None) or None)
+    tag = check_tag(source, version)
     releases = json.loads(command("gh", "api", "--paginate", "--slurp",
                                  f"repos/{REPOSITORY}/releases?per_page=100"))
     existing = [r for page in releases for r in page if r["tag_name"] == tag]
@@ -344,7 +373,10 @@ def github_draft(args):
     with tempfile.TemporaryDirectory() as temporary:
         files = _stage_public_release_files(args.directory, Path(temporary), version)
         if existing:
-            _verify_existing_draft(existing[0], source, files)
+            release = existing[0]
+            require(release["draft"], "Refusing to modify a published GitHub release")
+            require(release["target_commitish"] == source, "Draft target differs from source")
+            _verify_release_assets_match(release, files)
             command("gh", "release", "upload", tag, "--repo", REPOSITORY, "--clobber",
                     *map(str, sorted(files.values())))
         else:
@@ -358,7 +390,7 @@ def github_release(args):
     """Publish a GitHub Release for an immutable v* tag on master after Repro Verify."""
     manifest = json.loads((args.directory / "release-manifest.json").read_text())
     version, source = manifest["versionName"], manifest["sourceCommit"]
-    tag = check_tag(source, version, tag_name=getattr(args, "tag", None) or None)
+    tag = check_tag(source, version)
     tag_commit = resolve_remote_tag(tag)
     require(tag_commit == source, f"Release tag {tag} must already exist on origin pointing to {source}")
     repro = verify_repro_passed(source)
@@ -369,7 +401,13 @@ def github_release(args):
     with tempfile.TemporaryDirectory() as temporary:
         files = _stage_public_release_files(args.directory, Path(temporary), version)
         if existing:
-            _verify_existing_draft(existing[0], source, files)
+            release = existing[0]
+            if not release["draft"]:
+                _verify_release_assets_match(release, files, require_complete=True)
+                print(f"GitHub release already published with identical bytes: {tag}.")
+                return
+            require(release["target_commitish"] == source, "Draft target differs from source")
+            _verify_release_assets_match(release, files)
             command("gh", "release", "upload", tag, "--repo", REPOSITORY, "--clobber",
                     *map(str, sorted(files.values())))
             command("gh", "release", "edit", tag, "--repo", REPOSITORY, "--draft=false")
@@ -388,29 +426,28 @@ def main():
     check = sub.add_parser("check-tag")
     check.add_argument("--source", required=True)
     check.add_argument("--version", required=True)
-    check.add_argument("--tag")
-    download = sub.add_parser("fetch")
-    download.add_argument("--run-id", default="")
-    download.add_argument("--version", default="")
-    download.add_argument("--manifest-sha256", default="")
-    download.add_argument("--tag", default="")
-    download.add_argument("--source", default="")
-    download.add_argument("--directory", type=Path, default=ROOT / "build/production-release")
-    draft = sub.add_parser("github-draft")
-    draft.add_argument("--tag", default="")
-    draft.add_argument("--directory", type=Path, default=ROOT / "build/production-release")
-    publish = sub.add_parser("github-release")
-    publish.add_argument("--tag", default="")
-    publish.add_argument("--directory", type=Path, default=ROOT / "build/production-release")
+    for name in ("fetch", "resolve"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("--run-id", default="")
+        cmd.add_argument("--version", default="")
+        cmd.add_argument("--manifest-sha256", default="")
+        cmd.add_argument("--tag", default="")
+        if name == "fetch":
+            cmd.add_argument("--directory", type=Path, default=ROOT / "build/production-release")
+    for name in ("github-draft", "github-release"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("--directory", type=Path, default=ROOT / "build/production-release")
     args = parser.parse_args()
     if args.command == "property":
         policy = properties()
         require(args.name in policy, f"Unknown release property: {args.name}")
         print(policy[args.name])
     elif args.command == "check-tag":
-        check_tag(args.source, args.version, tag_name=args.tag)
+        check_tag(args.source, args.version)
     elif args.command == "fetch":
         fetch(args)
+    elif args.command == "resolve":
+        resolve(args)
     elif args.command == "github-draft":
         github_draft(args)
     else:

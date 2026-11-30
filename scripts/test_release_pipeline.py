@@ -192,13 +192,17 @@ class BundleTests(unittest.TestCase):
         with patch.object(bundle, 'check_tag', return_value=tag), \
              patch.object(bundle, 'resolve_remote_tag', return_value=None):
             with self.assertRaisesRegex(ValueError, 'must already exist'):
-                bundle.github_release(SimpleNamespace(directory=self.path, tag=tag))
+                bundle.github_release(SimpleNamespace(directory=self.path))
 
+        # A merge_group repro run skips the byte comparison and must not satisfy the gate.
+        merge_group_repro = dict(id=776, path=bundle.REPRO_WORKFLOW, conclusion='success', head_sha=SOURCE,
+                                 repository={'full_name': bundle.REPOSITORY}, head_repository={'full_name': bundle.REPOSITORY},
+                                 event='merge_group')
         with patch.object(bundle, 'check_tag', return_value=tag), \
              patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
-             patch.object(bundle, 'api', return_value={'workflow_runs': []}):
+             patch.object(bundle, 'api', return_value={'workflow_runs': [merge_group_repro]}):
             with self.assertRaisesRegex(ValueError, 'Reproducible Release Verify'):
-                bundle.github_release(SimpleNamespace(directory=self.path, tag=tag))
+                bundle.github_release(SimpleNamespace(directory=self.path))
 
         repro = dict(id=777, path=bundle.REPRO_WORKFLOW, conclusion='success', head_sha=SOURCE,
                      repository={'full_name': bundle.REPOSITORY}, head_repository={'full_name': bundle.REPOSITORY},
@@ -207,10 +211,46 @@ class BundleTests(unittest.TestCase):
              patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
              patch.object(bundle, 'api', return_value={'workflow_runs': [repro]}), \
              patch.object(bundle, 'command', side_effect=[b'[[]]', b'']) as calls:
-            bundle.github_release(SimpleNamespace(directory=self.path, tag=tag))
+            bundle.github_release(SimpleNamespace(directory=self.path))
         self.assertEqual(calls.call_args.args[:4], ('gh', 'release', 'create', tag))
         self.assertIn('--verify-tag', calls.call_args.args)
         self.assertNotIn('--draft', calls.call_args.args)
+
+    def test_github_release_rerun_succeeds_only_when_published_assets_match(self):
+        tag = f'v{VERSION}'
+        apk = f'whitenoise-android-{VERSION}-arm64-v8a.apk'
+        repro = dict(id=777, path=bundle.REPRO_WORKFLOW, conclusion='success', head_sha=SOURCE,
+                     repository={'full_name': bundle.REPOSITORY}, head_repository={'full_name': bundle.REPOSITORY},
+                     event='push')
+        with tempfile.TemporaryDirectory() as tmp:
+            public_files = bundle._stage_public_release_files(self.path, Path(tmp), VERSION)
+            expected_bytes = {name: path.read_bytes() for name, path in public_files.items()}
+        assets = [{'id': idx + 1, 'name': name} for idx, name in enumerate(sorted(expected_bytes))]
+        published = dict(tag_name=tag, draft=False, target_commitish=SOURCE, assets=assets)
+        id_to_name = {a['id']: a['name'] for a in assets}
+
+        def download(cmd, stdout, **kwargs):
+            asset_id = int(cmd[-1].rsplit('/', 1)[-1])
+            stdout.write(expected_bytes[id_to_name[asset_id]])
+
+        with patch.object(bundle, 'check_tag', return_value=tag), \
+             patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+             patch.object(bundle, 'api', return_value={'workflow_runs': [repro]}), \
+             patch.object(bundle, 'command', return_value=json.dumps([[published]]).encode()) as calls, \
+             patch.object(bundle.subprocess, 'run', side_effect=download):
+            bundle.github_release(SimpleNamespace(directory=self.path))
+        self.assertEqual(calls.call_count, 1)
+
+        def download_tampered(cmd, stdout, **kwargs):
+            stdout.write(b'tampered')
+
+        with patch.object(bundle, 'check_tag', return_value=tag), \
+             patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+             patch.object(bundle, 'api', return_value={'workflow_runs': [repro]}), \
+             patch.object(bundle, 'command', return_value=json.dumps([[published]]).encode()), \
+             patch.object(bundle.subprocess, 'run', side_effect=download_tampered):
+            with self.assertRaisesRegex(ValueError, 'another candidate'):
+                bundle.github_release(SimpleNamespace(directory=self.path))
 
 
 class ProvenanceTests(unittest.TestCase):
@@ -254,7 +294,6 @@ class ProvenanceTests(unittest.TestCase):
     def test_non_release_runs_cannot_be_promoted(self):
         for field, value in [('path', '.github/workflows/android-pr-apk.yml'), ('event', 'pull_request'),
                              ('head_branch', 'develop'), ('head_branch', 'feature'),
-                             ('status', 'in_progress'), ('conclusion', 'failure'),
                              ('id', 1), ('head_repository', {'full_name': 'someone/fork'})]:
             with self.subTest(field=field):
                 run = copy.deepcopy(self.run)
@@ -262,10 +301,32 @@ class ProvenanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     bundle.validate_run(run, RUN_ID)
 
+    def test_producer_job_attempt_survives_failed_or_retried_play_job(self):
+        # Run failed or reran Play on attempt 2, while prepare succeeded on attempt 1.
+        run = {**self.run, 'status': 'completed', 'conclusion': 'failure', 'run_attempt': 2}
+        jobs = {'jobs': [
+            {'name': bundle.PRODUCER_JOB_NAME, 'status': 'completed', 'conclusion': 'success', 'run_attempt': 1},
+            {'name': 'Upload reviewed bundle to Play internal testing', 'status': 'completed', 'conclusion': 'failure', 'run_attempt': 2},
+        ]}
+        artifacts = {'artifacts': [
+            {'id': 42, 'name': f'android-production-{SOURCE}-{RUN_ID}-1', 'expired': False},
+        ]}
+        with patch.object(bundle, 'api', side_effect=[jobs, artifacts]):
+            attempt, art = bundle.resolve_producer_artifact(run)
+        self.assertEqual(attempt, 1)
+        self.assertEqual(art['id'], 42)
+
+        # Failed producer job must still be rejected.
+        failed_jobs = {'jobs': [
+            {'name': bundle.PRODUCER_JOB_NAME, 'status': 'completed', 'conclusion': 'failure', 'run_attempt': 1},
+        ]}
+        with patch.object(bundle, 'api', return_value=failed_jobs):
+            with self.assertRaisesRegex(ValueError, 'Producer job'):
+                bundle.resolve_producer_artifact(run)
+
     def test_release_tag_parsing_and_existing_annotated_tag_peeling(self):
-        self.assertEqual(bundle.parse_release_tag(f'v{VERSION}'), (VERSION, None))
-        self.assertEqual(bundle.parse_release_tag(f'v{VERSION}-build.29'), (VERSION, 29))
-        for invalid in (f'android-v{VERSION}', f'staging/{VERSION}-1', f'v{VERSION}-build.0', 'latest'):
+        self.assertEqual(bundle.parse_release_tag(f'v{VERSION}'), VERSION)
+        for invalid in (f'android-v{VERSION}', f'staging/{VERSION}-1', f'v{VERSION}-build.29', 'latest'):
             with self.subTest(invalid=invalid):
                 with self.assertRaisesRegex(ValueError, 'Invalid release tag'):
                     bundle.parse_release_tag(invalid)
@@ -277,32 +338,74 @@ class ProvenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'different source'):
                 bundle.check_tag('b' * 40, VERSION)
 
-    def test_resolve_production_run_requires_unique_unexpired_master_bundle(self):
-        artifact_ok = {'id': 9, 'name': f'android-production-{SOURCE}-{RUN_ID}-1', 'expired': False}
-        second_run = {**self.run, 'id': 12346}
-        artifact_two = {'id': 10, 'name': f'android-production-{SOURCE}-12346-1', 'expired': False}
+    def test_resolve_production_run_picks_latest_valid_producer_and_skips_failed_runs(self):
+        older = {**self.run, 'id': 12345}
+        newer = {**self.run, 'id': 12346, 'status': 'in_progress', 'conclusion': None}
+        jobs_ok = {'jobs': [{'name': bundle.PRODUCER_JOB_NAME, 'status': 'completed', 'conclusion': 'success', 'run_attempt': 1}]}
+        art_new = {'id': 10, 'name': f'android-production-{SOURCE}-12346-1', 'expired': False}
         with patch.object(bundle, 'command', return_value=b''):
-            with patch.object(bundle, 'api', side_effect=[{'workflow_runs': [self.run]}, {'artifacts': [artifact_ok]}]):
-                run, art = bundle.resolve_production_run(SOURCE)
-                self.assertEqual(run['id'], int(RUN_ID))
-                self.assertEqual(art['id'], 9)
+            with patch.object(bundle, 'api', side_effect=[
+                {'workflow_runs': [older, newer]},
+                jobs_ok,
+                {'artifacts': [art_new]},
+            ]):
+                run, attempt, art = bundle.resolve_production_run(SOURCE)
+                self.assertEqual(run['id'], 12346)
+                self.assertEqual(attempt, 1)
+                self.assertEqual(art['id'], 10)
             with patch.object(bundle, 'api', side_effect=[{'workflow_runs': []}]):
                 with self.assertRaisesRegex(ValueError, 'No unexpired'):
-                    bundle.resolve_production_run(SOURCE)
-            with patch.object(bundle, 'api', side_effect=[
-                {'workflow_runs': [self.run, second_run]},
-                {'artifacts': [artifact_ok]},
-                {'artifacts': [artifact_two]},
-            ]):
-                with self.assertRaisesRegex(ValueError, 'Multiple unexpired'):
                     bundle.resolve_production_run(SOURCE)
 
     def test_fetch_rejects_partial_explicit_run_or_manifest_digest(self):
         for run_id, digest in ((RUN_ID, ''), ('', 'a' * 64)):
             with self.subTest(run_id=run_id, digest=digest):
-                args = SimpleNamespace(run_id=run_id, manifest_sha256=digest, version=VERSION, tag='', source='', directory=ROOT / 'build/tmp')
+                args = SimpleNamespace(run_id=run_id, manifest_sha256=digest, version=VERSION, tag='', directory=ROOT / 'build/tmp')
                 with self.assertRaisesRegex(ValueError, 'Provide both'):
                     bundle.fetch(args)
+
+    def test_fetch_with_tag_auto_resolves_and_verifies_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / 'src'
+            src.mkdir()
+            policy = bundle.properties()
+            names = [f'whitenoise-android-{VERSION}-arm64-v8a.apk', f'whitenoise-android-{VERSION}-play.aab',
+                     f'mapping-{VERSION}-play.txt', f'mapping-{VERSION}-zapstore.txt', 'release-notes-en-US.txt', f'store-assets-{VERSION}.zip']
+            files = {}
+            for name in names:
+                p = src / name
+                p.write_bytes(('fixture ' + name).encode())
+                files[name] = {'bytes': p.stat().st_size, 'sha256': bundle.sha256(p)}
+            manifest = dict(schemaVersion=2, sourceCommit=SOURCE, versionName=VERSION, versionCode=28,
+                            buildRunId=RUN_ID, buildRunAttempt='1', worktreeDirty=False,
+                            productionRuntimeConfigurationComplete=True, missingProductionRuntimeConfiguration=[],
+                            applicationId=policy['APPLICATION_ID'],
+                            appSigningCertificateSha256=policy['APP_SIGNING_SHA256'],
+                            playUploadCertificateSha256=policy['PLAY_UPLOAD_SHA256'],
+                            zspVersion=policy['ZSP_VERSION'], files=files)
+            (src / 'release-manifest.json').write_text(json.dumps(manifest))
+            (src / 'checksums-sha256.txt').write_text(''.join(
+                f'{bundle.sha256(src / name)}  ./{name}\n' for name in sorted(set(files) | {'release-manifest.json'})))
+            zip_bytes = io.BytesIO()
+            with zipfile.ZipFile(zip_bytes, 'w') as z:
+                for p in sorted(src.iterdir()):
+                    z.write(p, arcname=p.name)
+            payload = zip_bytes.getvalue()
+            dest = root / 'out'
+            args = SimpleNamespace(run_id='', manifest_sha256='', version='', tag=f'v{VERSION}', directory=dest)
+
+            def fake_download(cmd, cwd, stdout, check):
+                stdout.write(payload)
+
+            with patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+                 patch.object(bundle, '_source_version_name', return_value=VERSION), \
+                 patch.object(bundle, 'resolve_production_run', return_value=(self.run, 1, {'id': 9})), \
+                 patch.object(bundle, 'check_tag', return_value=f'v{VERSION}'), \
+                 patch.object(bundle, 'verify_source_metadata'), \
+                 patch.object(bundle.subprocess, 'run', side_effect=fake_download):
+                bundle.fetch(args)
+            self.assertTrue((dest / 'release-manifest.json').is_file())
 
     def test_network_failure_is_not_treated_as_absent_tag(self):
         with patch.object(bundle, 'command', side_effect=subprocess.CalledProcessError(1, 'git')):
@@ -827,29 +930,38 @@ class WorkflowBoundaryTests(unittest.TestCase):
         build = (ROOT / '.github/workflows/android-production-release.yml').read_text()
         distribute = (ROOT / '.github/workflows/android-release-distribute.yml').read_text()
         github_release = (ROOT / '.github/workflows/android-github-release.yml').read_text()
-        for text in (build, distribute, github_release):
+        play_action = (ROOT / '.github/actions/upload-play-internal/action.yml').read_text()
+        for text in (build, distribute, github_release, play_action):
             self.assertNotIn('zapstore-production', text)
             self.assertNotIn('SIGN_WITH', text)
             self.assertNotIn('publish-zapstore.sh', text)
         prepare_job, play_job = build.split('\n  play-internal:\n', 1)
         self.assertNotIn('upload-google-play', prepare_job)
+        self.assertNotIn('upload-play-internal', prepare_job)
         self.assertNotIn('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON', prepare_job)
         self.assertNotIn('gh release', prepare_job)
         self.assertIn('environment: google-play-internal', play_job)
+        self.assertIn('needs.prepare.outputs.artifact_name', play_job)
+        self.assertIn('needs.prepare.outputs.bundle_attempt', play_job)
+        self.assertIn('uses: ./.github/actions/upload-play-internal', play_job)
+        self.assertIn('uses: ./.github/actions/upload-play-internal', distribute)
         self.assertNotIn('WHITENOISE_PRODUCTION_KEYSTORE', play_job)
         self.assertNotIn('gh release', play_job)
-        for play_section in (distribute, play_job):
-            self.assertEqual(re.findall(r'^          tracks: (.+)$', play_section, re.MULTILINE), ['internal', 'internal'])
-            self.assertEqual(
-                re.findall(r'^          changesNotSentForReview: (.+)$', play_section, re.MULTILINE), ['true']
-            )
-            self.assertIn("if: steps.play_deferred.outcome == 'failure'", play_section)
+        self.assertEqual(re.findall(r'^        tracks: (.+)$', play_action, re.MULTILINE), ['internal', 'internal'])
+        self.assertEqual(
+            re.findall(r'^        changesNotSentForReview: (.+)$', play_action, re.MULTILINE), ['true']
+        )
+        self.assertIn("if: steps.play_deferred.outcome == 'failure'", play_action)
         self.assertNotIn('secrets.', github_release)
         self.assertNotIn('environment:', github_release)
         self.assertNotIn('upload-google-play', github_release)
         public = (ROOT / '.github/workflows/android-zapstore-publish.yml').read_text()
-        self.assertIn('needs: confirm-publication', public)
-        self.assertIn('environment: zapstore-production', public)
+        confirm_job, publish_job = public.split('\n  publish:\n', 1)
+        self.assertIn('release_bundle.py resolve', confirm_job)
+        self.assertIn('needs: confirm-publication', publish_job)
+        self.assertIn('environment: zapstore-production', publish_job)
+        self.assertIn('needs.confirm-publication.outputs.build_run_id', publish_job)
+        self.assertIn('needs.confirm-publication.outputs.manifest_sha256', publish_job)
         self.assertNotIn('push:', public)
         self.assertNotIn('workflow_run:', public)
 

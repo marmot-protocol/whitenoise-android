@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create an immutable annotated vYYYY.MM.DD release tag on a qualified master commit."""
+"""Create an immutable annotated vYYYY.MM.DD release tag on the qualified master tip."""
 
 from __future__ import annotations
 
@@ -31,6 +31,13 @@ def read_gradle_identity(root: Path) -> tuple[str, int]:
     bundle.require(len(names) == 1 and len(codes) == 1, "Could not read versionName/versionCode from app/build.gradle.kts")
     bundle.validate_version(names[0])
     return names[0], int(codes[0])
+
+
+def resolve_remote_master(root: Path) -> str:
+    line = git(root, "ls-remote", "origin", "refs/heads/master")
+    parts = line.split()
+    bundle.require(len(parts) >= 2 and bool(re.fullmatch(r"[0-9a-f]{40}", parts[0])), "Could not resolve origin/master")
+    return parts[0]
 
 
 def local_tag_exists(root: Path, tag: str) -> bool:
@@ -68,8 +75,6 @@ def build_tag_message(
 def create_release_tag(
     root: Path,
     *,
-    rebuild: bool,
-    push: bool,
     build_run_id: str | None,
     repro_run_id: str | None,
 ) -> str:
@@ -77,37 +82,19 @@ def create_release_tag(
     bundle.require(not status, "Working tree must be clean before tagging a release")
 
     head = git(root, "rev-parse", "HEAD")
-    master_tip = git(root, "rev-parse", "refs/remotes/origin/master")
-    bundle.require(
-        subprocess.run(
-            ["git", "-C", str(root), "merge-base", "--is-ancestor", head, "refs/remotes/origin/master"],
-            stderr=subprocess.DEVNULL,
-        ).returncode == 0,
-        "Release tags must point to a commit in origin/master history",
-    )
-    bundle.require(head == master_tip, f"HEAD ({head[:9]}) is not origin/master ({master_tip[:9]}); fetch and checkout master")
+    master_tip = resolve_remote_master(root)
+    bundle.require(head == master_tip, f"HEAD ({head[:9]}) is not live origin/master ({master_tip[:9]}); fetch and checkout master")
 
     pin = channel.check_stable_pin(root / channel.LOCK)
     version, version_code = read_gradle_identity(root)
 
-    base_tag = f"v{version}"
-    remote_base = bundle.resolve_remote_tag(base_tag)
-    if rebuild:
-        bundle.require(
-            remote_base is not None or local_tag_exists(root, base_tag),
-            f"Use --rebuild only after {base_tag} already exists",
+    tag = f"v{version}"
+    remote_base = bundle.resolve_remote_tag(tag)
+    if remote_base is not None:
+        raise ValueError(
+            f"Release tag {tag} already exists on origin ({remote_base[:9]}); "
+            "bump versionName and versionCode for a replacement release"
         )
-        bundle.require(remote_base != head, f"{base_tag} already points to this commit; no rebuild tag needed")
-        tag = f"{base_tag}-build.{version_code}"
-        bundle.require(bundle.resolve_remote_tag(tag) is None, f"Release tag {tag} already exists on origin")
-    else:
-        if remote_base is not None:
-            raise ValueError(
-                f"Release tag {base_tag} already exists on origin ({remote_base[:9]}); "
-                "bump versionCode and pass --rebuild or choose a new date"
-            )
-        tag = base_tag
-
     bundle.require(not local_tag_exists(root, tag), f"Local tag {tag} already exists; refusing to overwrite")
 
     message = build_tag_message(
@@ -120,26 +107,18 @@ def create_release_tag(
     )
     git(root, "tag", "-a", tag, head, "-m", message)
     print(f"Created annotated release tag {tag} at {head[:9]}.")
-    if push:
-        git(root, "push", "origin", f"refs/tags/{tag}")
-        print(f"Pushed {tag} to origin.")
-    else:
-        print(f"Push when ready to publish GitHub Release: git push origin {tag}")
+    print(f"Push when ready to publish GitHub Release: git push origin {tag}")
     return tag
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rebuild", action="store_true", help="Create v<version>-build.<versionCode> for a same-day rebuild")
-    parser.add_argument("--push", action="store_true", help="Push the new tag to origin immediately")
     parser.add_argument("--build-run-id", help="Optional Android Production Build run ID to record in the tag annotation")
     parser.add_argument("--repro-run-id", help="Optional Android Reproducible Release Verify run ID to record")
     args = parser.parse_args()
     try:
         create_release_tag(
             ROOT,
-            rebuild=args.rebuild,
-            push=args.push,
             build_run_id=args.build_run_id,
             repro_run_id=args.repro_run_id,
         )
