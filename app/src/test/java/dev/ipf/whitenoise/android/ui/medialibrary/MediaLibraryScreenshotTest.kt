@@ -30,6 +30,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -55,7 +56,7 @@ class MediaLibraryScreenshotTest {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SharedMediaSection(emptySharedMediaTiles(), {})
+                        SharedContentCategories(emptySharedMediaTiles(), setOf(AttachmentCategoryFfi.FILE), {})
                     }
                 }
             }

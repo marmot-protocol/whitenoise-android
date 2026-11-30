@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppLockDelay
+import dev.ipf.whitenoise.android.state.BlockListMirror
 import dev.ipf.whitenoise.android.state.ProductObservation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.recordProductObservation
@@ -137,21 +138,23 @@ internal fun DevicePrivacyScreen(
                     }
                 }
             }
-            item(key = "search.DevicePrivacy.3") { SettingsSection(stringResource(R.string.blocked_users)) }
-            item(key = "search.DevicePrivacy.4") {
-                SettingsGroup(modifier = Modifier.testTag("privacy.blocked_users.group")) {
-                    row("blocked_users") { rowContext ->
-                        SettingsLink(
-                            context = rowContext,
-                            title = stringResource(R.string.blocked_users),
-                            routeKey = SettingsDetail.BlockedUsers,
-                            onClick = onOpenBlockedUsers,
-                            explanation = stringResource(R.string.explanation_privacy_blocked_users),
-                            value =
-                                appState.runtimeMirrors.blocks.users.size
-                                    .toString(),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_block) },
-                        )
+            if (appState.runtimeMirrors.blocks.offersBlockedUsersRow()) {
+                item(key = "search.DevicePrivacy.3") { SettingsSection(stringResource(R.string.blocked_users)) }
+                item(key = "search.DevicePrivacy.4") {
+                    SettingsGroup(modifier = Modifier.testTag("privacy.blocked_users.group")) {
+                        row("blocked_users") { rowContext ->
+                            SettingsLink(
+                                context = rowContext,
+                                title = stringResource(R.string.blocked_users),
+                                routeKey = SettingsDetail.BlockedUsers,
+                                onClick = onOpenBlockedUsers,
+                                explanation = stringResource(R.string.explanation_privacy_blocked_users),
+                                value =
+                                    appState.runtimeMirrors.blocks.users.size
+                                        .toString(),
+                                leading = { SettingsLeadingIcon(R.drawable.ic_block) },
+                            )
+                        }
                     }
                 }
             }
@@ -216,6 +219,12 @@ internal fun DevicePrivacyScreen(
         )
     }
 }
+
+/**
+ * Blocked users earns a row only when someone is blocked, or when the list is unavailable and its screen says so;
+ * an empty list has nothing to manage, and people are blocked from their profiles.
+ */
+internal fun BlockListMirror.offersBlockedUsersRow(): Boolean = users.isNotEmpty() || !available
 
 /** One word for the state of both sharing controls: On, Usage, Logs or Off. */
 internal fun diagnosticsSummaryRes(

@@ -10,6 +10,14 @@
         "test_ids": [
           "FLD-011"
         ]
+      },
+      {
+        "surface": "Accessibility Copy and Cut keep custom emoji whole in authored text fields",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/TextFieldEmojiArtwork.kt",
+        "anchor": "private fun wholeEmojiRange(",
+        "test_ids": [
+          "FLD-011"
+        ]
       }
     ]
   },

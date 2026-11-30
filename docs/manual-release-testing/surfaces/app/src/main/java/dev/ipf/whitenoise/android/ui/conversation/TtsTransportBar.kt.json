@@ -195,6 +195,14 @@
         "test_ids": [
           "TTS-001"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
+        "surface": "Message jumps move only from the message they were chosen on",
+        "anchor": "TtsMessageCursor.of(state)",
+        "test_ids": [
+          "TTS-001"
+        ]
       }
     ]
   },

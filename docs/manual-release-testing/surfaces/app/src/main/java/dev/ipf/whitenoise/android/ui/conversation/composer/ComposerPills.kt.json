@@ -209,6 +209,14 @@
         ]
       },
       {
+        "surface": "Both toolbar sides apply the dictation control rule",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
+        "anchor": "usableDuringTransaction(shortcut)",
+        "test_ids": [
+          "DIC-023"
+          ]
+        },
+        {
         "surface": "Caret follow reads text layout outside composition",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
         "anchor": "ComposerCaretFollowEffect(",

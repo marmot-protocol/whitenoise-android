@@ -940,8 +940,8 @@ class WhiteNoiseAppState private constructor(
 
     @Volatile
     private var bootstrapCompleted = false
-    private val auditLogSettingsMutex = Mutex()
-    private val auditUploadConsent = AuditUploadConsent(preferences)
+    internal val auditLogSettingsMutex = Mutex()
+    internal val auditUploadConsent = AuditUploadConsent(preferences)
     val auditUploadConsentRequired: Boolean get() = auditUploadConsent.requiresChoice
     internal val conversationVibrationChannelMutex = Mutex()
 
@@ -1734,6 +1734,7 @@ class WhiteNoiseAppState private constructor(
                     override val wipeInProgress get() = this@WhiteNoiseAppState.wipeInProgress
                     override val pushWakeServiceOwned get() = pushWakeRecovery.pushWakeServiceOwned
                     override val startupAccountListPending get() = !bootstrapCompleted && !accountListLoaded
+                    override val onLocalNotificationsAllowed = { newly: Boolean -> retryHeldBackSignInAlerts(newly) }
 
                     override fun nativePushAccountRefs(): List<String> =
                         accounts
@@ -3868,6 +3869,7 @@ class WhiteNoiseAppState private constructor(
         }
         runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
         StartupDiagnostics.stage(StartupDiagnosticStage.POST_START_READINESS) {
+            afterAuditRuntimeStart(runtime.marmot)
             runtime.marmot.emitAuditRuntimeReadinessAfterStart(auditUploadConsent.readyForStartupMarker)
             runtimeMirrors.attention.start(this, runtime.marmot)
         }
@@ -5454,7 +5456,7 @@ class WhiteNoiseAppState private constructor(
         auditLogSettingsMutex.withLock {
             // A failed re-read keeps what is on screen rather than presenting a settled choice as off.
             runCatchingCancellable { marmotIo { auditLogSettings() } }.getOrNull()?.let {
-                auditLogSettings = it
+                auditLogSettings = auditUploadConsent.presented(it)
                 DictationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                 DmCreationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
             }
@@ -5522,15 +5524,13 @@ class WhiteNoiseAppState private constructor(
             // Stop the local sink before a revoke/save, including a failed native update.
             DictationDiagnostics.setEnabled(false)
             DmCreationDiagnostics.setEnabled(false)
-            // setAuditLogSettings now applies the switch to every live session
-            // in place via a recorder hot-swap (enable → live recorder,
-            // disable → flush + close); no session reopen or runtime restart
-            // required on the host side.
+            // setAuditLogSettings applies the switch to every live session in place via a recorder hot-swap
+            // (enable → live recorder, disable → flush + close); no session reopen or runtime restart.
             updateAuditLogSettingsSerialized(
                 mutex = auditLogSettingsMutex,
                 cachedSettings = { auditLogSettings },
                 storeCachedSettings = {
-                    auditLogSettings = it
+                    auditLogSettings = auditUploadConsent.presented(it)
                     DictationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                     DmCreationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                 },
@@ -5543,6 +5543,7 @@ class WhiteNoiseAppState private constructor(
                             settings,
                             configureUpload = { runtime.configureAuditRuntime(uploadConsentGranted = it) },
                             persistSettings = { runtime.setAuditLogSettings(it) },
+                            purgeLogs = { runtime.deleteUnsharedAuditLogs() },
                         )
                     }
                 },
@@ -6589,7 +6590,7 @@ class WhiteNoiseAppState private constructor(
         ContactNotesPreferences.writeNotes(preferences, account, accountIdHex, notes)
     }
 
-    private fun displayNameForAccount(
+    internal fun displayNameForAccount(
         accountRef: String?,
         accountIdHex: String,
     ): String {
@@ -7601,7 +7602,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun configurePrivacyRuntime() {
         runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                marmot().configurePrivacyRuntime()
+                marmot().configurePrivacyRuntime().also { watchDiagnosticsRecordingExpiry() }
             }
         }.onFailure {
             appStateDebug(it) { "privacy runtime config failed: ${it.readableMessage()}" }

@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundServ
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
+import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,12 @@ internal interface NotificationDeliveryHost {
 
     /** True until startup publishes its first account list, while an empty list is not yet authoritative. */
     val startupAccountListPending: Boolean
+
+    /**
+     * Runs whenever a refresh finds Android allows notifications, so notices held back while it refused them can be
+     * posted. [newlyGranted] is true when the last refresh saw them refused.
+     */
+    val onLocalNotificationsAllowed: (newlyGranted: Boolean) -> Unit
 
     /** Signed-in signing accounts whose setup is eligible for native push registration. */
     fun nativePushAccountRefs(): List<String>
@@ -151,6 +158,10 @@ internal class NotificationDeliveryController(
 
     var localNotificationPermissionGranted by mutableStateOf(localNotificationPresenter.canPostNotifications())
         private set
+
+    // Whether Android showed notifications at the last refresh, which also needs the app-level switch in system
+    // settings on. Held-back sign-in notices retry on this, since below Android 13 the permission above never changes.
+    private var localNotificationsAllowed = notificationsAllowed(appContext)
 
     var backgroundConnectionEnabled by mutableStateOf(BackgroundConnectionPreferences.isEnabled(appContext))
         internal set
@@ -473,6 +484,10 @@ internal class NotificationDeliveryController(
 
     fun refreshLocalNotificationPermission() {
         localNotificationPermissionGranted = localNotificationPresenter.canPostNotifications()
+        val allowed = localNotificationPermissionGranted && notificationsAllowed(appContext)
+        val newlyAllowed = allowed && !localNotificationsAllowed
+        localNotificationsAllowed = allowed
+        if (allowed) host.onLocalNotificationsAllowed(newlyAllowed)
     }
 
     private fun updateBackgroundConnectionPreference(enabled: Boolean) {

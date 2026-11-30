@@ -209,7 +209,7 @@ internal fun ComposerPill(
     onEmojiPickerToggle: () -> Unit,
     onAttachmentsToggle: () -> Unit,
     attachmentSheetOpen: Boolean,
-    attachmentMenu: (@Composable (androidx.compose.ui.unit.IntRect, ComposerMenuTextShortcuts) -> Unit)? = null,
+    attachmentMenu: (@Composable (() -> androidx.compose.ui.unit.IntRect, ComposerMenuTextShortcuts) -> Unit)? = null,
     onPickFromGallery: (() -> Unit)?,
     onPickDocument: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -456,6 +456,7 @@ internal fun ComposerPill(
         anchoredGrowth = { anchoredTextGrowth },
     )
     var attachmentAnchorBounds by remember { mutableStateOf(androidx.compose.ui.unit.IntRect.Zero) }
+    val attachmentAnchor = remember { { attachmentAnchorBounds } } // Read only by the menu's popup, not composition.
     val hasAttachmentAction =
         onPickFromGallery != null ||
             onPickDocument != null ||
@@ -1076,6 +1077,9 @@ internal fun ComposerPill(
     }
     val draftJumps = remember(composerScrollState) { ComposerDraftJumps(composerScrollState) }
     val draftTopAction: @Composable () -> Unit = { ComposerLegacyDraftTop(draftTopWidth) { jumpDraft(false) } }
+    // The preview draws every placed shortcut; a live toolbar packs only what the draft currently offers.
+    val shownShortcut: (ComposerShortcut) -> Boolean = if (toolbarPreview) ({ true }) else draftJumps::shows
+    val toolbarMotion = rememberComposerAccessoryEntranceGate().takeUnless { toolbarPreview }
 
     /** Applies the one-line/three-line hysteresis to the measured editor line count. */
     fun updateMultilineControls(lineCount: Int) {
@@ -1585,6 +1589,43 @@ internal fun ComposerPill(
                             }
                         }
 
+                        // Both toolbar groups render their slots through the same action owner.
+                        val configuredAction: @Composable (ComposerShortcut, Modifier) -> Unit =
+                            { shortcut, slotModifier ->
+                                val configuredBindings = checkNotNull(toolbar)
+                                ComposerConfiguredAction(
+                                    shortcut = shortcut,
+                                    modifier = slotModifier.composerControlTarget(),
+                                    bindings = configuredBindings,
+                                    enabled =
+                                        inputContentVisible &&
+                                            inputFocusEnabled &&
+                                            configuredBindings.enabled &&
+                                            configuredBindings.usableDuringTransaction(shortcut),
+                                    preview = toolbarPreview,
+                                    draftJumps = draftJumps,
+                                    onDraftJump = jumpDraft,
+                                    pasteKey =
+                                        listOf(
+                                            scrollOwnerKey,
+                                            pasteTargetKey,
+                                            inputContentVisible,
+                                            inputFocusEnabled,
+                                        ),
+                                    onPaste = tryPasteFromClipboard,
+                                    onMore = onAttachmentsToggle,
+                                    onAnchor = { attachmentAnchorBounds = it },
+                                    attachmentMenu = attachmentMenu,
+                                    anchor = attachmentAnchor,
+                                    emojiPickerOpen = emojiPickerOpen,
+                                    onEmoji = {
+                                        selectingWithoutKeyboard = false
+                                        onEmojiPickerToggle()
+                                    },
+                                    onDictation = onDictation,
+                                    sendingIdentity = sendingIdentity,
+                                )
+                            }
                         Box(
                             modifier =
                                 Modifier
@@ -1602,40 +1643,10 @@ internal fun ComposerPill(
                                         toolbarHeight,
                                         singleRowOverflow = multilineControlsSuppressed,
                                         defaultFocus = defaultActionFocus.takeIf { defaultFocusOnLeadingToolbar },
-                                    ) { shortcut, slotModifier ->
-                                        ComposerConfiguredAction(
-                                            shortcut = shortcut,
-                                            modifier = slotModifier.composerControlTarget(),
-                                            bindings = toolbar,
-                                            enabled =
-                                                inputContentVisible &&
-                                                    inputFocusEnabled &&
-                                                    toolbar.enabled &&
-                                                    (!toolbar.transactionActive || shortcut == ComposerShortcut.Paste),
-                                            preview = toolbarPreview,
-                                            draftJumps = draftJumps,
-                                            onDraftJump = jumpDraft,
-                                            pasteKey =
-                                                listOf(
-                                                    scrollOwnerKey,
-                                                    pasteTargetKey,
-                                                    inputContentVisible,
-                                                    inputFocusEnabled,
-                                                ),
-                                            onPaste = tryPasteFromClipboard,
-                                            onMore = onAttachmentsToggle,
-                                            onAnchor = { attachmentAnchorBounds = it },
-                                            attachmentMenu = attachmentMenu,
-                                            anchor = attachmentAnchorBounds,
-                                            emojiPickerOpen = emojiPickerOpen,
-                                            onEmoji = {
-                                                selectingWithoutKeyboard = false
-                                                onEmojiPickerToggle()
-                                            },
-                                            onDictation = onDictation,
-                                            sendingIdentity = sendingIdentity,
-                                        )
-                                    }
+                                        shown = shownShortcut,
+                                        motion = toolbarMotion,
+                                        content = configuredAction,
+                                    )
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1643,7 +1654,6 @@ internal fun ComposerPill(
                                     if (hasAttachmentAction) {
                                         Box(
                                             modifier =
-
                                                 Modifier
                                                     .width(ComposerToolbarSlotWidth)
                                                     .height(48.dp)
@@ -1701,7 +1711,7 @@ internal fun ComposerPill(
                                                     )
                                                 }
                                             }
-                                            attachmentMenu?.invoke(attachmentAnchorBounds, ComposerMenuTextShortcuts())
+                                            attachmentMenu?.invoke(attachmentAnchor, ComposerMenuTextShortcuts())
                                         }
                                     }
                                     ComposerToolbarTargets {
@@ -1766,43 +1776,10 @@ internal fun ComposerPill(
                                     singleRowOverflow = multilineControlsSuppressed,
                                     endAligned = true,
                                     defaultFocus = defaultActionFocus.takeUnless { defaultFocusOnLeadingToolbar },
-                                ) { shortcut, slotModifier ->
-                                    ComposerConfiguredAction(
-                                        shortcut = shortcut,
-                                        modifier = slotModifier.composerControlTarget(),
-                                        bindings = checkNotNull(toolbar),
-                                        enabled =
-                                            inputContentVisible &&
-                                                inputFocusEnabled &&
-                                                checkNotNull(toolbar).enabled &&
-                                                (
-                                                    !checkNotNull(toolbar).transactionActive ||
-                                                        shortcut == ComposerShortcut.Paste
-                                                ),
-                                        preview = toolbarPreview,
-                                        draftJumps = draftJumps,
-                                        onDraftJump = jumpDraft,
-                                        pasteKey =
-                                            listOf(
-                                                scrollOwnerKey,
-                                                pasteTargetKey,
-                                                inputContentVisible,
-                                                inputFocusEnabled,
-                                            ),
-                                        onPaste = tryPasteFromClipboard,
-                                        onMore = onAttachmentsToggle,
-                                        onAnchor = { attachmentAnchorBounds = it },
-                                        attachmentMenu = attachmentMenu,
-                                        anchor = attachmentAnchorBounds,
-                                        emojiPickerOpen = emojiPickerOpen,
-                                        onEmoji = {
-                                            selectingWithoutKeyboard = false
-                                            onEmojiPickerToggle()
-                                        },
-                                        onDictation = onDictation,
-                                        sendingIdentity = sendingIdentity,
-                                    )
-                                }
+                                    shown = shownShortcut,
+                                    motion = toolbarMotion,
+                                    content = configuredAction,
+                                )
                             }
                             if (draftTopWidth > 0.dp && !topOnSeparateRow) draftTopAction()
                             if (dictationControls != null) {

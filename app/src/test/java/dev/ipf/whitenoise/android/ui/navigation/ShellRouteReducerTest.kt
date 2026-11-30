@@ -174,6 +174,7 @@ class ShellRouteReducerTest {
             SettingsDetail.RelayDetails to SettingsDetail.Relays,
             SettingsDetail.StoredAttachments to SettingsDetail.ManageStorage,
             SettingsDetail.EmojiSetPreview to SettingsDetail.EmojiSets,
+            SettingsDetail.AgentKeyReview to SettingsDetail.AiAgents,
         ).forEach { (page, parent) -> assertEquals(parent, settingsChain(page).dropLast(1).last().detail) }
     }
 

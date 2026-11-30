@@ -254,11 +254,53 @@ class TextFieldEmojiArtworkTest {
         }
     }
 
+    /** A selection edge inside a rendered emoji takes the whole shortcode, like a Unicode emoji. */
+    @Test
+    fun accessibilityCopyAndCutNeverSplitARenderedEmoji() {
+        val authored = "Hi :party: there"
+        val state = TextFieldState(authored)
+        setField(state)
+        val clipboard =
+            ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
+
+        fun copied() =
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString()
+        val field = composeRule.onNodeWithTag(FIELD)
+        field.performClick()
+
+        field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(5, 7, true)) }
+        field.performSemanticsAction(SemanticsActions.CopyText) { action -> assertTrue(action()) }
+        composeRule.runOnIdle {
+            assertEquals(":party:", copied())
+            assertEquals(authored, state.text.toString())
+        }
+
+        field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(1, 4, true)) }
+        field.performSemanticsAction(SemanticsActions.CutText) { action -> assertTrue(action()) }
+        composeRule.runOnIdle {
+            assertEquals("i :party:", copied())
+            assertEquals("H there", state.text.toString())
+            assertEquals(TextRange(1), state.selection)
+            state.edit { replace(0, length, authored) }
+        }
+
+        field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(9, 13, true)) }
+        field.performSemanticsAction(SemanticsActions.CutText) { action -> assertTrue(action()) }
+        composeRule.runOnIdle {
+            assertEquals(":party: th", copied())
+            assertEquals("Hi ere", state.text.toString())
+            assertEquals(TextRange(3), state.selection)
+        }
+    }
+
     @Test
     fun aFailedAccessibilityCutPreservesTextAndSelection() {
         val authored = "Work :party:"
         val state = TextFieldState(authored)
-        val selection = TextRange(5, authored.length)
+        val selection = TextRange(7, authored.length)
         composeRule.setContent {
             WhiteNoiseTheme {
                 val context = LocalContext.current

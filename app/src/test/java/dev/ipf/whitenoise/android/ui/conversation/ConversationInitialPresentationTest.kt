@@ -7,6 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationInitialPresentationTest {
+    /** An opening page with only hidden rows and older history must backfill before seeding the tail. */
+    @Test
+    fun hiddenOnlyOpeningPageWithOlderHistoryMustBackfillBeforeSeedingTheTail() {
+        assertFalse(canSeedConversationTail(hasRenderableRows = false, hasMoreBefore = true))
+        assertTrue(canSeedConversationTail(hasRenderableRows = true, hasMoreBefore = true))
+        assertTrue(canSeedConversationTail(hasRenderableRows = false, hasMoreBefore = false))
+    }
+
     /** A settled empty ordinary route owns its presentation even though no row can be anchored. */
     @Test
     fun ordinaryAuthoritativeEmptyConversationCommitsPresentation() {

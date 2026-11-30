@@ -66,6 +66,7 @@ internal fun settingsSearchEligibilitySnapshot(
             if (appState.appLock.credentialAvailable) add("Privacy.security_settings")
             if (!(appState.appLock.credentialAvailable && appState.appLock.required)) add("Privacy.auto_lock")
             if (!dictationAutoFinish) add("Dictation.result")
+            if (!appState.runtimeMirrors.blocks.offersBlockedUsersRow()) add("DevicePrivacy.blocked_users")
             if (appState.activeAccount?.localSigning != true) {
                 add("Account.private_key")
                 add("AccountKeys.copy_private_key")
