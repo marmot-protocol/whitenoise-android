@@ -198,7 +198,8 @@ class ConversationJumpToNewestIntentCoverageTest {
                 .replace(Regex("\\s+"), " ")
         assertTrue(
             screen.contains(
-                "val showNewestJump = conversationJumpToNewestVisible(nearBottom, controller.hasMoreAfterTimeline, scrollCoordinator)",
+                "val showNewestJump = conversationJumpToNewestVisible( nearBottom = nearBottom, " +
+                    "hasMoreAfterTimeline = controller.hasMoreAfterTimeline, scrollCoordinator = scrollCoordinator, )",
             ),
         )
         assertTrue(screen.contains("visible = !selectionMode && showNewestJump"))
