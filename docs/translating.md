@@ -78,8 +78,8 @@ contributor, including agents.
    locale listed under `in` against the new English meaning. Update it if it is
    stale and keep it if `develop` already updated it.
 2. For each shipped locale, run the same command with `--locale <qualifier>`.
-   Translate entries marked `missing`, and retranslate entries marked
-   `source changed` to match the new English meaning.
+   Translate entries marked `missing`. Check entries marked `source changed`
+   and update them only if they no longer match the English.
 3. Follow the locale's style note and glossary wording.
 4. In the pull request, say which strings were machine-assisted and need a fluent reviewer.
 

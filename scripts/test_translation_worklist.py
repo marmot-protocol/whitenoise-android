@@ -286,6 +286,9 @@ class TranslationWorklistTest(unittest.TestCase):
         self.assertEqual(2, len(errors), errors)
         self.assertIn("gone: not an English resource", errors[0])
         self.assertIn("brand: English resource is not translatable", errors[1])
+        for term in ({"term": "chat", "keys": []}, {"term": "chat"}):
+            errors = glossary_problems({"terms": [term]}, source, set(), self.root / "docs/translations")
+            self.assertEqual(["docs/translation-glossary.json: chat: no anchor keys"], errors)
 
     def test_shipped_locale_needs_a_style_note(self):
         self.write("main/values-fr/account.xml", '<string name="sign_in">Connexion : %1$s</string>')

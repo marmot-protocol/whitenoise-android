@@ -278,7 +278,9 @@ def glossary_problems(glossary, source, shipped, style_notes):
     """Keep glossary anchors on live English keys and give every shipped locale a style note."""
     errors = []
     for term in glossary.get("terms", []):
-        for name in term.get("keys", []):
+        if not term.get("keys"):
+            errors.append(f"{GLOSSARY}: {term.get('term')}: no anchor keys")
+        for name in term.get("keys") or []:
             if name not in source:
                 errors.append(f"{GLOSSARY}: {term.get('term')}: {name}: not an English resource")
             elif not source[name].translatable:
