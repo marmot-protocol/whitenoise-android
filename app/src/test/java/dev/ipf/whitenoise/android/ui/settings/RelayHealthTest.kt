@@ -55,12 +55,18 @@ class RelayHealthTest {
         assertEquals(emptyList<Int>(), unsafe.statusLines(addressNoted = true))
     }
 
-    /** A list entry spelled differently from MDK's canonical row URL still finds its row and its removal entry. */
+    /**
+     * A list entry spelled differently from MDK's canonical row URL still finds its row and its removal entry, while a
+     * slash after a path still names a different endpoint.
+     */
     @Test
     fun rowsAndInboxEntriesMatchOnTheCanonicalAddress() {
         val health = health(rows = listOf(healthRow(url = "wss://inbox.example.com")))
         assertEquals("wss://inbox.example.com", health.rowFor("WSS://Inbox.Example.com/")?.url)
         assertNull(health.rowFor("wss://other.example.com"))
+        val endpoints = listOf("wss://r.example.com/inbox", "wss://r.example.com/inbox/")
+        val paths = relayLists(nip65 = emptyList(), inbox = endpoints)
+        assertEquals(listOf("wss://r.example.com/inbox"), inboxEntriesFor(paths, listOf("wss://r.example.com/inbox")))
         val inbox = listOf("WSS://Inbox.Example.com/", "wss://kept.example.com")
         val lists = relayLists(nip65 = emptyList(), inbox = inbox)
         assertEquals(listOf("WSS://Inbox.Example.com/"), inboxEntriesFor(lists, listOf("wss://inbox.example.com")))

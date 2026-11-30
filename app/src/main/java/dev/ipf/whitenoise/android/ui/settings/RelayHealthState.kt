@@ -128,5 +128,12 @@ internal fun inboxEntriesFor(
     return lists.inbox.relays.filter { it in wanted || canonicalRelay(it) in wanted }
 }
 
-/** The app's canonical address without a trailing slash, which names the same relay either way. */
-private fun canonicalRelay(url: String): String? = normalizeRelayUrls(listOf(url)).singleOrNull()?.trimEnd('/')
+/**
+ * The app's canonical address, without the slash of a root address, which names the same relay either way. A slash
+ * after a path is kept, because `/inbox` and `/inbox/` are distinct endpoints.
+ */
+private fun canonicalRelay(url: String): String? =
+    normalizeRelayUrls(listOf(url)).singleOrNull()?.let { relay ->
+        val root = relay.substringAfter("://").count { it == '/' } == 1
+        if (root && relay.endsWith('/')) relay.dropLast(1) else relay
+    }

@@ -299,7 +299,8 @@ internal fun RelaysContent(
     val busy = state.busy || state.publication.running != null
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
         SettingsList {
-            health?.let { relayHealthWarnings(it, busy) }
+            // Repairs edit the lists, so they wait until the lists have loaded.
+            health?.let { relayHealthWarnings(it, busy || lists == null) }
             // One callout per kind of concern, so an onion relay is never described as an insecure connection.
             relays.map(AccountRelay::attention).distinct().sorted().forEach { attention ->
                 val callout = attention.callout() ?: return@forEach
