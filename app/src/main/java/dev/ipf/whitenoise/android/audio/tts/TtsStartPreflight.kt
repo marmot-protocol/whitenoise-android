@@ -12,11 +12,7 @@ internal class LanguagePreflight(
     val engine: TtsSpeechEngine,
     val focus: TtsStartFocus,
     val generation: Long,
-) {
-    /** Set once a newer start, a stop, a silence or a refusal ends this claim, so its language change is dropped. */
-    @Volatile
-    var ended = false
-}
+)
 
 /** A prepared start whose language preflight passed: [languageStatus] is what [engine] answered for the language. */
 internal class PreparationTicket(
@@ -32,8 +28,8 @@ internal class PreparationTicket(
  * where a stop or a state read would wait too. A claim supersedes every earlier start, and the controller pauses a
  * playing message for it, so the new language is applied with nothing audible. Only the latest claim may commit, while
  * [generations] stands; a stop or a silence such as a headphone disconnect cancels it, so it can never start later on
- * the phone speaker. Every method runs under [lock] except the language change inside [ticket]. [restore] resumes the
- * message a refused claim paused, or ends the start it superseded.
+ * the phone speaker. Every method runs under [lock] except the language change inside [ticket]. [restore] decides what
+ * becomes of the message or start a refused claim paused or superseded.
  */
 internal class TtsStartPreflights(
     private val generations: StalenessGuard,
@@ -55,13 +51,15 @@ internal class TtsStartPreflights(
     /**
      * Records the latest claim, whose focus now belongs to it. It supersedes an earlier claim and, by advancing
      * [generations], any start still preparing, so neither can begin playing while this claim's language is applied.
+     * A message an earlier claim paused stays this claim's to resume if it too is refused.
      */
     fun claim(
         engine: TtsSpeechEngine,
         focus: TtsStartFocus,
     ): LanguagePreflight {
-        pending?.ended = true
-        return LanguagePreflight(engine, focus, generations.advance()).also { pending = it }
+        val paused = pending?.focus?.takeIf { it.wasSpeaking && !focus.wasSpeaking }
+        val owned = paused?.let { focus.copy(wasSpeaking = true, previousMode = it.previousMode) } ?: focus
+        return LanguagePreflight(engine, owned, generations.advance()).also { pending = it }
     }
 
     /**
@@ -80,9 +78,7 @@ internal class TtsStartPreflights(
         val languageStatus =
             try {
                 withContext(dispatcher) {
-                    preflight.engine.setLanguageWhenSilent(locale) {
-                        !preflight.ended && generations.isCurrent(preflight.generation)
-                    }
+                    preflight.engine.setLanguageWhenSilent(locale) { generations.isCurrent(preflight.generation) }
                 }
             } catch (cancelled: CancellationException) {
                 synchronized(lock) { abandon(preflight) }
@@ -111,16 +107,16 @@ internal class TtsStartPreflights(
      * [speechGivesBackFocus], when the speaking or preparing queue being stopped gives it back.
      */
     fun cancel(speechGivesBackFocus: Boolean) {
-        val cancelled = pending ?: return
-        cancelled.ended = true
+        if (pending == null) return
         pending = null
+        // Drops the claim's language change if it has not reached the engine yet.
+        generations.advance()
         if (!speechGivesBackFocus) audioFocus.release()
     }
 
     /** Ends [preflight]'s claim and gives back its focus, unless a newer start, a stop or a silence took over. */
     private fun abandon(preflight: LanguagePreflight) {
         if (!holds(preflight)) return
-        preflight.ended = true
         pending = null
         audioFocus.release()
         restore(preflight.focus)

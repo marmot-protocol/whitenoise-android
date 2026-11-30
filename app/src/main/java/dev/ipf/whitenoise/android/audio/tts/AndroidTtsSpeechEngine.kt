@@ -133,14 +133,25 @@ internal class AndroidTtsSpeechEngine(
                 )
             }
         onVoiceResolved(resolution)
-        val refused = retired.get() || (enforce && resolution.effectiveKey == null)
+        if (retired.get()) return LanguageChange(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (enforce && resolution.effectiveKey == null) return LanguageChange(restorePreviousVoice())
         return LanguageChange(
-            status = if (refused) TextToSpeech.LANG_NOT_SUPPORTED else status,
+            status = status,
             applied = true,
             locale = resolution.effectiveKey?.localeTag?.let(Locale::forLanguageTag) ?: locale,
             voice = voices.withKey(resolution.effectiveKey),
             enforceOfflineVoice = enforce,
         )
+    }
+
+    /**
+     * Android switched language but the new one has no installed offline voice, so the change is refused. Puts back
+     * the voice the queued sentences were checked against, or the language when there was none, so a message paused
+     * for this change can resume. Always reports [TextToSpeech.LANG_NOT_SUPPORTED].
+     */
+    private fun restorePreviousVoice(): Int {
+        appliedVoice?.let(::selectFrameworkVoice) ?: effectiveLocale?.let(textToSpeech::setLanguage)
+        return TextToSpeech.LANG_NOT_SUPPORTED
     }
 
     /** Records an accepted language change for the sentences checked after it. Runs under the gate. */

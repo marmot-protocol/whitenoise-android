@@ -250,6 +250,33 @@ class AndroidTtsPlaybackCheckTest {
         assertEquals(listOf("u0", "stop"), tts.events)
     }
 
+    /**
+     * When Android accepts a language that has no installed offline voice, the change is refused and the previous voice
+     * comes back, so a message paused for the change still passes its voice check when it resumes.
+     */
+    @Test
+    fun refusedLanguageKeepsTheVoiceSentencesAreCheckedAgainst() {
+        val offline = voice("Offline", Locale.US, 300)
+        val tts = CountingVoiceTextToSpeech(offline)
+        val engine =
+            AndroidTtsSpeechEngine(
+                tts,
+                enginePackage = "engine.a",
+                requireOfflineVoice = true,
+                voiceCatalogue = FakeCatalogue(listOf(offline)),
+                handOff = Executor(Runnable::run),
+            )
+        val refused = engine.recordRefusals()
+        assertEquals(TextToSpeech.LANG_AVAILABLE, engine.setLanguage(Locale.US))
+
+        assertEquals(TextToSpeech.LANG_NOT_SUPPORTED, engine.setLanguageWhenSilent(Locale.FRANCE) { true })
+        engine.speak("Resumed.", "u0")
+
+        assertEquals(Locale.US, engine.effectiveLocale)
+        assertEquals(listOf("u0"), tts.spokenIds)
+        assertEquals(emptyList<String>(), refused)
+    }
+
     /** An engine that requires an installed offline voice and checks it over the playback connection. */
     private fun offlineEngine(
         tts: TextToSpeech,

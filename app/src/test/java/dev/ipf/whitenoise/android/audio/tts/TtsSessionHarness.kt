@@ -273,13 +273,17 @@ internal class FakeSessionEngine : TtsSpeechEngine {
     /** Language changes and stops, in the order the engine received them. */
     val calls = CopyOnWriteArrayList<String>()
 
+    /** The language the last accepted language change applied, as the Android adapter reports it. */
+    @Volatile
+    override var effectiveLocale: Locale? = null
+
     /** Answers [languageStatus], recording the calling thread and waiting on [languageGate]. */
     override fun setLanguage(locale: Locale): Int {
         calls += "language"
         languageThreads += Thread.currentThread()
         languageStarted.countDown()
         languageGate?.await(5, TimeUnit.SECONDS)
-        return languageStatus
+        return languageStatus.also { if (it >= TextToSpeech.LANG_AVAILABLE) effectiveLocale = locale }
     }
 
     override fun setSpeechRate(rate: Float) = Unit
