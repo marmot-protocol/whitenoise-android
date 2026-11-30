@@ -151,8 +151,15 @@ internal data class ComposerToolbarBindings(
     val slotModifier: @Composable (ComposerShortcut) -> Modifier = { Modifier },
     val translate: ComposerTranslateToggle? = null,
     /** The chat's agent selector, drawn in the [ComposerShortcut.Agent] slot. */
-    val agent: (@Composable (Modifier) -> Unit)? = null,
+    val agent: ComposerAgentSlot? = null,
 )
+
+/**
+ * Draws the chat's agent button in its toolbar slot. The slot passes its [Modifier], whether the button is enabled now,
+ * and the toolbar's activation check, rechecked at tap time.
+ */
+internal typealias ComposerAgentSlot =
+    @Composable (modifier: Modifier, enabled: Boolean, canActivate: () -> Boolean) -> Unit
 
 /**
  * Controls that only edit or move through the current draft, or open the Plus menu that offers such edits. A dictation

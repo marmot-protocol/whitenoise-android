@@ -77,4 +77,6 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, esperándote. Opciones del agente</string>
     <string name="agent_selector_description_waiting">%1$s, esperando una respuesta. Opciones del agente</string>
     <string name="agent_selector_details">Detalles del agente</string>
+    <string name="agent_selector_loading">Cargando…</string>
+    <string name="agent_selector_description_unknown">%1$s. Opciones del agente</string>
 </resources>

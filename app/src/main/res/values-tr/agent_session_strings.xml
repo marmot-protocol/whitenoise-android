@@ -76,4 +76,6 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, seni bekliyor. Ajan seçenekleri</string>
     <string name="agent_selector_description_waiting">%1$s, yanıt bekliyor. Ajan seçenekleri</string>
     <string name="agent_selector_details">Ajan ayrıntıları</string>
+    <string name="agent_selector_loading">Yükleniyor…</string>
+    <string name="agent_selector_description_unknown">%1$s. Ajan seçenekleri</string>
 </resources>

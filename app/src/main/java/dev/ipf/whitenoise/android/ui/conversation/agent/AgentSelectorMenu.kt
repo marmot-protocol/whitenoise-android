@@ -25,9 +25,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +51,14 @@ import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
-/** The setting whose options the menu shows in place of the agents. */
+/**
+ * The setting whose options the menu shows in place of the agents, by key: the page reads the setting from the current
+ * entries, so it never offers or sends a value from a session that has since changed.
+ */
 private data class AgentSelectorChoice(
-    val entry: AgentSelectorEntry,
-    val setting: AgentSessionSetting,
+    val agent: String,
+    val session: String?,
+    val setting: String,
 )
 
 /**
@@ -78,28 +84,42 @@ internal fun AgentSelectorPopup(
             )
         }
     var choice by remember(expanded) { mutableStateOf<AgentSelectorChoice?>(null) }
+    val current by rememberUpdatedState(entries)
+
+    fun AgentSelectorChoice.resolve() = current.resolveSetting(agent, session, setting)
+    // An options page whose session changed or whose setting may no longer change goes back to the agents.
+    val picked = choice?.let { it to it.resolve() }
+    if (picked != null && picked.second == null) SideEffect { choice = null }
     KeyboardSafePopup(expanded, onDismiss, position) {
         val popup = this
         BoxWithConstraints {
             val menuMaxHeight = with(density) { position.maxHeight(maxHeight.roundToPx(), 48.dp.roundToPx()).toDp() }
             val scrollModifier = Modifier.heightIn(max = menuMaxHeight)
-            val shown = choice
+            val shown = picked?.let { (key, resolved) -> resolved?.let { key to it } }
             if (shown == null) {
                 AgentSelectorMenuContent(
                     entries = entries,
                     onSetting = { entry, setting ->
-                        if (popup.acceptsInput) choice = AgentSelectorChoice(entry, setting)
+                        if (popup.acceptsInput) choice = AgentSelectorChoice(entry.pubkeyHex, entry.session, setting.id)
                     },
                     onDetails = { popup.closeIfAccepting(onDismiss, onDetails) },
                     modifier = scrollModifier,
                 )
             } else {
+                val (key, resolved) = shown
                 AgentSelectorOptionsContent(
-                    setting = shown.setting,
+                    agentName = resolved.first.name,
+                    setting = resolved.second,
                     onBack = { choice = null },
                     onChoose = { value ->
-                        popup.closeIfAccepting(onDismiss) {
-                            if (value != shown.setting.value) onSet(shown.entry, shown.setting, value)
+                        // The entries may have changed since this page drew, so the tap is checked against them again.
+                        val latest = key.resolve()?.takeIf { (_, setting) -> value in setting.options }
+                        if (latest == null) {
+                            choice = null
+                        } else {
+                            popup.closeIfAccepting(onDismiss) {
+                                if (value != latest.second.value) onSet(latest.first, latest.second, value)
+                            }
                         }
                     },
                     modifier = scrollModifier,
@@ -121,7 +141,10 @@ private fun PopupSurfaceMotion.closeIfAccepting(
     }
 }
 
-/** Every agent's group: who it is and how it is doing, its session settings, and its details link after the last. */
+/**
+ * Every agent's group, with who it is, how it is doing and its session settings, then a final group linking to the
+ * chat's agent details, which cover every agent.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorMenuContent(
@@ -138,41 +161,44 @@ internal fun AgentSelectorMenuContent(
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
     ) {
+        val groups = entries.size + 1
         entries.forEachIndexed { index, entry ->
             DropdownMenuGroup(
-                shapes = MenuDefaults.groupShape(index, entries.size),
+                shapes = MenuDefaults.groupShape(index, groups),
                 border = amoledOutlineBorder(),
                 shadowElevation = MenuDefaults.ShadowElevation,
             ) {
                 AgentSelectorHeader(entry)
-                val last = index == entries.lastIndex
-                val count = entry.settings.size + if (last) 1 else 0
                 entry.settings.forEachIndexed { row, setting ->
                     AgentSelectorRow(
                         icon = setting.setting.icon,
                         label = setting.setting.label,
                         value = setting.setting.value,
-                        position = row to count,
+                        position = row to entry.settings.size,
                         enabled = setting.enabled,
                         onClick = if (setting.opensOptions) ({ onSetting(entry, setting.setting) }) else null,
                     )
                 }
-                if (last) {
-                    AgentSelectorRow(
-                        icon = R.drawable.ic_info,
-                        label = stringResource(R.string.agent_selector_details),
-                        value = null,
-                        position = count - 1 to count,
-                        enabled = true,
-                        onClick = onDetails,
-                    )
-                }
             }
+        }
+        DropdownMenuGroup(
+            shapes = MenuDefaults.groupShape(entries.size, groups),
+            border = amoledOutlineBorder(),
+            shadowElevation = MenuDefaults.ShadowElevation,
+        ) {
+            AgentSelectorRow(
+                icon = R.drawable.ic_info,
+                label = stringResource(R.string.agent_selector_details),
+                value = null,
+                position = 0 to 1,
+                enabled = true,
+                onClick = onDetails,
+            )
         }
     }
 }
 
-/** The agent's avatar, name and status at the top of its group. */
+/** The agent's avatar, name and status at the top of its group; a loading line until its session is read. */
 @Composable
 private fun AgentSelectorHeader(entry: AgentSelectorEntry) {
     Row(
@@ -183,11 +209,15 @@ private fun AgentSelectorHeader(entry: AgentSelectorEntry) {
         AgentLabAvatar(entry, AgentHeaderAvatarSize)
         Column {
             EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            Text(
-                stringResource(entry.status.selectorLabel),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val line =
+                entry.status?.selectorLabel ?: R.string.agent_selector_loading.takeIf { entry.loading }
+            line?.let {
+                Text(
+                    stringResource(it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -243,10 +273,14 @@ private fun AgentSelectorRow(
     )
 }
 
-/** One setting's options; the current one is selected and choosing it changes nothing. The first row goes back. */
+/**
+ * One setting's options; the current one is selected and choosing it changes nothing. The first row goes back and
+ * names the agent with the setting, so the options read as that agent's in a chat with several.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorOptionsContent(
+    agentName: String,
     setting: AgentSessionSetting,
     onBack: () -> Unit,
     onChoose: (String) -> Unit,
@@ -265,7 +299,14 @@ internal fun AgentSelectorOptionsContent(
     ) {
         Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
             DropdownMenuItem(
-                text = { Text(setting.label, style = MaterialTheme.typography.titleSmall) },
+                text = {
+                    Text(
+                        "$agentName · ${setting.label}",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 onClick = onBack,
                 leadingIcon = {
                     Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back), Modifier.size(24.dp))

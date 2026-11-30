@@ -14,8 +14,9 @@ internal const val AGENT_MODEL_SETTING_ID = "model"
 
 /**
  * The lab that makes [model], or null when the name is not one this app recognises. Names compare without case. A
- * provider prefix such as `openai/` or `anthropic/` decides alone; otherwise the model name does: `gpt`, `chatgpt`,
- * `codex` and the `o` series are OpenAI, `claude` is Anthropic and `gemini` is Google.
+ * provider prefix such as `openai/` or `anthropic/` decides alone; otherwise the model name does. OpenAI's names are
+ * its families only, `gpt-` with a version number, `gpt-oss`, `chatgpt`, `codex` and the `o` series, so other models
+ * that merely start with `gpt`, such as `gpt-neox`, keep the agent's avatar. `claude` is Anthropic and `gemini` Google.
  */
 internal fun agentLabForModel(model: String?): AgentLab? {
     val lowered = model.orEmpty().lowercase()
@@ -25,7 +26,7 @@ internal fun agentLabForModel(model: String?): AgentLab? {
     return provider ?: when {
         name.startsWith("claude") -> AgentLab.Anthropic
         name.startsWith("gemini") -> AgentLab.Google
-        openAiNames.any { name.startsWith(it) } || openAiReasoningName.matches(name) -> AgentLab.OpenAi
+        openAiName.matches(name) -> AgentLab.OpenAi
         else -> null
     }
 }
@@ -41,7 +42,5 @@ private val providerLabs =
         "google" to AgentLab.Google,
     )
 
-private val openAiNames = listOf("gpt", "chatgpt", "codex")
-
-/** OpenAI's reasoning models: `o1`, `o3-mini`, `o4-mini` and later. */
-private val openAiReasoningName = Regex("o\\d+([-.:_].*)?")
+/** OpenAI's model families: `gpt-4o`, `gpt-5.1`, `gpt-oss-120b`, `chatgpt-4o-latest`, `codex-mini`, `o3`, `o4-mini`. */
+private val openAiName = Regex("gpt-\\d.*|(gpt-oss|chatgpt|codex|o\\d+)([-.:_].*)?")

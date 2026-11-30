@@ -7,11 +7,21 @@ import org.junit.Test
 
 /** The lab behind an agent's model, read from the model name alone. */
 class AgentLabTest {
-    /** OpenAI's GPT, Codex and o-series names map to OpenAI, without regard to case. */
+    /** OpenAI's GPT, gpt-oss, Codex and o-series names map to OpenAI, without regard to case. */
     @Test
     fun openAiModels() {
-        listOf("gpt-5.1", "GPT-4o", "gpt-5-codex", "codex-mini-latest", "chatgpt-4o-latest", "o3", "o4-mini", "O1")
+        listOf("gpt-5.1", "GPT-4o", "gpt-3.5-turbo", "gpt-5-codex", "codex-mini-latest", "codex", "chatgpt-4o-latest")
             .forEach { assertEquals(it, AgentLab.OpenAi, agentLabForModel(it)) }
+        listOf("gpt-oss-120b", "gpt-oss:20b", "o3", "o4-mini", "O1").forEach {
+            assertEquals(it, AgentLab.OpenAi, agentLabForModel(it))
+        }
+    }
+
+    /** Other models that only start with `gpt` are not OpenAI's, with or without another vendor's prefix. */
+    @Test
+    fun gptLookalikesAreNotOpenAi() {
+        listOf("EleutherAI/gpt-neox-20b", "gpt-neo-2.7b", "gpt-j-6b", "gpt2", "gptq-llama", "codexx", "gpt-ossify")
+            .forEach { assertNull(it, agentLabForModel(it)) }
     }
 
     /** Claude names map to Anthropic and Gemini names to Google. */

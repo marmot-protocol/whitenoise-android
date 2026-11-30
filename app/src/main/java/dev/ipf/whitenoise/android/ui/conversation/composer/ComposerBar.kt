@@ -367,7 +367,7 @@ internal fun ComposerBar(
     // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
     agentStop: ComposerStopAction? = null,
     // The chat's agent selector, shown in the Agent toolbar slot when the chat has an agent.
-    agentSelector: (@Composable (Modifier) -> Unit)? = null,
+    agentSelector: ComposerAgentSlot? = null,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
     // Injectable only for deterministic pre-IME Back behavior tests; production

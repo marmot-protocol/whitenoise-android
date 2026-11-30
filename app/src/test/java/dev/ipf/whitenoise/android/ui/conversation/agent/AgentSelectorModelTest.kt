@@ -39,6 +39,53 @@ class AgentSelectorModelTest {
         assertEquals(listOf("new", "middle", "old", "idle"), agents.byUrgency().map { it.key })
     }
 
+    /** Until a read of an agent succeeds it keeps a loading slot, so a failed read never drops the button. */
+    @Test
+    fun knownAgentsKeepLoadingSlotsUntilARead() {
+        val slots = agentSelectorSlots(listOf("a", "b"), read = emptyList(), settled = emptySet())
+        assertEquals(listOf("a", "b"), slots.map { it.pubkeyHex })
+        assertTrue(slots.all { it.agent == null && it.loading })
+    }
+
+    /**
+     * After a read, agents with sessions come first by urgency, then agents read without a session, no longer loading,
+     * and an agent whose read failed still loading.
+     */
+    @Test
+    fun readAgentsLeadAndOthersFollow() {
+        val read = listOf(agent("b", AgentStatus.Idle, 10u), agent("C", AgentStatus.Working, 5u))
+        val slots = agentSelectorSlots(listOf("a", "b", "c", "d"), read, settled = setOf("a", "b", "c"))
+        assertEquals(listOf("C", "b", "a", "d"), slots.map { it.pubkeyHex })
+        assertEquals(listOf(true, true, false, false), slots.map { it.agent != null })
+        assertEquals(listOf(false, false, false, true), slots.map { it.loading })
+    }
+
+    /**
+     * An open options page finds its setting again only for the same agent session and while the setting can change.
+     */
+    @Test
+    fun openOptionsResolveOnlyForTheSameSessionAndAChangeableSetting() {
+        val model = AgentSessionSetting("model", "Model", "a", listOf("a", "b"))
+        val entry =
+            AgentSelectorEntry("AB", "Codex", null, AgentStatus.Idle, null, listOf(AgentSelectorSetting(model, true)))
+                .copy(session = "s1")
+        assertEquals(entry to model, listOf(entry).resolveSetting("ab", "s1", "model"))
+        assertEquals(null, listOf(entry).resolveSetting("ab", "s2", "model"))
+        assertEquals(null, listOf(entry).resolveSetting("ab", "s1", "effort"))
+        val locked = entry.copy(settings = listOf(AgentSelectorSetting(model, false)))
+        assertEquals(null, listOf(locked).resolveSetting("ab", "s1", "model"))
+        assertEquals(null, emptyList<AgentSelectorEntry>().resolveSetting("ab", "s1", "model"))
+    }
+
+    /** The open menu keeps the order it opened with; an agent that joined since comes last. */
+    @Test
+    fun menuOrderFollowsTheSnapshot() {
+        fun entry(key: String) = AgentSelectorEntry(key, key, null, null, null, emptyList())
+        val live = listOf(entry("new"), entry("B"), entry("a"))
+        assertEquals(listOf("a", "B", "new"), live.inMenuOrder(listOf("a", "b")).map { it.pubkeyHex })
+        assertEquals(live, live.inMenuOrder(emptyList()))
+    }
+
     /** With every gate open, each setting the viewer has the right for is enabled; only settings with options open. */
     @Test
     fun openGatesEnableSettingsWithRights() {
