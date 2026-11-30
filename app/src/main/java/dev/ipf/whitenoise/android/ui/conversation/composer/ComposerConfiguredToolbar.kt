@@ -206,9 +206,13 @@ internal fun ComposerConfiguredToolbar(
     // A dictation leaves draft edits usable, so a scrolled toolbar can still bring them into view.
     val scrollAllowed = bindings.scrollEnabled && (!bindings.transactionActive || bindings.draftEditsOpen)
     val viewport = modifier.width(width.coerceAtLeast(ComposerShortcutPitch)).testTag("composer.shortcuts")
+    val columns = floor(width.value / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1)
+    val heightCap = heightLimit.coerceAtLeast(ComposerShortcutTarget)
+    // The viewport keeps every reserved row, so a slot wrapping in or out never moves the group; the scrolled content
+    // spans only the shown rows, so a hidden slot never leaves the viewport scrolled to an empty row.
+    val reservedHeight = ComposerShortcutTarget * ((bindings.shortcuts.size + columns - 1) / columns)
     ComposerToolbarSlotLayout(
-        columns = floor(width.value / COMPOSER_SHORTCUT_TARGET_DP).toInt().coerceAtLeast(1),
-        reserved = bindings.shortcuts.size,
+        columns = columns,
         endAligned = endAligned,
         motion = motionEnabled,
         modifier =
@@ -216,7 +220,7 @@ internal fun ComposerConfiguredToolbar(
                 viewport.horizontalScroll(scroll, enabled = scrollAllowed)
             } else {
                 viewport
-                    .heightIn(max = heightLimit.coerceAtLeast(ComposerShortcutTarget))
+                    .heightIn(min = minOf(reservedHeight, heightCap), max = heightCap)
                     .fadingVerticalScroll(scroll, enabled = scrollAllowed)
             },
     ) {

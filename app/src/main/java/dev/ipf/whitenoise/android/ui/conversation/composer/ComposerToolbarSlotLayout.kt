@@ -95,13 +95,12 @@ private class ComposerSlotPlacements(
 
 /**
  * Packs equal-pitch toolbar slots, keyed by their layout IDs, into rows [columns] wide; unbounded width keeps one
- * scrollable row. The height always covers [reserved] slots, so a slot that wraps into or out of a row never moves
- * the group. With [motion], slots glide to their new places when a slot appears, leaves or moves.
+ * scrollable row. The layout spans only the shown rows, so a scrolling parent never scrolls to an emptied row. With
+ * [motion], slots glide to their new places when a slot appears, leaves or moves.
  */
 @Composable
 internal fun ComposerToolbarSlotLayout(
     columns: Int,
-    reserved: Int,
     endAligned: Boolean,
     motion: Boolean,
     modifier: Modifier = Modifier,
@@ -115,8 +114,7 @@ internal fun ComposerToolbarSlotLayout(
         val pitch = placeables.maxOfOrNull { it.width } ?: 0
         val rowHeight = placeables.maxOfOrNull { it.height } ?: 0
         val perRow = if (constraints.hasBoundedWidth) columns.coerceAtLeast(1) else placeables.size.coerceAtLeast(1)
-        val slots = maxOf(reserved, placeables.size)
-        val rows = if (constraints.hasBoundedWidth) (slots + perRow - 1) / perRow else minOf(slots, 1)
+        val rows = if (placeables.isEmpty()) 0 else (placeables.size + perRow - 1) / perRow
         val width =
             if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.constrainWidth(perRow * pitch)
         val height = constraints.constrainHeight(rows * rowHeight)
