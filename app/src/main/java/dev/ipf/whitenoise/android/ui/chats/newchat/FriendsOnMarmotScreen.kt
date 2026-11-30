@@ -58,7 +58,7 @@ internal fun FriendsOnMarmotRoute(
                 chat = actions.person,
                 profile = actions.profile,
                 invite = actions.invite,
-                retry = discovery::start,
+                retry = { if (appState.phase == AppPhase.Ready) discovery.start() },
                 retryChat = actions.retryChat,
                 copyError = actions.copyError,
             ),

@@ -32,7 +32,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * Where the check stands: an indeterminate bar until the check starts and MDK's rows are read, a determinate bar while
- * checking, and the muted ready summary once done. A failed check shows nothing here; its banner explains.
+ * checking, and the muted ready summary once done. A failed check, or a done one that found nobody ready while some
+ * follows went unanswered, shows nothing here; its banner or Try again callout explains.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -40,7 +41,8 @@ internal fun FriendsOnMarmotStatus(
     state: FriendsOnMarmotState,
     readyCount: Int,
 ) {
-    if (state.phase == FriendsOnMarmotPhase.Failed) return
+    val unansweredOnly = state.phase == FriendsOnMarmotPhase.Done && readyCount == 0 && state.missing > 0
+    if (state.phase == FriendsOnMarmotPhase.Failed || unansweredOnly) return
     Column(
         Modifier
             .fillMaxWidth()

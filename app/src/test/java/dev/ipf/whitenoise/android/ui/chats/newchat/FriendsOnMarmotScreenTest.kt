@@ -173,6 +173,7 @@ class FriendsOnMarmotScreenTest {
         )
 
         rule.onNodeWithTag("friends_on_marmot.none_ready").assertDoesNotExist()
+        rule.onNodeWithTag("friends_on_marmot.status").assertDoesNotExist()
         rule.onNodeWithText("Couldn't check 12 people.").assertExists()
         rule.onNodeWithTag("friends_on_marmot.retry").performClick()
         assertEquals(1, retries)
