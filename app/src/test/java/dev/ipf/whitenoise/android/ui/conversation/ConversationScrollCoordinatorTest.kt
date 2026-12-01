@@ -17,6 +17,12 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.CancellationException
 
+private const val UNREAD_VIEWPORT_END = 500
+private const val SHORT_UNREAD_HEIGHT = 80
+
+/** A short unread row's beginning meets the top of the clear viewport at its height less the viewport end. */
+private const val SHORT_UNREAD_READING_START = SHORT_UNREAD_HEIGHT - UNREAD_VIEWPORT_END
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass") // Scroll state-machine invariants share one command/writer harness.
 class ConversationScrollCoordinatorTest {
@@ -1491,6 +1497,8 @@ class ConversationScrollCoordinatorTest {
                     pendingUnreadMessageId = "unread",
                     resolveUnreadIndex = { 40 },
                     isUnreadTopAligned = { writer.firstVisibleItemIndex == 40 },
+                    readUnreadLayout = shortUnreadRowLayout,
+                    awaitLayout = {},
                     prepareTail = {
                         prepareTailCalls += 1
                         true
@@ -1498,14 +1506,9 @@ class ConversationScrollCoordinatorTest {
                     resolveTailIndex = { 88 },
                 )
 
+            val firstStage = listOf(ScrollWrite.Snap(30, 0), ScrollWrite.Animate(40, SHORT_UNREAD_READING_START))
             assertEquals(ConversationJumpToNewestOutcome.UnreadStart, firstOutcome)
-            assertEquals(
-                listOf(
-                    ScrollWrite.Snap(30, 0),
-                    ScrollWrite.Animate(40, 0),
-                ),
-                writer.writes,
-            )
+            assertEquals(firstStage, writer.writes)
             assertEquals(ConversationScrollMode.ReadingHistory("unread", 0), coordinator.mode)
             assertEquals(0, prepareTailCalls)
             val followedNewArrival =
@@ -1521,6 +1524,8 @@ class ConversationScrollCoordinatorTest {
                     pendingUnreadMessageId = null,
                     resolveUnreadIndex = { null },
                     isUnreadTopAligned = { false },
+                    readUnreadLayout = shortUnreadRowLayout,
+                    awaitLayout = {},
                     prepareTail = {
                         prepareTailCalls += 1
                         true
@@ -1529,16 +1534,59 @@ class ConversationScrollCoordinatorTest {
                 )
 
             assertEquals(ConversationJumpToNewestOutcome.Tail, secondOutcome)
-            assertEquals(
-                listOf(
-                    ScrollWrite.Snap(30, 0),
-                    ScrollWrite.Animate(40, 0),
-                    ScrollWrite.Snap(88, 0),
-                ),
-                writer.writes,
-            )
+            assertEquals(firstStage + ScrollWrite.Snap(88, 0), writer.writes)
             assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
             assertEquals(1, prepareTailCalls)
+        }
+
+    /** A tall row is scrolled by its overhang past the viewport, so its beginning still meets the top. */
+    @Test
+    fun jumpToUnreadOrNewest_placesATallUnreadRowAtItsBeginning() =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator =
+                ConversationScrollCoordinator(
+                    writer = writer,
+                    initialMode = ConversationScrollMode.ReadingHistory("reader", 14),
+                )
+
+            val outcome =
+                coordinator.jumpToUnreadOrNewest(
+                    pendingUnreadMessageId = "unread",
+                    resolveUnreadIndex = { 40 },
+                    isUnreadTopAligned = { writer.firstVisibleItemIndex == 40 },
+                    readUnreadLayout = { ConversationMentionJumpLayout(UNREAD_VIEWPORT_END, 800) },
+                    awaitLayout = {},
+                    resolveTailIndex = { 88 },
+                )
+
+            assertEquals(ConversationJumpToNewestOutcome.UnreadStart, outcome)
+            assertEquals(
+                listOf(ScrollWrite.Snap(30, 0), ScrollWrite.Animate(40, 800 - UNREAD_VIEWPORT_END)),
+                writer.writes,
+            )
+        }
+
+    /** An unread row that never becomes measurable cannot be top-aligned, so the same tap reaches the tail. */
+    @Test
+    fun jumpToUnreadOrNewest_unmeasurableUnreadRowFallsThroughToTail() =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator = ConversationScrollCoordinator(writer)
+
+            val outcome =
+                coordinator.jumpToUnreadOrNewest(
+                    pendingUnreadMessageId = "unread",
+                    resolveUnreadIndex = { 40 },
+                    isUnreadTopAligned = { false },
+                    readUnreadLayout = { ConversationMentionJumpLayout(UNREAD_VIEWPORT_END, null) },
+                    awaitLayout = {},
+                    resolveTailIndex = { 88 },
+                )
+
+            assertEquals(ConversationJumpToNewestOutcome.Tail, outcome)
+            assertEquals(ScrollWrite.Snap(88, 0), writer.writes.last())
+            assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
         }
 
     @Test
@@ -1556,6 +1604,8 @@ class ConversationScrollCoordinatorTest {
                     pendingUnreadMessageId = null,
                     resolveUnreadIndex = { null },
                     isUnreadTopAligned = { false },
+                    readUnreadLayout = shortUnreadRowLayout,
+                    awaitLayout = {},
                     prepareTail = { false },
                     resolveTailIndex = { 88 },
                 )
@@ -1585,6 +1635,8 @@ class ConversationScrollCoordinatorTest {
                             pendingUnreadMessageId = null,
                             resolveUnreadIndex = { null },
                             isUnreadTopAligned = { false },
+                            readUnreadLayout = shortUnreadRowLayout,
+                            awaitLayout = {},
                             prepareTail = {
                                 preparationStarted.complete(Unit)
                                 releasePreparation.await()
@@ -1615,6 +1667,8 @@ class ConversationScrollCoordinatorTest {
                         pendingUnreadMessageId = "unread",
                         resolveUnreadIndex = { if (targetIsAligned) 40 else null },
                         isUnreadTopAligned = { targetIsAligned },
+                        readUnreadLayout = shortUnreadRowLayout,
+                        awaitLayout = {},
                         resolveTailIndex = { 88 },
                     )
 
@@ -1644,6 +1698,8 @@ class ConversationScrollCoordinatorTest {
                     pendingUnreadMessageId = "unread",
                     resolveUnreadIndex = { 40 },
                     isUnreadTopAligned = { false },
+                    readUnreadLayout = shortUnreadRowLayout,
+                    awaitLayout = {},
                     resolveTailIndex = { 88 },
                 )
 
@@ -1651,7 +1707,7 @@ class ConversationScrollCoordinatorTest {
             assertEquals(
                 listOf(
                     ScrollWrite.Snap(30, 0),
-                    ScrollWrite.Animate(40, 0),
+                    ScrollWrite.Animate(40, SHORT_UNREAD_READING_START),
                     ScrollWrite.Snap(88, 0),
                 ),
                 writer.writes,
@@ -1695,6 +1751,8 @@ class ConversationScrollCoordinatorTest {
                             pendingUnreadMessageId = "unread",
                             resolveUnreadIndex = { 40 },
                             isUnreadTopAligned = { false },
+                            readUnreadLayout = shortUnreadRowLayout,
+                            awaitLayout = {},
                             resolveTailIndex = { 88 },
                         )
                 }
@@ -1721,6 +1779,8 @@ class ConversationScrollCoordinatorTest {
                             pendingUnreadMessageId = "unread",
                             resolveUnreadIndex = { 40 },
                             isUnreadTopAligned = { true },
+                            readUnreadLayout = shortUnreadRowLayout,
+                            awaitLayout = {},
                             resolveTailIndex = { 88 },
                         )
                 }
@@ -1753,6 +1813,8 @@ class ConversationScrollCoordinatorTest {
                             pendingUnreadMessageId = "unread",
                             resolveUnreadIndex = { 40 },
                             isUnreadTopAligned = { false },
+                            readUnreadLayout = shortUnreadRowLayout,
+                            awaitLayout = {},
                             resolveTailIndex = { 88 },
                         )
                 }
@@ -2413,6 +2475,11 @@ class ConversationScrollCoordinatorTest {
             assertEquals(4, frames)
             assertEquals(listOf(0 to 0), list.writes)
         }
+
+    /** A measured unread row shorter than the 500 px clear viewport, so its reading start is a negative offset. */
+    private val shortUnreadRowLayout: (Int) -> ConversationMentionJumpLayout = {
+        ConversationMentionJumpLayout(viewportEndOffsetPx = UNREAD_VIEWPORT_END, itemHeightPx = SHORT_UNREAD_HEIGHT)
+    }
 
     /** Builds an incoming landing candidate with its presentation identity. */
     private fun incoming(messageId: String) = ConversationIncomingAppendCandidate(messageId, "msg:$messageId")

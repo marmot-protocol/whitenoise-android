@@ -10,6 +10,14 @@
         "test_ids": [
           "MSG-019"
         ]
+      },
+      {
+        "surface": "Failed collection retry withdraws the old outgoing row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerOptimisticSend.kt",
+        "anchor": "beforeWithdrawal",
+        "test_ids": [
+          "MED-077"
+        ]
       }
     ],
     "source_coverage": [

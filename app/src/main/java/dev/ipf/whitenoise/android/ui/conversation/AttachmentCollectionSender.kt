@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
@@ -164,7 +165,10 @@ internal class AttachmentCollectionSender(
         when {
             !holds -> Unit
             queued -> awaitQueuedOutcome(run, chunk.id, requireNotNull(key))
-            operation.cancelRequested -> settle(run, chunk.id, CollectionChunkState.CANCELLED)
+            operation.cancelRequested ->
+                persist(run) { op, now ->
+                    op.withChunkState(chunk.id, CollectionChunkState.CANCELLED, CollectionItemState.CANCELLED, now)
+                }
             chunk.state == CollectionChunkState.FAILED -> awaitDecision(run, chunk.id)
             chunk.state == CollectionChunkState.UPLOADING && chunk.clientToken != null ->
                 // Its queued send left without acceptance, so the user discarded it or the session dropped it.
@@ -314,7 +318,7 @@ internal class AttachmentCollectionSender(
                 val bytes = attachment?.inMemoryBytes?.size?.toLong() ?: 0L
                 if (attachment == null || inMemoryBytes + bytes > ConversationController.MEDIA_RETAINED_MAX_BYTES) {
                     skipped += item.id
-                    reason = reason ?: prepared.refusalMessage(attachment != null)
+                    reason = reason ?: prepared.refusalMessage(sender.context, item.uri, attachment != null)
                 } else {
                     inMemoryBytes += bytes
                     if (media) images += attachment else documents += attachment
@@ -344,29 +348,41 @@ internal class AttachmentCollectionSender(
                 snapshotFlow { optimistic[key]?.status },
                 registry.operations.map { it[run.operationId] },
             ) { status, operation -> status to operation }.first { (status, operation) ->
-                val chunk = operation?.chunks?.firstOrNull { it.id == chunkId }
-                // A chunk replanned for a fresh send no longer owns this bubble, so its state is not copied back.
-                val owned = chunk?.clientToken?.let(::collectionChunkKey) == key
-                if (chunk != null && owned && !chunk.state.isSettled) mirrorBubble(run, chunk, status)
-                chunk == null ||
-                    chunk.state.isSettled ||
-                    status == null ||
-                    operation.paused ||
-                    (operation.cancelRequested && status == MessageStatus.Failed)
+                val chunk = operation?.nextChunk
+                if (chunk?.id != chunkId || chunk.clientToken?.let(::collectionChunkKey) != key || operation.paused) {
+                    true
+                } else {
+                    mirrorBubble(run, chunk, status)
+                    status == null || (operation.cancelRequested && status == MessageStatus.Failed)
+                }
             }
-        val operation = outcome.second
-        // A chunk retried afresh carries a new token, so this bubble's departure says nothing about it.
-        val chunk =
-            operation
-                ?.chunks
-                ?.firstOrNull { it.id == chunkId }
-                ?.takeUnless { it.state.isSettled || it.clientToken?.let(::collectionChunkKey) != key }
-        if (operation == null || chunk == null) return
-        if (outcome.first == null) {
-            // The bubble left without acceptance: the user discarded it, so its items are not sent.
-            registry.update(run.operationId) { it.skipItems(chunk.itemIds.toSet(), registry.now()) }
-        } else if (operation.cancelRequested) {
-            settle(run, chunkId, CollectionChunkState.CANCELLED)
+        if (outcome.first == null || outcome.second?.cancelRequested == true) {
+            reconcileQueuedOutcome(run, chunkId, key)
+        }
+    }
+
+    /** A removed row can reach the watcher before the replacement token. Settle only the live owner. */
+    private fun reconcileQueuedOutcome(
+        run: CollectionRun,
+        chunkId: String,
+        key: String,
+    ) {
+        val optimistic = appState.optimisticMessages(run.accountRef, run.groupIdHex)
+        registry.update(run.operationId) { current ->
+            val live = current.nextChunk
+            val status = optimistic[key]?.status
+            when {
+                live?.id != chunkId || live.clientToken?.let(::collectionChunkKey) != key || current.paused -> current
+                status == null -> current.skipItems(live.itemIds.toSet(), registry.now())
+                current.cancelRequested && status == MessageStatus.Failed ->
+                    current.withChunkState(
+                        chunkId,
+                        CollectionChunkState.CANCELLED,
+                        CollectionItemState.CANCELLED,
+                        registry.now(),
+                    )
+                else -> current
+            }
         }
     }
 
@@ -385,7 +401,14 @@ internal class AttachmentCollectionSender(
         if (target == null || target == chunk.state) return
         val itemState =
             if (target == CollectionChunkState.FAILED) CollectionItemState.FAILED else CollectionItemState.UPLOADING
-        registry.update(run.operationId) { it.withChunkState(chunk.id, target, itemState, registry.now()) }
+        registry.update(run.operationId) { current ->
+            val live = current.nextChunk
+            if (live?.id == chunk.id && live.clientToken == chunk.clientToken && !current.paused) {
+                current.withChunkState(chunk.id, target, itemState, registry.now())
+            } else {
+                current
+            }
+        }
     }
 
     /** Waits for the user to retry, skip or cancel a failed chunk that has no queued send to retry. */
@@ -402,17 +425,6 @@ internal class AttachmentCollectionSender(
                     operation.cancelRequested ||
                     chunk?.state != CollectionChunkState.FAILED
             }
-    }
-
-    /** Settles [chunkId] as cancelled; acceptance has already been recorded if MDK took it. */
-    private fun settle(
-        run: CollectionRun,
-        chunkId: String,
-        state: CollectionChunkState,
-    ) {
-        registry.update(run.operationId) {
-            it.withChunkState(chunkId, state, CollectionItemState.CANCELLED, registry.now())
-        }
     }
 
     /** Whether the account session that started [run] still owns the app. */
@@ -435,8 +447,8 @@ internal class AttachmentCollectionSender(
 
 /**
  * Withdraws a queued chunk that must not upload, before any upload. When [storageFailed], the journal could not
- * record its token, so a restart could not tell whether MDK took it: the chunk fails, so the user can retry it
- * once storage is writable again. Otherwise the chunk was cancelled or its operation ended, and nothing is shown.
+ * record its token. The withdrawn chunk has no send to reconcile, so the panel can retry once storage is writable.
+ * Otherwise the chunk was cancelled or its operation ended, and nothing is shown.
  */
 private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdrawUnrecorded(
     controller: ConversationController,
@@ -445,12 +457,25 @@ private suspend fun dev.ipf.whitenoise.android.state.WhiteNoiseAppState.withdraw
     chunkId: String,
     storageFailed: Boolean,
 ) {
-    controller.deleteMessage(queued.optimistic, presentFailure = false, optimisticKeyOverride = queued.key)
-    if (!storageFailed) return
+    val withdrawn =
+        controller.deleteMessage(
+            queued.optimistic,
+            presentFailure = false,
+            optimisticKeyOverride = queued.key,
+        )
+    if (!storageFailed || !withdrawn) return
     val registry = attachmentCollections
     withContext(Dispatchers.IO) {
-        registry.update(operationId) {
-            it.withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, registry.now())
+        registry.update(operationId) { current ->
+            val chunk = current.nextChunk
+            if (chunk?.id != chunkId || chunk.clientToken != queued.tempId) {
+                current
+            } else {
+                val now = registry.now()
+                current
+                    .withChunkToken(chunkId, null, now)
+                    .withChunkState(chunkId, CollectionChunkState.FAILED, CollectionItemState.FAILED, now)
+            }
         }
     }
     present(R.string.share_import_storage)
@@ -529,10 +554,16 @@ internal fun collectionPickKey(
     raw: String,
 ): String = "collection:$operationId:$raw"
 
-/** The message that best explains why one prepared pick produced nothing, or did not fit the chunk. */
-private fun ConversationMediaSender.PreparedStagedAttachments.refusalMessage(fitIssue: Boolean): Int =
+/** Explains why an item was skipped, including when the original pick is no longer readable. */
+private suspend fun ConversationMediaSender.PreparedStagedAttachments.refusalMessage(
+    context: Context,
+    uri: String,
+    fitIssue: Boolean,
+): Int =
     when {
-        fitIssue || imageOverflowed || documents.albumOverflowed -> R.string.media_album_too_large
+        fitIssue -> R.string.media_album_too_large
+        !withContext(Dispatchers.IO) { canReadCollectionUri(context, uri) } -> R.string.attachment_collection_reselect
+        imageOverflowed || documents.albumOverflowed -> R.string.media_album_too_large
         imageStorageUnavailable -> R.string.share_import_storage
         documents.failures.isNotEmpty() -> documents.failures.first().messageResource
         else -> visualFailureToast

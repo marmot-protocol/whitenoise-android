@@ -34,6 +34,14 @@
         "test_ids": [
           "MED-045"
         ]
+      },
+      {
+        "surface": "Failed photo collection Retry from the compact panel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionLaunch.kt",
+        "anchor": "retryCollectionChunk",
+        "test_ids": [
+          "MED-077"
+        ]
       }
     ]
   },

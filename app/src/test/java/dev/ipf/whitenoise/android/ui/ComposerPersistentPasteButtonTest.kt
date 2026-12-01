@@ -22,10 +22,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.state.ComposerShortcut
+import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
+import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerTextState
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -54,7 +59,17 @@ class ComposerPersistentPasteButtonTest {
     private var accepted = true
     private val sends = mutableListOf<String>()
 
-    private fun render() {
+    private fun render(shortcuts: List<ComposerShortcut>? = null) {
+        val appState =
+            shortcuts?.let {
+                val settings = ComposerToolbarSettings(it, ComposerToolbarLayout.AlwaysExpanded)
+                context
+                    .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("composer_toolbar_v1", settings.encode())
+                    .commit()
+                emptyAppState()
+            }
         composeRule.setContent {
             state = rememberComposerTextState(draftKey = account.value to group.value, initialDraft = TextFieldValue())
             CompositionLocalProvider(LocalTextToolbar provides toolbar) {
@@ -62,6 +77,7 @@ class ComposerPersistentPasteButtonTest {
                     Surface {
                         if (mounted.value) {
                             ComposerBar(
+                                appState = appState,
                                 replyingTo = null,
                                 messageTextCopy = MessageTextCopy.Default,
                                 onCancelReply = {},
@@ -228,6 +244,25 @@ class ComposerPersistentPasteButtonTest {
                 stale()
                 assertEquals(before, state.valueState.value)
             }
+        }
+    }
+
+    /** A Paste fallback opened from Plus cannot write to another account's draft. */
+    @Test
+    fun overflowSystemPasteCannotCrossAccounts() {
+        clipboard.clearPrimaryClip()
+        render(listOf(ComposerShortcut.More))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.onNodeWithTag("conversation.attachment.menu.paste").performClick()
+        lateinit var oldPaste: () -> Unit
+        composeRule.runOnIdle {
+            oldPaste = checkNotNull(toolbar.paste)
+            account.value = "account-b"
+        }
+        composeRule.runOnIdle {
+            clip("from the previous account")
+            oldPaste()
+            assertEquals("", state.valueState.value.text)
         }
     }
 

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_connected">Yhdistetty</string>
+    <string name="relay_health_connecting">Yhdistetään…</string>
+    <string name="relay_health_offline">Ei yhteyttä</string>
+    <string name="relay_health_checking">Tarkistetaan saapuvien viestien releitä…</string>
+    <string name="relay_health_inbox_verified">Vahvistettu saapuville viesteille</string>
+    <string name="relay_health_inbox_unverified">Ei vahvistettu saapuville viesteille</string>
+    <string name="relay_health_inbox_refused">Kieltäytyi välittämästä kutsujasi</string>
+    <string name="relay_health_retired">Poistettu käytöstä</string>
+    <string name="relay_health_not_used">Ei käytössä tällä laitteella</string>
+    <string name="relay_health_not_checked">Ei vielä tarkistettu</string>
+    <string name="relay_health_fault_retired">White Noise ei enää käytä tätä relettä.</string>
+    <string name="relay_health_fault_invalid">Tämä ei ole kelvollinen releen osoite.</string>
+    <string name="relay_health_fault_unsafe">Tämä laite ei yhdistä salaamattomiin, paikallisiin tai onion-osoitteisiin.</string>
+    <string name="relay_health_fault_authentication">Rele pyysi kirjautumista eikä hyväksynyt tiliäsi.</string>
+    <string name="relay_health_fault_payment">Rele vaatii maksun.</string>
+    <string name="relay_health_fault_restricted">Rele rajoitti tai esti tilisi.</string>
+    <string name="relay_health_fault_unreachable">Yhteyttä ei saatu, vaikka muut releet vastasivat.</string>
+    <string name="relay_health_fault_timed_out">Vastausta ei tullut ajoissa, vaikka muut releet vastasivat.</string>
+    <string name="relay_health_fault_unexplained">Rele lopetti tarkistuksen kertomatta syytä.</string>
+    <string name="relay_health_checked_at">Tarkistettu %1$s</string>
+    <string name="relay_health_check">Tarkista saapuvien viestien releet</string>
+    <string name="relay_health_check_help">Kysyy jokaiselta saapuvien viestien releeltä, välittääkö se kutsusi.</string>
+    <string name="relay_health_check_failed">Tarkistus epäonnistui. Yritä uudelleen.</string>
+    <string name="relay_health_unreachable_title">Kutsut eivät tavoita sinua</string>
+    <string name="relay_health_inbox_empty_detail">Saapuvien viestien relelistassasi ei ole yhtään relettä, joten sinulle lähetetyillä kutsuilla ei ole minne mennä.</string>
+    <string name="relay_health_no_allowed_detail">Yksikään saapuvien viestien releesi ei toimi: jokainen on estetty tällä laitteella tai kieltäytyi tarkistuksessa välittämästä kutsujasi.</string>
+    <string name="relay_health_not_allowed_title">Osaa saapuvien viestien releistä ei voi käyttää</string>
+    <string name="relay_health_not_allowed_detail">Tämä laite ei käytä relettä %1$s, joten vain sinne lähetetyt kutsut eivät tule perille.</string>
+    <string name="relay_health_failing_title">Osa saapuvien viestien releistä kieltäytyi</string>
+    <string name="relay_health_failing_detail">%1$s kieltäytyi tarkistuksessa välittämästä kutsujasi.</string>
+    <string name="relay_health_single_title">Vain yksi saapuvien viestien rele</string>
+    <string name="relay_health_single_detail">Kutsut tavoittavat sinut vain releen %1$s kautta. Lisää toinen saapuvien viestien rele, jotta yksi katkos ei pysäytä niitä.</string>
+    <string name="relay_health_add_inbox">Lisää saapuvien viestien rele</string>
+    <string name="relay_health_remove_inbox">Poista saapuvien viestien listalta</string>
+    <string name="relay_health_remove_title">Poistetaanko saapuvien viestien listalta?</string>
+    <string name="relay_health_remove_detail">Kutsuja ei enää lähetetä releeseen %1$s. Jos rele on myös listallasi ”Missä julkaisen”, se säilyy siellä.</string>
+    <string name="explanation_relays_health_repair">Muuttaa saapuvien viestien relelistaasi tämän varoituksen korjaamiseksi. Mitään ei julkaista ennen kuin vahvistat.</string>
+    <string name="explanation_relays_health_check">Pyytää jokaiselta saapuvien viestien listasi releeltä kutsujasi samalla tavalla kuin sinulle kutsun lähettävä tekisi, ja näyttää, mitkä vastasivat. Se ei muuta mitään.</string>
+    <string name="explanation_relays_health_status">Onko tämä laite yhteydessä releeseen ja, saapuvien viestien releen kohdalla, vastasiko se viimeisimpään tarkistukseen.</string>
+</resources>

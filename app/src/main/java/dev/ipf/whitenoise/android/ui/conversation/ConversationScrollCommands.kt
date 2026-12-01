@@ -27,12 +27,16 @@ internal suspend fun ConversationScrollCoordinator.jumpToNewest(
  * First tap: top-align the frozen unread row while retaining history-reading
  * mode. A missing/consumed target falls through to the physical tail in the
  * same tap. Cancellation deliberately preserves the caller's pending target.
+ * The row's beginning is placed through the shared reading-start settle, so a
+ * short row reaches the top as well as one taller than the viewport.
  */
-@Suppress("ReturnCount") // Guard clauses preserve the ordered fallback/cancellation contract.
+@Suppress("ReturnCount", "LongParameterList") // Guard clauses preserve the ordered fallback/cancellation contract.
 internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
     pendingUnreadMessageId: String?,
     resolveUnreadIndex: () -> Int?,
-    isUnreadTopAligned: () -> Boolean,
+    isUnreadTopAligned: (Int) -> Boolean,
+    readUnreadLayout: (Int) -> ConversationMentionJumpLayout,
+    awaitLayout: suspend () -> Unit = { withFrameNanos { } },
     prepareTail: suspend () -> Boolean = { true },
     resolveTailIndex: () -> Int,
 ): ConversationJumpToNewestOutcome {
@@ -59,7 +63,7 @@ internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
 
     val targetMessageId = pendingUnreadMessageId ?: return jumpToTail()
     val initialTargetIndex = resolveUnreadIndex() ?: return jumpToTail()
-    if (isUnreadTopAligned()) return jumpToTail()
+    if (isUnreadTopAligned(initialTargetIndex)) return jumpToTail()
 
     var targetResolved = false
     val completed =
@@ -68,15 +72,23 @@ internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
             reason = ConversationScrollReason.UnreadStart,
             resultingMode = ConversationScrollMode.ReadingHistory(targetMessageId, 0),
         ) {
+            // The reversed transcript reaches a row by its newest edge at offset zero, which leaves a short row
+            // at the bottom and a tall one at its end. The settle writes the signed reading-start offset instead.
             targetResolved =
-                animateScrollToItem(initialTargetIndex, 0, resolveIndex = resolveUnreadIndex)
-            // The reversed transcript reaches a row by its newest edge, so an
-            // unread message taller than the viewport would open at its end.
-            if (targetResolved) alignReadingStart(resolveUnreadIndex() ?: initialTargetIndex)
+                placeReadingStart(
+                    ConversationReadingStartProbe(
+                        resolveTargetIndex = resolveUnreadIndex,
+                        readLayout = readUnreadLayout,
+                        awaitLayout = awaitLayout,
+                        traceSections = false,
+                    ),
+                    ConversationReadingStartApproach.Animated,
+                ) != null
         }
     if (!completed) return ConversationJumpToNewestOutcome.Cancelled
-    if (!targetResolved || resolveUnreadIndex() == null) return jumpToTail()
-    return if (isUnreadTopAligned()) {
+    val placedIndex = resolveUnreadIndex()
+    if (!targetResolved || placedIndex == null) return jumpToTail()
+    return if (isUnreadTopAligned(placedIndex)) {
         ConversationJumpToNewestOutcome.UnreadStart
     } else {
         // A completed but clamped first-stage scroll is not cancellation. The

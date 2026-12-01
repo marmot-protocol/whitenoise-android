@@ -21,18 +21,27 @@ magick \
   -composite -gravity center -crop 288x288+0+0 +repage -filter Lanczos -resize 512x512 \
   PNG32:"$image_dir/icon.png"
 
-# Play requires a 1024x500 opaque feature graphic.
-temporary_feature="$(mktemp -t whitenoise-feature.XXXXXX.png)"
-trap 'rm -f "$temporary_feature"' EXIT
-magick \
-  -background none "$repo_dir/store-assets/feature-graphic.svg" \
-  -alpha off -resize 1024x500! \
-  PNG24:"$temporary_feature"
-magick "$temporary_feature" \
-  \( "$repo_dir/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png" \
-     -trim +repage -filter Lanczos -resize 180x180 \) \
-  -geometry +115+180 -composite -alpha off \
-  PNG24:"$image_dir/featureGraphic.png"
+# Play requires a 1024x500 opaque feature graphic. The SVG uses the app's Manrope
+# fonts and embeds the curated conversations screenshot by a path relative to
+# store-assets, so render it from there with a fontconfig that adds the app fonts.
+temporary_dir="$(mktemp -d -t whitenoise-feature.XXXXXX)"
+trap 'rm -rf "$temporary_dir"' EXIT
+cat >"$temporary_dir/fonts.conf" <<FONTS
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+  <dir>$repo_dir/app/src/main/res/font</dir>
+  <cachedir>$temporary_dir/cache</cachedir>
+</fontconfig>
+FONTS
+(
+  cd "$repo_dir/store-assets"
+  FONTCONFIG_FILE="$temporary_dir/fonts.conf" magick \
+    -background white feature-graphic.svg \
+    -alpha remove -alpha off -resize 1024x500! -strip -depth 8 \
+    PNG24:"$image_dir/featureGraphic.png"
+)
 
 # Phone screenshots are curated source assets. Never overwrite or regenerate them.
 echo "Generated icon and feature graphic in $image_dir; curated screenshots preserved"

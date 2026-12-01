@@ -80,7 +80,7 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ComposerEmojiPickerPane(
-                    height = ComposerEmojiPickerFallbackHeight,
+                    height = { ComposerEmojiPickerFallbackHeight },
                     alpha = 1f,
                     recentEmojis = owner.recents,
                     onEmojiUsed = owner::onEmojiUsed,
@@ -108,7 +108,7 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ComposerEmojiPickerPane(
-                    height = ComposerEmojiPickerFallbackHeight,
+                    height = { ComposerEmojiPickerFallbackHeight },
                     alpha = 1f,
                     recentEmojis = emptyList(),
                     onEmojiUsed = {},
@@ -139,7 +139,7 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ComposerEmojiPickerPane(
-                    height = ComposerEmojiPickerFallbackHeight,
+                    height = { ComposerEmojiPickerFallbackHeight },
                     alpha = 1f,
                     recentEmojis = owner.recents,
                     onEmojiUsed = owner::onEmojiUsed,
@@ -178,7 +178,7 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ComposerEmojiPickerPane(
-                    height = ComposerEmojiPickerFallbackHeight,
+                    height = { ComposerEmojiPickerFallbackHeight },
                     alpha = 1f,
                     recentEmojis = owner.recents,
                     onEmojiUsed = owner::onEmojiUsed,
@@ -218,7 +218,7 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ComposerEmojiPickerPane(
-                    height = 600.dp,
+                    height = { 600.dp },
                     alpha = 1f,
                     recentEmojis = emptyList(),
                     onEmojiUsed = {},
@@ -247,7 +247,7 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ComposerEmojiPickerPane(
-                    height = ComposerEmojiPickerFallbackHeight,
+                    height = { ComposerEmojiPickerFallbackHeight },
                     alpha = 1f,
                     recentEmojis = emptyList(),
                     onEmojiUsed = {},

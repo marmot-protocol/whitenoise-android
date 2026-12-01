@@ -13,6 +13,9 @@ private const val BECH32_POLYMOD_TOP_SHIFT = 25
 private const val BECH32_POLYMOD_MASK = 0x1ffffff
 private const val BECH32_ACCUMULATOR_MASK = 0xfff
 private const val BYTE_MASK = 0xff
+private const val MIN_ABBREVIATION_HEAD = 8
+private const val MIN_ABBREVIATION_TAIL = 4
+private val ELLIPSIS_PATTERN = Regex("…|\\.\\.\\.")
 private val BECH32_GENERATORS = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
 
 /**
@@ -73,4 +76,25 @@ private fun fiveBitGroupsToBytes(groups: List<Int>): ByteArray? {
     }
     val cleanPadding = bits < BECH32_GROUP_BITS && ((accumulator shl (Byte.SIZE_BITS - bits)) and BYTE_MASK) == 0
     return bytes.toByteArray().takeIf { cleanPadding }
+}
+
+/**
+ * True when [name] is [npub] itself or an abbreviation of exactly that key, such as `npub1abcdefg…wxyz`, rather than
+ * a person's name. Only this key's own beginning and end qualify, so a human name that merely starts with `npub1`,
+ * or a short nickname with an ellipsis, keeps its place as a name (#3565, #4480).
+ */
+internal fun isPublicKeyLabel(
+    name: String,
+    npub: String,
+): Boolean {
+    val value = name.trim()
+    val parts = value.split(ELLIPSIS_PATTERN)
+    val abbreviation =
+        parts.size == 2 &&
+            parts[0].length >= MIN_ABBREVIATION_HEAD &&
+            parts[1].length >= MIN_ABBREVIATION_TAIL &&
+            parts[0].startsWith(NPUB_PREFIX) &&
+            npub.startsWith(parts[0]) &&
+            npub.endsWith(parts[1])
+    return npub.isNotBlank() && value.isNotEmpty() && (value == npub || abbreviation)
 }

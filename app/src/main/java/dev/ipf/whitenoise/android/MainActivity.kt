@@ -71,6 +71,7 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
@@ -89,8 +90,13 @@ class MainActivity : AppCompatActivity() {
         set(value) {
             notificationInboundState.requestId = value
         }
-    private val notificationProfileTileRoute = NotificationProfileTileRoute()
-    private var inboundAppUpdateTap by mutableIntStateOf(0)
+    private val notificationProfileTileRoute: NotificationProfileTileRoute by viewModels()
+    private val appUpdateTaps: AppUpdateTapState by viewModels()
+    private val launchReplay =
+        LaunchIntentReplay({ notificationInboundState.routeGeneration }) {
+            listOf(inboundNotificationTarget, pendingPinTapState.held, appState.signInAlerts.devicesRequest) +
+                listOf(appUpdateTaps.route, notificationProfileTileRoute.route, mainShellStateHolder.unsavedShareRoute)
+        }
 
     /** Pending launcher capabilities belong to this task's retained owner, never saved instance state. */
     private val pendingPinTapState: PinnedShortcutTapState by viewModels()
@@ -187,11 +193,14 @@ class MainActivity : AppCompatActivity() {
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
         profileLinks.attach(savedStateRegistry)
+        // After process death Android hands back the launch intent; route it only if its route was saved pending.
+        val launch = intent.takeIf { launchReplay.attach(savedStateRegistry, savedInstanceState) }
         consumeIntent(
-            intent = restoredLaunchIntent(this, intent, notificationInboundState.pendingLink, savedInstanceState),
+            intent = restoredLaunchIntent(this, launch, notificationInboundState.pendingLink, savedInstanceState),
             retainPendingShareOnRecreation = savedInstanceState != null,
         )
-        pinTapGate.replayWhenDecided(lifecycleScope, ::consumeIntent)
+        launchReplay.launched(routed = launch != null)
+        pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))
         installAppUnlockPrompt()
         enableEdgeToEdge()
         window.applyPreComposeWindowBackground(appState.themeMode, initialSystemDarkTheme)
@@ -287,9 +296,9 @@ class MainActivity : AppCompatActivity() {
                         onChatLinkResolved = { _, target ->
                             if (target != null) applyInboundRouting(target, null, null, warmResumeLifecycleClass)
                         },
-                        inboundAppUpdateTap = inboundAppUpdateTap,
+                        inboundAppUpdateTap = appUpdateTaps.pending,
                         onAppUpdateTapHandled = { handled ->
-                            if (inboundAppUpdateTap == handled) inboundAppUpdateTap = 0
+                            if (appUpdateTaps.pending == handled) appUpdateTaps.pending = 0
                         },
                         onRequestAppUnlock = ::requestAppUnlock,
                     )
@@ -423,7 +432,7 @@ class MainActivity : AppCompatActivity() {
             notificationInboundState.supersede()
             if (signInAlertAccount == null && !opensProfileChooser) {
                 pinTapGate.supersede()
-                inboundAppUpdateTap += 1
+                appUpdateTaps.pending += 1
             }
             setIntent(Intent(this, MainActivity::class.java))
             return
@@ -431,6 +440,7 @@ class MainActivity : AppCompatActivity() {
         // Retained state preserves an unresolved tap across recreation; clear the launch intent to avoid replay
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
+            notificationInboundState.supersede() // The held tap is the newest route, so an older pending link yields.
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -821,27 +831,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
-
-internal const val MAX_RETAINED_SYSTEM_SPLASH_MILLIS = 300L
-
-/**
- * The platform splash is deliberately brief for ordinary startup. An unresolved inbound share instead remains protected
- * until its picker request and local recipient projection can own the first app-rendered frame. App lock, onboarding,
- * and failure phases still release to their explicit gate surface.
- */
-internal fun shouldRetainSystemSplash(
-    phase: AppPhase,
-    elapsedMs: Long,
-    firstUsefulFrameReady: Boolean = true,
-    pendingShareFirstFrameReady: Boolean? = null,
-): Boolean =
-    when {
-        pendingShareFirstFrameReady != null && phase == AppPhase.Bootstrapping -> true
-        pendingShareFirstFrameReady != null && phase == AppPhase.Ready -> !pendingShareFirstFrameReady
-        else ->
-            elapsedMs < MAX_RETAINED_SYSTEM_SPLASH_MILLIS &&
-                (phase == AppPhase.Bootstrapping || (phase == AppPhase.Ready && !firstUsefulFrameReady))
-    }
 
 private val Configuration.isNightModeActive: Boolean
     get() = (uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

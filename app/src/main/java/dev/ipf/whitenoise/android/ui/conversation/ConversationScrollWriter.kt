@@ -24,12 +24,6 @@ internal interface ConversationScrollWriter {
     suspend fun animateScrollToTail(index: Int) {
         animateScrollToItem(index)
     }
-
-    /**
-     * Corrects an already-reached [index] so its reading start, not its newest
-     * edge, meets the top of the viewport. A no-op unless the row overhangs.
-     */
-    suspend fun alignReadingStart(index: Int) = Unit
 }
 
 /** The only implementation that writes the Compose list state. */
@@ -83,28 +77,5 @@ internal class LazyListConversationScrollWriter(
     /** Animates to the physical newest edge of [index]; see [scrollToTail]. */
     override suspend fun animateScrollToTail(index: Int) {
         animateScrollToItem(index, 0)
-    }
-
-    /**
-     * The reversed transcript anchors rows by their newest edge, so a zero offset
-     * lands a row's end against the composer. A row taller than the viewport must
-     * therefore be scrolled through by its overhang for its reading start to reach
-     * the top. The caller has already reached the row, so its height is measured.
-     */
-    override suspend fun alignReadingStart(index: Int) {
-        val offset = readingStartOffset(index)
-        if (offset > 0) animateScrollToItem(index, offset)
-    }
-
-    /**
-     * The overhang a row has beyond the viewport's far edge, which is what separates
-     * its two edges. A scroll offset places the row's own edge at minus that offset,
-     * so the row's reading start meets [LazyListLayoutInfo.viewportEndOffset] exactly
-     * when the offset is its height less that edge.
-     */
-    private fun readingStartOffset(index: Int): Int {
-        val layoutInfo = listState.layoutInfo
-        val size = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: return 0
-        return (size - layoutInfo.viewportEndOffset).coerceAtLeast(0)
     }
 }

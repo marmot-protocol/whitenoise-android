@@ -2,16 +2,18 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.R
 
 /**
- * Retries a failed media send [current] from its retained compressed bytes through the shared upload path. If the
- * bytes were evicted or lost, [performMediaUpload] flips the row back to Failed and prompts a re-attach.
+ * Retries a failed media send [current] through the shared upload path. A collection can prepare its chunk
+ * from the original selection after the bounded retry cache evicts the failed upload.
  */
 internal suspend fun ConversationController.retryFailedMediaSend(
     account: String,
     key: String,
     current: TimelineMessage,
 ) {
+    if (recoverCollectionRetry(account, key, current)) return
     val mediaOrder = retriedTimelineOrder(current.timelineOrder) { nextOptimisticTimelineOrder() }
     val mediaTempId = current.record.messageIdHex
     optimisticMessages[key] =
@@ -20,10 +22,8 @@ internal suspend fun ConversationController.retryFailedMediaSend(
             timelineOrder = mediaOrder,
         )
     optimisticSendPhases[key] = OptimisticSendPhase.PRE_ACCEPTANCE
-    // Re-mark this slot as "in flight" — if the previous attempt's
-    // Failed branch had drained the bytes via a dispose-time clear,
-    // this would still no-op (performMediaUpload bails on missing
-    // bytes), but normally the bytes are retained for retry.
+    // Ordinary retries keep the same upload and client token. performMediaUpload reports when
+    // a standalone attachment's payload has been evicted and needs to be attached again.
     activeUploadKeys.add(key)
     appState.trackInFlightMediaUpload(conversationAccountRef, group.groupIdHex, key)
     publishTimelineFromIndexes()
@@ -37,6 +37,67 @@ internal suspend fun ConversationController.retryFailedMediaSend(
     )
     appState.pendingSendDiagnostics.startMediaSend(mediaTempId, manualRetry = true)
     performMediaUpload(account, key, mediaTempId, mediaOrder, current.record)
+}
+
+/**
+ * Recovers an evicted upload for a user-visible collection. Paused collections keep the failed row and show
+ * their interrupted progress, and standalone sends keep their ordinary reattach path.
+ */
+private suspend fun ConversationController.recoverCollectionRetry(
+    account: String,
+    key: String,
+    failed: TimelineMessage,
+): Boolean {
+    val registry = appState.attachmentCollections
+    val groupId = group.groupIdHex
+    val token = failed.record.messageIdHex
+    val operation =
+        if (retainedMediaUploads.get(key) == null) {
+            registry.operations.value.values.firstOrNull {
+                !it.cleanupOnly &&
+                    it.accountRef == account &&
+                    it.groupIdHex == groupId &&
+                    it.nextChunk?.clientToken == token
+            }
+        } else {
+            null
+        } ?: return false
+    var interrupted: AttachmentCollectionOperation? = null
+    cancelOptimisticSendResult(failed.record, optimisticKeyOverride = key) {
+        if (optimisticMessages[key]?.status != MessageStatus.Failed) {
+            false
+        } else {
+            var replanned = false
+            registry.update(operation.id) { current ->
+                val chunk =
+                    current.nextChunk?.takeIf {
+                        !current.cleanupOnly && !current.cancelRequested && it.clientToken == token
+                    }
+                when {
+                    chunk == null -> current
+                    current.paused -> {
+                        interrupted = current
+                        current
+                    }
+                    else -> {
+                        replanned = true
+                        current.replanned(chunk.id, registry.now())
+                    }
+                }
+            }
+            replanned
+        }
+    }
+    interrupted?.let { paused ->
+        appState.presentConversationTransient(
+            account,
+            groupId,
+            AppText.Resource(R.string.attachment_collection_paused, listOf(paused.published, paused.total)),
+            kind = TransientNoticeKind.Information,
+        )
+    }
+    // A competing action can take ownership while the lock is contended. Its result owns the row now.
+    return true
 }
 
 /**

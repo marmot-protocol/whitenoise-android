@@ -16,8 +16,16 @@ internal fun File.motionOwnerSource(): String {
                     "ConversationReadAloudFollow.kt",
                     "ConversationBodyExpansionPosition.kt",
                     "ConversationUnreadMentionJump.kt",
+                    "ConversationSearchMatches.kt",
                 )
-            "ChatsScreen.kt" -> listOf("ChatListActions.kt", "ChatListDragSelection.kt", "ChatListNavigation.kt")
+            "ChatsScreen.kt" ->
+                listOf(
+                    "ChatListActions.kt",
+                    "ChatListDragSelection.kt",
+                    "ChatListNavigation.kt",
+                    "ChatListUnreadFilter.kt",
+                    "ChatListWindowPaging.kt",
+                )
             "ConversationMediaDraft.kt" -> listOf("ConversationMediaDraftPhotos.kt")
             "SettingsScreen.kt" -> listOf("SettingsAppUpdates.kt")
             "AccountKeysScreen.kt" -> listOf("ProfileKeyClipboard.kt")

@@ -402,3 +402,18 @@ position and only the last 12 indexed native phase, attempt and remaining retry-
 observations, with no account/attachment references,
 URLs or error text. The two-GET, Range/If-Range, exact-byte and no-manual-retry
 requirements are unchanged.
+
+### Failed photo sends
+
+With the isolated `medialatency` dev Zapstore debug app and instrumentation APKs
+installed on a disposable arm64 emulator, run the photo collection journey:
+
+```bash
+python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report /tmp/wn-photo-recovery.txt
+```
+
+This runs three opt-in device cases against a generated chat on the loopback
+relay. The blob server fails immediately or after the first photo. The test
+returns to the conversation, retries the failed message, and checks the receiver's
+native history and decrypted photos. Two cases exercise eviction from the bounded retry cache. One of those removes the first source before
+retry to exercise re-selection while the remaining photo can still send.

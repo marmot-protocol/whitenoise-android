@@ -8,7 +8,7 @@ package dev.ipf.whitenoise.android
  */
 internal val sourceFileSizeBaseline: Map<String, Int> =
     mapOf(
-        "dev/ipf/whitenoise/android/MainActivity.kt" to 861,
+        "dev/ipf/whitenoise/android/MainActivity.kt" to 850,
         "dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt" to 857,
         "dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt" to 672,
         "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1193,
@@ -49,15 +49,15 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt" to 2068,
         "dev/ipf/whitenoise/android/ui/MarkdownSpeakableText.kt" to 726,
         "dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt" to 811,
-        "dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt" to 2710,
+        "dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt" to 2497,
         "dev/ipf/whitenoise/android/ui/chats/GlobalSearchState.kt" to 608,
         "dev/ipf/whitenoise/android/ui/chats/newchat/NewChatFlow.kt" to 758,
         "dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupScreen.kt" to 776,
         "dev/ipf/whitenoise/android/ui/conversation/ComposerSendMotion.kt" to 707,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt" to 1008,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt" to 707,
-        "dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt" to 4812,
-        "dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCoordinator.kt" to 777,
+        "dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt" to 4693,
+        "dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCoordinator.kt" to 771,
         "dev/ipf/whitenoise/android/ui/conversation/ConversationTtsFollow.kt" to 715,
         "dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt" to 1941,
         "dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt" to 1952,

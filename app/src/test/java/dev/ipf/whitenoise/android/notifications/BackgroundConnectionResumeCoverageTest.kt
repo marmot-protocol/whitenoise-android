@@ -10,6 +10,9 @@ import android.os.Looper
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
 import dev.ipf.whitenoise.android.functionBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,8 +54,13 @@ class BackgroundConnectionResumeCoverageTest {
     private val publishedTypes = mutableListOf<Int>()
     private var lifecycle: ServiceController<NotificationStreamForegroundService>? = null
 
+    /** Counts foreground publications on a real Main dispatcher, so the paused looper holds bootstraps in flight. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Before
     fun countForegroundPublications() {
+        // A Main override leaked by an earlier class in this JVM would run the bootstrap to completion on its own
+        // thread, so a test that needs it in flight would race it.
+        Dispatchers.resetMain()
         ConversationDictationForegroundService.hostResolver = { null }
         NotificationStreamForegroundService.foregroundPublisher = { service, notification, type ->
             publishedTypes += type

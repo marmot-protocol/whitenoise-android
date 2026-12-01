@@ -46,6 +46,19 @@ def unique_match(pattern: str, content: str, label: str) -> str:
     return matches[0]
 
 
+def zapstore_summary(zapstore_yaml: str) -> str:
+    """Return the Zapstore summary, which must be one double-quoted YAML string.
+
+    Without escapes or a trailing comment, the text between the quotes is exactly
+    the value YAML reads, so release hosts can check it without a YAML parser.
+    """
+    line = unique_match(r"^summary:(.*)$", zapstore_yaml, "Zapstore summary")
+    match = re.fullmatch(r' +"([^"\\]*)" *', line)
+    if match is None:
+        fail("zapstore.yaml summary must be one double-quoted string without escapes or comments")
+    return match.group(1)
+
+
 def read_png(image: Path) -> tuple[int, int, int, int, bytes]:
     """Validate the complete non-interlaced RGB/RGBA store export."""
     payload = image.read_bytes()
@@ -252,6 +265,8 @@ def main() -> None:
         fail("store title must contain 1-30 characters")
     if not summary or len(summary) > 80:
         fail("short description must contain 1-80 characters")
+    if zapstore_summary(zapstore_yaml) != summary:
+        fail("zapstore.yaml summary must match short_description.txt")
     if not description or len(description) > 4000:
         fail("full description must contain 1-4000 characters")
     if "https://www.whitenoise.chat/privacy" not in description:

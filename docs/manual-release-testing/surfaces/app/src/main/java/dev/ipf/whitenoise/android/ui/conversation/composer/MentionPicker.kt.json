@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
         "anchor": "fun MentionPicker(",
         "test_ids": [
-          "CON-001"
+          "CON-001",
+          "NCH-012"
         ]
       },
       {

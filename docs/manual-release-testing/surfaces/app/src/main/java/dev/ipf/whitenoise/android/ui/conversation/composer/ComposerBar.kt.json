@@ -148,6 +148,14 @@
         ]
       },
       {
+        "surface": "Emoji and Plus are scoped to the draft that opened them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "val draftOverlays = rememberComposerDraftOverlays",
+        "test_ids": [
+          "DIC-027"
+        ]
+      },
+      {
         "surface": "Automatic height estimate is read only when sizing uses it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
         "anchor": "if (sizingEstimateNeeded) automaticLayoutEstimate",
@@ -165,9 +173,9 @@
         ]
       },
       {
-        "surface": "Keyboard animation frames reach the composer through derived heights",
+        "surface": "Live input-pane heights reach the composer during measurement",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "val renderedEmojiPaneHeight by remember(currentImePaneHeight)",
+        "anchor": "val liveMaximumComposerHeight =",
         "test_ids": [
           "CON-010",
           "CON-013"

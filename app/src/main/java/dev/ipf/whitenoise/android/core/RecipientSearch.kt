@@ -41,6 +41,8 @@ object RecipientSearch {
         val searchProfile: UserProfileMetadataFfi? = null,
         /** Social distance from the active account; 255 means off-graph discovery. */
         val searchRadius: UByte? = null,
+        /** The profile field live discovery matched, so an engine key hit ranks as a key. */
+        val searchMatchedField: MatchedFieldFfi? = null,
         val isFollowing: Boolean = false,
     )
 
@@ -51,8 +53,10 @@ object RecipientSearch {
      * caller can pre-sort by recency.
      *
      * - Blank query: every remaining candidate, in input order.
-     * - Non-blank query: display-name substring matches only, prefix matches
-     *   before contained (stable within each).
+     * - Non-blank query: rows matching a name, NIP-05, a key prefix of at least
+     *   four characters, or an engine match, ranked by [PeoplePickerRanking]:
+     *   exact name, name or username prefix, name or username substring, other
+     *   directory matches, then key-only rows (stable within each tier, #4480).
      */
     fun browse(
         query: String,
@@ -69,32 +73,58 @@ object RecipientSearch {
         val excluded = excludeAccountIdHexes.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
         val preMatched = preMatchedAccountIdHexes.mapTo(HashSet()) { it.normalized() }
         val seen = HashSet<String>()
-        val prefix = ArrayList<Candidate>()
-        val contained = ArrayList<Candidate>()
-        for (candidate in candidates) {
-            val hex = candidate.accountIdHex.trim().lowercase(Locale.ROOT)
-            if (hex.isEmpty()) continue
-            if (active != null && hex == active) continue
-            if (hex in excluded) continue
-            if (!seen.add(hex)) continue
-            if (needle.isEmpty()) {
-                prefix.add(candidate)
-                continue
+        val eligible =
+            candidates.filter { candidate ->
+                val hex = candidate.accountIdHex.trim().lowercase(Locale.ROOT)
+                hex.isNotEmpty() && (active == null || hex != active) && hex !in excluded && seen.add(hex)
             }
-            val names =
-                listOfNotNull(
-                    candidate.displayName,
-                    candidate.searchProfile?.displayName,
-                    candidate.searchProfile?.name,
-                ).map(::folded)
-            when {
-                names.any { it.startsWith(needle) } -> prefix.add(candidate)
-                names.any { it.contains(needle) } -> contained.add(candidate)
-                matchesIdentity(candidate, needle) -> contained.add(candidate)
-                hex in preMatched -> contained.add(candidate)
-            }
+        if (needle.isEmpty()) return eligible
+        return PeoplePickerRanking.ranked(eligible) { candidate ->
+            matchTier(candidate, needle, candidate.accountIdHex.normalized() in preMatched)
         }
-        return prefix + contained
+    }
+
+    /**
+     * The ranking tier [candidate] reaches for the folded [needle], or null when
+     * no supported field matches. A key shown as the fallback label matches as a
+     * key and a NIP-05 local part counts as a username. An engine match on profile
+     * text ranks as another match and one on a key field as a key; any other engine
+     * match ranks as another match only when no local key signal applies, so a name
+     * field whose value is the person's own key still ranks as a key.
+     */
+    private fun matchTier(
+        candidate: Candidate,
+        needle: String,
+        preMatched: Boolean,
+    ): PeoplePickerRanking.Tier? {
+        val keys = listOf(candidate.npub, candidate.accountIdHex)
+        // Trust the engine's field only where Android cannot judge the match itself: profile text it
+        // cannot read, and interior key substrings. Names and NIP-05 are judged by the checks below.
+        val engineField = candidate.searchMatchedField?.takeIf { preMatched }
+        val engineTextHit = engineField == MatchedFieldFfi.ABOUT
+        val engineKeyHit = engineField in ENGINE_KEY_FIELDS
+        val (keyLabels, names) =
+            listOfNotNull(
+                candidate.displayName,
+                candidate.searchProfile?.displayName,
+                candidate.searchProfile?.name,
+            ).map(::folded)
+                .partition { PeoplePickerRanking.isKeyLabel(it, candidate.npub, candidate.accountIdHex) }
+        val nip05 = candidate.searchProfile?.nip05?.let(::folded)
+        val username = nip05?.substringBefore('@')?.takeIf { nip05.contains('@') }
+        // A local key prefix must be long enough to identify someone.
+        val keyPrefixMatches =
+            needle.length >= MIN_IDENTITY_QUERY_LENGTH &&
+                keys.any { it.lowercase(Locale.ROOT).startsWith(needle) }
+        return PeoplePickerRanking.nameTier(needle, names, listOfNotNull(username))
+            ?: when {
+                // A confirmed engine match on profile text outranks a local key hit.
+                nip05?.contains(needle) == true || engineTextHit -> PeoplePickerRanking.Tier.OtherMatch
+                keyLabels.any { it.contains(needle) } || keyPrefixMatches || engineKeyHit ->
+                    PeoplePickerRanking.Tier.KeyOnly
+                preMatched -> PeoplePickerRanking.Tier.OtherMatch
+                else -> null
+            }
     }
 
     /** Merge streamed discovery with known people without losing local chat provenance. */
@@ -116,6 +146,7 @@ object RecipientSearch {
                     candidate.copy(
                         searchProfile = remote.searchProfile,
                         searchRadius = remote.searchRadius,
+                        searchMatchedField = remote.searchMatchedField,
                         isFollowing = remote.isFollowing,
                     )
                 } ?: candidate
@@ -171,6 +202,7 @@ object RecipientSearch {
                 npub = result.npub,
                 searchProfile = result.profile,
                 searchRadius = result.radius,
+                searchMatchedField = result.matchedField,
                 isFollowing = result.isFollowedBySearcher,
             )
         }
@@ -204,24 +236,6 @@ object RecipientSearch {
         return browse(query, candidates, activeAccountIdHex)
     }
 
-    private fun matchesIdentity(
-        candidate: Candidate,
-        needle: String,
-    ): Boolean {
-        val nip05Matches =
-            candidate.searchProfile
-                ?.nip05
-                ?.let(::folded)
-                ?.contains(needle) == true
-        val identityPrefixMatches =
-            needle.length >= MIN_IDENTITY_QUERY_LENGTH &&
-                (
-                    candidate.npub.lowercase(Locale.ROOT).startsWith(needle) ||
-                        candidate.accountIdHex.lowercase(Locale.ROOT).startsWith(needle)
-                )
-        return nip05Matches || identityPrefixMatches
-    }
-
     private fun matchQualityRank(quality: MatchQualityFfi): Int =
         when (quality) {
             MatchQualityFfi.EXACT -> 0
@@ -248,6 +262,7 @@ object RecipientSearch {
             .lowercase(Locale.ROOT)
 
     private const val MIN_IDENTITY_QUERY_LENGTH = 4
+    private val ENGINE_KEY_FIELDS = setOf(MatchedFieldFfi.NPUB, MatchedFieldFfi.PUBKEY)
     private const val MATCHED_FIELD_ABOUT_RANK = 3
     private const val MATCHED_FIELD_NPUB_RANK = 4
     private const val MATCHED_FIELD_PUBKEY_RANK = 5

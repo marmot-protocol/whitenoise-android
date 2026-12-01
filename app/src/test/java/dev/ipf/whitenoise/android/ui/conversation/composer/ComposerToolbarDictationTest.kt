@@ -6,9 +6,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -24,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -63,6 +69,8 @@ class ComposerToolbarDictationTest {
     private lateinit var text: ComposerTextState
     private var storedDraft = TextFieldValue()
     private var storedRevision = 0L
+    private var owner by mutableStateOf(DICTATION_ACCOUNT to DICTATION_CHAT)
+    private val replacementDraft = TextFieldValue("Replacement draft")
     private val platform = ListeningPlatform()
     private var cameraCalls = 0
     private var leaves = 0
@@ -169,12 +177,16 @@ class ComposerToolbarDictationTest {
     }
 
     /**
-     * A pinned Emoji opens the picker while dictation runs, and its emoji joins the draft without ending the dictation,
+     * A right-side Emoji opens the picker during dictation, and its emoji joins the draft without ending the dictation,
      * while Camera and the picker's exits to other screens stay unavailable.
      */
     @Test
-    fun pinnedEmojiAddsToTheDraftWhileDictationRuns() {
-        val controller = renderDictating(listOf(ComposerShortcut.Emoji, ComposerShortcut.Camera))
+    fun rightPinnedEmojiAddsToTheDraftWhileDictationRuns() {
+        val controller =
+            renderDictating(
+                shortcuts = listOf(ComposerShortcut.Emoji, ComposerShortcut.Camera),
+                rightShortcuts = setOf(ComposerShortcut.Emoji),
+            )
         try {
             composeRule.onNodeWithContentDescription(context.getString(R.string.attachment_camera)).assertIsNotEnabled()
             composeRule
@@ -227,6 +239,69 @@ class ComposerToolbarDictationTest {
         }
     }
 
+    /** An emoji touch started in the old chat cannot finish in the next chat. */
+    @Test
+    fun pickerTapCannotEditAfterChatSwitch() = assertRetiredPickerCannotEdit(DICTATION_ACCOUNT to "another-chat")
+
+    /** A change of account also retires the picker when the conversation key is otherwise the same. */
+    @Test
+    fun pickerTapCannotEditAfterAccountSwitch() = assertRetiredPickerCannotEdit("another-account" to DICTATION_CHAT)
+
+    /** Switches owners during a real touch gesture, then confirms a fresh picker edits the replacement draft. */
+    private fun assertRetiredPickerCannotEdit(nextOwner: Pair<String, String>) {
+        val controller = renderDictating(listOf(ComposerShortcut.Emoji))
+        try {
+            composeRule.onNodeWithContentDescription(context.getString(R.string.open_emoji_picker)).performClick()
+            grinningFace().assertIsEnabled().performTouchInput { down(center) }
+            composeRule.runOnIdle { owner = nextOwner }
+            composeRule.onRoot().performTouchInput { up() }
+
+            composeRule.onNodeWithTag(EMOJI_PICKER_GRID_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
+            assertEquals(replacementDraft, text.valueState.value)
+            assertEquals("", storedDraft.text)
+
+            composeRule.onNodeWithContentDescription(context.getString(R.string.open_emoji_picker)).performClick()
+            pickGrinningFace()
+            assertEquals("😀Replacement draft", text.valueState.value.text)
+            assertEquals("", storedDraft.text)
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /** A selected overflow action still waiting for popup exit cannot open the next account’s picker. */
+    @Test
+    fun overflowEmojiCannotOpenAfterAccountSwitch() {
+        val controller = renderDictating(listOf(ComposerShortcut.More))
+        try {
+            composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+            val action = clickAction(composeRule.onNodeWithTag("conversation.attachment.menu.emoji"))
+            composeRule.mainClock.autoAdvance = false
+            composeRule.runOnIdle {
+                action()
+                owner = "another-account" to DICTATION_CHAT
+            }
+            composeRule.mainClock.autoAdvance = true
+
+            composeRule.onNodeWithTag("conversation.attachment.menu").assertDoesNotExist()
+            composeRule.onNodeWithTag(EMOJI_PICKER_GRID_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
+            assertEquals(replacementDraft, text.valueState.value)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            controller.cancel()
+        }
+    }
+
+    /** Captures an attached action so the test can accept it and switch drafts in the same UI turn. */
+    private fun clickAction(node: SemanticsNodeInteraction): () -> Boolean =
+        checkNotNull(
+            node
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .config[SemanticsActions.OnClick]
+                .action,
+        )
+
     /** Captures the short active dictation row with its Emoji entry as `composer_dictation_short_emoji_[name]`. */
     private fun captureShortRow(
         name: String,
@@ -261,13 +336,18 @@ class ComposerToolbarDictationTest {
         shortcuts: List<ComposerShortcut>,
         height: Int = 780,
         style: RowStyle = RowStyle(),
+        rightShortcuts: Set<ComposerShortcut> = ComposerToolbarSettings().rightShortcuts,
     ): ConversationDictationController {
-        saveToolbar(ComposerToolbarSettings(shortcuts, ComposerToolbarLayout.AlwaysExpanded))
+        saveToolbar(ComposerToolbarSettings(shortcuts, ComposerToolbarLayout.AlwaysExpanded, rightShortcuts))
         val controller = listeningController()
+        val appState = emptyAppState()
         composeRule.setContent {
-            val presentation = controller.completionRevision(DICTATION_ACCOUNT, DICTATION_CHAT)
-            val ownerKey = composerDraftOwnerKey(DICTATION_ACCOUNT, DICTATION_CHAT)
-            text = rememberComposerTextState(ownerKey, storedDraft, presentation)
+            val (account, chat) = owner
+            val dictationOrigin = account == DICTATION_ACCOUNT && chat == DICTATION_CHAT
+            val presentation = controller.completionRevision(account, chat)
+            val ownerKey = composerDraftOwnerKey(account, chat)
+            val initial = if (dictationOrigin) storedDraft else replacementDraft
+            text = rememberComposerTextState(ownerKey, initial, presentation)
             CompositionLocalProvider(LocalLayoutDirection provides style.direction) {
                 WhiteNoiseTheme(darkTheme = style.dark, fontScale = style.fontScale) {
                     Surface {
@@ -276,30 +356,33 @@ class ComposerToolbarDictationTest {
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             ComposerBar(
-                                appState = emptyAppState(),
+                                appState = appState,
                                 replyingTo = null,
                                 messageTextCopy = MessageTextCopy.Default,
                                 onCancelReply = {},
                                 onSend = { _, _ -> },
                                 onCaptureFromCamera = { cameraCalls++ },
-                                initialDraft = storedDraft,
+                                initialDraft = initial,
                                 onDraftChange =
                                     conversationDictationDraftWriter(
                                         controller,
-                                        DICTATION_ACCOUNT,
-                                        DICTATION_CHAT,
+                                        account,
+                                        chat,
                                         presentation,
                                     ) { value, changed ->
-                                        storedDraft = value
-                                        if (changed) storedRevision += 1
+                                        if (dictationOrigin) {
+                                            storedDraft = value
+                                            if (changed) storedRevision += 1
+                                        }
                                     },
                                 draftKey = ownerKey,
-                                draftAccountRef = DICTATION_ACCOUNT,
-                                draftGroupIdHex = DICTATION_CHAT,
+                                draftAccountRef = account,
+                                draftGroupIdHex = chat,
                                 dictationController = controller,
-                                dictationAccountRef = DICTATION_ACCOUNT,
-                                dictationGroupIdHex = DICTATION_CHAT,
+                                dictationAccountRef = account,
+                                dictationGroupIdHex = chat,
                                 textState = text,
+                                recentEmojis = listOf("😀"),
                                 onBrowseEmojiSets = { leaves++ },
                                 onOpenEmojiSettings = { leaves++ },
                             )
@@ -312,12 +395,12 @@ class ComposerToolbarDictationTest {
         return controller
     }
 
-    /** Waits for the picker's emoji to load, then picks the grinning face. */
+    /** Selects the seeded recent emoji before any matching catalog items. */
+    private fun grinningFace(): SemanticsNodeInteraction = composeRule.onAllNodesWithText("😀").onFirst()
+
+    /** Picks the grinning face and lets the draft update. */
     private fun pickGrinningFace() {
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("😀").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onAllNodesWithText("😀").onFirst().performClick()
+        grinningFace().performClick()
         composeRule.waitForIdle()
     }
 
