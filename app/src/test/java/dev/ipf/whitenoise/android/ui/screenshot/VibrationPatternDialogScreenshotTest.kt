@@ -1,11 +1,9 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
@@ -41,12 +39,11 @@ class VibrationPatternDialogScreenshotTest {
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            val density = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
+                // The dialog window has its own density, so text scales through the theme's typography.
+                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
                     VibrationPatternDialog(
                         currentPattern = ConversationVibrationPattern.SHORT,
                         onDismiss = {},

@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,6 +24,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.previewConversationVibration
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
@@ -41,7 +44,8 @@ internal fun VibrationPatternDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.vibration_pattern)) },
         text = {
-            Column {
+            // At 200% text in a short window the choices outgrow the dialog, so the body scrolls like ChoiceDialog.
+            Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.vibration_pattern_description),
                     style = MaterialTheme.typography.bodyMedium,

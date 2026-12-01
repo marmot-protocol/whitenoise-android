@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -106,7 +105,8 @@ internal fun ShareChatPickerAccountSheetContent(
 
 /**
  * Shows a sending identity on the shared [PersonRow] with its public profile, keeping own-account avatars public.
- * The whole row is one radio target and the current account carries a trailing check.
+ * The whole row is one radio target, so its key text copies without a focus stop of its own, and the current account
+ * carries a trailing check.
  */
 @Composable
 private fun ShareChatPickerAccountItem(
@@ -130,8 +130,9 @@ private fun ShareChatPickerAccountItem(
         avatarDomain = AvatarImageLoader.publicProfiles(),
         publicKey = key.publicKey,
         publicKeyInTitle = key.inTitle,
-        modifier =
-            Modifier.selectable(selected = selected, role = Role.RadioButton) { onChooseAccount(account.label) },
+        selectionState = selected,
+        role = Role.RadioButton,
+        onClick = { onChooseAccount(account.label) },
         trailing =
             if (selected) {
                 { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }

@@ -60,6 +60,8 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  * [publicKeyCopyEnabled] defaults to [enabled]; a row that refuses selection can still offer its key for copying,
  * and then the key takes its own keyboard focus, since the disabled row cannot. A row without [onClick] is read-only.
  * [nativeDestination] registers the card as an outlined destination of the settings card morph.
+ * [role] overrides the clickable row's role, such as [Role.RadioButton] for a single choice; by default the row is a
+ * button, or a checkbox when it has a [selectionState].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,11 +92,13 @@ internal fun PersonRow(
     secondaryContent: (@Composable () -> Unit)? = null,
     avatarDomain: MediaTrustDomain = MediaTrustDomain.Unique,
     nativeDestination: String? = null,
+    role: Role? = null,
 ) {
     val followed = isFollowedPerson(isFollowed, followedAccount)
     val followedStateDescription = if (followed) stringResource(R.string.user_search_you_follow) else null
     // The key takes its own focus stop only when the row offers none, so a selectable row keeps one stop.
     val keyFocusable = publicKeyCopyEnabled && (onClick == null || !enabled)
+    val clickRole = role ?: if (selectionState == null) Role.Button else Role.Checkbox
     val shapes =
         if (segmented) WhiteNoiseListItemDefaults.segmentedShapes(index, count) else WhiteNoiseListItemDefaults.shapes()
     val surface = if (segmented) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent
@@ -179,7 +183,7 @@ internal fun PersonRow(
                 shapes = shapes,
                 colors = colors,
                 modifier =
-                    rowModifier.semantics { role = if (selectionState == null) Role.Button else Role.Checkbox },
+                    rowModifier.semantics { this.role = clickRole },
                 leadingContent = leading,
                 supportingContent = supporting,
                 trailingContent = trailing,

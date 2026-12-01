@@ -80,10 +80,10 @@ class ForwardMessageSheetCoverageTest {
         assertTrue("remember(dataSource.targets, dataSource.targetsRevision, originGroupIdHex)" in content)
         assertTrue("ErrorContent(" in targetList && "InlineErrorBanner(" in targetList)
         assertTrue("onRetry = retryLoad" in targetList)
-        // Forward draws the share picker's person row, which exports the selected state on the row itself.
+        // Forward draws the share picker's person row, whose checkbox target exports the selected state.
         assertTrue("ShareTargetRow(" in targetRow && "selected = selected" in targetRow)
         assertTrue(
-            "Modifier.semantics { this.selected = selected }" in
+            "selectionState = selected" in
                 sourceFile("ui/share/ShareTargetRow.kt").readText().functionBody("ShareTargetRow"),
         )
     }
