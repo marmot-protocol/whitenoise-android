@@ -33,35 +33,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.NPUB_PREFIX
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
+import dev.ipf.whitenoise.android.core.isPublicKeyLabel
 
 private const val PUBLIC_KEY_REVEAL_START_ALPHA = 0.65f
 private const val PUBLIC_KEY_REVEAL_DURATION_MILLIS = 160
-private const val MIN_ABBREVIATION_HEAD = 8
-private const val MIN_ABBREVIATION_TAIL = 4
-private val ELLIPSIS_PATTERN = Regex("…|\\.\\.\\.")
 
 /**
  * True when [name] is [npub] itself or an abbreviation of exactly that key, such as `npub1abcdefg…wxyz`, rather than
  * a person's name. Only this key's own beginning and end qualify, so a human name that merely starts with `npub1`
- * keeps its place (#3565).
+ * keeps its place (#3565). The rule lives in core so the people pickers rank such labels as keys (#4480).
  */
 internal fun abbreviatesPublicKey(
     name: String,
     npub: String,
-): Boolean {
-    val value = name.trim()
-    val parts = value.split(ELLIPSIS_PATTERN)
-    val abbreviation =
-        parts.size == 2 &&
-            parts[0].length >= MIN_ABBREVIATION_HEAD &&
-            parts[1].length >= MIN_ABBREVIATION_TAIL &&
-            parts[0].startsWith(NPUB_PREFIX) &&
-            npub.startsWith(parts[0]) &&
-            npub.endsWith(parts[1])
-    return npub.isNotBlank() && value.isNotEmpty() && (value == npub || abbreviation)
-}
+): Boolean = isPublicKeyLabel(name, npub)
 
 /** Reflow immediately, then fade in the grouped text without animating parent layout constraints. */
 @Composable

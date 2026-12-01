@@ -111,8 +111,8 @@ internal fun <T> rankedTransferAdminCandidates(
     return PeoplePickerRanking.ranked(candidates) { member ->
         val name = displayName(member)
         val keys = listOf(npub(member), accountIdHex(member))
-        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, keys)
-        PeoplePickerRanking.nameTier(needle, if (nameIsKey) emptyList() else listOf(name))
+        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, npub = keys.first(), accountIdHex = keys.last())
+        PeoplePickerRanking.nameTier(needle, if (nameIsKey) emptyList() else listOf(name), ignoreCase = true)
             ?: PeoplePickerRanking.Tier.KeyOnly.takeIf {
                 (nameIsKey && name.contains(needle, ignoreCase = true)) ||
                     keys.any { it.contains(needle, ignoreCase = true) }

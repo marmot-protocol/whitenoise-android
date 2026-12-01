@@ -28,53 +28,51 @@ internal object PeoplePickerRanking {
         KeyOnly,
     }
 
-    private val ELLIPSES = listOf("...", "…")
-
     /**
      * The strongest name tier for [needle] across [names] and [usernames], or
-     * null when none of them match. Comparison ignores case, and callers apply
-     * any other folding (such as accents) to every argument before calling.
+     * null when none of them match. Callers normalize every argument the way
+     * their picker already does (lowercase, accent folding) and compare exactly;
+     * only a picker that already ignored case passes [ignoreCase], so ranking
+     * never widens a picker's matching rules (`ipek` must not match `ıpek`).
      *
      * Only a name can be an exact match; an exact username counts as a prefix.
      * Pass `matchUsernameSubstrings = false` for pickers that only accept
-     * username prefixes, so ranking never widens their matching rules.
+     * username prefixes.
      */
     fun nameTier(
         needle: String,
         names: Collection<String>,
         usernames: Collection<String> = emptyList(),
         matchUsernameSubstrings: Boolean = true,
+        ignoreCase: Boolean = false,
     ): Tier? {
         if (needle.isEmpty()) return null
         val realNames = names.filter(String::isNotEmpty)
         val realUsernames = usernames.filter(String::isNotEmpty)
         return when {
-            realNames.any { it.equals(needle, ignoreCase = true) } -> Tier.ExactName
-            realNames.any { it.startsWith(needle, ignoreCase = true) } -> Tier.NamePrefix
-            realUsernames.any { it.startsWith(needle, ignoreCase = true) } -> Tier.NamePrefix
-            realNames.any { it.contains(needle, ignoreCase = true) } -> Tier.NameSubstring
-            matchUsernameSubstrings && realUsernames.any { it.contains(needle, ignoreCase = true) } ->
+            realNames.any { it.equals(needle, ignoreCase) } -> Tier.ExactName
+            realNames.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
+            realUsernames.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
+            realNames.any { it.contains(needle, ignoreCase) } -> Tier.NameSubstring
+            matchUsernameSubstrings && realUsernames.any { it.contains(needle, ignoreCase) } ->
                 Tier.NameSubstring
             else -> null
         }
     }
 
     /**
-     * Whether [label] is one of [keys] or an abbreviation of one (`npub1abc…wxyz`),
-     * as pickers display when a person has no published name. Such a label is a
-     * key, not a name, so a match on it ranks as [Tier.KeyOnly]. A name that only
-     * starts with `npub1` but is not cut from the row's own key stays a name.
+     * Whether [label] is the row's own key: its [npub] or an abbreviation cut
+     * from it (`npub1abc…wxyz`, see [isPublicKeyLabel]), or its [accountIdHex].
+     * Pickers show such a label when a person has no published name, so a match
+     * on it ranks as [Tier.KeyOnly]. A name that only looks like a key stays a name.
      */
     fun isKeyLabel(
         label: String,
-        keys: Collection<String>,
-    ): Boolean {
-        val trimmed = label.trim()
-        if (trimmed.isEmpty()) return false
-        return keys.any { key ->
-            key.isNotEmpty() && (trimmed.equals(key, ignoreCase = true) || abbreviates(trimmed, key))
-        }
-    }
+        npub: String,
+        accountIdHex: String,
+    ): Boolean =
+        isPublicKeyLabel(label, npub) ||
+            (accountIdHex.isNotEmpty() && label.trim().equals(accountIdHex, ignoreCase = true))
 
     /**
      * The rows of [items] that [tierOf] places in a tier, strongest tier first.
@@ -92,19 +90,4 @@ internal object PeoplePickerRanking {
         }
         return buckets.flatMap { it }
     }
-
-    private fun abbreviates(
-        label: String,
-        key: String,
-    ): Boolean =
-        ELLIPSES.any { ellipsis ->
-            val at = label.indexOf(ellipsis)
-            if (at <= 0) return@any false
-            val head = label.substring(0, at)
-            val tail = label.substring(at + ellipsis.length)
-            tail.isNotEmpty() &&
-                head.length + tail.length < key.length &&
-                key.startsWith(head, ignoreCase = true) &&
-                key.endsWith(tail, ignoreCase = true)
-        }
 }

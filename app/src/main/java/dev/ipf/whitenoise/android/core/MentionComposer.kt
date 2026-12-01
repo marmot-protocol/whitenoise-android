@@ -131,7 +131,7 @@ object MentionComposer {
         loweredQuery: String,
     ): PeoplePickerRanking.Tier? {
         val name = candidate.displayName.lowercase(Locale.ROOT)
-        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, listOf(candidate.npub, candidate.accountIdHex))
+        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, candidate.npub, candidate.accountIdHex)
         val nip05Local = candidate.nip05?.substringBefore('@')?.lowercase(Locale.ROOT)
         PeoplePickerRanking
             .nameTier(

@@ -41,6 +41,8 @@ object RecipientSearch {
         val searchProfile: UserProfileMetadataFfi? = null,
         /** Social distance from the active account; 255 means off-graph discovery. */
         val searchRadius: UByte? = null,
+        /** The profile field live discovery matched, so an engine key hit ranks as a key. */
+        val searchMatchedField: MatchedFieldFfi? = null,
         val isFollowing: Boolean = false,
     )
 
@@ -85,7 +87,8 @@ object RecipientSearch {
     /**
      * The ranking tier [candidate] reaches for the folded [needle], or null when
      * no supported field matches. A key shown as the fallback label matches as a
-     * key, and a NIP-05 local part counts as a username.
+     * key, a NIP-05 local part counts as a username, and an engine match on a key
+     * field ranks as a key.
      */
     private fun matchTier(
         candidate: Candidate,
@@ -93,13 +96,14 @@ object RecipientSearch {
         preMatched: Boolean,
     ): PeoplePickerRanking.Tier? {
         val keys = listOf(candidate.npub, candidate.accountIdHex)
+        val engineKeyMatch = candidate.searchMatchedField in ENGINE_KEY_FIELDS
         val (keyLabels, names) =
             listOfNotNull(
                 candidate.displayName,
                 candidate.searchProfile?.displayName,
                 candidate.searchProfile?.name,
             ).map(::folded)
-                .partition { PeoplePickerRanking.isKeyLabel(it, keys) }
+                .partition { PeoplePickerRanking.isKeyLabel(it, candidate.npub, candidate.accountIdHex) }
         val nip05 = candidate.searchProfile?.nip05?.let(::folded)
         val username = nip05?.substringBefore('@')?.takeIf { nip05.contains('@') }
         // A local key prefix must be long enough to identify someone.
@@ -111,6 +115,7 @@ object RecipientSearch {
                 nip05?.contains(needle) == true -> PeoplePickerRanking.Tier.OtherMatch
                 keyLabels.any { it.contains(needle) } -> PeoplePickerRanking.Tier.KeyOnly
                 keyPrefixMatches -> PeoplePickerRanking.Tier.KeyOnly
+                preMatched && engineKeyMatch -> PeoplePickerRanking.Tier.KeyOnly
                 preMatched -> PeoplePickerRanking.Tier.OtherMatch
                 else -> null
             }
@@ -135,6 +140,7 @@ object RecipientSearch {
                     candidate.copy(
                         searchProfile = remote.searchProfile,
                         searchRadius = remote.searchRadius,
+                        searchMatchedField = remote.searchMatchedField,
                         isFollowing = remote.isFollowing,
                     )
                 } ?: candidate
@@ -190,6 +196,7 @@ object RecipientSearch {
                 npub = result.npub,
                 searchProfile = result.profile,
                 searchRadius = result.radius,
+                searchMatchedField = result.matchedField,
                 isFollowing = result.isFollowedBySearcher,
             )
         }
@@ -249,6 +256,7 @@ object RecipientSearch {
             .lowercase(Locale.ROOT)
 
     private const val MIN_IDENTITY_QUERY_LENGTH = 4
+    private val ENGINE_KEY_FIELDS = setOf(MatchedFieldFfi.NPUB, MatchedFieldFfi.PUBKEY)
     private const val MATCHED_FIELD_ABOUT_RANK = 3
     private const val MATCHED_FIELD_NPUB_RANK = 4
     private const val MATCHED_FIELD_PUBKEY_RANK = 5

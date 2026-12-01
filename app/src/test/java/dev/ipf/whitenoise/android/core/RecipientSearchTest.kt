@@ -481,6 +481,36 @@ class RecipientSearchTest {
         assertEquals(RecipientSearch.Source.InDm, refreshed.first().source)
     }
 
+    /** A followed engine hit on an interior key substring ranks as a key, below an engine hit on profile text. */
+    @Test
+    fun engineKeyFieldMatchRanksBelowOtherEngineMatches() {
+        val aboutHex = "e".repeat(64)
+        val keyHex = "1" + "dada" + "1".repeat(59)
+        val discovered =
+            RecipientSearch.discoveredCandidates(
+                listOf(
+                    searchResult(
+                        aboutHex,
+                        radius = 2u,
+                        quality = MatchQualityFfi.CONTAINS,
+                        field = MatchedFieldFfi.ABOUT,
+                    ),
+                    searchResult(
+                        keyHex,
+                        radius = 1u,
+                        quality = MatchQualityFfi.CONTAINS,
+                        followed = true,
+                        field = MatchedFieldFfi.PUBKEY,
+                    ),
+                ),
+            )
+
+        val matches = RecipientSearch.mergeAndBrowse("dada", emptyList(), discovered, activeAccountIdHex = null)
+
+        assertEquals(listOf(keyHex, aboutHex), discovered.map { it.accountIdHex })
+        assertEquals(listOf(aboutHex, keyHex), matches.map { it.accountIdHex })
+    }
+
     /** Builds directory matches whose social distance and direct-follow state vary independently. */
     private fun searchResult(
         hex: String,
@@ -488,12 +518,13 @@ class RecipientSearchTest {
         quality: MatchQualityFfi,
         profile: UserProfileMetadataFfi? = profile(displayName = "Person"),
         followed: Boolean = false,
+        field: MatchedFieldFfi = MatchedFieldFfi.DISPLAY_NAME,
     ) = UserDirectorySearchResultFfi(
         accountIdHex = hex,
         npub = "npub1${hex.lowercase()}",
         radius = radius,
         isFollowedBySearcher = followed,
-        matchedField = MatchedFieldFfi.DISPLAY_NAME,
+        matchedField = field,
         matchQuality = quality,
         providerRank = null,
         profile = profile,

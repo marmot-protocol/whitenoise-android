@@ -57,6 +57,15 @@ class MentionComposerRankingTest {
         assertEquals(listOf(dotted, labelled), MentionComposer.filter("...n", listOf(labelled, dotted)))
     }
 
+    /** Ranking keeps the existing lowercase comparison, so `ipek` finds Ipek but not a dotless `ıpek`. */
+    @Test
+    fun rankingDoesNotWidenCaseMatching() {
+        val ipek = person("a1", "Ipek", body = "w")
+        val dotless = person("a2", "\u0131pek", body = "x")
+
+        assertEquals(listOf(ipek), MentionComposer.filter("ipek", listOf(dotless, ipek)))
+    }
+
     /** Ties keep the caller's recency order, and a blank query keeps every row in order. */
     @Test
     fun tiesAndBlankQueriesKeepInputOrder() {

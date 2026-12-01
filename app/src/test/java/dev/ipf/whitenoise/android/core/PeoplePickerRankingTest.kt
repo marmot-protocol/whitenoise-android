@@ -11,56 +11,65 @@ import org.junit.Test
 class PeoplePickerRankingTest {
     private val npub = "npub1" + "q".repeat(58)
 
-    /** An equal name is the strongest tier, ignoring case. */
+    /** An equal name is the strongest tier. */
     @Test
     fun exactNameIsTheTopTier() {
-        assertEquals(Tier.ExactName, PeoplePickerRanking.nameTier("nora", listOf("Nora")))
+        assertEquals(Tier.ExactName, PeoplePickerRanking.nameTier("nora", listOf("nora")))
     }
 
     /** A name or username that starts with the query ranks as a prefix, and an exact username is only a prefix. */
     @Test
     fun nameAndUsernamePrefixesShareTheSecondTier() {
-        assertEquals(Tier.NamePrefix, PeoplePickerRanking.nameTier("no", listOf("Nora")))
-        assertEquals(Tier.NamePrefix, PeoplePickerRanking.nameTier("no", listOf("Zed"), listOf("nora")))
-        assertEquals(Tier.NamePrefix, PeoplePickerRanking.nameTier("nora", listOf("Zed"), listOf("nora")))
+        assertEquals(Tier.NamePrefix, PeoplePickerRanking.nameTier("no", listOf("nora")))
+        assertEquals(Tier.NamePrefix, PeoplePickerRanking.nameTier("no", listOf("zed"), listOf("nora")))
+        assertEquals(Tier.NamePrefix, PeoplePickerRanking.nameTier("nora", listOf("zed"), listOf("nora")))
     }
 
     /** Substrings rank below prefixes, and a picker can opt out of username substrings. */
     @Test
     fun substringsAreTheThirdTierAndUsernameSubstringsCanBeDisabled() {
-        assertEquals(Tier.NameSubstring, PeoplePickerRanking.nameTier("n", listOf("Anna")))
-        assertEquals(Tier.NameSubstring, PeoplePickerRanking.nameTier("nn", listOf("Zed"), listOf("anna")))
+        assertEquals(Tier.NameSubstring, PeoplePickerRanking.nameTier("n", listOf("anna")))
+        assertEquals(Tier.NameSubstring, PeoplePickerRanking.nameTier("nn", listOf("zed"), listOf("anna")))
         assertNull(
-            PeoplePickerRanking.nameTier("nn", listOf("Zed"), listOf("anna"), matchUsernameSubstrings = false),
+            PeoplePickerRanking.nameTier("nn", listOf("zed"), listOf("anna"), matchUsernameSubstrings = false),
         )
+    }
+
+    /** Comparison is exact unless the picker already ignored case, so `ipek` never matches a dotless `ıpek`. */
+    @Test
+    fun comparisonOnlyIgnoresCaseWhenThePickerAlreadyDid() {
+        assertNull(PeoplePickerRanking.nameTier("ipek", listOf("\u0131pek")))
+        assertNull(PeoplePickerRanking.nameTier("nora", listOf("Nora")))
+        assertEquals(Tier.ExactName, PeoplePickerRanking.nameTier("NORA", listOf("Nora"), ignoreCase = true))
     }
 
     /** The strongest tier across several aliases wins, and blank inputs never match. */
     @Test
     fun strongestAliasWinsAndBlanksNeverMatch() {
-        assertEquals(Tier.ExactName, PeoplePickerRanking.nameTier("nora", listOf("Annora", "nora")))
-        assertNull(PeoplePickerRanking.nameTier("", listOf("Nora")))
+        assertEquals(Tier.ExactName, PeoplePickerRanking.nameTier("nora", listOf("annora", "nora")))
+        assertNull(PeoplePickerRanking.nameTier("", listOf("nora")))
         assertNull(PeoplePickerRanking.nameTier("n", listOf(""), listOf("")))
     }
 
     /** A full key or a fallback abbreviation of the row's own key is a key, not a name. */
     @Test
     fun keyFallbackLabelsAreKeys() {
-        val keys = listOf(npub, "ab".repeat(32))
-        assertTrue(PeoplePickerRanking.isKeyLabel(npub.uppercase(), keys))
-        assertTrue(PeoplePickerRanking.isKeyLabel(IdentityFormatter.short(npub, prefix = 10, suffix = 8), keys))
-        assertTrue(PeoplePickerRanking.isKeyLabel("npub1qqqqq…qqqq", keys))
-        assertTrue(PeoplePickerRanking.isKeyLabel("ab".repeat(32), keys))
+        val hex = "ab".repeat(32)
+        assertTrue(PeoplePickerRanking.isKeyLabel(npub, npub, hex))
+        assertTrue(PeoplePickerRanking.isKeyLabel(IdentityFormatter.short(npub, prefix = 10, suffix = 8), npub, hex))
+        assertTrue(PeoplePickerRanking.isKeyLabel("npub1qqqqq\u2026qqqq", npub, hex))
+        assertTrue(PeoplePickerRanking.isKeyLabel(hex.uppercase(), npub, hex))
     }
 
-    /** A name that merely looks like a key, or abbreviates another key, stays a name. */
+    /** A name that only looks like a key, a short ellipsized nickname or another key's abbreviation stays a name. */
     @Test
     fun namesThatOnlyLookLikeKeysStayNames() {
-        val keys = listOf(npub)
-        assertFalse(PeoplePickerRanking.isKeyLabel("npub1 fan club", keys))
-        assertFalse(PeoplePickerRanking.isKeyLabel("npub1zzzz...zzzz", keys))
-        assertFalse(PeoplePickerRanking.isKeyLabel("Nora...", keys))
-        assertFalse(PeoplePickerRanking.isKeyLabel("", keys))
+        val hex = "ab".repeat(32)
+        assertFalse(PeoplePickerRanking.isKeyLabel("npub1 fan club", npub, hex))
+        assertFalse(PeoplePickerRanking.isKeyLabel("npub1zzzz...zzzz", npub, hex))
+        assertFalse(PeoplePickerRanking.isKeyLabel("n\u2026q", npub, hex))
+        assertFalse(PeoplePickerRanking.isKeyLabel("Nora...", npub, hex))
+        assertFalse(PeoplePickerRanking.isKeyLabel("", npub, hex))
     }
 
     /** Rows sort by tier, keep input order within a tier and drop non-matches. */
