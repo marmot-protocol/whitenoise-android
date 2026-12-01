@@ -31,9 +31,7 @@ def validate(name, workflow):
     if 'push' in event_names:
         settings=events.get('push') if isinstance(events,dict) else None
         branches=settings.get('branches') if isinstance(settings,dict) else None
-        # The signing workflow's exact develop filter also excludes native queue branches.
-        staging_push = name == 'android-staging-apk.yml' and settings == {'branches': ['develop']}
-        queue_trigger = queue_trigger or (branches != ['master'] and not staging_push)
+        queue_trigger = queue_trigger or branches != ['master']
     if queue_trigger and re.search(r'\bsecrets\b',json.dumps(workflow),re.IGNORECASE):
         raise ValueError('queue workflows cannot access repository secrets')
     for scope, permissions in [(None, workflow.get('permissions'))] + [

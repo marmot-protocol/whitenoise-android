@@ -17,8 +17,9 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 - Branch features and fixes from `origin/develop` and open PRs targeting `develop`.
 - Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
   (or `just sync-rc`).
-- Every push to `develop` automatically builds a signed `White Noise Staging` APK
-  (`.github/workflows/android-staging-apk.yml`) with `-staging-<shortsha>` appended.
+- A nightly build on `develop` (03:07 UTC, plus manual dispatch when needed) builds
+  a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
+  with `-staging-<shortsha>` appended.
 - **Do not bump `versionName`, `versionCode`, or release changelogs on `develop`.**
   Staging installs side-by-side with Production in its own package and data container.
 
