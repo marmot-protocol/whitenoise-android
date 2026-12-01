@@ -1070,14 +1070,16 @@ class GroupDetailsConfirmationNavigationTest {
                 .fetchSemanticsNode()
                 .config[SemanticsActions.OnClick]
                 .action!!
-        val callsBefore = nativeCalls.filterNot { it == "npub" }
+        // The invitation-status loader keeps polling on its own schedule, so its reads can land at any point here.
+        val background = setOf("npub", "subscribeEvents", "inviteDeliveries")
+        val callsBefore = nativeCalls.filterNot { it in background }
         composeRule.runOnIdle {
             fixture.appState.advanceLocalDeleteTestRuntime()
             retained()
         }
         composeRule.waitForIdle()
         assertEquals(emptyList<String>(), mutations)
-        assertEquals(callsBefore, nativeCalls.filterNot { it == "npub" })
+        assertEquals(callsBefore, nativeCalls.filterNot { it in background })
     }
 
     /** Equal async Leave results replace the ticket without stranding the visible review. */
