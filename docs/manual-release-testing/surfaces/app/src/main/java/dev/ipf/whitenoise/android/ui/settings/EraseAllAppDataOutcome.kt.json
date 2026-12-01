@@ -68,6 +68,70 @@
         "test_ids": [
           "SET-092"
         ]
+      },
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_account_kept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_account_kept",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_finish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_finish",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_issues_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_issues_body",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_issues_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_issues_title",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_kept_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_kept_body",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_unconfirmed_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_unconfirmed_title",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-092"
+        ]
       }
     ]
   },

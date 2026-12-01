@@ -735,6 +735,14 @@
       "assertions": "Holding Privacy & Security explains it without opening it, and Back closes the explanation. Sharing choices appear. Open the audit age chooser and cancel shortening. Open Choose Audit Files and cancel without exporting.",
       "postcondition": "none"
     },
+    "nested-erase-all-app-data-cancel": {
+      "suite": "nested",
+      "manual_ids": [
+        "SET-092"
+      ],
+      "assertions": "Erase all app data in Privacy & Security opens its explanation sheet; Back closes it without erasing, and the fixture conversation remains.",
+      "postcondition": "none"
+    },
     "nested-diagnostics-log-confirm-cancel": {
       "suite": "nested",
       "manual_ids": [

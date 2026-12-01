@@ -76,6 +76,126 @@
         "test_ids": [
           "SET-092"
         ]
+      },
+      {
+        "surface": "string:erase",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_confirm_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_confirm_body",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_confirm_keyword",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_confirm_keyword",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_confirm_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_confirm_title",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_sheet_destroyed_accounts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_sheet_destroyed_accounts",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_sheet_destroyed_device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_sheet_destroyed_device",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_sheet_destroyed_keys",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_sheet_destroyed_keys",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_sheet_destroyed_relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_sheet_destroyed_relays",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_sheet_intro",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_sheet_intro",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_sheet_kept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_sheet_kept",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:sign_out_and_wipe_sheet_destroyed_heading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.sign_out_and_wipe_sheet_destroyed_heading",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:toast_app_lock_screen_lock_required",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:toast_couldnt_clear_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.toast_couldnt_clear_app_data",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:toast_couldnt_erase_all_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.toast_couldnt_erase_all_app_data",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:toast_wipe_outcome_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.toast_wipe_outcome_unconfirmed",
+        "test_ids": [
+          "SET-092"
+        ]
       }
     ]
   },

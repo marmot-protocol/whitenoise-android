@@ -102,7 +102,15 @@
       {
         "surface": "setting:erase_all_app_data",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
-        "anchor": "\"Privacy.erase_all_app_data\"",
+        "anchor": "R.string.erase_all_app_data",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.erase_all_app_data_detail",
         "test_ids": [
           "SET-092"
         ]

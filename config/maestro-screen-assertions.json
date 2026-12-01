@@ -4563,6 +4563,37 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+      "symbol": "EraseAllAppDataSheet",
+      "bindings": [
+        {
+          "case": "nested-erase-all-app-data-cancel",
+          "selector": {
+            "text": "Permanently removes White Noise's data from this device, for every account on it."
+          },
+          "scope": "Explanation sheet opened from Privacy & Security and closed with Back; no confirmation, wipe or data clear runs.",
+          "entry_assertion": {
+            "text": "Permanently removes White Noise's data from this device, for every account on it."
+          },
+          "opened_by": {
+            "id": "privacy.erase_all_app_data"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+      "symbol": "EraseAllCleanupSheet",
+      "bindings": [],
+      "remaining": "This sheet appears only after every account is erased while relay or local cleanup did not finish, which ends by clearing the app's data and stopping the process the runner drives. EraseAllAppDataTest covers the report and the deferred clear; manual SET-092 covers it in airplane mode."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+      "symbol": "EraseAllKeptAccountsSheet",
+      "bindings": [],
+      "remaining": "This sheet appears only when a native account wipe fails during Erase all app data, which the runner fixture cannot force. EraseAllAppDataTest covers the kept-account report and Retry; manual SET-092 covers the flow on a device."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FullSpectrumColorPicker.kt",
       "symbol": "FullSpectrumColorPicker",
       "bindings": [

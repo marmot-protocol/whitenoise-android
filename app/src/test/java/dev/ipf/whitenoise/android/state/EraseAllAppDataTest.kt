@@ -118,7 +118,10 @@ class EraseAllAppDataTest {
             activeAccountRef = ACTIVE,
         ).also { state ->
             this.state = state
-            state.phase = AppPhase.Ready
+            WhiteNoiseAppState::class.java
+                .getDeclaredMethod("setPhase", AppPhase::class.java)
+                .apply { isAccessible = true }
+                .invoke(state, AppPhase.Ready)
             WhiteNoiseAppState::class.java
                 .getDeclaredField("marmotRuntime")
                 .apply { isAccessible = true }

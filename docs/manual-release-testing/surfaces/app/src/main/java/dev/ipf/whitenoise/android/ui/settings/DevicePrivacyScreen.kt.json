@@ -343,6 +343,14 @@
         "test_ids": [
           "SET-092"
         ]
+      },
+      {
+        "surface": "string:erase_all_app_data_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.erase_all_app_data_section",
+        "test_ids": [
+          "SET-092"
+        ]
       }
     ],
     "source_coverage": [

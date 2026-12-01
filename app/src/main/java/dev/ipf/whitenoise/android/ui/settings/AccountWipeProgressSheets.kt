@@ -189,11 +189,9 @@ private fun wipeOutcomeStageSummary(stage: WipeStageReport): String =
 @Composable
 internal fun AccountWipeChrome(appState: WhiteNoiseAppState) {
     if (appState.wipeInProgress) {
-        WipeProgressSheet(
-            stringResource(
-                if (appState.eraseAllAppData.running) R.string.erase_all_app_data_progress else R.string.wipe_progress_title,
-            ),
-        )
+        val title =
+            if (appState.eraseAllAppData.running) R.string.erase_all_app_data_progress else R.string.wipe_progress_title
+        WipeProgressSheet(stringResource(title))
     }
     appState.pendingWipeReport?.let { report ->
         WipeOutcomeSheet(report = report, onDismiss = { appState.pendingWipeReport = null })
