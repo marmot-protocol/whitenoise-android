@@ -60,8 +60,7 @@ class LinkedDeviceManagementControllerTest {
         override suspend fun removedDeviceLeftoverChats(accountRef: String): UInt = leftover()
 
         /** Answers with the scripted chat IDs and reasons. */
-        override suspend fun chatsClosedToLinkedDevices(accountRef: String): List<ChatClosedToLinkedDevicesFfi> =
-            closed()
+        override suspend fun chatsClosedToLinkedDevices(accountRef: String) = closed()
 
         /** Answers with the scripted overdue flag. */
         override suspend fun keyPackageRefreshOverdue(accountRef: String): Boolean = overdue()
