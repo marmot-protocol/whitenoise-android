@@ -153,6 +153,8 @@ class FirstRunChatsTest {
             // A cold Retry still finishes the tap that started setup, then forgets it.
             assertEquals("ShareProfile", reopened.pendingAction)
             assertTrue(reopened.connect { account })
+            // A process death before Chats takes the tap still runs it after the next start.
+            assertEquals("ShareProfile", FirstRunChats(preferences).pendingAction)
             assertEquals("ShareProfile", reopened.takePendingAction())
             assertNull(preferences.getString(FirstRunChats.PENDING_ACTION, null))
         }
@@ -169,6 +171,10 @@ class FirstRunChatsTest {
             reopened.prepare(freshInstall = false) { error("Expected the saved name") }
             assertNull(reopened.pendingAction)
             assertEquals("npub1friend", reopened.pendingProfile)
+
+            // Signing in instead drops the tap, so no other account opens the contact later.
+            reopened.complete()
+            assertNull(FirstRunChats(preferences).pendingProfile)
         }
 
     /** Showing first-run Chats, including after process death, creates nothing until a committing tap. */

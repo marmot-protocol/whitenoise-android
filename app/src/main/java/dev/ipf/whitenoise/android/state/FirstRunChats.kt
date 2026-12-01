@@ -45,12 +45,15 @@ internal class FirstRunChats(
     var createdName by mutableStateOf(preferences.getString(CREATED_NAME, null))
         private set
 
-    /** A welcome action tapped before the account existed; Chats runs it once, after the account opens. */
-    var pendingAction by mutableStateOf<String?>(null)
+    /**
+     * A welcome action tapped before the account existed; Chats runs it once, after the account opens. It stays saved
+     * until Chats takes it, so a process death right after setup still runs it.
+     */
+    var pendingAction by mutableStateOf(preferences.getString(PENDING_ACTION, null))
         private set
 
     /** A pasted or scanned contact that committed setup; Chats opens its profile once, after the account opens. */
-    var pendingProfile by mutableStateOf<String?>(null)
+    var pendingProfile by mutableStateOf(preferences.getString(PENDING_PROFILE, null))
         private set
 
     /** True once setup has begun publishing the name, including after a cold start that restores it. */
@@ -128,10 +131,18 @@ internal class FirstRunChats(
     }
 
     /** Returns the queued action once and forgets it. */
-    fun takePendingAction(): String? = pendingAction.also { pendingAction = null }
+    fun takePendingAction(): String? =
+        pendingAction.also {
+            pendingAction = null
+            preferences.edit().remove(PENDING_ACTION).apply()
+        }
 
     /** Returns the queued contact once and forgets it. */
-    fun takePendingProfile(): String? = pendingProfile.also { pendingProfile = null }
+    fun takePendingProfile(): String? =
+        pendingProfile.also {
+            pendingProfile = null
+            preferences.edit().remove(PENDING_PROFILE).apply()
+        }
 
     /** Records [account] as the one first-run setup created, published as [name], before Chats opens. */
     suspend fun recordCreated(
@@ -149,17 +160,15 @@ internal class FirstRunChats(
         createdName = name
     }
 
-    /** An existing or newly activated profile ends install-only entry for this device. */
-    fun complete() {
+    /**
+     * An existing or newly activated profile ends install-only entry for this device. With [keepQueuedTap], the tap
+     * that created the account stays saved until Chats takes it.
+     */
+    fun complete(keepQueuedTap: Boolean = false) {
         if (!preferences.getBoolean(COMPLETE, false)) {
-            preferences
-                .edit()
-                .remove(NICKNAME)
-                .remove(STARTED)
-                .remove(PENDING_ACTION)
-                .remove(PENDING_PROFILE)
-                .putBoolean(COMPLETE, true)
-                .apply()
+            val edit = preferences.edit().remove(NICKNAME).remove(STARTED)
+            if (!keepQueuedTap) edit.remove(PENDING_ACTION).remove(PENDING_PROFILE)
+            edit.putBoolean(COMPLETE, true).apply()
         }
         nickname = null
         started = false
@@ -189,7 +198,7 @@ internal class FirstRunChats(
                 check(saved) { "Could not save first-run setup" }
             }
             recordCreated(create(name).label, name)
-            complete()
+            complete(keepQueuedTap = true)
             true
         } catch (failure: Exception) {
             // Creation throws a cancellation when a newer selection supersedes it; only this job's own cancellation

@@ -27,6 +27,72 @@
           "ONB-032"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Find people QR scan that is not a contact",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.error_not_white_noise_profile_qr",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Find people contact field",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.first_run_contact_field",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Find people invalid contact error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.first_run_contact_invalid",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Find people page detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.first_run_find_detail",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Find people page title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.first_run_find_people",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Find people Search by name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.first_run_search_by_name",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Find people paste button",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.paste",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Find people Scan QR code",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.scan_qr_code",
+        "test_ids": [
+          "ONB-032"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

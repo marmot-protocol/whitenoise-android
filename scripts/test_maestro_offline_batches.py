@@ -169,7 +169,10 @@ class OfflineBatchTest(unittest.TestCase):
                 self.assertFalse(json.loads((root / 'suite-results.json').read_text())['evidence_complete'])
 
     def test_updated_reset_seeds_runtime_data_before_maestro(self):
-        """Clearing an updated install must not look fresh, or first-run Chats replaces Welcome."""
+        """Clearing an updated install must not look fresh, or first-run Chats replaces Welcome.
+
+        The non-debuggable pilot APK rules out run-as, so the seed runs as root and must print its marker.
+        """
         for seeded in (True, False):
             with self.subTest(seeded=seeded), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
@@ -180,8 +183,9 @@ class OfflineBatchTest(unittest.TestCase):
                     calls.append(arguments)
                     if arguments[3] == 'install' or arguments[3:6] == ['shell', 'pm', 'clear']:
                         return subprocess.CompletedProcess(arguments, 0, 'Success\n', '')
-                    if arguments[3:5] == ['shell', 'run-as']:
-                        return subprocess.CompletedProcess(arguments, 0 if seeded else 1, '', '')
+                    if arguments[3:6] == ['shell', 'su', '0']:
+                        # A failed seed exits 0 without its marker when the shell swallows the error.
+                        return subprocess.CompletedProcess(arguments, 0, 'seeded\n' if seeded else '', '')
                     if arguments[0] == 'maestro':
                         config = yaml.safe_load(Path(arguments[arguments.index('--config') + 1]).read_text())
                         report = ET.Element('testsuite')
@@ -192,8 +196,7 @@ class OfflineBatchTest(unittest.TestCase):
 
                 with patch.dict(os.environ, GITHUB_ACTIONS='true'), patch.object(batches.subprocess, 'run', command):
                     batches.execute(root)
-                seed = ['adb', '-s', 'emulator-5554', 'shell', 'run-as', 'dev.ipf.whitenoise.android.dev',
-                        'mkdir', '-p', 'files/Marmot']
+                seed = ['adb', '-s', 'emulator-5554', 'shell', 'su', '0', 'sh', '-c', batches.SEED_RUNTIME]
                 # The fresh onboarding batch runs unseeded; the first updated batch must be seeded after its reset.
                 self.assertNotIn(seed, calls[:calls.index(seed) - 1])
                 self.assertEqual(calls[calls.index(seed) - 1][3:6], ['shell', 'pm', 'clear'])
@@ -268,7 +271,9 @@ def command(arguments, **kwargs):
     global launches
     if arguments[0] == 'adb':
         changed_package = arguments[3] in ('install', 'uninstall') or arguments[3:6] == ['shell', 'pm', 'clear']
-        return subprocess.CompletedProcess(arguments, 0, 'Success\\n' if changed_package else '', '')
+        seeded = arguments[3:6] == ['shell', 'su', '0']
+        output = 'Success\\n' if changed_package else 'seeded\\n' if seeded else ''
+        return subprocess.CompletedProcess(arguments, 0, output, '')
     launches += 1
     if launches == 1:
         plan = json.loads((root / 'batch-manifest.json').read_text())['batches'][0]

@@ -23,6 +23,10 @@ MAX_BATCH = 1
 UI_SECONDS = 570
 ADB = ['adb', '-s', 'emulator-5554']
 PACKAGE = 'dev.ipf.whitenoise.android.dev'
+# The pilot APK is not debuggable, so run-as cannot reach its storage. The google_apis emulator allows su; the folder
+# gets the app's owner and SELinux label so the runtime can still use it.
+SEED_RUNTIME = (f'd=/data/user/0/{PACKAGE}; mkdir -p "$d/files/Marmot" && chown -R "$(stat -c %u:%g "$d")" "$d/files" '
+                f'&& restorecon -R "$d/files" && test -d "$d/files/Marmot" && echo seeded')
 
 
 def prepare(reports):
@@ -145,9 +149,9 @@ def execute(reports):
                 row['reset_verified'] = reset.returncode == 0 and reset.stdout.strip() == 'Success'
                 if row['reset_verified'] and batch['install'] == 'updated':
                     # Clearing data looks like a fresh install; an empty runtime folder keeps updated journeys on Welcome.
-                    seed = subprocess.run(ADB + ['shell', 'run-as', PACKAGE, 'mkdir', '-p', 'files/Marmot'],
+                    seed = subprocess.run(ADB + ['shell', 'su', '0', 'sh', '-c', SEED_RUNTIME],
                                           timeout=min(30, remaining), capture_output=True, text=True, check=False)
-                    row['reset_verified'] = seed.returncode == 0
+                    row['reset_verified'] = seed.returncode == 0 and seed.stdout.strip() == 'seeded'
             except subprocess.TimeoutExpired:
                 result = 124
                 break

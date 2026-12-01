@@ -51,6 +51,120 @@
           "ONB-032"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "First-run name dialog Cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run setup failure message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_account_failed",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run Change name action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_change_name",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run name dialog detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_change_name_detail",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run Find people action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_find_people",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run greeting with the suggested name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_greeting",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run greeting detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_ready_detail",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Say hi to the White Noise team action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_say_hi_team",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run setting-up progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_setting_up",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Share your contact action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_share_contact",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Sign in with an existing account action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.first_run_sign_in_existing",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run name dialog field",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.name",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run setup Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "First-run name dialog Save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "R.string.save",
+        "test_ids": [
+          "ONB-032"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
