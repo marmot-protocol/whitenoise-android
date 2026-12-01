@@ -281,6 +281,9 @@ internal fun ChatRow(
         interactionsEnabled = interactionsEnabled,
         consumeSelectionLongPress = selectionMode && !rangeDragActive,
         titleMetadata = {
+            ChatRowSyncStatus(
+                appState.groupSyncStatus.rowIndicator(accountRef, item.group.groupIdHex, item.group.unrecoverable),
+            )
             dictationActivity?.let { ChatRowDictationStatus(it) }
             ChatRowVoiceStatus(appState.chatListVoiceActivity(accountRef, item))
             if (isMuted) {

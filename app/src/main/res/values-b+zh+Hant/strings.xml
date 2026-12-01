@@ -2184,6 +2184,10 @@
     <string name="group_recovery_review_invitation_from">檢視 %1$s 的邀請 · 時期 %2$s</string>
     <string name="group_recovery_check_failed">無法檢查群組復原狀態，請再試一次。</string>
     <string name="group_convergence_parked">此聊天已停止同步。你傳送的訊息會等到它跟上進度後再送出。</string>
+    <string name="group_sync_catching_up">正在同步訊息…</string>
+    <string name="group_sync_delayed">此聊天進度落後。新訊息可能會延遲。</string>
+    <string name="group_sync_stalled">此聊天暫時無法跟上進度。訊息可能會延遲或遺失。</string>
+    <string name="group_sync_may_be_missing">此聊天中的部分訊息可能遺失。</string>
     <string name="group_convergence_retrying">正在重試…</string>
     <string name="group_convergence_retry_still_parked">此聊天仍未同步，請稍後再試。</string>
     <string name="group_convergence_retry_failed">無法重新同步此聊天，請稍後再試。</string>

@@ -1,0 +1,32 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatTopNotices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "fun ChatTopNotices(",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "ConversationSyncStrip",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "fun ConversationSyncStrip(",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "ConversationSyncDetailsSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "fun ConversationSyncDetailsSheet(",
+        "test_ids": [
+          "GRP-052"
+        ]
+      }
+    ]
+  }
+}

@@ -2229,6 +2229,10 @@
     <string name="group_recovery_review_invitation_from">Examiner l’invitation de %1$s · époque %2$s</string>
     <string name="group_recovery_check_failed">Impossible de vérifier la récupération du groupe. Réessayez.</string>
     <string name="group_convergence_parked">Cette discussion ne se synchronise plus. Les messages que vous envoyez attendront qu’elle soit à jour.</string>
+    <string name="group_sync_catching_up">Récupération des messages…</string>
+    <string name="group_sync_delayed">Cette discussion est en retard. Les nouveaux messages peuvent être retardés.</string>
+    <string name="group_sync_stalled">Cette discussion ne peut pas se mettre à jour pour le moment. Des messages peuvent être retardés ou manquants.</string>
+    <string name="group_sync_may_be_missing">Certains messages de cette discussion peuvent manquer.</string>
     <string name="group_convergence_retrying">Nouvelle tentative…</string>
     <string name="group_convergence_retry_still_parked">Cette discussion ne se synchronise toujours pas. Réessayez plus tard.</string>
     <string name="group_convergence_retry_failed">Impossible de relancer la synchronisation de cette discussion. Réessayez plus tard.</string>

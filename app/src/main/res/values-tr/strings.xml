@@ -2222,6 +2222,10 @@
     <string name="group_recovery_review_invitation_from">%1$s kişisinin davetini incele · dönem %2$s</string>
     <string name="group_recovery_check_failed">Grup kurtarma denetlenemedi. Tekrar deneyin.</string>
     <string name="group_convergence_parked">Bu sohbetin eşitlenmesi durdu. Gönderdiğiniz mesajlar sohbet güncellenene kadar bekleyecek.</string>
+    <string name="group_sync_catching_up">Mesajlar güncelleniyor…</string>
+    <string name="group_sync_delayed">Bu sohbet geride kaldı. Yeni mesajlar gecikebilir.</string>
+    <string name="group_sync_stalled">Bu sohbet şu anda güncellenemiyor. Mesajlar gecikebilir veya eksik olabilir.</string>
+    <string name="group_sync_may_be_missing">Bu sohbetteki bazı mesajlar eksik olabilir.</string>
     <string name="group_convergence_retrying">Yeniden deneniyor…</string>
     <string name="group_convergence_retry_still_parked">Bu sohbet hâlâ eşitlenmiyor. Daha sonra tekrar deneyin.</string>
     <string name="group_convergence_retry_failed">Bu sohbetin eşitlenmesi yeniden denenemedi. Daha sonra tekrar deneyin.</string>

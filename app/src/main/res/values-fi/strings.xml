@@ -1255,6 +1255,10 @@
     <string name="group_recovery_review_invitation_from">Tarkista kutsu käyttäjältä %1$s · epoch %2$s</string>
     <string name="group_recovery_check_failed">Ryhmän palautusta ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="group_convergence_parked">Tämän keskustelun synkronointi pysähtyi. Lähettämäsi viestit odottavat, kunnes se on ajan tasalla.</string>
+    <string name="group_sync_catching_up">Haetaan viestejä…</string>
+    <string name="group_sync_delayed">Tämä keskustelu on jäljessä. Uudet viestit voivat viivästyä.</string>
+    <string name="group_sync_stalled">Tämä keskustelu ei pääse nyt ajan tasalle. Viestit voivat viivästyä tai puuttua.</string>
+    <string name="group_sync_may_be_missing">Tästä keskustelusta voi puuttua viestejä.</string>
     <string name="group_convergence_retrying">Yritetään uudelleen…</string>
     <string name="group_convergence_retry_still_parked">Tämä keskustelu ei vieläkään synkronoidu. Yritä myöhemmin uudelleen.</string>
     <string name="group_convergence_retry_failed">Keskustelun synkronointia ei voitu yrittää uudelleen. Yritä myöhemmin uudelleen.</string>

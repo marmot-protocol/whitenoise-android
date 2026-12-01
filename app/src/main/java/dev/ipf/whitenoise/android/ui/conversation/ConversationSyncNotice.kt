@@ -1,0 +1,194 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupSyncIndicator
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.activity
+import dev.ipf.whitenoise.android.state.hasNotice
+import dev.ipf.whitenoise.android.ui.chats.GroupSyncGlyph
+import dev.ipf.whitenoise.android.ui.chats.message
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+
+/**
+ * The one line a conversation shows about its sync. [details] opens the recovery card in a sheet; [activity] is
+ * live sync activity that a recovery fact outranks, repeated in that sheet so it is never hidden.
+ */
+internal data class ConversationSyncNoticeModel(
+    @param:StringRes val message: Int,
+    val indicator: GroupSyncIndicator,
+    val details: Boolean = false,
+    val activity: GroupSyncIndicator? = null,
+)
+
+/**
+ * Chooses the conversation's sync line. A recovery fact (parked convergence, failed automatic rejoin, or a history
+ * notice) outranks live activity. When the transcript is empty the recovery card is already in view, so only live
+ * activity is shown. An unrecoverable group already explains itself and shows nothing here.
+ */
+@Suppress("LongParameterList") // Each input is one independently owned fact.
+internal fun conversationSyncNotice(
+    activity: GroupSyncIndicator?,
+    hasNotice: Boolean,
+    status: GroupRecoveryStatusFfi?,
+    convergenceParked: Boolean,
+    cardVisible: Boolean,
+    transcriptEmpty: Boolean,
+    unrecoverable: Boolean = false,
+): ConversationSyncNoticeModel? {
+    if (unrecoverable) return null
+    val recoveryMessage =
+        when {
+            convergenceParked -> R.string.group_convergence_parked
+            status?.automaticRecoveryFailed == true -> R.string.group_recovery_automatic_failed
+            hasNotice || status?.historyMayBeIncomplete == true -> R.string.group_sync_may_be_missing
+            else -> null
+        }
+    val cardInView = transcriptEmpty && cardVisible
+    return when {
+        recoveryMessage != null && !cardInView ->
+            ConversationSyncNoticeModel(recoveryMessage, GroupSyncIndicator.MayBeMissing, cardVisible, activity)
+        activity != null -> ConversationSyncNoticeModel(activity.message, activity)
+        else -> null
+    }
+}
+
+/**
+ * The chat's lasting notices under the top bar: its sync line, then the admin's linked-devices banner, which steps
+ * aside while the sync line shows.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ChatTopNotices(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    navigationState: ConversationNavigationState,
+    renderedTimeline: List<TimelineMessage>,
+) {
+    val searchOpen = navigationState.searchOpen
+    val sync = appState.groupSyncStatus
+    val facts = sync.factsFor(controller.conversationAccountRef)
+    val groupIdHex = controller.group.groupIdHex
+    val cardVisible = controller.conversationGroupRecoveryRowVisible()
+    val notice =
+        conversationSyncNotice(
+            activity = facts.activity(groupIdHex, sync.now),
+            hasNotice = facts.hasNotice(groupIdHex),
+            status = controller.groupRecoveryStatus,
+            convergenceParked = controller.groupConvergenceParked,
+            cardVisible = cardVisible,
+            transcriptEmpty = renderedTimeline.isEmpty(),
+            unrecoverable = controller.group.unrecoverable,
+        ).takeUnless { searchOpen }
+    var detailsOpen by rememberSaveable(groupIdHex) { mutableStateOf(false) }
+    // The sheet closes when there is nothing left to show in it.
+    LaunchedEffect(notice?.details) { if (notice?.details != true) detailsOpen = false }
+    notice?.let { ConversationSyncStrip(it, onDetails = { detailsOpen = true }) }
+    if (detailsOpen && notice?.details == true) {
+        ConversationSyncDetailsSheet(activity = notice.activity, onDismiss = { detailsOpen = false }) {
+            ConversationGroupRecoveryCard(controller, appState)
+        }
+    }
+    AccountDevicesReadyNotice(controller, appState, searchOpen, syncNoticeShown = notice != null)
+}
+
+/** One line under the top bar: a state glyph, the message, and Details when the recovery card has more. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ConversationSyncStrip(
+    notice: ConversationSyncNoticeModel,
+    onDetails: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .testTag("conversation.sync.notice"),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.medium,
+        border = amoledOutlineBorder(),
+    ) {
+        Row(
+            Modifier.padding(start = 12.dp, end = if (notice.details) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GroupSyncGlyph(notice.indicator, size = 20.dp, describe = false)
+            Text(
+                stringResource(notice.message),
+                style = MaterialTheme.typography.bodyMedium,
+                // Announced when the state changes, without moving focus.
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(vertical = 4.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            if (notice.details) {
+                TextButton(onClick = onDetails, modifier = Modifier.testTag("conversation.sync.details")) {
+                    Text(stringResource(R.string.details))
+                }
+            }
+        }
+    }
+}
+
+/** The recovery card in a sheet, under any live sync activity it outranks in the strip. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ConversationSyncDetailsSheet(
+    activity: GroupSyncIndicator?,
+    onDismiss: () -> Unit,
+    card: @Composable () -> Unit,
+) {
+    WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss) {
+        WhiteNoiseSheetHeader(stringResource(R.string.details), onClose = onDismiss)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            activity?.let { live ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GroupSyncGlyph(live, size = 20.dp, describe = false)
+                    Text(stringResource(live.message), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            card()
+        }
+    }
+}

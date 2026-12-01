@@ -1328,6 +1328,10 @@
     <string name="group_recovery_review_invitation_from">Review invitation from %1$s · epoch %2$s</string>
     <string name="group_recovery_check_failed">Couldn’t check group recovery. Try again.</string>
     <string name="group_convergence_parked">This chat stopped syncing. Messages you send will wait until it catches up.</string>
+    <string name="group_sync_catching_up">Catching up on messages…</string>
+    <string name="group_sync_delayed">This chat is behind. New messages may be delayed.</string>
+    <string name="group_sync_stalled">This chat can’t catch up right now. Messages may be delayed or missing.</string>
+    <string name="group_sync_may_be_missing">Some messages in this chat may be missing.</string>
     <string name="group_convergence_retrying">Retrying…</string>
     <string name="group_convergence_retry_still_parked">This chat still isn’t syncing. Try again later.</string>
     <string name="group_convergence_retry_failed">Couldn’t retry syncing this chat. Try again later.</string>
