@@ -249,6 +249,22 @@ class EraseAllAppDataTest {
     }
 
     @Test
+    fun aFinishingMarkThatCannotBeSavedStartsNoWipe() {
+        localCleanupFails += FIRST
+        val state = appState()
+        state.eraseAll()
+        val report = state.eraseAllAppData.outcome!!
+        wiped.clear()
+
+        launchEraseAllAppData(state, finish = { error("nothing to finish") }, mark = { false })
+
+        assertTrue(wiped.isEmpty())
+        assertFalse(state.wipeInProgress)
+        assertEquals("the kept-accounts report stays for a retry", report, state.eraseAllAppData.outcome)
+        assertEquals(R.string.toast_couldnt_erase_all_app_data, (state.toast?.title as? AppText.Resource)?.resId)
+    }
+
+    @Test
     fun aMarkFoundAtLaunchFinishesOnlyWhenMdkListsNoAccount() {
         val state = appState()
         val left = { runBlocking { state.accountsLeftAfterErase() } }

@@ -98,9 +98,8 @@ internal val WhiteNoiseAppState.eraseAllFinishing: Boolean
     get() = preferences.getBoolean(ERASE_ALL_FINISHING_KEY, false)
 
 /** Records that an erase is under way, so a process that dies after the last wipe finishes it on next launch. */
-internal fun WhiteNoiseAppState.markEraseAllFinishing() {
+internal fun WhiteNoiseAppState.markEraseAllFinishing(): Boolean =
     preferences.edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()
-}
 
 /**
  * Whether MDK still lists any account, read fresh for a finishing mark found at launch; null when the list cannot be

@@ -156,15 +156,19 @@ internal fun launchEraseAllAppData(
     appState: WhiteNoiseAppState,
     eraseEveryAccount: suspend () -> EraseAllOutcome? = { appState.eraseEveryAccount() },
     finish: () -> Boolean = { appState.finishErasingDevice() },
+    mark: () -> Boolean = { appState.markEraseAllFinishing() },
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
+    // Marked before the first wipe: a process that dies once the last account is gone finishes the clear at the
+    // next launch, and a launch that still finds an account drops the mark. Without the mark nothing starts.
+    if (!mark()) {
+        appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
+        return
+    }
     val erase = appState.eraseAllAppData
     erase.outcome = null
     erase.running = true
     appState.wipeInProgress = true
-    // Marked before the first wipe: a process that dies once the last account is gone finishes the clear at the
-    // next launch, and a launch that still finds an account drops the mark.
-    appState.markEraseAllFinishing()
     appState.launchMutation {
         var everyAccountErased = false
         runAccountWipeMutation(
