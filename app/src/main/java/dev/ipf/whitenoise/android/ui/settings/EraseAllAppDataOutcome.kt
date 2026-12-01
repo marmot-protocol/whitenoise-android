@@ -49,13 +49,13 @@ internal fun EraseAllAppDataChrome(appState: WhiteNoiseAppState) {
         if (erase.running || erase.outcome != null) return@LaunchedEffect
         resumeEraseAllAppData(appState)
     }
+    if (erase.running) return
     val outcome = erase.outcome ?: return
     if (outcome.everyAccountErased) {
         EraseAllCleanupSheet(
             outcome = outcome,
-            // Closing the sheet reruns the effect above, which reads MDK's list again under the account lifetime
-            // before it clears anything, so an account added after the run is never cleared.
-            onFinish = { erase.outcome = null },
+            onFinish = { launchFinishEraseAllCleanup(appState) },
+            finishUnconfirmed = erase.cleanupFinishUnconfirmed,
         )
     } else {
         EraseAllKeptAccountsSheet(
@@ -106,14 +106,15 @@ internal fun EraseAllKeptAccountsSheet(
 }
 
 /**
- * Shown when every account is gone but some relay or local cleanup did not finish. Android's data is cleared when it
- * closes, however it closes, so the app never stays half-erased.
+ * Shown when every account is gone but some relay or local cleanup did not finish. Closing asks for a fresh account
+ * check before Android clears its data. An inconclusive check opens the same report so the user can retry Finish.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EraseAllCleanupSheet(
     outcome: EraseAllOutcome,
     onFinish: () -> Unit,
+    finishUnconfirmed: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
@@ -123,6 +124,9 @@ internal fun EraseAllCleanupSheet(
             body = stringResource(R.string.erase_all_app_data_issues_body),
             accounts = outcome.cleanupUnfinished,
         ) {
+            if (finishUnconfirmed) {
+                Text(stringResource(R.string.toast_wipe_outcome_unconfirmed), color = MaterialTheme.colorScheme.error)
+            }
             WhiteNoiseButton(
                 onClick = { terminal.close(onFinish) },
                 modifier = Modifier.fillMaxWidth().testTag(ERASE_ALL_APP_DATA_FINISH_TAG),

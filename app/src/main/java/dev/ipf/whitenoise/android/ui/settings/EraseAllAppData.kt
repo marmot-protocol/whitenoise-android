@@ -152,7 +152,7 @@ internal fun requestEraseAllAppData(
 
 /** A device erase cannot start during another wipe or sign-out. */
 internal val WhiteNoiseAppState.canStartEraseAllAppData: Boolean
-    get() = !wipeInProgress && !signOutInProgress
+    get() = !wipeInProgress && !signOutInProgress && !eraseAllAppData.running
 
 /**
  * Erases every account on the app's mutation scope, as Sign Out & Wipe does, since wiping the active account resets
@@ -176,6 +176,7 @@ internal fun launchEraseAllAppData(
     val erase = appState.eraseAllAppData
     val previousOutcome = erase.outcome
     erase.outcome = null
+    erase.cleanupFinishUnconfirmed = false
     erase.running = true
     appState.wipeInProgress = true
     appState.launchMutation {
@@ -202,7 +203,9 @@ internal fun launchEraseAllAppData(
                     appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
                 }
                 outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> {
-                    resumeEraseAllAppData(appState, finish)
+                    if (!resumeEraseAllAppData(appState, finish)) {
+                        erase.outcome = outcome.copy(accountsRemain = null)
+                    }
                 }
                 else -> erase.outcome = outcome
             }
@@ -211,36 +214,52 @@ internal fun launchEraseAllAppData(
 }
 
 /**
- * Finishes or drops a finishing mark left by an earlier run, once no run or outcome sheet is active. At onboarding it
- * reads MDK's account list first, since onboarding also opens when only saved, signed-out accounts remain.
+ * Decides a pending Android clear using MDK's current account list. A post-wipe failure can leave the phase Ready
+ * after its last account was removed; onboarding can still have saved accounts. An unreadable list leaves the mark
+ * pending and returns false.
  */
 internal suspend fun resumeEraseAllAppData(
     appState: WhiteNoiseAppState,
     finish: () -> Boolean = { appState.finishErasingDevice() },
-) {
-    if (!appState.eraseAllFinishing) return
-    when (appState.phase) {
-        // Held from the read to the clear, so a signup or sign-in cannot add an account between them.
-        AppPhase.Onboarding ->
-            appState.withAccountLifetime {
-                when (appState.accountsLeftAfterErase()) {
-                    false -> finishOrReport(appState, finish)
-                    true -> appState.forgetEraseAllFinishing()
-                    // An unreadable list decides nothing; a later launch reads it again.
-                    null -> Unit
-                }
-            }
-        AppPhase.Ready -> appState.forgetEraseAllFinishing()
-        else -> Unit
+): Boolean {
+    if (!appState.eraseAllFinishing) return true
+    return appState.withAccountLifetime {
+        val erase = appState.eraseAllAppData
+        if (!appState.eraseAllFinishing || erase.deviceClearRequested) return@withAccountLifetime true
+        if (appState.phase != AppPhase.Onboarding && appState.phase != AppPhase.Ready) return@withAccountLifetime false
+        // Hold the lifetime from the read to the clear so a new account cannot appear between them.
+        val accountsRemain = appState.accountsLeftAfterErase() ?: return@withAccountLifetime false
+        if (accountsRemain) {
+            appState.forgetEraseAllFinishing()
+        } else if (finish()) {
+            erase.deviceClearRequested = true
+        } else {
+            appState.present(R.string.toast_couldnt_clear_app_data, copyable = true)
+        }
+        true
     }
 }
 
-/** Clears Android's data; Android stops the app when it accepts, so only a refusal comes back here. */
-internal fun finishOrReport(
+/** Rechecks the account list after the cleanup report was read. An inconclusive check leaves Finish available. */
+internal fun launchFinishEraseAllCleanup(
     appState: WhiteNoiseAppState,
     finish: () -> Boolean = { appState.finishErasingDevice() },
 ) {
-    if (!finish()) appState.present(R.string.toast_couldnt_clear_app_data, copyable = true)
+    val erase = appState.eraseAllAppData
+    if (erase.running || erase.outcome?.everyAccountErased != true) return
+    erase.running = true
+    appState.launchMutation {
+        runAccountWipeMutation(
+            onUnconfirmed = { erase.cleanupFinishUnconfirmed = true },
+            onFinished = { erase.running = false },
+        ) {
+            if (resumeEraseAllAppData(appState, finish)) {
+                erase.outcome = null
+            } else {
+                erase.cleanupFinishUnconfirmed = true
+            }
+        }
+    }
 }
 
 /** Explains what Erase all app data removes and what stays, then hands off to the typed confirmation. */

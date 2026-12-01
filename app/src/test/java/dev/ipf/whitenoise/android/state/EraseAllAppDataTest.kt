@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
+import dev.ipf.whitenoise.android.ui.settings.launchFinishEraseAllCleanup
 import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.resumeEraseAllAppData
 import kotlinx.coroutines.runBlocking
@@ -234,17 +235,61 @@ class EraseAllAppDataTest {
         val clears = state.eraseAll()
         listed += "added after the run"
 
-        // Finish closes the outcome sheet, and the chrome then resumes the erase.
-        state.eraseAllAppData.outcome = null
-        runBlocking {
-            resumeEraseAllAppData(state) {
-                clears += Unit
-                true
-            }
+        launchFinishEraseAllCleanup(state) {
+            clears += Unit
+            true
         }
+        awaitMain { !state.eraseAllAppData.running }
 
         assertTrue("an account added after the run is never cleared", clears.isEmpty())
         assertFalse(state.eraseAllFinishing)
+        assertNull(state.eraseAllAppData.outcome)
+    }
+
+    /** A wipe can remove the active account and throw before the host moves to onboarding. */
+    @Test
+    fun finishingAfterTheLastWipeThrowsStillClearsAndroidDataInReady() {
+        failsAfterRemoval += ACTIVE
+        val state = appState()
+        val clears = state.eraseAll()
+        assertEquals(AppPhase.Ready, state.phase)
+        assertTrue(listed.isEmpty())
+        assertEquals(listOf(ACTIVE), state.eraseAllAppData.outcome!!.cleanupUnfinished.map { it.label })
+
+        launchFinishEraseAllCleanup(state) {
+            clears += Unit
+            true
+        }
+        awaitMain { !state.eraseAllAppData.running }
+
+        assertEquals(1, clears.size)
+        assertNull(state.eraseAllAppData.outcome)
+        runBlocking { resumeEraseAllAppData(state) { error("the clear is already requested") } }
+    }
+
+    /** The report stays available to retry if Finish cannot confirm that no accounts remain. */
+    @Test
+    fun anUnreadableFinishKeepsTheCleanupReportAndCanBeRetried() {
+        relayCleanupFails += LAST
+        val state = appState()
+        val clears = state.eraseAll()
+        val outcome = state.eraseAllAppData.outcome
+        accountListFails = true
+
+        launchFinishEraseAllCleanup(state) { error("a failed account read never clears Android data") }
+        awaitMain { !state.eraseAllAppData.running }
+
+        assertEquals(outcome, state.eraseAllAppData.outcome)
+        assertTrue(state.eraseAllFinishing)
+        assertTrue(state.eraseAllAppData.cleanupFinishUnconfirmed)
+        accountListFails = false
+        launchFinishEraseAllCleanup(state) {
+            clears += Unit
+            true
+        }
+        awaitMain { !state.eraseAllAppData.running }
+        assertEquals(1, clears.size)
+        assertNull(state.eraseAllAppData.outcome)
     }
 
     @Test

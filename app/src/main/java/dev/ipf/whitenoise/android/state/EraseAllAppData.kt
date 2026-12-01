@@ -39,6 +39,8 @@ internal data class EraseAllOutcome(
 internal class EraseAllAppDataState {
     var running by mutableStateOf(false)
     var outcome by mutableStateOf<EraseAllOutcome?>(null)
+    var cleanupFinishUnconfirmed by mutableStateOf(false)
+    var deviceClearRequested = false
 }
 
 /**
