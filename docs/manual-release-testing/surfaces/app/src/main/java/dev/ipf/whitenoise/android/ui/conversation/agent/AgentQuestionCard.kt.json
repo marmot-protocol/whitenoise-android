@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "fun AgentAskedTextField(",
         "test_ids": [
-          "CON-076"
+          "CON-079"
         ]
       },
       {
@@ -25,7 +25,7 @@
         "anchor": "fun AgentQuestionCard(",
         "test_ids": [
           "CON-058",
-          "CON-076"
+          "CON-079"
         ]
       },
       {
@@ -33,7 +33,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "fun AgentQuestionFootnote(",
         "test_ids": [
-          "CON-076"
+          "CON-079"
         ]
       },
       {
@@ -57,7 +57,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "R.string.agent_question_answered_secret",
         "test_ids": [
-          "CON-076"
+          "CON-079"
         ]
       },
       {
@@ -82,7 +82,7 @@
         "anchor": "R.string.agent_question_secret",
         "test_ids": [
           "CON-058",
-          "CON-076"
+          "CON-079"
         ]
       },
       {
@@ -90,7 +90,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "R.string.agent_question_secret_hint",
         "test_ids": [
-          "CON-076"
+          "CON-079"
         ]
       },
       {
@@ -98,7 +98,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "R.string.agent_question_secret_kept",
         "test_ids": [
-          "CON-076"
+          "CON-079"
         ]
       },
       {
@@ -106,7 +106,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "R.string.agent_question_secret_refused",
         "test_ids": [
-          "CON-076"
+          "CON-079"
         ]
       },
       {

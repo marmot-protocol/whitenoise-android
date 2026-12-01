@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "fun AgentNeedsYouRow(",
         "test_ids": [
-          "CON-075"
+          "CON-078"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "fun AgentRunningBar(",
         "test_ids": [
-          "CON-075"
+          "CON-078"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "fun AgentRunningBarContent(",
         "test_ids": [
-          "CON-075"
+          "CON-078"
         ]
       },
       {
@@ -32,7 +32,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "fun AgentWorkingRow(",
         "test_ids": [
-          "CON-075"
+          "CON-078"
         ]
       },
       {
@@ -40,7 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "R.string.agent_needs_you",
         "test_ids": [
-          "CON-075"
+          "CON-078"
         ]
       },
       {
@@ -48,7 +48,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "R.string.agent_needs_you_review",
         "test_ids": [
-          "CON-075"
+          "CON-078"
         ]
       },
       {
@@ -56,7 +56,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "R.string.agent_needs_you_review_description",
         "test_ids": [
-          "CON-075"
+          "CON-078"
         ]
       }
     ]
