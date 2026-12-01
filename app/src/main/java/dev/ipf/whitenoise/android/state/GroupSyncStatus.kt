@@ -70,8 +70,7 @@ internal data class GroupSyncFacts(
 )
 
 /** Whether the group has a group-scoped history notice in the latest successful read. */
-internal fun GroupSyncFacts?.hasNotice(groupIdHex: String): Boolean =
-    this?.noticeGroups?.contains(groupIdHex.lowercase()) == true
+internal fun GroupSyncFacts?.hasNotice(group: String): Boolean = this != null && group.lowercase() in noticeGroups
 
 /** The group's live sync activity at [now], ignoring history notices; null when nothing is known to be wrong. */
 internal fun GroupSyncFacts?.activity(
@@ -99,7 +98,10 @@ internal fun GroupSyncFacts?.indicator(
     unrecoverable: Boolean,
     now: Long,
 ): GroupSyncIndicator? =
-    if (unrecoverable || hasNotice(groupIdHex)) GroupSyncIndicator.MayBeMissing else activity(groupIdHex, now)
+    when {
+        unrecoverable || hasNotice(groupIdHex) -> GroupSyncIndicator.MayBeMissing
+        else -> activity(groupIdHex, now)
+    }
 
 /** The next moment after [now] at which [activity] can change without a new event or read. */
 internal fun GroupSyncFacts.nextDeadline(now: Long): Long? =

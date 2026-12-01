@@ -138,8 +138,7 @@ class GroupSyncStatusScreenshotTest {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_sync_status_${theme.slug}.png")
     }
 
-    private fun text(id: Int) =
-        ApplicationProvider.getApplicationContext<Context>().getString(id)
+    private fun text(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
     private enum class Theme(
         val slug: String,

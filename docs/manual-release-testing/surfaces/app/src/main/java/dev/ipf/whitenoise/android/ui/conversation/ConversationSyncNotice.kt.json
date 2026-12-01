@@ -27,6 +27,40 @@
           "GRP-052"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Sync line Details button",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.details",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Parked-group sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.group_convergence_parked",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Failed-rejoin sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.group_recovery_automatic_failed",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Missing-messages sync line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+        "anchor": "R.string.group_sync_may_be_missing",
+        "test_ids": [
+          "GRP-052"
+        ]
+      }
     ]
   }
 }
