@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
@@ -97,6 +98,7 @@ import dev.ipf.whitenoise.android.state.reportVisibleFolderChat
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
+import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageFocusSearch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -110,6 +112,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberScrollEdgeFadeMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
+import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackTransportBar
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
 import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
@@ -1575,19 +1578,14 @@ internal fun ChatsScreen(
 
     if (showNewChatFlow) {
         CompositionLocalProvider(
-            dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost provides
-                dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current
-                    .takeIf { showPlaybackTransport },
+            LocalShellPlaybackHost provides LocalShellPlaybackHost.current.takeIf { showPlaybackTransport },
+            LocalNewMessageFocusSearch provides (newChatFlowLaunch?.focusSearch == true),
         ) {
             dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog(
                 origin = newChatFlowLaunch?.origin,
                 penMotion = newChatFlowLaunch?.pen,
                 ownerKey = appState.activeAccountRef to appState.runtimeGeneration,
-                properties =
-                    androidx.compose.ui.window.DialogProperties(
-                        usePlatformDefaultWidth = false,
-                        decorFitsSystemWindows = false,
-                    ),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
                 onDismissRequest = {
                     showNewChatFlow = false
                     newChatFlowLaunch = null
@@ -2588,7 +2586,7 @@ internal fun ChatsScreen(
                                     canShareInvite = {
                                         chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
                                     },
-                                ) { newChatFlowLaunch = NewMessageFlowLaunch(it) }
+                                ) { newChatFlowLaunch = it }
                             visibleItems.isEmpty() && identifierResolution != IdentifierResolution.None ->
                                 controller.error
                                     ?.takeIf { loadFailurePlacement == LoadFailurePlacement.Inline }

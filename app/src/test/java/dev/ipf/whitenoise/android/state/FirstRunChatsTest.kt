@@ -76,18 +76,27 @@ class FirstRunChatsTest {
             assertTrue(first.connecting)
             assertTrue(first.started)
             assertFalse(first.connect { error("Duplicate") })
+            first.queue("EditProfile")
             allowFailure.complete(Unit)
             assertFalse(attempt.await())
             assertTrue(first.failed)
             assertEquals("Apricot Heron", first.nickname)
+            // A tap queued for an account that was never created must not run after a later Retry.
+            assertNull(first.pendingAction)
+            assertNull(first.createdAccount)
 
             val reopened = FirstRunChats(preferences)
             reopened.prepare(freshInstall = false) { error("Expected the saved name") }
             assertTrue(reopened.started)
 
+            first.queue("ShareProfile")
             assertTrue(first.connect { account })
             assertNull(first.nickname)
             assertFalse(first.failed)
+            assertEquals("first-run", first.createdAccount)
+            assertEquals("first-run", FirstRunChats(preferences).createdAccount)
+            assertEquals("ShareProfile", first.takePendingAction())
+            assertNull(first.takePendingAction())
             assertFalse(first.connect { error("First-run entry already ended") })
             val after = FirstRunChats(preferences)
             after.prepare(freshInstall = true) { error("Expected completed entry to stick") }

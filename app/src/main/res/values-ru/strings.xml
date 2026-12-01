@@ -3030,10 +3030,12 @@
     <string name="private_key_reminder_not_now">Не сейчас</string>
     <string name="first_run_sign_in_or_restore">Войти или восстановить профиль</string>
     <string name="first_run_welcome_title">Добро пожаловать в White Noise</string>
-    <string name="first_run_welcome_named">Ваш профиль называется %1$s. Настройте его, а затем поделитесь им или пригласите кого-нибудь, чтобы было с кем общаться.</string>
-    <string name="first_run_welcome_detail">Настройте профиль, а затем поделитесь им или пригласите кого-нибудь, чтобы было с кем общаться.</string>
     <string name="first_run_edit_profile">Настроить профиль</string>
     <string name="first_run_share_profile">Поделиться профилем</string>
-    <string name="first_run_setting_up">Завершаем настройку…</string>
-    <string name="first_run_setup_failed">Не удалось завершить настройку. Повторите попытку, когда будете в сети.</string>
+    <string name="first_run_account_created">Мы создали для вас аккаунт, так что можно начинать сразу. Другие видят вас как %1$s, пока вы не измените имя.</string>
+    <string name="first_run_account_named">Вы вошли как %1$s. Найдите собеседника или пригласите друга.</string>
+    <string name="first_run_account_ready">Найдите собеседника или пригласите друга.</string>
+    <string name="first_run_account_failed">Не удалось создать аккаунт. Повторите попытку или войдите в уже существующий аккаунт.</string>
+    <string name="first_run_search_people">Найти людей по имени или npub</string>
+    <string name="first_run_connect_agent">Подключить агента</string>
 </resources>

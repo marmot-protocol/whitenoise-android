@@ -3012,10 +3012,12 @@
     <string name="remote_signer_switcher_attention">Etäallekirjoittaja vaatii huomiota</string>
     <string name="first_run_sign_in_or_restore">Kirjaudu sisään tai palauta</string>
     <string name="first_run_welcome_title">Tervetuloa White Noiseen</string>
-    <string name="first_run_welcome_named">Sinut on otettu käyttöön nimellä %1$s. Muokkaa profiiliasi ja jaa se tai kutsu ystävä, niin sinulla on keskustelukumppaneita.</string>
-    <string name="first_run_welcome_detail">Muokkaa profiiliasi ja jaa se tai kutsu ystävä, niin sinulla on keskustelukumppaneita.</string>
     <string name="first_run_edit_profile">Muokkaa profiiliasi</string>
     <string name="first_run_share_profile">Jaa profiilisi</string>
-    <string name="first_run_setting_up">Viimeistellään käyttöönottoa…</string>
-    <string name="first_run_setup_failed">Käyttöönottoa ei saatu valmiiksi. Yritä uudelleen, kun olet verkossa.</string>
+    <string name="first_run_account_created">Loimme sinulle tilin, joten voit aloittaa heti. Muut näkevät sinut nimellä %1$s, kunnes vaihdat sen.</string>
+    <string name="first_run_account_named">Olet kirjautunut nimellä %1$s. Etsi joku, jonka kanssa keskustella, tai kutsu ystävä.</string>
+    <string name="first_run_account_ready">Etsi joku, jonka kanssa keskustella, tai kutsu ystävä.</string>
+    <string name="first_run_account_failed">Tilin luominen epäonnistui. Yritä uudelleen tai kirjaudu tilille, joka sinulla jo on.</string>
+    <string name="first_run_search_people">Etsi ihmisiä nimellä tai npubilla</string>
+    <string name="first_run_connect_agent">Yhdistä agenttisi</string>
 </resources>

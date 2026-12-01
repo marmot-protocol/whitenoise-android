@@ -2876,10 +2876,12 @@
     <string name="private_key_reminder_not_now">暫不</string>
     <string name="first_run_sign_in_or_restore">登入或還原</string>
     <string name="first_run_welcome_title">歡迎使用 White Noise</string>
-    <string name="first_run_welcome_named">你的名稱是 %1$s。自訂個人檔案，然後分享它或邀請朋友，這樣你就有人可以聊天了。</string>
-    <string name="first_run_welcome_detail">自訂個人檔案，然後分享它或邀請朋友，這樣你就有人可以聊天了。</string>
     <string name="first_run_edit_profile">自訂個人檔案</string>
     <string name="first_run_share_profile">分享你的個人檔案</string>
-    <string name="first_run_setting_up">正在完成設定…</string>
-    <string name="first_run_setup_failed">無法完成設定，請在連上網路後重試。</string>
+    <string name="first_run_account_created">我們已為你建立帳戶，你現在就可以開始。在你修改之前，其他人看到的名稱是 %1$s。</string>
+    <string name="first_run_account_named">你已以 %1$s 的身分登入。找個人聊天，或邀請朋友。</string>
+    <string name="first_run_account_ready">找個人聊天，或邀請朋友。</string>
+    <string name="first_run_account_failed">無法建立帳戶。請重試，或登入你已有的帳戶。</string>
+    <string name="first_run_search_people">依名稱或 npub 尋找使用者</string>
+    <string name="first_run_connect_agent">連接你的智慧體</string>
 </resources>

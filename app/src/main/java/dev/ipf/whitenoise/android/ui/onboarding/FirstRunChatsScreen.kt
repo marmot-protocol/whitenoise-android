@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 import dev.ipf.whitenoise.android.ui.chats.WelcomeChats
-import dev.ipf.whitenoise.android.ui.chats.WelcomeSetup
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
@@ -27,8 +26,9 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 private enum class FirstRunPage { Chats, SignIn }
 
 /**
- * A fresh install publishes its suggested name as soon as Chats appears, with no confirmation, and shows the welcome
- * page while setup finishes. Sign in or restore stays available unless setup is running.
+ * A fresh install creates its account with the suggested name as soon as Chats appears, with no confirmation and no
+ * progress indicator. Every welcome action is available at once: one tapped before the account exists runs when Chats
+ * opens. Only a failed creation shows its error, with Retry and Sign in or restore.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -42,17 +42,17 @@ internal fun FirstRunChatsScreen(
     BackHandler(enabled = page != FirstRunPage.Chats) { page = FirstRunPage.Chats }
     when (page) {
         FirstRunPage.Chats ->
-            FirstRunChatsContent(
-                nickname = nickname,
-                setup = if (setup.failed && !setup.connecting) WelcomeSetup.Failed else WelcomeSetup.Connecting,
-            ) { action ->
+            FirstRunChatsContent(nickname = nickname, failed = setup.failed && !setup.connecting) { action ->
                 when (action) {
                     WelcomeAction.Retry -> appState.startFirstRunSetup()
-                    WelcomeAction.SignIn -> {
-                        setup.enteringSignIn()
-                        page = FirstRunPage.SignIn
-                    }
-                    else -> Unit
+                    WelcomeAction.SignIn ->
+                        if (setup.connecting) {
+                            setup.queue(action.name)
+                        } else {
+                            setup.enteringSignIn()
+                            page = FirstRunPage.SignIn
+                        }
+                    else -> setup.queue(action.name)
                 }
             }
         FirstRunPage.SignIn -> OnboardingScreen(appState, onBackFromSignIn = { page = FirstRunPage.Chats })
@@ -64,7 +64,7 @@ internal fun FirstRunChatsScreen(
 @Suppress("FunctionNaming")
 internal fun FirstRunChatsContent(
     nickname: String,
-    setup: WelcomeSetup,
+    failed: Boolean,
     onAction: (WelcomeAction) -> Unit,
 ) {
     WhiteNoiseScaffold(
@@ -86,7 +86,13 @@ internal fun FirstRunChatsContent(
             )
         },
     ) { padding ->
-        WelcomeChats(name = nickname, onAction = onAction, modifier = Modifier.padding(padding), setup = setup)
+        WelcomeChats(
+            name = nickname,
+            onAction = { action, _ -> onAction(action) },
+            modifier = Modifier.padding(padding),
+            created = true,
+            failed = failed,
+        )
     }
 }
 

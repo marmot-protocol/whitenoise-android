@@ -73,9 +73,11 @@ internal fun chatsFabNeedsRelays(lists: AccountRelayListsFfi?): Boolean {
     return relayState == SupportRelayState.Missing
 }
 
+/** How New Message opens: its motion source, and whether its search field takes focus as it opens. */
 internal data class NewMessageFlowLaunch(
     val origin: Rect?,
     val pen: MeasuredPenDialogMotion? = null,
+    val focusSearch: Boolean = false,
 )
 
 /**

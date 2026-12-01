@@ -68,7 +68,7 @@ internal fun EmptyChats(
     onWelcome: ((WelcomeAction) -> Unit)? = null,
     canShareInvite: () -> Boolean = { true },
     scrollState: ScrollState = rememberScrollState(),
-    onCreateOrigin: (Rect?) -> Unit = {},
+    onLaunch: (NewMessageFlowLaunch) -> Unit = {},
 ) {
     val links = appState.deviceLinkRequests
     val snapshot = appState.activeAccountRef?.let { links.snapshots[it] }
@@ -76,24 +76,32 @@ internal fun EmptyChats(
     val awaiting = rememberAwaitingChatCount(appState.activeAccountRef?.let { links.linkedAwaitingCount[it] })
     val arriving = progress != null || awaiting
     if (onWelcome != null && !arriving) {
-        WelcomeChatsWithInvite(appState, onWelcome, canShareInvite, scrollState)
+        val search = { origin: Rect? ->
+            onLaunch(NewMessageFlowLaunch(origin, focusSearch = true))
+            onCreate()
+        }
+        WelcomeChatsWithInvite(appState, onWelcome, search, canShareInvite, scrollState)
     } else {
         EmptyChats(
             onCreate,
             progress = progress,
             arriving = arriving,
             scrollState = scrollState,
-            onCreateOrigin = onCreateOrigin,
+            onCreateOrigin = { onLaunch(NewMessageFlowLaunch(it)) },
         )
     }
 }
 
-/** Names the profile in view and keeps its invite chooser scoped to that account and an uncovered Chats surface. */
+/**
+ * Names the profile in view and keeps its invite chooser scoped to that account and an uncovered Chats surface. A
+ * welcome action tapped on first launch before the account existed runs once here.
+ */
 @Suppress("FunctionNaming")
 @Composable
 private fun WelcomeChatsWithInvite(
     appState: WhiteNoiseAppState,
     onWelcome: (WelcomeAction) -> Unit,
+    onSearch: (Rect?) -> Unit,
     canShareInvite: () -> Boolean,
     scrollState: ScrollState,
 ) {
@@ -118,20 +126,32 @@ private fun WelcomeChatsWithInvite(
         if (!currentCanShareInvite()) shareJob?.cancel()
     }
 
-    WelcomeChats(
-        name = appState.activeAccount?.let { appState.accountDisplayNameCached(it.accountIdHex) },
-        scrollState = scrollState,
-        onAction = { action ->
-            if (action != WelcomeAction.Invite) {
-                shareJob?.cancel()
-                onWelcome(action)
-            } else if (shareJob?.isActive != true && isCurrent()) {
+    fun run(
+        action: WelcomeAction,
+        origin: Rect?,
+    ) {
+        if (action != WelcomeAction.Invite) shareJob?.cancel()
+        when {
+            action == WelcomeAction.Search -> onSearch(origin)
+            action != WelcomeAction.Invite -> onWelcome(action)
+            shareJob?.isActive != true && isCurrent() ->
                 shareJob =
                     scope.launch {
                         appState.shareAppInvite(context, invite, "EMPTY_CHATS_INVITE_SHARE", ::isCurrent)
                     }
-            }
-        },
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        appState.firstRunChats.takePendingAction()?.let { name ->
+            WelcomeAction.entries.firstOrNull { it.name == name }?.let { run(it, null) }
+        }
+    }
+    WelcomeChats(
+        name = appState.activeAccount?.let { appState.accountDisplayNameCached(it.accountIdHex) },
+        scrollState = scrollState,
+        created = accountRef != null && appState.firstRunChats.createdAccount == accountRef,
+        onAction = ::run,
     )
 }
 

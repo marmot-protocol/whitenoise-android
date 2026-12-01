@@ -26,6 +26,14 @@ internal class FirstRunChats(
     var failed by mutableStateOf(false)
         private set
 
+    /** The account first-run setup created on this install, so its empty Chats can say the app created it. */
+    var createdAccount by mutableStateOf(preferences.getString(CREATED, null))
+        private set
+
+    /** A welcome action tapped before the account existed; Chats runs it once, after the account opens. */
+    var pendingAction by mutableStateOf<String?>(null)
+        private set
+
     /** True once setup has begun publishing the name, including after a cold start that restores it. */
     var started by mutableStateOf(false)
         private set
@@ -77,6 +85,14 @@ internal class FirstRunChats(
         nickname = clean
     }
 
+    /** Remembers [action] for Chats while the account is still being created; a later tap replaces it. */
+    fun queue(action: String) {
+        pendingAction = action
+    }
+
+    /** Returns the queued action once and forgets it. */
+    fun takePendingAction(): String? = pendingAction.also { pendingAction = null }
+
     /** A deliberate sign-in supersedes a setup attempt that has not created its identity. */
     fun enteringSignIn() {
         preferences.edit().remove(STARTED).apply()
@@ -113,11 +129,14 @@ internal class FirstRunChats(
             withContext(Dispatchers.IO) {
                 check(preferences.edit().putBoolean(STARTED, true).commit()) { "Could not save first-run setup" }
             }
-            create(name)
+            val account = create(name).label
+            preferences.edit().putString(CREATED, account).apply()
+            createdAccount = account
             complete()
             true
         } catch (failure: Exception) {
             rethrowIfCancellation(failure)
+            pendingAction = null
             failed = true
             false
         } finally {
@@ -128,5 +147,6 @@ internal class FirstRunChats(
     internal companion object {
         const val NICKNAME = "first_run_chats_nickname"
         const val COMPLETE = "first_run_chats_complete"
+        const val CREATED = "first_run_chats_created_account"
     }
 }

@@ -285,7 +285,7 @@ class ChatListUnreadPullSurfaceTest {
                             },
                             onUnreadOnlyChange = { toggles++ },
                         ) {
-                            WelcomeChats(name = null, onAction = {}, scrollState = scroll)
+                            WelcomeChats(name = null, onAction = { _, _ -> }, scrollState = scroll)
                         }
                     }
                 }

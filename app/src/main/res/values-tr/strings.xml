@@ -2922,10 +2922,12 @@
     <string name="private_key_reminder_not_now">Şimdi değil</string>
     <string name="first_run_sign_in_or_restore">Oturum aç veya geri yükle</string>
     <string name="first_run_welcome_title">White Noise’a hoş geldiniz</string>
-    <string name="first_run_welcome_named">Profilinizin adı %1$s. Profilinizi özelleştirin, ardından paylaşın veya birini davet edin; böylece konuşacak kişileriniz olsun.</string>
-    <string name="first_run_welcome_detail">Profilinizi özelleştirin, ardından paylaşın veya birini davet edin; böylece konuşacak kişileriniz olsun.</string>
     <string name="first_run_edit_profile">Profilinizi özelleştirin</string>
     <string name="first_run_share_profile">Profilinizi paylaşın</string>
-    <string name="first_run_setting_up">Kurulum tamamlanıyor…</string>
-    <string name="first_run_setup_failed">Kurulum tamamlanamadı. Çevrimiçi olduğunuzda tekrar deneyin.</string>
+    <string name="first_run_account_created">Hesabınızı oluşturduk, hemen başlayabilirsiniz. Siz değiştirene kadar diğerleri sizi %1$s olarak görür.</string>
+    <string name="first_run_account_named">%1$s olarak oturum açtınız. Konuşacak birini bulun veya bir arkadaşınızı davet edin.</string>
+    <string name="first_run_account_ready">Konuşacak birini bulun veya bir arkadaşınızı davet edin.</string>
+    <string name="first_run_account_failed">Hesabınız oluşturulamadı. Tekrar deneyin veya zaten sahip olduğunuz bir hesapla oturum açın.</string>
+    <string name="first_run_search_people">Kişileri ada veya npub’a göre bulun</string>
+    <string name="first_run_connect_agent">Ajanınızı bağlayın</string>
 </resources>

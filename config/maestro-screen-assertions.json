@@ -2764,10 +2764,10 @@
           "selector": {
             "text": "Sign in or restore"
           },
-          "scope": "A clean install publishes its suggested name without a confirmation and lands on the welcome page, with sign-in still available."
+          "scope": "A clean install creates its account with a suggested name, without a confirmation, and lands on the welcome page with people search, the agent row and sign-in available."
         }
       ],
-      "remaining": "Assert the suggested name in the welcome message, then reopen the app offline and exercise Retry after a failed setup."
+      "remaining": "Assert the suggested name in the welcome message, open each row and the focused New Message search, and exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",

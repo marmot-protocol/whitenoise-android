@@ -82,12 +82,13 @@ internal enum class SettingsDetail {
     AgentKeyReview,
 }
 
-/** The Settings page a welcome row opens; Invite, Sign in and Retry act in place and open none. */
+/** The Settings page a welcome row opens; Search, Invite, Sign in and Retry act in Chats and open none. */
 internal fun welcomeDetail(action: WelcomeAction): SettingsDetail? =
     when (action) {
         WelcomeAction.EditProfile -> SettingsDetail.Profile
         WelcomeAction.ShareProfile -> SettingsDetail.ShareConnect
         WelcomeAction.Support -> SettingsDetail.Support
         WelcomeAction.Learn -> SettingsDetail.LearnWhiteNoise
-        WelcomeAction.Invite, WelcomeAction.SignIn, WelcomeAction.Retry -> null
+        WelcomeAction.ConnectAgent -> SettingsDetail.AiAgents
+        WelcomeAction.Search, WelcomeAction.Invite, WelcomeAction.SignIn, WelcomeAction.Retry -> null
     }

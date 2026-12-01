@@ -2929,10 +2929,12 @@
     <string name="private_key_reminder_not_now">Agora não</string>
     <string name="first_run_sign_in_or_restore">Entrar ou restaurar</string>
     <string name="first_run_welcome_title">Boas-vindas ao White Noise</string>
-    <string name="first_run_welcome_named">Seu perfil se chama %1$s. Personalize-o e depois compartilhe-o ou convide alguém para ter com quem conversar.</string>
-    <string name="first_run_welcome_detail">Personalize seu perfil e depois compartilhe-o ou convide alguém para ter com quem conversar.</string>
     <string name="first_run_edit_profile">Personalizar seu perfil</string>
     <string name="first_run_share_profile">Compartilhar seu perfil</string>
-    <string name="first_run_setting_up">Concluindo a configuração…</string>
-    <string name="first_run_setup_failed">Não foi possível concluir a configuração. Tente novamente quando estiver online.</string>
+    <string name="first_run_account_created">Criamos sua conta para você começar agora mesmo. Os outros veem você como %1$s até que você mude.</string>
+    <string name="first_run_account_named">Você entrou como %1$s. Encontre alguém para conversar ou convide um amigo.</string>
+    <string name="first_run_account_ready">Encontre alguém para conversar ou convide um amigo.</string>
+    <string name="first_run_account_failed">Não foi possível criar sua conta. Tente novamente ou entre em uma conta que você já tem.</string>
+    <string name="first_run_search_people">Encontre pessoas por nome ou npub</string>
+    <string name="first_run_connect_agent">Conecte seu agente</string>
 </resources>

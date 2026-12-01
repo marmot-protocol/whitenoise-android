@@ -5,7 +5,9 @@ name: presentation-surface-onboarding-first-run-chats
 - extendedWaitUntil:
     visible: Welcome to White Noise
     timeout: 30000
+- assertVisible: Find people by name or npub
 - assertVisible: Customize your profile
 - assertVisible: Share your profile
 - assertVisible: Invite a friend
+- assertVisible: Connect your agent
 - assertVisible: Sign in or restore

@@ -18,8 +18,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -78,6 +81,9 @@ internal data class NewMessageActions(
     val friends: () -> Unit = {},
 )
 
+/** True when New Message opens from a search field, so its own search field takes focus as it appears. */
+internal val LocalNewMessageFocusSearch = staticCompositionLocalOf { false }
+
 /** Prototype discovery hierarchy driven exclusively by the caller's current native result state. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod") // Declarative discovery sections and rows.
@@ -101,6 +107,8 @@ internal fun NewMessageContent(
 ) {
     val query = queryState.text.toString()
     val busy = creatingHex != null
+    val focusSearch = LocalNewMessageFocusSearch.current
+    val searchFocus = remember { FocusRequester() }
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
         title = stringResource(R.string.new_message),
@@ -118,8 +126,10 @@ internal fun NewMessageContent(
                     onPasteRejected = actions.pasteRejected,
                     isValidNpub = isValidNpub,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("new_message.searchField"),
+                    focusRequester = searchFocus,
                     enabled = !busy,
                 )
+                if (focusSearch) LaunchedEffect(searchFocus) { searchFocus.requestFocus() }
             }
             if (query.isBlank()) {
                 item { NewMessageActionGroup(actions, connectQrEnabled, busy, inviteShareInProgress, friendsEntry) }

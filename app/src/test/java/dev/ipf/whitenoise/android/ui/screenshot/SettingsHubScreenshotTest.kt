@@ -106,7 +106,7 @@ class SettingsHubScreenshotTest {
     fun emptyChatsFirstRunHelp() =
         capture("empty_chats_first_run_help_amoled", true, amoled = true) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                WelcomeChats(name = "Apricot Heron", onAction = {})
+                WelcomeChats(name = "Apricot Heron", onAction = { _, _ -> })
             }
         }
 
@@ -115,7 +115,7 @@ class SettingsHubScreenshotTest {
     fun emptyChatsFirstRunHelpLight() =
         capture("empty_chats_first_run_help_light", false) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                WelcomeChats(name = "Apricot Heron", onAction = {})
+                WelcomeChats(name = "Apricot Heron", onAction = { _, _ -> }, created = true)
             }
         }
 
@@ -124,7 +124,7 @@ class SettingsHubScreenshotTest {
     fun emptyChatsFirstRunHelpRtlLargeFont() =
         capture("empty_chats_first_run_help_rtl_large_font", false, rtl = true) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                WelcomeChats(name = "Apricot Heron", onAction = {})
+                WelcomeChats(name = "Apricot Heron", onAction = { _, _ -> }, created = true)
             }
         }
 

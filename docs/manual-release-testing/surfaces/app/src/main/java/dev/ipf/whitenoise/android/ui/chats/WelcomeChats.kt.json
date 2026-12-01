@@ -13,6 +13,15 @@
         ]
       },
       {
+        "surface": "WelcomeSearch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "fun WelcomeSearch(",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
         "surface": "R.string.first_run_welcome_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
         "anchor": "R.string.first_run_welcome_title",
@@ -22,36 +31,45 @@
         ]
       },
       {
-        "surface": "R.string.first_run_welcome_named",
+        "surface": "R.string.first_run_account_created",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
-        "anchor": "R.string.first_run_welcome_named",
+        "anchor": "R.string.first_run_account_created",
         "test_ids": [
           "CHL-001",
           "ONB-032"
         ]
       },
       {
-        "surface": "R.string.first_run_welcome_detail",
+        "surface": "R.string.first_run_account_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
-        "anchor": "R.string.first_run_welcome_detail",
+        "anchor": "R.string.first_run_account_named",
         "test_ids": [
           "CHL-001",
           "ONB-032"
         ]
       },
       {
-        "surface": "R.string.first_run_setting_up",
+        "surface": "R.string.first_run_account_ready",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
-        "anchor": "R.string.first_run_setting_up",
+        "anchor": "R.string.first_run_account_ready",
         "test_ids": [
           "CHL-001",
           "ONB-032"
         ]
       },
       {
-        "surface": "R.string.first_run_setup_failed",
+        "surface": "R.string.first_run_account_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
-        "anchor": "R.string.first_run_setup_failed",
+        "anchor": "R.string.first_run_account_failed",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_search_people",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_search_people",
         "test_ids": [
           "CHL-001",
           "ONB-032"
@@ -79,6 +97,15 @@
         "surface": "R.string.new_message_invite_friend",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
         "anchor": "R.string.new_message_invite_friend",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_connect_agent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_connect_agent",
         "test_ids": [
           "CHL-001",
           "ONB-032"

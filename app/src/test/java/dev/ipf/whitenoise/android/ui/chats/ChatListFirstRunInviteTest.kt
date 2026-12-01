@@ -7,6 +7,7 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
@@ -15,6 +16,8 @@ import dev.ipf.whitenoise.android.ui.conversation.topBarTestAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +35,7 @@ class ChatListFirstRunInviteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun welcomeInviteSharesDownloadCardAndOtherRowsReachTheirOwner() {
+    fun welcomeRunsQueuedActionInviteSearchAndOtherRows() {
         val activity = composeRule.activity
         val sharePackage = "test.invite.target"
         shadowOf(activity.packageManager).addResolveInfoForIntent(
@@ -49,10 +52,23 @@ class ChatListFirstRunInviteTest {
         )
         val appState = topBarTestAppState(activity.applicationContext, "first-run", "ab".repeat(32))
         val opened = mutableListOf<WelcomeAction>()
+        var searches = 0
+        var launch: NewMessageFlowLaunch? = null
+        // A row tapped on first launch before the account existed runs once when Chats opens.
+        appState.firstRunChats.queue(WelcomeAction.Learn.name)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                EmptyChats(appState = appState, onCreate = {}, onWelcome = { opened.add(it) })
+                EmptyChats(
+                    appState = appState,
+                    onCreate = { searches++ },
+                    onWelcome = { opened.add(it) },
+                    onLaunch = { launch = it },
+                )
             }
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(WelcomeAction.Learn), opened)
+            assertNull(appState.firstRunChats.pendingAction)
         }
 
         composeRule.onNodeWithText(activity.getString(R.string.new_message_invite_friend)).performClick()
@@ -68,6 +84,22 @@ class ChatListFirstRunInviteTest {
 
         composeRule.onNodeWithText(activity.getString(R.string.first_run_share_profile)).performClick()
         composeRule.onNodeWithText(activity.getString(R.string.first_run_edit_profile)).performClick()
-        composeRule.runOnIdle { assertEquals(listOf(WelcomeAction.ShareProfile, WelcomeAction.EditProfile), opened) }
+        composeRule.onNodeWithText(activity.getString(R.string.first_run_connect_agent)).performClick()
+        composeRule.runOnIdle {
+            val expected =
+                listOf(
+                    WelcomeAction.Learn,
+                    WelcomeAction.ShareProfile,
+                    WelcomeAction.EditProfile,
+                    WelcomeAction.ConnectAgent,
+                )
+            assertEquals(expected, opened)
+        }
+
+        composeRule.onNodeWithTag("welcome.search").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, searches)
+            assertTrue(launch?.focusSearch == true)
+        }
     }
 }
