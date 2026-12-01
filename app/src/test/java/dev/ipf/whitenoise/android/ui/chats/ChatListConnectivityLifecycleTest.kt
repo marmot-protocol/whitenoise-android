@@ -2,10 +2,10 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -335,7 +335,10 @@ class ChatListConnectivityLifecycleTest {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                 ShellNavDisplay(stack = stack) { route ->
                     if (route == ShellRoute.Chats) {
-                        remember { listCompositions += 1 }
+                        DisposableEffect(Unit) {
+                            listCompositions += 1
+                            onDispose {}
+                        }
                         ConnectivityEdgeRefreshEffects(
                             effectOwner = owner,
                             activeAccountRef = ACCOUNT,

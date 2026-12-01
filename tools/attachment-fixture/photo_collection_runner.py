@@ -1,0 +1,109 @@
+"""Exercise failed photo retry through the production conversation on one disposable emulator."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+
+from device_runner import APP, adb_command
+from fixture_relay import FixtureRelay
+from fixture_server import FixtureServer, Handler
+
+
+class PhotoRecoveryHandler(Handler):
+    """Refuse uploads after the selected initial successes, without interrupting relay delivery."""
+
+    def do_POST(self):
+        """Set the upload budget for the next fixture scenario only."""
+        if self.path in ("/__fail-uploads-after/0", "/__fail-uploads-after/1", "/__allow-uploads"):
+            with self.server.upload_lock:
+                self.server.remaining_uploads = (
+                    None if self.path == "/__allow-uploads" else int(self.path[-1])
+                )
+            self.reply(200, {})
+        else:
+            super().do_POST()
+
+    def do_PUT(self):
+        """Fail the transport before reading any blocked upload body."""
+        if self.path == "/upload":
+            with self.server.upload_lock:
+                remaining = self.server.remaining_uploads
+                if remaining is not None and remaining > 0:
+                    self.server.remaining_uploads -= 1
+            if remaining == 0:
+                self.close_connection = True
+                self.reply(503, {})
+                return
+        super().do_PUT()
+
+
+def instrument(adb, serial, reports, methods):
+    """Keep the app installed and run the explicitly selected collection methods."""
+    name = "dev.ipf.whitenoise.android.ui.conversation.media.AttachmentCollectionJourneyAndroidTest"
+    ports = []
+    with tempfile.TemporaryDirectory(prefix="wn-photo-recovery-") as directory:
+        blob = FixtureServer(Path(directory))
+        blob.RequestHandlerClass = PhotoRecoveryHandler
+        blob.upload_lock = threading.Lock()
+        blob.remaining_uploads = None
+        relay = FixtureRelay()
+        threads = []
+        try:
+            for service, port in ((blob, blob.server_port), (relay, relay.port)):
+                thread = threading.Thread(target=service.serve_forever, daemon=True)
+                thread.start()
+                threads.append((service, thread))
+                adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
+                ports.append(port)
+            report = subprocess.run(
+                [
+                    adb, "-s", serial, "shell", "am", "instrument", "-w",
+                    "-e", "class", ",".join(f"{name}#{method}" for method in methods),
+                    "-e", "photoCollectionRecovery", "true",
+                    "-e", "fixtureBlobPort", str(blob.server_port),
+                    "-e", "fixtureRelayPort", str(relay.port),
+                    APP + ".test/androidx.test.runner.AndroidJUnitRunner",
+                ],
+                text=True,
+                capture_output=True,
+                timeout=450,
+                check=False,
+            )
+            reports.write_text(report.stdout + report.stderr)
+            expected = f"OK ({len(methods)} {'test' if len(methods) == 1 else 'tests'})"
+            if report.returncode or expected not in report.stdout:
+                raise RuntimeError(f"Photo collection recovery did not pass. See {reports}")
+        finally:
+            for port in ports:
+                adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
+            for service, thread in threads:
+                service.shutdown()
+                thread.join(5)
+            blob.server_close()
+            relay.server_close()
+
+
+def main():
+    """Run only on an emulator with the isolated measurement APK pair already installed."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adb", default="adb")
+    parser.add_argument("--serial", required=True)
+    parser.add_argument("--report", required=True, type=Path)
+    methods = (
+        "retriesBeforeFirstPhotoAfterReturning",
+        "retriesOnlyTheUnsentPhotoAfterReturning",
+        "identifiesAnUnavailableSourceAfterReturning",
+    )
+    parser.add_argument("--method", action="append", choices=methods)
+    args = parser.parse_args()
+    if (not args.serial.startswith("emulator-")
+            or adb_command(args.adb, args.serial, "shell", "getprop", "ro.kernel.qemu").strip() != "1"):
+        parser.error("a disposable emulator is required")
+    instrument(args.adb, args.serial, args.report, args.method or methods)
+    print(f"Photo collection recovery passed. Report at {args.report}")
+
+
+if __name__ == "__main__":
+    main()
