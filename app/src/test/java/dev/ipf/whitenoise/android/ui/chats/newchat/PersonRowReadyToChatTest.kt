@@ -124,13 +124,13 @@ class PersonRowReadyToChatTest {
 
         val readyRow = composeRule.onNodeWithTag(READY_ROW).getBoundsInRoot()
         val plainRow = composeRule.onNodeWithTag(UNAVAILABLE_ROW).getBoundsInRoot()
-        assertEquals(plainRow.height, readyRow.height)
+        assertEquals(plainRow.bottom - plainRow.top, readyRow.bottom - readyRow.top)
         val icon = composeRule.onNodeWithTag(READY_TO_CHAT_TEST_TAG, useUnmergedTree = true).getBoundsInRoot()
         val readyName =
             composeRule
                 .onNode(hasText(LONG_NAME) and hasAnyAncestor(hasTestTag(READY_ROW)), useUnmergedTree = true)
                 .getBoundsInRoot()
-        assertTrue("The icon follows the title", icon.left >= readyName.right && icon.width > 0.dp)
+        assertTrue("The icon follows the title", icon.left >= readyName.right && icon.right > icon.left)
         assertEquals((readyName.top + readyName.bottom).value, (icon.top + icon.bottom).value, 2f)
     }
 
@@ -146,7 +146,9 @@ class PersonRowReadyToChatTest {
                                 ready,
                                 MaterialTheme.typography.headlineSmall,
                                 centered = true,
-                            ) { IdentityName(PROFILE_NAME, it.testTag("profile-name-$ready"), maxLines = Int.MAX_VALUE) }
+                            ) {
+                                IdentityName(PROFILE_NAME, it.testTag("profile-name-$ready"), maxLines = Int.MAX_VALUE)
+                            }
                         }
                     }
                 }
@@ -155,7 +157,7 @@ class PersonRowReadyToChatTest {
 
         val ready = composeRule.onNodeWithTag("profile-name-true", useUnmergedTree = true).getBoundsInRoot()
         val plain = composeRule.onNodeWithTag("profile-name-false", useUnmergedTree = true).getBoundsInRoot()
-        assertEquals(plain.height, ready.height)
+        assertEquals(plain.bottom - plain.top, ready.bottom - ready.top)
     }
 
     /** Renders the production recipient row with neither a subtitle nor a trailing control. */
@@ -180,7 +182,7 @@ class PersonRowReadyToChatTest {
         const val UNAVAILABLE_ROW = "unavailable-row"
         val READY_HEX = "aa".repeat(32)
         val UNAVAILABLE_HEX = "bb".repeat(32)
-        val LONG_NAME = "Alexandria Montgomery-Featherstonehaugh of the Northern Reaches"
+        const val LONG_NAME = "Alexandria Montgomery-Featherstonehaugh of the Northern Reaches"
         const val PROFILE_NAME = "Alexandria Montgomery"
         const val LARGEST_FONT_SCALE = 2f
     }
