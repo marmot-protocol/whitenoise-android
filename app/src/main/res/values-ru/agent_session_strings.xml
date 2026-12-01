@@ -58,4 +58,28 @@
         <item quantity="other">Пропущено ещё %1$d файла</item>
     </plurals>
     <string name="agent_text_show_all">Показать всё</string>
+    <string name="agent_entry">Агент %1$s</string>
+    <string name="agent_entry_several">Агенты в этом чате</string>
+    <string name="agent_status_waiting_for_you">Ждёт вас</string>
+    <string name="agent_status_waiting">Ждёт ответа</string>
+    <string name="agent_status_idle">Не занят</string>
+    <string name="agent_rights_prompt">Может давать указания: %1$s</string>
+    <string name="agent_rights_approve">Может одобрять: %1$s</string>
+    <string name="agent_rights_everyone">Все</string>
+    <string name="agent_rights_nobody">Никто</string>
+    <string name="agent_overview_commands">Команды</string>
+    <string name="agent_overview_activity">Активность</string>
+    <string name="agent_session_title_as_group_name">Сделать названием группы</string>
+    <string name="agent_composer_shortcut">Агент</string>
+    <string name="explanation_composer_agent">Показывает агента в этом чате и то, чем он занят. Нажмите, чтобы изменить модель и другие настройки сеанса агента или открыть сведения о нём.</string>
+    <string name="agent_selector_ready">Готов</string>
+    <string name="agent_selector_description_ready">%1$s, готов. Параметры агента</string>
+    <string name="agent_selector_description_working">%1$s, работает. Параметры агента</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, ждёт вас. Параметры агента</string>
+    <string name="agent_selector_description_waiting">%1$s, ждёт ответа. Параметры агента</string>
+    <string name="agent_selector_details">Сведения об агенте</string>
+    <string name="agent_selector_loading">Загрузка…</string>
+    <string name="agent_selector_description_unknown">%1$s. Параметры агента</string>
+    <string name="composer_agent_commands">Команды агента</string>
+    <string name="agent_command_insert">Вставить команду</string>
 </resources>

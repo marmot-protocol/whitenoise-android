@@ -282,14 +282,6 @@
         ]
       },
       {
-        "surface": "string:invite_pending",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.invite_pending",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
         "surface": "string:latest_group_error",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
         "anchor": "R.string.latest_group_error",
@@ -467,14 +459,6 @@
         ]
       },
       {
-        "surface": "string:you",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.you",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
         "surface": "string:large_group_invite_confirm_message",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
         "anchor": "R.string.large_group_invite_confirm_message",
@@ -552,12 +536,21 @@
         ]
       },
       {
-        "surface": "R.string.invite_pending",
+        "surface": "Members screen reads this account's invitation records for the group",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.invite_pending",
+        "anchor": "if (isDm) null else rememberGroupInviteDeliveries(appState, controller)",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Pending and queued invitation rows below the roster",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+        "anchor": "groupPendingInvites(controller, inviteDeliveries)",
         "test_ids": [
           "GRP-001",
-          "GRP-005"
+          "GRP-005",
+          "GRP-051"
         ]
       },
       {
@@ -670,14 +663,6 @@
           "GRP-001",
           "GRP-008",
           "GRP-010"
-        ]
-      },
-      {
-        "surface": "R.string.you",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
-        "anchor": "R.string.you",
-        "test_ids": [
-          "GRP-001"
         ]
       },
       {

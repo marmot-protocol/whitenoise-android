@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_sending">Приглашение отправляется</string>
+    <string name="toast_invitation_queued">Приглашение в очереди</string>
+    <string name="toast_invitation_unconfirmed">Приглашение ещё не подтверждено</string>
+    <string name="toast_invitations_sending_to_groups">Приглашения отправляются в выбранные группы</string>
+    <string name="toast_invitations_queued">Приглашения в очереди</string>
+    <string name="toast_invitations_unconfirmed">Приглашения ещё не подтверждены</string>
+    <string name="toast_invitations_started_for_groups">Приглашения в выбранные группы оформлены</string>
+    <string name="toast_invitations_started_some_groups_waited">Приглашения оформлены для некоторых групп. Остальные ждут повторной попытки.</string>
+    <string name="toast_invitations_started_some_groups_failed">Приглашения оформлены для некоторых групп. Часть не удалась.</string>
+    <string name="invite_note_some_queued">Некоторые приглашения в очереди.</string>
+    <string name="invite_note_some_unconfirmed">Некоторые приглашения ещё не подтверждены.</string>
+    <string name="group_member_invitation_delayed">Приглашение задерживается</string>
+    <string name="group_member_invitation_undeliverable">Не удалось отправить приглашение</string>
+    <plurals name="group_member_invitation_partly_stored">
+        <item quantity="one">Реле сохранило приглашение для %1$d из %2$d устройства</item>
+        <item quantity="few">Реле сохранило приглашение для %1$d из %2$d устройств</item>
+        <item quantity="many">Реле сохранило приглашение для %1$d из %2$d устройств</item>
+        <item quantity="other">Реле сохранило приглашение для %1$d из %2$d устройства</item>
+    </plurals>
+</resources>

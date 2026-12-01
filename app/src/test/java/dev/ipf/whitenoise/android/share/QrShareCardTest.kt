@@ -66,6 +66,22 @@ class QrShareCardTest {
         assertEquals(WhiteNoiseUrls.DOWNLOAD, decodeQr(bitmap))
     }
 
+    @Test
+    fun personalInviteCardCarriesTheInviterInTheExportedQr() {
+        val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        val (text, qrUrl) = inviteContent("Ada", npub)
+        val bitmap =
+            QrShareCardRenderer.render(
+                QrShareCardSpec(
+                    headline = context.getString(R.string.invite_to_white_noise),
+                    qrPayload = qrUrl,
+                ),
+            )
+
+        assertEquals("https://www.whitenoise.chat/invite#$npub", decodeQr(bitmap))
+        assertTrue(text.resolve(context).contains(qrUrl))
+    }
+
     /** Staged cards use the reviewed image-share contract and contain no plaintext account metadata. */
     @Test
     fun stagedCardIsPngWithFallbackTextReadGrantAndNoHiddenAccountMetadata() =

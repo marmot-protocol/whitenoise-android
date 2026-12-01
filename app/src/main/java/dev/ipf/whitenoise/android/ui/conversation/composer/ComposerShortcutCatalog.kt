@@ -15,6 +15,7 @@ internal val ComposerShortcut.labelRes: Int
     @StringRes get() =
         when (this) {
             ComposerShortcut.SendingIdentity -> R.string.share_sending_as
+            ComposerShortcut.Agent -> R.string.agent_composer_shortcut
             ComposerShortcut.More -> R.string.attach_options
             ComposerShortcut.Emoji -> R.string.open_emoji_picker
             ComposerShortcut.Paste -> R.string.paste_from_clipboard
@@ -31,12 +32,14 @@ internal val ComposerShortcut.labelRes: Int
             ComposerShortcut.Sticker -> R.string.stickers_title
             ComposerShortcut.JumpTop -> R.string.scroll_to_top
             ComposerShortcut.JumpBottom -> R.string.scroll_to_bottom
+            ComposerShortcut.Commands -> R.string.composer_agent_commands
         }
 
 internal val ComposerShortcut.iconRes: Int
     @DrawableRes get() =
         when (this) {
             ComposerShortcut.SendingIdentity -> R.drawable.ic_settings_account_circle
+            ComposerShortcut.Agent -> R.drawable.ic_ai_agents
             ComposerShortcut.More -> R.drawable.ic_add
             ComposerShortcut.Emoji -> R.drawable.ic_emoji_smileys
             ComposerShortcut.Paste -> R.drawable.ic_content_paste
@@ -53,6 +56,7 @@ internal val ComposerShortcut.iconRes: Int
             ComposerShortcut.Sticker -> R.drawable.ic_sticker
             ComposerShortcut.JumpTop -> R.drawable.ic_jump_to_edge
             ComposerShortcut.JumpBottom -> R.drawable.ic_jump_to_bottom
+            ComposerShortcut.Commands -> R.drawable.ic_slash_command
         }
 
 /** What holding each shortcut explains; every toolbar button and + menu row has one. */
@@ -60,6 +64,7 @@ internal val ComposerShortcut.explanationRes: Int
     @StringRes get() =
         when (this) {
             ComposerShortcut.SendingIdentity -> R.string.explanation_composer_sending_identity
+            ComposerShortcut.Agent -> R.string.explanation_composer_agent
             ComposerShortcut.More -> R.string.explanation_composer_more
             ComposerShortcut.Emoji -> R.string.explanation_composer_emoji
             ComposerShortcut.Paste -> R.string.explanation_composer_paste
@@ -76,6 +81,7 @@ internal val ComposerShortcut.explanationRes: Int
             ComposerShortcut.Sticker -> R.string.explanation_composer_sticker
             ComposerShortcut.JumpTop -> R.string.explanation_composer_draft_top
             ComposerShortcut.JumpBottom -> R.string.explanation_composer_draft_bottom
+            ComposerShortcut.Commands -> R.string.explanation_composer_agent_commands
         }
 
 /** The shortcut's explanation; Customize composer lives only in the + menu and Settings. */

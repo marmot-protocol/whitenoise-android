@@ -56,4 +56,28 @@
         <item quantity="other">%1$d weitere Dateien ausgelassen</item>
     </plurals>
     <string name="agent_text_show_all">Alles anzeigen</string>
+    <string name="agent_entry">Agent %1$s</string>
+    <string name="agent_entry_several">Agenten in diesem Chat</string>
+    <string name="agent_status_waiting_for_you">Wartet auf dich</string>
+    <string name="agent_status_waiting">Wartet auf eine Antwort</string>
+    <string name="agent_status_idle">Inaktiv</string>
+    <string name="agent_rights_prompt">Darf Anweisungen geben: %1$s</string>
+    <string name="agent_rights_approve">Darf genehmigen: %1$s</string>
+    <string name="agent_rights_everyone">Alle</string>
+    <string name="agent_rights_nobody">Niemand</string>
+    <string name="agent_overview_commands">Befehle</string>
+    <string name="agent_overview_activity">Aktivität</string>
+    <string name="agent_session_title_as_group_name">Als Gruppennamen verwenden</string>
+    <string name="agent_composer_shortcut">Agent</string>
+    <string name="explanation_composer_agent">Zeigt den Agenten in diesem Chat und was er gerade tut. Tippe darauf, um das Modell und andere Sitzungseinstellungen des Agenten zu ändern oder seine Details zu öffnen.</string>
+    <string name="agent_selector_ready">Bereit</string>
+    <string name="agent_selector_description_ready">%1$s, bereit. Agent-Optionen</string>
+    <string name="agent_selector_description_working">%1$s, arbeitet. Agent-Optionen</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, wartet auf dich. Agent-Optionen</string>
+    <string name="agent_selector_description_waiting">%1$s, wartet auf eine Antwort. Agent-Optionen</string>
+    <string name="agent_selector_details">Agent-Details</string>
+    <string name="agent_selector_loading">Wird geladen…</string>
+    <string name="agent_selector_description_unknown">%1$s. Agent-Optionen</string>
+    <string name="composer_agent_commands">Agent-Befehle</string>
+    <string name="agent_command_insert">Befehl einfügen</string>
 </resources>

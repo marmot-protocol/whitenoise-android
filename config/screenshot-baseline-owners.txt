@@ -12,6 +12,7 @@
 # separate run, so a newly added capture fails while its golden is missing.
 
 *ScreenshotTest
+*.ChatListFirstRunInviteTest
 
 *.ConversationReverseDragSelectionTest.topEdgeHoldFromNewestRevealsOlderRowsAndExtendsSelection
 *.ConversationReverseDragSelectionTest.bottomEdgeHoldFromMiddleRevealsNewerRowsAndReversesAcrossAnchor
@@ -78,6 +79,9 @@
 *.ComposerEmojiLibraryActionsTest.paneActionsLargeRtlDark
 *.ComposerEmojiPaneEditingLayoutCoverageTest
 *.ComposerToolbarDictationTest.shortNarrowActiveRowKeepsInputAndScrollableMandatoryOutcomes
+*.ComposerToolbarDictationTest.shortActiveRowEmojiLight
+*.ComposerToolbarDictationTest.shortActiveRowEmojiDarkRtl
+*.ComposerToolbarDictationTest.shortActiveRowEmojiLargeFont
 *.ComposerFabBaselineTest
 *.ComposerPrototypeGeometryTest.acceptedSendWithoutAnAdmittedFlightClearsAndSnapsThePill
 *.ComposerPrototypeGeometryTest.editingRowUsesFullWidthAboveActionsAndOnlyClearsAfterAcceptance
@@ -184,6 +188,7 @@
 *.ComposerDragAndReadingTest.narrowEditedDraftKeepsNavigationAndCancelUsable
 *.ComposerDraftJumpShortcutTest.jumpsShareTheToolbarRowAndFollowTheScrollEdges
 *.ComposerDraftJumpShortcutTest.arrangementPreviewShowsBothJumps
+*.ComposerDraftJumpShortcutTest.hiddenJumpLeavesNoGapBetweenUserPlacedShortcuts
 *.GroupDetailsNotificationControlsTest
 
 *.GroupMemberIdentitySearchUiTest.seeAllFindsPublicIdentityWithoutMetadataAndClearRestoresRoster
@@ -251,7 +256,6 @@
 
 # DM profile group picker retains a finite viewport.
 *.GroupDetailsEditNavigationTest.directMessageOverviewKeepsPeerGroupActionsTogether
-*.ProfileAddToGroupsFlowTest.profileWithoutSharedGroupsKeepsAddEntryReachable
 
 *.GroupDetailsEditNavigationTest.soleAdminLeaveReviewsChosenSuccessorBeforeMutation
 *.GroupEditNameEmojiPickerTest.changePhotoEmojiMenuDark

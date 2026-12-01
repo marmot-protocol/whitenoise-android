@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -47,14 +48,20 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
     val windowHasActivity = remember(timeline) { timeline.any { it.projected?.agentItem != null } }
     if (windowHasActivity) SideEffect { hasActivity.value = true }
     val showShortcut = windowHasActivity || hasActivity.value
+    // The entry keeps naming the agents it last saw while the viewport moves past their rows.
+    val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
+    val windowAgents =
+        remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
+    if (windowAgents.isNotEmpty()) SideEffect { agents.value = windowAgents.distinct() }
     val open = remember(controller) { mutableStateOf(false) }
+    val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val progress = rememberAgentRequestProgress(controller)
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
     ObserveAgentSettlementEvents(controller, progress)
     return remember(controller, showShortcut) {
-        ConversationAgentActivity(controller, showShortcut, open, threadPath, progress)
+        ConversationAgentActivity(controller, showShortcut, agents, open, logOpen, threadPath, progress)
     }
 }
 
@@ -62,15 +69,21 @@ internal fun rememberConversationAgentActivity(controller: ConversationControlle
 internal class ConversationAgentActivity(
     private val controller: ConversationController,
     private val showShortcut: Boolean,
+    private val agents: State<List<String>>,
     private val open: MutableState<Boolean>,
+    private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
     val requestProgress: AgentRequestProgress,
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
-    /** Chat details is a stable entry point even before the viewport finds agent items. */
+    /** The agents last seen sending items in the loaded timeline. */
+    val knownAgents: List<String> get() = agents.value
+
+    /** Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview. */
     fun show() {
         threadPath.value = emptyList()
+        logOpen.value = false
         open.value = true
     }
 
@@ -82,6 +95,7 @@ internal class ConversationAgentActivity(
         val path = threadPath.value
         val existingIndex = path.indexOf(taskId)
         threadPath.value = if (existingIndex < 0) path + taskId else path.take(existingIndex + 1)
+        logOpen.value = true
         open.value = true
     }
 
@@ -89,14 +103,21 @@ internal class ConversationAgentActivity(
     @Composable
     fun ActivityButton(onOpen: () -> Unit) {
         if (showShortcut) {
-            AgentActivityButton {
+            AgentActivityButton(entryLabel()) {
                 onOpen()
                 show()
             }
         }
     }
 
-    /** Keeps the sheet in the current chat's composition and action scope. */
+    /** Names the agent the entry opens, "Agents in this chat" for several, or the log before any agent is seen. */
+    @Composable
+    fun entryLabel(): String = agentEntryLabel(agents.value, controller)
+
+    /**
+     * Keeps the sheet in the current chat's composition and action scope. It opens on the agents' overview, which
+     * pushes the log; a chat whose agents have no session item shows the log directly, as before.
+     */
     @Composable
     fun ActivitySheet(
         appState: WhiteNoiseAppState,
@@ -104,56 +125,119 @@ internal class ConversationAgentActivity(
     ) {
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
+            val load = rememberAgentOverviews(appState, controller, agents.value)
+            val overviews = load.overviews
+            val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
             AgentActivitySheet(
+                title = sheetTitle(taskId, showLog, overviews, controller),
                 onClose = {
                     open.value = false
+                    logOpen.value = false
                     threadPath.value = emptyList()
                 },
-                onBack = taskId?.let { { threadPath.value = threadPath.value.dropLast(1) } },
+                onBack =
+                    when {
+                        taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
+                        logOpen.value && !overviews.isNullOrEmpty() -> ({ logOpen.value = false })
+                        else -> null
+                    },
             ) {
-                AgentActivityHistory(appState, controller, readOnly || controller.group.pendingConfirmation, taskId)
+                val sheetReadOnly = readOnly || controller.group.pendingConfirmation
+                AgentSheetBody(load, showLog, taskId, appState, controller, sheetReadOnly) { logOpen.value = true }
             }
         }
     }
+
+    @Composable
+    private fun sheetTitle(
+        taskId: String?,
+        showLog: Boolean,
+        overviews: List<AgentOverview>?,
+        controller: ConversationController,
+    ): String =
+        when {
+            taskId != null -> stringResource(R.string.agent_thread_title)
+            showLog -> stringResource(R.string.agent_activity)
+            else -> agentEntryLabel(overviews?.map { it.agentPubkeyHex } ?: agents.value, controller)
+        }
 }
 
-/** One stable entry point, independent of the number or state of incoming agent steps. */
+/** The thread or log when [showLog], the loading state until the overviews are read, otherwise the overview. */
 @Composable
-internal fun AgentActivityButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(
-            painter = painterResource(R.drawable.ic_history),
-            contentDescription = stringResource(R.string.agent_activity),
-        )
+private fun AgentSheetBody(
+    load: AgentOverviewLoad,
+    showLog: Boolean,
+    taskId: String?,
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    readOnly: Boolean,
+    onOpenLog: () -> Unit,
+) {
+    val overviews = load.overviews
+    when {
+        showLog -> AgentActivityHistory(appState, controller, readOnly, taskId)
+        overviews == null ->
+            AgentActivityHistoryState(load.disconnected, !load.disconnected, empty = false, load.onRetry)
+        else -> AgentOverviews(overviews, appState, controller, readOnly, onOpenLog)
     }
 }
 
-/** Provides an entry point from Chat details even when no agent rows are loaded. */
-internal fun SettingsGroupScope.agentActivityDetailsRow(onOpen: () -> Unit) {
+/** "Codex agent" for one agent, "Agents in this chat" for several, and "Agent activity" before any is known. */
+@Composable
+private fun agentEntryLabel(
+    agents: List<String>,
+    controller: ConversationController,
+): String =
+    when (agents.size) {
+        0 -> stringResource(R.string.agent_activity)
+        1 -> {
+            val name = controller.appState.displayNameForAccount(controller.conversationAccountRef, agents.single())
+            stringResource(R.string.agent_entry, name)
+        }
+        else -> stringResource(R.string.agent_entry_several)
+    }
+
+/** One stable entry point, independent of the number or state of incoming agent steps, named by [label]. */
+@Composable
+internal fun AgentActivityButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        Icon(painter = painterResource(R.drawable.ic_ai_agents), contentDescription = label)
+    }
+}
+
+/** Provides an entry point from Chat details even when no agent rows are loaded, titled like the top bar's. */
+internal fun SettingsGroupScope.agentActivityDetailsRow(
+    title: String?,
+    onOpen: () -> Unit,
+) {
     row("agent_activity") { context ->
         SettingsLink(
             context = context,
-            title = stringResource(R.string.agent_activity),
+            title = title ?: stringResource(R.string.agent_activity),
             onClick = onOpen,
-            leading = { SettingsLeadingIcon(R.drawable.ic_history) },
+            leading = { SettingsLeadingIcon(R.drawable.ic_ai_agents) },
         )
     }
 }
 
 /**
- * Presents the activity log without changing the chat's scroll position. Inside a subagent thread, [onBack] goes up
- * one thread level from the header's Back and from system Back, and Close dismisses the whole sheet.
+ * Presents the agents' overview or the activity log under [title] without changing the chat's scroll position. [onBack]
+ * goes up one level, from a subagent thread or from the log to the overview, from the header's Back and from system
+ * Back; Close dismisses the whole sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AgentActivitySheet(
+    title: String,
     onClose: () -> Unit,
     onBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     WhiteNoiseModalBottomSheet(onDismissRequest = onClose, containerColor = amoledSheetContainerColor()) {
         BackHandler(enabled = onBack != null) { onBack?.invoke() }
-        val title = stringResource(if (onBack != null) R.string.agent_thread_title else R.string.agent_activity)
         WhiteNoiseSheetHeader(title, onClose = onClose, onBack = onBack)
         content()
     }
@@ -207,7 +291,7 @@ internal fun AgentActivityList(
     }
 }
 
-private const val SHEET_LIST_HEIGHT_SHARE = 0.7f
+internal const val SHEET_LIST_HEIGHT_SHARE = 0.7f
 
 /**
  * The shared state layout for a stretch of the chat that holds no agent activity. A centered, muted message

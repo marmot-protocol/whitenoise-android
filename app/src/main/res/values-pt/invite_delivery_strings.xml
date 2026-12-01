@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_sending">Enviando convite</string>
+    <string name="toast_invitation_queued">Convite na fila</string>
+    <string name="toast_invitation_unconfirmed">Convite ainda não confirmado</string>
+    <string name="toast_invitations_sending_to_groups">Enviando convites aos grupos selecionados</string>
+    <string name="toast_invitations_queued">Convites na fila</string>
+    <string name="toast_invitations_unconfirmed">Convites ainda não confirmados</string>
+    <string name="toast_invitations_started_for_groups">Convites registrados para os grupos selecionados</string>
+    <string name="toast_invitations_started_some_groups_waited">Convites registrados para alguns grupos. Os outros aguardam uma nova tentativa.</string>
+    <string name="toast_invitations_started_some_groups_failed">Convites registrados para alguns grupos. Alguns falharam.</string>
+    <string name="invite_note_some_queued">Alguns convites estão na fila.</string>
+    <string name="invite_note_some_unconfirmed">Alguns convites ainda não foram confirmados.</string>
+    <string name="group_member_invitation_delayed">Convite atrasado</string>
+    <string name="group_member_invitation_undeliverable">Não foi possível enviar o convite</string>
+    <plurals name="group_member_invitation_partly_stored">
+        <item quantity="one">Um relay salvou o convite para %1$d de %2$d dispositivo</item>
+        <item quantity="many">Um relay salvou o convite para %1$d de %2$d dispositivos</item>
+        <item quantity="other">Um relay salvou o convite para %1$d de %2$d dispositivos</item>
+    </plurals>
+</resources>

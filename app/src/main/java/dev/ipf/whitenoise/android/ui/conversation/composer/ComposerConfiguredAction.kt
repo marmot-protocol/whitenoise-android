@@ -53,8 +53,8 @@ internal fun ComposerConfiguredAction(
     onPaste: () -> Boolean,
     onMore: () -> Unit,
     onAnchor: (IntRect) -> Unit,
-    attachmentMenu: (@Composable (IntRect, ComposerMenuTextShortcuts) -> Unit)?,
-    anchor: IntRect,
+    attachmentMenu: (@Composable (() -> IntRect, ComposerMenuTextShortcuts) -> Unit)?,
+    anchor: () -> IntRect,
     emojiPickerOpen: Boolean,
     onEmoji: () -> Unit,
     onDictation: (() -> Unit)?,
@@ -68,7 +68,8 @@ internal fun ComposerConfiguredAction(
     }
     val voiceLabel = stringResource(R.string.voice_message_record)
     when (shortcut) {
-        ComposerShortcut.SendingIdentity -> sendingIdentity?.invoke(modifier)
+        ComposerShortcut.SendingIdentity, ComposerShortcut.Agent ->
+            bindings.slotFor(shortcut, sendingIdentity, enabled)?.invoke(modifier)
         ComposerShortcut.More -> {
             val pasteAccepted = rememberSystemPasteGuard(enabled)
             Box(
@@ -223,7 +224,7 @@ private fun ComposerOptionalShortcutAction(
 
 /**
  * Plus-menu text actions follow the toolbar's rule and guards: Emoji edits the draft, so it stays while a dictation
- * runs, while Dictate and Translate are left out of the menu until the transaction ends.
+ * runs, Dictate stays while it can queue another recording, and Translate is left out until the transaction ends.
  */
 private fun ComposerToolbarBindings.menuTextShortcuts(
     onEmoji: () -> Unit,
@@ -244,3 +245,18 @@ private fun ComposerToolbarBindings.menuTextShortcuts(
     translateActive = translate?.active == true,
     pasteAccepted = pasteAccepted,
 )
+
+/**
+ * The caller-drawn slot for the sending identity or the agent; each is absent while it has nothing to show. The agent
+ * button is [enabled] like the toolbar's other actions and rechecks activation when tapped.
+ */
+private fun ComposerToolbarBindings.slotFor(
+    shortcut: ComposerShortcut,
+    sendingIdentity: (@Composable (Modifier) -> Unit)?,
+    enabled: Boolean,
+): (@Composable (Modifier) -> Unit)? =
+    if (shortcut == ComposerShortcut.Agent) {
+        agent?.let { slot -> { modifier -> slot(modifier, enabled, canActivate) } }
+    } else {
+        sendingIdentity
+    }

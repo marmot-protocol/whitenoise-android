@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -80,6 +81,12 @@ class DetailsSurfacePolishScreenshotTest {
 
     @Test
     @Config(qualifiers = "en-w1080dp-h600dp-mdpi")
+    fun groupAdminQuickActionsFitOneRowAtDefaultTextSize() {
+        assertQuickActionRows(admin = true, fontScale = 1f, expected = listOf(4), windowWidthPx = 918)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w1080dp-h600dp-mdpi")
     fun groupAdminQuickActionsStayBalancedAtFractionalDensity() {
         assertQuickActionRows(admin = true, fontScale = 2f, expected = listOf(2, 2))
     }
@@ -88,6 +95,7 @@ class DetailsSurfacePolishScreenshotTest {
         admin: Boolean,
         fontScale: Float,
         expected: List<Int>,
+        windowWidthPx: Int = 1080,
     ) {
         val density = Density(2.55f)
         val muteControl =
@@ -104,7 +112,7 @@ class DetailsSurfacePolishScreenshotTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides density) {
                 WhiteNoiseTheme(fontScale = fontScale) {
-                    Box(Modifier.width(with(density) { 1080.toDp() })) {
+                    Box(Modifier.width(with(density) { windowWidthPx.toDp() })) {
                         ChatInfoQuickActions(
                             onOpenProfile = null,
                             onAddMembers = if (admin) ({}) else null,
@@ -119,6 +127,13 @@ class DetailsSurfacePolishScreenshotTest {
                 }
             }
         }
+        assertQuickActionRows(admin, expected)
+    }
+
+    private fun assertQuickActionRows(
+        admin: Boolean,
+        expected: List<Int>,
+    ) {
         val actions =
             buildList {
                 if (admin) add(R.string.add_member)
@@ -134,13 +149,12 @@ class DetailsSurfacePolishScreenshotTest {
     }
 
     @Test
-    fun groupAdminLight() =
-        captureGroupDetails(
-            snapshot = "group_details_admin_full_light.png",
-            group = group(admin = true),
-            members = groupMembers(),
-            darkTheme = false,
-        )
+    fun groupAdminLight() {
+        renderGroupDetails(group(admin = true), groupMembers(), darkTheme = false)
+        assertUnavailableCallsAreAbsent()
+        assertQuickActionRows(admin = true, expected = listOf(4))
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_admin_full_light.png")
+    }
 
     @Test
     fun groupMemberAmoled() =
@@ -328,7 +342,10 @@ class DetailsSurfacePolishScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot")
     }
 
-    /** Composes the details screen for [group]; empty recent media still exposes the complete-history entry. */
+    /**
+     * Composes the details screen for [group]. Without a native runtime the attachment index cannot be read, so
+     * Shared in Chat falls back to every category rather than hiding attachments older than the loaded chat.
+     */
     @Suppress("LongParameterList") // Keep screen data and display settings clear at each call site.
     private fun renderGroupDetails(
         group: AppGroupRecordFfi,
@@ -360,8 +377,13 @@ class DetailsSurfacePolishScreenshotTest {
                 }
             }
         }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodesWithText(app.getString(R.string.shared_content_in_chat))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(app.getString(R.string.shared_content_in_chat)).assertExists()
     }
 
     /** Captures profile. */

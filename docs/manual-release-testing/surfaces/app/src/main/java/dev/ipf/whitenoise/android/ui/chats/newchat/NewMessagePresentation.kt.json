@@ -14,7 +14,8 @@
           "ACC-017",
           "NCH-007",
           "NAV-011",
-          "NCH-008"
+          "NCH-008",
+          "NCH-011"
         ]
       },
       {
@@ -26,7 +27,8 @@
           "NCH-002",
           "ACC-003",
           "ACC-017",
-          "NCH-007"
+          "NCH-007",
+          "NCH-011"
         ]
       },
       {
@@ -147,50 +149,6 @@
         "surface": "setting:new_message_people",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewMessagePresentation.kt",
         "anchor": "R.string.new_message_people",
-        "test_ids": [
-          "NCH-001",
-          "NCH-002",
-          "ACC-003",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:new_message_source_chats",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewMessagePresentation.kt",
-        "anchor": "R.string.new_message_source_chats",
-        "test_ids": [
-          "NCH-001",
-          "NCH-002",
-          "ACC-003",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:new_message_source_following",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewMessagePresentation.kt",
-        "anchor": "R.string.new_message_source_following",
-        "test_ids": [
-          "NCH-001",
-          "NCH-002",
-          "ACC-003",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:new_message_source_local",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewMessagePresentation.kt",
-        "anchor": "R.string.new_message_source_local",
-        "test_ids": [
-          "NCH-001",
-          "NCH-002",
-          "ACC-003",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:new_message_source_network",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewMessagePresentation.kt",
-        "anchor": "R.string.new_message_source_network",
         "test_ids": [
           "NCH-001",
           "NCH-002",

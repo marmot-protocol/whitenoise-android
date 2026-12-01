@@ -39,7 +39,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerConfiguredToolbar.kt",
         "anchor": "internal fun ComposerToolbarBindings.usableDuringTransaction(",
         "test_ids": [
-          "DIC-023"
+          "DIC-023",
+          "DIC-025"
         ]
       }
     ]

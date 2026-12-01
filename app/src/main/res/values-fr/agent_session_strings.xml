@@ -57,4 +57,28 @@
         <item quantity="other">%1$d autres fichiers omis</item>
     </plurals>
     <string name="agent_text_show_all">Tout afficher</string>
+    <string name="agent_entry">Agent %1$s</string>
+    <string name="agent_entry_several">Agents de cette discussion</string>
+    <string name="agent_status_waiting_for_you">Vous attend</string>
+    <string name="agent_status_waiting">En attente d\'une réponse</string>
+    <string name="agent_status_idle">Inactif</string>
+    <string name="agent_rights_prompt">Peut donner des instructions : %1$s</string>
+    <string name="agent_rights_approve">Peut approuver : %1$s</string>
+    <string name="agent_rights_everyone">Tout le monde</string>
+    <string name="agent_rights_nobody">Personne</string>
+    <string name="agent_overview_commands">Commandes</string>
+    <string name="agent_overview_activity">Activité</string>
+    <string name="agent_session_title_as_group_name">Utiliser comme nom du groupe</string>
+    <string name="agent_composer_shortcut">Agent</string>
+    <string name="explanation_composer_agent">Affiche l’agent de cette discussion et ce qu’il fait. Touchez-le pour changer le modèle et les autres paramètres de session de l’agent, ou pour ouvrir ses détails.</string>
+    <string name="agent_selector_ready">Prêt</string>
+    <string name="agent_selector_description_ready">%1$s, prêt. Options de l’agent</string>
+    <string name="agent_selector_description_working">%1$s, en cours. Options de l’agent</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, vous attend. Options de l’agent</string>
+    <string name="agent_selector_description_waiting">%1$s, en attente d’une réponse. Options de l’agent</string>
+    <string name="agent_selector_details">Détails de l’agent</string>
+    <string name="agent_selector_loading">Chargement…</string>
+    <string name="agent_selector_description_unknown">%1$s. Options de l’agent</string>
+    <string name="composer_agent_commands">Commandes d’agent</string>
+    <string name="agent_command_insert">Insérer la commande</string>
 </resources>

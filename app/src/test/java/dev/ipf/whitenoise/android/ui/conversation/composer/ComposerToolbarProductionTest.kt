@@ -55,6 +55,9 @@ import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
+import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_SELECTOR_BUTTON_TAG
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentComposerSelector
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSelectorEntry
 import dev.ipf.whitenoise.android.ui.settings.rememberComposerSettingsEditState
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
@@ -83,6 +86,8 @@ class ComposerToolbarProductionTest {
     private var galleryCalls = 0
     private var fileCalls = 0
     private var identity = false
+    private var agent = false
+    private val agentSelector: ComposerAgentSlot? get() = if (agent) AGENT_SLOT else null
     private var attachments = true
     private var extraInventory = false
     private var pollOnly = false
@@ -414,9 +419,11 @@ class ComposerToolbarProductionTest {
     @Test
     fun describedActionsExposeExplainAndCustomizeOnTheirActualMergedSemanticsNodes() {
         identity = true
+        agent = true
         render(
             ComposerToolbarSettings(
                 listOf(
+                    ComposerShortcut.Agent,
                     ComposerShortcut.More,
                     ComposerShortcut.Camera,
                     ComposerShortcut.Paste,
@@ -436,6 +443,15 @@ class ComposerToolbarProductionTest {
                 it.label == context.getString(R.string.composer_customize)
             },
         )
+        // The agent button is the node TalkBack focuses, so it carries the slot's Explain and Customize actions.
+        val agentActions =
+            composeRule
+                .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+                .map { it.label }
+        assertTrue(context.getString(R.string.explanation_action_explain) in agentActions)
+        assertTrue(context.getString(R.string.composer_customize) in agentActions)
     }
 
     @Test
@@ -643,6 +659,7 @@ class ComposerToolbarProductionTest {
                                     appState = appState,
                                     onCustomizeToolbar = { customizing = true },
                                     draftAccountRef = if (identity) "first" else null,
+                                    agentSelector = agentSelector,
                                     replyingTo = null,
                                     messageTextCopy = MessageTextCopy.Default,
                                     onCancelReply = {},
@@ -690,6 +707,12 @@ class ComposerToolbarProductionTest {
     private fun recordExtra(id: String) {
         extraCalls[id] = (extraCalls[id] ?: 0) + 1
     }
+}
+
+/** The agent slot as the conversation binds it, with one agent whose session is still being read. */
+private val AGENT_SLOT: ComposerAgentSlot = { modifier, enabled, canActivate ->
+    val entry = AgentSelectorEntry("a1".repeat(32), "Codex", null, null, null, emptyList(), loading = true)
+    AgentComposerSelector(listOf(entry), { _, _, _ -> }, {}, modifier, enabled, canActivate)
 }
 
 /** Several actions on the right, so the crowded right side must wrap its own rows. */

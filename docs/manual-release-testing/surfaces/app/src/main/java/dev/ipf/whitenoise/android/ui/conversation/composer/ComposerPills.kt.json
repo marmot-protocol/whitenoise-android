@@ -107,6 +107,14 @@
         "test_ids": [
           "CON-050"
         ]
+      },
+      {
+        "surface": "Short dictation row Emoji entry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
+        "anchor": "configuredAction(ComposerShortcut.Emoji, ComposerDictationEmojiSlot)",
+        "test_ids": [
+          "DIC-026"
+        ]
       }
     ],
     "source_coverage": [
@@ -214,9 +222,9 @@
         "anchor": "usableDuringTransaction(shortcut)",
         "test_ids": [
           "DIC-023"
-          ]
-        },
-        {
+        ]
+      },
+      {
         "surface": "Caret follow reads text layout outside composition",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
         "anchor": "ComposerCaretFollowEffect(",

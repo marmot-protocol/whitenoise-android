@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -114,7 +115,7 @@ class GroupDetailsEditNavigationTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_edit_shared_fields_amoled_compact.png")
     }
 
-    /** At 360 dp, the four actions use two balanced rows to fit the longest caption. */
+    /** At 360 dp, all four group actions fit in one row with the default font size. */
     @Test
     fun unavailableCallActionsDoNotOccupyThePrimaryActionRow() {
         render(controller(group()), onOpenSearch = {})
@@ -128,14 +129,11 @@ class GroupDetailsEditNavigationTest {
         val actions = listOf(addMembers, mute, timer, search)
         actions.forEach { it.assertIsDisplayed().assertHeightIsAtLeast(56.dp) }
         val bounds = actions.map { it.fetchSemanticsNode().boundsInRoot }
-        val (addBounds, muteBounds, timerBounds) = bounds
-        val searchBounds = bounds.last()
-        assertEquals(addBounds.top, muteBounds.top, 1f)
-        assertEquals(timerBounds.top, searchBounds.top, 1f)
-        assertTrue(addBounds.bottom < timerBounds.top)
-        assertTrue(addBounds.right <= muteBounds.left)
-        assertTrue(timerBounds.right <= searchBounds.left)
-        listOf(muteBounds, timerBounds, searchBounds).forEach { assertEquals(addBounds.width, it.width, 1f) }
+        bounds.zipWithNext().forEach { (left, right) ->
+            assertEquals(left.top, right.top, 1f)
+            assertTrue(left.right <= right.left)
+            assertEquals(left.width, right.width, 1f)
+        }
         composeRule.onNodeWithTag("chat_info.add_people").performScrollTo().assertIsDisplayed()
     }
 
@@ -315,10 +313,10 @@ class GroupDetailsEditNavigationTest {
     /** Group details keep history reachable after people and administration, with developer tools last. */
     @Test
     fun overviewSectionsFollowThePrimaryActionOrder() {
-        render(controller(group(), verifiedRoster = true))
+        render(controller(group(), verifiedRoster = true, identity = sharedDocumentIdentity()))
+        awaitSharedSection()
 
         composeRule.onRoot().captureRoboImage("src/test/snapshots/group_details_primary_order_light.png")
-        composeRule.onNodeWithTag("chat_info.shared_media").assertExists()
 
         val sectionTops =
             listOf(
@@ -339,10 +337,10 @@ class GroupDetailsEditNavigationTest {
     /** Non-admin groups keep the same priority order while omitting member-management actions. */
     @Test
     fun nonAdminOverviewOmitsManagementWithoutReorderingSections() {
-        render(controller(group(admin = false), verifiedRoster = true))
+        render(controller(group(admin = false), verifiedRoster = true, identity = sharedDocumentIdentity()))
 
         composeRule.onNodeWithTag("chat_info.management").assertDoesNotExist()
-        composeRule.onNodeWithTag("chat_info.shared_media").assertExists()
+        awaitSharedSection()
         val sectionTops =
             listOf(
                 "chat_info.members",
@@ -364,6 +362,7 @@ class GroupDetailsEditNavigationTest {
                 group(name = ""),
                 verifiedRoster = true,
                 membersOverride = listOf(member(SELF_HEX, local = true), member("member-b")),
+                identity = sharedDocumentIdentity(),
             ),
             onStartGroupWithPeer = { startedPeerId = it.accountIdHex },
         )
@@ -381,7 +380,7 @@ class GroupDetailsEditNavigationTest {
             composeRule.onRoot().captureRoboImage("src/test/snapshots/dm_add_groups_route_light.png")
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
-        composeRule.onNodeWithTag("chat_info.shared_media").assertExists()
+        awaitSharedSection()
         val sectionTops =
             listOf(
                 "chat_info.group_actions",
@@ -390,6 +389,13 @@ class GroupDetailsEditNavigationTest {
                 "chat_info.technical",
             ).map(::contentTop)
         assertTrue(sectionTops.zipWithNext().all { (first, second) -> first < second })
+    }
+
+    /** The shared section appears once the off-main attachment history read lands. */
+    private fun awaitSharedSection() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.shared_media").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     /** A native technical-info round trip retains the actual overview viewport and scrolled identity. */
@@ -415,7 +421,7 @@ class GroupDetailsEditNavigationTest {
     @Test
     fun documentsRoundTripsRetainTheFirstReturningHeaderFrameAndViewport() {
         val fixture =
-            controller(group(), identity = GroupDetailsIdentityFixture(marmotRuntime = unavailableAttachmentRuntime()))
+            controller(group(), identity = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime()))
         composeRule.setContent {
             CompositionLocalProvider(LocalConversationMotionEnabled provides false) {
                 WhiteNoiseTheme {
@@ -423,6 +429,7 @@ class GroupDetailsEditNavigationTest {
                 }
             }
         }
+        awaitSharedSection()
         composeRule.onNodeWithTag("chat_info.list").performTouchInput { swipeUp(durationMillis = 1_000) }
         composeRule.onNodeWithText(context.getString(R.string.media_type_documents)).performScrollTo()
         composeRule.onNodeWithTag("chat_info.header_name").assertIsDisplayed()
@@ -467,7 +474,7 @@ class GroupDetailsEditNavigationTest {
                 group(),
                 extraMembers = 5,
                 verifiedRoster = true,
-                identity = GroupDetailsIdentityFixture(marmotRuntime = unavailableAttachmentRuntime()),
+                identity = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime()),
             )
         // Controlled unit-test catalog only: exposes the real production row/dialog.
         // This is not evidence of an installed/working TTS engine or provider success.
@@ -1368,8 +1375,11 @@ private fun invokeDetachedReviewClick(action: () -> Boolean) {
 /** Reuses the same controller, group and account fixture for independently selected notification tests. */
 internal fun notificationControlsFixture(): GroupDetailsTestController = controller(group())
 
-/** Keep the real Documents route mounted while its native library reports a controlled read failure. */
-private fun unavailableAttachmentRuntime(): dev.ipf.whitenoise.android.state.AppMarmotRuntime {
+/** Details with one shared document, so its Shared in Chat section renders. */
+private fun sharedDocumentIdentity() = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime())
+
+/** Keep the real Documents route mounted over one indexed document; every other native read fails. */
+private fun documentHistoryRuntime(): dev.ipf.whitenoise.android.state.AppMarmotRuntime {
     val native =
         java.lang.reflect.Proxy.newProxyInstance(
             dev.ipf.marmotkit.MarmotInterface::class.java.classLoader,
@@ -1384,6 +1394,27 @@ private fun unavailableAttachmentRuntime(): dev.ipf.whitenoise.android.state.App
                 else -> error("Read unavailable in Documents header fixture: ${method.name}")
             }
         } as dev.ipf.marmotkit.MarmotInterface
+    val history =
+        dev.ipf.whitenoise.android.ui.medialibrary.GroupAttachmentFixture(
+            listOf(
+                dev.ipf.whitenoise.android.ui.medialibrary
+                    .historyEntry(1, category = dev.ipf.marmotkit.AttachmentCategoryFfi.FILE),
+            ),
+        )
+    val runtime =
+        object : dev.ipf.marmotkit.MarmotInterface by native {
+            override suspend fun attachmentHistoryPage(
+                account: String,
+                groupIdHex: String,
+                limit: UInt,
+                cursor: dev.ipf.marmotkit.AttachmentHistoryCursor?,
+            ): dev.ipf.marmotkit.AttachmentPageReadFfi = history.page(cursor)
+
+            override suspend fun attachmentHistoryVersion(
+                account: String,
+                groupIdHex: String,
+            ): dev.ipf.marmotkit.AttachmentHistoryVersion = history.version()
+        }
     return dev.ipf.whitenoise.android.state
-        .AppMarmotRuntime("documents-test", native)
+        .AppMarmotRuntime("documents-test", runtime)
 }

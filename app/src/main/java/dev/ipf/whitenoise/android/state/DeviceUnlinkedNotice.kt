@@ -19,9 +19,10 @@ internal fun deviceUnlinkedAccount(event: MarmotEventFfi) = (event as? MarmotEve
  * signed the account out. The account list is re-read so every per-account flow keyed to a signed-in profile lets
  * go of it, whether or not it was the active one. If it was the active profile and another is still signed in, the
  * app moves to that one, otherwise the unlinked-account prompt covers its chats. The account's notifications and
- * conversation shortcuts are taken down, as signing out here does, but its chats are not wiped: removing the
- * account from this device is the user's explicit choice. The prompt reads the account list, so when that list
- * cannot be re-read even after retries the notice is shown instead, and the unlink is never silent. The user can
+ * conversation shortcuts are taken down, as signing out here does. Its chats are wiped only when the user turned on
+ * [wipeWhenUnlinked]; otherwise removing the account from this device stays their explicit choice. The prompt reads
+ * the account list, so when that list cannot be re-read even after retries the notice is shown instead, and the
+ * unlink is never silent. The user can
  * remove the account, and even sign in to it again, before this has spoken. [copy] is the account's copy as it stood
  * when the unlink was reported, and once that copy is removed this neither announces it nor moves away from it.
  */
@@ -29,8 +30,21 @@ internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
     accountRef: String,
     copy: Long = accountSession.copyLifetimes.capture(accountRef),
 ) {
-    val copies = accountSession.copyLifetimes
     val name = accounts.firstOrNull { it.label == accountRef }?.accountIdHex?.let(::unlinkedAccountName)
+    if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name)) return
+    // With the setting off the user keeps the account, so turning it on later leaves it. With it on, the user kept
+    // the account earlier or its copy is gone.
+    if (!wipeWhenUnlinked) keepUnlinkedAccount(accountRef)
+    announceDeviceUnlinked(accountRef, copy, name)
+}
+
+/** The notice, account switch and notification cleanup of [presentDeviceUnlinked] for a copy that stays here. */
+internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
+    accountRef: String,
+    copy: Long,
+    name: String?,
+) {
+    val copies = accountSession.copyLifetimes
     val listed = readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
     val active = activeAccountRef == accountRef
     val next = signOutOutcome(accounts, accountRef).nextActiveRef

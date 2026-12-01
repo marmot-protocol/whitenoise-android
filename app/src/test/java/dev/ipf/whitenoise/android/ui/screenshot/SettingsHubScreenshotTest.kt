@@ -3,12 +3,8 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -29,7 +25,6 @@ import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativePushCapabilityForContext
-import dev.ipf.whitenoise.android.ui.chats.FirstRunEmptyChats
 import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
@@ -100,33 +95,6 @@ class SettingsHubScreenshotTest {
 
     @Test
     fun helpSupportRtlLargeFont() = capture("settings_help_support_rtl_large_font", false, rtl = true) { HelpSupportScreen(it, {}, {}) }
-
-    @Test
-    @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-    fun emptyChatsFirstRunHelp() =
-        capture("empty_chats_first_run_help_amoled", true, amoled = true) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                FirstRunEmptyChats(onCreate = {}, onHelp = {}, onInvite = {})
-            }
-        }
-
-    @Test
-    @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-    fun emptyChatsFirstRunHelpLight() =
-        capture("empty_chats_first_run_help_light", false) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                FirstRunEmptyChats(onCreate = {}, onHelp = {}, onInvite = {})
-            }
-        }
-
-    @Test
-    @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-    fun emptyChatsFirstRunHelpRtlLargeFont() =
-        capture("empty_chats_first_run_help_rtl_large_font", false, rtl = true) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                FirstRunEmptyChats(onCreate = {}, onHelp = {}, onInvite = {})
-            }
-        }
 
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")

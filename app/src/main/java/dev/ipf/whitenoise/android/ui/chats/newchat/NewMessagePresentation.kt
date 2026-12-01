@@ -53,15 +53,6 @@ internal data class NewMessagePerson(
     val avatarUrl: String?,
 )
 
-/** Groups only established native provenance; radius never implies a following relationship. */
-internal fun newMessageSource(candidate: RecipientSearch.Candidate): Int =
-    when {
-        candidate.source != null -> R.string.new_message_source_chats
-        candidate.isFollowing -> R.string.new_message_source_following
-        candidate.searchProfile != null || candidate.searchRadius != null -> R.string.new_message_source_network
-        else -> R.string.new_message_source_local
-    }
-
 /** Screen callbacks stay with the existing flow owner, including QR and platform sharing. */
 internal data class NewMessageActions(
     val back: () -> Unit,
@@ -75,6 +66,7 @@ internal data class NewMessageActions(
     val profile: (RecipientSearch.Candidate, Rect?) -> Unit,
     val copyError: (String) -> Unit,
     val agentSettings: () -> Unit = {},
+    val friends: () -> Unit = {},
 )
 
 /** Prototype discovery hierarchy driven exclusively by the caller's current native result state. */
@@ -84,7 +76,6 @@ internal fun NewMessageContent(
     queryState: TextFieldState,
     people: List<NewMessagePerson>,
     search: RecipientUserSearchState,
-    identifierQuery: Boolean,
     resolvingIdentifier: Boolean,
     connectQrEnabled: Boolean,
     creatingHex: String?,
@@ -93,9 +84,9 @@ internal fun NewMessageContent(
     isValidNpub: (String) -> Boolean,
     retryableIdentifier: Boolean = false,
     identifierLookupFailed: Boolean = false,
-    addressFallback: Boolean = false,
     startingAs: StartingAccount? = null,
     inviteShareInProgress: Boolean = false,
+    friendsEntry: FriendsOnMarmotEntry? = null,
 ) {
     val query = queryState.text.toString()
     val busy = creatingHex != null
@@ -120,7 +111,7 @@ internal fun NewMessageContent(
                 )
             }
             if (query.isBlank()) {
-                item { NewMessageActionGroup(actions, connectQrEnabled, busy, inviteShareInProgress) }
+                item { NewMessageActionGroup(actions, connectQrEnabled, busy, inviteShareInProgress, friendsEntry) }
             }
             error?.let { item { StartChatErrorCard(it, actions.retryChat, actions.invite, actions.copyError) } }
             item {
@@ -136,31 +127,23 @@ internal fun NewMessageContent(
                     lookupFailed = identifierLookupFailed,
                 )
             }
-            val groups =
-                if (query.isBlank() || (identifierQuery && !addressFallback)) {
-                    mapOf(R.string.new_message_people to people)
-                } else {
-                    people.groupBy { newMessageSource(it.candidate) }
-                }
-            groups.forEach { (heading, rows) ->
-                if (rows.isNotEmpty()) item { SettingsSection(stringResource(heading)) }
-                itemsIndexed(rows, key = { _, row -> row.candidate.accountIdHex }) { index, row ->
-                    NewMessagePersonRow(
-                        person = row,
-                        index = index,
-                        count = rows.size,
-                        enabled = !busy,
-                        creating = creatingHex == row.candidate.accountIdHex,
-                        onClick = { origin -> actions.person(row.candidate, origin) },
-                        onLongClick = { origin -> actions.profile(row.candidate, origin) },
-                    )
-                }
+            if (people.isNotEmpty()) item { SettingsSection(stringResource(R.string.new_message_people)) }
+            itemsIndexed(people, key = { _, row -> row.candidate.accountIdHex }) { index, row ->
+                NewMessagePersonRow(
+                    person = row,
+                    index = index,
+                    count = people.size,
+                    enabled = !busy,
+                    creating = creatingHex == row.candidate.accountIdHex,
+                    onClick = { origin -> actions.person(row.candidate, origin) },
+                    onLongClick = { origin -> actions.profile(row.candidate, origin) },
+                )
             }
         }
     }
 }
 
-/** Prototype quick links open group creation, the shared QR connection route and platform invitation. */
+/** Prototype quick links open People you follow, group creation, the shared QR connection route and invitation. */
 @Composable
 @Suppress("FunctionNaming")
 private fun NewMessageActionGroup(
@@ -168,6 +151,7 @@ private fun NewMessageActionGroup(
     connectQrEnabled: Boolean,
     busy: Boolean,
     inviteShareInProgress: Boolean,
+    friendsEntry: FriendsOnMarmotEntry?,
 ) {
     val pen = LocalMeasuredPenDialog.current
     val reportLanding = remember(pen) { pen?.let { it::reportLanding } }
@@ -175,6 +159,9 @@ private fun NewMessageActionGroup(
         modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
         onMeasured = reportLanding,
     ) {
+        if (friendsEntry != null) {
+            row("friends") { context -> FriendsOnMarmotEntryLink(context, friendsEntry, actions.friends, !busy) }
+        }
         row("new_group") { context ->
             SettingsLink(
                 context,

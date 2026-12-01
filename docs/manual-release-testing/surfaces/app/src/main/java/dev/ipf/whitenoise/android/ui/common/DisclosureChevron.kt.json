@@ -9,7 +9,8 @@
         "anchor": "fun DisclosureChevron(",
         "test_ids": [
           "SET-006"
-        ]
+        ],
+        "behavior": "The chevron turns up when its section expands and down when it collapses, on the app's motion curve, and snaps with system animations off. Each turning frame only redraws the chevron."
       }
     ]
   }

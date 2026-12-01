@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Result right after adding someone to a group: White Noise is sending the invitation now. The same text is shown under a member on the Members screen while their invitation is being sent. Never means the person received it or joined. -->
+    <string name="toast_invitation_sending">Sending invitation</string>
+    <!-- The group change is saved but waits for confirmation before the invitation can be sent. Also shown under a member on the Members screen, or alone below the members for someone not added yet. -->
+    <string name="toast_invitation_queued">Invitation queued</string>
+    <!-- White Noise could not confirm whether the group change was sent. The Members screen shows its later state. -->
+    <string name="toast_invitation_unconfirmed">Invitation not confirmed yet</string>
+    <string name="toast_invitations_sending_to_groups">Sending invitations to selected groups</string>
+    <string name="toast_invitations_queued">Invitations queued</string>
+    <string name="toast_invitations_unconfirmed">Invitations not confirmed yet</string>
+    <!-- Adding one person to several groups: White Noise accepted the request for every group, but some invitations are queued or unconfirmed, so none is claimed as sent. -->
+    <string name="toast_invitations_started_for_groups">Invitations submitted for selected groups</string>
+    <!-- Adding one person to several groups: the request was accepted for some groups, and the user chose to wait on the others. Two sentences. -->
+    <string name="toast_invitations_started_some_groups_waited">Invitations submitted for some groups. The others wait for you to try again.</string>
+    <!-- Adding one person to several groups: the request was accepted for some groups and failed for others. Two sentences. -->
+    <string name="toast_invitations_started_some_groups_failed">Invitations submitted for some groups. Some failed.</string>
+    <string name="invite_note_some_queued">Some invitations are queued.</string>
+    <string name="invite_note_some_unconfirmed">Some invitations aren’t confirmed yet.</string>
+    <string name="invite_result_detail_lines" translatable="false">%1$s\n%2$s</string>
+    <!-- Members screen, under a member: an attempt to send their invitation did not reach a relay, and White Noise keeps trying. -->
+    <string name="group_member_invitation_delayed">Invitation delayed</string>
+    <!-- Members screen, under a member: no relay accepted their invitation before its deadline, and it will not be sent again. -->
+    <string name="group_member_invitation_undeliverable">Invitation couldn’t be sent</string>
+    <!-- Members screen, under a member: a relay stored the invitation for some of their devices. Not proof they received it. %1$d devices stored, %2$d devices in total (always 2 or more). -->
+    <plurals name="group_member_invitation_partly_stored">
+        <item quantity="one">Relay stored invitation for %1$d of %2$d device</item>
+        <item quantity="other">Relay stored invitation for %1$d of %2$d devices</item>
+    </plurals>
+</resources>

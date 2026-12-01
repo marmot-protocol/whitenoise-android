@@ -57,4 +57,28 @@
         <item quantity="other">%1$d archivos más omitidos</item>
     </plurals>
     <string name="agent_text_show_all">Mostrar todo</string>
+    <string name="agent_entry">Agente %1$s</string>
+    <string name="agent_entry_several">Agentes de este chat</string>
+    <string name="agent_status_waiting_for_you">Esperándote</string>
+    <string name="agent_status_waiting">Esperando una respuesta</string>
+    <string name="agent_status_idle">Inactivo</string>
+    <string name="agent_rights_prompt">Puede dar instrucciones: %1$s</string>
+    <string name="agent_rights_approve">Puede aprobar: %1$s</string>
+    <string name="agent_rights_everyone">Todos</string>
+    <string name="agent_rights_nobody">Nadie</string>
+    <string name="agent_overview_commands">Comandos</string>
+    <string name="agent_overview_activity">Actividad</string>
+    <string name="agent_session_title_as_group_name">Usar como nombre del grupo</string>
+    <string name="agent_composer_shortcut">Agente</string>
+    <string name="explanation_composer_agent">Muestra el agente de este chat y lo que está haciendo. Tócalo para cambiar el modelo y otros ajustes de sesión del agente, o para abrir sus detalles.</string>
+    <string name="agent_selector_ready">Listo</string>
+    <string name="agent_selector_description_ready">%1$s, listo. Opciones del agente</string>
+    <string name="agent_selector_description_working">%1$s, trabajando. Opciones del agente</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, esperándote. Opciones del agente</string>
+    <string name="agent_selector_description_waiting">%1$s, esperando una respuesta. Opciones del agente</string>
+    <string name="agent_selector_details">Detalles del agente</string>
+    <string name="agent_selector_loading">Cargando…</string>
+    <string name="agent_selector_description_unknown">%1$s. Opciones del agente</string>
+    <string name="composer_agent_commands">Comandos del agente</string>
+    <string name="agent_command_insert">Insertar comando</string>
 </resources>

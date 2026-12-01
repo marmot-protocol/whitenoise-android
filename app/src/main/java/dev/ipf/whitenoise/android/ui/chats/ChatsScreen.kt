@@ -71,6 +71,7 @@ import dev.ipf.whitenoise.android.core.unreadNeedsMembers
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.AccountWideRead
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
+import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListBatchCommand
 import dev.ipf.whitenoise.android.state.ChatListBatchOutcome
 import dev.ipf.whitenoise.android.state.ChatListBatchResult
@@ -742,14 +743,6 @@ internal fun ChatsScreen(
             )
         }
     }
-    // Subscribing read of the profile-cache revision so the filter
-    // re-runs when a DM peer's display name resolves — the title
-    // projection inside `projectChatListSearchSections` reads
-    // `appState.chatMemberTitle(...)`, but that read happens from a
-    // `remember` block where Compose's snapshot system doesn't track
-    // state. Keying on `profileRev` re-fires the filter when the
-    // backing presentation cache invalidates.
-    val profileRev = appState.profileRevisionForCompose
     // Message results (#1944): any text query, or a sender / date / content filter, lists every matching
     // message from MDK's account-wide search, page by page. Chat-name and metadata matches stay above them
     // as chat rows. Attachment-only content filters switch to the Files & media library instead, and a
@@ -762,6 +755,9 @@ internal fun ChatsScreen(
     // search to attachments. It pages MDK's account attachment index (#2000): one bounded
     // native session per query, never a per-chat timeline walk.
     val browsingAttachments = searchOpen && globalSearchState.isBrowsingAttachments()
+    // Titles derived inside `remember` key on the profile revision; the plain list skips it, as rows track their own.
+    val titlesDerived = searchActive || browsingAttachments || selectedFolder?.sort == ChatFolderSort.NAME
+    val profileRev: Any = if (titlesDerived) appState.profileRevisionForCompose else Unit
     val libraryKinds = globalSearchState.contentFilterSelection.selectedKinds
     val libraryChatScoped =
         globalSearchState.folderFilters.isNotEmpty() ||
@@ -832,7 +828,7 @@ internal fun ChatsScreen(
         }
     // Pending until the session adopts this query, and on a return to a held session (#1945) until its first
     // recheck lands, so a restored deep viewport never measures a shorter list and no row unverified since the
-    // reader came back is shown. Rows of an older query are never shown.
+    // reader came back is shown. An older query's rows stay listed only while just the typed text changed.
     // A failed recheck stays pending too, so a restored deep anchor keeps its guard until Retry succeeds.
     val messageResultsPending =
         messageResultsMode &&
@@ -1014,7 +1010,7 @@ internal fun ChatsScreen(
             searchActive,
             unreadOnly,
             appState.activeAccountRef,
-            appState.profileRevisionForCompose,
+            profileRev,
         ) {
             val rows =
                 searchSections.orderedItems().let { rows ->
@@ -2414,7 +2410,7 @@ internal fun ChatsScreen(
                 },
                 notice = {
                     ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList.isNotEmpty())
-                    PrivateKeyReminder(appState, controller, showChatListNotices, onSavePrivateKey)
+                    ChatListReminders(appState, controller, showChatListNotices, onSavePrivateKey)
                 },
             ) {
                 val unreadOwnerAvailable =

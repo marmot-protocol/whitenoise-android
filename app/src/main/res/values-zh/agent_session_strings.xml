@@ -55,4 +55,28 @@
         <item quantity="other">另有 %1$d 个文件未显示</item>
     </plurals>
     <string name="agent_text_show_all">显示全部</string>
+    <string name="agent_entry">%1$s 代理</string>
+    <string name="agent_entry_several">此聊天中的代理</string>
+    <string name="agent_status_waiting_for_you">等待你</string>
+    <string name="agent_status_waiting">等待回复</string>
+    <string name="agent_status_idle">空闲</string>
+    <string name="agent_rights_prompt">可发出指令：%1$s</string>
+    <string name="agent_rights_approve">可批准：%1$s</string>
+    <string name="agent_rights_everyone">所有人</string>
+    <string name="agent_rights_nobody">无人</string>
+    <string name="agent_overview_commands">命令</string>
+    <string name="agent_overview_activity">活动</string>
+    <string name="agent_session_title_as_group_name">用作群组名称</string>
+    <string name="agent_composer_shortcut">代理</string>
+    <string name="explanation_composer_agent">显示此聊天中的代理及其正在做的事。点按可更改代理的模型和其他会话设置，或打开其详细信息。</string>
+    <string name="agent_selector_ready">就绪</string>
+    <string name="agent_selector_description_ready">%1$s，就绪。代理选项</string>
+    <string name="agent_selector_description_working">%1$s，工作中。代理选项</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s，等待你。代理选项</string>
+    <string name="agent_selector_description_waiting">%1$s，等待回复。代理选项</string>
+    <string name="agent_selector_details">代理详细信息</string>
+    <string name="agent_selector_loading">正在加载…</string>
+    <string name="agent_selector_description_unknown">%1$s。代理选项</string>
+    <string name="composer_agent_commands">代理命令</string>
+    <string name="agent_command_insert">插入命令</string>
 </resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_on_marmot_title">Seuraamasi henkilöt</string>
+    <string name="friends_on_marmot_entry_subtitle">Katso, kuka on valmiina keskustelemaan</string>
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="one">%d valmiina keskustelemaan</item>
+        <item quantity="other">%d valmiina keskustelemaan</item>
+    </plurals>
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="one">%d henkilöä ei voitu tarkistaa.</item>
+        <item quantity="other">%d henkilöä ei voitu tarkistaa.</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">Yritä uudelleen</string>
+    <string name="friends_on_marmot_error">Ei voitu tarkistaa, kuka on valmiina keskustelemaan.</string>
+    <string name="friends_on_marmot_section_ready">Valmiina keskustelemaan (%1$d)</string>
+    <string name="friends_on_marmot_section_ready_empty">Valmiina keskustelemaan</string>
+    <plurals name="friends_on_marmot_checked">
+        <item quantity="one">%1$d/%2$d tarkistettu</item>
+        <item quantity="other">%1$d/%2$d tarkistettu</item>
+    </plurals>
+    <string name="friends_on_marmot_no_follows_title">Et seuraa vielä ketään</string>
+    <string name="friends_on_marmot_no_follows_message">Nostrissa seuraamasi henkilöt näkyvät täällä, kun he ovat valmiina keskustelemaan.</string>
+    <string name="friends_on_marmot_none_ready_title">Kukaan seuraamasi ei ole vielä valmiina</string>
+    <string name="friends_on_marmot_none_ready_message">He voivat liittyä White Noisella tai muulla Marmot-sovelluksella.</string>
+    <string name="friends_on_marmot_footer">Valmiina tarkoittaa, että he ovat ottaneet käyttöön White Noisen tai muun Marmot-sovelluksen, joten voit lähettää heille viestin nyt.</string>
+</resources>

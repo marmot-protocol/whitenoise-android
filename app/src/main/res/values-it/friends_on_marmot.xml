@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friends_on_marmot_title">Persone che segui</string>
+    <string name="friends_on_marmot_entry_subtitle">Scopri chi è pronto a chattare</string>
+    <plurals name="friends_on_marmot_entry_ready_count">
+        <item quantity="one">%d pronta a chattare</item>
+        <item quantity="many">%d pronte a chattare</item>
+        <item quantity="other">%d pronte a chattare</item>
+    </plurals>
+    <plurals name="friends_on_marmot_partial">
+        <item quantity="one">Impossibile verificare %d persona.</item>
+        <item quantity="many">Impossibile verificare %d persone.</item>
+        <item quantity="other">Impossibile verificare %d persone.</item>
+    </plurals>
+    <string name="friends_on_marmot_try_again">Riprova</string>
+    <string name="friends_on_marmot_error">Impossibile verificare chi è pronto a chattare.</string>
+    <string name="friends_on_marmot_section_ready">Pronte a chattare (%1$d)</string>
+    <string name="friends_on_marmot_section_ready_empty">Pronte a chattare</string>
+    <plurals name="friends_on_marmot_checked">
+        <item quantity="one">%1$d su %2$d verificate</item>
+        <item quantity="many">%1$d su %2$d verificate</item>
+        <item quantity="other">%1$d su %2$d verificate</item>
+    </plurals>
+    <string name="friends_on_marmot_no_follows_title">Non segui ancora nessuno</string>
+    <string name="friends_on_marmot_no_follows_message">Le persone che segui su Nostr compaiono qui quando sono pronte a chattare.</string>
+    <string name="friends_on_marmot_none_ready_title">Nessuna delle persone che segui è ancora pronta</string>
+    <string name="friends_on_marmot_none_ready_message">Possono unirsi con White Noise o un\'altra app Marmot.</string>
+    <string name="friends_on_marmot_footer">Pronta significa che ha configurato White Noise o un\'altra app Marmot, quindi puoi scriverle subito.</string>
+</resources>

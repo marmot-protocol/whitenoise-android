@@ -312,7 +312,7 @@
     <string name="start_chat_not_on_white_noise_detail">Send them an invite. When they’ve installed White Noise and opened it, try again.</string>
     <string name="send_invite">Send invite</string>
     <!-- %1$s is the sender’s profile name; %2$s is their full npub public key. Keep the download URL unchanged. -->
-    <string name="invite_message_personal">I’m %1$s on White Noise, a private messenger that doesn’t need a phone number. Install it, tap New chat and paste my key to message me: %2$s\nDownload: https://www.whitenoise.chat/download</string>
+    <string name="invite_message_personal">I’m %1$s on White Noise, a private messenger that doesn’t need a phone number. Open my invitation to message me: %3$s\nMy public key: %2$s</string>
     <string name="error_invalid_identity_reference">That recipient is not a valid Nostr public key. Use an npub, profile link, or hex public key.</string>
     <string name="error_group_create_failed_retry">Something went wrong while setting up encrypted chat. Check your connection and try again.</string>
     <string name="error_no_group_members_selected">None of the selected people could be added. Ask them to check their chat setup, or edit your selection.</string>
@@ -1273,15 +1273,11 @@
     <string name="toast_group_updated">Group updated</string>
     <string name="toast_couldnt_update_group">Couldn\'t update group</string>
     <string name="toast_group_image_uploaded_cleanup_failed">The new image was uploaded, but the old group image could not be cleared. Retry to finish the update.</string>
-    <string name="toast_invite_sent">Invite sent</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Invite sent, but couldn\'t add admin</string>
     <string name="toast_couldnt_add_members">Couldn\'t add members</string>
     <string name="toast_some_members_not_added">Some people weren’t added</string>
     <string name="group_members_not_added_count">People not added (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Couldn\'t add %1$s. They\'re already a member, or their signing key conflicts with an existing member.</string>
-    <string name="toast_invites_sent_to_groups">Invites sent to selected groups</string>
-    <string name="toast_invites_sent_to_groups_partial">Invites sent to some groups; some failed</string>
-    <string name="toast_invites_sent_to_groups_waited">Invites sent to some groups; the others wait for you to try again</string>
     <string name="toast_member_removed">Member removed</string>
     <string name="toast_couldnt_remove_member">Couldn\'t remove member</string>
     <string name="toast_group_roster_changed">Group membership changed. Review the group and try again.</string>
@@ -1343,6 +1339,10 @@
     <string name="private_key_reminder_body">If you lose this phone, your key is the only way to keep this identity and your contacts.</string>
     <string name="private_key_reminder_save">Save key</string>
     <string name="private_key_reminder_not_now">Not now</string>
+    <string name="diagnostics_invitation_title">Help us fix bugs faster</string>
+    <string name="diagnostics_invitation_body">Share diagnostics to show us what breaks. Never your messages, names or keys.</string>
+    <string name="diagnostics_invitation_review">Review &amp; share</string>
+    <string name="diagnostics_invitation_decline">No thanks</string>
     <string name="history_notice_dismiss_failed">Couldn\'t dismiss the history notice. Try again.</string>
     <string name="group_rejoin_title">Rejoin group?</string>
     <string name="group_rejoin_invited_by">Invited by %1$s\n%2$s</string>
@@ -1459,6 +1459,7 @@
     <string name="language_english">English</string>
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
+    <string name="language_finnish">Suomi</string>
     <string name="language_french">Français</string>
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Português</string>
@@ -2687,8 +2688,8 @@
     <string name="audit_upload_disclosure">Group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation. Logs already stored may upload too. They can include group and message IDs, relay addresses, timestamps, pseudonymous account references, an installation ID, device model and app version, never message contents or private keys. They’re sensitive, used to investigate reliability, and separate from usage sharing. Turning off stops new recording and uploads; one in progress may finish. Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
     <string name="audit_upload_confirm">Enable automatic sharing</string>
     <string name="audit_upload_renew">Sharing details changed. Review them before turning logs back on.</string>
-    <string name="diagnostics_group_disclosure">Used to investigate reliability. Members appear as hashed references; logs carry technical IDs and timestamped membership changes. Never message contents, profile or group names, or private keys.</string>
-    <string name="diagnostics_existing_logs">Turning this on may upload logs already on this device.</string>
+    <string name="diagnostics_group_disclosure">We use these to trace failed sends, missing messages and sync problems. People appear only as hashed references. Logs do carry technical IDs and timestamped membership changes. They never include message contents, profile or group names, or private keys.</string>
+    <string name="diagnostics_existing_logs">Turning this on also uploads logs already on this device, so problems from your first minutes aren’t lost.</string>
     <string name="diagnostics_retention">Our servers delete group logs after 30 days, telemetry after 90 and analytics after 180.</string>
     <string name="diagnostics_disable_disclosure">Turning off stops new recording and uploads; one in progress may finish. Existing logs here or on our servers aren’t deleted.</string>
     <string name="diagnostics_storage_device">On This Device</string>
@@ -2701,9 +2702,11 @@
     <string name="toast_leave_not_confirmed_history_kept">Leave not confirmed. History kept.</string>
     <string name="delete_local_does_not_leave">This does not leave the chat.</string>
     <string name="onboarding_share_usage_title">Share usage</string>
-    <string name="onboarding_share_usage_summary">Feature use and app performance.</string>
+    <string name="onboarding_share_usage_summary">Which features get used and how fast they respond.</string>
     <string name="onboarding_share_logs_title">Share diagnostic logs</string>
-    <string name="onboarding_share_logs_summary">Technical data about messaging.</string>
+    <string name="onboarding_share_logs_summary">Records of sending, receiving and syncing that help us fix delivery bugs.</string>
+    <string name="diagnostics_prompt_intro">We built diagnostics with the same care for privacy as the rest of White Noise. They never include your messages, profile or group names, or private keys. They show us where the app fails or slows down, so we can fix it.</string>
+    <string name="diagnostics_unshared_logs_note">Logs from setup stay only on this phone. We delete them after a day, or as soon as you close without sharing them.</string>
     <string name="onboarding_details_accessibility">%1$s, %2$s</string>
     <string name="onboarding_details_expanded">Expanded</string>
     <string name="onboarding_details_collapsed">Collapsed</string>
@@ -2840,9 +2843,15 @@
     <string name="error_directory_lookup_incomplete">We couldn’t finish checking whether this person can be added. Check your connection, then retry.</string>
     <string name="error_directory_lookup_incomplete_for">We couldn’t finish checking whether %1$s can be added. Check your connection, then retry.</string>
     <string name="error_message_not_editable">This message can no longer be edited.</string>
-    <string name="group_change_catching_up_title">This chat may be out of date</string>
-    <string name="group_change_catching_up_message">This chat may be out of date on this device. Changing the group now could split it for everyone. Wait for it to sync, or continue anyway?</string>
-    <string name="group_change_catching_up_invite_message">This chat may be out of date on this device. If the group has moved on, people you invite now could get an invitation that no longer works, and the group could split for everyone. Wait for it to sync, or invite anyway?</string>
+    <string name="group_change_catching_up_title">Group still syncing</string>
+    <string name="group_change_catching_up_message">This device is behind on recent changes to this group. Changing it now could split it for everyone.</string>
+    <string name="group_change_catching_up_invite_message">This device is behind on recent changes to this group. Inviting now could split it for everyone, and the invitation may not work.</string>
+    <string name="group_change_question_action_people" translatable="false">%1$s · %2$s</string>
+    <plurals name="group_change_question_more_people">
+        <item quantity="one">%1$s and %2$d more</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <string name="group_change_question_people_separator">", "</string>
     <string name="group_change_undelivered_title">Your last change is still being delivered</string>
     <string name="group_change_undelivered_message">Your last change to this group hasn’t reached all of its relays yet. Members who only use those relays may not be able to follow the group if you continue. Wait, or continue anyway?</string>
     <string name="group_change_wait">Wait</string>

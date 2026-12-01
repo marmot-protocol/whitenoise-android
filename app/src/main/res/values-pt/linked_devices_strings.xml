@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">Não foi possível permitir dispositivos vinculados</string>
     <string name="device_unlinked_title">Este dispositivo foi desvinculado</string>
     <string name="device_unlinked_detail">Outro dispositivo seu desvinculou este de %1$s. Para voltar a usar a conta aqui, remova-a deste dispositivo, entre novamente e refaça o vínculo.</string>
+    <string name="device_unlinked_wiped_detail">Outro dispositivo seu desvinculou este de %1$s, então as conversas e os dados da conta foram apagados deste dispositivo.</string>
+    <string name="device_unlinked_wiped_partial_detail">Outro dispositivo seu desvinculou este de %1$s, então as conversas da conta foram apagadas deste dispositivo, mas parte da limpeza não terminou.</string>
+    <string name="wipe_when_unlinked">Apagar ao desvincular</string>
+    <string name="wipe_when_unlinked_detail">Se outro dispositivo seu desvincular este, apaga aqui as conversas e os dados dessa conta.</string>
     <string name="error_account_unlinked">Este dispositivo foi desvinculado desta conta, então não pode entrar aqui. Remova a conta deste dispositivo e entre de novo para vinculá-lo novamente.</string>
     <string name="wipe_report_left_to_other_devices">Conversas que seus outros dispositivos vão concluir: %1$d</string>
     <string name="wipe_report_other_devices_not_reached">Não foi possível pedir aos seus outros dispositivos que concluíssem a saída deste. Eles podem continuar listando este dispositivo até você removê-lo de um deles.</string>

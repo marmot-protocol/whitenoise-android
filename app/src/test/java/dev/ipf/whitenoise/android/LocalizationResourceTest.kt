@@ -779,6 +779,7 @@ class LocalizationResourceTest {
                 "chiedi la mia approvazione prima di qualsiasi modifica",
                 "запросите моё одобрение до любых изменений",
                 "her değişiklikten önce onayımı isteyin",
+                "pyydä hyväksyntääni ennen kuin teet koneelle muutoksia",
                 "任何更改之前请求我的批准",
                 "任何變更之前請求我的核准",
             )
@@ -906,6 +907,7 @@ class LocalizationResourceTest {
                 "values" to "Resume following read-aloud",
                 "values-de" to "Erneut dem Vorlesen folgen",
                 "values-es" to "Reanudar el seguimiento de la lectura en voz alta",
+                "values-fi" to "Jatka ääneen luetun seuraamista",
                 "values-fr" to "Reprendre le suivi de la lecture à voix haute",
                 "values-it" to "Riprendi a seguire la lettura ad alta voce",
                 "values-pt" to "Retomar o acompanhamento da leitura em voz alta",
@@ -965,6 +967,14 @@ class LocalizationResourceTest {
                         explanation = "Explícame cómo funciona el conector y qué cambiará la instalación.",
                         approval = "pide mi aprobación antes de realizar cualquier cambio.",
                         postApproval = "Una vez que lo apruebe, instala y verifica el conector",
+                    ),
+                "values-fi" to
+                    AgentConnectorCopyRequirements(
+                        disclosureFlow = "Napauta agenttiasi, kopioi sen kehote ja liitä se sinne",
+                        promptPrefix = "Tämä on asennuskehote",
+                        explanation = "Selitä minulle, miten connector toimii ja mitä asennus muuttaa.",
+                        approval = "pyydä hyväksyntääni ennen kuin teet muutoksia.",
+                        postApproval = "Kun hyväksyn, asenna connector ja varmista sen toiminta",
                     ),
                 "values-fr" to
                     AgentConnectorCopyRequirements(
@@ -1107,6 +1117,8 @@ class LocalizationResourceTest {
                 // A group-change notice joins its translated headline and reason with a full stop, which only the
                 // Chinese locales change.
                 "group_change_notice_detail",
+                // The list separator for the people a group change affects; only the Chinese locales use "、".
+                "group_change_question_people_separator",
                 // "Audio" is the established media label in German, Spanish, French and Italian.
                 "library_audio",
                 // Pure positional-format string ("current/total"); no
@@ -1154,6 +1166,7 @@ class LocalizationResourceTest {
                 "language_chinese_simplified",
                 "language_chinese_traditional",
                 "language_english",
+                "language_finnish",
                 "language_french",
                 "language_german",
                 "language_italian",
@@ -1288,6 +1301,8 @@ class LocalizationResourceTest {
                         "download_videos",
                         // "Name" is the German word for "name".
                         "name",
+                        // "Agent" is the German word for the composer's agent shortcut.
+                        "agent_composer_shortcut",
                     ),
                 "values-es" to
                     setOf(
@@ -1328,6 +1343,8 @@ class LocalizationResourceTest {
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
+                        // "Agent" is the French word for the composer's agent shortcut.
+                        "agent_composer_shortcut",
                         // "Version" is spelled identically in French.
                         "about_version",
                         "disappearing_unit_minutes",
@@ -1362,6 +1379,8 @@ class LocalizationResourceTest {
                     setOf(
                         // "emoji" is the loan word used for emoji counts in this locale.
                         "emoji_sets_item_count",
+                        // "Relay" is the loan word Italian uses for relays everywhere else in the app.
+                        "relay",
                         // "sticker" is the established Italian term in messaging apps.
                         "sticker",
                         "sticker_alt",
@@ -1396,6 +1415,19 @@ class LocalizationResourceTest {
                         "media_counted_format",
                         // "Emoji" is the standard Portuguese loan word.
                         "group_image_source_emoji",
+                    ),
+                "values-fi" to
+                    setOf(
+                        // "Video" and "Emoji" are the standard Finnish words.
+                        "attachment_type_video",
+                        "nostr_event_type_video",
+                        "group_image_source_emoji",
+                        // MLS "epoch" and the relay "Inbox" role keep their English terms in Finnish.
+                        "epoch",
+                        "relay_role_inbox",
+                        "setup_review_role_inbox",
+                        // The counted-preview format is punctuation-only here.
+                        "media_counted_format",
                     ),
                 "values-ru" to
                     setOf(
