@@ -1434,7 +1434,7 @@ internal fun ConversationScreen(
 
     /** Reveals the optimistic row using controller state published before the acceptance callback. */
     fun revealSentMessage() {
-        navigationState.cancelForReaderScroll() // A send ends a search return still paging back (#4224).
+        navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
         val visibilityAttempts = controller.claimVisibleHostAttempts()
         val revealJob =
             scope.launch {

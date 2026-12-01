@@ -99,6 +99,27 @@ class ConversationSearchSessionTest {
             assertEquals(0, pages)
         }
 
+    /**
+     * A send while the return's page is still loading stops the return, so it neither restores the old position nor
+     * pages again once that page ends. The sent message stays where the send's reveal put it.
+     */
+    @Test
+    fun sendWhileAReturnPageLoadsStopsTheReturn() =
+        runTest {
+            val harness = Harness(this)
+            harness.openAt(anchor("reader", listIndex = 12))
+            harness.coordinator.settleReadingAt(anchor("match", listIndex = 40))
+            harness.close()
+            runCurrent()
+
+            harness.navigation.cancelForSend()
+            harness.paging.complete(Unit)
+            runCurrent()
+
+            assertTrue(harness.returnedTo.isEmpty())
+            assertTrue(harness.writer.writes.isEmpty())
+        }
+
     /** Opening a new search while the previous close still pages back leaves the transcript under the new search. */
     @Test
     fun reopeningSearchRetiresThePendingReturn() =
