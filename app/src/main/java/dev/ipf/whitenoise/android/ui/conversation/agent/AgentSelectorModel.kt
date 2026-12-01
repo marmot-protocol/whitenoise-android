@@ -46,6 +46,7 @@ internal data class AgentSelectorSlot(
 
 /**
  * The composer's agent slots in button order: the [read] agents with sessions by urgency, then the rest of [agents].
+ * A read agent no longer in [agents] is dropped at once instead of waiting for the next read.
  * An agent stays loading until a read of it succeeds; [settled] holds the lowercase keys of agents read so far.
  */
 internal fun agentSelectorSlots(
@@ -53,7 +54,12 @@ internal fun agentSelectorSlots(
     read: List<AgentSelectorAgent>,
     settled: Set<String>,
 ): List<AgentSelectorSlot> {
-    val found = read.byUrgency().map { AgentSelectorSlot(it.overview.agentPubkeyHex, it, loading = false) }
+    val current = agents.mapTo(HashSet()) { it.lowercase() }
+    val found =
+        read
+            .filter { it.overview.agentPubkeyHex.lowercase() in current }
+            .byUrgency()
+            .map { AgentSelectorSlot(it.overview.agentPubkeyHex, it, loading = false) }
     val seen = found.mapTo(HashSet()) { it.pubkeyHex.lowercase() }
     val rest =
         agents

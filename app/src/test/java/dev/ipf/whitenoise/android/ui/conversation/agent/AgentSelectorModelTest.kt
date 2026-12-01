@@ -60,6 +60,14 @@ class AgentSelectorModelTest {
         assertEquals(listOf(false, false, false, true), slots.map { it.loading })
     }
 
+    /** An agent that left the chat loses its slot before the next read lands. */
+    @Test
+    fun readAgentsNoLongerInTheChatAreDropped() {
+        val read = listOf(agent("a", AgentStatus.Working, 5u), agent("B", AgentStatus.Idle, 10u))
+        val slots = agentSelectorSlots(listOf("b"), read, settled = setOf("a", "b"))
+        assertEquals(listOf("B"), slots.map { it.pubkeyHex })
+    }
+
     /**
      * An open options page finds its setting again only for the same agent session and while the setting can change.
      */
