@@ -12,9 +12,25 @@
         ]
       },
       {
+        "surface": "R.string.relay_health_add_backup_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_add_backup_inbox",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
         "surface": "R.string.relay_health_add_inbox",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
         "anchor": "R.string.relay_health_add_inbox",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_delivery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "R.string.relay_health_delivery",
         "test_ids": [
           "SET-093"
         ]

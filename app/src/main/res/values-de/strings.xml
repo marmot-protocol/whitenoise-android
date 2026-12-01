@@ -701,7 +701,7 @@
     <string name="relay_list_published">Veröffentlicht</string>
     <string name="relay_list_missing">Fehlt</string>
     <string name="relay_list_status_unavailable">Status nicht verfügbar</string>
-    <string name="relay_list_refresh">Status aktualisieren</string>
+    <string name="relay_list_refresh">Veröffentlichte Listen aktualisieren</string>
     <string name="relay_list_refreshing">Wird aktualisiert…</string>
     <string name="relay_list_publish">Fehlende Listen veröffentlichen</string>
     <string name="relay_list_publishing">Wird veröffentlicht…</string>

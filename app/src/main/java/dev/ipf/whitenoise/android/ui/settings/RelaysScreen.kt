@@ -279,8 +279,8 @@ internal fun RelaysScreen(
 }
 
 /**
- * The list screen without any state ownership, so tests can render every projection. With [health], MDK's inbox
- * warnings lead the screen with their repair, each relay row carries its status, and Check inbox relays follows Add.
+ * The list screen without any state ownership, so tests can render every projection. With [health], invitation delivery
+ * leads the screen: MDK's inbox warnings, their repairs and Check inbox relays. Each relay row then carries its status.
  */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
@@ -301,8 +301,7 @@ internal fun RelaysContent(
     val busy = state.busy || state.publication.running != null
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
         SettingsList {
-            // Repairs edit the lists, so they wait until the lists have loaded.
-            health?.let { relayHealthWarnings(it, busy || lists == null) }
+            health?.let { relayHealthSection(it, busy, listsLoaded = lists != null) }
             // One callout per kind of concern, so an onion relay is never described as an insecure connection.
             relays.map(AccountRelay::attention).distinct().sorted().forEach { attention ->
                 val callout = attention.callout() ?: return@forEach
@@ -329,6 +328,14 @@ internal fun RelaysContent(
                     destination = destination,
                     surface = "account-relays",
                 ) {
+                    // A row is titled by its address without the scheme; the summary repeats the full address only
+                    // to tell apart entries with the same title.
+                    val sharedNames =
+                        relays
+                            .groupingBy { it.name.lowercase() }
+                            .eachCount()
+                            .filterValues { it > 1 }
+                            .keys
                     relays.forEach { relay ->
                         row(relay.url) { context ->
                             SettingsLink(
@@ -337,7 +344,12 @@ internal fun RelaysContent(
                                 onClick = { onOpenRelay(relay.url) },
                                 enabled = !busy,
                                 modifier = Modifier.testTag("relays.row.${relay.url}"),
-                                subtitle = relaySummary(relay, health?.health?.rowFor(relay.url)),
+                                subtitle =
+                                    relaySummary(
+                                        relay = relay,
+                                        health = health?.health?.rowFor(relay.url),
+                                        showAddress = relay.name.lowercase() in sharedNames,
+                                    ),
                                 explanation = stringResource(R.string.explanation_relays_relay_row),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_dns) },
                             )
@@ -353,7 +365,6 @@ internal fun RelaysContent(
                             explanation = stringResource(R.string.explanation_relays_add),
                         )
                     }
-                    health?.let { relayHealthCheckRow(it, busy) }
                 }
             }
             item(key = "search.Relays.7") { SettingsExplainer(stringResource(R.string.relays_explanation)) }
@@ -485,7 +496,10 @@ private fun SettingsGroupScope.relayPublicationAction(
     }
 }
 
-/** One relay: its host, address, MDK's [health] status and the lists it serves, with Use-for switches and Remove. */
+/**
+ * One relay: its host, full address, MDK's [health] as its connection and invitation delivery, and the lists it serves,
+ * with Use-for switches and Remove.
+ */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun RelayDetailsScreen(
@@ -520,7 +534,7 @@ internal fun RelayDetailsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_link) },
                         )
                     }
-                    health?.let { relayHealthStatusRow(it) }
+                    health?.let { relayHealthStatusRows(it) }
                 }
             }
             item(key = "search.Relays.11") { SettingsSection(stringResource(R.string.use_for)) }

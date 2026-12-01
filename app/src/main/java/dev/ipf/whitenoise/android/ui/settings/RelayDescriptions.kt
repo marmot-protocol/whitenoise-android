@@ -31,17 +31,21 @@ internal fun addRelayErrorRes(
     }
 
 /**
- * Address and, when it is not a usable secure wss:// URL, the note naming its kind of concern, then MDK's status
- * for the relay from [health] when it has one.
+ * A relay row's summary under its name: the note naming its kind of address concern when it is not a usable secure
+ * wss:// URL, then MDK's status for the relay from [health] when it has one. The full address leads only with
+ * [showAddress], for entries whose names alone cannot be told apart. Null when there is nothing to add to the name.
  */
 @Composable
 internal fun relaySummary(
     relay: AccountRelay,
     health: RelayHealthRowFfi? = null,
-): String {
+    showAddress: Boolean = false,
+): String? {
     val note = relay.attention.summaryNoteRes()
     val status = health?.statusLines(addressNoted = note != null).orEmpty()
-    return (listOf(relay.url) + listOfNotNull(note).plus(status).map { stringResource(it) }).joinToString(" · ")
+    val notes = listOfNotNull(note).plus(status).map { stringResource(it) }
+    val parts = listOfNotNull(relay.url.takeIf { showAddress }) + notes
+    return parts.joinToString(" · ").ifEmpty { null }
 }
 
 internal val RelayProgressSize = 20.dp

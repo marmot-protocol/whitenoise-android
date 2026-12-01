@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Gli inviti non verranno più inviati a %1$s. Un relay presente anche nel tuo elenco «Dove pubblico» resta lì.</string>
     <string name="explanation_relays_health_repair">Modifica il tuo elenco in arrivo per risolvere questo avviso. Nulla viene pubblicato finché non confermi.</string>
     <string name="explanation_relays_health_check">Chiede i tuoi inviti a ogni relay del tuo elenco in arrivo, come farebbe chi te ne invia uno, e mostra quali hanno risposto. Non cambia nulla.</string>
-    <string name="explanation_relays_health_status">Se questo dispositivo è connesso al relay e, per un relay in arrivo, se ha risposto all’ultima verifica.</string>
+    <string name="relay_health_delivery">Consegna degli inviti</string>
+    <string name="relay_health_connection">Connessione</string>
+    <string name="relay_health_connection_unknown">Sconosciuto</string>
+    <string name="relay_health_delivery_not_inbox">Non è nella tua lista in arrivo</string>
+    <string name="relay_health_delivery_not_allowed">Non ti raggiunge su questo dispositivo</string>
+    <string name="relay_health_add_backup_inbox">Aggiungi un relay in arrivo di riserva</string>
+    <string name="relay_health_previous_result">Risultato precedente: %1$s</string>
+    <string name="explanation_relays_health_connection">Se questo dispositivo è connesso al relay in questo momento. Non si connette mai a un relay che rifiuta, e il motivo spiega perché.</string>
+    <string name="explanation_relays_health_delivery">Se il relay ha consegnato i tuoi inviti all’ultima verifica, perché no e quando. Un relay connesso può comunque rifiutarli.</string>
 </resources>
