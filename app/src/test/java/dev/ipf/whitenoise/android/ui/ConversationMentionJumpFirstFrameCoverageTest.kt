@@ -109,6 +109,10 @@ class ConversationMentionJumpFirstFrameCoverageTest {
             "mentionSeed.count(unreadMentionMessageIds, mentionCoverage)" in mentions,
         )
         assertTrue(
+            "the screen shows the count the mentions return",
+            "val unreadMentionCount by unreadMentions.count" in body,
+        )
+        assertTrue(
             "the control's visibility follows that count",
             "val showMentionJump = !selectionMode && unreadMentionCount > 0" in body,
         )
