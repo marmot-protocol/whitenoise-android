@@ -211,5 +211,10 @@ private fun rememberEffectiveSearchMatches(
             if (navigationState.searchPinnedMatchId != resolvedId) navigationState.searchPinnedMatchId = resolvedId
         }
     }
-    return ConversationSearchMatches(effectiveSearchMatches, effectiveSearchMatchIds, searchActiveIndex, searchScanStatus)
+    return ConversationSearchMatches(
+        matches = effectiveSearchMatches,
+        matchIds = effectiveSearchMatchIds,
+        activeIndex = searchActiveIndex,
+        scanStatus = searchScanStatus,
+    )
 }
