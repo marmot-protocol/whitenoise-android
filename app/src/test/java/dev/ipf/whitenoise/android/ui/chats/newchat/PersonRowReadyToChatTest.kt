@@ -145,9 +145,10 @@ class PersonRowReadyToChatTest {
                             NameWithReadyToChat(
                                 ready,
                                 MaterialTheme.typography.headlineSmall,
+                                Modifier.testTag("profile-name-$ready"),
                                 centered = true,
                             ) {
-                                IdentityName(PROFILE_NAME, it.testTag("profile-name-$ready"), maxLines = Int.MAX_VALUE)
+                                IdentityName(PROFILE_NAME, it, maxLines = Int.MAX_VALUE)
                             }
                         }
                     }
@@ -155,9 +156,11 @@ class PersonRowReadyToChatTest {
             }
         }
 
-        val ready = composeRule.onNodeWithTag("profile-name-true", useUnmergedTree = true).getBoundsInRoot()
-        val plain = composeRule.onNodeWithTag("profile-name-false", useUnmergedTree = true).getBoundsInRoot()
+        val ready = composeRule.onNodeWithTag("profile-name-true").getBoundsInRoot()
+        val plain = composeRule.onNodeWithTag("profile-name-false").getBoundsInRoot()
+        val icon = composeRule.onNodeWithTag(READY_TO_CHAT_TEST_TAG, useUnmergedTree = true).getBoundsInRoot()
         assertEquals(plain.bottom - plain.top, ready.bottom - ready.top)
+        assertTrue("The icon aligns with the first line", icon.top + icon.bottom < ready.top + ready.bottom)
     }
 
     /** Renders the production recipient row with neither a subtitle nor a trailing control. */

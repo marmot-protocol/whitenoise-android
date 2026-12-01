@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.ReadyToChatIcon
 import dev.ipf.whitenoise.android.ui.common.animatePublicKeyExpansion
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 
@@ -148,12 +150,14 @@ internal fun CopyablePublicKey(
     targetTestTag: String? = null,
     textTestTag: String? = null,
     @StringRes explanationRes: Int = R.string.explanation_organize_copy_public_key,
+    readyToChat: Boolean? = null,
 ) {
     val copyable = isCanonicalNpub(npub)
     var expanded by rememberSaveable(npub) { mutableStateOf(false) }
     val showFull = expanded || !copyable
     val copyLabel = stringResource(R.string.copy_public_key)
     val state = stringResource(if (copied) R.string.copied else R.string.not_copied)
+    val readiness = if (readyToChat == true) stringResource(R.string.friends_on_marmot_ready_label) else null
     val emphasis = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
     Row(
         modifier =
@@ -178,7 +182,8 @@ internal fun CopyablePublicKey(
                 }.let { base -> targetTestTag?.let(base::testTag) ?: base }
                 .clearAndSetSemantics {
                     text = AnnotatedString(npub)
-                    if (copyable) stateDescription = state
+                    val descriptions = listOfNotNull(state.takeIf { copyable }, readiness)
+                    if (descriptions.isNotEmpty()) stateDescription = descriptions.joinToString(", ")
                 }.padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -198,16 +203,32 @@ internal fun CopyablePublicKey(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (copyable) {
-            Icon(
-                painter = painterResource(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy),
-                contentDescription = null,
-                modifier = Modifier.size(COPYABLE_PUBLIC_KEY_ICON_SIZE),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        PublicKeyIndicators(readyToChat, copyable, copied)
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun PublicKeyIndicators(
+    readyToChat: Boolean?,
+    copyable: Boolean,
+    copied: Boolean,
+) {
+    when (readyToChat) {
+        true -> ReadyToChatIcon(PUBLIC_KEY_READY_ICON_SIZE)
+        false -> Spacer(Modifier.size(PUBLIC_KEY_READY_ICON_SIZE))
+        null -> Unit
+    }
+    if (copyable) {
+        Icon(
+            painter = painterResource(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy),
+            contentDescription = null,
+            modifier = Modifier.size(COPYABLE_PUBLIC_KEY_ICON_SIZE),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 private val COPYABLE_PUBLIC_KEY_MIN_HEIGHT = 48.dp
 private val COPYABLE_PUBLIC_KEY_ICON_SIZE = 20.dp
+private val PUBLIC_KEY_READY_ICON_SIZE = 12.dp

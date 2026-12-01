@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
@@ -197,34 +199,39 @@ internal fun rememberReadyPeopleSource(
  */
 @Composable
 @Suppress("FunctionNaming")
-internal fun ReadyToChatIcon(size: Dp) {
+internal fun ReadyToChatIcon(
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
     Icon(
         painterResource(R.drawable.ic_chat),
         contentDescription = stringResource(R.string.friends_on_marmot_ready_label),
-        modifier = Modifier.size(size).testTag(READY_TO_CHAT_TEST_TAG),
+        modifier = modifier.size(size).testTag(READY_TO_CHAT_TEST_TAG),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
 /**
- * Adds the readiness icon beside [name] at the font size, which fits within [nameStyle]'s line height.
- * Centered profile names keep equal space on both sides so a long name wraps identically when readiness changes.
+ * Adds the readiness icon beside [name]. Centered profile names keep a small slot on each side so a long name wraps
+ * identically when readiness changes, and the icon stays aligned with the first line.
  */
 @Composable
 @Suppress("FunctionNaming")
 internal fun NameWithReadyToChat(
     ready: Boolean,
     nameStyle: TextStyle,
+    modifier: Modifier = Modifier,
     centered: Boolean = false,
     name: @Composable (Modifier) -> Unit,
 ) {
     if (!ready && !centered) {
-        name(Modifier)
+        name(modifier)
         return
     }
-    val size = with(LocalDensity.current) { nameStyle.fontSize.toDp() }
+    val size = if (centered) PROFILE_READY_ICON_SIZE else with(LocalDensity.current) { nameStyle.fontSize.toDp() }
+    val topInset = with(LocalDensity.current) { ((nameStyle.lineHeight.toDp() - size) / 2).coerceAtLeast(0.dp) }
     Row(
-        modifier = if (centered) Modifier.semantics(mergeDescendants = true) {} else Modifier,
+        modifier = if (centered) modifier.semantics(mergeDescendants = true) {} else modifier,
         horizontalArrangement =
             Arrangement.spacedBy(
                 Dimens.spaceXs,
@@ -234,8 +241,15 @@ internal fun NameWithReadyToChat(
     ) {
         if (centered) Spacer(Modifier.size(size))
         name(Modifier.weight(1f, fill = false))
-        if (ready) ReadyToChatIcon(size) else Spacer(Modifier.size(size))
+        if (ready) {
+            val icon = if (centered) Modifier.align(Alignment.Top).padding(top = topInset) else Modifier
+            ReadyToChatIcon(size, icon)
+        } else {
+            Spacer(Modifier.size(size))
+        }
     }
 }
 
 internal const val READY_TO_CHAT_TEST_TAG = "ready-to-chat"
+
+private val PROFILE_READY_ICON_SIZE = 16.dp
