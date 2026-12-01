@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -306,11 +305,12 @@ internal fun ComposerBar(
     var toolbarParentSize by remember { mutableStateOf(IntSize.Zero) }
     var primaryActionSize by remember { mutableStateOf(IntSize.Zero) }
 
-    var composerEmojiPickerOpen by remember { mutableStateOf(false) }
+    val draftOverlays = rememberComposerDraftOverlays(draftKey, draftAccountRef, draftGroupIdHex, attachmentSheetState)
+    var composerEmojiPickerOpen by draftOverlays.emojiPickerOpen
     var closeSendingIdentity by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var composerEmojiPickerRequested by remember { mutableStateOf(false) }
-    var composerEmojiSearchActive by remember { mutableStateOf(false) }
-    var composerKeyboardRestorePending by remember { mutableStateOf(false) }
+    var composerEmojiPickerRequested by draftOverlays.emojiPickerRequested
+    var composerEmojiSearchActive by draftOverlays.emojiSearchActive
+    var composerKeyboardRestorePending by draftOverlays.keyboardRestorePending
     // Standalone fixtures keep a local fallback. Production binds the explicit
     // account/conversation owner below, with manual dp converted back to live
     // pixels and clamped by composerHeightPx for every viewport.
@@ -529,7 +529,7 @@ internal fun ComposerBar(
     var rememberedImePaneHeight by remember(windowLayout) {
         mutableStateOf(composerImePaneHeightMemory[windowLayout] ?: 0.dp)
     }
-    var lockedComposerEmojiPaneHeight by remember(windowLayout) { mutableStateOf(0.dp) }
+    var lockedComposerEmojiPaneHeight by remember(windowLayout, draftOverlays) { mutableStateOf(0.dp) }
     // A new window shape resets the remembered height above, so record the
     // keyboard that is already showing in the new window too.
     LaunchedEffect(targetImePaneHeight, composerEmojiPickerOpen, attachmentSheetState.isOpen, windowLayout) {
@@ -548,7 +548,7 @@ internal fun ComposerBar(
             composerEmojiPaneTargetHeight(currentImePaneHeight(), targetImePaneHeight, rememberedImePaneHeight)
         }
     }
-    var composerEmojiSearchRowHeight by remember { mutableStateOf(ComposerEmojiSearchRowFallbackHeight) }
+    var composerEmojiSearchRowHeight by remember(draftOverlays) { mutableStateOf(ComposerEmojiSearchRowFallbackHeight) }
     val emojiPaneHeight =
         composerEmojiPaneHeight(
             lockedPaneHeight = lockedComposerEmojiPaneHeight,
@@ -582,8 +582,8 @@ internal fun ComposerBar(
     // composer (or mid-IME-animation) glides from what is on screen. Closing
     // glides the same value back to zero, so the composer settles smoothly.
     val latestEmojiPaneHeight by rememberUpdatedState(emojiPaneHeight)
-    val emojiPaneHeightAnim = remember { Animatable(0.dp, Dp.VectorConverter) }
-    LaunchedEffect(showEmojiPane) {
+    val emojiPaneHeightAnim = remember(draftOverlays) { Animatable(0.dp, Dp.VectorConverter) }
+    LaunchedEffect(showEmojiPane, emojiPaneHeightAnim) {
         val motion = tween<Dp>(durationMillis = COMPOSER_EMOJI_PANE_MOTION_MILLIS, easing = FastOutSlowInEasing)
         if (!showEmojiPane) {
             emojiPaneHeightAnim.animateTo(0.dp, motion)
@@ -593,11 +593,6 @@ internal fun ComposerBar(
         snapshotFlow { latestEmojiPaneHeight }.collectLatest { target ->
             if (emojiPaneHeightAnim.value != target) emojiPaneHeightAnim.animateTo(target, motion)
         }
-    }
-    // The sheet state is hoisted; make sure it never stays open once this
-    // composer leaves composition (search or selection mode swaps the bar).
-    DisposableEffect(attachmentSheetState) {
-        onDispose { attachmentSheetState.dismiss() }
     }
 
     fun restoreKeyboardFromEmojiPane() {
@@ -873,7 +868,7 @@ internal fun ComposerBar(
     // from the keyboard takes the keyboard's height on the same frame, before the
     // animated height catches up, so the composer never drops behind the keyboard.
     val renderedEmojiPaneHeight =
-        remember(currentImePaneHeight) {
+        remember(currentImePaneHeight, draftOverlays) {
             {
                 resolveRenderedEmojiPaneHeight(
                     composerEmojiPickerOpen,
@@ -1421,7 +1416,8 @@ internal fun ComposerBar(
                 val toolbarRuntime = appState?.runtimeGeneration
                 // Receiving draft content does not acquire a recording or send transaction.
                 val canReceiveComposerContent: () -> Boolean = {
-                    appState?.runtimeGeneration == toolbarRuntime &&
+                    draftOverlays.isCurrent &&
+                        appState?.runtimeGeneration == toolbarRuntime &&
                         appState?.appLock?.screenVisible != true &&
                         appState?.signOutInProgress != true &&
                         appState?.wipeInProgress != true
@@ -1600,29 +1596,31 @@ internal fun ComposerBar(
                                 applyComposerFieldValue(applied)
                             }
                         },
-                        onEmojiPickerToggle = {
-                            finishControlMorph()
-                            if (composerEmojiPickerRequested) {
-                                showKeyboardFromEmojiPane()
-                            } else {
-                                openComposerEmojiPane()
-                            }
-                        },
-                        onAttachmentsToggle = {
-                            finishControlMorph()
-                            if (attachmentSheetState.isOpen) {
-                                attachmentSheetState.dismiss()
-                            } else {
-                                openComposerAttachmentSheet()
-                            }
-                        },
+                        onEmojiPickerToggle =
+                            draftOverlays.guard {
+                                finishControlMorph()
+                                if (composerEmojiPickerRequested) {
+                                    showKeyboardFromEmojiPane()
+                                } else {
+                                    openComposerEmojiPane()
+                                }
+                            },
+                        onAttachmentsToggle =
+                            draftOverlays.guard {
+                                finishControlMorph()
+                                if (attachmentSheetState.isOpen) {
+                                    attachmentSheetState.dismiss()
+                                } else {
+                                    openComposerAttachmentSheet()
+                                }
+                            },
                         attachmentSheetOpen = false,
                         attachmentMenu = { bounds, textShortcuts ->
                             ComposerAttachmentMenu(
                                 onRouteOrigin = onAttachmentRouteOrigin,
                                 anchorBounds = bounds,
                                 expanded = attachmentSheetState.isOpen,
-                                onDismiss = attachmentSheetState::dismiss,
+                                onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
                                 textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
                                 onCustomize = beginCustomization?.takeUnless { transactionActive },
                                 onCamera = hiddenAttachmentAction(ComposerShortcut.Camera, onCaptureFromCamera),
@@ -1917,21 +1915,22 @@ internal fun ComposerBar(
                         modifier = Modifier.fillMaxWidth(),
                         alpha = 1f,
                         recentEmojis = recentEmojis,
-                        onEmojiUsed = onEmojiUsed,
+                        onEmojiUsed = { emoji -> if (draftOverlays.isCurrent) onEmojiUsed(emoji) },
                         onEmojiPicked = { emoji ->
-                            val updated = insertEmojiAtSelection(textFieldValue, emoji)
-                            applyComposerFieldValue(updated)
+                            if (draftOverlays.isCurrent) {
+                                applyComposerFieldValue(insertEmojiAtSelection(textFieldValue, emoji))
+                            }
                         },
-                        onBackspace = ::deleteFromComposer,
+                        onBackspace = draftOverlays.guard(::deleteFromComposer),
                         onSearchActiveChange = {
                             composerEmojiSearchActive = it
-                            onBottomInputChanged()
+                            if (draftOverlays.isCurrent) onBottomInputChanged()
                         },
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },
-                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(),
-                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(),
+                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft()?.let(draftOverlays::guard),
+                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft()?.let(draftOverlays::guard),
                     )
                 }
             }
