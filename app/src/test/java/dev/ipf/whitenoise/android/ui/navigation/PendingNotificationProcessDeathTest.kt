@@ -2,13 +2,12 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.app.Notification
 import android.content.Intent
-import android.os.Bundle
 import android.os.Looper
-import android.os.Parcel
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
@@ -93,37 +92,26 @@ class PendingNotificationProcessDeathTest {
         composeRule.runOnIdle { setPhase(app, AppPhase.Ready) }
         awaitCondition { process.selectedChat.value?.id == destination.groupIdHex && inbound(restored).target == null }
 
+        Espresso.pressBack()
+        awaitCondition { process.selectedChat.value == null && chatRowShown() }
         val again = restoreAfterProcessDeath(restored)
-        awaitCondition {
-            composeRule.onAllNodesWithTag("chat.row.${destination.groupIdHex}").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitCondition(::chatRowShown)
         assertNull("a handled tap must not be restored", inbound(again).target)
         assertNull("process death after handling must not reopen the notification's chat", process.selectedChat.value)
     }
 
     /** Saves the actual Activity state, drops retained owners and recreates from a parcel and the original intent. */
-    private fun restoreAfterProcessDeath(activity: ActivityController<MainActivity>): ActivityController<MainActivity> {
-        val saved = Bundle()
-        activity.pause().stop()
-        activity.saveInstanceState(saved)
-        activity.destroy()
-        application.mainShellProcessState.release()
-        val restored =
-            Parcel.obtain().run {
-                try {
-                    writeBundle(saved)
-                    val bytes = marshall()
-                    assertFalse("no saved reply", bytes.toString(Charsets.UTF_16LE).contains(REPLY_TEXT))
-                    assertFalse("saved state must exclude the reply", bytes.decodeToString().contains(REPLY_TEXT))
-                    setDataPosition(0)
-                    requireNotNull(readBundle(MainActivity::class.java.classLoader))
-                } finally {
-                    recycle()
-                }
-            }
-        return Robolectric.buildActivity(MainActivity::class.java, Intent(taskLaunch)).setup(restored).also {
-            activities += it
-        }
+    private fun restoreAfterProcessDeath(activity: ActivityController<MainActivity>): ActivityController<MainActivity> =
+        restoreShellAfterProcessDeath(activity, taskLaunch) { parcel ->
+            val bytes = parcel.marshall()
+            assertFalse("no saved reply", bytes.toString(Charsets.UTF_16LE).contains(REPLY_TEXT))
+            assertFalse("saved state must exclude the reply", bytes.decodeToString().contains(REPLY_TEXT))
+        }.also { activities += it }
+
+    /** True when Chats has rendered the target row after returning from the conversation. */
+    private fun chatRowShown(): Boolean {
+        val rowTag = "chat.row.${destination.groupIdHex}"
+        return composeRule.onAllNodesWithTag(rowTag).fetchSemanticsNodes().isNotEmpty()
     }
 
     /** Uses the production card signature so MainActivity accepts the SystemUI reply draft. */
