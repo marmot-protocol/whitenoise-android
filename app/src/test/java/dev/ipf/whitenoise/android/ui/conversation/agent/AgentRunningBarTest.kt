@@ -75,6 +75,8 @@ class AgentRunningBarTest {
         assertEquals(listOf("a1", "q1"), agentWaitingForViewer(items, listOf(session(null)), "me").map { it.rowId })
         assertEquals(listOf("a1"), agentWaitingForViewer(items, listOf(session(approveOnly)), "me").map { it.rowId })
         assertEquals(emptyList<AgentItem>(), agentWaitingForViewer(items, listOf(session(nobody)), "ME"))
+        // No session read (none published, or the read failed) states no rights, so nothing waits for the viewer.
+        assertEquals(emptyList<AgentItem>(), agentWaitingForViewer(items, emptyList(), "me"))
     }
 
     @Test

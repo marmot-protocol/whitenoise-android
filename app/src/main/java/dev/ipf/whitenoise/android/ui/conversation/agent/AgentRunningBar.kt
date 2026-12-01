@@ -77,7 +77,10 @@ internal fun rememberAgentWaitingItems(
     return remember(waiting, sessions) { sessions?.let { agentWaitingForViewer(waiting, it, viewer) }.orEmpty() }
 }
 
-/** The waiting [items] whose agent's latest session in [sessions] lets [viewerPubkeyHex] approve or answer them. */
+/**
+ * The waiting [items] whose agent's latest session in [sessions] lets [viewerPubkeyHex] approve or answer them. An
+ * agent without a session read here (none published, or the read failed) has not stated rights, so its items stay out.
+ */
 internal fun agentWaitingForViewer(
     items: List<AgentItem>,
     sessions: List<AgentItem>,
@@ -85,7 +88,7 @@ internal fun agentWaitingForViewer(
 ): List<AgentItem> =
     agentWaitingItems(items).filter { item ->
         val session = sessions.lastOrNull { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
-        val rights = (session?.body as? AgentItemBody.Session)?.rights
+        val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
         if (item.body is AgentItemBody.Approval) {
             rights.allowsApprove(viewerPubkeyHex)
         } else {
@@ -145,10 +148,12 @@ internal fun AgentRunningBar(
     modifier: Modifier = Modifier,
 ) {
     val named = working.size > 1
-    if (waiting.isEmpty() && !named) return
+    // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
+    val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
+    if ((waiting.isEmpty() || !canSend) && !named) return
     val account = controller.conversationAccountRef
     val needsYou =
-        waiting.firstOrNull()?.let { first ->
+        waiting.firstOrNull()?.takeIf { canSend }?.let { first ->
             AgentNeedsYou(
                 count = waiting.size,
                 agentName = appState.displayNameForAccount(account, first.agentPubkeyHex),
@@ -169,7 +174,7 @@ internal fun AgentRunningBar(
                         actions =
                             AgentItemActions(
                                 agentName = name,
-                                enabled = true,
+                                enabled = canSend,
                                 status = requests.status,
                                 onSend = requests::send,
                             ),
