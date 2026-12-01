@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
 import dev.ipf.whitenoise.android.ui.onboarding.importIdentityErrorRes
+import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.profile.AddAccountSheetContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -130,5 +132,34 @@ class AddAccountSheetContentTest {
         setContent(amberSignerAvailable = false, identity = npub, importErrorRes = errorRes)
         composeRule.onNodeWithTag("onboarding.welcome.sign_in").performClick()
         composeRule.onNodeWithText(string(R.string.sign_in_error_public_key)).assertExists()
+    }
+
+    /** Sign in or restore from first-run Chats opens on key entry, and Back closes the entry instead of showing Welcome. */
+    @Test
+    fun directSignInOpensOnKeyEntryAndBackDismisses() {
+        var backs = 0
+        val signingIn = mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                AddAccountSheetContent(
+                    amberSignerAvailable = false,
+                    inFlightAction = OnboardingAction.Idle,
+                    identity = "",
+                    importErrorRes = null,
+                    onCreate = {},
+                    onLoginWithAmber = {},
+                    onIdentityChange = {},
+                    onErrorChange = {},
+                    onImport = {},
+                    onBack = { backs++ },
+                    signInBackDismisses = true,
+                    signingInState = signingIn,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("onboarding.sign_in.private_key").assertExists()
+        composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
+        assertEquals(1, backs)
+        assertEquals(true, signingIn.value)
     }
 }

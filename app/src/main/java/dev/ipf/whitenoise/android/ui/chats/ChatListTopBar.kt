@@ -109,6 +109,7 @@ internal fun chatListFilterChipTag(folderId: String): String = "chats.folder.$fo
 internal class ChatListAccountSheets {
     var selectorOpen by mutableStateOf(false)
     var addIdentityOpen by mutableStateOf(false)
+    var addIdentitySignsIn by mutableStateOf(false)
 
     val isOpen: Boolean get() = selectorOpen || addIdentityOpen
 }
@@ -362,6 +363,7 @@ internal fun ChatListTopBar(
             onAddAccountContour = { addIdentityContour = it },
             onAddAccount = {
                 accountSheets.selectorOpen = false
+                accountSheets.addIdentitySignsIn = false
                 accountSheets.addIdentityOpen = true
             },
             onAccountSwitched = { accountSheets.selectorOpen = false },
@@ -376,6 +378,7 @@ internal fun ChatListTopBar(
             appState = appState,
             origin = addIdentityOrigin,
             sourceContour = addIdentityContour,
+            startSigningIn = accountSheets.addIdentitySignsIn,
             onDismiss = { accountSheets.addIdentityOpen = false },
         )
     }

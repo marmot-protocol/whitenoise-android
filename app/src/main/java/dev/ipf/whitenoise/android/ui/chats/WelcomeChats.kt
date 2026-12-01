@@ -162,9 +162,16 @@ private fun SettingsGroupScope.welcomeRow(
     )
 }
 
-/** Sign in or restore opens the Add profile sheet over Chats; [open] handles the other welcome actions. */
+/** Sign in or restore opens the Add profile sheet on its key entry; [open] handles the other welcome actions. */
 internal fun ChatListAccountSheets.welcomeActions(open: (WelcomeAction) -> Unit): (WelcomeAction) -> Unit =
-    { action -> if (action == WelcomeAction.SignIn) addIdentityOpen = true else open(action) }
+    { action ->
+        if (action == WelcomeAction.SignIn) {
+            addIdentitySignsIn = true
+            addIdentityOpen = true
+        } else {
+            open(action)
+        }
+    }
 
 private const val SEARCH_HEIGHT = 48
 private const val SEARCH_INSET = 12
