@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">此裝置</string>
+    <string name="erase_all_app_data">清除所有應用程式資料</string>
+    <string name="erase_all_app_data_detail">從此裝置移除所有帳號、聊天、金鑰和設定。</string>
+    <string name="erase_all_app_data_sheet_intro">從此裝置永久移除 White Noise 的資料，涵蓋其中的每個帳號。</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">所有帳號及其聊天、訊息和媒體。</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">此裝置上儲存的登入金鑰。</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">中繼上讓他人把你加入群組的邀請金鑰。</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">設定、草稿、通知、捷徑和小工具內容。</string>
+    <string name="erase_all_app_data_sheet_kept">你儲存到手機的檔案會保留。如果想再次登入，請先備份你的金鑰。完成後 White Noise 會關閉。</string>
+    <string name="erase_all_app_data_confirm_title">要清除所有應用程式資料嗎？</string>
+    <string name="erase_all_app_data_confirm_body">永久刪除此裝置上的每個帳號及其聊天、媒體和金鑰，從中繼移除它們的邀請金鑰，並清除 White Noise 的設定。</string>
+    <string name="erase">清除</string>
+    <string name="erase_all_app_data_auth_title">驗證身分以清除所有應用程式資料</string>
+    <string name="erase_all_app_data_progress">正在清除所有應用程式資料…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="other">%d 個帳號未被清除</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">無法確認清除結果</string>
+    <string name="erase_all_app_data_kept_body">未清除的帳號仍在此裝置上保持登入，White Noise 也沒有清除其他資料。請重試，或逐一登出這些帳號。</string>
+    <string name="erase_all_app_data_account_kept">仍在此裝置上</string>
+    <string name="erase_all_app_data_issues_title">帳號已清除，但有問題</string>
+    <string name="erase_all_app_data_issues_body">所有帳號都已從此裝置移除，但部分清理沒有完成。中繼可能會保留這些內容直到過期。完成清除以移除 White Noise 的其餘資料，之後 White Noise 會關閉。</string>
+    <string name="erase_all_app_data_finish">完成清除</string>
+    <string name="toast_couldnt_erase_all_app_data">無法讀取此裝置上的帳號。未清除任何內容。</string>
+    <string name="toast_couldnt_clear_app_data">無法清除 White Noise 的資料。請在 Android 設定中清除儲存空間以完成。</string>
+</resources>

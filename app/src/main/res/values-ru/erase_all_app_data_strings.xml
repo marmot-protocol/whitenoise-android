@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">Это устройство</string>
+    <string name="erase_all_app_data">Стереть все данные приложения</string>
+    <string name="erase_all_app_data_detail">Удаляет все аккаунты, чаты, ключи и настройки с этого устройства.</string>
+    <string name="erase_all_app_data_sheet_intro">Безвозвратно удаляет данные White Noise с этого устройства для всех аккаунтов на нём.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Все аккаунты с их чатами, сообщениями и медиафайлами.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">Ключи входа, сохранённые на этом устройстве.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Ключи приглашений на реле, позволяющие другим добавлять вас в группы.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Настройки, черновики, уведомления, ярлыки и содержимое виджетов.</string>
+    <string name="erase_all_app_data_sheet_kept">Файлы, сохранённые на телефоне, останутся. Если хотите снова войти, сначала сделайте резервную копию ключей. После завершения White Noise закроется.</string>
+    <string name="erase_all_app_data_confirm_title">Стереть все данные приложения?</string>
+    <string name="erase_all_app_data_confirm_body">Безвозвратно удаляет все аккаунты на этом устройстве с их чатами, медиафайлами и ключами, убирает их ключи приглашений с реле и сбрасывает настройки White Noise.</string>
+    <string name="erase">Стереть</string>
+    <string name="erase_all_app_data_auth_title">Подтвердите личность, чтобы стереть все данные приложения</string>
+    <string name="erase_all_app_data_progress">Стирание всех данных приложения…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d аккаунт не стёрт</item>
+        <item quantity="few">%d аккаунта не стёрты</item>
+        <item quantity="many">%d аккаунтов не стёрто</item>
+        <item quantity="other">%d аккаунта не стёрто</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">Не удалось подтвердить стирание</string>
+    <string name="erase_all_app_data_kept_body">Нестёртые аккаунты остаются в системе на этом устройстве, а остальные данные White Noise не стёрты. Повторите попытку или выйдите из них по одному.</string>
+    <string name="erase_all_app_data_account_kept">Всё ещё на этом устройстве</string>
+    <string name="erase_all_app_data_issues_title">Аккаунты стёрты с проблемами</string>
+    <string name="erase_all_app_data_issues_body">Все аккаунты удалены с этого устройства, но часть очистки не завершилась. Реле могут хранить эти данные, пока срок их действия не истечёт. Завершите стирание, чтобы удалить остальные данные White Noise. Затем White Noise закроется.</string>
+    <string name="erase_all_app_data_finish">Завершить стирание</string>
+    <string name="toast_couldnt_erase_all_app_data">Не удалось прочитать аккаунты на этом устройстве. Ничего не стёрто.</string>
+    <string name="toast_couldnt_clear_app_data">Не удалось стереть данные White Noise. Чтобы завершить, очистите хранилище в настройках Android.</string>
+</resources>

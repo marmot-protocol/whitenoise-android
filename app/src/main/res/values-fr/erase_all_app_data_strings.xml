@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">Cet appareil</string>
+    <string name="erase_all_app_data">Effacer toutes les données de l’app</string>
+    <string name="erase_all_app_data_detail">Supprime tous les comptes, discussions, clés et paramètres de cet appareil.</string>
+    <string name="erase_all_app_data_sheet_intro">Supprime définitivement les données de White Noise de cet appareil, pour chaque compte qu’il contient.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Tous les comptes, avec leurs discussions, messages et médias.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">Les clés de connexion stockées sur cet appareil.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Clés d’invitation sur les relais, qui permettent à d’autres de vous ajouter à des groupes.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Paramètres, brouillons, notifications, raccourcis et contenu des widgets.</string>
+    <string name="erase_all_app_data_sheet_kept">Les fichiers enregistrés sur votre téléphone sont conservés. Sauvegardez d’abord vos clés si vous voulez vous reconnecter. White Noise se ferme une fois l’effacement terminé.</string>
+    <string name="erase_all_app_data_confirm_title">Effacer toutes les données de l’app ?</string>
+    <string name="erase_all_app_data_confirm_body">Supprime définitivement chaque compte de cet appareil avec ses discussions, médias et clés, retire leurs clés d’invitation des relais et efface les paramètres de White Noise.</string>
+    <string name="erase">Effacer</string>
+    <string name="erase_all_app_data_auth_title">Confirmez votre identité pour effacer toutes les données de l’app</string>
+    <string name="erase_all_app_data_progress">Effacement de toutes les données de l’app…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d compte n’a pas été effacé</item>
+        <item quantity="other">%d comptes n’ont pas été effacés</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">L’effacement n’a pas pu être confirmé</string>
+    <string name="erase_all_app_data_kept_body">Les comptes qui n’ont pas été effacés restent connectés sur cet appareil, et White Noise n’a pas effacé ses autres données. Réessayez, ou déconnectez-les un par un.</string>
+    <string name="erase_all_app_data_account_kept">Toujours sur cet appareil</string>
+    <string name="erase_all_app_data_issues_title">Comptes effacés avec des problèmes</string>
+    <string name="erase_all_app_data_issues_body">Tous les comptes ont été supprimés de cet appareil, mais une partie du nettoyage n’a pas abouti. Les relais peuvent conserver ces éléments jusqu’à leur expiration. Terminez l’effacement pour supprimer le reste des données de White Noise. White Noise se ferme ensuite.</string>
+    <string name="erase_all_app_data_finish">Terminer l’effacement</string>
+    <string name="toast_couldnt_erase_all_app_data">Impossible de lire les comptes de cet appareil. Rien n’a été effacé.</string>
+    <string name="toast_couldnt_clear_app_data">Impossible d’effacer les données de White Noise. Videz le stockage dans les paramètres Android pour terminer.</string>
+</resources>

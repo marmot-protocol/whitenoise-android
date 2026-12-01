@@ -35,7 +35,7 @@ internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
 /**
  * Privacy & Security: device protection switches, the auto-lock choice once device authentication is on, and the
  * Diagnostics & Improvements link with a truthful one-word summary. Screen security stays one combined control
- * because the app owns one secure-window flag (D05); there is no erase-everything backend, so that section is absent.
+ * because the app owns one secure-window flag (D05). Erase all app data (#3661) closes the screen as its own section.
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -67,6 +67,7 @@ internal fun DevicePrivacyScreen(
     LaunchedEffect(authenticationEnabled) {
         if (!authenticationEnabled) autoLockPicker = false
     }
+    val eraseAll = remember { EraseAllAppDataUiState() }
     val delayLabels = AppLockDelay.entries.associateWith { stringResource(it.labelRes) }
     val summary =
         diagnosticsSummaryRes(
@@ -221,8 +222,23 @@ internal fun DevicePrivacyScreen(
                     }
                 }
             }
+            item(key = "search.DevicePrivacy.9") {
+                SettingsSection(stringResource(R.string.erase_all_app_data_section))
+            }
+            item(key = "search.DevicePrivacy.10") {
+                SettingsGroup {
+                    row("erase_all_app_data") { rowContext ->
+                        EraseAllAppDataAction(
+                            context = rowContext,
+                            enabled = !appState.wipeInProgress && !appState.signOutInProgress,
+                            onClick = eraseAll::open,
+                        )
+                    }
+                }
+            }
         }
     }
+    EraseAllAppDataFlow(eraseAll, rememberEraseAllAppDataStart(appState))
     if (autoLockPicker) {
         ChoiceDialog(
             title = stringResource(R.string.auto_lock),

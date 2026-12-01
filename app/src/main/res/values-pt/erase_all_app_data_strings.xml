@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">Este dispositivo</string>
+    <string name="erase_all_app_data">Apagar todos os dados do app</string>
+    <string name="erase_all_app_data_detail">Remove todas as contas, conversas, chaves e configurações deste dispositivo.</string>
+    <string name="erase_all_app_data_sheet_intro">Remove permanentemente os dados do White Noise deste dispositivo, para todas as contas nele.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Todas as contas, com suas conversas, mensagens e mídias.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">As chaves de login armazenadas neste dispositivo.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Chaves de convite nos relays que permitem a outras pessoas adicionar você a grupos.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Configurações, rascunhos, notificações, atalhos e conteúdo dos widgets.</string>
+    <string name="erase_all_app_data_sheet_kept">Os arquivos que você salvou no celular continuam lá. Faça backup das suas chaves antes se quiser entrar de novo. O White Noise fecha quando terminar.</string>
+    <string name="erase_all_app_data_confirm_title">Apagar todos os dados do app?</string>
+    <string name="erase_all_app_data_confirm_body">Apaga permanentemente todas as contas deste dispositivo com suas conversas, mídias e chaves, remove as chaves de convite delas dos relays e limpa as configurações do White Noise.</string>
+    <string name="erase">Apagar</string>
+    <string name="erase_all_app_data_auth_title">Confirme sua identidade para apagar todos os dados do app</string>
+    <string name="erase_all_app_data_progress">Apagando todos os dados do app…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d conta não foi apagada</item>
+        <item quantity="other">%d contas não foram apagadas</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">Não foi possível confirmar a limpeza</string>
+    <string name="erase_all_app_data_kept_body">As contas que não foram apagadas continuam conectadas neste dispositivo, e o White Noise não limpou o restante dos dados. Tente novamente ou saia delas uma por vez.</string>
+    <string name="erase_all_app_data_account_kept">Ainda neste dispositivo</string>
+    <string name="erase_all_app_data_issues_title">Contas apagadas com problemas</string>
+    <string name="erase_all_app_data_issues_body">Todas as contas foram removidas deste dispositivo, mas parte da limpeza não terminou. Os relays podem manter esses itens até expirarem. Conclua a limpeza para remover o restante dos dados do White Noise. Depois, o White Noise fecha.</string>
+    <string name="erase_all_app_data_finish">Concluir a limpeza</string>
+    <string name="toast_couldnt_erase_all_app_data">Não foi possível ler as contas deste dispositivo. Nada foi apagado.</string>
+    <string name="toast_couldnt_clear_app_data">Não foi possível limpar os dados do White Noise. Limpe o armazenamento nas configurações do Android para concluir.</string>
+</resources>

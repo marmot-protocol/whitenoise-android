@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">Questo dispositivo</string>
+    <string name="erase_all_app_data">Cancella tutti i dati dell’app</string>
+    <string name="erase_all_app_data_detail">Rimuove da questo dispositivo tutti gli account, le chat, le chiavi e le impostazioni.</string>
+    <string name="erase_all_app_data_sheet_intro">Rimuove in modo permanente i dati di White Noise da questo dispositivo, per ogni account presente.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Tutti gli account, con chat, messaggi e contenuti multimediali.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">Le chiavi di accesso salvate su questo dispositivo.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Chiavi di invito sui relay che permettono ad altri di aggiungerti ai gruppi.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Impostazioni, bozze, notifiche, scorciatoie e contenuti dei widget.</string>
+    <string name="erase_all_app_data_sheet_kept">I file salvati sul telefono restano. Fai prima un backup delle chiavi se vuoi accedere di nuovo. Al termine White Noise si chiude.</string>
+    <string name="erase_all_app_data_confirm_title">Cancellare tutti i dati dell’app?</string>
+    <string name="erase_all_app_data_confirm_body">Elimina in modo permanente ogni account di questo dispositivo con chat, contenuti multimediali e chiavi, rimuove le sue chiavi di invito dai relay e cancella le impostazioni di White Noise.</string>
+    <string name="erase">Cancella</string>
+    <string name="erase_all_app_data_auth_title">Conferma la tua identità per cancellare tutti i dati dell’app</string>
+    <string name="erase_all_app_data_progress">Cancellazione di tutti i dati dell’app…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d account non è stato cancellato</item>
+        <item quantity="other">%d account non sono stati cancellati</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">Impossibile confermare la cancellazione</string>
+    <string name="erase_all_app_data_kept_body">Gli account non cancellati restano connessi su questo dispositivo e White Noise non ha cancellato i suoi altri dati. Riprova oppure esci da questi account uno alla volta.</string>
+    <string name="erase_all_app_data_account_kept">Ancora su questo dispositivo</string>
+    <string name="erase_all_app_data_issues_title">Account cancellati con problemi</string>
+    <string name="erase_all_app_data_issues_body">Tutti gli account sono stati rimossi da questo dispositivo, ma parte della pulizia non è stata completata. I relay possono conservare questi elementi finché non scadono. Completa la cancellazione per rimuovere gli altri dati di White Noise. Poi White Noise si chiude.</string>
+    <string name="erase_all_app_data_finish">Completa la cancellazione</string>
+    <string name="toast_couldnt_erase_all_app_data">Impossibile leggere gli account su questo dispositivo. Non è stato cancellato nulla.</string>
+    <string name="toast_couldnt_clear_app_data">Impossibile cancellare i dati di White Noise. Per completare, cancella lo spazio di archiviazione nelle impostazioni Android.</string>
+</resources>

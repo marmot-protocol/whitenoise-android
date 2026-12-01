@@ -1,0 +1,75 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "EraseAllAppDataChrome",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllAppDataChrome(",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "EraseAllKeptAccountsSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllKeptAccountsSheet(",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "EraseAllCleanupSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllCleanupSheet(",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "EraseAllOutcomeContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllOutcomeContent(",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "ErasedAccountReport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun ErasedAccountReport(",
+        "test_ids": [
+          "SET-092"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "button:erase_all_app_data.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "ERASE_ALL_APP_DATA_RETRY_TAG = \"erase_all_app_data.retry\"",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "button:erase_all_app_data.finish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "ERASE_ALL_APP_DATA_FINISH_TAG = \"erase_all_app_data.finish\"",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "Erase resumes after process death at onboarding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "AppPhase.Onboarding -> finishOrReport(appState)",
+        "test_ids": [
+          "SET-092"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

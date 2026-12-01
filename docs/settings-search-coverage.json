@@ -281,6 +281,10 @@
           "represented_by": "DevicePrivacy.diagnostics"
         },
         {
+          "declaration": "\"erase_all_app_data\"",
+          "represented_by": "Privacy.erase_all_app_data"
+        },
+        {
           "declaration": "\"incognito_keyboard\"",
           "represented_by": "DevicePrivacy.incognito_keyboard"
         },

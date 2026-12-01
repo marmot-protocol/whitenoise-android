@@ -26,6 +26,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.WipeReport
 import dev.ipf.whitenoise.android.state.WipeStage
 import dev.ipf.whitenoise.android.state.WipeStageReport
@@ -48,11 +49,12 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * stages as in-flight with indeterminate expressive indicators rather than
  * faking real-time per-stage advancement; the stages are marked from the
  * outcome afterwards (partial-failure sheet, or success toast). Hosted at the
- * app root because the wipe pops the screen that started it mid-flight.
+ * app root because the wipe pops the screen that started it mid-flight. Erase
+ * all app data shows it under its own [title] while it wipes every account.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WipeProgressSheet() {
+internal fun WipeProgressSheet(title: String = stringResource(R.string.wipe_progress_title)) {
     WhiteNoiseModalBottomSheet(
         // The teardown cannot be cancelled: swallow scrim taps, reject the
         // hide gesture, keep back from dismissing, and drop the drag handle so
@@ -70,7 +72,7 @@ internal fun WipeProgressSheet() {
         Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
             // Without a handle the title needs its own top inset.
             Spacer(Modifier.height(WhiteNoiseSpacing.FormField))
-            WhiteNoiseSheetHeader(stringResource(R.string.wipe_progress_title))
+            WhiteNoiseSheetHeader(title)
             Column(
                 Modifier.padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
@@ -146,7 +148,7 @@ internal fun WipeOutcomeSheet(
 }
 
 @Composable
-private fun WipeOutcomeStageRow(stage: WipeStageReport) {
+internal fun WipeOutcomeStageRow(stage: WipeStageReport) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Icon(
             if (stage.hasIssues) Icons.Default.ErrorOutline else Icons.Default.CheckCircle,
@@ -179,3 +181,22 @@ private fun wipeOutcomeStageSummary(stage: WipeStageReport): String =
                 if (stage.hasIssues) R.string.wipe_outcome_local_wipe_incomplete else R.string.wipe_outcome_local_wipe_done,
             )
     }
+
+/**
+ * The wipe chrome at the app root, above the phase router but below the lock privacy boundary: the staged progress
+ * sheet for Sign Out & Wipe and Erase all app data, the per-account report, and the Erase all app data outcome.
+ */
+@Composable
+internal fun AccountWipeChrome(appState: WhiteNoiseAppState) {
+    if (appState.wipeInProgress) {
+        WipeProgressSheet(
+            stringResource(
+                if (appState.eraseAllAppData.running) R.string.erase_all_app_data_progress else R.string.wipe_progress_title,
+            ),
+        )
+    }
+    appState.pendingWipeReport?.let { report ->
+        WipeOutcomeSheet(report = report, onDismiss = { appState.pendingWipeReport = null })
+    }
+    EraseAllAppDataChrome(appState)
+}

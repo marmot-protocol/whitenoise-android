@@ -1199,6 +1199,7 @@ class WhiteNoiseAppState private constructor(
     // end state the wipe navigated to. Null when nothing is pending; the
     // sheet's dismiss clears it. Clean wipes never set this — they toast.
     var pendingWipeReport by mutableStateOf<WipeReport?>(null)
+    internal val eraseAllAppData = EraseAllAppDataState()
 
     /**
      * True only when both developer mode and the streaming-debug toggle are on.

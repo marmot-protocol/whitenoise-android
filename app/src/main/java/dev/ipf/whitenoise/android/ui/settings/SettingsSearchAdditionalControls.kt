@@ -86,6 +86,15 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             R.string.wipe_when_unlinked_detail,
         )
         control(
+            "Privacy.erase_all_app_data",
+            R.string.erase_all_app_data,
+            R.string.settings_privacy_security,
+            SettingsDetail.DevicePrivacy,
+            "search.DevicePrivacy.10",
+            "erase_all_app_data",
+            R.string.erase_all_app_data_detail,
+        )
+        control(
             "Privacy.auto_lock",
             R.string.auto_lock,
             R.string.settings_privacy_security,

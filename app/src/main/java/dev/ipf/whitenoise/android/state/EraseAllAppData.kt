@@ -1,0 +1,121 @@
+package dev.ipf.whitenoise.android.state
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.AccountSummaryFfi
+
+private const val ERASE_ALL_FINISHING_KEY = "erase_all_app_data_finishing"
+
+/** One account's part in Erase all app data (#3661), named as it was before its wipe. */
+internal data class ErasedAccount(
+    val label: String,
+    val name: String,
+    /** Whether MDK no longer lists the account after the erase. */
+    val erased: Boolean,
+    /** The account's wipe report, or null when its wipe failed before it could report. */
+    val report: WipeReport?,
+) {
+    /** Erased, but some relay or local cleanup stages did not finish. */
+    val cleanupUnfinished: Boolean get() = erased && report?.clean == false
+}
+
+/** What one Erase all app data run did to each account MDK listed when it started. */
+internal data class EraseAllOutcome(
+    val accounts: List<ErasedAccount>,
+    /** MDK still lists an account after the run, or the final read failed. */
+    val accountsRemain: Boolean,
+) {
+    val kept: List<ErasedAccount> get() = accounts.filterNot { it.erased }
+    val cleanupUnfinished: List<ErasedAccount> get() = accounts.filter { it.cleanupUnfinished }
+
+    /** Every account is gone, so only Android's own data is left to clear. */
+    val everyAccountErased: Boolean get() = kept.isEmpty() && !accountsRemain
+}
+
+/** App-root state of Erase all app data: whether it runs, and the outcome its sheet still has to show. */
+internal class EraseAllAppDataState {
+    var running by mutableStateOf(false)
+    var outcome by mutableStateOf<EraseAllOutcome?>(null)
+}
+
+/**
+ * Wipes every account MDK lists through the same native wipe as Sign Out & Wipe, which leaves each account's groups
+ * and deletes its key packages from relays, and returns what happened to each. Returns null when the account list
+ * cannot be read, so nothing was wiped. The active account goes last, so the session retires once and the app ends at
+ * onboarding when every wipe succeeds. A failed wipe leaves that account signed in and listed, and the outcome says
+ * so; whether an account is gone is read back from MDK after the run.
+ */
+internal suspend fun WhiteNoiseAppState.eraseEveryAccount(
+    wipe: suspend (AccountSummaryFfi) -> AccountWipeCompletion? = { wipeAccountForErase(it) },
+): EraseAllOutcome? {
+    val listed = runCatchingCancellable { marmotIo { listAccounts() } }.getOrElse { return null }
+    val active = activeAccountRef
+    val ordered = listed.sortedBy { it.label == active }
+    val names = ordered.associate { it.label to accountDisplayNameCached(it.accountIdHex) }
+    val completions =
+        ordered.associate { account ->
+            val completion =
+                try {
+                    runCatchingCancellable { wipe(account) }.getOrNull()
+                } finally {
+                    // Cleanup after the removal is published can still throw.
+                    retireDeviceUnlinkedNotice(account.label)
+                }
+            account.label to completion
+        }
+    val remaining = runCatchingCancellable { marmotIo { listAccounts() } }.getOrNull()?.map { it.label }?.toSet()
+    return EraseAllOutcome(
+        accounts =
+            ordered.map { account ->
+                val completion = completions[account.label]
+                val wipedLocally = completion?.native?.localCleanup?.completed == true
+                ErasedAccount(
+                    label = account.label,
+                    name = names.getValue(account.label),
+                    erased = remaining?.let { account.label !in it } ?: wipedLocally,
+                    report = completion?.report,
+                )
+            },
+        accountsRemain = remaining?.isNotEmpty() ?: true,
+    )
+}
+
+/** Wipes one account under the account lifetime, as a manual Sign Out & Wipe of that account does. */
+private suspend fun WhiteNoiseAppState.wipeAccountForErase(account: AccountSummaryFfi): AccountWipeCompletion? {
+    // A setup route for this account, or any route while the session retires, drains before the lifetime.
+    if (account.label == activeAccountRef || accountSetup.controller?.account == account.label) accountSetup.close()
+    return withAccountLifetime { signOutAndWipeActiveAccountLocked(account.label, account.accountIdHex) }
+}
+
+/**
+ * Whether a run that erased every account stopped before Android cleared the app's data, such as when the process
+ * died while the outcome sheet was up. Android's clear removes this flag with everything else.
+ */
+internal val WhiteNoiseAppState.eraseAllFinishing: Boolean
+    get() = preferences.getBoolean(ERASE_ALL_FINISHING_KEY, false)
+
+/** Records that every account is gone, so a process that dies before Android's clear finishes it on next launch. */
+internal fun WhiteNoiseAppState.markEraseAllFinishing() {
+    preferences.edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()
+}
+
+/** Drops a stale finishing mark once an account exists again, so a later launch never clears that account's data. */
+internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
+    preferences.edit().remove(ERASE_ALL_FINISHING_KEY).commit()
+}
+
+/**
+ * Clears everything Android keeps for White Noise once every account is gone, and returns whether Android accepted.
+ * Android stops the process when it does, so the next launch opens at onboarding. The flag is written first so a
+ * process that dies before the clear finishes it on the next launch; a refused clear drops the flag again.
+ */
+internal fun WhiteNoiseAppState.finishErasingDevice(
+    clear: (Context) -> Boolean = { clearAndroidAppData(it) },
+): Boolean {
+    markEraseAllFinishing()
+    val cleared = runCatching { clear(appContext) }.getOrDefault(false)
+    if (!cleared) forgetEraseAllFinishing()
+    return cleared
+}

@@ -100,6 +100,14 @@
         ]
       },
       {
+        "surface": "setting:erase_all_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "\"Privacy.erase_all_app_data\"",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
         "surface": "setting:chat_folders_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
         "anchor": "R.string.chat_folders_title",

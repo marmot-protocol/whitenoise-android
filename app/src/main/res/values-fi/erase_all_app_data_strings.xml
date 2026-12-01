@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">Tämä laite</string>
+    <string name="erase_all_app_data">Tyhjennä kaikki sovelluksen tiedot</string>
+    <string name="erase_all_app_data_detail">Poistaa kaikki tilit, keskustelut, avaimet ja asetukset tältä laitteelta.</string>
+    <string name="erase_all_app_data_sheet_intro">Poistaa White Noisen tiedot pysyvästi tältä laitteelta kaikkien sen tilien osalta.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Kaikki tilit keskusteluineen, viesteineen ja medioineen.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">Tälle laitteelle tallennetut kirjautumisavaimet.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Releissä olevat kutsuavaimet, joiden avulla muut voivat lisätä sinut ryhmiin.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Asetukset, luonnokset, ilmoitukset, pikakuvakkeet ja widgettien sisältö.</string>
+    <string name="erase_all_app_data_sheet_kept">Puhelimeesi tallentamasi tiedostot säilyvät. Varmuuskopioi avaimesi ensin, jos haluat kirjautua uudelleen. White Noise sulkeutuu, kun tyhjennys on valmis.</string>
+    <string name="erase_all_app_data_confirm_title">Tyhjennetäänkö kaikki sovelluksen tiedot?</string>
+    <string name="erase_all_app_data_confirm_body">Poistaa pysyvästi kaikki tämän laitteen tilit keskusteluineen, medioineen ja avaimineen, poistaa niiden kutsuavaimet releistä ja tyhjentää White Noisen asetukset.</string>
+    <string name="erase">Tyhjennä</string>
+    <string name="erase_all_app_data_auth_title">Vahvista henkilöllisyytesi tyhjentääksesi kaikki sovelluksen tiedot</string>
+    <string name="erase_all_app_data_progress">Tyhjennetään kaikkia sovelluksen tietoja…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d tili jäi tyhjentämättä</item>
+        <item quantity="other">%d tiliä jäi tyhjentämättä</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">Tyhjennystä ei voitu vahvistaa</string>
+    <string name="erase_all_app_data_kept_body">Tyhjentämättömät tilit ovat yhä kirjautuneina tällä laitteella, eikä White Noise ole tyhjentänyt muita tietojaan. Yritä uudelleen tai kirjaudu niistä ulos yksi kerrallaan.</string>
+    <string name="erase_all_app_data_account_kept">Yhä tällä laitteella</string>
+    <string name="erase_all_app_data_issues_title">Tilit tyhjennettiin, mutta ilmeni ongelmia</string>
+    <string name="erase_all_app_data_issues_body">Kaikki tilit on poistettu tältä laitteelta, mutta osa siivouksesta jäi kesken. Releet voivat säilyttää nämä kohteet, kunnes ne vanhenevat. Viimeistele tyhjennys poistaaksesi White Noisen muut tiedot. Sen jälkeen White Noise sulkeutuu.</string>
+    <string name="erase_all_app_data_finish">Viimeistele tyhjennys</string>
+    <string name="toast_couldnt_erase_all_app_data">Tämän laitteen tilejä ei voitu lukea. Mitään ei tyhjennetty.</string>
+    <string name="toast_couldnt_clear_app_data">White Noisen tietoja ei voitu tyhjentää. Viimeistele tyhjentämällä tallennustila Androidin asetuksissa.</string>
+</resources>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">Este dispositivo</string>
+    <string name="erase_all_app_data">Borrar todos los datos de la app</string>
+    <string name="erase_all_app_data_detail">Elimina todas las cuentas, chats, claves y ajustes de este dispositivo.</string>
+    <string name="erase_all_app_data_sheet_intro">Elimina de forma permanente los datos de White Noise de este dispositivo, para todas las cuentas que contiene.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Todas las cuentas, con sus chats, mensajes y archivos multimedia.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">Las claves de inicio de sesión guardadas en este dispositivo.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Claves de invitación en los relés, con las que otras personas te añaden a grupos.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Ajustes, borradores, notificaciones, accesos directos y contenido de widgets.</string>
+    <string name="erase_all_app_data_sheet_kept">Los archivos que guardaste en tu teléfono se conservan. Haz antes una copia de tus claves si quieres volver a iniciar sesión. White Noise se cierra al terminar.</string>
+    <string name="erase_all_app_data_confirm_title">¿Borrar todos los datos de la app?</string>
+    <string name="erase_all_app_data_confirm_body">Borra de forma permanente todas las cuentas de este dispositivo con sus chats, archivos multimedia y claves, quita sus claves de invitación de los relés y borra los ajustes de White Noise.</string>
+    <string name="erase">Borrar</string>
+    <string name="erase_all_app_data_auth_title">Confirma tu identidad para borrar todos los datos de la app</string>
+    <string name="erase_all_app_data_progress">Borrando todos los datos de la app…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d cuenta no se borró</item>
+        <item quantity="other">%d cuentas no se borraron</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">No se pudo confirmar el borrado</string>
+    <string name="erase_all_app_data_kept_body">Las cuentas que no se borraron siguen con la sesión iniciada en este dispositivo, y White Noise no ha borrado el resto de sus datos. Vuelve a intentarlo o cierra sesión en ellas una por una.</string>
+    <string name="erase_all_app_data_account_kept">Sigue en este dispositivo</string>
+    <string name="erase_all_app_data_issues_title">Cuentas borradas con problemas</string>
+    <string name="erase_all_app_data_issues_body">Todas las cuentas se han eliminado de este dispositivo, pero parte de la limpieza no terminó. Los relés pueden conservar estos elementos hasta que caduquen. Termina el borrado para eliminar el resto de los datos de White Noise. Después, White Noise se cierra.</string>
+    <string name="erase_all_app_data_finish">Terminar el borrado</string>
+    <string name="toast_couldnt_erase_all_app_data">No se pudieron leer las cuentas de este dispositivo. No se borró nada.</string>
+    <string name="toast_couldnt_clear_app_data">No se pudieron borrar los datos de White Noise. Borra el almacenamiento en los ajustes de Android para terminar.</string>
+</resources>

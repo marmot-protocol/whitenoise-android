@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">Bu cihaz</string>
+    <string name="erase_all_app_data">Tüm uygulama verilerini sil</string>
+    <string name="erase_all_app_data_detail">Bu cihazdaki tüm hesapları, sohbetleri, anahtarları ve ayarları kaldırır.</string>
+    <string name="erase_all_app_data_sheet_intro">White Noise verilerini, içindeki her hesap için bu cihazdan kalıcı olarak kaldırır.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Tüm hesaplar, sohbetleri, mesajları ve medyalarıyla birlikte.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">Bu cihazda saklanan oturum açma anahtarları.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Rölelerde, başkalarının sizi gruplara eklemesini sağlayan davet anahtarları.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Ayarlar, taslaklar, bildirimler, kısayollar ve widget içerikleri.</string>
+    <string name="erase_all_app_data_sheet_kept">Telefonunuza kaydettiğiniz dosyalar kalır. Tekrar oturum açmak istiyorsanız önce anahtarlarınızı yedekleyin. İşlem bitince White Noise kapanır.</string>
+    <string name="erase_all_app_data_confirm_title">Tüm uygulama verileri silinsin mi?</string>
+    <string name="erase_all_app_data_confirm_body">Bu cihazdaki tüm hesapları sohbetleri, medyaları ve anahtarlarıyla birlikte kalıcı olarak siler, davet anahtarlarını rölelerden kaldırır ve White Noise ayarlarını temizler.</string>
+    <string name="erase">Sil</string>
+    <string name="erase_all_app_data_auth_title">Tüm uygulama verilerini silmek için kimliğinizi doğrulayın</string>
+    <string name="erase_all_app_data_progress">Tüm uygulama verileri siliniyor…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d hesap silinmedi</item>
+        <item quantity="other">%d hesap silinmedi</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">Silme işlemi doğrulanamadı</string>
+    <string name="erase_all_app_data_kept_body">Silinmeyen hesaplar bu cihazda oturum açık olarak kalır ve White Noise diğer verilerini temizlemedi. Tekrar deneyin veya bu hesaplardan tek tek çıkış yapın.</string>
+    <string name="erase_all_app_data_account_kept">Hâlâ bu cihazda</string>
+    <string name="erase_all_app_data_issues_title">Hesaplar sorunlarla silindi</string>
+    <string name="erase_all_app_data_issues_body">Tüm hesaplar bu cihazdan kaldırıldı ancak temizliğin bir kısmı tamamlanmadı. Röleler bu öğeleri süreleri dolana kadar tutabilir. White Noise verilerinin geri kalanını kaldırmak için silmeyi tamamlayın. Ardından White Noise kapanır.</string>
+    <string name="erase_all_app_data_finish">Silmeyi tamamla</string>
+    <string name="toast_couldnt_erase_all_app_data">Bu cihazdaki hesaplar okunamadı. Hiçbir şey silinmedi.</string>
+    <string name="toast_couldnt_clear_app_data">White Noise verileri temizlenemedi. Tamamlamak için Android Ayarları’nda depolamayı temizleyin.</string>
+</resources>

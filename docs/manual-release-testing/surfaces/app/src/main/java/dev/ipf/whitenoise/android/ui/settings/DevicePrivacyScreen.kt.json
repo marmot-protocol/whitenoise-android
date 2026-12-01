@@ -24,7 +24,8 @@
           "SEC-006",
           "SEC-007",
           "SET-028",
-          "SET-087"
+          "SET-087",
+          "SET-092"
         ]
       },
       {
@@ -333,6 +334,14 @@
         "anchor": "R.string.wipe_when_unlinked_detail",
         "test_ids": [
           "SET-090"
+        ]
+      },
+      {
+        "surface": "setting:erase_all_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "row(\"erase_all_app_data\")",
+        "test_ids": [
+          "SET-092"
         ]
       }
     ],

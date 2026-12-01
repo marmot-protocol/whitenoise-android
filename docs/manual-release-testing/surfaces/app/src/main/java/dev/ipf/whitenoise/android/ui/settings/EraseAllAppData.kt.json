@@ -1,0 +1,83 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "EraseAllAppDataAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "fun EraseAllAppDataAction(",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "EraseAllAppDataFlow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "fun EraseAllAppDataFlow(",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "EraseAllAppDataSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "fun EraseAllAppDataSheet(",
+        "test_ids": [
+          "SET-092"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:erase_all_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_detail",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_erase_all_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.explanation_privacy_erase_all_app_data",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "button:privacy.erase_all_app_data.continue",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "ERASE_ALL_APP_DATA_CONTINUE_TAG = \"privacy.erase_all_app_data.continue\"",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "button:privacy.erase_all_app_data.confirm; typed ERASE confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "confirmTag = ERASE_ALL_APP_DATA_CONFIRM_TAG",
+        "test_ids": [
+          "SET-092"
+        ]
+      },
+      {
+        "surface": "Device credential check before erasing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "R.string.erase_all_app_data_auth_title",
+        "test_ids": [
+          "SET-092"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

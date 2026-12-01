@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Erase all app data on this device (Privacy & Security). -->
+    <string name="erase_all_app_data_section">This device</string>
+    <string name="erase_all_app_data">Erase all app data</string>
+    <string name="erase_all_app_data_detail">Remove every account, chat, key and setting from this device.</string>
+    <string name="erase_all_app_data_sheet_intro">Permanently removes White Noise\'s data from this device, for every account on it.</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">Every account, with its chats, messages and media.</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">The sign-in keys stored on this device.</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">Invitation keys on relays that let others add you to groups.</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">Settings, drafts, notifications, shortcuts and widget content.</string>
+    <string name="erase_all_app_data_sheet_kept">Files you saved to your phone stay. Back up your keys first if you want to sign in again. White Noise closes when it finishes.</string>
+    <string name="erase_all_app_data_confirm_title">Erase all app data?</string>
+    <string name="erase_all_app_data_confirm_body">Permanently deletes every account on this device with its chats, media and keys, removes their invitation keys from relays, and clears White Noise\'s settings.</string>
+    <string name="erase_all_app_data_confirm_keyword" translatable="false">ERASE</string>
+    <string name="erase">Erase</string>
+    <string name="erase_all_app_data_auth_title">Confirm it\'s you to erase all app data</string>
+    <string name="erase_all_app_data_progress">Erasing all app data…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="one">%d account was not erased</item>
+        <item quantity="other">%d accounts were not erased</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">Erasing could not be confirmed</string>
+    <string name="erase_all_app_data_kept_body">Accounts that were not erased are still signed in on this device, and White Noise has not cleared its other data. Try again, or sign out of them one at a time.</string>
+    <string name="erase_all_app_data_account_kept">Still on this device</string>
+    <string name="erase_all_app_data_issues_title">Accounts erased with issues</string>
+    <string name="erase_all_app_data_issues_body">Every account is gone from this device, but some cleanup did not finish. Relays may keep these items until they expire. Finish erasing to clear the rest of White Noise\'s data. White Noise then closes.</string>
+    <string name="erase_all_app_data_finish">Finish erasing</string>
+    <string name="toast_couldnt_erase_all_app_data">Couldn\'t read the accounts on this device. Nothing was erased.</string>
+    <string name="toast_couldnt_clear_app_data">Couldn\'t clear White Noise\'s data. Clear storage in Android Settings to finish.</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="erase_all_app_data_section">此设备</string>
+    <string name="erase_all_app_data">清除所有应用数据</string>
+    <string name="erase_all_app_data_detail">从此设备移除所有账号、聊天、密钥和设置。</string>
+    <string name="erase_all_app_data_sheet_intro">从此设备永久移除 White Noise 的数据，涵盖其中的每个账号。</string>
+    <string name="erase_all_app_data_sheet_destroyed_accounts">所有账号及其聊天、消息和媒体。</string>
+    <string name="erase_all_app_data_sheet_destroyed_keys">此设备上存储的登录密钥。</string>
+    <string name="erase_all_app_data_sheet_destroyed_relays">中继上让他人把你加入群组的邀请密钥。</string>
+    <string name="erase_all_app_data_sheet_destroyed_device">设置、草稿、通知、快捷方式和小组件内容。</string>
+    <string name="erase_all_app_data_sheet_kept">你保存到手机的文件会保留。如果想再次登录，请先备份你的密钥。完成后 White Noise 会关闭。</string>
+    <string name="erase_all_app_data_confirm_title">要清除所有应用数据吗？</string>
+    <string name="erase_all_app_data_confirm_body">永久删除此设备上的每个账号及其聊天、媒体和密钥，从中继移除它们的邀请密钥，并清除 White Noise 的设置。</string>
+    <string name="erase">清除</string>
+    <string name="erase_all_app_data_auth_title">验证身份以清除所有应用数据</string>
+    <string name="erase_all_app_data_progress">正在清除所有应用数据…</string>
+    <plurals name="erase_all_app_data_kept_title">
+        <item quantity="other">%d 个账号未被清除</item>
+    </plurals>
+    <string name="erase_all_app_data_unconfirmed_title">无法确认清除结果</string>
+    <string name="erase_all_app_data_kept_body">未清除的账号仍在此设备上保持登录，White Noise 也没有清除其他数据。请重试，或逐个退出这些账号。</string>
+    <string name="erase_all_app_data_account_kept">仍在此设备上</string>
+    <string name="erase_all_app_data_issues_title">账号已清除，但有问题</string>
+    <string name="erase_all_app_data_issues_body">所有账号都已从此设备移除，但部分清理没有完成。中继可能会保留这些内容直到过期。完成清除以移除 White Noise 的其余数据，之后 White Noise 会关闭。</string>
+    <string name="erase_all_app_data_finish">完成清除</string>
+    <string name="toast_couldnt_erase_all_app_data">无法读取此设备上的账号。未清除任何内容。</string>
+    <string name="toast_couldnt_clear_app_data">无法清除 White Noise 的数据。请在 Android 设置中清除存储空间以完成。</string>
+</resources>

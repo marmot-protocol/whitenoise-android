@@ -66,4 +66,5 @@
     <string name="explanation_privacy_profile_system">Abre los ajustes de Android para las notificaciones de esta persona, donde puedes definir un sonido y un comportamiento personalizados. Los ajustes personalizados se aplican a todas las conversaciones de esta cuenta.</string>
     <string name="explanation_privacy_profile_vibration">Elige el patrón de vibración de las notificaciones de esta persona.</string>
     <string name="explanation_privacy_storage_attachment_open">Abre este adjunto para que puedas revisarlo antes de eliminarlo. La marca de verificación, o mantener pulsada la fila, lo selecciona para eliminarlo junto con otros. No se elimina nada hasta que elijas Eliminar.</string>
+    <string name="explanation_privacy_erase_all_app_data">Borra todas las cuentas de este dispositivo con sus chats, archivos multimedia y claves, quita sus claves de invitación de los relés y después borra los ajustes, las notificaciones y los accesos directos de White Noise. Confirmas escribiendo una palabra y, si se requiere la autenticación del dispositivo, primero desbloqueas. La próxima vez, White Noise se abre en la pantalla de bienvenida.</string>
 </resources>

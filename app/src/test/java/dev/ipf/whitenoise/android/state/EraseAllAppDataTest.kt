@@ -1,0 +1,301 @@
+package dev.ipf.whitenoise.android.state
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.RelayFailureFfi
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
+import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
+import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Erase all app data (#3661): every account goes through the native wipe, the active one last; an account whose wipe
+ * fails stays signed in and is reported; Android's data is cleared only once every account is gone; and nothing
+ * starts without the device credential when device authentication is required.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class EraseAllAppDataTest {
+    private val context: Application = RuntimeEnvironment.getApplication()
+    private val listed = mutableListOf(FIRST, ACTIVE, LAST)
+    private val wiped = mutableListOf<String>()
+    private val localCleanupFails = mutableSetOf<String>()
+    private val relayCleanupFails = mutableSetOf<String>()
+    private var accountListFails = false
+
+    private fun account(label: String) =
+        AccountSummaryFfi(
+            label = label,
+            accountIdHex = label.hashCode().toUInt().toString(16).padStart(64, '0'),
+            localSigning = true,
+            externalSigning = false,
+            signedOut = false,
+            running = true,
+            unlinked = false,
+        )
+
+    @Suppress("UNCHECKED_CAST")
+    private val marmot =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "signOutAndWipe" -> {
+                    val label = arguments?.firstOrNull() as String
+                    wiped += label
+                    val completed = label !in localCleanupFails
+                    if (completed) listed -= label
+                    WipeOutcomeFfi(
+                        groupsLeft = 0u,
+                        groupLeaveFailures = emptyList(),
+                        keyPackagesDeleted = 1u,
+                        keyPackageFailures =
+                            if (label in relayCleanupFails) listOf(RelayFailureFfi("", "unavailable")) else emptyList(),
+                        localCleanup = LocalCleanupReportFfi(completed = completed, reason = null),
+                        groupsLeftToSiblings = 0u,
+                        siblingsNotReached = false,
+                    )
+                }
+                "listAccounts" -> {
+                    check(!accountListFails) { "account list unavailable" }
+                    listed.map(::account)
+                }
+                "signInAccount" -> Unit
+                "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                "accountUnreadSummary", "chatList" -> emptyList<Any>()
+                "toString" -> "EraseAllAppDataMarmotFake"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === arguments?.firstOrNull()
+                else -> {
+                    val failure = UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                    val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+                    continuation.resumeWithException(failure)
+                    COROUTINE_SUSPENDED
+                }
+            }
+        } as MarmotInterface
+
+    private fun appState(): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { null },
+            accounts = listed.map(::account),
+            activeAccountRef = ACTIVE,
+        ).also { state ->
+            state.phase = AppPhase.Ready
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+        }
+
+    /** Runs the main looper until [done], since the erase runs on the app's main-thread mutation scope. */
+    private fun awaitMain(done: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!done()) {
+            shadowOf(Looper.getMainLooper()).idle()
+            check(System.nanoTime() < deadline) { "the erase did not finish" }
+            Thread.sleep(2)
+        }
+    }
+
+    /** Starts the erase as the confirmed flow does and waits for it, recording each Android clear it asks for. */
+    private fun WhiteNoiseAppState.eraseAll(clears: MutableList<Unit> = mutableListOf()): MutableList<Unit> {
+        launchEraseAllAppData(this, finish = { finishErasingDevice { clears += Unit; true } })
+        awaitMain { !wipeInProgress }
+        return clears
+    }
+
+    @Test
+    fun everyAccountIsWipedWithTheActiveOneLastAndTheAppEndsAtOnboarding() {
+        val state = appState()
+
+        val clears = state.eraseAll()
+
+        assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
+        assertTrue(state.accounts.isEmpty())
+        assertNull(state.activeAccountRef)
+        assertEquals(AppPhase.Onboarding, state.phase)
+        assertEquals("a clean erase clears Android's data once", 1, clears.size)
+        assertNull(state.eraseAllAppData.outcome)
+        assertFalse(state.eraseAllAppData.running)
+    }
+
+    @Test
+    fun anAccountWhoseWipeFailsStaysSignedInAndIsReportedWithoutClearingAndroidData() {
+        localCleanupFails += FIRST
+        val state = appState()
+
+        val clears = state.eraseAll()
+
+        assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
+        assertEquals(listOf(FIRST), state.accounts.map { it.label })
+        assertEquals("the kept account opens, never a half-signed-in app", FIRST, state.activeAccountRef)
+        assertEquals(AppPhase.Ready, state.phase)
+        val outcome = state.eraseAllAppData.outcome!!
+        assertEquals(listOf(FIRST), outcome.kept.map { it.label })
+        assertFalse(outcome.everyAccountErased)
+        assertTrue("Android's data stays while an account remains", clears.isEmpty())
+        assertFalse(state.eraseAllFinishing)
+    }
+
+    @Test
+    fun relayCleanupThatDidNotFinishIsReportedAndTheEraseStillFinishes() {
+        relayCleanupFails += LAST
+        val state = appState()
+
+        val clears = state.eraseAll()
+
+        assertTrue(state.accounts.isEmpty())
+        val outcome = state.eraseAllAppData.outcome!!
+        assertTrue(outcome.everyAccountErased)
+        assertEquals(listOf(LAST), outcome.cleanupUnfinished.map { it.label })
+        assertTrue("the outcome sheet clears Android's data when it closes", clears.isEmpty())
+        assertTrue("a process death before then still finishes the erase", state.eraseAllFinishing)
+    }
+
+    @Test
+    fun anUnreadableAccountListWipesNothing() {
+        accountListFails = true
+        val state = appState()
+
+        val clears = state.eraseAll()
+
+        assertTrue(wiped.isEmpty())
+        assertTrue(clears.isEmpty())
+        assertEquals(R.string.toast_couldnt_erase_all_app_data, (state.toast?.title as? AppText.Resource)?.resId)
+        assertEquals(ACTIVE, state.activeAccountRef)
+    }
+
+    @Test
+    fun aRetryErasesTheAccountThatWasKept() {
+        localCleanupFails += FIRST
+        val state = appState()
+        state.eraseAll()
+        localCleanupFails.clear()
+        state.eraseAllAppData.outcome = null
+
+        val clears = state.eraseAll()
+
+        assertTrue(state.accounts.isEmpty())
+        assertEquals(AppPhase.Onboarding, state.phase)
+        assertEquals(1, clears.size)
+    }
+
+    @Test
+    fun aRefusedAndroidClearIsReportedAndDropsTheFinishingMark() {
+        val state = appState()
+
+        launchEraseAllAppData(state, finish = { state.finishErasingDevice { false } })
+        awaitMain { !state.wipeInProgress }
+
+        assertTrue(state.accounts.isEmpty())
+        assertFalse(state.eraseAllFinishing)
+        assertEquals(R.string.toast_couldnt_clear_app_data, (state.toast?.title as? AppText.Resource)?.resId)
+    }
+
+    @Test
+    fun withDeviceAuthenticationRequiredNothingStartsUntilTheCredentialIsAccepted() {
+        var pending: (() -> Unit)? = null
+        val challenge = RawKeyExportAuthentication { onAuthenticated -> pending = onAuthenticated }
+        var launches = 0
+
+        requestEraseAllAppData(needsAuthentication = true, challenge = challenge) { launches++ }
+        assertEquals("a cancelled or refused check never calls back", 0, launches)
+
+        pending!!.invoke()
+        assertEquals(1, launches)
+    }
+
+    @Test
+    fun withoutDeviceAuthenticationTheConfirmedEraseStartsAtOnce() {
+        val challenge = RawKeyExportAuthentication { error("no challenge without device authentication") }
+        var launches = 0
+
+        requestEraseAllAppData(needsAuthentication = false, challenge = challenge) { launches++ }
+
+        assertEquals(1, launches)
+    }
+
+    @Test
+    fun theAndroidClearRemovesNotificationsChannelsAndShortcutsBeforeClearingStorage() {
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications.createNotificationChannel(
+            NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        notifications.notify(
+            1,
+            NotificationCompat
+                .Builder(context, "messages")
+                .setSmallIcon(R.drawable.ic_delete)
+                .build(),
+        )
+        ShortcutManagerCompat.pushDynamicShortcut(
+            context,
+            ShortcutInfoCompat
+                .Builder(context, "chat")
+                .setShortLabel("Chat")
+                .setIntent(Intent(Intent.ACTION_VIEW).setPackage(context.packageName))
+                .build(),
+        )
+        var storageCleared = false
+
+        val accepted =
+            clearAndroidAppData(context) {
+                storageCleared = true
+                true
+            }
+
+        assertTrue(accepted)
+        assertTrue(storageCleared)
+        assertTrue(shadowOf(notifications).allNotifications.isEmpty())
+        assertTrue(notifications.notificationChannels.isEmpty())
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
+    }
+
+    @Test
+    fun theFinishingMarkIsKeptOnlyWhileAndroidMayStillClear() {
+        val state = appState()
+
+        assertFalse(state.finishErasingDevice { false })
+        assertFalse(state.eraseAllFinishing)
+        assertTrue(state.finishErasingDevice { true })
+        assertTrue(state.eraseAllFinishing)
+        state.forgetEraseAllFinishing()
+        assertFalse(state.eraseAllFinishing)
+    }
+
+    private companion object {
+        const val FIRST = "first"
+        const val ACTIVE = "active"
+        const val LAST = "last"
+    }
+}
