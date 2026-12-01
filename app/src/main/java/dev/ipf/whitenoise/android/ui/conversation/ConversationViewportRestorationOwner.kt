@@ -165,6 +165,15 @@ internal class ConversationViewportRestorationOwner(
     }
 
     /**
+     * A reader's drag retires any landing at once. The intent revision is not snapshot state, so clearing the landing
+     * here is what lets Jump to newest return while the finger is still down rather than when the drag settles.
+     */
+    fun onReaderGestureStarted(anchor: ConversationScrollAnchor) {
+        readingStart = null
+        coordinator.onUserGestureStarted(anchor)
+    }
+
+    /**
      * True while a landing the app made, such as the beginning of a long incoming message, still owns the viewport and
      * rests on the newest message. Nobody scrolled away from it, so Jump to newest has nothing to offer.
      */

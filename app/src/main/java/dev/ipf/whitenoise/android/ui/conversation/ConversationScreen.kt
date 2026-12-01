@@ -1202,7 +1202,7 @@ internal fun ConversationScreen(
         navigationState.cancelForReaderScroll()
         navigationState.targetHighlight.clear()
         readAloudFollow.suspendForDirectDrag()
-        scrollCoordinator.onUserGestureStarted(currentScrollAnchor())
+        viewportRestorationOwner.onReaderGestureStarted(currentScrollAnchor())
         controller.onOlderPagingGestureStarted()
     }
 

@@ -3,15 +3,17 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -63,6 +65,7 @@ class ConversationJumpToNewestRouteCoverageTest {
     private var timeline: ScriptedConversationTimelineSubscription? = null
     private var publishCount = 0
     private val history = mutableListOf<TimelineMessageRecordFfi>()
+    private val evidence = JumpRouteTailEvidence()
     private val originalTimeZone = TimeZone.getDefault()
 
     @After
@@ -71,6 +74,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         TimeZone.setDefault(originalTimeZone)
     }
 
+    /** A one-line send reveals itself at the tail without the control. */
     @Test
     fun sendingOneLineNeverShowsJumpToNewest() {
         val context = mountAtLiveTail()
@@ -78,6 +82,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
     }
 
+    /** A draft that wraps over several lines grows the tail row without the control. */
     @Test
     fun sendingAMultiLineDraftNeverShowsJumpToNewest() {
         val context = mountAtLiveTail()
@@ -85,6 +90,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
     }
 
+    /** The engine replacing a pending send with its confirmed record keeps the control hidden. */
     @Test
     fun theEngineConfirmingASendNeverShowsJumpToNewest() {
         val context = mountAtLiveTail()
@@ -97,6 +103,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
     }
 
+    /** A short incoming message joins the tail the reader follows without the control. */
     @Test
     fun anIncomingMessageAtTheTailNeverShowsJumpToNewest() {
         mountAtLiveTail()
@@ -109,7 +116,8 @@ class ConversationJumpToNewestRouteCoverageTest {
 
     /**
      * A reply taller than the screen lands at its beginning, so the list rests above its end. The app placed the reader
-     * there and the message is the newest one, so the control waits until the reader scrolls away.
+     * there and the message is the newest one, so the control waits until the reader scrolls away. It returns while the
+     * reader's finger is still down, not only once the drag settles.
      */
     @Test
     fun aLongIncomingReplyLandsAtItsStartWithoutJumpToNewest() {
@@ -122,12 +130,24 @@ class ConversationJumpToNewestRouteCoverageTest {
                 emitLatest(timelineRecord("d2".repeat(32), 300uL, longReply))
             }
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+        val landed = checkNotNull(evidence.viewport)
+        assertTrue("the reply settles as a reading position", landed.mode is ConversationScrollMode.ReadingHistory)
+        assertEquals("the reply owns the reading anchor", "d2".repeat(32), landed.anchor.messageId)
+        assertTrue("the reply's end is still below the viewport", landed.canScrollBackward)
 
-        composeRule.onRoot().performTouchInput { swipeDown(startY = centerY - 200f, endY = centerY + 200f) }
+        composeRule.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 120f))
+            moveBy(Offset(0f, 120f))
+        }
+        settle(10)
+        assertTrue("Jump to newest returns while the reader is still dragging", jumpShown())
+        composeRule.onRoot().performTouchInput { up() }
         settle(90)
         assertTrue("a reader who scrolled into history is offered Jump to newest", jumpShown())
     }
 
+    /** A second send while the first is still revealing keeps the control hidden throughout. */
     @Test
     fun twoQuickSendsNeverShowJumpToNewest() {
         val context = mountAtLiveTail()
@@ -158,6 +178,7 @@ class ConversationJumpToNewestRouteCoverageTest {
     private var observer: ((Int) -> Unit)? = null
     private var frameCounter = 0
 
+    /** True while any node's content description includes the Jump to newest label. */
     private fun jumpShown(): Boolean {
         val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.jump_to_newest)
         return composeRule
@@ -165,12 +186,9 @@ class ConversationJumpToNewestRouteCoverageTest {
             .isNotEmpty()
     }
 
-    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithContentDescriptionSubstring(label: String) =
-        onAllNodes(
-            androidx.compose.ui.test
-                .hasContentDescription(label, substring = true),
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes(atLeastOneRootRequired = false)
+    private fun ComposeContentTestRule.onAllNodesWithContentDescriptionSubstring(label: String) =
+        onAllNodes(hasContentDescription(label, substring = true), useUnmergedTree = true)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
 
     /** Types [text] into the composer and presses Send, then waits for the scripted publisher to accept it. */
     private fun sendDraft(
@@ -192,6 +210,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         checkNotNull(timeline).emitWindow(timelinePage(*history.toTypedArray()))
     }
 
+    /** A record the engine reports for this account's own send. */
     private fun sentRecord(
         id: String,
         text: String,
@@ -202,7 +221,6 @@ class ConversationJumpToNewestRouteCoverageTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val conversation = createConversation()
-        val evidence = JumpRouteTailEvidence()
         mount(conversation, evidence)
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) { evidence.viewport?.mode is ConversationScrollMode.FollowingTail }
@@ -212,6 +230,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         return context
     }
 
+    /** Advances [frames] frames, drawing each one and reporting it to the active frame observer. */
     private fun settle(frames: Int) {
         repeat(frames) {
             composeRule.mainClock.advanceTimeByFrame()
@@ -222,6 +241,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         }
     }
 
+    /** Builds a live controller over 60 history rows whose scripted publisher accepts every send as pending. */
     private fun createConversation(): ConversationController {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         history +=
@@ -261,6 +281,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         return conversation
     }
 
+    /** Mounts the production conversation screen, read up to its newest row, with [evidence] installed. */
     private fun mount(
         conversation: ConversationController,
         evidence: JumpRouteTailEvidence,
