@@ -11,6 +11,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** A callback token is ephemeral authority for this rotation only, never a persisted-cache fallback. */
@@ -291,7 +292,8 @@ internal suspend fun NotificationDeliveryController.fetchFcmTokenOrNull(
     val token =
         runCatchingCancellable {
             val reader: suspend () -> String? = fcmTokenReaderOverride ?: this::readFcmTokenFromSdk
-            reader()
+            // A read that never completes counts as no token, so the caller settles instead of holding its lock.
+            withTimeoutOrNull(fcmTokenReadTimeoutMs) { reader() }
         }.onFailure {
             appStateDebug { "FCM token fetch failed: ${it.readableMessage()}" }
         }.getOrNull()
