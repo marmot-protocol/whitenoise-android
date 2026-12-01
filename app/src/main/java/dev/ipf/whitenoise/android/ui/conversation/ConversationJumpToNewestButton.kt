@@ -67,3 +67,30 @@ internal fun ConversationJumpToNewestButton(
             },
     )
 }
+
+/**
+ * Whether the jump-to-newest control is offered.
+ *
+ * The control answers the reader leaving the newest edge, so it follows the coordinator's scroll intent rather than
+ * raw geometry. A row inserted at the tail keeps the old newest row anchored for a frame, and the reader's own send
+ * spends a few frames revealing it, so the list briefly sits off the newest edge while nobody scrolled. Only a reader
+ * scroll or navigation away from the tail moves the coordinator out of tail following, and only then does geometry
+ * decide. A window that has not loaded its newest page always offers the control, unless a send is already taking
+ * the reader there.
+ */
+internal fun conversationJumpToNewestVisible(
+    nearBottom: Boolean,
+    hasMoreAfterTimeline: Boolean,
+    scrollCoordinator: ConversationScrollCoordinator,
+): Boolean {
+    val revealingSend =
+        (scrollCoordinator.mode as? ConversationScrollMode.ProgrammaticJump)?.let {
+            it.targetMessageId == null && it.reason == ConversationScrollReason.Send
+        } == true
+    return when {
+        revealingSend -> false
+        hasMoreAfterTimeline -> true
+        scrollCoordinator.isFollowingTailThroughPassiveCorrection -> false
+        else -> !nearBottom
+    }
+}

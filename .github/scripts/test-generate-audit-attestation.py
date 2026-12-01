@@ -14,7 +14,7 @@ BASE_ENV = {
     "GITHUB_REPOSITORY": "marmot-protocol/whitenoise-android",
     "GITHUB_WORKFLOW": "Android Staging APK",
     "GITHUB_REF": "refs/heads/develop",
-    "GITHUB_EVENT_NAME": "push",
+    "GITHUB_EVENT_NAME": "schedule",
     "GITHUB_ACTOR": "Datawav",
     "GITHUB_SHA": "1" * 40,
     "WHITENOISE_AUDIT_OTLP_ENDPOINT": "https://audit.invalid/v1/logs",
@@ -103,6 +103,7 @@ class GenerateAuditAttestationTest(unittest.TestCase):
     def test_rejects_untrusted_workflow_or_ref(self) -> None:
         for overrides in (
             {"GITHUB_WORKFLOW": "Android CI"},
+            {"GITHUB_EVENT_NAME": "push"},
             {"GITHUB_REF": "refs/heads/master"},
             {"GITHUB_REF": "refs/pull/123/merge"},
             {"GITHUB_SHA": "short"},
@@ -113,7 +114,17 @@ class GenerateAuditAttestationTest(unittest.TestCase):
                 self.assertNotEqual(0, result.returncode)
                 self.assertEqual("", payload)
 
-    def test_manual_branch_dispatch_requires_datawav(self) -> None:
+    def test_manual_branch_dispatch_allows_develop_and_requires_datawav_elsewhere(self) -> None:
+        result, payload = self.run_generator(
+            {
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "GITHUB_REF": "refs/heads/develop",
+                "GITHUB_ACTOR": "erskingardner",
+            },
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertTrue(payload)
+
         result, payload = self.run_generator(
             {
                 "GITHUB_EVENT_NAME": "workflow_dispatch",

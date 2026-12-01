@@ -329,7 +329,8 @@ jobs:
       - name: Test production release safety gates
         run: >-
           python3 -m unittest scripts/test_release_pipeline.py scripts/test_keystore_gen.py
-          scripts/test_check_marmotkit_stable_promotion.py
+          scripts/test_check_marmotkit_stable_promotion.py scripts/test_promote_marmotkit_stable.py
+          scripts/test_tag_release.py
 
       - name: Verify Android release metadata and store assets
         run: ./scripts/check-release-metadata.py

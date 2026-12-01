@@ -3,16 +3,8 @@ name: Android Release - GitHub Draft or Play Internal
 on:
   workflow_dispatch:
     inputs:
-      build_run_id:
-        description: Successful Android Production Build run ID whose artifacts were reviewed
-        required: true
-        type: string
       expected_version:
         description: Exact versionName of the reviewed candidate
-        required: true
-        type: string
-      manifest_sha256:
-        description: SHA-256 of the reviewed release-manifest.json from that build
         required: true
         type: string
       destination:
@@ -23,6 +15,16 @@ on:
         options:
           - github-draft
           - play-internal
+      build_run_id:
+        description: Optional Android Production Build run ID (omit with manifest_sha256 to auto-resolve the unique master build)
+        required: false
+        default: ''
+        type: string
+      manifest_sha256:
+        description: Optional SHA-256 of release-manifest.json (provide both or omit both)
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: android-release-distribution
@@ -66,6 +68,9 @@ jobs:
     if: github.ref == 'refs/heads/master' && inputs.destination == 'play-internal'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: google-play-internal-upload
+      cancel-in-progress: false
     environment: google-play-internal
     steps:
       - name: Checkout trusted workflow tools
@@ -84,39 +89,8 @@ jobs:
           python3 scripts/release_bundle.py fetch
           --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
           --manifest-sha256 "$MANIFEST_SHA256"
-      - name: Prepare localized Play release notes
-        run: |
-          mkdir -p build/play-whats-new
-          cp build/production-release/release-notes-en-US.txt build/play-whats-new/whatsnew-en-US
-
-      - name: Upload reviewed AAB to internal testing only
-        id: play_deferred
-        # Play requires changesNotSentForReview while other changes await review and
-        # rejects it when nothing else is pending. Try the deferred commit first.
-        continue-on-error: true
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+      - name: Upload reviewed AAB to Play internal testing
+        uses: ./.github/actions/upload-play-internal
         with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: dev.ipf.whitenoise.android
-          releaseFiles: build/production-release/*.aab
-          tracks: internal
-          status: completed
-          releaseName: White Noise ${{ steps.candidate.outputs.version }}
-          whatsNewDirectory: build/play-whats-new
-          mappingFile: build/production-release/mapping-${{ steps.candidate.outputs.version }}-play.txt
-          changesNotSentForReview: true
-      - name: Upload reviewed AAB to internal testing only (nothing else pending)
-        if: steps.play_deferred.outcome == 'failure'
-        # A fresh edit that Play sends for review itself. Play accepts this only when
-        # no other changes await review, so it submits this internal release alone.
-        # If the first edit was in fact committed, Play rejects the reused version code.
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: dev.ipf.whitenoise.android
-          releaseFiles: build/production-release/*.aab
-          tracks: internal
-          status: completed
-          releaseName: White Noise ${{ steps.candidate.outputs.version }}
-          whatsNewDirectory: build/play-whats-new
-          mappingFile: build/production-release/mapping-${{ steps.candidate.outputs.version }}-play.txt
+          service-account-json: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          version: ${{ steps.candidate.outputs.version }}
