@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -98,7 +99,18 @@ internal val WhiteNoiseAppState.eraseAllFinishing: Boolean
     get() = preferences.getBoolean(ERASE_ALL_FINISHING_KEY, false)
 
 /** Records that an erase is under way, so a process that dies after the last wipe finishes it on next launch. */
-internal fun WhiteNoiseAppState.markEraseAllFinishing(): Boolean = preferences.edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()
+internal fun WhiteNoiseAppState.markEraseAllFinishing(): Boolean = preferences.commitEraseAllFinishingMark()
+
+/**
+ * Saves the finishing mark and returns whether it reached disk. Android updates the in-memory value before the disk
+ * write, so a failed commit removes it again: otherwise a later write to the same file, such as Sign Out & Wipe on
+ * the last account, would save the mark and the next launch would clear Android's data.
+ */
+internal fun SharedPreferences.commitEraseAllFinishingMark(): Boolean {
+    if (edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()) return true
+    edit().remove(ERASE_ALL_FINISHING_KEY).commit()
+    return false
+}
 
 /**
  * Whether MDK still lists any account, read fresh for a finishing mark found at launch; null when the list cannot be

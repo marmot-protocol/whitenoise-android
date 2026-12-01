@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -127,6 +128,24 @@ class EraseAllAppDataTest {
                 .apply { isAccessible = true }
                 .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
         }
+
+    /** Like Android's implementation, each commit updates memory and then reports that the disk write failed. */
+    private fun SharedPreferences.withFailingDiskWrites(): SharedPreferences {
+        val saved = this
+        val editorType = SharedPreferences.Editor::class.java
+        return Proxy.newProxyInstance(SharedPreferences::class.java.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+            if (method.name != "edit") return@newProxyInstance method.invoke(saved, *args.orEmpty())
+            val editor = saved.edit()
+            Proxy.newProxyInstance(editorType.classLoader, arrayOf(editorType)) { proxy, call, callArgs ->
+                call.invoke(editor, *callArgs.orEmpty())
+                when (call.name) {
+                    "commit" -> false
+                    "apply" -> Unit
+                    else -> proxy
+                }
+            }
+        } as SharedPreferences
+    }
 
     /** Runs the main looper until [done], since the erase runs on the app's main-thread mutation scope. */
     private fun awaitMain(done: () -> Boolean) {
@@ -265,6 +284,20 @@ class EraseAllAppDataTest {
         assertFalse(state.wipeInProgress)
         assertEquals("the kept-accounts report stays for a retry", report, state.eraseAllAppData.outcome)
         assertEquals(R.string.toast_couldnt_erase_all_app_data, (state.toast?.title as? AppText.Resource)?.resId)
+    }
+
+    @Test
+    fun aMarkWhoseDiskWriteFailsIsNotLeftInMemoryForALaterWrite() {
+        val state = appState()
+        val saved = state.preferences
+        val failingDisk = saved.withFailingDiskWrites()
+
+        assertFalse(failingDisk.commitEraseAllFinishingMark())
+        assertFalse(state.eraseAllFinishing)
+        saved.edit().putBoolean("unrelated", true).commit()
+        assertFalse("a later write, such as Sign Out & Wipe, must not save the mark", state.eraseAllFinishing)
+        assertTrue(saved.commitEraseAllFinishingMark())
+        assertTrue(state.eraseAllFinishing)
     }
 
     @Test
