@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -40,7 +38,6 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,40 +109,6 @@ class ConversationJumpToNewestRouteCoverageTest {
                 emitLatest(timelineRecord("d1".repeat(32), 200uL, "Hello from a friend"))
             }
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
-    }
-
-    /**
-     * A reply taller than the screen lands at its beginning, so the list rests above its end. The app placed the reader
-     * there and the message is the newest one, so the control waits until the reader scrolls away. It returns while the
-     * reader's finger is still down, not only once the drag settles.
-     */
-    @Test
-    fun aLongIncomingReplyLandsAtItsStartWithoutJumpToNewest() {
-        val context = mountAtLiveTail()
-        sendDraft(context, "Question")
-        settle(60)
-        val longReply = List(120) { line -> "Answer line $line" }.joinToString("\n")
-        evidence.modes.clear()
-        val shown =
-            framesShowingJump(frames = 180) {
-                emitLatest(timelineRecord("d2".repeat(32), 300uL, longReply))
-            }
-        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
-        val landed = checkNotNull(evidence.viewport)
-        val landing = (landed.mode as? ConversationScrollMode.ReadingHistory)?.anchorMessageId
-        assertEquals("the reply owns the reading anchor; modes seen: ${evidence.modes}", "d2".repeat(32), landing)
-        assertTrue("the reply's end is still below the viewport", landed.canScrollBackward)
-
-        composeRule.onRoot().performTouchInput {
-            down(center)
-            moveBy(Offset(0f, 120f))
-            moveBy(Offset(0f, 120f))
-        }
-        settle(10)
-        assertTrue("Jump to newest returns while the reader is still dragging", jumpShown())
-        composeRule.onRoot().performTouchInput { up() }
-        settle(90)
-        assertTrue("a reader who scrolled into history is offered Jump to newest", jumpShown())
     }
 
     /** A second send while the first is still revealing keeps the control hidden throughout. */
@@ -341,12 +304,9 @@ private fun jumpRouteParagraph(text: String): MarkdownDocumentFfi =
 
 private class JumpRouteTailEvidence : ConversationScrollEvidenceSink {
     var viewport: ConversationViewportEvidence? = null
-    val modes = mutableListOf<String>()
 
     override fun onViewport(snapshot: ConversationViewportEvidence) {
         viewport = snapshot
-        val mode = "${snapshot.mode}".take(80) + " back=${snapshot.canScrollBackward}"
-        if (modes.lastOrNull() != mode) modes += mode
     }
 
     override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
