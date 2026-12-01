@@ -92,6 +92,18 @@ are dropdown items and the current value carries a trailing check.
 Multi-select search filters keep their own apply behaviour. The Speech provider
 sheet's rows belong to #4064.
 
+Recorded exceptions:
+
+- The Speech (dictation) provider stays a sheet (`DictationProviderSheet`). The
+  same chooser opens over the conversation when dictation starts with no
+  provider chosen, which is the current-chat case. It also lists the installed
+  apps again on return from their setup. Settings › Dictation reuses it.
+- The notification profile sheet (`NotificationProfileQuickSheet`) is a quick
+  action, not a single choice. Its radio rows only pick which profile to turn
+  on, and a duration row applies it. Turning the active profile off is the same
+  sheet. It opens over the chat list, Settings › Notification profiles and the
+  Quick Settings tile, so there is no Settings page beneath it.
+
 | Screenshot | What to look for |
 | --- | --- |
 | <img src="../app/src/test/snapshots/choice_dialog_light.png" width="195" alt="Radio choice dialog with Cancel"> | Short list: radio rows, no confirm button, Cancel keeps the value. |
@@ -192,3 +204,67 @@ retire it.
 | <img src="../app/src/test/snapshots/focused_overlay_keyboard_open_light.png" width="195" alt="Message long-press overlay"> | The documented exception for messages. |
 | <img src="../app/src/test/snapshots/chat_context_menu_light.png" width="195" alt="Item menu anchored to a chat row"> | The shared item menu: commands for the held chat only. |
 | <img src="../app/src/test/snapshots/tts_transport_rate_popup_light.png" width="195" alt="Read aloud speed menu with the current speed checked"> | A value menu on the shared dropdown: the current speed is checked. |
+
+## Other interaction types
+
+These rows record what the code already does for the audit's remaining
+purposes. No designer decision covers them yet, and one would replace its row.
+Where the code is split, the dominant pattern is the standard and the rest are
+listed exceptions. Every dialog is drawn on the shared surface
+(`DialogSurfaceCoverageTest` in the [gate registry](invariant-gates.md#registry)).
+
+| Interaction | Standard container and component | Apply and dismiss | Exceptions |
+| --- | --- | --- | --- |
+| Info: an error, result or notice to acknowledge | `WhiteNoiseAlertDialog` with a title and body ([`WhiteNoiseDialogs.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt)) | One acknowledgement closes it, usually OK. A recovery action such as Retry, Copy or Share sits beside Close or Cancel. Progress (the app update, share import, leaving chats in bulk) is the same dialog, with Cancel only where the work can stop. | Information that qualifies a setting is inline beside it: a callout (`ProfilePublicWarning`) or a Details disclosure (`DiagnosticsChoiceDetails`). An explanation that needs room is a sheet: `LongPressExplanation.kt`, AI agent setup and forwarding progress. Signing out shows a loading indicator over the whole window that blocks Back (`SignOutProgressDialog`). The wipe progress and outcome sheets belong to the Sign out & wipe exception. |
+| Form or text entry: one or two values | `WhiteNoiseAlertDialog` with `WhiteNoiseTextField`: rename a device, name an emoji, the export password, a custom speech rate | A named confirm saves. Cancel discards. | Staged create and edit flows follow #4095: a page with Save in the top bar (folder and notification-profile editors, group and profile edit) or a full-screen task with Close (new chat, Add profile, media preview). Add relay and Configure quick reactions are sheets. Nickname & notes draws its own secure dialog frame (`ContactPrivateDetailsFrame`), and picture crop is a full-screen dialog (`IdentityImageCropDialog`). |
+| Confirm a step that loses nothing (consent, start, review) | `ConfirmDialog` with `destructive = false` ([`ConfirmDialog.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/ConfirmDialog.kt)), or `WhiteNoiseAlertDialog` with the same parts | A title, what will happen, a named confirm and a neutral Cancel. Cancel changes nothing. | Device-link consent, an incoming link request and the compromise alert fill the screen (`DeviceLinkConsent.kt`, `DeviceLinkRequestNotice`, `CompromiseAlert`). The usage-diagnostics consent draws its own dialog surface (`UsageDiagnosticsUi.kt`). Biometric and Quick Settings tile prompts belong to the platform. |
+| Pick several from a short list | `WhiteNoiseAlertDialog` with `WhiteNoiseDialogCheckRow` rows: auto-download networks, search filters | Each toggle applies at once. Done closes. | When the choice feeds one write, the dialog stages it and a named action applies it: Add to folder (Save), Choose audit files (Export). Chat header shortcuts is a Settings page of toggles. Choosing recipients is a full-screen task (Forward, Share to). |
+| Pick people or chats | `WhiteNoiseEntityPickerSheet` ([`WhiteNoiseEntityPickerSheet.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseEntityPickerSheet.kt)), opened from an editor or a decision: folder and notification-profile members, the search chat and sender filters, transfer admin | Rows are searchable. With `multiple`, a row toggles its checkbox and Done closes. Otherwise a tap selects and closes. Transfer admin then asks with its destructive `ConfirmDialog`. | A picker that is the whole task is a page (contact picker, new group recipients, Add to groups, Make admin) or a full-screen task (Forward, Share to). The smart-folder People filter is a page (#4096). |
+| Onboarding step | A page on `WhiteNoiseScaffold` with `WhiteNoiseTopBar`. Sign in and account setup use `OnboardingPinnedActionPage`: the reasons scroll and the step's actions stay pinned below. | The step's actions decide it. | Welcome builds its own `Scaffold` so that first run has no bar (counted by `UiBypassRatchetTest`). Add profile, and the remote signer's Pair again, reuse these pages in a full-screen dialog. Link this device is a full-screen dialog (`DeviceLinkOffer.kt`). |
+| Navigation hub | A `SettingsScaffold` page of `SettingsGroup` rows | A `SettingsLink` row opens its `SettingsDetail` destination (#4095). A value row shows the current value and opens that value's choice container. A switch applies at once. | — |
+
+The audit's other purposes have sections above: single choice (#4094), detail
+pages and lists (#4095), destructive confirmation (#4097), action menus (#4098)
+and viewers (attachment viewer chrome). Media, emoji, GIF and sticker pickers
+are sheets over the draft or field they fill (#4096). The composer's emoji
+pane and @mention suggestions are inline, dates and times use the shared date
+and time picker dialogs, and the location picker is a full-screen task.
+
+Feature code builds dialogs on `WhiteNoiseAlertDialog`, `ConfirmDialog` or
+`PlaybackDialog`. The `DIALOG` rule in `UiBypassRatchetTest` counts the
+remaining raw `Dialog(` calls and lets the count only fall.
+
+## Elevation
+
+Every shadow and tonal elevation comes from `WhiteNoiseElevation`
+([`ui/theme/WhiteNoiseElevation.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/theme/WhiteNoiseElevation.kt)),
+on Material 3's six levels. Name the kind of surface, never a number.
+
+| Token | Level | Drawn as | Use it for |
+| --- | --- | --- | --- |
+| `None` | 0 dp | — | A surface that lies on its parent |
+| `Docked` | 3 dp | Tint | Bottom bars, panels and docked action rows |
+| `Menu` | 3 dp | Shadow | Menus and popups |
+| `ProfileAvatar` | 3 dp | Shadow | The profile editor's avatar over its banner |
+| `FloatingControl` | 6 dp | Shadow | Floating controls and FABs, the same at rest, pressed, focused and hovered (`floatingControlFabElevation()`) |
+| `Dialog` | 6 dp | Tint | Dialogs |
+| `KeptCard` | 6 dp | Shadow | The message card kept on screen over the transcript |
+
+A surface that floats over moving content casts a shadow. A surface that sits
+in the layout takes a tint. Recorded exception: the chat list's new-message pen
+is flat, so its morph into the composer casts no shadow.
+`ElevationTokenCoverageTest` rejects an elevation literal outside `ui/theme`.
+
+## Press feedback
+
+A round or rounded control draws its press highlight on its visible shape. A
+small glyph can keep a larger touch target. Use `shapedTouchTarget` or
+`shapedPressFeedback` with `CenteredCircleShape`
+([`ui/common/ShapedTouch.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/ShapedTouch.kt)),
+or `FloatingControlDisc` for a floating control. The clip belongs in the
+click's own modifier chain. Never put a click modifier inside a shaped
+`Surface`'s modifier or before a round clip. Never wrap a round child in a
+clickable box, and never stretch an `IconButton` into a capsule.
+`indication = null` is allowed only when the control receiving the clicks draws
+feedback for the same interaction source. `ShapedTouchFeedbackCoverageTest`
+enforces this and counts the audited exceptions.
