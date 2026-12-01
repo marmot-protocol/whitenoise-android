@@ -236,9 +236,10 @@ class AndroidTtsPlaybackCheckTest {
         val current = AtomicBoolean(true)
         val others = Executors.newSingleThreadExecutor()
         try {
-            val waiting = CountDownLatch(1)
-            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking(current::get)) }
-            assertTrue(waiting.await(5, TimeUnit.SECONDS))
+            val worker = others.submit<Thread> { Thread.currentThread() }.get(5, TimeUnit.SECONDS)
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, current::get) }
+            // Cancelled only once the change is parked in its wait for silence, not before it reads the predicate.
+            awaitParkedIn(worker, "awaitSilent")
             current.set(false)
             engine.stop()
 

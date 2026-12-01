@@ -80,10 +80,12 @@ class TtsReplacementStartTest {
             val harness = SessionHarness(this)
             val hold = harness.engine.holdNextLanguageChange()
             val start = heldStart(harness, hold)
-
-            harness.speakConversation("sync")
-            harness.engine.complete(0)
-            hold.release.countDown()
+            try {
+                harness.speakConversation("sync")
+                harness.engine.complete(0)
+            } finally {
+                hold.release.countDown()
+            }
 
             assertFalse(start.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
