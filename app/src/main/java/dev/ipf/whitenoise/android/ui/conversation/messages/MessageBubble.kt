@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -158,6 +157,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.isBareLocationShare
 import dev.ipf.whitenoise.android.ui.conversation.share.isContactShareCaption
 import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedContactFromText
 import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedLocationFromText
+import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedUserFromText
 import dev.ipf.whitenoise.android.ui.conversation.share.rememberLocalVCardContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
@@ -189,17 +189,6 @@ internal fun messageBubbleLongPressPositionInWindow(
     rowCoordinates: LayoutCoordinates,
     localPosition: Offset,
 ): Offset = rowCoordinates.localToWindow(localPosition)
-
-internal fun ColumnScope.messageBubbleBodyModifier(
-    hasReplyPreview: Boolean,
-    hasMedia: Boolean,
-): Modifier =
-    Modifier
-        .align(Alignment.Start)
-        // A text-only reply fills the quote-widened bubble. A media caption
-        // fills the media card so its time/status cluster reaches the same
-        // trailing edge as an ordinary full-width bubble footer.
-        .then(if (hasMedia || hasReplyPreview) Modifier.fillMaxWidth() else Modifier)
 
 internal enum class MessageAttachmentSaveOutcome {
     Complete,
@@ -2246,6 +2235,7 @@ internal fun MessageBubble(
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
                                                 audioTranscription = audioTranscription,
                                                 transcriptFooterAttachment = footerVoice?.index,
+                                                sharedUserActionInFooter = sharedUser != null,
                                             )
                                         }
                                     }
@@ -2293,6 +2283,7 @@ internal fun MessageBubble(
                                     invalidationWarning = outerInvalidationWarning,
                                     mine = mine,
                                     onExpand = expandBody,
+                                    footerLeading = sharedUser?.let { user -> { UserShareViewAction { appState.presentProfile(user.npub) } } },
                                 )
                             }
                         }
