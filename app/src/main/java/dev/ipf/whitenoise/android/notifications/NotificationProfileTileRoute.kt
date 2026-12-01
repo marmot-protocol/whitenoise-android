@@ -11,7 +11,8 @@ import dev.ipf.whitenoise.android.ui.chats.NotificationProfileQuickSheet
 
 /** Holds a tile tap until the normal app lock has allowed private content to appear. */
 internal class NotificationProfileTileRoute {
-    private var pending by mutableStateOf(false)
+    var pending by mutableStateOf(false)
+        private set
 
     /** Queues the chooser on a tile launch. */
     fun accept(intent: Intent?): Boolean {

@@ -91,6 +91,16 @@ class MainActivity : AppCompatActivity() {
         }
     private val notificationProfileTileRoute = NotificationProfileTileRoute()
     private var inboundAppUpdateTap by mutableIntStateOf(0)
+    private val launchReplay =
+        LaunchIntentReplay({ notificationInboundState.routeGeneration }) {
+            listOf(
+                inboundNotificationTarget,
+                pendingPinTapState.held,
+                appState.signInAlerts.devicesRequest,
+                inboundAppUpdateTap.takeIf { it != 0 },
+                notificationProfileTileRoute.pending.takeIf { it },
+            )
+        }
 
     /** Pending launcher capabilities belong to this task's retained owner, never saved instance state. */
     private val pendingPinTapState: PinnedShortcutTapState by viewModels()
@@ -187,10 +197,13 @@ class MainActivity : AppCompatActivity() {
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
         profileLinks.attach(savedStateRegistry)
+        // After process death Android hands back the launch intent; route it only if its route was saved pending.
+        val launch = intent.takeIf { launchReplay.attach(savedStateRegistry, savedInstanceState) }
         consumeIntent(
-            intent = restoredLaunchIntent(this, intent, notificationInboundState.pendingLink, savedInstanceState),
+            intent = restoredLaunchIntent(this, launch, notificationInboundState.pendingLink, savedInstanceState),
             retainPendingShareOnRecreation = savedInstanceState != null,
         )
+        launchReplay.launched(routed = launch != null)
         pinTapGate.replayWhenDecided(lifecycleScope, ::consumeIntent)
         installAppUnlockPrompt()
         enableEdgeToEdge()
@@ -431,6 +444,7 @@ class MainActivity : AppCompatActivity() {
         // Retained state preserves an unresolved tap across recreation; clear the launch intent to avoid replay
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
+            notificationInboundState.supersede() // The held tap is the newest route, so an older pending link yields.
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
