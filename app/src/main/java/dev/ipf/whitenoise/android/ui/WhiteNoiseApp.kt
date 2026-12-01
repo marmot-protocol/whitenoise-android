@@ -45,11 +45,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.core.ChatLink
-import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
+import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.AppPhase
@@ -172,6 +171,7 @@ internal fun WhiteNoiseApp(
     onProfilePayloadHandled: (String) -> Unit = {},
     inboundNotificationTarget: NotificationTarget? = null,
     inboundNotificationRequestId: Long = 0L,
+    routeGenerations: InboundRouteGenerations? = null,
     onNotificationTargetHandled: (NotificationTarget, Long) -> Unit = { _, _ -> },
     inboundShareRequest: ShareRequest? = null,
     onShareRequestHandled: (ShareRequest) -> Unit = {},
@@ -236,6 +236,9 @@ internal fun WhiteNoiseApp(
             null
         }
     val visiblePickerRequest = visibleShareRequest.takeUnless { visibleShareDirectGroupId != null }
+    // A chat link resolves over the current screen, which reads nothing until the link, its chooser and route settle.
+    val payloadShowsRootLoading = remember(inboundProfilePayload) { inboundProfilePayload.showsRootLoading() }
+    val chatLinkPending = inboundProfilePayload != null && !payloadShowsRootLoading
     val inboundRoutePending =
         inboundNotificationTarget != null ||
             inboundProfilePayload != null ||
@@ -284,7 +287,7 @@ internal fun WhiteNoiseApp(
             appState.accountSetup.controller == null &&
             appState.profileSignUpForPresentation == null
     val protectedStartupVisible =
-        inboundProfilePayload != null ||
+        payloadShowsRootLoading ||
             !shouldComposeProtectedMainShell(protectedFirstUsefulSurface)
     val protectedShell =
         rememberProtectedShellSavedState(
@@ -396,35 +399,23 @@ internal fun WhiteNoiseApp(
     // cannot pause the clock and show a confirmation for its full length a second time.
     TopNoticeSnackbarTimeoutEffect(snackbarHostState)
     var chatLinkChoice by rememberSaveable(stateSaver = ChatLinkAccountChoiceSaver) { mutableStateOf(null) }
+    val currentRouteGenerations by rememberUpdatedState(routeGenerations)
     // Inbound and in-app chat links share this, so both offer the same chooser and notices.
     val showChatLinkOutcome: (ChatLinkOutcome) -> Unit = { outcome ->
         when (outcome) {
             is ChatLinkOutcome.Open -> Unit
-            is ChatLinkOutcome.Choose -> chatLinkChoice = outcome.choice
+            is ChatLinkOutcome.Choose -> chatLinkChoice = outcome.choice.offeredUnder(currentRouteGenerations)
             is ChatLinkOutcome.Notice -> appState.present(outcome.messageRes)
         }
     }
     val currentOnChatLinkResolved by rememberUpdatedState(onChatLinkResolved)
+    val inAppChatLinks = remember(scope) { InAppChatLinkLookups(scope) { currentRouteGenerations } }
+    val routeGeneration = routeGenerations?.routeGeneration ?: 0L
+    ChatLinkChoiceSupersededEffect(chatLinkChoice, routeGeneration) { chatLinkChoice = null }
+    val chatLinkReadsHeld = chatLinkPending || chatLinkChoice?.routeGeneration == routeGeneration
     val inAppLinkHandler =
         remember(appState) {
-            InAppLinkHandler(
-                open = open@{ link ->
-                    if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@open
-                    val chatLink = ChatLink.parse(link)
-                    if (chatLink == ChatLinkParse.NotChatLink) {
-                        appState.presentProfilePayload(link)
-                        return@open
-                    }
-                    scope.launch {
-                        val outcome = resolveChatLinkOutcome(chatLink, appState) ?: return@launch
-                        // The app may have locked while the accounts holding the chat were read.
-                        if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@launch
-                        showChatLinkOutcome(outcome)
-                        (outcome as? ChatLinkOutcome.Open)?.let { currentOnChatLinkResolved(null, it.target) }
-                    }
-                },
-                chatTitle = { groupIdHex -> appState.activeAccountRef?.let { appState.chatTitle(it, groupIdHex) } },
-            )
+            rootInAppLinkHandler(appState, inAppChatLinks, showChatLinkOutcome) { currentOnChatLinkResolved(null, it) }
         }
     InboundLinkEffect(
         inboundProfilePayload,
@@ -434,8 +425,9 @@ internal fun WhiteNoiseApp(
         onChatLinkResolved,
         showChatLinkOutcome,
         personalInviteAccountRef,
+        routeGenerations,
     )
-    chatLinkChoice?.takeUnless { appState.appLock.screenVisible }?.let { choice ->
+    chatLinkChoice?.takeIf { it.routeGeneration == routeGeneration && !appState.appLock.screenVisible }?.let { choice ->
         ChatLinkAccountChooserDialog(
             choice = choice,
             accountLabel = { accountRef ->
@@ -614,7 +606,7 @@ internal fun WhiteNoiseApp(
                                         }
                                     }
                                     if (
-                                        inboundProfilePayload != null ||
+                                        payloadShowsRootLoading ||
                                         !shouldComposeProtectedMainShell(firstUsefulSurface)
                                     ) {
                                         NotificationRouteStartupSwapTrace(
@@ -634,12 +626,12 @@ internal fun WhiteNoiseApp(
                                             surface =
                                                 when {
                                                     startupError != null -> WarmResumeRenderedSurface.Error
-                                                    inboundProfilePayload != null ->
+                                                    payloadShowsRootLoading ->
                                                         WarmResumeRenderedSurface.FullScreenLoading
                                                     else -> WarmResumeRenderedSurface.StartupLoading
                                                 },
                                         ) {
-                                            if (startupError == null && inboundProfilePayload != null) {
+                                            if (startupError == null && payloadShowsRootLoading) {
                                                 LoadingScreen()
                                             } else {
                                                 StartupLocalProjectionScreen(startupError) {
@@ -698,6 +690,7 @@ internal fun WhiteNoiseApp(
                                                         },
                                                         inboundAppUpdateTap = inboundAppUpdateTap,
                                                         onAppUpdateTapHandled = onAppUpdateTapHandled,
+                                                        inboundChatLinkPending = chatLinkReadsHeld,
                                                     )
                                                 }
                                             }

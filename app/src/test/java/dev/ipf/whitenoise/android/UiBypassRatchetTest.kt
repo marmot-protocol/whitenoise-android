@@ -101,6 +101,13 @@ internal enum class UiBypassRule(
         "Use the shared sheet in ui/common/WhiteNoiseSheets.kt.",
         setOf("${UI_COMMON}WhiteNoiseSheets.kt"),
     ),
+    DIALOG(
+        "Dialog(",
+        """(?<![A-Za-z])Dialog\(""",
+        "Use WhiteNoiseAlertDialog or ConfirmDialog for an alert, or PlaybackDialog for a full-screen task " +
+            "(docs/ui-patterns.md, other interaction types).",
+        setOf("/android/ui/conversation/PlaybackDialog.kt"),
+    ),
     TOP_BAR(
         "TopAppBar(",
         """\b(?:CenterAlignedTopAppBar|MediumTopAppBar|LargeTopAppBar|TopAppBar)\(""",

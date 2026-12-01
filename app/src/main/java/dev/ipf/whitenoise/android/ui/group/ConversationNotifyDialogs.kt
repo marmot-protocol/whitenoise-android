@@ -1,16 +1,13 @@
 package dev.ipf.whitenoise.android.ui.group
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,45 +15,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.previewConversationVibration
-import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
-@Suppress("FunctionNaming")
-@Composable
-internal fun NotifyForDialog(
-    currentMode: ChatNotifyMode,
-    onDismiss: () -> Unit,
-    onSelect: (ChatNotifyMode) -> Unit,
-) {
-    WhiteNoiseAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.notify_for)) },
-        text = {
-            Column {
-                NotificationModeRow(R.string.notify_all_messages, selected = currentMode == ChatNotifyMode.ALL) {
-                    close { onSelect(ChatNotifyMode.ALL) }
-                }
-                NotificationModeRow(
-                    R.string.notify_only_mentions,
-                    selected = currentMode == ChatNotifyMode.MENTIONS_ONLY,
-                ) { close { onSelect(ChatNotifyMode.MENTIONS_ONLY) } }
-            }
-        },
-        confirmButton = {},
-    )
-}
-
+/**
+ * Picks a chat's vibration pattern: one shared choice row per pattern, each with its own preview button. Choosing a
+ * row only marks it; Save applies the marked pattern and Cancel keeps the current one.
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun VibrationPatternDialog(
@@ -70,20 +44,23 @@ internal fun VibrationPatternDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.vibration_pattern)) },
         text = {
-            Column {
+            // At 200% text in a short window the choices outgrow the dialog, so the body scrolls like ChoiceDialog.
+            Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.vibration_pattern_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = Dimens.spaceSm),
                 )
-                ConversationVibrationPattern.entries.forEach { pattern ->
-                    VibrationPatternRow(
-                        pattern = pattern,
-                        selected = selected == pattern,
-                        onSelect = { selected = pattern },
-                        onPreview = { previewConversationVibration(context, pattern) },
-                    )
+                Column(Modifier.selectableGroup()) {
+                    ConversationVibrationPattern.entries.forEach { pattern ->
+                        VibrationPatternRow(
+                            pattern = pattern,
+                            selected = selected == pattern,
+                            onSelect = { selected = pattern },
+                            onPreview = { previewConversationVibration(context, pattern) },
+                        )
+                    }
                 }
             }
         },
@@ -99,6 +76,7 @@ internal fun VibrationPatternDialog(
     )
 }
 
+/** One pattern on the shared dialog choice row, with a trailing button that plays the pattern without choosing it. */
 @Suppress("FunctionNaming")
 @Composable
 private fun VibrationPatternRow(
@@ -108,26 +86,22 @@ private fun VibrationPatternRow(
     onPreview: () -> Unit,
 ) {
     val label = vibrationPatternLabel(pattern)
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        IconButton(onClick = onPreview) {
-            Icon(
-                painterResource(R.drawable.ic_play_arrow),
-                contentDescription = stringResource(R.string.preview_vibration_pattern, label),
-            )
-        }
-    }
+    WhiteNoiseDialogChoiceRow(
+        title = label,
+        selected = selected,
+        onClick = onSelect,
+        trailing = {
+            IconButton(onClick = onPreview) {
+                Icon(
+                    painterResource(R.drawable.ic_play_arrow),
+                    contentDescription = stringResource(R.string.preview_vibration_pattern, label),
+                )
+            }
+        },
+    )
 }
 
+/** The localized name of [pattern], shared by the dialog rows and the settings row that opens them. */
 @Composable
 internal fun vibrationPatternLabel(pattern: ConversationVibrationPattern): String =
     stringResource(
@@ -138,24 +112,3 @@ internal fun vibrationPatternLabel(pattern: ConversationVibrationPattern): Strin
             ConversationVibrationPattern.LONG -> R.string.vibration_pattern_long
         },
     )
-
-@Suppress("FunctionNaming")
-@Composable
-internal fun NotificationModeRow(
-    labelRes: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-                .padding(vertical = Dimens.spaceSm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceLg),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(stringResource(labelRes), style = MaterialTheme.typography.bodyLarge)
-    }
-}

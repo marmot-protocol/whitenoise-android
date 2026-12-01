@@ -55,9 +55,10 @@ class ProfileGroupInviteWaitTest {
             assertFalse("a waited group cannot count as complete success", invite.await())
             assertEquals(listOf(GROUP_A, GROUP_B, GROUP_C), invites)
             assertEquals(
-                AppText.Resource(R.string.toast_invites_sent_to_groups_waited),
+                AppText.Resource(R.string.toast_invitations_started_some_groups_waited),
                 state.currentPartialNotice()?.title,
             )
+            assertNull("published invites need no weaker-acceptance note", state.currentPartialNotice()?.detail)
             assertNull("waiting is not an error", state.toast)
         }
 

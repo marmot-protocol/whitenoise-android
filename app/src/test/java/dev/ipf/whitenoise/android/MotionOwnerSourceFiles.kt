@@ -11,6 +11,7 @@ internal fun File.motionOwnerSource(): String {
                 listOf(
                     "ConversationNavigationState.kt",
                     "ConversationMessageNavigator.kt",
+                    "ConversationSearchSession.kt",
                     "ConversationMessageDragSelection.kt",
                     "ConversationReadAloudFollow.kt",
                     "ConversationBodyExpansionPosition.kt",
@@ -25,7 +26,12 @@ internal fun File.motionOwnerSource(): String {
             "MediaFileBubble.kt" -> listOf("AttachmentLifecycle.kt")
             "TextAttachmentReader.kt" -> listOf("TextAttachmentSpeech.kt")
             "MediaViewer.kt" -> listOf("MediaViewerPage.kt")
-            "SettingsPageMorph.kt" -> listOf("SettingsPageMorphGeometry.kt", "SettingsPageMorphRegistration.kt")
+            "SettingsPageMorph.kt" ->
+                listOf(
+                    "SettingsPageMorphGeometry.kt",
+                    "SettingsPageMorphRegistration.kt",
+                    "SettingsPageMorphCapture.kt",
+                )
             else -> emptyList()
         }
     return (listOf(this) + parts.map { File(parentFile, it) }).joinToString("\n") { it.readText() }

@@ -32,6 +32,7 @@ internal val ComposerShortcut.labelRes: Int
             ComposerShortcut.Sticker -> R.string.stickers_title
             ComposerShortcut.JumpTop -> R.string.scroll_to_top
             ComposerShortcut.JumpBottom -> R.string.scroll_to_bottom
+            ComposerShortcut.Commands -> R.string.composer_agent_commands
         }
 
 internal val ComposerShortcut.iconRes: Int
@@ -55,6 +56,7 @@ internal val ComposerShortcut.iconRes: Int
             ComposerShortcut.Sticker -> R.drawable.ic_sticker
             ComposerShortcut.JumpTop -> R.drawable.ic_jump_to_edge
             ComposerShortcut.JumpBottom -> R.drawable.ic_jump_to_bottom
+            ComposerShortcut.Commands -> R.drawable.ic_slash_command
         }
 
 /** What holding each shortcut explains; every toolbar button and + menu row has one. */
@@ -79,6 +81,7 @@ internal val ComposerShortcut.explanationRes: Int
             ComposerShortcut.Sticker -> R.string.explanation_composer_sticker
             ComposerShortcut.JumpTop -> R.string.explanation_composer_draft_top
             ComposerShortcut.JumpBottom -> R.string.explanation_composer_draft_bottom
+            ComposerShortcut.Commands -> R.string.explanation_composer_agent_commands
         }
 
 /** The shortcut's explanation; Customize composer lives only in the + menu and Settings. */

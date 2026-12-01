@@ -18,7 +18,7 @@ WORKFLOW_ID = "android-staging-apk"
 DATA_MODE = "obfuscated_sensitive_data"
 EXPECTED_REPOSITORY = "marmot-protocol/whitenoise-android"
 STAGING_REF = "refs/heads/develop"
-ALLOWED_EVENTS = {"push", "workflow_dispatch"}
+ALLOWED_EVENTS = {"schedule", "workflow_dispatch"}
 ATTESTATION_KEYS = {
     "schema_version",
     "package_name",
@@ -51,12 +51,12 @@ def build_attestation() -> dict[str, object]:
     ref = require("GITHUB_REF")
     if event not in ALLOWED_EVENTS:
         raise ValueError("attestation event is not trusted")
-    if event == "push" and ref != STAGING_REF:
-        raise ValueError("push attestation must be generated from develop")
-    if event == "workflow_dispatch" and (
+    if event == "schedule" and ref != STAGING_REF:
+        raise ValueError("scheduled attestation must be generated from develop")
+    if event == "workflow_dispatch" and ref != STAGING_REF and (
         require("GITHUB_ACTOR") != "Datawav" or not ref.startswith("refs/heads/datawav/")
     ):
-        raise ValueError("manual attestation requires a Datawav-owned branch dispatch")
+        raise ValueError("manual attestation requires develop or a Datawav-owned branch dispatch")
 
     source_revision = require("GITHUB_SHA")
     if not HEX40.fullmatch(source_revision):

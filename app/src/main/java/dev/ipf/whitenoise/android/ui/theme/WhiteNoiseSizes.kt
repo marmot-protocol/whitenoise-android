@@ -20,6 +20,9 @@ object WhiteNoiseSizes {
     /** Icon at the top of a full-screen state page. */
     val StateIcon: Dp = 48.dp
 
+    /** Icon leading a notice's one-line title; matches the 20 sp line of bodyMedium. */
+    val NoticeIcon: Dp = 20.dp
+
     /** Widest a state page grows, so copy and buttons keep a readable measure on tablets. */
     val StatePageMaxWidth: Dp = 520.dp
 

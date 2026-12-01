@@ -361,8 +361,8 @@
     <string name="add_member">Adicionar membros</string>
     <string name="add_member_already_in_group">%1$s já está neste grupo</string>
     <string name="large_group_invite_warning_title">Grupo grande</string>
-    <string name="large_group_invite_warning_message">Em grupos com 150 membros ou mais, os convites adicionais podem não ser entregues de forma fiável.</string>
-    <string name="large_group_invite_confirm_message">Em grupos com 150 membros ou mais, os convites adicionais podem não ser entregues de forma fiável. Ainda pode continuar.</string>
+    <string name="large_group_invite_warning_message">Em grupos com 1000 membros ou mais, os convites adicionais podem não ser entregues de forma fiável.</string>
+    <string name="large_group_invite_confirm_message">Em grupos com 1000 membros ou mais, os convites adicionais podem não ser entregues de forma fiável. Ainda pode continuar.</string>
     <string name="invite_pending">Convite pendente: %1$s</string>
     <string name="member_removal_pending">Remoção pendente: %1$s</string>
     <string name="latest_group_error">Último erro do grupo: %1$s</string>
@@ -916,15 +916,11 @@
     <string name="toast_group_updated">Grupo atualizado</string>
     <string name="toast_couldnt_update_group">Não foi possível atualizar o grupo</string>
     <string name="toast_group_image_uploaded_cleanup_failed">A nova imagem foi carregada, mas não foi possível remover a imagem antiga do grupo. Tente novamente para concluir a atualização.</string>
-    <string name="toast_invite_sent">Convite enviado</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Convite enviado, mas não foi possível adicionar o administrador</string>
     <string name="toast_couldnt_add_members">Não foi possível adicionar membros. Tente novamente.</string>
     <string name="toast_some_members_not_added">Algumas pessoas não foram adicionadas</string>
     <string name="group_members_not_added_count">Pessoas não adicionadas (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Não foi possível adicionar %1$s. Já é membro ou a chave de assinatura conflita com a de um membro existente.</string>
-    <string name="toast_invites_sent_to_groups">Convites enviados aos grupos selecionados</string>
-    <string name="toast_invites_sent_to_groups_partial">Convites enviados a alguns grupos; alguns falharam</string>
-    <string name="toast_invites_sent_to_groups_waited">Convites enviados a alguns grupos; os outros aguardam uma nova tentativa</string>
     <string name="toast_member_removed">Membro removido</string>
     <string name="toast_couldnt_remove_member">Não foi possível remover o membro. Tente novamente.</string>
     <string name="toast_group_roster_changed">Os membros do grupo mudaram. Verifique o grupo e tente novamente.</string>
@@ -1868,7 +1864,6 @@
     <string name="mute_custom_time_title">Escolher uma hora</string>
     <string name="mute_custom_future_error">Escolha uma hora futura.</string>
     <string name="mute_custom_selected">Silenciado até %1$s</string>
-    <string name="notify_for">Notificar</string>
     <string name="ok">OK</string>
     <string name="ai_agents">Agentes de IA</string>
     <string name="ai_agents_clipboard_disclosure">Toque no seu agente, copie o prompt dele e cole-o lá. Só sua chave pública é compartilhada.</string>

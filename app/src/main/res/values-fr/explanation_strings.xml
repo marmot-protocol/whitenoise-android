@@ -10,6 +10,7 @@
     <string name="explanation_composer_paste">Colle dans le message ce que vous avez copié.</string>
     <string name="explanation_composer_dictation">Saisit ce que vous dites grâce à la reconnaissance vocale d’Android. White Noise demande une reconnaissance hors ligne, mais votre appareil peut quand même utiliser un service en ligne.</string>
     <string name="explanation_composer_translate">Active ou désactive le mode traduction. Tant qu’il est activé, Envoyer envoie la traduction affichée sur la ligne Sera envoyé, et rien n’est envoyé tant qu’une traduction n’est pas prête.</string>
+    <string name="explanation_composer_agent_commands">Liste les commandes proposées par les agents IA de cette discussion. Choisissez-en une pour commencer votre message ; dans un groupe, l’agent est aussi mentionné pour qu’il lise la commande. N’apparaît que dans les discussions avec un agent.</string>
     <string name="explanation_composer_voice_note">Maintenez appuyé pour enregistrer un message vocal.</string>
     <string name="explanation_composer_camera">Ouvre l’appareil photo pour prendre une photo ou filmer une vidéo à joindre. Android demande l’accès à l’appareil photo la première fois, et au micro la première fois que vous filmez.</string>
     <string name="explanation_composer_gallery">Ouvre le sélecteur de photos d’Android. White Noise ne reçoit que les photos et vidéos que vous choisissez.</string>

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
@@ -19,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -48,6 +46,7 @@ import dev.ipf.whitenoise.android.state.boundedExplanation
 import dev.ipf.whitenoise.android.state.reportReasonLabel
 import dev.ipf.whitenoise.android.ui.common.ProseTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
@@ -255,11 +254,12 @@ private fun ReportMessageBody(
             if (team.reachesGroup) ReportDetail(R.string.report_message_detail)
             Column(Modifier.selectableGroup()) {
                 REPORT_REASONS.forEach { candidate ->
-                    ReportReasonRow(
-                        label = stringResource(reportReasonLabel(candidate)),
+                    // The shared choice row reaches into the sheet inset as it does in dialogs (#4064).
+                    WhiteNoiseDialogChoiceRow(
+                        title = stringResource(reportReasonLabel(candidate)),
                         selected = candidate == reason,
+                        onClick = { onReasonChange(candidate) },
                         enabled = enabled,
-                        onSelect = { onReasonChange(candidate) },
                     )
                 }
             }
@@ -339,27 +339,4 @@ private fun ReportDetail(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-/** One reason choice; the whole row is the target so the label is as tappable as the button. */
-@Suppress("FunctionNaming")
-@Composable
-private fun ReportReasonRow(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onSelect: () -> Unit,
-) {
-    androidx.compose.foundation.layout.Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .selectable(selected = selected, enabled = enabled, onClick = onSelect, role = Role.RadioButton)
-                .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-    }
 }

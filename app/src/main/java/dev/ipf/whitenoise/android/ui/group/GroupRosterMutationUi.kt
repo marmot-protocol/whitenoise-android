@@ -54,15 +54,19 @@ internal fun GroupMemberMutationStatus(
     }
 }
 
-/** A member who was invited but has not joined; tapping copies their key. */
+/**
+ * A member who was invited but has not joined; tapping copies their key. A row without [onClick] is passive, and its
+ * [status] wraps below the one-line [subtitle] instead of being truncated.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun PendingGroupInviteRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     avatarSeed: String,
     avatarUrl: String?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
+    status: (@Composable () -> Unit)? = null,
 ) {
     PersonRow(
         segmented = false,
@@ -71,6 +75,7 @@ internal fun PendingGroupInviteRow(
         avatarSeed = avatarSeed,
         avatarUrl = avatarUrl,
         onClick = onClick,
+        secondaryContent = status,
         trailing = {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
         },

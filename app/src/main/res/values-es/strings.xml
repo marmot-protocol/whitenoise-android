@@ -361,8 +361,8 @@
     <string name="add_member">Añadir miembros</string>
     <string name="add_member_already_in_group">%1$s ya está en este grupo</string>
     <string name="large_group_invite_warning_title">Grupo grande</string>
-    <string name="large_group_invite_warning_message">En grupos de 150 miembros o más, es posible que las invitaciones adicionales no se entreguen de forma fiable.</string>
-    <string name="large_group_invite_confirm_message">En grupos de 150 miembros o más, es posible que las invitaciones adicionales no se entreguen de forma fiable. Aun así, puedes continuar.</string>
+    <string name="large_group_invite_warning_message">En grupos de 1000 miembros o más, es posible que las invitaciones adicionales no se entreguen de forma fiable.</string>
+    <string name="large_group_invite_confirm_message">En grupos de 1000 miembros o más, es posible que las invitaciones adicionales no se entreguen de forma fiable. Aun así, puedes continuar.</string>
     <string name="invite_pending">Invitación pendiente: %1$s</string>
     <string name="member_removal_pending">Eliminación pendiente: %1$s</string>
     <string name="latest_group_error">Último error del grupo: %1$s</string>
@@ -916,15 +916,11 @@
     <string name="toast_group_updated">Grupo actualizado</string>
     <string name="toast_couldnt_update_group">No se pudo actualizar el grupo</string>
     <string name="toast_group_image_uploaded_cleanup_failed">La nueva imagen se subió, pero no se pudo eliminar la imagen anterior del grupo. Vuelve a intentarlo para completar la actualización.</string>
-    <string name="toast_invite_sent">Invitación enviada</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Invitación enviada, pero no se pudo agregar como administrador</string>
     <string name="toast_couldnt_add_members">No se pudieron añadir miembros. Inténtalo de nuevo.</string>
     <string name="toast_some_members_not_added">Algunas personas no se añadieron</string>
     <string name="group_members_not_added_count">Personas no añadidas (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">No se pudo añadir a %1$s. Ya es miembro o su clave de firma entra en conflicto con la de un miembro existente.</string>
-    <string name="toast_invites_sent_to_groups">Invitaciones enviadas a los grupos seleccionados</string>
-    <string name="toast_invites_sent_to_groups_partial">Invitaciones enviadas a algunos grupos; algunas fallaron</string>
-    <string name="toast_invites_sent_to_groups_waited">Invitaciones enviadas a algunos grupos; las demás esperan a que lo intentes de nuevo</string>
     <string name="toast_member_removed">Miembro eliminado</string>
     <string name="toast_couldnt_remove_member">No se pudo eliminar al miembro. Inténtalo de nuevo.</string>
     <string name="toast_group_roster_changed">La membresía del grupo ha cambiado. Revisa el grupo e inténtalo de nuevo.</string>
@@ -1868,7 +1864,6 @@
     <string name="mute_custom_time_title">Elige una hora</string>
     <string name="mute_custom_future_error">Elige una hora futura.</string>
     <string name="mute_custom_selected">Silenciado hasta %1$s</string>
-    <string name="notify_for">Notificar</string>
     <string name="ok">OK</string>
     <string name="ai_agents">Agentes de IA</string>
     <string name="ai_agents_clipboard_disclosure">Toca tu agente, copia su instrucción y pégala allí. Solo se comparte tu clave pública.</string>

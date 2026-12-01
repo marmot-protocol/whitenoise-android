@@ -311,6 +311,38 @@ class ConversationVisibleReadObserverTest {
         }
     }
 
+    /** While an inbound chat link resolves over the open chat, it reads nothing until the route settles (#4186). */
+    @Test
+    fun heldReadsWaitForTheInboundRouteToSettle() {
+        val row = reminderRow()
+        val fixture = fixture(row)
+        runBlocking { fixture.bootstrap() }
+        val state = fixture.appState
+        val subscription = installTimeline(state)
+        val controller = controller(state, row)
+        awaitTimeline(controller, subscription)
+        var observing by mutableStateOf(true)
+        try {
+            composeRule.runOnIdle {
+                state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+                state.holdConversationReads(true)
+                state.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, row.groupIdHex)
+            }
+            installObserver(state, controller, ReadLifecycleOwner()) { observing }
+            composeRule.waitForIdle()
+            advanceAndroidWork()
+            assertEquals(0, fixture.markReadCalls.get())
+
+            composeRule.runOnIdle { state.holdConversationReads(false) }
+            awaitReads(fixture, controller, 1)
+        } finally {
+            composeRule.runOnIdle { observing = false }
+            composeRule.waitForIdle()
+            controller.onCleared()
+            fixture.close()
+        }
+    }
+
     /** Mounts the production composable with a stable anchor and controllable presence in composition. */
     private fun installObserver(
         state: WhiteNoiseAppState,

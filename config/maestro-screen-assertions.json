@@ -2350,34 +2350,6 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
-      "symbol": "NotifyForDialog",
-      "bindings": [
-        {
-          "case": "presentation-group-ui-notify-all",
-          "selector": {
-            "text": "All messages"
-          },
-          "scope": "notification mode dialog verifies selected ALL or MENTIONS_ONLY callback; no notification-channel or native preference mutation.",
-          "entry_assertion": {
-            "text": "All messages"
-          },
-          "visible_on_entry": true
-        },
-        {
-          "case": "presentation-group-ui-notify-mentions",
-          "selector": {
-            "text": "Only mentions"
-          },
-          "scope": "notification mode dialog verifies selected ALL or MENTIONS_ONLY callback; no notification-channel or native preference mutation.",
-          "entry_assertion": {
-            "text": "Only mentions"
-          },
-          "visible_on_entry": true
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
       "symbol": "VibrationPatternDialog",
       "bindings": [
         {

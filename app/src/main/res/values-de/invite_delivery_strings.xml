@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_sending">Einladung wird gesendet</string>
+    <string name="toast_invitation_queued">Einladung in Warteschlange</string>
+    <string name="toast_invitation_unconfirmed">Einladung noch nicht bestätigt</string>
+    <string name="toast_invitations_sending_to_groups">Einladungen an ausgewählte Gruppen werden gesendet</string>
+    <string name="toast_invitations_queued">Einladungen in Warteschlange</string>
+    <string name="toast_invitations_unconfirmed">Einladungen noch nicht bestätigt</string>
+    <string name="toast_invitations_started_for_groups">Einladungen für ausgewählte Gruppen eingereicht</string>
+    <string name="toast_invitations_started_some_groups_waited">Einladungen für einige Gruppen eingereicht. Die übrigen warten auf einen neuen Versuch.</string>
+    <string name="toast_invitations_started_some_groups_failed">Einladungen für einige Gruppen eingereicht. Einige sind fehlgeschlagen.</string>
+    <string name="invite_note_some_queued">Einige Einladungen sind in der Warteschlange.</string>
+    <string name="invite_note_some_unconfirmed">Einige Einladungen sind noch nicht bestätigt.</string>
+    <string name="group_member_invitation_delayed">Einladung verzögert</string>
+    <string name="group_member_invitation_undeliverable">Einladung konnte nicht gesendet werden</string>
+    <plurals name="group_member_invitation_partly_stored">
+        <item quantity="one">Relay hat Einladung für %1$d von %2$d Gerät gespeichert</item>
+        <item quantity="other">Relay hat Einladung für %1$d von %2$d Geräten gespeichert</item>
+    </plurals>
+</resources>

@@ -24,7 +24,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
         "anchor": "fun AgentActivityTrailing(",
         "test_ids": [
-          "CON-060"
+          "CON-060",
+          "AXY-024"
         ]
       },
       {

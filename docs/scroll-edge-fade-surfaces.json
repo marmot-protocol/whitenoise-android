@@ -133,6 +133,17 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEmptyStates.kt",
+      "calls": {
+        "whiteNoiseVerticalScroll": 1
+      },
+      "family": "chats",
+      "policy": "Keep the first-chat guidance and its actions reachable below fixed Chats controls in short windows.",
+      "test_ids": [
+        "CHL-001"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
       "calls": {
         "LazyColumn": 1
@@ -625,6 +636,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/AgentCommandSuggestions.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-074",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
       "calls": {
         "fadingVerticalScroll": 1
@@ -944,6 +970,21 @@
       "family": "group",
       "policy": "ordinary",
       "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "AXY-024",
         "SCR-001",
         "SCR-002",
         "SCR-003",

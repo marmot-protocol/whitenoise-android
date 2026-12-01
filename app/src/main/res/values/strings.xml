@@ -439,8 +439,8 @@
     <string name="add_member">Add Members</string>
     <string name="add_member_already_in_group">%1$s is already in this group</string>
     <string name="large_group_invite_warning_title">Large group</string>
-    <string name="large_group_invite_warning_message">In groups of 150 or more members, additional invitations might not be delivered reliably.</string>
-    <string name="large_group_invite_confirm_message">In groups of 150 or more members, additional invitations might not be delivered reliably. You can still continue.</string>
+    <string name="large_group_invite_warning_message">In groups of 1000 or more members, additional invitations might not be delivered reliably.</string>
+    <string name="large_group_invite_confirm_message">In groups of 1000 or more members, additional invitations might not be delivered reliably. You can still continue.</string>
     <!-- @-mention composer picker (#414) -->
     <string name="mention_picker_title">Mention a member</string>
     <string name="mention_picker_member">Mention %1$s</string>
@@ -1273,15 +1273,11 @@
     <string name="toast_group_updated">Group updated</string>
     <string name="toast_couldnt_update_group">Couldn\'t update group</string>
     <string name="toast_group_image_uploaded_cleanup_failed">The new image was uploaded, but the old group image could not be cleared. Retry to finish the update.</string>
-    <string name="toast_invite_sent">Invite sent</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Invite sent, but couldn\'t add admin</string>
     <string name="toast_couldnt_add_members">Couldn\'t add members</string>
     <string name="toast_some_members_not_added">Some people weren’t added</string>
     <string name="group_members_not_added_count">People not added (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Couldn\'t add %1$s. They\'re already a member, or their signing key conflicts with an existing member.</string>
-    <string name="toast_invites_sent_to_groups">Invites sent to selected groups</string>
-    <string name="toast_invites_sent_to_groups_partial">Invites sent to some groups; some failed</string>
-    <string name="toast_invites_sent_to_groups_waited">Invites sent to some groups; the others wait for you to try again</string>
     <string name="toast_member_removed">Member removed</string>
     <string name="toast_couldnt_remove_member">Couldn\'t remove member</string>
     <string name="toast_group_roster_changed">Group membership changed. Review the group and try again.</string>
@@ -2184,7 +2180,6 @@
     <string name="mute_custom_time_title">Choose a time</string>
     <string name="mute_custom_future_error">Choose a time in the future.</string>
     <string name="mute_custom_selected">Muted until %1$s</string>
-    <string name="notify_for">Notify for</string>
     <string name="ok">OK</string>
     <string name="support">Support</string>
     <string name="app_font">App font</string>

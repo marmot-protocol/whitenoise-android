@@ -339,6 +339,22 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** A Settings page draw and route start only peek their scroll-driven capture inputs: scrolls never re-record. */
+    @Test
+    fun settingsPageCaptureInputsArePeekedWithoutObservation() {
+        val page = source("settings/SettingsPageMorph.kt").readText()
+        val capture = source("settings/SettingsPageMorphCapture.kt").readText()
+        listOf("draw", "begin").forEach { name ->
+            val body = page.functionBody(name)
+            assertTrue("$name must read capture inputs through peekCaptureInputs", "peekCaptureInputs()" in body)
+            assertFalse("$name must not observe capture inputs", "captureInputs?.invoke()" in body)
+        }
+        assertTrue(
+            "peeking must not subscribe the caller to scroll",
+            "Snapshot.withoutReadObservation { captureInputs?.invoke() }" in capture,
+        )
+    }
+
     /** Resolves a main UI source file relative to `ui/`. */
     private fun source(relativePath: String): File =
         listOf(

@@ -150,8 +150,15 @@ class AtomicAdminInviteTest {
                     AppText.Resource(R.string.toast_some_members_not_added),
                     fixture.state.currentPartialNotice()?.title,
                 )
+                // The lost reply never said whether the commit was published, so the result stays unconfirmed.
                 assertEquals(
-                    AppText.Resource(R.string.group_members_not_added_count, listOf(1)),
+                    AppText.Resource(
+                        R.string.invite_result_detail_lines,
+                        listOf(
+                            AppText.Resource(R.string.group_members_not_added_count, listOf(1)),
+                            AppText.Resource(R.string.toast_invitation_unconfirmed),
+                        ),
+                    ),
                     fixture.state.currentPartialNotice()?.detail,
                 )
                 assertNull(fixture.controller.lastMutationError)
@@ -160,6 +167,74 @@ class AtomicAdminInviteTest {
                 fixture.controller.onCleared()
             }
         }
+
+    /** A lost reply after a complete commit reports an unconfirmed invitation, never one that is sending (#2452). */
+    @Test
+    fun lostReplyAfterCompleteCommitIsReportedAsUnconfirmed() =
+        runTest {
+            val fixture = Fixture(loseReply = true)
+            try {
+                fixture.controller.refreshManagementState()
+                assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
+                assertInviteNotice(fixture, R.string.toast_invitation_unconfirmed, TransientNoticeKind.Information)
+            } finally {
+                fixture.controller.onCleared()
+            }
+        }
+
+    /** MDK's acceptance decides the immediate feedback; only a published commit is reported as sending (#2452). */
+    @Test
+    fun inviteFeedbackFollowsMdkAcceptanceDisposition() =
+        runTest {
+            val expected =
+                mapOf(
+                    SendAcceptDispositionFfi.PUBLISHED to
+                        (R.string.toast_invitation_sending to TransientNoticeKind.Confirmation),
+                    SendAcceptDispositionFfi.ACCEPTED_PENDING to
+                        (R.string.toast_invitation_queued to TransientNoticeKind.Information),
+                    SendAcceptDispositionFfi.COMPLETION_UNKNOWN to
+                        (R.string.toast_invitation_unconfirmed to TransientNoticeKind.Information),
+                )
+            for ((disposition, notice) in expected) {
+                val fixture = Fixture(disposition = disposition)
+                try {
+                    fixture.controller.refreshManagementState()
+                    assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
+                    assertInviteNotice(fixture, notice.first, notice.second)
+                } finally {
+                    fixture.controller.onCleared()
+                }
+            }
+        }
+
+    /** A partial invite whose commit is only queued keeps both the skipped people and the queued state. */
+    @Test
+    fun partialQueuedInviteKeepsSkippedPeopleAndQueuedState() =
+        runTest {
+            val fixture =
+                Fixture(unavailable = setOf(OTHER), disposition = SendAcceptDispositionFfi.ACCEPTED_PENDING)
+            try {
+                fixture.controller.refreshManagementState()
+                assertTrue(fixture.controller.inviteMembers(listOf(PEER, OTHER)))
+                val notice = fixture.state.currentPartialNotice()
+                assertEquals(AppText.Resource(R.string.toast_some_members_not_added), notice?.title)
+                val detail = notice?.detail as? AppText.Resource
+                assertEquals(R.string.invite_result_detail_lines, detail?.resId)
+                assertEquals(AppText.Resource(R.string.toast_invitation_queued), detail?.args?.last())
+            } finally {
+                fixture.controller.onCleared()
+            }
+        }
+
+    private fun assertInviteNotice(
+        fixture: Fixture,
+        titleRes: Int,
+        kind: TransientNoticeKind,
+    ) {
+        val notice = fixture.state.transientNotice
+        assertEquals(AppText.Resource(titleRes), notice?.title)
+        assertEquals(kind, notice?.kind)
+    }
 
     /** A roster published while the invite reply is in flight wins over that reply's membership and admin view. */
     @Test
@@ -293,6 +368,7 @@ class AtomicAdminInviteTest {
         private val failBeforeCommit: Boolean = false,
         private val rejection: Throwable? = null,
         private val unavailable: Set<String> = emptySet(),
+        private val disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
     ) {
         init {
             ShadowLog.clear()
@@ -359,7 +435,7 @@ class AtomicAdminInviteTest {
                 SendSummaryFfi(
                     1u,
                     emptyList(),
-                    SendAcceptDispositionFfi.PUBLISHED,
+                    disposition,
                     SendMaintenanceDispositionFfi.READY,
                 ).takeIf { selected.isNotEmpty() }
             val outcomes =
@@ -413,8 +489,8 @@ class AtomicAdminInviteTest {
                         emptyList(),
                         false,
                         false,
-                        emptyList(),
-                        null,
+                        disbandingBlockers = emptyList(),
+                        disbandRequest = null,
                     ),
                 )
             val management =

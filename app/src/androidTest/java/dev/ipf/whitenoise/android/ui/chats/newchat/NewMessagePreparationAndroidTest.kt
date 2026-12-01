@@ -59,7 +59,6 @@ class NewMessagePreparationAndroidTest {
                     queryState = TextFieldState(target.npub),
                     people = listOf(NewMessagePerson(target, target.npub, null)),
                     search = RecipientUserSearchState(),
-                    identifierQuery = true,
                     resolvingIdentifier = false,
                     connectQrEnabled = false,
                     creatingHex = null,

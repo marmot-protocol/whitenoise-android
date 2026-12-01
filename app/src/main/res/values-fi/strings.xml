@@ -428,8 +428,8 @@
     <string name="add_member">Lisää jäseniä</string>
     <string name="add_member_already_in_group">%1$s on jo tässä ryhmässä</string>
     <string name="large_group_invite_warning_title">Suuri ryhmä</string>
-    <string name="large_group_invite_warning_message">Ryhmissä, joissa on vähintään 150 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti.</string>
-    <string name="large_group_invite_confirm_message">Ryhmissä, joissa on vähintään 150 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti. Voit silti jatkaa.</string>
+    <string name="large_group_invite_warning_message">Ryhmissä, joissa on vähintään 1000 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti.</string>
+    <string name="large_group_invite_confirm_message">Ryhmissä, joissa on vähintään 1000 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti. Voit silti jatkaa.</string>
     <string name="mention_picker_title">Mainitse jäsen</string>
     <string name="mention_picker_member">Mainitse %1$s</string>
     <string name="mentioned_you">Sinut mainittiin</string>
@@ -1200,15 +1200,11 @@
     <string name="toast_group_updated">Ryhmä päivitetty</string>
     <string name="toast_couldnt_update_group">Ryhmää ei voitu päivittää</string>
     <string name="toast_group_image_uploaded_cleanup_failed">Uusi kuva lähetettiin, mutta vanhaa ryhmäkuvaa ei voitu poistaa. Viimeistele päivitys yrittämällä uudelleen.</string>
-    <string name="toast_invite_sent">Kutsu lähetetty</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Kutsu lähetetty, mutta ylläpitäjää ei voitu lisätä</string>
     <string name="toast_couldnt_add_members">Jäseniä ei voitu lisätä</string>
     <string name="toast_some_members_not_added">Joitakin henkilöitä ei lisätty</string>
     <string name="group_members_not_added_count">Lisäämättä jääneet henkilöt (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Käyttäjää %1$s ei voitu lisätä. Hän on jo jäsen, tai hänen allekirjoitusavaimensa on ristiriidassa nykyisen jäsenen avaimen kanssa.</string>
-    <string name="toast_invites_sent_to_groups">Kutsut lähetetty valittuihin ryhmiin</string>
-    <string name="toast_invites_sent_to_groups_partial">Kutsut lähetetty joihinkin ryhmiin, osa epäonnistui</string>
-    <string name="toast_invites_sent_to_groups_waited">Kutsut lähetetty joihinkin ryhmiin, muut odottavat uutta yritystä</string>
     <string name="toast_member_removed">Jäsen poistettu</string>
     <string name="toast_couldnt_remove_member">Jäsentä ei voitu poistaa</string>
     <string name="toast_group_roster_changed">Ryhmän jäsenyys muuttui. Tarkista ryhmä ja yritä uudelleen.</string>
@@ -2089,7 +2085,6 @@
     <string name="mute_custom_time_title">Valitse aika</string>
     <string name="mute_custom_future_error">Valitse tulevaisuudessa oleva aika.</string>
     <string name="mute_custom_selected">Mykistetty %1$s asti</string>
-    <string name="notify_for">Ilmoita</string>
     <string name="ok">OK</string>
     <string name="support">Tuki</string>
     <string name="app_font">Sovelluksen fontti</string>

@@ -4,27 +4,12 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "NotificationModeRow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
-        "anchor": "fun NotificationModeRow(",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "NotifyForDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
-        "anchor": "fun NotifyForDialog(",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
         "surface": "VibrationPatternDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
         "anchor": "fun VibrationPatternDialog(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "AXY-024"
         ]
       },
       {
@@ -32,7 +17,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
         "anchor": "fun VibrationPatternRow(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "AXY-024"
         ]
       }
     ],
@@ -53,6 +39,15 @@
         "test_ids": [
           "GRP-001",
           "NAV-011"
+        ]
+      },
+      {
+        "surface": "Vibration pattern preview button",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
+        "anchor": "R.string.preview_vibration_pattern",
+        "test_ids": [
+          "GRP-001",
+          "AXY-024"
         ]
       }
     ]

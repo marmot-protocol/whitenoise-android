@@ -131,7 +131,10 @@ internal fun <T> ChoiceDialog(
     )
 }
 
-/** Extends the shared choice row into the dialog content padding, leaving an 8 dp gutter. */
+/**
+ * Extends the shared choice row into the dialog content padding, leaving an 8 dp gutter. [trailing] is an optional
+ * separate action at the row's end, such as a preview button; it keeps its own target and label.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun WhiteNoiseDialogChoiceRow(
@@ -144,6 +147,7 @@ internal fun WhiteNoiseDialogChoiceRow(
     enabled: Boolean = true,
     accessibilityLabel: String? = null,
     highlightSelected: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         WhiteNoiseChoiceRow(
@@ -156,6 +160,7 @@ internal fun WhiteNoiseDialogChoiceRow(
             enabled = enabled,
             accessibilityLabel = accessibilityLabel,
             highlightSelected = highlightSelected,
+            trailing = trailing,
         )
     }
 }
@@ -163,6 +168,7 @@ internal fun WhiteNoiseDialogChoiceRow(
 /**
  * A rounded choice with wrapping text and one radio accessibility target across the whole row. [leading] is an
  * optional decorative cue drawn between the radio and the text, such as a language flag; it stays out of semantics.
+ * [trailing] is an optional separate action after the text, such as a preview button, with its own target and label.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -177,6 +183,7 @@ internal fun WhiteNoiseChoiceRow(
     accessibilityLabel: String? = null,
     highlightSelected: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier =
@@ -227,6 +234,7 @@ internal fun WhiteNoiseChoiceRow(
                 )
             }
         }
+        trailing?.invoke()
     }
 }
 

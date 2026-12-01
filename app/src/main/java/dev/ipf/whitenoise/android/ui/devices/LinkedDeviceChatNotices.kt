@@ -199,9 +199,8 @@ private fun rememberClosedChats(
     LaunchedEffect(account, kind, enabled) {
         if (!enabled) return@LaunchedEffect
         closed =
-            runCatchingCancellable { appState.marmotIo { chatsClosedToLinkedDevices(account) } }
+            runCatchingCancellable { appState.marmotIo { chatsClosedToLinkedDevices(account).size } }
                 .getOrNull()
-                ?.toInt()
     }
     return closed
 }
