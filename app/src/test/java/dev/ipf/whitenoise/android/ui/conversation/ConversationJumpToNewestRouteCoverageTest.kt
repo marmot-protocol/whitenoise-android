@@ -65,6 +65,7 @@ class ConversationJumpToNewestRouteCoverageTest {
     private val evidence = JumpRouteTailEvidence()
     private val originalTimeZone = TimeZone.getDefault()
 
+    /** Closes the live controller and restores the default time zone. */
     @After
     fun releaseFixture() {
         controller?.onCleared()
@@ -150,6 +151,7 @@ class ConversationJumpToNewestRouteCoverageTest {
             .isNotEmpty()
     }
 
+    /** Every node, merged or not, whose content description contains [label]. */
     private fun ComposeContentTestRule.onAllNodesWithContentDescriptionSubstring(label: String) =
         onAllNodes(hasContentDescription(label, substring = true), useUnmergedTree = true)
             .fetchSemanticsNodes(atLeastOneRootRequired = false)
@@ -285,6 +287,7 @@ class ConversationJumpToNewestRouteCoverageTest {
     }
 }
 
+/** Parses [text] as one paragraph with a soft break between its lines. */
 private fun jumpRouteParagraph(text: String): MarkdownDocumentFfi =
     MarkdownDocumentFfi(
         truncated = false,
@@ -302,12 +305,15 @@ private fun jumpRouteParagraph(text: String): MarkdownDocumentFfi =
         blankLinesBefore = ByteArray(0),
     )
 
+/** Keeps the latest viewport the screen reported, so a test can wait for a scroll mode. */
 private class JumpRouteTailEvidence : ConversationScrollEvidenceSink {
     var viewport: ConversationViewportEvidence? = null
 
+    /** Replaces the kept viewport with the newest one. */
     override fun onViewport(snapshot: ConversationViewportEvidence) {
         viewport = snapshot
     }
 
+    /** Scroll writes are not needed by these tests. */
     override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
 }
