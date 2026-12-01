@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.app.Notification
 import android.content.Intent
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,10 +99,50 @@ class NotificationInboundState(
                 savedState.get<Long>(PENDING_LINK_GENERATION_KEY) == routeGeneration
             }
 
+    /** The unfinished notification delivered after launch, while it still owns the latest route. */
+    internal val pendingNotificationTap: NotificationTarget?
+        get() =
+            savedState
+                .get<Bundle>(PENDING_NOTIFICATION_KEY)
+                ?.takeIf { it.getLong(NOTIFICATION_GENERATION_KEY, -1L) == routeGeneration }
+                ?.let {
+                    NotificationNavigation.parseTargetExtras(
+                        it.getString(NOTIFICATION_ACCOUNT_KEY),
+                        it.getString(NOTIFICATION_GROUP_KEY),
+                        it.getString(NOTIFICATION_MESSAGE_KEY),
+                        it.getString(NOTIFICATION_KIND_KEY),
+                    )
+                }
+
+    /** Saves only the accepted destination. Reply drafts and launcher capabilities stay in memory. */
+    internal fun rememberPendingNotificationTap(target: NotificationTarget) {
+        if (target.shortcutCapability != null) return
+        savedState[PENDING_NOTIFICATION_KEY] =
+            Bundle().apply {
+                putLong(NOTIFICATION_GENERATION_KEY, routeGeneration)
+                putString(NOTIFICATION_ACCOUNT_KEY, target.accountRef)
+                putString(NOTIFICATION_GROUP_KEY, target.groupIdHex)
+                putString(NOTIFICATION_MESSAGE_KEY, target.messageIdHex)
+                putString(NOTIFICATION_KIND_KEY, target.kind.name)
+            }
+    }
+
+    /** Retires the live and saved target when the shell acknowledges the current request. */
+    internal fun settleNotificationTap(
+        handledTarget: NotificationTarget,
+        handledRequestId: Long,
+    ): Boolean {
+        if (!inboundNotificationHandledMatchesCurrent(target, requestId, handledTarget, handledRequestId)) return false
+        target = null
+        savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        return true
+    }
+
     /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */
     override fun supersede() {
         routeGeneration += 1
         savedState[ROUTE_GENERATION_KEY] = routeGeneration
+        savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
     }
 
     /** Forgets [link] if it is the pending link, so a recreated Activity does not route the settled link again. */
@@ -140,6 +181,13 @@ private const val ROUTE_GENERATION_KEY = "inbound_route_generation"
 private const val PENDING_LINK_KEY = "inbound_pending_link"
 
 private const val PENDING_LINK_GENERATION_KEY = "inbound_pending_link_generation"
+
+private const val PENDING_NOTIFICATION_KEY = "inbound_pending_notification"
+private const val NOTIFICATION_GENERATION_KEY = "generation"
+private const val NOTIFICATION_ACCOUNT_KEY = "account"
+private const val NOTIFICATION_GROUP_KEY = "group"
+private const val NOTIFICATION_MESSAGE_KEY = "message"
+private const val NOTIFICATION_KIND_KEY = "kind"
 
 internal const val NOTIFICATION_BOUND_ROUTE_QUERY = "bound"
 

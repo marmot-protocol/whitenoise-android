@@ -2,9 +2,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
 import android.os.Looper
-import android.os.Parcel
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -508,27 +506,7 @@ class ShellIntentReplayContractTest {
     private fun restoreAfterProcessDeath(
         activity: ActivityController<MainActivity>,
         launch: Intent,
-    ): ActivityController<MainActivity> {
-        val saved = Bundle()
-        activity.pause().stop()
-        activity.saveInstanceState(saved)
-        activity.destroy()
-        ApplicationProvider.getApplicationContext<WhiteNoiseApplication>().mainShellProcessState.release()
-        val restoredState =
-            Parcel.obtain().run {
-                try {
-                    writeBundle(saved)
-                    setDataPosition(0)
-                    requireNotNull(readBundle(MainActivity::class.java.classLoader))
-                } finally {
-                    recycle()
-                }
-            }
-        return Robolectric
-            .buildActivity(MainActivity::class.java, Intent(launch))
-            .setup(restoredState)
-            .also { liveActivities += it }
-    }
+    ): ActivityController<MainActivity> = restoreShellAfterProcessDeath(activity, launch).also { liveActivities += it }
 
     private fun inboundState(activity: ActivityController<MainActivity>): NotificationInboundState =
         ViewModelProvider(activity.get())[NotificationInboundState::class.java]
