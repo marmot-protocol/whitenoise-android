@@ -16,6 +16,7 @@ internal fun File.motionOwnerSource(): String {
                     "ConversationReadAloudFollow.kt",
                     "ConversationBodyExpansionPosition.kt",
                     "ConversationUnreadMentionJump.kt",
+                    "ConversationSearchMatches.kt",
                 )
             "ChatsScreen.kt" ->
                 listOf(
