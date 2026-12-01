@@ -7,14 +7,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -87,7 +91,7 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
     }
 
     /** Semantic long press exposes only the activity's supported menu actions. */
-    @Test fun accessibleMenuAndChipToggleUseNativeReactionTarget() {
+    @Test fun accessibleMenuReactsOnNativeActivityTarget() {
         val item = render()
         openMenu()
         composeRule.onNodeWithText("Delete for me").assertExists()
@@ -97,9 +101,7 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
         settle()
         composeRule.waitUntil { recordedCalls().any { it.first == "reactToMessage" } }
-        composeRule.onNodeWithTag("$REACTION_PILL_TEST_TAG:0").assertIsSelected().performClick()
-        settle()
-        assertMatchingRemoval(item)
+        composeRule.onNodeWithTag("$REACTION_PILL_TEST_TAG:0").assertIsSelected()
         assertEquals(
             listOf("personal", item.record.groupIdHex, item.record.messageIdHex, "👍"),
             recordedCalls().single { it.first == "reactToMessage" }.second.take(4),
@@ -137,7 +139,8 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
         val item = render()
         openMenu()
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
-        composeRule.onNodeWithTag("$REACTION_PILL_TEST_TAG:0").performClick()
+        openMenu()
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
         settle()
         composeRule.waitUntil { pollController.reactions[item.record.messageIdHex].isNullOrEmpty() }
         val mutations = setOf("reactToMessage", "unreactFromMessageMatching")
@@ -172,30 +175,53 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
         composeRule.waitUntil { recordedCalls().any { it.first == "reactToMessage" } }
         stubPublishedReactionDetails(item, "👍")
         composeRule.runOnIdle { readOnly.value = true }
-        composeRule.onNodeWithTag("$REACTION_PILL_TEST_TAG:0").performClick()
+        composeRule
+            .onNodeWithTag("$REACTION_PILL_TEST_TAG:0")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+            .performClick()
         awaitDetailsText("You")
         composeRule.onNodeWithText("Tap to remove").assertDoesNotExist()
         assertEquals(1, recordedCalls().count { it.first == "reactToMessage" })
         assertTrue(recordedCalls().none { it.first == "unreactFromMessageMatching" })
     }
 
-    /** Long press keeps the ordinary reactor sheet and its own-reaction removal behavior. */
-    @Test fun chipLongPressOpensDetailsAndRemovesOwnReaction() {
+    /** A tap opens the reactor sheet, which keeps the own-reaction removal; the tap itself never mutates. */
+    @Test fun chipTapOpensDetailsAndRemovesOwnReaction() {
         val item = render()
         openMenu()
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
         settle()
         composeRule.waitUntil { recordedCalls().any { it.first == "reactToMessage" } }
         stubPublishedReactionDetails(item, "👍")
-        composeRule
-            .onNodeWithTag("$REACTION_PILL_TEST_TAG:0")
-            .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        composeRule.onNodeWithTag("$REACTION_PILL_TEST_TAG:0").performClick()
         awaitDetailsText("Tap to remove")
+        settle()
+        assertTrue(recordedCalls().none { it.first == "unreactFromMessageMatching" })
         composeRule.onNodeWithText("Tap to remove").performClick()
         composeRule.onNodeWithText("Tap to remove").assertDoesNotExist()
         assertTrue(recordedCalls().none { it.first == "unreactFromMessageMatching" })
         settle()
         assertMatchingRemoval(item)
+    }
+
+    /** Holding a chip opens the activity's emoji picker without the reactor sheet; only a pick mutates. */
+    @Test fun chipHoldOpensPickerWithoutDetails() {
+        val item = render()
+        openMenu()
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
+        settle()
+        composeRule.waitUntil { recordedCalls().any { it.first == "reactToMessage" } }
+        stubPublishedReactionDetails(item, "👍")
+        composeRule.onNodeWithTag("$REACTION_PILL_TEST_TAG:0").performTouchInput { longClick() }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("😀").fetchSemanticsNodes().size == 1 }
+        settle()
+        composeRule.onNodeWithText("Tap to remove").assertDoesNotExist()
+        assertEquals(1, recordedCalls().count { it.first == "reactToMessage" })
+        composeRule.onNodeWithText("😀").performClick()
+        settle()
+        composeRule.waitUntil { recordedCalls().count { it.first == "reactToMessage" } == 2 }
+        assertEquals("😀", recordedCalls().last { it.first == "reactToMessage" }.second[3])
+        assertTrue(recordedCalls().none { it.first == "unreactFromMessageMatching" })
     }
 
     /** Deleted and invalidated projections remove the reaction hit targets immediately. */
@@ -286,7 +312,7 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
         }
     }
 
-    /** Both a chip tap and the details action retract the emoji on the original group activity. */
+    /** The details action retracts the emoji on the original group activity. */
     private fun assertMatchingRemoval(item: TimelineMessage) {
         composeRule.waitUntil { recordedCalls().any { it.first == "unreactFromMessageMatching" } }
         assertEquals(

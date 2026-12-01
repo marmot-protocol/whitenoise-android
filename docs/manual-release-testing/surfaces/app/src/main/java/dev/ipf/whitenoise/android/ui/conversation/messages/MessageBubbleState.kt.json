@@ -46,6 +46,15 @@
         "test_ids": [
           "MSG-010"
         ]
+      },
+      {
+        "surface": "Reactor sheet opens on a requested emoji filter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleState.kt",
+        "anchor": "fun openReactionDetails(",
+        "test_ids": [
+          "MSG-005",
+          "MSG-052"
+        ]
       }
     ],
     "composable_surfaces": [

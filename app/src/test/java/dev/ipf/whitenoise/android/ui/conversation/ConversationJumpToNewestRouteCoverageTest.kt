@@ -1,0 +1,313 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import android.content.Context
+import android.provider.Settings
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
+import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.awaitConversationCondition
+import dev.ipf.whitenoise.android.state.chatRow
+import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
+import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+/**
+ * Drives the production conversation route frame by frame and records every frame on which Jump to newest is in the
+ * tree. A reader who never scrolled away from the newest message must not see it at all, whatever the send, the
+ * engine's confirmation or an arriving message does to the list in between.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationJumpToNewestRouteCoverageTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private var controller: ConversationController? = null
+    private var timeline: ScriptedConversationTimelineSubscription? = null
+    private var publishCount = 0
+    private val history = mutableListOf<TimelineMessageRecordFfi>()
+    private val evidence = JumpRouteTailEvidence()
+    private val originalTimeZone = TimeZone.getDefault()
+
+    @After
+    fun releaseFixture() {
+        controller?.onCleared()
+        TimeZone.setDefault(originalTimeZone)
+    }
+
+    /** A one-line send reveals itself at the tail without the control. */
+    @Test
+    fun sendingOneLineNeverShowsJumpToNewest() {
+        val context = mountAtLiveTail()
+        val shown = framesShowingJump { sendDraft(context, "One line") }
+        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+    }
+
+    /** A draft that wraps over several lines grows the tail row without the control. */
+    @Test
+    fun sendingAMultiLineDraftNeverShowsJumpToNewest() {
+        val context = mountAtLiveTail()
+        val shown = framesShowingJump { sendDraft(context, "First\nsecond\nthird\nfourth\nfifth") }
+        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+    }
+
+    /** The engine replacing a pending send with its confirmed record keeps the control hidden. */
+    @Test
+    fun theEngineConfirmingASendNeverShowsJumpToNewest() {
+        val context = mountAtLiveTail()
+        sendDraft(context, "Confirmed")
+        settle(60)
+        val shown =
+            framesShowingJump {
+                emitLatest(sentRecord("c1".repeat(32), "Confirmed"))
+            }
+        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+    }
+
+    /** A short incoming message joins the tail the reader follows without the control. */
+    @Test
+    fun anIncomingMessageAtTheTailNeverShowsJumpToNewest() {
+        mountAtLiveTail()
+        val shown =
+            framesShowingJump {
+                emitLatest(timelineRecord("d1".repeat(32), 200uL, "Hello from a friend"))
+            }
+        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+    }
+
+    /** A second send while the first is still revealing keeps the control hidden throughout. */
+    @Test
+    fun twoQuickSendsNeverShowJumpToNewest() {
+        val context = mountAtLiveTail()
+        val shown =
+            framesShowingJump {
+                sendDraft(context, "Quick one", settleFrames = 2)
+                sendDraft(context, "Quick two", settleFrames = 0)
+            }
+        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+    }
+
+    /** Runs [action], then advances [frames] frames, returning the frame numbers on which the control was present. */
+    private fun framesShowingJump(
+        frames: Int = 90,
+        action: () -> Unit,
+    ): List<Int> {
+        val shown = mutableListOf<Int>()
+        observer = { frame -> if (jumpShown()) shown += frame }
+        try {
+            action()
+            settle(frames)
+        } finally {
+            observer = null
+        }
+        return shown.distinct()
+    }
+
+    private var observer: ((Int) -> Unit)? = null
+    private var frameCounter = 0
+
+    /** True while any node's content description includes the Jump to newest label. */
+    private fun jumpShown(): Boolean {
+        val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.jump_to_newest)
+        return composeRule
+            .onAllNodesWithContentDescriptionSubstring(label)
+            .isNotEmpty()
+    }
+
+    private fun ComposeContentTestRule.onAllNodesWithContentDescriptionSubstring(label: String) =
+        onAllNodes(hasContentDescription(label, substring = true), useUnmergedTree = true)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+
+    /** Types [text] into the composer and presses Send, then waits for the scripted publisher to accept it. */
+    private fun sendDraft(
+        context: Context,
+        text: String,
+        settleFrames: Int = 0,
+    ) {
+        composeRule.onNode(hasSetTextAction()).performTextReplacement(text)
+        settle(3)
+        val expected = publishCount + 1
+        composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+        awaitConversationCondition { publishCount == expected }
+        settle(settleFrames)
+    }
+
+    /** Delivers a live window holding the history plus [record] as its newest row. */
+    private fun emitLatest(record: TimelineMessageRecordFfi) {
+        history += record
+        checkNotNull(timeline).emitWindow(timelinePage(*history.toTypedArray()))
+    }
+
+    /** A record the engine reports for this account's own send. */
+    private fun sentRecord(
+        id: String,
+        text: String,
+    ): TimelineMessageRecordFfi = timelineRecord(id, 150uL, text).copy(direction = "sent")
+
+    /** Mounts the live route with motion on and settles it at its live tail. */
+    private fun mountAtLiveTail(): Context {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val conversation = createConversation()
+        mount(conversation, evidence)
+        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) { evidence.viewport?.mode is ConversationScrollMode.FollowingTail }
+        composeRule.mainClock.autoAdvance = false
+        settle(30)
+        check(!jumpShown()) { "Jump to newest shown before the test acted" }
+        return context
+    }
+
+    /** Advances [frames] frames, drawing each one and reporting it to the active frame observer. */
+    private fun settle(frames: Int) {
+        repeat(frames) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.onRoot().captureToImage()
+            observer?.invoke(frameCounter)
+            frameCounter++
+        }
+    }
+
+    /** Builds a live controller over 60 history rows whose scripted publisher accepts every send as pending. */
+    private fun createConversation(): ConversationController {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        history +=
+            List(60) { index ->
+                timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong(), "History $index")
+            }
+        val scripted = ScriptedConversationTimelineSubscription(timelinePage(*history.toTypedArray()))
+        timeline = scripted
+        val subscriptions = ScriptedConversationLiveSubscriptions(listOf(scripted), conversationTimelineTestGroup())
+        val appState = conversationTimelineTestAppState(subscriptions.subscriptions)
+        appState.draftStore.set(
+            ConversationTimelineTestIds.ACCOUNT_REF,
+            ConversationTimelineTestIds.GROUP_ID,
+            TextFieldValue(""),
+        )
+        val conversation =
+            ConversationController(
+                appState = appState,
+                initialGroup = conversationTimelineTestGroup(),
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                startOnConstruction = true,
+                markdownParser = { text -> jumpRouteParagraph(text) },
+                clockMillis = { 1_672_531_260_000L },
+                textPublisher = { _, _, _, _ ->
+                    publishCount++
+                    SendSummaryFfi(
+                        published = 0u,
+                        messageIds = listOf("c$publishCount".repeat(32)),
+                        acceptDisposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
+                        maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
+                    )
+                },
+            )
+        controller = conversation
+        awaitConversationCondition { conversation.timeline.size == history.size }
+        return conversation
+    }
+
+    /** Mounts the production conversation screen, read up to its newest row, with [evidence] installed. */
+    private fun mount(
+        conversation: ConversationController,
+        evidence: JumpRouteTailEvidence,
+    ) {
+        val group = conversationTimelineTestGroup()
+        val latest = conversation.timeline.last().record
+        val projection =
+            chatRow(group.groupIdHex).copy(
+                groupName = group.name,
+                lastMessage = null,
+                unreadCount = 0uL,
+                hasUnread = false,
+                firstUnreadMessageIdHex = null,
+                lastReadMessageIdHex = latest.messageIdHex,
+                lastReadTimelineAt = latest.recordedAt,
+            )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConversationScrollEvidenceSink provides evidence) {
+                WhiteNoiseTheme {
+                    ConversationScreen(
+                        appState = conversation.appState,
+                        chat =
+                            ChatListItem(
+                                group = group,
+                                latest = null,
+                                otherMemberAccount = null,
+                                memberCount = 1,
+                                memberSnapshot = conversationTimelineMemberSnapshot(),
+                                projection = projection,
+                            ),
+                        controller = conversation,
+                        onBack = {},
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun jumpRouteParagraph(text: String): MarkdownDocumentFfi =
+    MarkdownDocumentFfi(
+        truncated = false,
+        blocks =
+            listOf(
+                MarkdownBlockFfi.Paragraph(
+                    text.split('\n').flatMapIndexed { index, line ->
+                        buildList {
+                            if (index > 0) add(MarkdownInlineFfi.SoftBreak)
+                            add(MarkdownInlineFfi.Text(line))
+                        }
+                    },
+                ),
+            ),
+        blankLinesBefore = ByteArray(0),
+    )
+
+private class JumpRouteTailEvidence : ConversationScrollEvidenceSink {
+    var viewport: ConversationViewportEvidence? = null
+
+    override fun onViewport(snapshot: ConversationViewportEvidence) {
+        viewport = snapshot
+    }
+
+    override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
+}

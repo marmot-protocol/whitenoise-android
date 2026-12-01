@@ -576,6 +576,8 @@ internal fun ConversationScreen(
         remember(controller, listState) {
             ConversationPostInitialReanchorGate()
         }
+    val viewportRestorationOwner =
+        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
     val bottomChromeHeightObserver =
         remember(chat.id) {
             ConversationBottomChromeHeightObserver()
@@ -1198,7 +1200,7 @@ internal fun ConversationScreen(
         navigationState.cancelForReaderScroll()
         navigationState.targetHighlight.clear()
         readAloudFollow.suspendForDirectDrag()
-        scrollCoordinator.onUserGestureStarted(currentScrollAnchor())
+        viewportRestorationOwner.onReaderGestureStarted(currentScrollAnchor())
         controller.onOlderPagingGestureStarted()
     }
 
@@ -2397,8 +2399,6 @@ internal fun ConversationScreen(
         )
     }
     foregroundRestoreEffects()
-    val viewportRestorationOwner =
-        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
 
     /** Binds viewport restoration to its owner and the transcript geometry. */
     @Composable
@@ -4333,9 +4333,7 @@ internal fun ConversationScreen(
                                                 },
                                             )
                                         }
-                                        // Jump-to-mention chip: tap visits the oldest unread
-                                        // mention and marks it read, so the count steps down.
-                                        // The chip keeps its last count while it shrinks away instead of showing 0.
+                                        // Mention chip: opens the oldest unread mention; keeps its count as it shrinks.
                                         val shownMentionCount = remember { IntArray(1) }
                                         if (unreadMentionCount > 0) shownMentionCount[0] = unreadMentionCount
                                         val showMentionJump = !selectionMode && unreadMentionCount > 0
@@ -4349,6 +4347,8 @@ internal fun ConversationScreen(
                                                 nearBottom = nearBottom,
                                                 hasMoreAfterTimeline = controller.hasMoreAfterTimeline,
                                                 scrollCoordinator = scrollCoordinator,
+                                                restingOnPlacedNewest =
+                                                    viewportRestorationOwner.restsOnPlacedNewest(renderedTimeline),
                                             )
                                         ConversationNavigationControl(visible = !selectionMode && showNewestJump) {
                                             ConversationJumpToNewestButton(
