@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
@@ -50,8 +49,9 @@ internal fun agentWaitingItems(items: List<AgentItem>): List<AgentItem> =
 
 /**
  * The waiting approvals and questions the viewer may answer, from the rows MDK has loaded into the timeline (a
- * bounded window, thread rows included), not the whole chat. Rights come from each agent's latest session; until they
- * are read nothing shows.
+ * bounded window, thread rows included), not the whole chat. Rights come from each agent's latest session as MDK reads
+ * it, or its newest loaded session row when that read fails; nothing shows until the read ends, nor for an agent with
+ * no session.
  */
 @Composable
 internal fun rememberAgentWaitingItems(
@@ -64,8 +64,8 @@ internal fun rememberAgentWaitingItems(
     val group = controller.group.groupIdHex
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
     // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
-    val sessionRows = remember(timeline, agents) { timeline.loadedSessionRows(agents) }
-    val sessions by produceState<List<AgentItem>?>(null, waiting, sessionRows, account, group) {
+    val loadedSessions = remember(timeline, agents) { timeline.loadedSessionItems(agents) }
+    val sessions by produceState<List<AgentItem>?>(null, waiting, loadedSessions, account, group) {
         value =
             if (waiting.isEmpty() || account == null) {
                 emptyList()
@@ -74,7 +74,10 @@ internal fun rememberAgentWaitingItems(
             }
     }
     val viewer = controller.conversationAccountIdHex
-    return remember(waiting, sessions) { sessions?.let { agentWaitingForViewer(waiting, it, viewer) }.orEmpty() }
+    // The read's sessions come last, so they win over loaded rows; a failed read leaves only sessions seen in the chat.
+    return remember(waiting, sessions, loadedSessions) {
+        sessions?.let { agentWaitingForViewer(waiting, loadedSessions + it, viewer) }.orEmpty()
+    }
 }
 
 /**
@@ -96,12 +99,14 @@ internal fun agentWaitingForViewer(
         }
     }
 
-/** The usable session rows of [agents] among these timeline rows, which change when a session gets a new version. */
-private fun List<TimelineMessage>.loadedSessionRows(agents: List<String>): List<TimelineMessageRecordFfi> =
+/** The usable session items of [agents] among these timeline rows, which change when a session gets a new version. */
+private fun List<TimelineMessage>.loadedSessionItems(agents: List<String>): List<AgentItem> =
     mapNotNull { row ->
-        row.projected?.takeIf { projected ->
-            projected.isUsableAgentItem("session") && agents.any { it.equals(row.record.sender, ignoreCase = true) }
-        }
+        val projected = row.projected
+        val usable =
+            projected?.isUsableAgentItem("session") == true &&
+                agents.any { it.equals(row.record.sender, ignoreCase = true) }
+        if (usable) AgentItemReader.read(row.record, projected) else null
     }
 
 /** The usable approval and question rows among these timeline rows, read as items and kept if still waiting. */
