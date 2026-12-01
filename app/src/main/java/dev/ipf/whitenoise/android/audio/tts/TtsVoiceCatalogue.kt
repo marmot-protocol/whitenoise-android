@@ -109,10 +109,8 @@ class ConnectedTtsVoiceCatalogue(
      * catalogue is still active and no other check installed one first, otherwise it is closed off the caller's thread.
      */
     private fun currentOrConnect(): CatalogueConnection? {
-        synchronized(lock) {
-            if (released) return null
-            connection?.let { return it }
-        }
+        // Release clears the connection, so a released catalogue returns null here.
+        synchronized(lock) { if (released || connection != null) return connection }
         val fresh = connect()
         val installed = synchronized(lock) { if (released) null else connection ?: fresh.also { connection = it } }
         if (installed !== fresh) closeOn.execute(fresh::close)
