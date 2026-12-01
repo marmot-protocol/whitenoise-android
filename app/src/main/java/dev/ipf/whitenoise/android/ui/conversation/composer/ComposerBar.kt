@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,10 +23,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -881,7 +884,13 @@ internal fun ComposerBar(
     val emojiPaneMoving by remember(renderedEmojiPaneHeight, targetPaneHeight) {
         derivedStateOf { renderedEmojiPaneHeight() != targetPaneHeight }
     }
-    BoxWithConstraints(modifier.fillMaxWidth().onSizeChanged { lastMeasuredHeight = it.height }) {
+    // Consume side navigation insets before using these constraints to measure the editor width.
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .onSizeChanged { lastMeasuredHeight = it.height }
+            .windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Horizontal)),
+    ) {
         val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
         val appliesImePadding = composerBottomClusterAppliesImePadding(showEmojiPane = showEmojiPane)
         val bottomInset =
@@ -964,6 +973,7 @@ internal fun ComposerBar(
         val forceAcceptedGeometrySnap = textState.collapsedBySend && !animatedSendCollapse
         val renderedMotionGeneration = textState.contentGeneration
         val renderedMotionValue = textFieldValue
+        // Read the measured automatic height in composition only while a transition needs its destination.
         val transitionTargetHeightPx =
             if (composerHeightTransitionActive || forceAcceptedGeometrySnap) {
                 requestedComposerHeightPx(maximumComposerHeightPx)
@@ -1661,8 +1671,8 @@ internal fun ComposerBar(
                             val reviewedClip = voiceReviewClip
                             if (reviewedClip != null) voiceReview?.send(reviewedClip) else submitMessage()
                         },
-                        geometryTransitionActive =
-                            composerHeightDragActive || composerHeightTransitionActive || emojiPaneMoving,
+                        geometryTransitionActive = composerHeightDragActive || composerHeightTransitionActive,
+                        inputPaneMoving = emojiPaneMoving,
                         geometryAvailableHeight = maximumComposerHeight,
                         expansionMode = composerExpansion.mode,
                         onExpansionToggle = {

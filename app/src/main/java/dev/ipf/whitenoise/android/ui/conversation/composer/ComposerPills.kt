@@ -278,7 +278,7 @@ internal fun ComposerPill(
     multilineControlsSuppressed: Boolean = false,
     // The owning bar controls pointer-rate resize and its discrete height animation.
     geometryTransitionActive: Boolean = false,
-    // Available owner bounds also change with IME/window reflow without a stored expansion change.
+    inputPaneMoving: Boolean = false,
     geometryAvailableHeight: Dp = Dp.Unspecified,
     // Back has asked the keyboard to hide: the editing row collapses now, in the
     // same frame, instead of waiting for focus to clear once the IME inset lands.
@@ -846,15 +846,15 @@ internal fun ComposerPill(
                 animatedTextHeight.value.coerceIn(bounds) == textHeightTarget.coerceIn(bounds)
         }
     }
-    // Text content and natural height are not admission owners. A manual viewport does not use the
-    // text animation, and automatic overflow clips it: only a change to rendered height revokes admission.
+    // Gate draft navigation while the viewport moves, even when the editor is wrapping its contents.
+    val draftViewportMoving = geometryTransitionActive || inputPaneMoving
     val draftTopGeometryState =
         remember(
             scrollOwnerKey,
             editingTarget,
             expansionTarget,
             targetDictationControlWidth,
-            geometryTransitionActive,
+            draftViewportMoving,
             geometryAvailableHeight,
             compactMeasurementWidth,
             compactOuterEndInset,
@@ -879,7 +879,7 @@ internal fun ComposerPill(
     val showDraftTop =
         toolbar == null &&
             textFieldValue.text.isNotEmpty() &&
-            !geometryTransitionActive &&
+            !draftViewportMoving &&
             textHeightGeometrySettled &&
             draftTopGeometrySettled &&
             draftStartOffscreen &&
@@ -982,7 +982,7 @@ internal fun ComposerPill(
     }
     LaunchedEffect(
         draftTopGeometryState,
-        geometryTransitionActive,
+        draftViewportMoving,
         geometryAvailableHeight,
         transformedText,
         textFieldValue.text,
@@ -1004,7 +1004,7 @@ internal fun ComposerPill(
     ) {
         /** Admits navigation only after the owner geometry and the current draft layout reach their endpoints. */
         fun layoutSettled(): Boolean =
-            !geometryTransitionActive &&
+            !draftViewportMoving &&
                 textHeightGeometrySettled &&
                 editingProgress.value == editingTarget &&
                 expansionProgress.value == expansionTarget &&
@@ -1037,7 +1037,7 @@ internal fun ComposerPill(
             draftTopGeometrySettled = true
         }
     }
-    val draftJumpLayoutSettled = draftTopGeometrySettled && textHeightGeometrySettled && !geometryTransitionActive
+    val draftJumpLayoutSettled = draftTopGeometrySettled && textHeightGeometrySettled && !draftViewportMoving
     LaunchedEffect(
         scrollOwnerKey,
         textFieldValue.text.isEmpty(),

@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.EMOJI_PICKER_GRID_TEST_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
@@ -130,21 +131,25 @@ class ConversationImeMotionRecompositionTest {
         assertTrue("The tracer never saw the composer on mount", mountCounts.keys.any { COMPOSER_SOURCE in it })
         composeRule.mainClock.autoAdvance = false
         settleCompositions()
-
-        composeRule.onNodeWithTag("composer.shortcut.emoji", useUnmergedTree = true).performClick()
-        assertQuietEmojiGlide("opening")
-        composeRule.mainClock.advanceTimeBy(ANIMATION_MS * 2)
-        settleCompositions()
-
-        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        assertQuietEmojiGlide("closing")
+        assertQuietEmojiGlide("opening") {
+            composeRule.onNodeWithTag("composer.shortcut.emoji", useUnmergedTree = true).performClick()
+        }
+        assertQuietEmojiGlide("closing") {
+            composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        }
     }
 
     /** Counts mid-glide composition only after the action and checks that the real grid moved. */
-    private fun assertQuietEmojiGlide(phase: String) {
+    private fun assertQuietEmojiGlide(
+        phase: String,
+        changePaneVisibility: () -> Unit,
+    ) {
+        val startingPillHeight = composerPillHeight()
+        changePaneVisibility()
         repeat(4) { advanceEmojiFrame() }
         val traceCounts = mutableMapOf<String, Int>()
         val heights = mutableSetOf<Float>()
+        val pillHeights = mutableSetOf<Float>()
         countCompositions(traceCounts) {
             repeat(8) {
                 advanceEmojiFrame()
@@ -154,12 +159,26 @@ class ConversationImeMotionRecompositionTest {
                     .singleOrNull()
                     ?.boundsInWindow
                     ?.height ?: 0f
+                pillHeights += composerPillHeight()
             }
         }
         assertTrue("Emoji $phase missed intermediate layout frames: $heights", heights.size >= 4)
         val composerScopes = traceCounts.filterKeys { COMPOSER_SOURCE in it }
         assertTrue("Emoji $phase recomposed the composer: $composerScopes", composerScopes.isEmpty())
+        composeRule.mainClock.advanceTimeBy(ANIMATION_MS * 2)
+        settleCompositions()
+        val settledPillHeight = composerPillHeight()
+        assertTrue(
+            "Emoji $phase stretched the empty composer beyond both endpoints: $pillHeights",
+            pillHeights.all { it <= maxOf(startingPillHeight, settledPillHeight) },
+        )
     }
+
+    private fun composerPillHeight(): Float =
+        composeRule
+            .onNodeWithTag(COMPOSER_PILL_SURFACE_TAG)
+            .fetchSemanticsNode()
+            .boundsInWindow.height
 
     /** Renders one manually clocked emoji animation frame. */
     private fun advanceEmojiFrame() {
