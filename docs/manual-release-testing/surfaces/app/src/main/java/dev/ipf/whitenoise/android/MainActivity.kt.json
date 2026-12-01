@@ -81,6 +81,14 @@
         "test_ids": [
           "SYS-006"
         ]
+      },
+      {
+        "surface": "Restored launch intent routes only while its route was saved pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "launchReplay.attach(savedStateRegistry, savedInstanceState)",
+        "test_ids": [
+          "NTF-063"
+        ]
       }
     ]
   },

@@ -354,6 +354,8 @@ internal class ReturnFixture(
     private val beforeTimelineOpen: suspend (Int) -> Unit = {},
     /** Runs on the native IO thread before each chat-row read answers; a test blocks here to keep a lookup reading. */
     private val beforeChatListRow: (groupIdHex: String) -> Unit = {},
+    /** Whether an account holds a chat; by default every account holds every row's chat. */
+    private val holdsChat: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
 ) {
     val unreadSnapshotReads = AtomicInteger()
     val avatarReads = AtomicInteger()
@@ -463,7 +465,7 @@ internal class ReturnFixture(
                 "chatListRow" -> {
                     val groupIdHex = args?.getOrNull(1) as String
                     beforeChatListRow(groupIdHex)
-                    rows.first { it.groupIdHex == groupIdHex }
+                    rows.first { it.groupIdHex == groupIdHex }.takeIf { holdsChat(args[0] as String, groupIdHex) }
                 }
                 "readAvatarAssets" -> {
                     avatarReads.incrementAndGet()

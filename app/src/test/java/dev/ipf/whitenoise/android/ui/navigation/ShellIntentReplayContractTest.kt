@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
+import android.os.Parcel
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -11,8 +13,10 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
@@ -20,11 +24,17 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.MainActivity
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationNavigation
+import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
+import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
+import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
@@ -35,6 +45,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,14 +65,19 @@ import java.util.concurrent.atomic.AtomicInteger
  * Contract 7, third rule: a notification tap or an inbound share is a one-shot request. Once it has been handled,
  * recreating the production Activity must not route it a second time.
  *
- * Only Activity recreation is pinned here. After a real process death the platform re-delivers the task's original
- * launch intent and the process starts with empty app state, which a Robolectric host cannot reproduce faithfully.
+ * After a real process death the platform hands the task's original launch intent back to a new Activity with the
+ * saved state and no retained ViewModels (#4509). A Robolectric host cannot kill its process, so
+ * [restoreAfterProcessDeath] models it: it saves the state, destroys the Activity and its ViewModels, releases the
+ * process-owned shell state and creates a new Activity from that state and the original launch intent. App state
+ * outlives it, so the tests compare route generations and presentation IDs across the boundary.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi", application = ContractShellTestApplication::class)
 class ShellIntentReplayContractTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    private val liveActivities = mutableListOf<ActivityController<MainActivity>>()
 
     @Test
     fun personalBrowserInviteSurvivesOnboardingRecreationAndIsConsumedOnce() {
@@ -199,6 +215,207 @@ class ShellIntentReplayContractTest {
     }
 
     /**
+     * A share that launched the task and whose encrypted restore token was not saved yet, here because the host cannot
+     * persist its payload, is restored from the launch intent after process death. Once acknowledged, a later process
+     * death does not parse it again (#4509).
+     */
+    @Test
+    fun aLaunchShareWithoutASavedRestoreTokenIsRestoredOnceAfterProcessDeath() {
+        val share =
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .setAction(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, SHARED_TEXT)
+        withLaunchedActivity(share) { activity, _ ->
+            assertNotNull("the launch share is parsed", activity.get().pendingInboundShareRequestForTest)
+
+            val restored = restoreAfterProcessDeath(activity, share)
+            repeat(SETTLE_ROUNDS) { settle() }
+            val request = requireNotNull(restored.get().pendingInboundShareRequestForTest) { "the share was lost" }
+            assertEquals(SHARED_TEXT, request.payload.text)
+            restored.get().acknowledgeInboundShareForTest(request.requestId)
+
+            val again = restoreAfterProcessDeath(restored, share)
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertNull("the acknowledged share is not parsed again", again.get().pendingInboundShareRequestForTest)
+        }
+    }
+
+    /**
+     * A notification tap that launched the task and was handled long ago is not routed again after process death,
+     * although Android hands its intent back to the restored Activity (#4509).
+     */
+    @Test
+    fun aHandledLaunchNotificationTapIsNotRoutedAgainAfterProcessDeath() {
+        val launch = notificationTapIntent()
+        withLaunchedActivity(launch) { activity, fixture ->
+            val process = (activity.get().application as WhiteNoiseApplication).mainShellProcessState
+            awaitCondition { process.selectedChat.value?.id == fixture.target.groupIdHex }
+            Espresso.pressBack()
+            awaitCondition { process.selectedChat.value == null && rowShown(fixture) }
+            val generation = inboundState(activity).routeGeneration
+
+            val restored = restoreAfterProcessDeath(activity, launch)
+            awaitCondition { rowShown(fixture) }
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            assertEquals("the restored tap is not a new route", generation, inboundState(restored).routeGeneration)
+            assertNull("the handled tap must not select its chat again", process.selectedChat.value)
+            assertFalse("the handled tap must not reopen its conversation", messageShown())
+        }
+    }
+
+    /** A profile link that launched the task and was handled is not presented again after process death (#4509). */
+    @Test
+    fun aHandledLaunchProfileLinkIsNotRoutedAgainAfterProcessDeath() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val uri = Uri.parse("whitenoise://profile/$INVITER_NPUB")
+        val launch = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
+
+        withLaunchedActivity(launch) { activity, fixture ->
+            val app = fixture.appState
+            awaitCondition { app.pendingProfileNpub == INVITER_NPUB }
+            val presentationId = app.pendingProfilePresentationId
+            val generation = inboundState(activity).routeGeneration
+
+            val restored = restoreAfterProcessDeath(activity, launch)
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            assertEquals("the profile must not be presented again", presentationId, app.pendingProfilePresentationId)
+            assertEquals("the restored link is not a new route", generation, inboundState(restored).routeGeneration)
+        }
+    }
+
+    /**
+     * A launch notification tap that still waits when the process dies, here for startup to finish, is restored once:
+     * the restored Activity routes it and it opens its chat. Once handled, a later process death does not route it
+     * again (#4509).
+     */
+    @Test
+    fun aLaunchNotificationTapStillPendingAtProcessDeathIsRestoredOnce() {
+        val launch = notificationTapIntent()
+        withLaunchedActivity(launch, initialPhase = AppPhase.Bootstrapping) { activity, fixture ->
+            val app = fixture.appState
+            val process = (activity.get().application as WhiteNoiseApplication).mainShellProcessState
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertNull("the tap waits for startup", process.selectedChat.value)
+
+            val restored = restoreAfterProcessDeath(activity, launch)
+            composeRule.runOnIdle { setPhase(app, AppPhase.Ready) }
+            awaitCondition { process.selectedChat.value?.id == fixture.target.groupIdHex }
+            Espresso.pressBack()
+            awaitCondition { process.selectedChat.value == null && rowShown(fixture) }
+            val generation = inboundState(restored).routeGeneration
+
+            val again = restoreAfterProcessDeath(restored, launch)
+            awaitCondition { rowShown(fixture) }
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            assertEquals("the handled tap is not routed again", generation, inboundState(again).routeGeneration)
+            assertNull("the handled tap must not select its chat again", process.selectedChat.value)
+        }
+    }
+
+    /**
+     * Issue #4509, case 1: a chat link offered the account chooser and settled, then the process died with the chooser
+     * showing. The restored launch intent, an older notification tap, is not routed, so it cannot advance the route
+     * generation and close the restored chooser, nor open its own chat.
+     */
+    @Test
+    fun anAccountChooserShowingAtProcessDeathOutlivesTheRestoredLaunchIntent() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val launch = notificationTapIntent()
+        val externalLink = Intent(Intent.ACTION_VIEW, Uri.parse(EXTERNAL_LINK), context, MainActivity::class.java)
+        withLaunchedActivity(
+            launch,
+            additionalAccounts = OTHER_ACCOUNTS,
+            holdsChat = { account, group ->
+                group != EXTERNAL_GROUP || account != ConversationTimelineTestIds.ACCOUNT_REF
+            },
+        ) { activity, fixture ->
+            val process = (activity.get().application as WhiteNoiseApplication).mainShellProcessState
+            awaitCondition { process.selectedChat.value?.id == fixture.target.groupIdHex }
+            Espresso.pressBack()
+            awaitCondition { process.selectedChat.value == null && rowShown(fixture) }
+
+            activity.newIntent(externalLink)
+            awaitCondition { chooserShown() }
+            val generation = inboundState(activity).routeGeneration
+            assertNull("the link settled when it offered the chooser", inboundState(activity).pendingLink)
+
+            val restored = restoreAfterProcessDeath(activity, launch)
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            assertEquals("the launch tap is not routed again", generation, inboundState(restored).routeGeneration)
+            assertTrue("the chooser is restored", chooserShown())
+            assertNull("the launch tap must not open its chat", process.selectedChat.value)
+        }
+    }
+
+    /**
+     * Issue #4509, case 2: a pinned shortcut tap held while the App Lock decision loads is the newest route. An older
+     * chat link still resolving is retired, so recreating the Activity neither routes that link again nor lets it
+     * discard the held tap.
+     */
+    @Test
+    fun aPinTapHeldForTheLockDecisionOutranksAnOlderPendingLinkOnRecreation() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val externalLink = Intent(Intent.ACTION_VIEW, Uri.parse(EXTERNAL_LINK), context, MainActivity::class.java)
+        val pinTap = Intent(context, MainActivity::class.java).setAction(PinnedConversationNavigation.ACTION_OPEN)
+        val externalLookupStarted = CountDownLatch(1)
+        val releaseExternalLookup = CountDownLatch(1)
+        val externalLookups = AtomicInteger()
+        val holdFirstExternalLookup: (String) -> Unit = { groupIdHex ->
+            if (groupIdHex == EXTERNAL_GROUP && externalLookups.getAndIncrement() == 0) {
+                externalLookupStarted.countDown()
+                releaseExternalLookup.await(WAIT_MILLIS, TimeUnit.MILLISECONDS)
+            }
+        }
+        try {
+            withLaunchedActivity(notificationTapIntent(), onChatRow = holdFirstExternalLookup) { activity, fixture ->
+                val process = (activity.get().application as WhiteNoiseApplication).mainShellProcessState
+                awaitCondition { process.selectedChat.value?.id == ConversationTimelineTestIds.GROUP_ID }
+                activity.newIntent(externalLink)
+                awaitCondition { externalLookupStarted.count == 0L }
+                assertEquals(EXTERNAL_LINK, inboundState(activity).pendingLink)
+
+                composeRule.runOnIdle { setAppLockEvaluationPending(fixture.appState, true) }
+                activity.newIntent(pinTap)
+                assertNotNull("the tap waits for the lock decision", pinTapState(activity).held)
+                assertNull("the held tap retires the older link", inboundState(activity).pendingLink)
+
+                relaunchWithCurrentIntent(activity)
+                repeat(SETTLE_ROUNDS) { settle() }
+
+                assertNotNull("recreation must keep the held tap", pinTapState(activity).held)
+                assertEquals("recreation must not look the older link up again", 1, externalLookups.get())
+            }
+        } finally {
+            releaseExternalLookup.countDown()
+        }
+    }
+
+    /**
+     * The Activity clears a tile intent once it queues the chooser, so a recreation while the lock decision is still
+     * pending must keep the queued chooser in retained state, or the tap is lost and the launch replay record with it.
+     */
+    @Test
+    fun aProfileTileTapWaitingForTheLockDecisionSurvivesRecreation() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tileTap = Intent(context, MainActivity::class.java).setAction(NotificationProfileTileRoute.ACTION_OPEN)
+        withLaunchedActivity(notificationTapIntent()) { activity, fixture ->
+            composeRule.runOnIdle { setAppLockEvaluationPending(fixture.appState, true) }
+            activity.newIntent(tileTap)
+            assertTrue("the tile tap waits for the lock decision", tileRoute(activity).pending)
+
+            relaunchWithCurrentIntent(activity)
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            assertTrue("recreation must keep the tile tap", tileRoute(activity).pending)
+        }
+    }
+
+    /**
      * The launch intent opens the target chat, Back returns to the list, and the recreated Activity keeps showing
      * the list with no chat selected.
      */
@@ -235,20 +452,30 @@ class ShellIntentReplayContractTest {
         initialPhase: AppPhase = AppPhase.Ready,
         message: TimelineMessageRecordFfi = CONVERSATION_MESSAGE,
         onChatRow: (groupIdHex: String) -> Unit = {},
+        additionalAccounts: List<AccountSummaryFfi> = emptyList(),
+        holdsChat: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
         exercise: (ActivityController<MainActivity>, ReturnFixture) -> Unit,
     ) {
         val scripts = List(OPEN_SCRIPTS) { ScriptedConversationTimelineSubscription(timelinePage(message)) }
-        val fixture = ReturnFixture(timelineScripts = scripts, beforeChatListRow = onChatRow)
+        val fixture =
+            ReturnFixture(
+                additionalAccounts = additionalAccounts,
+                timelineScripts = scripts,
+                beforeChatListRow = onChatRow,
+                holdsChat = holdsChat,
+            )
         val seededBootstrap = CompletableDeferred<Unit>()
         seedStartup(fixture.appState, seededBootstrap, initialPhase)
         ContractShellTestApplication.fixtureAppState = fixture.appState
         try {
             withGlobalSnapshotApply {
                 val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+                liveActivities += activity
                 try {
                     exercise(activity, fixture)
                 } finally {
-                    activity.pause().stop().destroy()
+                    liveActivities.filterNot { it.get().isDestroyed }.forEach { it.pause().stop().destroy() }
+                    liveActivities.clear()
                 }
             }
         } finally {
@@ -271,6 +498,65 @@ class ShellIntentReplayContractTest {
             .apply { isAccessible = true }
             .set(activity, current)
         activity.recreate()
+    }
+
+    /**
+     * Models process death: saves the Activity's state, destroys it with its ViewModels, ends the process-owned shell
+     * state as the last Activity's removal does, and creates a new Activity from the parcelled state and the task's
+     * original [launch] intent, which Android hands back in place of the intent the Activity last held.
+     */
+    private fun restoreAfterProcessDeath(
+        activity: ActivityController<MainActivity>,
+        launch: Intent,
+    ): ActivityController<MainActivity> {
+        val saved = Bundle()
+        activity.pause().stop()
+        activity.saveInstanceState(saved)
+        activity.destroy()
+        ApplicationProvider.getApplicationContext<WhiteNoiseApplication>().mainShellProcessState.release()
+        val restoredState =
+            Parcel.obtain().run {
+                try {
+                    writeBundle(saved)
+                    setDataPosition(0)
+                    requireNotNull(readBundle(MainActivity::class.java.classLoader))
+                } finally {
+                    recycle()
+                }
+            }
+        return Robolectric
+            .buildActivity(MainActivity::class.java, Intent(launch))
+            .setup(restoredState)
+            .also { liveActivities += it }
+    }
+
+    private fun inboundState(activity: ActivityController<MainActivity>): NotificationInboundState =
+        ViewModelProvider(activity.get())[NotificationInboundState::class.java]
+
+    private fun pinTapState(activity: ActivityController<MainActivity>): PinnedShortcutTapState =
+        ViewModelProvider(activity.get())[PinnedShortcutTapState::class.java]
+
+    private fun tileRoute(activity: ActivityController<MainActivity>): NotificationProfileTileRoute =
+        ViewModelProvider(activity.get())[NotificationProfileTileRoute::class.java]
+
+    /** True while the chat link's account chooser is composed. */
+    private fun chooserShown(): Boolean {
+        val title =
+            ApplicationProvider
+                .getApplicationContext<android.content.Context>()
+                .getString(R.string.chat_link_choose_account_title)
+        return composeRule.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** Holds the App Lock decision as if its unlock timestamp were still loading. */
+    private fun setAppLockEvaluationPending(
+        appState: WhiteNoiseAppState,
+        pending: Boolean,
+    ) {
+        AppLockController::class.java
+            .getDeclaredMethod("setEvaluationPending", Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+            .invoke(appState.appLock, pending)
     }
 
     /** A trusted tap on the fixture chat's message notification, signed with a live tap token. */
@@ -392,6 +678,20 @@ class ShellIntentReplayContractTest {
         val IN_APP_LINK = "marmot://chat/$IN_APP_GROUP"
         val EXTERNAL_LINK = "marmot://chat/$EXTERNAL_GROUP"
         const val INVITER_NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+
+        // Two more signed-in accounts that, unlike the active one, hold the external link's chat.
+        val OTHER_ACCOUNTS =
+            listOf("replay-other-a" to "a1", "replay-other-b" to "b1").map { (label, id) ->
+                AccountSummaryFfi(
+                    label = label,
+                    accountIdHex = id.repeat(32),
+                    localSigning = true,
+                    externalSigning = false,
+                    signedOut = false,
+                    running = true,
+                    unlinked = false,
+                )
+            }
         const val SHARED_TEXT = "shared once"
         const val NOTIFICATION_KEY = "replay-contract-notification"
         const val OPEN_SCRIPTS = 5
