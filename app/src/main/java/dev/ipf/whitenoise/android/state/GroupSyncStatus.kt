@@ -121,7 +121,9 @@ internal fun GroupSyncFacts.nextDeadline(now: Long): Long? =
 internal class GroupSyncStatus(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    private class ReadOwner(val accountRef: String)
+    private class ReadOwner(
+        val accountRef: String,
+    )
 
     private val lock = Any()
     private var readOwner: ReadOwner? = null

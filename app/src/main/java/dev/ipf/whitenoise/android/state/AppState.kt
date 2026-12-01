@@ -2693,31 +2693,32 @@ class WhiteNoiseAppState private constructor(
 
     /** Fences runtime recovery and drains account subscriptions before the destructive engine wipe. */
     private suspend fun prepareForDestructiveAccountWipe(accountRef: String): Boolean =
-        accountSession.prepareForAccountTeardown {
-            // Fence recovery before setup cancellation suspends; capture controller handles before their drain.
-            notificationRuntimeRecovery.advance()
-            networkNotificationRecoverySuppressed = true
-            val restartNotifications =
-                backgroundConnectionEnabled ||
-                    notificationJob.isActive() ||
-                    notificationNetworkRecovery.isActive() ||
-                    pushWakeRecovery.isDrainActive()
-            val oldChats = chatsController
-            val oldConversations = conversationControllersForAccountTeardown()
-            AccountSessionTeardown(
-                restartNotifications = restartNotifications,
-                invalidateActiveSession = {
-                    applyDestructiveWipeRuntimeState(
-                        prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState()),
-                    )
-                    reloadMediaAutoDownloadMatrix()
-                },
-                closeControllers = {
-                    oldChats?.closeLiveSubscriptionsForAccountTeardown(accountRef)
-                    oldConversations.forEach { it.closeLiveSubscriptionsForAccountTeardown(accountRef) }
-                },
-            )
-        }.also { groupSyncStatus.resetRuntime() }
+        accountSession
+            .prepareForAccountTeardown {
+                // Fence recovery before setup cancellation suspends; capture controller handles before their drain.
+                notificationRuntimeRecovery.advance()
+                networkNotificationRecoverySuppressed = true
+                val restartNotifications =
+                    backgroundConnectionEnabled ||
+                        notificationJob.isActive() ||
+                        notificationNetworkRecovery.isActive() ||
+                        pushWakeRecovery.isDrainActive()
+                val oldChats = chatsController
+                val oldConversations = conversationControllersForAccountTeardown()
+                AccountSessionTeardown(
+                    restartNotifications = restartNotifications,
+                    invalidateActiveSession = {
+                        applyDestructiveWipeRuntimeState(
+                            prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState()),
+                        )
+                        reloadMediaAutoDownloadMatrix()
+                    },
+                    closeControllers = {
+                        oldChats?.closeLiveSubscriptionsForAccountTeardown(accountRef)
+                        oldConversations.forEach { it.closeLiveSubscriptionsForAccountTeardown(accountRef) }
+                    },
+                )
+            }.also { groupSyncStatus.resetRuntime() }
 
     /** Restores account and notification state after a wipe fails before commit. */
     private suspend fun restoreAfterFailedDestructiveAccountWipe(
