@@ -1208,7 +1208,6 @@
     <string name="group_image_search_query_hint">Rechercher sur le web…</string>
     <string name="group_image_search_privacy">La recherche web envoie votre requête et votre adresse IP à DuckDuckGo et aux serveurs d’images.</string>
     <string name="group_image_search_apply">Utiliser cette image</string>
-    <string name="group_image_choose_photo">Choisir dans les photos</string>
     <string name="group_image_choose_emoji">Créer avec des emojis</string>
     <string name="group_image_source_emoji">Emojis</string>
     <string name="group_image_source_photos">Photos</string>
@@ -1383,7 +1382,6 @@
     <string name="reaction_tap_to_remove">Toucher pour retirer</string>
     <string name="chat_list_filter_groups">Groupes</string>
     <string name="chat_folders_title">Dossiers</string>
-    <string name="chat_add_folder">Ajouter à un dossier</string>
     <string name="chat_folder_new">Nouveau dossier</string>
     <string name="chat_folder_name_label">Nom</string>
     <string name="chat_folder_description_label">Description</string>
@@ -2271,13 +2269,11 @@
     <string name="profile_change_banner">Changer la bannière</string>
     <string name="add_photo">Ajouter une photo</string>
     <string name="change_photo">Changer la photo</string>
-    <string name="profile_choose_photos">Choisir des photos</string>
-    <string name="profile_choose_files">Choisir des fichiers</string>
     <string name="find_web_image">Rechercher une image sur le Web</string>
     <string name="profile_remove_banner">Supprimer la bannière</string>
     <string name="remove_photo">Supprimer la photo</string>
-    <string name="choose_photos">Choisir dans Photos</string>
-    <string name="choose_files">Choisir dans Fichiers</string>
+    <string name="choose_photos">Choisir dans les photos</string>
+    <string name="choose_files">Choisir dans les fichiers</string>
     <string name="group_emoji_create">Créer à partir d’un emoji</string>
     <string name="profile_suggest_name">Suggérer un nom</string>
     <string name="profile_restore_saved_name">Restaurer le nom enregistré</string>

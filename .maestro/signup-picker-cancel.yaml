@@ -18,8 +18,8 @@ name: signup-picker-cancel
 - tapOn: "Sign up"
 - tapOn:
     id: "onboarding.sign_up.photo"
-- assertVisible: "Choose photos"
-- tapOn: "Choose photos"
+- assertVisible: "Choose from photos"
+- tapOn: "Choose from photos"
 - back
 - assertVisible:
     id: "onboarding.sign_up.photo"

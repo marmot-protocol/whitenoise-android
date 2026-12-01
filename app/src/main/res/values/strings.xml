@@ -148,7 +148,6 @@
     <string name="chat_list_filter_unread">Unread</string>
     <string name="chat_list_filter_groups">Groups</string>
     <string name="chat_folders_title">Folders</string>
-    <string name="chat_add_folder">Add to folder</string>
     <string name="chat_folder_new">New folder</string>
     <string name="chat_folder_name_label">Name</string>
     <string name="chat_folder_description_label">Description</string>
@@ -595,11 +594,11 @@
     <string name="emoji_search_clear">Clear emoji search</string>
     <string name="emoji_search_no_results">No emoji found</string>
     <string name="emoji_category_custom" translatable="false">Custom</string>
-    <string name="emoji_category_recent" translatable="false">Recently Used</string>
-    <string name="emoji_category_smileys_people" translatable="false">Smileys &amp; People</string>
-    <string name="emoji_category_animals_nature" translatable="false">Animals &amp; Nature</string>
-    <string name="emoji_category_food_drink" translatable="false">Food &amp; Drink</string>
-    <string name="emoji_category_travel_places" translatable="false">Travel &amp; Places</string>
+    <string name="emoji_category_recent" translatable="false">Recently used</string>
+    <string name="emoji_category_smileys_people" translatable="false">Smileys &amp; people</string>
+    <string name="emoji_category_animals_nature" translatable="false">Animals &amp; nature</string>
+    <string name="emoji_category_food_drink" translatable="false">Food &amp; drink</string>
+    <string name="emoji_category_travel_places" translatable="false">Travel &amp; places</string>
     <string name="emoji_category_activities" translatable="false">Activities</string>
     <string name="emoji_category_objects" translatable="false">Objects</string>
     <string name="emoji_category_symbols" translatable="false">Symbols</string>
@@ -1633,7 +1632,6 @@
     <string name="group_image_search_query_hint">Search the web…</string>
     <string name="group_image_search_privacy">Web search sends your query and IP address to DuckDuckGo and image hosts.</string>
     <string name="group_image_search_apply">Use this image</string>
-    <string name="group_image_choose_photo">Choose from photos</string>
     <string name="group_image_choose_emoji">Create from emoji</string>
     <string name="group_image_source_emoji">Emoji</string>
     <string name="group_image_source_photos">Photos</string>
@@ -2465,8 +2463,6 @@
     <string name="profile_change_banner">Change banner</string>
     <string name="add_photo">Add photo</string>
     <string name="change_photo">Change photo</string>
-    <string name="profile_choose_photos">Choose photos</string>
-    <string name="profile_choose_files">Choose files</string>
     <string name="find_web_image">Find image on web</string>
     <string name="profile_remove_banner">Remove banner</string>
     <string name="remove_photo">Remove photo</string>

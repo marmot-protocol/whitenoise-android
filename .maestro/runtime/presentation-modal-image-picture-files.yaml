@@ -5,9 +5,9 @@ name: presentation-modal-image-picture-files
 - tapOn:
     id: profile.photo_actions
 - assertVisible:
-    text: Choose files
+    text: Choose from files
 - tapOn:
-    text: Choose files
+    text: Choose from files
 - assertVisible:
     text: Recent
 - back

@@ -1208,7 +1208,6 @@
     <string name="group_image_search_query_hint">Buscar en la web…</string>
     <string name="group_image_search_privacy">La búsqueda web envía tu consulta y dirección IP a DuckDuckGo y a los servidores de imágenes.</string>
     <string name="group_image_search_apply">Usar esta imagen</string>
-    <string name="group_image_choose_photo">Elegir de Fotos</string>
     <string name="group_image_choose_emoji">Crear con emojis</string>
     <string name="group_image_source_emoji">Emojis</string>
     <string name="group_image_source_photos">Fotos</string>
@@ -1372,7 +1371,6 @@
     <string name="reaction_tap_to_remove">Toca para quitar</string>
     <string name="chat_list_filter_groups">Grupos</string>
     <string name="chat_folders_title">Carpetas</string>
-    <string name="chat_add_folder">Añadir a carpeta</string>
     <string name="chat_folder_new">Nueva carpeta</string>
     <string name="chat_folder_name_label">Nombre</string>
     <string name="chat_folder_description_label">Descripción</string>
@@ -2271,13 +2269,11 @@
     <string name="profile_change_banner">Cambiar banner</string>
     <string name="add_photo">Añadir foto</string>
     <string name="change_photo">Cambiar foto</string>
-    <string name="profile_choose_photos">Elegir fotos</string>
-    <string name="profile_choose_files">Elegir archivos</string>
     <string name="find_web_image">Buscar imagen en la web</string>
     <string name="profile_remove_banner">Eliminar banner</string>
     <string name="remove_photo">Eliminar foto</string>
-    <string name="choose_photos">Elegir de Fotos</string>
-    <string name="choose_files">Elegir de Archivos</string>
+    <string name="choose_photos">Elegir fotos</string>
+    <string name="choose_files">Elegir archivos</string>
     <string name="group_emoji_create">Crear a partir de un emoji</string>
     <string name="profile_suggest_name">Sugerir nombre</string>
     <string name="profile_restore_saved_name">Restaurar el nombre guardado</string>

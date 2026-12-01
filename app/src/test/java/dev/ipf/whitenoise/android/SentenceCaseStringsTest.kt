@@ -9,7 +9,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * English labels, titles and buttons use sentence case (docs/android-ui-patterns.md). Scans every short
- * translatable `<string>` in `values/` and fails on a capitalised word after the first one, unless it is a
+ * `<string>` in `values/` and fails on a capitalised word after the first one, unless it is a
  * proper noun, an acronym, or the string names another control by its label.
  */
 class SentenceCaseStringsTest {
@@ -32,6 +32,7 @@ class SentenceCaseStringsTest {
     fun checkRejectsTitleCaseAndKeepsProperNounsAndAcronyms() {
         assertEquals(listOf("Folder"), titleCaseWords("Edit Folder"))
         assertEquals(listOf("Changes"), titleCaseWords("Discard Changes"))
+        assertEquals(listOf("Changes"), titleCaseWords("Discard Changes?"))
         assertEquals(emptyList<String>(), titleCaseWords("Edit folder"))
         assertEquals(emptyList<String>(), titleCaseWords("Invite to White Noise"))
         assertEquals(emptyList<String>(), titleCaseWords("Scan QR code"))
@@ -49,8 +50,7 @@ class SentenceCaseStringsTest {
             .flatMap { file ->
                 val nodes = builder.parse(file).documentElement.getElementsByTagName("string")
                 (0 until nodes.length).map { nodes.item(it) as Element }
-            }.filter { it.getAttribute("translatable") != "false" }
-            .associate { it.getAttribute("name") to it.textContent.trim() }
+            }.associate { it.getAttribute("name") to it.textContent.trim() }
     }
 
     private companion object {
@@ -64,6 +64,7 @@ class SentenceCaseStringsTest {
         val ALLOWED_KEYS =
             setOf(
                 "add_conversation_to_home_screen",
+                "agent_connector_claude_name",
                 "agent_connector_claude_subtitle",
                 "agent_connector_codex_subtitle",
                 "agent_connector_goose_subtitle",
@@ -83,7 +84,7 @@ class SentenceCaseStringsTest {
                 "toast_couldnt_update_security_privacy",
             )
 
-        private val SENTENCE = Regex("""[.!?:]\s|[.!?]$""")
+        private val SENTENCE = Regex("""[.!?:]\s|\.$""")
         private val SEGMENT_BREAK = Regex("""[·()]""")
         private val WORD = Regex("""[A-Za-z][\w'’-]*""")
 

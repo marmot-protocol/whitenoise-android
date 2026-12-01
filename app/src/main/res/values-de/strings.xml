@@ -1206,7 +1206,6 @@
     <string name="group_image_search_query_hint">Im Web suchen…</string>
     <string name="group_image_search_privacy">Die Websuche sendet deine Suchanfrage und IP-Adresse an DuckDuckGo und Bildserver.</string>
     <string name="group_image_search_apply">Dieses Bild verwenden</string>
-    <string name="group_image_choose_photo">Aus Fotos auswählen</string>
     <string name="group_image_choose_emoji">Aus Emojis erstellen</string>
     <string name="group_image_source_emoji">Emoji</string>
     <string name="group_image_source_photos">Fotos</string>
@@ -1379,7 +1378,6 @@
     <string name="reaction_tap_to_remove">Zum Entfernen tippen</string>
     <string name="chat_list_filter_groups">Gruppen</string>
     <string name="chat_folders_title">Ordner</string>
-    <string name="chat_add_folder">Zu Ordner hinzufügen</string>
     <string name="chat_folder_new">Neuer Ordner</string>
     <string name="chat_folder_name_label">Name</string>
     <string name="chat_folder_description_label">Beschreibung</string>
@@ -2283,8 +2281,6 @@
     <string name="profile_change_banner">Banner ändern</string>
     <string name="add_photo">Foto hinzufügen</string>
     <string name="change_photo">Foto ändern</string>
-    <string name="profile_choose_photos">Fotos auswählen</string>
-    <string name="profile_choose_files">Dateien auswählen</string>
     <string name="find_web_image">Bild im Web suchen</string>
     <string name="profile_remove_banner">Banner entfernen</string>
     <string name="remove_photo">Foto entfernen</string>

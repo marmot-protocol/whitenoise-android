@@ -333,7 +333,7 @@ internal fun ImageSearchSheet(
     val missingTokenRes = R.string.group_image_search_unavailable
     val badResponseRes = R.string.group_image_search_bad_response
     val noResultsRes = R.string.group_image_search_no_results
-    val resolvedChoosePhotoLabel = choosePhotoLabel ?: stringResource(R.string.group_image_choose_photo)
+    val resolvedChoosePhotoLabel = choosePhotoLabel ?: stringResource(R.string.choose_photos)
     val resolvedChooseEmojiLabel = stringResource(R.string.group_image_choose_emoji)
     val emojiSourceLabel = stringResource(R.string.group_image_source_emoji)
     val photoSourceLabel = stringResource(R.string.group_image_source_photos)

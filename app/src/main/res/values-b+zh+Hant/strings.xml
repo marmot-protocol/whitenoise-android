@@ -1187,7 +1187,6 @@
     <string name="group_image_search_query_hint">在網路上搜尋…</string>
     <string name="group_image_search_privacy">網頁搜尋會將你的查詢和 IP 位址傳送給 DuckDuckGo 和圖片伺服器。</string>
     <string name="group_image_search_apply">使用此圖片</string>
-    <string name="group_image_choose_photo">從照片中選擇</string>
     <string name="group_image_choose_emoji">用表情建立</string>
     <string name="group_image_source_emoji">表情</string>
     <string name="group_image_source_photos">照片</string>
@@ -1358,7 +1357,6 @@
     <string name="reaction_tap_to_remove">輕觸以移除</string>
     <string name="chat_list_filter_groups">群組</string>
     <string name="chat_folders_title">資料夾</string>
-    <string name="chat_add_folder">加入資料夾</string>
     <string name="chat_folder_new">新增資料夾</string>
     <string name="chat_folder_name_label">名稱</string>
     <string name="chat_folder_description_label">描述</string>
@@ -2226,8 +2224,6 @@
     <string name="profile_change_banner">更改橫幅</string>
     <string name="add_photo">新增圖片</string>
     <string name="change_photo">更改照片</string>
-    <string name="profile_choose_photos">選擇照片</string>
-    <string name="profile_choose_files">選擇檔案</string>
     <string name="find_web_image">在網路上查詢影象</string>
     <string name="profile_remove_banner">移除橫幅</string>
     <string name="remove_photo">刪除照片</string>

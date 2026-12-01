@@ -33,10 +33,12 @@ class UiBypassRatchetTest {
         val failures =
             GRID_AUDITED_FILES.flatMap { path ->
                 val code = stripComments(ui.resolve(path).readText())
-                DP_LITERAL.findAll(code).mapNotNull { match ->
-                    val size = match.groupValues[1].toDouble()
-                    if (size in SUB_GRID_SIZES || size % 4 == 0.0) null else "$path: ${match.value}"
-                }.toList()
+                DP_LITERAL
+                    .findAll(code)
+                    .mapNotNull { match ->
+                        val size = match.groupValues[1].toDouble()
+                        if (size in SUB_GRID_SIZES || size % 4 == 0.0) null else "$path: ${match.value}"
+                    }.toList()
             }
         assertTrue("Use shared spacing or size tokens:\n" + failures.joinToString("\n"), failures.isEmpty())
     }

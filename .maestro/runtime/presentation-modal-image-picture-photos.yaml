@@ -5,9 +5,9 @@ name: presentation-modal-image-picture-photos
 - tapOn:
     id: profile.photo_actions
 - assertVisible:
-    text: Choose photos
+    text: Choose from photos
 - tapOn:
-    text: Choose photos
+    text: Choose from photos
 - assertVisible:
     text: Photos
 - back

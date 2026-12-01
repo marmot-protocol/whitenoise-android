@@ -5888,11 +5888,11 @@
         {
           "case": "signup-photo-cancel",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual offline sign-up photo menu opened/cancelled; no system picker, profile publication or account creation. Requires qualifying offline campaign, not native runtime campaign.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "onboarding.sign_up.photo"
@@ -5946,11 +5946,11 @@
         {
           "case": "presentation-modal-image-picture-absent",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5959,11 +5959,11 @@
         {
           "case": "presentation-modal-image-picture-present",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5972,11 +5972,11 @@
         {
           "case": "presentation-modal-image-picture-photos",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5985,11 +5985,11 @@
         {
           "case": "presentation-modal-image-picture-files",
           "selector": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5998,11 +5998,11 @@
         {
           "case": "presentation-modal-image-banner-absent",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.banner_actions"
@@ -6011,11 +6011,11 @@
         {
           "case": "presentation-modal-image-banner-present",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.banner_actions"
@@ -6024,11 +6024,11 @@
         {
           "case": "presentation-modal-image-banner-photos",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.banner_actions"
@@ -6037,11 +6037,11 @@
         {
           "case": "presentation-modal-image-banner-files",
           "selector": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "opened_by": {
             "id": "profile.banner_actions"

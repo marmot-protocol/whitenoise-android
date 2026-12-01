@@ -77,7 +77,7 @@ class SignUpPhotoDeliveryTest {
             }
         }
         composeRule.onNodeWithTag("onboarding.sign_up.photo").performClick()
-        val action = if (files) R.string.profile_choose_files else R.string.profile_choose_photos
+        val action = if (files) R.string.choose_files else R.string.choose_photos
         composeRule.onNodeWithText(context.getString(action)).performClick()
         composeRule.runOnIdle {
             assertEquals(1, registry.launches)

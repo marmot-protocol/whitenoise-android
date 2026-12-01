@@ -141,7 +141,6 @@
     <string name="chat_list_filter_unread">Lukemattomat</string>
     <string name="chat_list_filter_groups">Ryhmät</string>
     <string name="chat_folders_title">Kansiot</string>
-    <string name="chat_add_folder">Lisää kansioon</string>
     <string name="chat_folder_new">Uusi kansio</string>
     <string name="chat_folder_name_label">Nimi</string>
     <string name="chat_folder_description_label">Kuvaus</string>
@@ -1554,7 +1553,6 @@
     <string name="group_image_search_query_hint">Hae verkosta…</string>
     <string name="group_image_search_privacy">Verkkohaku lähettää hakusanasi ja IP-osoitteesi DuckDuckGolle ja kuvapalvelimille.</string>
     <string name="group_image_search_apply">Käytä tätä kuvaa</string>
-    <string name="group_image_choose_photo">Valitse kuvista</string>
     <string name="group_image_choose_emoji">Luo emojista</string>
     <string name="group_image_source_emoji">Emoji</string>
     <string name="group_image_source_photos">Kuvat</string>
@@ -2365,13 +2363,11 @@
     <string name="profile_change_banner">Vaihda bannerikuva</string>
     <string name="add_photo">Lisää kuva</string>
     <string name="change_photo">Vaihda kuva</string>
-    <string name="profile_choose_photos">Valitse kuvia</string>
-    <string name="profile_choose_files">Valitse tiedostoja</string>
     <string name="find_web_image">Etsi kuva verkosta</string>
     <string name="profile_remove_banner">Poista bannerikuva</string>
     <string name="remove_photo">Poista kuva</string>
-    <string name="choose_photos">Valitse Kuvista</string>
-    <string name="choose_files">Valitse Tiedostoista</string>
+    <string name="choose_photos">Valitse kuvista</string>
+    <string name="choose_files">Valitse tiedostoista</string>
     <string name="group_emoji_create">Luo emojista</string>
     <string name="profile_suggest_name">Ehdota nimeä</string>
     <string name="profile_restore_saved_name">Palauta tallennettu nimi</string>

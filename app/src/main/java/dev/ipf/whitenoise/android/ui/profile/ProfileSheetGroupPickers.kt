@@ -435,7 +435,10 @@ private fun ProfileGroupPickerPendingState(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (loadState == ProfileGroupPickerLoadState.LOADING) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(WhiteNoiseSizes.ProgressRowLeading),
+                strokeWidth = WhiteNoiseSizes.ProgressRowLeadingStroke,
+            )
         }
         Text(
             stringResource(

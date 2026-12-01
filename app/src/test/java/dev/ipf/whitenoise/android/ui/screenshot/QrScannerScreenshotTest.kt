@@ -87,6 +87,17 @@ class QrScannerScreenshotTest {
             error = ApplicationProvider.getApplicationContext<Context>().getString(R.string.camera_unavailable_detail),
         )
 
+    /** The longer camera recovery instructions fit with both actions at 200% in RTL. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp-mdpi")
+    fun cameraUnavailableRtlLarge() =
+        capture(
+            "qr_scanner_unavailable_rtl_large",
+            granted = true,
+            error = ApplicationProvider.getApplicationContext<Context>().getString(R.string.camera_unavailable_detail),
+            rtlLarge = true,
+        )
+
     /** Flash icon and its checked treatment use the prototype asset. */
     @Test fun torchOn() =
         capture(

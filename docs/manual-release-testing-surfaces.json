@@ -18838,18 +18838,18 @@
         ]
       },
       {
-        "surface": "R.string.profile_choose_files",
+        "surface": "R.string.choose_files",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpPhotoControls.kt",
-        "anchor": "R.string.profile_choose_files",
+        "anchor": "R.string.choose_files",
         "test_ids": [
           "ONB-002",
           "ONB-003"
         ]
       },
       {
-        "surface": "R.string.profile_choose_photos",
+        "surface": "R.string.choose_photos",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignUpPhotoControls.kt",
-        "anchor": "R.string.profile_choose_photos",
+        "anchor": "R.string.choose_photos",
         "test_ids": [
           "ONB-002",
           "ONB-003"

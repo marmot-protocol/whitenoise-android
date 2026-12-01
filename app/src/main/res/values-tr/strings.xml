@@ -1206,7 +1206,6 @@
     <string name="group_image_search_query_hint">Web\'de ara…</string>
     <string name="group_image_search_privacy">Web araması, sorgunuzu ve IP adresinizi DuckDuckGo\'ya ve görsel sunucularına gönderir.</string>
     <string name="group_image_search_apply">Bu görseli kullan</string>
-    <string name="group_image_choose_photo">Fotoğraflardan seç</string>
     <string name="group_image_choose_emoji">Emojiden oluştur</string>
     <string name="group_image_source_emoji">Emoji</string>
     <string name="group_image_source_photos">Fotoğraflar</string>
@@ -1368,7 +1367,6 @@
     <string name="reaction_tap_to_remove">Kaldırmak için dokun</string>
     <string name="chat_list_filter_groups">Gruplar</string>
     <string name="chat_folders_title">Klasörler</string>
-    <string name="chat_add_folder">Klasöre ekle</string>
     <string name="chat_folder_new">Yeni klasör</string>
     <string name="chat_folder_name_label">Ad</string>
     <string name="chat_folder_description_label">Açıklama</string>
@@ -2264,8 +2262,6 @@
     <string name="profile_change_banner">Banner\'ı değiştir</string>
     <string name="add_photo">Fotoğraf ekle</string>
     <string name="change_photo">Fotoğrafı değiştir</string>
-    <string name="profile_choose_photos">Fotoğraf seç</string>
-    <string name="profile_choose_files">Dosyaları seç</string>
     <string name="find_web_image">Web’de resim bul</string>
     <string name="profile_remove_banner">Bannerı kaldır</string>
     <string name="remove_photo">Fotoğrafı kaldır</string>

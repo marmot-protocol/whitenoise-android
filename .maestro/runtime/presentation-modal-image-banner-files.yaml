@@ -5,9 +5,9 @@ name: presentation-modal-image-banner-files
 - tapOn:
     id: profile.banner_actions
 - assertVisible:
-    text: Choose files
+    text: Choose from files
 - tapOn:
-    text: Choose files
+    text: Choose from files
 - assertVisible:
     text: Recent
 - back

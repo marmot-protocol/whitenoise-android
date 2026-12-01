@@ -59,7 +59,7 @@ private val FileTrailingMetadataWithStatusMaxWidth = 112.dp
 private val FileTimestampWithStatusMaxWidth = 92.dp
 
 /** The prototype's file card: 4dp padding, 8dp between slots, and a 20dp trailing glyph at 72% opacity. */
-private val FileCardPadding = 4.dp
+private val FileCardPadding = Dimens.spaceXs
 private val FileCardSlotSpacing = 8.dp
 private val FileCardTrailingGlyph = 20.dp
 private const val FILE_CARD_SECONDARY_ALPHA = 0.72f

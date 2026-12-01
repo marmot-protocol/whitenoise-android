@@ -1254,7 +1254,6 @@
     <string name="group_image_search_query_hint">Искать в интернете…</string>
     <string name="group_image_search_privacy">Веб-поиск передаёт ваш запрос и IP-адрес DuckDuckGo и серверам изображений.</string>
     <string name="group_image_search_apply">Использовать это изображение</string>
-    <string name="group_image_choose_photo">Выбрать из фотографий</string>
     <string name="group_image_choose_emoji">Создать из эмодзи</string>
     <string name="group_image_source_emoji">Эмодзи</string>
     <string name="group_image_source_photos">Фото</string>
@@ -1431,7 +1430,6 @@
     <string name="reaction_tap_to_remove">Нажмите, чтобы убрать</string>
     <string name="chat_list_filter_groups">Группы</string>
     <string name="chat_folders_title">Папки</string>
-    <string name="chat_add_folder">Добавить в папку</string>
     <string name="chat_folder_new">Новая папка</string>
     <string name="chat_folder_name_label">Название</string>
     <string name="chat_folder_description_label">Описание</string>
@@ -2352,13 +2350,11 @@
     <string name="profile_change_banner">Изменить баннер</string>
     <string name="add_photo">Добавить фото</string>
     <string name="change_photo">Изменить фото</string>
-    <string name="profile_choose_photos">Выберите фотографии</string>
-    <string name="profile_choose_files">Выберите файлы</string>
     <string name="find_web_image">Найти изображение в Интернете</string>
     <string name="profile_remove_banner">Удалить баннер</string>
     <string name="remove_photo">Удалить фото</string>
-    <string name="choose_photos">Выбрать из Фото</string>
-    <string name="choose_files">Выбрать из Файлов</string>
+    <string name="choose_photos">Выбрать из фотографий</string>
+    <string name="choose_files">Выбрать из файлов</string>
     <string name="group_emoji_create">Создать из эмодзи</string>
     <string name="profile_suggest_name">Предложить имя</string>
     <string name="profile_restore_saved_name">Восстановить сохранённое имя</string>

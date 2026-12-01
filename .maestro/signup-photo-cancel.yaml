@@ -18,7 +18,7 @@ name: signup-photo-cancel
 - tapOn: "Sign up"
 - tapOn:
     id: "onboarding.sign_up.photo"
-- assertVisible: "Choose photos"
+- assertVisible: "Choose from photos"
 - back
 - assertVisible:
     id: "onboarding.sign_up.photo"

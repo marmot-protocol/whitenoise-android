@@ -226,10 +226,19 @@ class ChatRowsPortScreenshotTest {
     /** Empty unread dark. */
     @Test fun emptyUnreadDark() = capture("chat_rows_empty_unread_dark", dark = true, empty = Empty.Unread)
 
+    @Test fun emptyArchivedLight() = capture("chat_rows_empty_archived_light", empty = Empty.Archived)
+
+    @Test fun emptyArchivedDark() = capture("chat_rows_empty_archived_dark", dark = true, empty = Empty.Archived)
+
     /** The empty archived AMOLED fixture. */
     @Test
     fun emptyArchivedAmoled() {
         capture("chat_rows_empty_archived_amoled", dark = true, amoled = true, empty = Empty.Archived)
+    }
+
+    @Test
+    fun emptyArchivedLargeRtl() {
+        capture("chat_rows_empty_archived_large_rtl", dark = true, largeRtl = true, empty = Empty.Archived)
     }
 
     /** Empty search large rtl. */
