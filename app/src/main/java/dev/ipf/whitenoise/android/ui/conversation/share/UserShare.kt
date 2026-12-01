@@ -20,7 +20,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
@@ -30,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedCard
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedIconDisc
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 /**
  * A shared Nostr user — the actionable, identity-native counterpart to a phone
@@ -127,7 +127,7 @@ internal fun UserMessageBubble(
 }
 
 /** Avatar size for the compact person card; two identity lines fit beside it without extra height. */
-private val UserShareAvatarSize = 40.dp
+private val UserShareAvatarSize = WhiteNoiseSizes.AvatarCompact
 
 /** Test tag of the "View profile" action when the message footer carries it. */
 internal const val SHARED_USER_FOOTER_ACTION_TAG = "shared-user-footer"

@@ -364,4 +364,4 @@ private fun ReactionParticipantSupportingText(text: String) {
 }
 
 private val REACTION_BUBBLE_EDGE_INSET = 12.dp
-private val REACTION_BUBBLE_OVERLAP = 21.dp
+private val REACTION_BUBBLE_OVERLAP = 20.dp

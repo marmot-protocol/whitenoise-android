@@ -86,6 +86,7 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.settings.subtitleRes
 import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -140,7 +141,7 @@ private fun ImageSourceButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -562,8 +563,8 @@ internal fun ImageSearchSheet(
                     ) {
                         if (inputBlocked && pendingAction == GroupImageAction.Remove) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                                strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
                                 color = MaterialTheme.colorScheme.error,
                             )
                         } else {
@@ -609,8 +610,8 @@ internal fun ImageSearchSheet(
                 ) {
                     if (inputBlocked && pendingAction == GroupImageAction.Apply) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                            strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {

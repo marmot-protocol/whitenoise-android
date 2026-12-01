@@ -46,6 +46,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 @Composable
@@ -241,7 +242,10 @@ internal fun InviteAcceptanceResolutionStatus(
             val checking = state == GroupRosterLoadState.LOADING
             val label = if (checking) R.string.checking_invitation else R.string.couldnt_check_invitation
             if (checking) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                    strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                )
             }
             Text(
                 stringResource(label),

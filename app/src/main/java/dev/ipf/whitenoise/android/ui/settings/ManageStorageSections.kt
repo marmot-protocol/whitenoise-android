@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatStorageEntry
@@ -27,9 +26,10 @@ import dev.ipf.whitenoise.android.state.StorageMigration
 import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-private val StorageChatAvatarSize = 40.dp
+private val StorageChatAvatarSize = WhiteNoiseSizes.AvatarCompact
 
 /** The usage panel, a running migration's notice, and a retry row when figures could not be read. */
 internal fun LazyListScope.storageUsageItems(

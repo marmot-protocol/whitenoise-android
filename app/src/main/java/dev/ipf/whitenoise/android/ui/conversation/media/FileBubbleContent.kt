@@ -49,6 +49,7 @@ import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowUpward
 import dev.ipf.whitenoise.android.ui.icons.filled.Close
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 
 private val FileTransferControlSize = 48.dp
@@ -57,8 +58,8 @@ private val FileTrailingMetadataMaxWidth = 96.dp
 private val FileTrailingMetadataWithStatusMaxWidth = 112.dp
 private val FileTimestampWithStatusMaxWidth = 92.dp
 
-/** The prototype's file card: 6dp padding, 8dp between slots, and a 20dp trailing glyph at 72% opacity. */
-private val FileCardPadding = 6.dp
+/** The prototype's file card: 4dp padding, 8dp between slots, and a 20dp trailing glyph at 72% opacity. */
+private val FileCardPadding = 4.dp
 private val FileCardSlotSpacing = 8.dp
 private val FileCardTrailingGlyph = 20.dp
 private const val FILE_CARD_SECONDARY_ALPHA = 0.72f
@@ -275,7 +276,7 @@ private fun FileTrailingMetadata(
     val color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
         modifier =
             Modifier.widthIn(
                 max =
@@ -445,13 +446,13 @@ private fun FileTransferIcon(
     if (openPending && !showCancelGlyph && progressFraction == null) {
         CircularProgressIndicator(
             modifier = Modifier.size(FileTransferControlSurfaceSize),
-            strokeWidth = 2.5.dp,
+            strokeWidth = 2.dp,
             color = contentColor,
         )
         Icon(
             imageVector = fileIconFor(presentation.iconCategory),
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(20.dp),
         )
         return
     }
@@ -468,17 +469,17 @@ private fun FileTransferIcon(
                         else -> Icons.Default.ArrowDownward
                     },
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
         AttachmentTransferState.Failed,
         AttachmentTransferState.StorageBlocked,
         ->
-            Icon(painterResource(R.drawable.ic_refresh), contentDescription = null, modifier = Modifier.size(21.dp))
+            Icon(painterResource(R.drawable.ic_refresh), contentDescription = null, modifier = Modifier.size(20.dp))
         AttachmentTransferState.Remote,
         AttachmentTransferState.NotRetained,
         AttachmentTransferState.Cancelled,
-        -> Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(21.dp))
+        -> Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(20.dp))
         AttachmentTransferState.Available ->
             Icon(fileIconFor(presentation.iconCategory), contentDescription = null, modifier = Modifier.size(24.dp))
     }
@@ -494,21 +495,21 @@ private fun FileBodyProgressIndicator(
     if (fraction == null && animateIndeterminate) {
         CircularProgressIndicator(
             modifier = Modifier.size(FileTransferControlSurfaceSize),
-            strokeWidth = 2.5.dp,
+            strokeWidth = 2.dp,
             color = color,
         )
     } else if (fraction != null) {
         CircularProgressIndicator(
             progress = { fraction },
             modifier = Modifier.size(FileTransferControlSurfaceSize),
-            strokeWidth = 2.5.dp,
+            strokeWidth = 2.dp,
             color = color,
         )
     } else {
         Box(
             modifier =
                 Modifier.size(FileTransferControlSurfaceSize).border(
-                    2.5.dp,
+                    2.dp,
                     color.copy(alpha = WAITING_TRACK_ALPHA),
                     CircleShape,
                 ),

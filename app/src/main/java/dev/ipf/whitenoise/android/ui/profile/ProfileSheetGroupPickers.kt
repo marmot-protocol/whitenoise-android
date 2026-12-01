@@ -60,6 +60,7 @@ import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Shield
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 /** Keyboard space is consumed outside the scaffold, matching the other full-screen creation routes. */
 @Composable
@@ -209,7 +210,10 @@ internal fun ProfileAddToGroupsContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("profile.add_groups.action"),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                            strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                        )
                     } else {
                         Icon(painterResource(R.drawable.ic_add), contentDescription = null)
                     }
@@ -376,7 +380,10 @@ internal fun ProfileMakeAdminContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceLg),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                            strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                        )
                     } else {
                         Icon(Icons.Default.Shield, contentDescription = null)
                     }

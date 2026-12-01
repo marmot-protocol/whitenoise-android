@@ -101,6 +101,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.messageSearchMatchRan
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsReadAloudHighlightStyle
 import dev.ipf.whitenoise.android.ui.conversation.messages.ttsReadAloudHighlight
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.PillShape
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import java.net.IDN
@@ -248,13 +249,13 @@ internal fun MarkdownMessageBody(
 }
 
 /** Vertical gap between adjacent top-level Markdown blocks. */
-internal val MARKDOWN_BLOCK_SPACING = 6.dp
+internal val MARKDOWN_BLOCK_SPACING = Dimens.spaceSm
 
 /**
  * Total gap added per authored blank line beyond the first. See
  * [markdownBlankRunSpacerHeight] for why the spacer itself is shorter than this.
  */
-internal val MARKDOWN_BLANK_LINE_HEIGHT = 10.dp
+internal val MARKDOWN_BLANK_LINE_HEIGHT = Dimens.spaceMd
 
 /**
  * Render-side ceiling on extra blank lines. The parser already clamps its own
@@ -922,7 +923,7 @@ private fun MarkdownCodeBlockView(
                             Color.Transparent
                         },
                         RoundedCornerShape(Radii.sm),
-                    ).padding(horizontal = 10.dp, vertical = 8.dp),
+                    ).padding(horizontal = Dimens.spaceMd, vertical = Dimens.spaceSm),
         ) {
             MarkdownBodyText(
                 leafId = leafId,
@@ -1072,9 +1073,9 @@ private fun MarkdownBlockQuoteView(
     Row(Modifier.boundedIntrinsicHeight(IntrinsicSize.Min)) {
         Box(
             Modifier
-                .width(3.dp)
+                .width(Dimens.spaceXs)
                 .fillMaxHeight()
-                .background(LocalContentColor.current.copy(alpha = 0.35f), RoundedCornerShape(1.5.dp)),
+                .background(LocalContentColor.current.copy(alpha = 0.35f), PillShape),
         )
         Spacer(Modifier.width(8.dp))
         // weight(1f) gives the quoted content a bounded width so fillMaxWidth
@@ -1099,7 +1100,7 @@ private fun MarkdownListView(
 ) {
     val visibleItems = markdownVisibleSiblings(block.items)
     val itemsElided = markdownSiblingsElided(block.items)
-    Column(verticalArrangement = Arrangement.spacedBy(if (block.tight) 2.dp else 6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (block.tight) 2.dp else Dimens.spaceSm)) {
         visibleItems.forEachIndexed { index, item ->
             Row {
                 MarkdownBodyText(
@@ -1115,7 +1116,7 @@ private fun MarkdownListView(
                             },
                         ),
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(end = 6.dp),
+                    modifier = Modifier.padding(end = Dimens.spaceSm),
                 )
                 MarkdownBlockList(
                     blocks = item.blocks,

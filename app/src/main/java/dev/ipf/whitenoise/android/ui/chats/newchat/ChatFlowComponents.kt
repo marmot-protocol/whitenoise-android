@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.PillShape
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /** The new-chat flows' search field. */
@@ -183,7 +184,10 @@ internal fun SettingsActionRow(
                 contentAlignment = Alignment.Center,
             ) {
                 if (inProgress) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                        strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                    )
                 } else {
                     Icon(icon, contentDescription = null, tint = iconTint)
                 }

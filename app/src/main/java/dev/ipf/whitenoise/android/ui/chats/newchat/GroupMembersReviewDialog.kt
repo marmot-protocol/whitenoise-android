@@ -153,7 +153,10 @@ internal fun GroupMembersReviewDialog(
                 modifier = Modifier.testTag(SELECTED_MEMBERS_CONFIRM_TAG),
             ) {
                 if (showProgress) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(
+                        Modifier.size(WhiteNoiseSizes.ProgressInline),
+                        strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                    )
                 } else {
                     Text(confirmLabel)
                 }
