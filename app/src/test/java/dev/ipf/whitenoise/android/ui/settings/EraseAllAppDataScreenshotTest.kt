@@ -75,7 +75,7 @@ class EraseAllAppDataScreenshotTest {
             EraseAllKeptAccountsSheet(outcome = keptOutcome, onRetry = {}, onDismiss = {})
         }
 
-    /** Every account gone with relay cleanup unfinished: the sheet names it and only finishes. */
+    /** Every account gone with relay cleanup unfinished and linked devices not reached: the sheet names both. */
     @Test
     fun cleanupIssuesAmoled() =
         captureSheet("cleanup_issues_amoled", Look.Amoled) {
@@ -163,7 +163,7 @@ class EraseAllAppDataScreenshotTest {
                     if (relayFailure) listOf(RelayFailureFfi("wss://relay.example.com", "timed out")) else emptyList(),
                 localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
                 groupsLeftToSiblings = 0u,
-                siblingsNotReached = false,
+                siblingsNotReached = relayFailure,
             )
 
         val keptOutcome =

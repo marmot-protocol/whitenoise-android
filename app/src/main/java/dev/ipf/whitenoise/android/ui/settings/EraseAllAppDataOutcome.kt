@@ -53,10 +53,9 @@ internal fun EraseAllAppDataChrome(appState: WhiteNoiseAppState) {
     if (outcome.everyAccountErased) {
         EraseAllCleanupSheet(
             outcome = outcome,
-            onFinish = {
-                erase.outcome = null
-                finishOrReport(appState)
-            },
+            // Closing the sheet reruns the effect above, which reads MDK's list again under the account lifetime
+            // before it clears anything, so an account added after the run is never cleared.
+            onFinish = { erase.outcome = null },
         )
     } else {
         EraseAllKeptAccountsSheet(
@@ -169,5 +168,11 @@ private fun ErasedAccountReport(account: ErasedAccount) {
             ?.stages
             ?.filter { it.hasIssues }
             ?.forEach { stage -> WipeOutcomeStageRow(stage) }
+        if (account.report?.otherDevicesNotReached == true) {
+            Text(
+                stringResource(R.string.wipe_report_other_devices_not_reached),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }

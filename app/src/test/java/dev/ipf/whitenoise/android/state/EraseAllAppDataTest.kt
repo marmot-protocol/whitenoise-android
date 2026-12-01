@@ -228,6 +228,26 @@ class EraseAllAppDataTest {
     }
 
     @Test
+    fun finishingAfterUnfinishedCleanupReadsTheAccountListAgain() {
+        relayCleanupFails += LAST
+        val state = appState()
+        val clears = state.eraseAll()
+        listed += "added after the run"
+
+        // Finish closes the outcome sheet, and the chrome then resumes the erase.
+        state.eraseAllAppData.outcome = null
+        runBlocking {
+            resumeEraseAllAppData(state) {
+                clears += Unit
+                true
+            }
+        }
+
+        assertTrue("an account added after the run is never cleared", clears.isEmpty())
+        assertFalse(state.eraseAllFinishing)
+    }
+
+    @Test
     fun anAccountRemovedByAWipeThatThrewIsReportedAsUnfinishedCleanup() {
         failsAfterRemoval += LAST
         val state = appState()
