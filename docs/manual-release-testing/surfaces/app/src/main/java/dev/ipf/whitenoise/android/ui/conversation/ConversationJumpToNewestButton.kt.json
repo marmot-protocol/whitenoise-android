@@ -11,7 +11,7 @@
           "CON-001",
           "CHL-022",
           "AXY-022",
-          "CON-073"
+          "CON-077"
         ]
       },
       {
@@ -38,7 +38,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationJumpToNewestButton.kt",
         "anchor": "fun conversationJumpToNewestVisible(",
         "test_ids": [
-          "CON-073"
+          "CON-077"
         ]
       }
     ]
