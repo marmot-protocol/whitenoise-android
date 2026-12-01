@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android
 import android.content.Intent
 import android.os.Bundle
 import androidx.savedstate.SavedStateRegistry
+import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 
 /**
  * Decides whether a recreated [MainActivity] routes the intent it gets back (#4509). After process death Android hands
@@ -64,3 +66,7 @@ internal class LaunchIntentReplay(
         const val LAUNCH_PENDING_KEY = "launch_route_pending"
     }
 }
+
+/** The unresolved share whose encrypted restore token is not saved yet; only its launch intent can restore it. */
+internal val MainShellStateHolder.unsavedShareRoute: ShareRequest?
+    get() = visibleShareRequest?.takeIf { it.requestId != pendingShareRequestId }

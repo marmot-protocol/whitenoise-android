@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
+import dev.ipf.whitenoise.android.unsavedShareRoute
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -206,6 +207,7 @@ class WarmResumeStateHolderTest {
 
         assertTrue(holder.promoteInboundShareRequest(request, persisted = true))
 
+        assertNull("a saved token restores the share, not the launch intent", holder.unsavedShareRoute)
         assertNull(holder.inboundShareRequest.value)
         assertSame(request, holder.pendingShareRequest.value)
         assertSame(request, holder.visibleShareRequest)
@@ -221,8 +223,10 @@ class WarmResumeStateHolderTest {
         val request = shareRequest("persisted-direct")
         val holder = MainShellStateHolder(appState(), savedState)
         holder.acceptInboundShareRequest(request)
+        assertSame("only the intent can restore a share without a token", request, holder.unsavedShareRoute)
 
         assertTrue(holder.markInboundSharePersisted(request.requestId))
+        assertNull("a saved token restores the share, not the launch intent", holder.unsavedShareRoute)
         assertNull(holder.pendingShareRequest.value)
         assertEquals(request.requestId, holder.pendingShareRequestId)
 
@@ -248,6 +252,7 @@ class WarmResumeStateHolderTest {
 
         assertSame(request, holder.visibleShareRequest)
         assertNull(holder.pendingShareRequestId)
+        assertSame("only the intent can restore an unpersisted picker", request, holder.unsavedShareRoute)
         holder.release()
     }
 
