@@ -60,6 +60,7 @@ suspend fun ConversationController.inviteMembers(
                 var nativeAccepted = false
                 var absentBefore = false
                 var skippedMembers: AppText? = null
+                var acceptance = InviteAcceptance.UNCONFIRMED
                 val runtimeGeneration = appState.runtimeGeneration
                 try {
                     check(adminTargets.all { admin -> refs.any { it.equals(admin, ignoreCase = true) } }) {
@@ -79,6 +80,7 @@ suspend fun ConversationController.inviteMembers(
                                 initialAdminInviteWriter(account, group.groupIdHex, refs, adminTargets)
                             inviteResult.requireAcceptedInvite()
                             nativeAccepted = true
+                            acceptance = inviteResult.inviteAcceptance()
                             skippedMembers =
                                 inviteResult.invite.memberOutcomes.skippedGroupMembersDetail(appState::displayName)
                             diagnostic.record(DmCreationPhase.CREATE, DmCreationOutcome.SUCCESS)
@@ -106,7 +108,7 @@ suspend fun ConversationController.inviteMembers(
                         presentRosterChanged(R.string.toast_couldnt_add_members)
                         return@track false
                     }
-                    presentInviteAccepted(skippedMembers)
+                    presentInviteAccepted(skippedMembers, acceptance)
                     true
                 } catch (throwable: Throwable) {
                     diagnostic.invitationFailed(throwable, nativeInvoked, nativeAccepted)
@@ -117,7 +119,11 @@ suspend fun ConversationController.inviteMembers(
                         val absent = reconcileInitialAdminInvite(refs, adminTargets)
                         if (absent != null) {
                             diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.SUCCESS)
-                            presentInviteAccepted(absent.missingGroupMembersDetail(appState::displayName))
+                            // The roster shows the commit, but the lost reply never said whether it was published.
+                            presentInviteAccepted(
+                                absent.missingGroupMembersDetail(appState::displayName),
+                                InviteAcceptance.UNCONFIRMED,
+                            )
                             return@track true
                         }
                         diagnostic.record(

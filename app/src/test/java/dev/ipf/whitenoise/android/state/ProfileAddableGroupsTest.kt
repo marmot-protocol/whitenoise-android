@@ -136,17 +136,19 @@ class ProfileAddableGroupsTest {
     fun inviteToastCoversSuccessPartialAndFailureCounts() {
         assertInviteToast(
             outcome = ProfileGroupInviteOutcome(attempted = 1, failures = 0),
-            messageRes = R.string.toast_invite_sent,
+            messageRes = R.string.toast_invitation_sending,
+            kind = TransientNoticeKind.Confirmation,
         )
         assertInviteToast(
             outcome = ProfileGroupInviteOutcome(attempted = 3, failures = 0),
-            messageRes = R.string.toast_invites_sent_to_groups,
+            messageRes = R.string.toast_invitations_sending_to_groups,
+            kind = TransientNoticeKind.Confirmation,
         )
 
         val failure = AppText.Plain("relay unavailable")
         assertInviteToast(
             outcome = ProfileGroupInviteOutcome(attempted = 3, failures = 1, firstFailure = failure),
-            messageRes = R.string.toast_invites_sent_to_groups_partial,
+            messageRes = R.string.toast_invitations_started_some_groups_failed,
             detail = failure,
             copyable = true,
         )
@@ -171,17 +173,87 @@ class ProfileAddableGroupsTest {
     fun waitedGroupsAreReportedAsWaitingNotFailed() {
         assertInviteToast(
             outcome = ProfileGroupInviteOutcome(attempted = 3, failures = 0, waited = 1),
-            messageRes = R.string.toast_invites_sent_to_groups_waited,
+            messageRes = R.string.toast_invitations_started_some_groups_waited,
+            kind = TransientNoticeKind.Partial,
         )
         assertNull(profileGroupInviteToast(ProfileGroupInviteOutcome(attempted = 2, failures = 0, waited = 2)))
         val failure = AppText.Plain("relay unavailable")
         assertInviteToast(
             outcome = ProfileGroupInviteOutcome(attempted = 3, failures = 1, firstFailure = failure, waited = 1),
-            messageRes = R.string.toast_invites_sent_to_groups_partial,
+            messageRes = R.string.toast_invitations_started_some_groups_failed,
             detail = failure,
             copyable = true,
         )
         assertFalse(ProfileGroupInviteOutcome(attempted = 3, failures = 0, waited = 1).completedSuccessfully)
+    }
+
+    /** A queued or unconfirmed invite commit is never reported as an invitation that is sending (#2452). */
+    @Test
+    fun queuedOrUnconfirmedInvitesAreNotReportedAsSending() {
+        assertInviteToast(
+            outcome = ProfileGroupInviteOutcome(1, 0, acceptances = listOf(InviteAcceptance.QUEUED)),
+            messageRes = R.string.toast_invitation_queued,
+            kind = TransientNoticeKind.Information,
+        )
+        assertInviteToast(
+            outcome = ProfileGroupInviteOutcome(1, 0, acceptances = listOf(InviteAcceptance.UNCONFIRMED)),
+            messageRes = R.string.toast_invitation_unconfirmed,
+            kind = TransientNoticeKind.Information,
+        )
+        assertInviteToast(
+            outcome = ProfileGroupInviteOutcome(2, 0, acceptances = List(2) { InviteAcceptance.QUEUED }),
+            messageRes = R.string.toast_invitations_queued,
+            kind = TransientNoticeKind.Information,
+        )
+        assertInviteToast(
+            outcome = ProfileGroupInviteOutcome(2, 0, acceptances = List(2) { InviteAcceptance.UNCONFIRMED }),
+            messageRes = R.string.toast_invitations_unconfirmed,
+            kind = TransientNoticeKind.Information,
+        )
+    }
+
+    /** A mixed selection names each weaker acceptance once, beside the waited or failed groups. */
+    @Test
+    fun mixedAcceptancesKeepEveryWeakerOutcomeVisible() {
+        val queued = AppText.Resource(R.string.invite_note_some_queued)
+        val unconfirmed = AppText.Resource(R.string.invite_note_some_unconfirmed)
+        assertInviteToast(
+            outcome =
+                ProfileGroupInviteOutcome(
+                    attempted = 3,
+                    failures = 0,
+                    acceptances =
+                        listOf(InviteAcceptance.SENDING, InviteAcceptance.QUEUED, InviteAcceptance.UNCONFIRMED),
+                ),
+            messageRes = R.string.toast_invitations_started_for_groups,
+            detail = AppText.Resource(R.string.invite_result_detail_lines, listOf(queued, unconfirmed)),
+            kind = TransientNoticeKind.Information,
+        )
+        assertInviteToast(
+            outcome =
+                ProfileGroupInviteOutcome(
+                    attempted = 3,
+                    failures = 0,
+                    waited = 1,
+                    acceptances = listOf(InviteAcceptance.SENDING, InviteAcceptance.QUEUED),
+                ),
+            messageRes = R.string.toast_invitations_started_some_groups_waited,
+            detail = queued,
+            kind = TransientNoticeKind.Partial,
+        )
+        val failure = AppText.Plain("relay unavailable")
+        assertInviteToast(
+            outcome =
+                ProfileGroupInviteOutcome(
+                    attempted = 2,
+                    failures = 1,
+                    firstFailure = failure,
+                    acceptances = listOf(InviteAcceptance.UNCONFIRMED),
+                ),
+            messageRes = R.string.toast_invitations_started_some_groups_failed,
+            detail = AppText.Resource(R.string.invite_result_detail_lines, listOf(failure, unconfirmed)),
+            copyable = true,
+        )
     }
 
     @Test
@@ -194,11 +266,13 @@ class ProfileAddableGroupsTest {
         messageRes: Int,
         detail: AppText? = null,
         copyable: Boolean = false,
+        kind: TransientNoticeKind? = null,
     ) {
         val toast = profileGroupInviteToast(outcome)
         assertEquals(messageRes, toast?.messageRes)
         assertEquals(detail, toast?.detail)
         assertEquals(copyable, toast?.copyable)
+        kind?.let { assertEquals(it, toast?.kind) }
     }
 
     private fun item(

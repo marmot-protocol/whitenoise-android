@@ -112,6 +112,7 @@ suspend fun WhiteNoiseAppState.inviteProfileToGroups(
     var waited = 0
     var firstFailure: AppText? = null
     var firstFailureThrowable: Throwable? = null
+    val acceptances = mutableListOf<InviteAcceptance>()
     for (groupIdHex in targets) {
         // A switch mid-fan-out ends it: the rest belonged to the previous account.
         if (!stillCurrent()) return false
@@ -120,6 +121,7 @@ suspend fun WhiteNoiseAppState.inviteProfileToGroups(
             waited += 1
             continue
         }
+        attempt.onSuccess(acceptances::add)
         attempt.onFailure { error ->
             failures += 1
             if (firstFailure == null) {
@@ -135,6 +137,7 @@ suspend fun WhiteNoiseAppState.inviteProfileToGroups(
             failures = failures,
             firstFailure = firstFailure,
             waited = waited,
+            acceptances = acceptances,
         )
     presentProfileGroupInvite(outcome, firstFailureThrowable)
     return outcome.completedSuccessfully
@@ -154,16 +157,7 @@ private fun WhiteNoiseAppState.presentProfileGroupInvite(
                 detail = toast.detail ?: AppText.Resource(R.string.error_try_again),
             )
         } else if (!toast.copyable) {
-            presentTransient(
-                toast.messageRes,
-                toast.detail,
-                kind =
-                    if (outcome.completedSuccessfully) {
-                        TransientNoticeKind.Confirmation
-                    } else {
-                        TransientNoticeKind.Partial
-                    },
-            )
+            presentTransient(toast.messageRes, toast.detail, kind = toast.kind)
         } else if (toast.detail == null) {
             present(toast.messageRes, copyable = toast.copyable)
         } else {
@@ -180,7 +174,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
     account: String,
     groupIdHex: String,
     ref: String,
-): Result<Unit>? =
+): Result<InviteAcceptance>? =
     try {
         runCatchingCancellable {
             withGroupCommitLock(account, groupIdHex) {
@@ -196,9 +190,10 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                             inviteMembersDetailed(account, groupIdHex, listOf(ref)).requireAcceptedInvite()
                         }
                     chatsController?.applyProfileGroupDetails(account, result.details)
+                    result.inviteAcceptance()
                 }
             }
-        }.map { }
+        }
     } catch (_: GroupChangeDeclinedException) {
         null
     }

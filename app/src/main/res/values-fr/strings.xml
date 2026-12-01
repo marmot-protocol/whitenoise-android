@@ -916,15 +916,11 @@
     <string name="toast_group_updated">Groupe mis à jour</string>
     <string name="toast_couldnt_update_group">Impossible de mettre à jour le groupe</string>
     <string name="toast_group_image_uploaded_cleanup_failed">La nouvelle image a été téléversée, mais l’ancienne image du groupe n’a pas pu être supprimée. Réessayez pour terminer la mise à jour.</string>
-    <string name="toast_invite_sent">Invitation envoyée</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Invitation envoyée, mais impossible d’ajouter l’administrateur</string>
     <string name="toast_couldnt_add_members">Impossible d’ajouter des membres. Veuillez réessayer.</string>
     <string name="toast_some_members_not_added">Certaines personnes n’ont pas été ajoutées</string>
     <string name="group_members_not_added_count">Personnes non ajoutées (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Impossible d’ajouter %1$s. Cette personne est déjà membre, ou sa clé de signature entre en conflit avec celle d’un membre existant.</string>
-    <string name="toast_invites_sent_to_groups">Invitations envoyées aux groupes sélectionnés</string>
-    <string name="toast_invites_sent_to_groups_partial">Invitations envoyées à certains groupes ; certaines ont échoué</string>
-    <string name="toast_invites_sent_to_groups_waited">Invitations envoyées à certains groupes ; les autres attendent un nouvel essai</string>
     <string name="toast_member_removed">Membre supprimé</string>
     <string name="toast_couldnt_remove_member">Impossible de retirer le membre. Veuillez réessayer.</string>
     <string name="toast_group_roster_changed">Les membres du groupe ont changé. Vérifiez le groupe et réessayez.</string>

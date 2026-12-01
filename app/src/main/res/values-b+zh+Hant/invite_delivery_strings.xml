@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_sending">正在傳送邀請</string>
+    <string name="toast_invitation_queued">邀請已排入佇列</string>
+    <string name="toast_invitation_unconfirmed">邀請尚未確認</string>
+    <string name="toast_invitations_sending_to_groups">正在將邀請傳送到所選群組</string>
+    <string name="toast_invitations_queued">邀請均已排入佇列</string>
+    <string name="toast_invitations_unconfirmed">邀請均尚未確認</string>
+    <string name="toast_invitations_started_for_groups">已開始將邀請傳送到所選群組</string>
+    <string name="toast_invitations_started_some_groups_waited">已開始將邀請傳送到部分群組；其餘群組等待你重試</string>
+    <string name="toast_invitations_started_some_groups_failed">已開始將邀請傳送到部分群組；有些失敗</string>
+    <string name="invite_note_some_queued">部分邀請已排入佇列。</string>
+    <string name="invite_note_some_unconfirmed">部分邀請尚未確認。</string>
+    <string name="group_member_invitation_delayed">邀請已延遲</string>
+    <string name="group_member_invitation_undeliverable">無法傳送邀請</string>
+    <plurals name="group_member_invitation_partly_stored">
+        <item quantity="other">中繼站已為 %2$d 部裝置中的 %1$d 部儲存邀請</item>
+    </plurals>
+</resources>

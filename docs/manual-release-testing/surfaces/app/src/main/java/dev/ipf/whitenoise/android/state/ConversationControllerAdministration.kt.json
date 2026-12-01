@@ -122,13 +122,12 @@
         ]
       },
       {
-        "surface": "R.string.toast_invite_sent",
+        "surface": "Add member result follows MDK's acceptance of the invitation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAdministration.kt",
-        "anchor": "R.string.toast_invite_sent",
+        "anchor": "acceptance.singleInviteTitle()",
         "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
+          "GRP-005",
+          "GRP-050"
         ]
       }
     ]

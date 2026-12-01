@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_sending">Lähetetään kutsua</string>
+    <string name="toast_invitation_queued">Kutsu jonossa</string>
+    <string name="toast_invitation_unconfirmed">Kutsua ei ole vielä vahvistettu</string>
+    <string name="toast_invitations_sending_to_groups">Lähetetään kutsuja valittuihin ryhmiin</string>
+    <string name="toast_invitations_queued">Kutsut jonossa</string>
+    <string name="toast_invitations_unconfirmed">Kutsuja ei ole vielä vahvistettu</string>
+    <string name="toast_invitations_started_for_groups">Kutsut aloitettu valittuihin ryhmiin</string>
+    <string name="toast_invitations_started_some_groups_waited">Kutsut aloitettu joihinkin ryhmiin, muut odottavat uutta yritystä</string>
+    <string name="toast_invitations_started_some_groups_failed">Kutsut aloitettu joihinkin ryhmiin, osa epäonnistui</string>
+    <string name="invite_note_some_queued">Osa kutsuista on jonossa.</string>
+    <string name="invite_note_some_unconfirmed">Osaa kutsuista ei ole vielä vahvistettu.</string>
+    <string name="group_member_invitation_delayed">Kutsu viivästynyt</string>
+    <string name="group_member_invitation_undeliverable">Kutsua ei voitu lähettää</string>
+    <plurals name="group_member_invitation_partly_stored">
+        <item quantity="one">Rele tallensi kutsun %1$d/%2$d laitteelle</item>
+        <item quantity="other">Rele tallensi kutsun %1$d/%2$d laitteelle</item>
+    </plurals>
+</resources>

@@ -1,0 +1,86 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "GroupPendingInviteRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "fun GroupPendingInviteRow(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-005",
+          "GRP-051"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Invitation records refresh on entry, resume, delivery events and roster changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "event is MarmotEventFfi.InviteDeliveryChanged",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "R.string.invite_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.invite_pending",
+        "test_ids": [
+          "GRP-001",
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "Queued invitation row and member status: toast_invitation_queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.toast_invitation_queued",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: toast_invitation_sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.toast_invitation_sending",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_delayed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_delayed",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_undeliverable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.group_member_invitation_undeliverable",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Member status: group_member_invitation_partly_stored",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.plurals.group_member_invitation_partly_stored",
+        "test_ids": [
+          "GRP-051"
+        ]
+      },
+      {
+        "surface": "Wrapping invitation status line below the member role",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "fun memberInvitationLine(",
+        "test_ids": [
+          "GRP-051"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
