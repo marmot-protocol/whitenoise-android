@@ -280,7 +280,8 @@ internal data class ConversationViewportInitialPosition(
     val mode: ConversationScrollMode,
     val reason: ConversationScrollReason = ConversationScrollReason.InitialAnchor,
     val targetMessageId: String? = anchor.messageId,
-    // A notification landing: the row's beginning, not its newest edge, meets the top of the clear viewport.
+    // A notification landing or unread entry: the row's beginning, not its newest edge, meets the top of the
+    // clear viewport, so a message taller than the viewport opens where it starts.
     val readingStart: Boolean = false,
 ) {
     val index: Int get() = anchor.listIndex
@@ -308,6 +309,7 @@ internal fun conversationViewportEntryPosition(
             } else {
                 ConversationScrollMode.FollowingTail
             },
+        readingStart = unreadIndex >= 0,
     )
 }
 

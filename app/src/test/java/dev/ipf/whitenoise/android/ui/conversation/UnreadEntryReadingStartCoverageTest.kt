@@ -1,0 +1,210 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.notifications.NotificationScenario
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.awaitConversationCondition
+import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
+import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationFixture
+import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationHarness
+import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteTimelinePresentationFixture
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Opening a conversation from the chat list with unread messages lands at the first unread message's beginning: its
+ * first line meets the top of the clear reading viewport, so an expanded message taller than the screen opens where
+ * it starts rather than at its last line. A short first unread message with more unread rows below is top-aligned
+ * too, and a backlog that fits rests at the natural tail.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentationFixture() {
+    /** An expanded first unread message several screens tall opens at its first line and stays there. */
+    @Test
+    fun tallExpandedUnreadOpensAtItsBeginning() {
+        val tall = (1..TALL_BODY_LINES).joinToString("\n") { "unread line $it" }
+        verifyEntry(
+            unread = listOf(tall, "after 1", "after 2"),
+            collapseLongMessages = false,
+        ) { evidence ->
+            awaitCondition(failureMessage = { "the tall unread row never became the reading anchor" }) {
+                (evidence.latest()?.mode as? ConversationScrollMode.ReadingHistory)?.anchorMessageId == FIRST_UNREAD_ID
+            }
+            composeRule.waitForIdle()
+            assertFirstUnreadAtReadingTop()
+            val viewport = requireNotNull(evidence.latest())
+            assertTrue("the newer unread rows stay reachable below", viewport.canScrollBackward)
+        }
+    }
+
+    /** A short first unread message followed by more than a screen of unread rows is top-aligned. */
+    @Test
+    fun shortUnreadWithAScreenOfNewerRowsOpensAtTheTop() {
+        verifyEntry(unread = List(LONG_BACKLOG) { "unread $it" }) { evidence ->
+            awaitCondition(failureMessage = { "the entry never settled" }) { evidence.latest() != null }
+            composeRule.waitForIdle()
+            assertFirstUnreadAtReadingTop()
+            assertTrue("the newer unread rows stay reachable below", requireNotNull(evidence.latest()).canScrollBackward)
+        }
+    }
+
+    /** A few short unread rows that fit keep the newest edge against the composer, with the first unread visible. */
+    @Test
+    fun fittingUnreadBacklogRestsAtTheNaturalTail() {
+        verifyEntry(unread = listOf("unread 0", "unread 1")) { evidence ->
+            awaitCondition(failureMessage = { "the entry never settled" }) { evidence.latest() != null }
+            composeRule.waitForIdle()
+            assertFalse("a fitting backlog keeps the newest edge", requireNotNull(evidence.latest()).canScrollBackward)
+            assertTrue("the first unread row is wholly visible", bubbleBounds(FIRST_UNREAD_ID).first >= transcriptTop() - 1f)
+        }
+    }
+
+    /** Mounts the real screen from a chat-list row whose first unread message is [unread]'s first entry. */
+    private fun verifyEntry(
+        unread: List<String>,
+        collapseLongMessages: Boolean = true,
+        assertLanding: (ViewportEvidence) -> Unit,
+    ) {
+        val harness = DirectNotificationConversationHarness(composeRule)
+        val rows = history() + unreadRows(unread)
+        val timeline = ScriptedConversationTimelineSubscription(timelinePage(*rows.toTypedArray()))
+        val scripted = ScriptedConversationLiveSubscriptions(listOf(timeline), conversationTimelineTestGroup())
+        val row =
+            NotificationScenario.chatListRow(
+                groupIdHex = ConversationTimelineTestIds.GROUP_ID,
+                unreadCount = unread.size,
+                firstUnreadMessageIdHex = FIRST_UNREAD_ID,
+                lastReadMessageIdHex = rows[HISTORY_COUNT - 1].messageIdHex,
+            )
+        val fixture = harness.create(scripted.subscriptions, row)
+        fixture.appState.updateCollapseLongMessagesInGroup(ConversationTimelineTestIds.GROUP_ID, collapseLongMessages)
+        val mounted = mutableStateOf(true)
+        val evidence = ViewportEvidence()
+        try {
+            awaitConversationCondition {
+                fixture.controller.hasPublishedAuthoritativeTimeline && !fixture.controller.isLoading
+            }
+            mount(fixture, mounted, evidence)
+            awaitCondition(failureMessage = { "the transcript never revealed" }) { transcriptRevealed() }
+            assertLanding(evidence)
+        } finally {
+            try {
+                harness.dispose(fixture, mounted)
+            } finally {
+                awaitOpenedTimelineSubscriptionsClosed(scripted)
+            }
+        }
+    }
+
+    /** Mounts the production screen with the opt-in viewport evidence sink. */
+    private fun mount(
+        fixture: DirectNotificationConversationFixture,
+        mounted: MutableState<Boolean>,
+        evidence: ViewportEvidence,
+    ) {
+        composeRule.setContent {
+            if (mounted.value) {
+                CompositionLocalProvider(LocalConversationScrollEvidenceSink provides evidence) {
+                    WhiteNoiseTheme {
+                        ConversationScreen(
+                            appState = fixture.appState,
+                            chat = fixture.chat,
+                            controller = fixture.controller,
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** The first unread bubble's first line sits at the transcript's reading top. */
+    private fun assertFirstUnreadAtReadingTop() {
+        assertEquals(
+            "the first unread bubble must start at the transcript's reading top",
+            transcriptTop(),
+            bubbleBounds(FIRST_UNREAD_ID).first,
+            1f,
+        )
+    }
+
+    /** True once the screen has committed its initial position and revealed the transcript. */
+    private fun transcriptRevealed(): Boolean =
+        composeRule
+            .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+
+    /** The top of the clear reading viewport, below the header. */
+    private fun transcriptTop(): Float =
+        composeRule
+            .onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+            .getUnclippedBoundsInRoot()
+            .top.value
+
+    /** The unclipped top and bottom of one bubble row, so a row taller than the viewport is still measured. */
+    private fun bubbleBounds(messageId: String): Pair<Float, Float> =
+        composeRule
+            .onNodeWithTag(messageBubbleRowTestTag(messageId), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+            .let { it.top.value to it.bottom.value }
+
+    /** Short peer rows already read before the unread backlog. */
+    private fun history(): List<TimelineMessageRecordFfi> =
+        (0 until HISTORY_COUNT).map { index ->
+            timelineRecord(index.toString(16).padStart(2, '0').repeat(32), (index + 1).toULong(), "body $index")
+        }
+
+    /** The unread backlog, oldest first; the first row carries [FIRST_UNREAD_ID]. */
+    private fun unreadRows(bodies: List<String>): List<TimelineMessageRecordFfi> =
+        bodies.mapIndexed { index, body ->
+            val id = if (index == 0) FIRST_UNREAD_ID else (0xa0 + index).toString(16).repeat(32)
+            timelineRecord(id, (HISTORY_COUNT + 1 + index).toULong(), plaintext = body)
+        }
+
+    /** Records every measured production viewport in test memory only. */
+    private class ViewportEvidence : ConversationScrollEvidenceSink {
+        private val samples = CopyOnWriteArrayList<ConversationViewportEvidence>()
+
+        /** Captures one measured viewport. */
+        override fun onViewport(snapshot: ConversationViewportEvidence) {
+            samples += snapshot
+        }
+
+        /** Writes are not part of this gate's evidence. */
+        override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
+
+        /** The newest measured viewport, or null before the first one. */
+        fun latest(): ConversationViewportEvidence? = samples.lastOrNull()
+    }
+
+    private companion object {
+        const val HISTORY_COUNT = 12
+        const val TALL_BODY_LINES = 60
+        const val LONG_BACKLOG = 30
+        val FIRST_UNREAD_ID = "e1".repeat(32)
+    }
+}

@@ -28,6 +28,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -41,10 +42,12 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationJumpToNewestOutcom
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollAnchor
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollCoordinator
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollMode
+import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineViewport
 import dev.ipf.whitenoise.android.ui.conversation.LazyListConversationScrollWriter
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineListIndex
 import dev.ipf.whitenoise.android.ui.conversation.isConversationItemTopAligned
 import dev.ipf.whitenoise.android.ui.conversation.jumpToUnreadOrNewest
+import dev.ipf.whitenoise.android.ui.conversation.readingStartLayout
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationNearBottom
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.launch
@@ -134,8 +137,97 @@ class ConversationUnreadJumpScreenshotTest {
 
     /** The first tap top-aligns an oversized unread row and only the second tap reaches the tail. */
     @Test
-    @Suppress("LongMethod") // One vertical harness verifies both taps against the same real list state.
     fun oversizedVisibleUnreadTopAlignsBeforeSecondTapReachesTail() {
+        // Start on the oversized unread row itself: reversed rows are reached by their newest edge, so it is
+        // visible but not yet reading-start aligned, which is what the first tap has to correct.
+        val coordinator =
+            mountUnreadJump(
+                unreadHeight = 520.dp,
+                unreadLabel = "First unread message — taller than the viewport",
+                initialFirstVisibleItemIndex = 6,
+            )
+        composeRule.onNodeWithTag(UNREAD_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(BUTTON_TAG).performClick()
+        composeRule.waitForIdle()
+
+        val listTop =
+            composeRule
+                .onNodeWithTag(LIST_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val unreadTop =
+            composeRule
+                .onNodeWithTag(UNREAD_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        assertEquals(listTop, unreadTop, 1f)
+        composeRule.runOnIdle {
+            assertEquals(ConversationScrollMode.ReadingHistory(UNREAD_ID, 0), coordinator().mode)
+        }
+        composeRule
+            .onNodeWithTag(ROOT_TAG)
+            .captureRoboImage("src/test/snapshots/conversation_unread_jump_first_stage_dark.png")
+
+        composeRule.onNodeWithTag(BUTTON_TAG).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(TAIL_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(BUTTON_TAG).assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(ConversationScrollMode.FollowingTail, coordinator().mode)
+        }
+    }
+
+    /**
+     * A short unread row below the viewport reaches the top on the first tap too, instead of stopping by its newest
+     * edge at the bottom and being mistaken for a clamped target that skips straight to the tail.
+     */
+    @Test
+    fun shortUnreadBelowViewportTopAlignsBeforeSecondTapReachesTail() {
+        val coordinator =
+            mountUnreadJump(
+                unreadHeight = 72.dp,
+                unreadLabel = "First unread message",
+                initialFirstVisibleItemIndex = 9,
+            )
+
+        composeRule.onNodeWithTag(BUTTON_TAG).performClick()
+        composeRule.waitForIdle()
+
+        val listTop =
+            composeRule
+                .onNodeWithTag(LIST_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val unreadTop =
+            composeRule
+                .onNodeWithTag(UNREAD_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        assertEquals(listTop, unreadTop, 1f)
+        composeRule.runOnIdle {
+            assertEquals(ConversationScrollMode.ReadingHistory(UNREAD_ID, 0), coordinator().mode)
+        }
+
+        composeRule.onNodeWithTag(BUTTON_TAG).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(TAIL_TAG).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(ConversationScrollMode.FollowingTail, coordinator().mode)
+        }
+    }
+
+    /**
+     * Mounts a reversed transcript whose fifth message is the first unread row, with the jump button wired to the
+     * real coordinator, list writer and measured reading-start layout. Returns the coordinator it created.
+     */
+    @Suppress("LongMethod") // One vertical harness keeps the real list, button and outcome handling together.
+    private fun mountUnreadJump(
+        unreadHeight: Dp,
+        unreadLabel: String,
+        initialFirstVisibleItemIndex: Int,
+    ): () -> ConversationScrollCoordinator {
         lateinit var coordinator: ConversationScrollCoordinator
         val messages = (1..10).map { "Message $it" }
         val unreadTimelineIndex = 4
@@ -152,11 +244,9 @@ class ConversationUnreadJumpScreenshotTest {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 Surface(modifier = Modifier.fillMaxWidth().height(420.dp).testTag(ROOT_TAG)) {
-                    // Start on the oversized unread row itself: reversed rows are reached
-                    // by their newest edge, so it is visible but not yet reading-start
-                    // aligned, which is what the first tap has to correct.
-                    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 6)
+                    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialFirstVisibleItemIndex)
                     val scope = rememberCoroutineScope()
+                    val viewport = remember(listState) { ConversationTimelineViewport(listState) }
                     var pendingUnreadId: String? by remember { mutableStateOf(UNREAD_ID) }
                     coordinator =
                         remember(listState) {
@@ -193,7 +283,7 @@ class ConversationUnreadJumpScreenshotTest {
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .height(if (isUnreadTarget) 520.dp else 72.dp)
+                                            .height(if (isUnreadTarget) unreadHeight else 72.dp)
                                             .background(
                                                 if (isUnreadTarget) {
                                                     MaterialTheme.colorScheme.secondaryContainer
@@ -207,7 +297,7 @@ class ConversationUnreadJumpScreenshotTest {
                                     Text(label, style = MaterialTheme.typography.titleMedium)
                                     if (isUnreadTarget) {
                                         Text(
-                                            "First unread message — taller than the viewport",
+                                            unreadLabel,
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                     }
@@ -233,6 +323,7 @@ class ConversationUnreadJumpScreenshotTest {
                                                 isUnreadTopAligned = {
                                                     isConversationItemTopAligned(listState, unreadListIndex)
                                                 },
+                                                readUnreadLayout = { viewport.readingStartLayout(it) },
                                                 resolveTailIndex = { tailListIndex },
                                             )
                                         ) {
@@ -263,37 +354,7 @@ class ConversationUnreadJumpScreenshotTest {
                 }
             }
         }
-
-        composeRule.onNodeWithTag(UNREAD_TAG).assertIsDisplayed()
-        composeRule.onNodeWithTag(BUTTON_TAG).performClick()
-        composeRule.waitForIdle()
-
-        val listTop =
-            composeRule
-                .onNodeWithTag(LIST_TAG)
-                .fetchSemanticsNode()
-                .boundsInRoot.top
-        val unreadTop =
-            composeRule
-                .onNodeWithTag(UNREAD_TAG)
-                .fetchSemanticsNode()
-                .boundsInRoot.top
-        assertEquals(listTop, unreadTop, 1f)
-        composeRule.runOnIdle {
-            assertEquals(ConversationScrollMode.ReadingHistory(UNREAD_ID, 0), coordinator.mode)
-        }
-        composeRule
-            .onNodeWithTag(ROOT_TAG)
-            .captureRoboImage("src/test/snapshots/conversation_unread_jump_first_stage_dark.png")
-
-        composeRule.onNodeWithTag(BUTTON_TAG).performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(TAIL_TAG).assertIsDisplayed()
-        composeRule.onNodeWithTag(BUTTON_TAG).assertDoesNotExist()
-        composeRule.runOnIdle {
-            assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
-        }
+        return { coordinator }
     }
 
     /** Builds one retained received row so the screenshot exercises the real off-window count fallback. */

@@ -607,12 +607,6 @@ internal class ConversationScrollCoordinator(
             writer.scrollToTail(index.coerceAtLeast(0))
         }
 
-        /** Corrects a reached row so its reading start meets the top of the viewport. */
-        suspend fun alignReadingStart(index: Int) {
-            ensureCurrent()
-            writer.alignReadingStart(index.coerceAtLeast(0))
-        }
-
         /**
          * Keeps distance-independent navigation responsive: snap near a far target, then animate only
          * the final few rows. Message-backed callers can re-resolve after each snap because paging may

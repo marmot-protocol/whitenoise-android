@@ -4362,16 +4362,11 @@ internal fun ConversationScreen(
                                                                     pendingMessageId?.let(::currentTimelineListIndex)
                                                                 },
                                                                 isUnreadTopAligned = {
-                                                                    val targetIndex =
-                                                                        pendingMessageId
-                                                                            ?.let(::currentTimelineListIndex)
-                                                                    targetIndex != null &&
-                                                                        isConversationItemTopAligned(
-                                                                            listState,
-                                                                            targetIndex,
-                                                                            timelineViewport = timelineViewport,
-                                                                        )
+                                                                    pendingMessageId?.let(::currentTimelineListIndex)?.let { index ->
+                                                                        isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
+                                                                    } == true
                                                                 },
+                                                                readUnreadLayout = { index -> mentionJumpLayout(pendingMessageId.orEmpty(), index) },
                                                                 prepareTail = {
                                                                     loadConversationTimelineToNewest(
                                                                         hasMoreAfter = {
