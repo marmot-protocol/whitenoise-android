@@ -102,6 +102,13 @@ internal fun WhiteNoiseAppState.markEraseAllFinishing() {
     preferences.edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()
 }
 
+/**
+ * Whether MDK still lists any account, read fresh for a finishing mark found at launch; null when the list cannot be
+ * read. Onboarding also opens when only saved, signed-out accounts remain, and those must not lose Android's data.
+ */
+internal suspend fun WhiteNoiseAppState.accountsLeftAfterErase(): Boolean? =
+    runCatchingCancellable { marmotIo { listAccounts() } }.getOrNull()?.isNotEmpty()
+
 /** Drops a stale finishing mark once an account exists again, so a later launch never clears that account's data. */
 internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
     preferences.edit().remove(ERASE_ALL_FINISHING_KEY).commit()

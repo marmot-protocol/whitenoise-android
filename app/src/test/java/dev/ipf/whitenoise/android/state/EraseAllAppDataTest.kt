@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -231,6 +232,32 @@ class EraseAllAppDataTest {
         assertTrue(state.accounts.isEmpty())
         assertEquals(AppPhase.Onboarding, state.phase)
         assertEquals(1, clears.size)
+    }
+
+    @Test
+    fun aRetryTheWipeGuardRefusesKeepsTheReport() {
+        localCleanupFails += FIRST
+        val state = appState()
+        state.eraseAll()
+        val report = state.eraseAllAppData.outcome!!
+        state.wipeInProgress = true
+
+        launchEraseAllAppData(state, finish = { error("a refused retry never finishes") })
+
+        assertEquals(report, state.eraseAllAppData.outcome)
+        assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
+    }
+
+    @Test
+    fun aMarkFoundAtLaunchFinishesOnlyWhenMdkListsNoAccount() {
+        val state = appState()
+        val left = { runBlocking { state.accountsLeftAfterErase() } }
+
+        assertEquals("a saved account at onboarding keeps Android's data", true, left())
+        listed.clear()
+        assertEquals(false, left())
+        accountListFails = true
+        assertNull(left())
     }
 
     @Test

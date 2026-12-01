@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountsLeftAfterErase
 import dev.ipf.whitenoise.android.state.eraseAllFinishing
 import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
@@ -49,7 +50,13 @@ internal fun EraseAllAppDataChrome(appState: WhiteNoiseAppState) {
     LaunchedEffect(appState.phase) {
         if (erase.running || erase.outcome != null || !appState.eraseAllFinishing) return@LaunchedEffect
         when (appState.phase) {
-            AppPhase.Onboarding -> finishOrReport(appState)
+            AppPhase.Onboarding ->
+                when (appState.accountsLeftAfterErase()) {
+                    false -> finishOrReport(appState)
+                    true -> appState.forgetEraseAllFinishing()
+                    // An unreadable list decides nothing; a later launch reads it again.
+                    null -> Unit
+                }
             AppPhase.Ready -> appState.forgetEraseAllFinishing()
             else -> Unit
         }
