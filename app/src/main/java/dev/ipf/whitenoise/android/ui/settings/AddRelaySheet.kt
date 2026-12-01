@@ -34,7 +34,10 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** The Add relay task sheet: a secure URL, the lists it should join, and one pinned Add action. */
+/**
+ * The Add relay task sheet: a secure URL, the lists it should join (starting from [initialRoles]), and one pinned
+ * Add action.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -45,9 +48,10 @@ internal fun AddRelaySheet(
     onDismiss: () -> Unit,
     onAdd: (String, Set<AccountRelayRole>, () -> Unit) -> Unit,
     ownerKey: Any? = Unit,
+    initialRoles: Set<AccountRelayRole> = AccountRelayRole.entries.toSet(),
 ) {
     val value: TextFieldState = rememberTextFieldState()
-    var roles by rememberSaveable { mutableStateOf(AccountRelayRole.entries.toSet()) }
+    var roles by rememberSaveable { mutableStateOf(initialRoles) }
     val currentValue = value.text.toString().trim()
     val attention = relayAddressAttention(currentValue)
     val onion = attention == RelayAddressAttention.OnionRequiresTor

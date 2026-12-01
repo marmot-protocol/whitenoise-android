@@ -81,8 +81,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
-import dev.ipf.whitenoise.android.core.ChatListMessageSearch
-import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
@@ -153,11 +151,9 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterPicker
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
-import dev.ipf.whitenoise.android.ui.chats.messageSearchConstraintsFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchByMe
-import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchLookup
 import dev.ipf.whitenoise.android.ui.chats.toggleGlobalSearchByMe
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -580,6 +576,8 @@ internal fun ConversationScreen(
         remember(controller, listState) {
             ConversationPostInitialReanchorGate()
         }
+    val viewportRestorationOwner =
+        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
     val bottomChromeHeightObserver =
         remember(chat.id) {
             ConversationBottomChromeHeightObserver()
@@ -1202,7 +1200,7 @@ internal fun ConversationScreen(
         navigationState.cancelForReaderScroll()
         navigationState.targetHighlight.clear()
         readAloudFollow.suspendForDirectDrag()
-        scrollCoordinator.onUserGestureStarted(currentScrollAnchor())
+        viewportRestorationOwner.onReaderGestureStarted(currentScrollAnchor())
         controller.onOlderPagingGestureStarted()
     }
 
@@ -1501,43 +1499,6 @@ internal fun ConversationScreen(
             groupTitleCopy,
             conversationSearchState,
         )
-    val searchConstraints =
-        remember(
-            conversationSearchState.senderFilters,
-            conversationSearchState.dateFilterSelection,
-            conversationSearchState.contentFilterSelection,
-        ) {
-            messageSearchConstraintsFor(conversationSearchState)
-        }
-    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
-    val historySearchRequest =
-        remember(
-            controller,
-            conversationAccountRef,
-            conversationSearchState.copy(openFilterCategory = null),
-            searchControls.includesConversation,
-            appState.runtimeGeneration,
-            navigationState.historySearchRetryGeneration,
-        ) { Any() }
-    val historySearchResult =
-        rememberGlobalSearchLookup(
-            historySearchRequest,
-            navigationState.searchOpen && hasSearchRequest,
-            "CONVERSATION_FILTER_SEARCH",
-            debounceMillis = HISTORY_SEARCH_DEBOUNCE_MILLIS,
-        ) {
-            if (!searchControls.includesConversation) {
-                emptyList()
-            } else {
-                searchConversationHistoryMatches(
-                    appState = appState,
-                    accountRef = conversationAccountRef,
-                    groupIdHex = controller.group.groupIdHex,
-                    query = conversationSearchState.query,
-                    constraints = searchConstraints,
-                )
-            }
-        }
 
     fun updateConversationSearch(transform: (GlobalSearchState) -> GlobalSearchState) {
         val current = presentationState.searchState.value.copy(isOpen = navigationState.searchOpen)
@@ -1999,6 +1960,9 @@ internal fun ConversationScreen(
             cachedItemHeightPx = navigationState.timelineItemHeightsPx[targetMessageId],
         )
 
+    /** True when the row at [index] begins at the top of the clear reading viewport. */
+    fun isTopAligned(index: Int) = isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
+
     val unreadMentionJump =
         rememberConversationUnreadMentionJump(
             appState = appState,
@@ -2149,93 +2113,19 @@ internal fun ConversationScreen(
             }
         }
 
-    // In-chat search match set. Computed over the currently-loaded, rendered
-    // (edit-filtered) timeline only — no relay fetch, no full-history preload.
-    // Reactions / deletes / group-system rows carry no user-typed body and
-    // are excluded by `ChatListMessageSearch.isEligibleMatch`. As
-    // older pages load, `renderedTimeline` grows and the match set expands
-    // naturally. Keyed on `controller.timeline` (not just `renderedTimeline`'s
-    // edges/size) so a kind-1009 edit — which changes the body returned by
-    // `controller.displayedText(...)` without altering the rendered timeline's
-    // first/last id or size — re-runs the derivation and keeps matches fresh.
-    val searchWindowMatches =
-        remember(
-            navigationState.searchQuery,
-            searchConstraints,
-            searchControls.includesConversation,
-            controller.timeline,
-            controller.deletedMessageIds,
-            renderedTimeline,
-        ) {
-            if (!hasSearchRequest || !searchControls.includesConversation) {
-                emptyList()
-            } else {
-                // Restrict to rows that carry a user-typed body, then run the
-                // shared substring matcher over those bodies and map the hit
-                // indices back to message ids (timeline order preserved).
-                // Snapshot the body once per row so the displayed (post-edit)
-                // text used for matching is the same text used to map hits.
-                val searchable =
-                    renderedTimeline.mapNotNull { item ->
-                        val record = conversationSearchRecord(controller, item, System.currentTimeMillis())
-                        if (ChatListMessageSearch.isEligibleMatch(
-                                record,
-                                MessageSearch.normalize(navigationState.searchQuery),
-                                searchConstraints,
-                                bodyScanLimit = Int.MAX_VALUE,
-                            )
-                        ) {
-                            ConversationSearchMatch(
-                                messageIdHex = item.record.messageIdHex,
-                                timelineAt = item.projected?.timelineAt ?: item.record.recordedAt,
-                            )
-                        } else {
-                            null
-                        }
-                    }
-                searchable
-            }
-        }
-    // Full local-store matches: the loaded-window derivation above is instant
-    // feedback while typing; the exhaustive history scan is the authority once
-    // it lands, so a result cannot depend on incidental scroll history. The
-    // effect restarting on each keystroke cancels a superseded scan, and the
-    // debounce keeps typing from firing one scan per character.
-    val historyMatches = historySearchResult?.value
-    val searchScanStatus =
-        conversationSearchScanStatus(
-            query = navigationState.searchQuery,
-            scanMatches = historyMatches,
-            scanFailed = historySearchResult != null && historyMatches == null,
-            filtersActive = conversationSearchState.messageFiltersActive,
+    val searchMatches =
+        rememberConversationSearchMatches(
+            appState = appState,
+            controller = controller,
+            navigationState = navigationState,
+            conversationSearchState = conversationSearchState,
+            searchControls = searchControls,
+            renderedTimeline = renderedTimeline,
         )
-    val effectiveSearchMatches =
-        remember(searchWindowMatches, historyMatches, renderedTimeline) {
-            val scan = historyMatches
-            if (scan == null) {
-                searchWindowMatches
-            } else {
-                MessageSearch
-                    .mergeWithHistoryScan(
-                        windowMatches = searchWindowMatches,
-                        loadedWindowIds = renderedTimeline.mapTo(HashSet()) { it.record.messageIdHex },
-                        scanMatchesOldestFirst = scan,
-                    )
-            }
-        }
-    val effectiveSearchMatchIds = effectiveSearchMatches.map { it.messageIdHex }
-    // The active match ordinal, re-anchored to the pinned message id so it
-    // tracks that message as the set grows. -1 when there are no matches.
-    val searchActiveIndex = MessageSearch.resolveCursor(effectiveSearchMatchIds, navigationState.searchPinnedMatchId)
-    // Keep the pin valid: if the resolved cursor fell back to the first match
-    // (pin gone / unset) adopt that match id as the new pin so subsequent
-    // steps move relative to a real anchor.
-    LaunchedEffect(effectiveSearchMatchIds, searchActiveIndex) {
-        if (searchActiveIndex >= 0) {
-            val resolvedId = effectiveSearchMatchIds[searchActiveIndex]
-            if (navigationState.searchPinnedMatchId != resolvedId) navigationState.searchPinnedMatchId = resolvedId
-        }
-    }
+    val effectiveSearchMatches = searchMatches.matches
+    val effectiveSearchMatchIds = searchMatches.matchIds
+    val searchActiveIndex = searchMatches.activeIndex
+    val searchScanStatus = searchMatches.scanStatus
 
     // Kept messages are per account and outlive any one conversation, so the holder is
     // keyed by the runtime generation rather than by the open chat.
@@ -2509,8 +2399,6 @@ internal fun ConversationScreen(
         )
     }
     foregroundRestoreEffects()
-    val viewportRestorationOwner =
-        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
 
     /** Binds viewport restoration to its owner and the transcript geometry. */
     @Composable
@@ -4445,9 +4333,7 @@ internal fun ConversationScreen(
                                                 },
                                             )
                                         }
-                                        // Jump-to-mention chip: tap visits the oldest unread
-                                        // mention and marks it read, so the count steps down.
-                                        // The chip keeps its last count while it shrinks away instead of showing 0.
+                                        // Mention chip: opens the oldest unread mention; keeps its count as it shrinks.
                                         val shownMentionCount = remember { IntArray(1) }
                                         if (unreadMentionCount > 0) shownMentionCount[0] = unreadMentionCount
                                         val showMentionJump = !selectionMode && unreadMentionCount > 0
@@ -4461,6 +4347,8 @@ internal fun ConversationScreen(
                                                 nearBottom = nearBottom,
                                                 hasMoreAfterTimeline = controller.hasMoreAfterTimeline,
                                                 scrollCoordinator = scrollCoordinator,
+                                                restingOnPlacedNewest =
+                                                    viewportRestorationOwner.restsOnPlacedNewest(renderedTimeline),
                                             )
                                         ConversationNavigationControl(visible = !selectionMode && showNewestJump) {
                                             ConversationJumpToNewestButton(
@@ -4476,16 +4364,9 @@ internal fun ConversationScreen(
                                                                 resolveUnreadIndex = {
                                                                     pendingMessageId?.let(::currentTimelineListIndex)
                                                                 },
-                                                                isUnreadTopAligned = {
-                                                                    val targetIndex =
-                                                                        pendingMessageId
-                                                                            ?.let(::currentTimelineListIndex)
-                                                                    targetIndex != null &&
-                                                                        isConversationItemTopAligned(
-                                                                            listState,
-                                                                            targetIndex,
-                                                                            timelineViewport = timelineViewport,
-                                                                        )
+                                                                isUnreadTopAligned = ::isTopAligned,
+                                                                readUnreadLayout = { index ->
+                                                                    mentionJumpLayout(pendingMessageId.orEmpty(), index)
                                                                 },
                                                                 prepareTail = {
                                                                     loadConversationTimelineToNewest(

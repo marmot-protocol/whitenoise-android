@@ -1,18 +1,24 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -22,9 +28,8 @@ import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedCard
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedIconDisc
-import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedLeadingSize
-import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedPadding
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
  * A shared Nostr user — the actionable, identity-native counterpart to a phone
@@ -70,6 +75,8 @@ private fun shortNpub(npub: String): String = if (npub.length > 20) "${npub.take
  * contact reads like a person rather than a key. The truncated npub stays on the card whenever a
  * name is shown: a display name is self-asserted and could be anyone's, so it never replaces the
  * identity the recipient would act on. [followedAccount] is the same person's key in hex, for the followed badge.
+ * The card hugs its identity up to the rich-content width. [showViewAction] is false when the message footer carries
+ * the "View profile" action beside the time, so the card holds only the person.
  */
 @Composable
 internal fun UserMessageBubble(
@@ -79,6 +86,7 @@ internal fun UserMessageBubble(
     displayName: String? = null,
     pictureUrl: String? = null,
     followedAccount: String? = null,
+    showViewAction: Boolean = true,
 ) {
     val shortened = shortNpub(user.npub)
     val resolvedName =
@@ -87,39 +95,66 @@ internal fun UserMessageBubble(
             ?.takeIf { it.isNotEmpty() && it != shortened && it != user.npub }
     val title = resolvedName ?: shortened
     ConversationEmbedCard(
-        modifier = modifier.width(ConversationMessageMetrics.RichContentCanvasWidth),
+        modifier = modifier.widthIn(max = ConversationMessageMetrics.RichContentCanvasWidth),
         onClick = onOpen,
     ) {
         Row(
-            modifier = Modifier.padding(ConversationEmbedPadding),
+            modifier = Modifier.padding(Dimens.spaceSm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (resolvedName != null || pictureUrl != null) {
                 PersonAvatar(
                     title,
                     user.npub,
-                    ConversationEmbedLeadingSize,
+                    UserShareAvatarSize,
                     pictureUrl,
                     followedAccount = followedAccount,
                 )
             } else {
                 // An unresolved reference gets a neutral glyph: an initial taken from "npub1"
                 // would read as a name the sender never supplied.
-                FollowedPersonAvatarFrame(followedAccount, ConversationEmbedLeadingSize) {
+                FollowedPersonAvatarFrame(followedAccount, UserShareAvatarSize) {
                     ConversationEmbedIconDisc(painterResource(R.drawable.ic_person))
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Dimens.spaceSm + Dimens.spaceXs))
             Column {
                 UserShareIdentity(title, shortened, resolvedName, user.npub)
-                Text(
-                    stringResource(R.string.share_user_view),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                if (showViewAction) UserShareViewAction(color = MaterialTheme.colorScheme.primary)
             }
         }
     }
+}
+
+/** Avatar size for the compact person card; two identity lines fit beside it without extra height. */
+private val UserShareAvatarSize = 40.dp
+
+/** Test tag of the "View profile" action when the message footer carries it. */
+internal const val SHARED_USER_FOOTER_ACTION_TAG = "shared-user-footer"
+
+/**
+ * The "View profile" label: plain inside the card, or a tappable action beside the time when [onClick] is set.
+ * The footer form takes the bubble's content color, since primary matches the sent bubble in the monochrome theme.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun UserShareViewAction(
+    color: Color = LocalContentColor.current,
+    onClick: (() -> Unit)? = null,
+) {
+    Text(
+        stringResource(R.string.share_user_view),
+        modifier =
+            if (onClick != null) {
+                Modifier.testTag(SHARED_USER_FOOTER_ACTION_TAG).clickable(role = Role.Button, onClick = onClick)
+            } else {
+                Modifier
+            },
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /**

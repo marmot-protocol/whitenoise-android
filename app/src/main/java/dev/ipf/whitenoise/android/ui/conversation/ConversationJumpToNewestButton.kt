@@ -76,12 +76,15 @@ internal fun ConversationJumpToNewestButton(
  * spends a few frames revealing it, so the list briefly sits off the newest edge while nobody scrolled. Only a reader
  * scroll or navigation away from the tail moves the coordinator out of tail following, and only then does geometry
  * decide. A window that has not loaded its newest page always offers the control, unless a send is already taking
- * the reader there.
+ * the reader there. A landing the app made on the newest message, such as the beginning of a long incoming reply that
+ * is taller than the screen, is not a reader leaving the tail either, so [restingOnPlacedNewest] keeps the control
+ * hidden until the reader scrolls.
  */
 internal fun conversationJumpToNewestVisible(
     nearBottom: Boolean,
     hasMoreAfterTimeline: Boolean,
     scrollCoordinator: ConversationScrollCoordinator,
+    restingOnPlacedNewest: Boolean = false,
 ): Boolean {
     val revealingSend =
         (scrollCoordinator.mode as? ConversationScrollMode.ProgrammaticJump)?.let {
@@ -90,6 +93,7 @@ internal fun conversationJumpToNewestVisible(
     return when {
         revealingSend -> false
         hasMoreAfterTimeline -> true
+        restingOnPlacedNewest -> false
         scrollCoordinator.isFollowingTailThroughPassiveCorrection -> false
         else -> !nearBottom
     }

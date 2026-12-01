@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListUnreadFilter.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Opening the unread filter clears a failure from while it was closed, and a participant folder's unresolved rosters open pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListUnreadFilter.kt",
+        "anchor": "val setUnreadOnly",
+        "test_ids": [
+          "CHL-031"
+        ]
+      },
+      {
+        "surface": "Unread snapshot prepared while the list is mounted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListUnreadFilter.kt",
+        "anchor": "val unreadPrepared",
+        "test_ids": [
+          "CHL-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

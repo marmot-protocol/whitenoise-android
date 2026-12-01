@@ -28,6 +28,15 @@
         "test_ids": [
           "CON-025"
         ]
+      },
+      {
+        "surface": "Opening a chat with unread messages plans a reading-start landing on the first unread message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationViewportRestorationOwner.kt",
+        "anchor": "readingStart = unreadIndex >= 0,",
+        "test_ids": [
+          "CON-080",
+          "CON-002"
+        ]
       }
     ]
   },

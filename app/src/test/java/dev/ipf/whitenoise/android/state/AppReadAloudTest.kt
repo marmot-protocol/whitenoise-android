@@ -1,20 +1,29 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechDestination
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechOwner
+import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsController
+import dev.ipf.whitenoise.android.audio.tts.TtsEngineHandle
 import dev.ipf.whitenoise.android.audio.tts.TtsHistoryPager
+import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsState
+import dev.ipf.whitenoise.android.audio.tts.TtsVoiceResolution
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,6 +36,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Pins speech-account ownership and auto-read teardown at the read-aloud owner, without a full AppState. */
 @RunWith(RobolectricTestRunner::class)
@@ -164,6 +176,82 @@ class AppReadAloudTest {
         assertEquals(ACCOUNT_A, readAloud.ttsSpeechAccountRef)
     }
 
+    /**
+     * Turning off auto-read for the conversation a prepared start replaced, while that start applies its language,
+     * leaves the new start running: the replaced conversation stopped owning the speech when the start claimed it.
+     */
+    @Test
+    fun turningOffTheReplacedConversationLeavesAPreparedStartRunning() =
+        runBlocking {
+            val engine = FakeSessionEngine()
+            readAloud.ttsController.attachEngine(engine)
+            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.ON)
+            assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
+            val hold = engine.holdNextLanguageChange()
+            val start =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    readAloud.speakAloudPrepared(listOf(entry("Manual.")), Locale.US)
+                }
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+
+            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
+            hold.release.countDown()
+
+            assertTrue(start.await())
+            assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
+            assertNull(readAloud.ttsAutoReadSessionKey)
+            assertEquals(ACCOUNT_A, readAloud.ttsSpeechAccountRef)
+        }
+
+    /**
+     * An engine replaced while its language change runs reports its voices after the replacement is published; that
+     * late report leaves the replacement's voice state in place.
+     */
+    @Test
+    fun replacedEngineCannotOverwriteTheVoiceState() =
+        runBlocking {
+            val changing = CountDownLatch(1)
+            val finish = CountDownLatch(1)
+            // Set when the old engine's language change outlived its gate, so its report was not late after all.
+            val gateExpired = AtomicBoolean()
+            val original =
+                object : TextToSpeech(context, {}) {
+                    override fun setLanguage(locale: Locale?): Int {
+                        changing.countDown()
+                        if (!finish.await(5, TimeUnit.SECONDS)) gateExpired.set(true)
+                        return LANG_COUNTRY_AVAILABLE
+                    }
+
+                    override fun getVoices(): MutableSet<Voice> = mutableSetOf()
+                }
+            val replacement = TextToSpeech(context) {}
+            val replacementVoices = TtsVoiceResolution("fr-FR", emptyList(), null, null)
+            try {
+                readAloud.publishTtsResolution(resolution(TtsEngineHandle(original, ENGINE, EngineTrust.Local)))
+                val start =
+                    async(Dispatchers.Default) {
+                        readAloud.ttsController.speakAsync(listOf(entry("Private.")), Locale.US) { true }
+                    }
+                assertTrue(changing.await(5, TimeUnit.SECONDS))
+
+                readAloud.publishTtsResolution(
+                    resolution(
+                        TtsEngineHandle(replacement, ENGINE, EngineTrust.Local, replacementVoices),
+                    ),
+                )
+                finish.countDown()
+
+                assertFalse(start.await())
+                assertFalse("the old engine must still be held when the replacement is published", gateExpired.get())
+                assertEquals(replacementVoices, readAloud.ttsVoiceResolution)
+            } finally {
+                finish.countDown()
+                readAloud.publishTtsResolution(null)
+                original.shutdown()
+                replacement.shutdown()
+            }
+        }
+
     @Test
     fun stopSpeakingRevokesEveryOwnershipCredential() {
         assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
@@ -177,6 +265,12 @@ class AppReadAloudTest {
         assertNull(readAloud.ttsHistorySession.conversationSource.value)
         assertNull(readAloud.attachmentSpeechDestination.value)
         assertFalse(readAloud.ownsCurrentAccountSpeech())
+    }
+
+    /** A discovery result whose only engine is [handle]. */
+    private fun resolution(handle: TtsEngineHandle): TtsResolutionResult {
+        val engine = handle.enginePackage
+        return TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), engine, handle)
     }
 
     private fun entry(text: String) = TtsSpeakableEntry("message-${text.hashCode()}", "Sender", text)
@@ -248,5 +342,6 @@ class AppReadAloudTest {
         const val ACCOUNT_B = "account-b"
         const val GROUP_A = "group-a"
         const val GROUP_B = "group-b"
+        const val ENGINE = "test.local.reader"
     }
 }

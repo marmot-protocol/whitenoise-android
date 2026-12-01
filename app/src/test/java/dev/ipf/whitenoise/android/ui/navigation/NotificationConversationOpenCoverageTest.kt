@@ -468,7 +468,9 @@ class NotificationConversationOpenCoverageTest {
         val parse = source.indexOf("val pinTarget = pinTapGate.target(this, intent)")
         assertTrue("the tap must be held before any target is parsed", hold >= 0 && hold < parse)
         assertTrue(source.substring(hold).substringBefore("}").contains("return"))
-        assertTrue(source.contains("pinTapGate.replayWhenDecided(lifecycleScope, ::consumeIntent)"))
+        assertTrue(
+            source.contains("pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))"),
+        )
     }
 
     private fun mainActivitySource(): String =

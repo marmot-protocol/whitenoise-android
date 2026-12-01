@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_connected">已连接</string>
+    <string name="relay_health_connecting">正在连接…</string>
+    <string name="relay_health_offline">离线</string>
+    <string name="relay_health_checking">正在检查收件箱…</string>
+    <string name="relay_health_inbox_verified">收件箱已验证</string>
+    <string name="relay_health_inbox_unverified">收件箱未验证</string>
+    <string name="relay_health_inbox_refused">拒绝了你的收件箱</string>
+    <string name="relay_health_retired">已停用，未使用</string>
+    <string name="relay_health_not_used">此设备不使用</string>
+    <string name="relay_health_not_checked">尚未检查</string>
+    <string name="relay_health_fault_retired">White Noise 不再使用此中继器。</string>
+    <string name="relay_health_fault_invalid">这不是有效的中继地址。</string>
+    <string name="relay_health_fault_unsafe">此设备不会连接未加密、本地或 onion 地址。</string>
+    <string name="relay_health_fault_authentication">它要求登录，但未接受你的账户。</string>
+    <string name="relay_health_fault_payment">它需要付费。</string>
+    <string name="relay_health_fault_restricted">它限制或封禁了你的账户。</string>
+    <string name="relay_health_fault_unreachable">无法连接，而其他中继器已响应。</string>
+    <string name="relay_health_fault_timed_out">未及时响应，而其他中继器已响应。</string>
+    <string name="relay_health_fault_unexplained">它结束了检查但未说明原因。</string>
+    <string name="relay_health_checked_at">检查于 %1$s</string>
+    <string name="relay_health_check">检查收件中继器</string>
+    <string name="relay_health_check_help">询问每个收件中继器是否会投递你的邀请。</string>
+    <string name="relay_health_check_failed">无法检查。请重试。</string>
+    <string name="relay_health_unreachable_title">邀请无法送达你</string>
+    <string name="relay_health_inbox_empty_detail">你的收件列表中没有任何中继器，发给你的邀请无处可去。</string>
+    <string name="relay_health_no_allowed_detail">你的收件中继器都无法使用：每个都在此设备上被拒绝，或在检查时拒绝了你的收件箱。</string>
+    <string name="relay_health_not_allowed_title">部分收件中继器无法使用</string>
+    <string name="relay_health_not_allowed_detail">此设备不使用 %1$s，只发送到那里的邀请将无法送达。</string>
+    <string name="relay_health_failing_title">部分收件中继器拒绝了你的收件箱</string>
+    <string name="relay_health_failing_detail">%1$s 在检查时拒绝投递你的邀请。</string>
+    <string name="relay_health_single_title">只有一个收件中继器</string>
+    <string name="relay_health_single_detail">邀请只能通过 %1$s 送达你。再添加一个收件中继器，以免一次故障阻断邀请。</string>
+    <string name="relay_health_add_inbox">添加收件中继器</string>
+    <string name="relay_health_remove_inbox">从收件列表中移除</string>
+    <string name="relay_health_remove_title">从你的收件列表中移除？</string>
+    <string name="relay_health_remove_detail">邀请将不再发送到 %1$s。同时在你的“我发布到哪里”列表中的中继器会保留在那里。</string>
+    <string name="explanation_relays_health_repair">修改你的收件列表以解决此警告。确认之前不会发布任何内容。</string>
+    <string name="explanation_relays_health_check">像给你发邀请的人那样，向收件列表中的每个中继器请求你的邀请，并显示哪些已响应。不会更改任何内容。</string>
+    <string name="explanation_relays_health_status">此设备是否已连接到该中继器；对于收件中继器，还显示它是否响应了上次收件箱检查。</string>
+</resources>

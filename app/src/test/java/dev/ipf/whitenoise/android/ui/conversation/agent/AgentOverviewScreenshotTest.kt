@@ -82,6 +82,17 @@ class AgentOverviewScreenshotTest {
         record(overview(AgentStatus.Working, rights = PROMPT_ONLY), dark = true, "agent_overview_dark")
     }
 
+    /** The overview keeps its order, values and read-only states in AMOLED, right-to-left, with a large font. */
+    @Test
+    fun overviewAmoledRtlLargeFont() {
+        val overview = overview(AgentStatus.WaitingForYou, rights = PROMPT_ONLY)
+        record(overview, dark = true, "agent_overview_amoled_rtl_large", rtlLarge = true)
+        composeRule.onNodeWithText("Waiting for you").assertExists()
+        composeRule.onNodeWithText("Sandbox").assertIsNotEnabled()
+        composeRule.onNodeWithText("New session").assertIsEnabled()
+        composeRule.onNodeWithText("/review [path]", substring = true).assertExists()
+    }
+
     /** A viewer the agent lists for neither right sees every value, read-only, and the agent's last refusal. */
     @Test
     fun overviewReadOnlyLight() {
@@ -135,9 +146,10 @@ class AgentOverviewScreenshotTest {
         dark: Boolean,
         name: String,
         rename: AgentGroupRename? = null,
+        rtlLarge: Boolean = false,
     ): List<AgentRequest> {
         val requests = mutableListOf<AgentRequest>()
-        setContent(dark) {
+        setContent(dark, rtlLarge) {
             WhiteNoiseSheetHeader("Codex agent", onClose = {})
             AgentOverviewLayout(onOpenActivity = {}) {
                 AgentOverviewSection(
@@ -183,13 +195,16 @@ class AgentOverviewScreenshotTest {
         composeRule.runOnIdle { assertEquals(2, opened) }
     }
 
+    /** [rtlLarge] renders right-to-left at a large font scale on the AMOLED surface, like the transcript's RTL case. */
     private fun setContent(
         dark: Boolean,
+        rtlLarge: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = false) {
+            val direction = if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = rtlLarge, fontScale = if (rtlLarge) LARGE_FONT else 1f) {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Column(Modifier.width(360.dp).padding(vertical = WhiteNoiseSpacing.Related).testTag(TAG)) {
                             content()
@@ -235,6 +250,7 @@ class AgentOverviewScreenshotTest {
 
     private companion object {
         const val TAG = "agent-overview"
+        const val LARGE_FONT = 1.3f
         val ALICE = "33".repeat(32)
         val PROMPT_ONLY =
             AgentSessionRights(

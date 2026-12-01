@@ -36,7 +36,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryControllerModeSelection.kt",
         "anchor": "accountWorkerCall(account) { owner.runtime.marmot.setNativePushEnabled(account, desiredNative) }",
         "test_ids": [
-          "NTF-063"
+          "NTF-065"
         ]
       }
     ]

@@ -170,14 +170,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Opening the unread filter clears a failure from while it was closed, and a participant folder's unresolved rosters open pending",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "val setUnreadOnly",
-        "test_ids": [
-          "CHL-031"
-        ]
-      },
-      {
         "surface": "R.string.chat_list_voice_unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "anchor": "R.string.chat_list_voice_unavailable",
@@ -225,14 +217,6 @@
         "anchor": "R.string.chat_list_filter_groups",
         "test_ids": [
           "CHL-017"
-        ]
-      },
-      {
-        "surface": "Unread snapshot prepared while the list is mounted",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "val unreadPrepared",
-        "test_ids": [
-          "CHL-031"
         ]
       },
       {

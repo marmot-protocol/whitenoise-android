@@ -38,8 +38,14 @@ import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 private class GroupSystemActionSurface {
     var pickerOpen by mutableStateOf(false)
     var detailsOpen by mutableStateOf(false)
+    var detailsEmoji by mutableStateOf<String?>(null)
     var previewText by mutableStateOf("")
     var sourceBounds by mutableStateOf<IntRect?>(null)
+
+    fun openDetails(emoji: String?) {
+        detailsEmoji = emoji
+        detailsOpen = true
+    }
 }
 
 /** Renders native activity reactions through the ordinary controller and focused action surfaces. */
@@ -103,8 +109,8 @@ internal fun GroupSystemTimelineRow(
                 if (actions.tallies.isNotEmpty()) {
                     ReactionPillFlow(
                         actions.tallies,
-                        react.takeIf { actions.canReact },
-                        { surface.detailsOpen = true },
+                        surface::openDetails,
+                        onReact = { surface.pickerOpen = true }.takeIf { actions.canReact },
                         localMotion = motion,
                     )
                 }
@@ -235,6 +241,7 @@ private fun GroupSystemReactionSheets(
             appState = actions.appState,
             onRemoveOwnReaction = react.takeIf { actions.canReact },
             onDismissRequest = { surface.detailsOpen = false },
+            initialEmoji = surface.detailsEmoji,
         )
     }
 }

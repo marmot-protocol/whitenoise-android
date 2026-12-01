@@ -81,6 +81,22 @@
         "test_ids": [
           "SYS-006"
         ]
+      },
+      {
+        "surface": "Restored launch intent routes only while its route was saved pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "launchReplay.attach(savedStateRegistry, savedInstanceState)",
+        "test_ids": [
+          "NTF-063"
+        ]
+      },
+      {
+        "surface": "Restore a pending notification delivered to the running Activity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "notificationInboundState.pendingNotificationTap",
+        "test_ids": [
+          "NTF-064"
+        ]
       }
     ]
   },

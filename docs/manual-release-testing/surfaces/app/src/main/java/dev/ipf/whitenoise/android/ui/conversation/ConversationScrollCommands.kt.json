@@ -10,6 +10,15 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "The jump-to-unread button's first tap places the first unread message's beginning at the top, whether the row is short or taller than the viewport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCommands.kt",
+        "anchor": "readLayout = readUnreadLayout,",
+        "test_ids": [
+          "CON-080",
+          "CON-032"
+        ]
       }
     ]
   },
