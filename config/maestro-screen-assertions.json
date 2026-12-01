@@ -2779,6 +2779,12 @@
       "remaining": "Verify that showing the page and Sign in create nothing, that Share, the team, a saved name and a pasted or scanned contact create one account and open their destination, and exercise Retry after a failed creation."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunRenameDialog",
+      "bindings": [],
+      "remaining": "Open Change name on the first-run page and verify that Save stays off and Done does nothing for the suggested name, Cancel keeps the suggestion unpublished, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
       "symbol": "RetainedProfilesSheet",
       "bindings": [
