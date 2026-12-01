@@ -210,15 +210,15 @@ retire it.
 These rows record what the code already does for the audit's remaining
 purposes. No designer decision covers them yet, and one would replace its row.
 Where the code is split, the dominant pattern is the standard and the rest are
-listed exceptions. Every dialog is drawn on the shared surface
+listed exceptions. Every alert dialog is drawn on the shared surface
 (`DialogSurfaceCoverageTest` in the [gate registry](invariant-gates.md#registry)).
 
 | Interaction | Standard container and component | Apply and dismiss | Exceptions |
 | --- | --- | --- | --- |
 | Info: an error, result or notice to acknowledge | `WhiteNoiseAlertDialog` with a title and body ([`WhiteNoiseDialogs.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt)) | One acknowledgement closes it, usually OK. A recovery action such as Retry, Copy or Share sits beside Close or Cancel. Progress (the app update, share import, leaving chats in bulk) is the same dialog, with Cancel only where the work can stop. | Information that qualifies a setting is inline beside it: a callout (`ProfilePublicWarning`) or a Details disclosure (`DiagnosticsChoiceDetails`). An explanation that needs room is a sheet: `LongPressExplanation.kt`, AI agent setup and forwarding progress. Signing out shows a loading indicator over the whole window that blocks Back (`SignOutProgressDialog`). The wipe progress and outcome sheets belong to the Sign out & wipe exception. |
-| Form or text entry: one or two values | `WhiteNoiseAlertDialog` with `WhiteNoiseTextField`: rename a device, name an emoji, the export password, a custom speech rate | A named confirm saves. Cancel discards. | Staged create and edit flows follow #4095: a page with Save in the top bar (folder and notification-profile editors, group and profile edit) or a full-screen task with Close (new chat, Add profile, media preview). Add relay and Configure quick reactions are sheets. Nickname & notes draws its own secure dialog frame (`ContactPrivateDetailsFrame`), and picture crop is a full-screen dialog (`IdentityImageCropDialog`). |
-| Confirm a step that loses nothing (consent, start, review) | `ConfirmDialog` with `destructive = false` ([`ConfirmDialog.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/ConfirmDialog.kt)), or `WhiteNoiseAlertDialog` with the same parts | A title, what will happen, a named confirm and a neutral Cancel. Cancel changes nothing. | Device-link consent, an incoming link request and the compromise alert fill the screen (`DeviceLinkConsent.kt`, `DeviceLinkRequestNotice`, `CompromiseAlert`). The usage-diagnostics consent draws its own dialog surface (`UsageDiagnosticsUi.kt`). Biometric and Quick Settings tile prompts belong to the platform. |
-| Pick several from a short list | `WhiteNoiseAlertDialog` with `WhiteNoiseDialogCheckRow` rows: auto-download networks, search filters | Each toggle applies at once. Done closes. | When the choice feeds one write, the dialog stages it and a named action applies it: Add to folder (Save), Choose audit files (Export). Chat header shortcuts is a Settings page of toggles. Choosing recipients is a full-screen task (Forward, Share to). |
+| Form or text entry: one or two values | `WhiteNoiseAlertDialog` with `WhiteNoiseTextField` (rename a device, name an emoji, a custom speech rate) or `WhiteNoiseSecureTextField` (the export password) | A named confirm saves. Cancel discards. | Staged create and edit flows follow #4095: a page or a full-screen task with Close (new chat, Add profile, media preview). A new folder and a notification profile save from the top bar, group and profile edit from a bottom action bar, and an existing folder saves as it is edited. Add relay, Configure quick reactions and Report message are sheets. Nickname & notes draws its own secure dialog frame (`ContactPrivateDetailsFrame`), and picture crop is a full-screen dialog (`IdentityImageCropDialog`). |
+| Confirm a step that loses nothing (consent, start, review) | `ConfirmDialog` with `destructive = false` ([`ConfirmDialog.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/ConfirmDialog.kt)), or `WhiteNoiseAlertDialog` with the same parts | A title, what will happen, a named confirm and a neutral Cancel. Cancel changes nothing. | Device-link consent, including an incoming link request, and the compromise alert fill the screen (`DeviceLinkConsentDialog`, `CompromiseAlert`). The audit upload consent draws its own dialog surface (`AuditUploadConsentDialog`). Biometric and Quick Settings tile prompts belong to the platform. |
+| Pick several from a short list | `WhiteNoiseAlertDialog` with switch rows (`WhiteNoiseDialogToggleRow`, auto-download networks) or checkbox rows (`WhiteNoiseDialogCheckRow`, search filters) | Each toggle applies at once. Done closes. | When the choice feeds one write, the dialog stages it and a named action applies it: Add to folder (Save), Choose audit files (Export). The startup usage-diagnostics prompt is a sheet (`UsageDiagnosticsPrompt`). Chat header shortcuts is a Settings page of toggles. Choosing recipients is a full-screen task (Forward, Share to). |
 | Pick people or chats | `WhiteNoiseEntityPickerSheet` ([`WhiteNoiseEntityPickerSheet.kt`](../app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseEntityPickerSheet.kt)), opened from an editor or a decision: folder and notification-profile members, the search chat and sender filters, transfer admin | Rows are searchable. With `multiple`, a row toggles its checkbox and Done closes. Otherwise a tap selects and closes. Transfer admin then asks with its destructive `ConfirmDialog`. | A picker that is the whole task is a page (contact picker, new group recipients, Add to groups, Make admin) or a full-screen task (Forward, Share to). The smart-folder People filter is a page (#4096). |
 | Onboarding step | A page on `WhiteNoiseScaffold` with `WhiteNoiseTopBar`. Sign in and account setup use `OnboardingPinnedActionPage`: the reasons scroll and the step's actions stay pinned below. | The step's actions decide it. | Welcome builds its own `Scaffold` so that first run has no bar (counted by `UiBypassRatchetTest`). Add profile, and the remote signer's Pair again, reuse these pages in a full-screen dialog. Link this device is a full-screen dialog (`DeviceLinkOffer.kt`). |
 | Navigation hub | A `SettingsScaffold` page of `SettingsGroup` rows | A `SettingsLink` row opens its `SettingsDetail` destination (#4095). A value row shows the current value and opens that value's choice container. A switch applies at once. | — |
@@ -226,13 +226,18 @@ listed exceptions. Every dialog is drawn on the shared surface
 The audit's other purposes have sections above: single choice (#4094), detail
 pages and lists (#4095), destructive confirmation (#4097), action menus (#4098)
 and viewers (attachment viewer chrome). Media, emoji, GIF and sticker pickers
-are sheets over the draft or field they fill (#4096). The composer's emoji
+are sheets over the draft or field they fill (#4096), and Gallery opens the
+system photo picker. The composer's emoji
 pane and @mention suggestions are inline, dates and times use the shared date
 and time picker dialogs, and the location picker is a full-screen task.
 
 Feature code builds dialogs on `WhiteNoiseAlertDialog`, `ConfirmDialog` or
 `PlaybackDialog`. The `DIALOG` rule in `UiBypassRatchetTest` counts the
-remaining raw `Dialog(` calls and lets the count only fall.
+remaining raw `Dialog(` calls and lets the count only fall. They are the
+full-window exceptions named above (device-link steps, consent and devices,
+the compromise alert, picture crop, Nickname & notes, signing out, Pair again)
+and two viewers: the GIF and Nostr image
+viewers.
 
 ## Elevation
 
@@ -253,7 +258,9 @@ on Material 3's six levels. Name the kind of surface, never a number.
 A surface that floats over moving content casts a shadow. A surface that sits
 in the layout takes a tint. Recorded exception: the chat list's new-message pen
 is flat, so its morph into the composer casts no shadow.
-`ElevationTokenCoverageTest` rejects an elevation literal outside `ui/theme`.
+A shared wrapper may keep its Material component's default elevation, as menus
+and alert dialogs do. `ElevationTokenCoverageTest` rejects an elevation literal
+outside `ui/theme`.
 
 ## Press feedback
 
