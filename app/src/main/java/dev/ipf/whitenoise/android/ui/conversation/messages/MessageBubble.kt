@@ -152,7 +152,6 @@ import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.isOwnReplySender
 import dev.ipf.whitenoise.android.ui.conversation.replies.replyQuoteAccessibilityText
 import dev.ipf.whitenoise.android.ui.conversation.replies.senderTitleForReply
-import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.isBareLocationShare
 import dev.ipf.whitenoise.android.ui.conversation.share.isContactShareCaption
@@ -2283,7 +2282,7 @@ internal fun MessageBubble(
                                     invalidationWarning = outerInvalidationWarning,
                                     mine = mine,
                                     onExpand = expandBody,
-                                    footerLeading = sharedUser?.let { user -> { UserShareViewAction { appState.presentProfile(user.npub) } } },
+                                    footerLeading = sharedUser?.let { sharedUserFooterAction(it, appState) },
                                 )
                             }
                         }

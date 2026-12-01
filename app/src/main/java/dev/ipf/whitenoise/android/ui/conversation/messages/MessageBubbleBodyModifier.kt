@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 
+/** Start-aligned body modifier that fills the bubble width under a reply quote or media. */
 internal fun ColumnScope.messageBubbleBodyModifier(
     hasReplyPreview: Boolean,
     hasMedia: Boolean,

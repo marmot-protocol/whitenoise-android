@@ -97,6 +97,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.share.UserMessageBubble
+import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.formatCoordinate
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
@@ -513,7 +514,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     onExpandAt: ((Rect?) -> Unit)? = null,
     statusContainerColor: Color? = null,
     completedTranscript: String? = null,
-    // Drawn at the start of a body-less footer row, with the time and state at its end.
+    // Drawn at the start of a body-less footer row with the time at its end, or under a completed transcript.
     footerLeading: (@Composable () -> Unit)? = null,
 ) {
     val showOuterMetadata = bodyText != null || (!footerOnVisualMedia && !footerOnPendingVisual)
@@ -907,13 +908,16 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
         }
     } else if (completedTranscript != null) {
         AudioTranscriptWithFooter(completedTranscript, inlineFooter)
+        footerLeading?.let { CompositionLocalProvider(LocalContentColor provides bubbleContentColor, it) }
     } else if (footerLeading != null) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f)) { CompositionLocalProvider(LocalContentColor provides bubbleContentColor, footerLeading) }
+            Box(Modifier.weight(1f)) {
+                CompositionLocalProvider(LocalContentColor provides bubbleContentColor, footerLeading)
+            }
             if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) inlineFooter()
         }
     } else if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) {
@@ -924,3 +928,9 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     // A dedicated file/media clock keeps recovery in the existing parent-level row.
     if (!recoveryInFooter) failedSendActions()
 }
+
+/** Footer content of an npub-only bubble: "View profile" beside the time, opening [user]'s profile. */
+internal fun sharedUserFooterAction(
+    user: SharedUser,
+    appState: WhiteNoiseAppState,
+): @Composable () -> Unit = { UserShareViewAction { appState.presentProfile(user.npub) } }

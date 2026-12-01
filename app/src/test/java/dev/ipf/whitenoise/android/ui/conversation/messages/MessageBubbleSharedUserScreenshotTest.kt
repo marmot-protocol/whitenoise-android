@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
 /**
- * Pins the real [MessageBubble] for a message whose whole body is one npub: the profile card fills the bubble
+ * Pins the real [MessageBubble] for a message whose whole body is one npub: the bubble hugs the profile card
  * and "View profile" shares the footer row with the time and delivery state.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -95,6 +95,7 @@ class MessageBubbleSharedUserScreenshotTest : MessageBubbleFileAttachmentFixture
     /** Mirrored rows at 200% text wrap the footer row instead of clipping the action or the time. */
     @Test fun sharedUserRowsRtlLarge() = capture("rtl_large", AppThemeMode.Light, rtlLarge = true)
 
+    /** Renders one received and one sent npub-only row, records [name], and checks one footer action per row. */
     private fun capture(
         name: String,
         mode: AppThemeMode,
@@ -127,9 +128,12 @@ class MessageBubbleSharedUserScreenshotTest : MessageBubbleFileAttachmentFixture
         composeRule.onRoot().captureRoboImage("src/test/snapshots/message_bubble_shared_user_rows_$name.png")
         // One action per card, and it lives in the footer row rather than under the identity.
         composeRule.onAllNodesWithText("View profile", useUnmergedTree = true).assertCountEquals(rows.size)
-        composeRule.onAllNodesWithTag(SHARED_USER_FOOTER_ACTION_TAG, useUnmergedTree = true).assertCountEquals(rows.size)
+        composeRule
+            .onAllNodesWithTag(SHARED_USER_FOOTER_ACTION_TAG, useUnmergedTree = true)
+            .assertCountEquals(rows.size)
     }
 
+    /** The production bubble with selection, reactions and menus inert. */
     @Composable
     private fun SharedUserMessage(item: TimelineMessage) {
         MessageBubble(
