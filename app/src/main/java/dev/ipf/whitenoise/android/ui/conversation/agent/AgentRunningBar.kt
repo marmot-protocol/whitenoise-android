@@ -14,7 +14,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,12 +47,48 @@ internal fun agentWaitingItems(items: List<AgentItem>): List<AgentItem> =
             (item.body is AgentItemBody.Approval || item.body is AgentItemBody.Question)
     }
 
-/** The waiting approvals and questions in the loaded timeline, in thread rows too, which the chat shows in place. */
+/**
+ * The waiting approvals and questions the viewer may answer, from the rows MDK has loaded into the timeline (a
+ * bounded window, thread rows included), not the whole chat. Rights come from each agent's latest session; until they
+ * are read nothing shows.
+ */
 @Composable
-internal fun rememberAgentWaitingItems(controller: ConversationController): List<AgentItem> {
+internal fun rememberAgentWaitingItems(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): List<AgentItem> {
     val timeline = controller.timeline
-    return remember(timeline) { timeline.waitingAgentItems() }
+    val waiting = remember(timeline) { timeline.waitingAgentItems() }
+    val account = controller.conversationAccountRef
+    val group = controller.group.groupIdHex
+    val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
+    val sessions by produceState<List<AgentItem>?>(null, waiting, account, group) {
+        value =
+            if (waiting.isEmpty() || account == null) {
+                emptyList()
+            } else {
+                appState.readAgentSessions(account, group, agents).sessions
+            }
+    }
+    val viewer = controller.conversationAccountIdHex
+    return remember(waiting, sessions) { sessions?.let { agentWaitingForViewer(waiting, it, viewer) }.orEmpty() }
 }
+
+/** The waiting [items] whose agent's latest session in [sessions] lets [viewerPubkeyHex] approve or answer them. */
+internal fun agentWaitingForViewer(
+    items: List<AgentItem>,
+    sessions: List<AgentItem>,
+    viewerPubkeyHex: String?,
+): List<AgentItem> =
+    agentWaitingItems(items).filter { item ->
+        val session = sessions.lastOrNull { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
+        val rights = (session?.body as? AgentItemBody.Session)?.rights
+        if (item.body is AgentItemBody.Approval) {
+            rights.allowsApprove(viewerPubkeyHex)
+        } else {
+            rights.allowsPrompt(viewerPubkeyHex)
+        }
+    }
 
 private fun List<TimelineMessage>.waitingAgentItems(): List<AgentItem> =
     mapNotNull { row ->
@@ -82,8 +120,8 @@ internal data class AgentWorkingTurn(
 
 /**
  * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
- * approval or question, wherever it sits in the chat, and, while several agents work, one named row each with its own
- * Stop. A single working agent keeps the composer's Stop.
+ * approval or question the viewer may answer among the loaded rows, and, while several agents work, one named row
+ * each with its own Stop. A single working agent keeps the composer's Stop.
  */
 @Composable
 internal fun AgentRunningBar(

@@ -50,9 +50,9 @@ internal fun AgentItemTimelineRow(
             agentName = agentName,
             enabled = !context.readOnly && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
             status = requests.status,
-            onSend = requests::send,
+            onSend = secretCheckedSend(controller, agentItem, requests::send),
             sessionControls = context.sessionControls,
-            secretAnswers = controller.membersLoaded && controller.memberCount == 2,
+            secretAnswers = secretAnswersFor(controller, agentItem),
         )
     if (agentItemLayout(agentItem) == AgentItemLayout.Session) {
         AgentItemContent(agentItem, actions)

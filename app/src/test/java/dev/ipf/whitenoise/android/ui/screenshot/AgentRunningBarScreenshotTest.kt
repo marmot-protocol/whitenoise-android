@@ -9,18 +9,27 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
+import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_NEEDS_YOU_TAG
 import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_WORKING_TAG
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
@@ -54,7 +63,10 @@ class AgentRunningBarScreenshotTest {
     fun needsYouLight() {
         show("agent_needs_you_light.png") { bar(needsYou(1)) }
         composeRule.onNodeWithTag(AGENT_NEEDS_YOU_TAG).assertIsDisplayed()
-        composeRule.onNodeWithTag(AGENT_NEEDS_YOU_TAG).performClick()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.agent_needs_you_review_description, "Codex"))
+            .performClick()
+        assertEquals(1, reviews)
     }
 
     @Test fun needsYouDark() = show("agent_needs_you_dark.png", dark = true) { bar(needsYou(1)) }
@@ -84,6 +96,18 @@ class AgentRunningBarScreenshotTest {
     /** In a chat with only the agent, the secret question takes a masked answer. */
     @Test
     fun secretAllowedLight() = show("agent_question_secret_allowed_light.png") { secret(allowed = true) }
+
+    /** Typing a secret answer and sending it keeps the text out of the words and clears the field. */
+    @Test
+    fun secretAnswerSendsPrivately() {
+        setContent(dark = false, amoled = false, rtl = false) { secret(allowed = true) }
+        composeRule.onNode(hasSetTextAction()).performTextInput("hunter2")
+        composeRule.onNodeWithText(context.getString(R.string.agent_question_send)).assertIsEnabled().performClick()
+        val request = sent.single() as AgentRequest.Questions
+        assertEquals(context.getString(R.string.agent_question_answered_secret), request.words)
+        assertEquals(listOf(AgentQuestionAnswer("q", emptyList(), "hunter2")), request.answers)
+        composeRule.onNode(hasSetTextAction()).assertTextEquals()
+    }
 
     @Test
     fun secretAllowedDark() = show("agent_question_secret_allowed_dark.png", dark = true) { secret(allowed = true) }
@@ -170,6 +194,17 @@ class AgentRunningBarScreenshotTest {
         rtl: Boolean = false,
         content: @androidx.compose.runtime.Composable () -> Unit,
     ) {
+        setContent(dark, amoled, rtl, content)
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name")
+        assertEquals(0, sent.size)
+    }
+
+    private fun setContent(
+        dark: Boolean,
+        amoled: Boolean,
+        rtl: Boolean,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
                 CompositionLocalProvider(
@@ -180,8 +215,6 @@ class AgentRunningBarScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name")
-        assertEquals(0, sent.size)
     }
 
     private companion object {

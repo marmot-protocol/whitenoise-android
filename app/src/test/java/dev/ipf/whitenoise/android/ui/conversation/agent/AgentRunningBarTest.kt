@@ -1,12 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
+import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
+import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,6 +54,37 @@ class AgentRunningBarTest {
             )
         assertEquals("One, typed", agentAnswerSummary(listOf(plain, secret), answers))
         assertEquals("", agentAnswerSummary(listOf(secret), answers.drop(1)))
+    }
+
+    @Test
+    fun waitingForViewerHonoursTheAgentsRights() {
+        val items =
+            listOf(
+                item("a1", AgentItemState.Waiting, AgentItemBody.Approval(emptyList(), null)),
+                item("q1", AgentItemState.Waiting, AgentItemBody.Question(false, emptyList(), null)),
+            )
+
+        fun session(rights: AgentSessionRights?): AgentItem {
+            val body = AgentItemBody.Session(settings = emptyList(), rights = rights)
+            return item("s1", AgentItemState.Running, body)
+        }
+
+        val approveOnly = AgentSessionRights(AgentRightHolders.Members(listOf("other")), AgentRightHolders.Everyone)
+        val nobody = AgentSessionRights(AgentRightHolders.Members(emptyList()), AgentRightHolders.Members(emptyList()))
+        assertEquals(listOf("a1", "q1"), agentWaitingForViewer(items, listOf(session(null)), "me").map { it.rowId })
+        assertEquals(listOf("a1"), agentWaitingForViewer(items, listOf(session(approveOnly)), "me").map { it.rowId })
+        assertEquals(emptyList<AgentItem>(), agentWaitingForViewer(items, listOf(session(nobody)), "ME"))
+    }
+
+    @Test
+    fun secretAnswersNeedTheAskingAgentAndExactlyTwoMembers() {
+        val me = AppGroupMemberRecordFfi("me", null, true)
+        val agent = AppGroupMemberRecordFfi("c0de", null, false)
+        val other = AppGroupMemberRecordFfi("bob", null, false)
+        assertFalse(secretAnswersAllowed(false, listOf(me, agent), "c0de"))
+        assertTrue(secretAnswersAllowed(true, listOf(me, agent), "C0DE"))
+        assertFalse("two humans, the agent removed", secretAnswersAllowed(true, listOf(me, other), "c0de"))
+        assertFalse(secretAnswersAllowed(true, listOf(me, agent, other), "c0de"))
     }
 
     private fun question(

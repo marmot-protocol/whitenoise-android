@@ -243,7 +243,7 @@ internal fun ConversationBottomBar(
                             }
                         val workingAgents = rememberWorkingAgentTurns(controller, appState)
                         AgentRunningBar(
-                            waiting = rememberAgentWaitingItems(controller),
+                            waiting = rememberAgentWaitingItems(controller, appState),
                             working = workingAgents,
                             controller = controller,
                             appState = appState,
