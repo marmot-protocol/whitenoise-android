@@ -816,9 +816,17 @@ class ScreenshotTests(unittest.TestCase):
 
     def test_zapstore_summary_is_read_from_its_single_line(self):
         self.assertEqual(metadata.zapstore_summary('name: "X"\nsummary: "Private chats."\n'), 'Private chats.')
-        self.assertEqual(metadata.zapstore_summary("summary: Plain text\n"), 'Plain text')
-        with self.assertRaises(SystemExit):
-            metadata.zapstore_summary('name: "X"\n')
+        self.assertEqual(metadata.zapstore_summary('summary: "Private chats #1"\n'), 'Private chats #1')
+        for document in (
+            'name: "X"\n',
+            'summary: Private chats #1\n',
+            'summary: "Private chats" # note\n',
+            'summary: "Private \\"chats\\""\n',
+            "summary: 'Private chats'\n",
+            'summary:"Private chats"\n',
+        ):
+            with self.subTest(document=document), self.assertRaises(SystemExit):
+                metadata.zapstore_summary(document)
 
     def test_generator_preserves_curated_screenshots(self):
         with tempfile.TemporaryDirectory() as directory:

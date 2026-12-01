@@ -47,11 +47,16 @@ def unique_match(pattern: str, content: str, label: str) -> str:
 
 
 def zapstore_summary(zapstore_yaml: str) -> str:
-    """Return the single-line Zapstore summary, unquoting a YAML double-quoted scalar."""
-    summary = unique_match(r"^summary:[ \t]*(.*?)[ \t]*$", zapstore_yaml, "Zapstore summary")
-    if len(summary) >= 2 and summary[0] == summary[-1] and summary[0] in "\"'":
-        summary = summary[1:-1]
-    return summary
+    """Return the Zapstore summary, which must be one double-quoted YAML string.
+
+    Without escapes or a trailing comment, the text between the quotes is exactly
+    the value YAML reads, so release hosts can check it without a YAML parser.
+    """
+    line = unique_match(r"^summary:(.*)$", zapstore_yaml, "Zapstore summary")
+    match = re.fullmatch(r' +"([^"\\]*)" *', line)
+    if match is None:
+        fail("zapstore.yaml summary must be one double-quoted string without escapes or comments")
+    return match.group(1)
 
 
 def read_png(image: Path) -> tuple[int, int, int, int, bytes]:
