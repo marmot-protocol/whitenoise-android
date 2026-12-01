@@ -61,51 +61,10 @@ class UnresponsiveAccountWorkerDeliveryTest {
     @Test
     fun timedOutWorkerIsNotCalledAgainInTheSameChange() =
         runBlocking {
-            var fixtureRef: NotificationBootstrapTestFixture? = null
             val timedOut = AtomicBoolean(false)
             val callsAfterTimeout = Collections.synchronizedList(mutableListOf<String>())
-            // Only calls inside the open change count. The deferred retry after it ends is bounded and runs once the
-            // choices are usable again.
-            val afterTimeout: (String, String) -> Unit = { call, account ->
-                val changeOpen =
-                    fixtureRef
-                        ?.appState
-                        ?.notificationDelivery
-                        ?.activeDeliveryModeTransactions
-                        ?.get() != 0
-                if (account == STUCK && timedOut.get() && changeOpen) callsAfterTimeout += call
-            }
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    accounts = listOf(account(STUCK), account(HEALTHY)),
-                    initialNotificationSettings = NotificationSettingsFfi(STUCK, "$STUCK-id", true, false),
-                    nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(context),
-                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
-                    fcmTokenReader = { "token" },
-                    nativePushCapabilityResolver = { NativePushCapability.Available },
-                    onUpsertPushRegistration = { account ->
-                        afterTimeout("upsertPushRegistration", account)
-                        if (account == STUCK) {
-                            timedOut.set(true)
-                            throw MarmotKitException.AccountWorkerResponseTimedOut()
-                        }
-                    },
-                    onNotificationSettings = { account ->
-                        afterTimeout("notificationSettings", account)
-                        null
-                    },
-                    onSetNativePushEnabled = { account, enabled ->
-                        afterTimeout("setNativePushEnabled", account)
-                        NotificationSettingsFfi(account, "$account-id", true, enabled)
-                    },
-                    onClearPushRegistration = { account ->
-                        afterTimeout("clearPushRegistration", account)
-                        PushRegistrationShareOutcomeFfi(PushRegistrationShareStatusFfi.COMPLETE, 0u, 0u, 0u, 0u)
-                    },
-                )
+            val fixture = stuckWorkerFixture(timedOut, callsAfterTimeout)
             try {
-                fixtureRef = fixture
                 fixture.bootstrap()
                 val delivery = fixture.appState.notificationDelivery
 
@@ -114,7 +73,11 @@ class UnresponsiveAccountWorkerDeliveryTest {
                 assertNotNull("the selection ends", selected)
                 assertFalse("a selection with an unregistered account does not succeed", selected!!)
                 assertTrue("the stuck account's registration was attempted", timedOut.get())
-                assertEquals("no later call in the change waits on the stuck worker", emptyList<String>(), callsAfterTimeout)
+                assertEquals(
+                    "no later call in the change waits on the stuck worker",
+                    emptyList<String>(),
+                    callsAfterTimeout,
+                )
                 assertFalse("the other account is rolled back", fixture.notificationSettings(HEALTHY).nativePushEnabled)
                 assertFalse("the busy flag clears", delivery.notificationDeliveryModeBusy)
                 assertTrue("the change forgets the stuck worker", delivery.unresponsiveAccountWorkers.isEmpty())
@@ -126,6 +89,55 @@ class UnresponsiveAccountWorkerDeliveryTest {
                 fixture.close()
             }
         }
+
+    /**
+     * Two accounts whose [STUCK] registration times out. Calls to its worker after that, while a delivery change is
+     * open, land in [callsAfterTimeout]. The deferred retry after a change ends is bounded and runs once the choices
+     * are usable again, so it does not count.
+     */
+    private fun stuckWorkerFixture(
+        timedOut: AtomicBoolean,
+        callsAfterTimeout: MutableList<String>,
+    ): NotificationBootstrapTestFixture {
+        var fixture: NotificationBootstrapTestFixture? = null
+        val record: (String, String) -> Unit = { call, account ->
+            val changeOpen =
+                fixture
+                    ?.appState
+                    ?.notificationDelivery
+                    ?.activeDeliveryModeTransactions
+                    ?.get() != 0
+            if (account == STUCK && timedOut.get() && changeOpen) callsAfterTimeout += call
+        }
+        return NotificationBootstrapTestFixture(
+            context = context,
+            accounts = listOf(account(STUCK), account(HEALTHY)),
+            initialNotificationSettings = NotificationSettingsFfi(STUCK, "$STUCK-id", true, false),
+            nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(context),
+            pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+            fcmTokenReader = { "token" },
+            nativePushCapabilityResolver = { NativePushCapability.Available },
+            onUpsertPushRegistration = { account ->
+                record("upsertPushRegistration", account)
+                if (account == STUCK) {
+                    timedOut.set(true)
+                    throw MarmotKitException.AccountWorkerResponseTimedOut()
+                }
+            },
+            onNotificationSettings = { account ->
+                record("notificationSettings", account)
+                null
+            },
+            onSetNativePushEnabled = { account, enabled ->
+                record("setNativePushEnabled", account)
+                NotificationSettingsFfi(account, "$account-id", true, enabled)
+            },
+            onClearPushRegistration = { account ->
+                record("clearPushRegistration", account)
+                PushRegistrationShareOutcomeFfi(PushRegistrationShareStatusFfi.COMPLETE, 0u, 0u, 0u, 0u)
+            },
+        ).also { fixture = it }
+    }
 
     /** Selects Push and waits for the selection to end. */
     private suspend fun NotificationBootstrapTestFixture.selectPush(): Boolean? =
