@@ -159,13 +159,12 @@ class LinkedDevicePromptsScreenshotTest {
     /** The Devices sheet names the affected chats and shows each meaningfully different reason. */
     @Test
     fun chatSyncInfoWithClosedChatsLight() {
+        val updateCopy = "Linked devices can't join yet because someone in this chat uses an app that needs an update."
         showSheet(Look(), closedChats = AFFECTED_CHATS.size, affectedChats = AFFECTED_CHATS)
         compose.onNodeWithText("Chats not syncing").assertExists()
         compose.onNodeWithText("4 chats on this device can’t add linked devices yet.").assertExists()
         compose.onNodeWithText("Family").assertExists()
-        compose.onNodeWithText(
-            "Linked devices can't join yet because someone in this chat uses an app that needs an update.",
-        ).assertExists()
+        compose.onNodeWithText(updateCopy).assertExists()
         compose.onNodeWithText("Weekend plans").assertExists()
         compose.onNodeWithText("No relays are configured for this chat.").assertExists()
         compose.onNodeWithText("Book club").assertExists()
