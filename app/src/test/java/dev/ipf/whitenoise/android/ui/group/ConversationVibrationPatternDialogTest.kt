@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
@@ -24,6 +25,7 @@ class ConversationVibrationPatternDialogTest {
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
+    /** Every pattern is listed with its own labelled preview button. */
     @Test
     fun pickerShowsEveryChoiceAndAccessiblePreviewActions() {
         render()
@@ -37,6 +39,7 @@ class ConversationVibrationPatternDialogTest {
         }
     }
 
+    /** Choosing a pattern and pressing Save returns that pattern. */
     @Test
     fun saveReturnsTheNewSelection() {
         var selected: ConversationVibrationPattern? = null
@@ -48,9 +51,36 @@ class ConversationVibrationPatternDialogTest {
         composeRule.runOnIdle { assertEquals(ConversationVibrationPattern.DOUBLE, selected) }
     }
 
-    private fun render(onSelect: (ConversationVibrationPattern) -> Unit = {}) {
+    /** In a short landscape window at 200% text the last pattern and its preview scroll into reach and save. */
+    @Test
+    @Config(qualifiers = "en-w640dp-h320dp")
+    fun shortWindowAtLargeTextScrollsToTheLastPattern() {
+        var selected: ConversationVibrationPattern? = null
+        render(fontScale = 2f) { selected = it }
+        val last = label(ConversationVibrationPattern.LONG)
+
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.preview_vibration_pattern, last))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText(last)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.runOnIdle { assertEquals(ConversationVibrationPattern.LONG, selected) }
+    }
+
+    /** Shows the dialog with Short selected at [fontScale], reporting Save through [onSelect]. */
+    private fun render(
+        fontScale: Float = 1f,
+        onSelect: (ConversationVibrationPattern) -> Unit = {},
+    ) {
         composeRule.setContent {
-            WhiteNoiseTheme {
+            // The dialog window has its own density, so text scales through the theme's typography.
+            WhiteNoiseTheme(fontScale = fontScale) {
                 VibrationPatternDialog(
                     currentPattern = ConversationVibrationPattern.SHORT,
                     onDismiss = {},
@@ -60,6 +90,7 @@ class ConversationVibrationPatternDialogTest {
         }
     }
 
+    /** The English label the dialog shows for [pattern]. */
     private fun label(pattern: ConversationVibrationPattern): String =
         context.getString(
             when (pattern) {

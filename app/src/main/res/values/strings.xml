@@ -2180,7 +2180,6 @@
     <string name="mute_custom_time_title">Choose a time</string>
     <string name="mute_custom_future_error">Choose a time in the future.</string>
     <string name="mute_custom_selected">Muted until %1$s</string>
-    <string name="notify_for">Notify for</string>
     <string name="ok">OK</string>
     <string name="support">Support</string>
     <string name="app_font">App font</string>

@@ -15,12 +15,14 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -86,6 +88,7 @@ class ForwardMessagePickerInteractionTest {
         composeRule.onNodeWithText("Forward to 1 chat").assertIsDisplayed()
     }
 
+    /** Each tap toggles a destination, while a hold released on it never changes the selection. */
     @Test
     fun chatRowRemainsSelectableAndUnselectableAcrossRepeatedTaps() {
         val groupId = "20".repeat(32)
@@ -117,6 +120,12 @@ class ForwardMessagePickerInteractionTest {
             row.performClick()
             if (tap % 2 == 0) row.assertIsSelected() else row.assertIsNotSelected()
         }
+        // A hold released on the row is not a tap: it leaves the selection as it was.
+        row.performTouchInput { longClick() }
+        row.assertIsNotSelected()
+        row.performClick().assertIsSelected()
+        row.performTouchInput { longClick() }
+        row.assertIsSelected()
     }
 
     /** The bar's Close leaves the picker even while search is open; only system Back closes the search first. */

@@ -961,6 +961,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "group",
+      "policy": "ordinary",
+      "test_ids": [
+        "AXY-024",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DisappearingTimerSheet.kt",
       "calls": {
         "fadingVerticalScroll": 1
