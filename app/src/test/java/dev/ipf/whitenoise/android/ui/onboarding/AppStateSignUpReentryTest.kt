@@ -248,6 +248,8 @@ class AppStateSignUpReentryTest {
     fun cancelledPersonalInviteNeverStartsFirstRunSetup() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
         runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
+        // The fixture opens the sign-up form; close it so the route shows Welcome.
+        f.app.dismissProfileSignUp()
         val invite = mutableStateOf(true)
         composeRule.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, invite.value) { invite.value = false } } }
         composeRule.waitForIdle()
@@ -269,6 +271,7 @@ class AppStateSignUpReentryTest {
             assertTrue(setup.takeAutoStart())
             assertFalse(setup.connect { error("Offline") })
         }
+        f.app.dismissProfileSignUp()
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, false) {} } }
         composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_or_restore)).performClick()
