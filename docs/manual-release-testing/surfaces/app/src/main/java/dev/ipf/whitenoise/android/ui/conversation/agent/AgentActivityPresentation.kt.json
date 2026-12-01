@@ -40,7 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityPresentation.kt",
         "anchor": "R.string.agent_question_answered_secret",
         "test_ids": [
-          "CON-079"
+          "CON-082"
         ]
       },
       {
