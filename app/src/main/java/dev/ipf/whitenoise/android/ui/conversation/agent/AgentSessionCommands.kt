@@ -1,0 +1,65 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.latestAgentSession
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+
+/**
+ * The slash commands of each agent that has worked in this chat, read from the agent's latest session item. Agents
+ * are the senders of agent items seen in the loaded timeline; their sessions are read from MDK, as the activity sheet
+ * reads them, again whenever a session row in the loaded timeline changes. Empty while there is none, so chats
+ * without an agent session keep their ordinary composer.
+ */
+@Composable
+internal fun rememberAgentCommandSets(controller: ConversationController): List<AgentCommandSet> {
+    val timeline = controller.timeline
+    val windowAgents =
+        remember(timeline) {
+            timeline.mapNotNullTo(LinkedHashSet()) { row ->
+                row.record.sender.takeIf { row.projected?.agentItem != null }
+            }
+        }
+    // Scrolling away from the agent's rows keeps its commands for this chat.
+    var agents by remember(controller) { mutableStateOf(emptySet<String>()) }
+    if (!agents.containsAll(windowAgents)) SideEffect { agents = agents + windowAgents }
+    val sessionVersions =
+        remember(timeline) {
+            timeline.mapNotNull { row ->
+                row.projected
+                    ?.takeIf { it.agentItem?.itemType == "session" }
+                    ?.let { Triple(it.messageIdHex, it.agentItem?.version, it.deleted) }
+            }
+        }
+    val account = controller.conversationAccountRef
+    val group = controller.group.groupIdHex
+    var read by remember(controller) { mutableStateOf(emptyList<Pair<String, List<AgentSessionCommand>>>()) }
+    LaunchedEffect(account, group, agents, sessionVersions) {
+        if (account == null || agents.isEmpty()) return@LaunchedEffect
+        runCatchingCancellable {
+            controller.appState.marmotIo {
+                agents.mapNotNull { agent ->
+                    val record = latestAgentSession(account, group, agent) ?: return@mapNotNull null
+                    val item = AgentItemReader.read(TimelineProjector.toAppMessageRecord(record), record)
+                    val commands = (item?.body as? AgentItemBody.Session)?.commands.orEmpty()
+                    commands.takeIf { it.isNotEmpty() }?.let { agent to it }
+                }
+            }
+        }.onSuccess { read = it }
+    }
+    // Names are read here so a nickname or profile change relabels the list.
+    return read.map { (agent, commands) ->
+        AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
+    }
+}
