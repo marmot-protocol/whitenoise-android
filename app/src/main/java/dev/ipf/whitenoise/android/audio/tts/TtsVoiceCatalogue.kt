@@ -59,8 +59,9 @@ class ConnectedTtsVoiceCatalogue(
     private var released = false
 
     /**
-     * Guarded by [lock]. Null until the first check opens it, on that check's thread rather than where the engine is
-     * attached, and after a failed or unverified start, until the next check reconnects.
+     * Guarded by [lock], though it is opened outside it. Null until the first check opens it, on that check's
+     * thread rather than where the engine is attached, and after a failed or unverified start, until the next check
+     * reconnects.
      */
     private var connection: CatalogueConnection? = null
 
@@ -71,7 +72,7 @@ class ConnectedTtsVoiceCatalogue(
     override fun read(): TtsVoiceRead {
         val current =
             if (reachesOnlyEnginePackage()) {
-                synchronized(lock) { if (released) null else connection ?: connect().also { connection = it } }
+                currentOrConnect()
             } else {
                 discard(synchronized(lock) { connection })
                 null
@@ -100,6 +101,22 @@ class ConnectedTtsVoiceCatalogue(
                 connection.also { connection = null }
             }
         last?.let { closeOn.execute(it::close) }
+    }
+
+    /**
+     * The open connection, or a new one when there is none. The new one opens outside [lock], since Android may bind
+     * its service synchronously there, and a [release] meanwhile must not wait for it. It is kept only while this
+     * catalogue is still active and no other check installed one first, otherwise it is closed off the caller's thread.
+     */
+    private fun currentOrConnect(): CatalogueConnection? {
+        synchronized(lock) {
+            if (released) return null
+            connection?.let { return it }
+        }
+        val fresh = connect()
+        val installed = synchronized(lock) { if (released) null else connection ?: fresh.also { connection = it } }
+        if (installed !== fresh) closeOn.execute(fresh::close)
+        return installed
     }
 
     /** Whether Android can bind no engine but [enginePackage] for this connection. A failed lookup proves nothing. */

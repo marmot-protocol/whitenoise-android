@@ -148,6 +148,39 @@ class TtsVoiceCatalogueTest {
     }
 
     /**
+     * Releasing a catalogue while its first check is still opening the connection, as engine replacement on the main
+     * thread can, returns before that open does. The late connection is then closed rather than kept, and its check
+     * yields no catalogue.
+     */
+    @Test
+    fun releaseDuringTheFirstOpenReturnsAtOnceAndClosesTheLateConnection() {
+        val opening = CountDownLatch(1)
+        val bindGate = CountDownLatch(1)
+        configure = {
+            opening.countDown()
+            bindGate.await(5, TimeUnit.SECONDS)
+        }
+        val catalogue = ConnectedTtsVoiceCatalogue(context, factory, "engine.a", fallbackEngines = { fallbackEngines })
+        val threads = Executors.newFixedThreadPool(2)
+        try {
+            val read = threads.submit<TtsVoiceRead> { catalogue.read() }
+            assertTrue(opening.await(5, TimeUnit.SECONDS))
+
+            try {
+                threads.submit(catalogue::release).get(1, TimeUnit.SECONDS)
+            } finally {
+                bindGate.countDown()
+            }
+
+            assertSame("released mid-open, it lists nothing", TtsVoiceRead.Unreadable, read.get(5, TimeUnit.SECONDS))
+            assertTrue("the late connection is closed", connections.single().closed.await(5, TimeUnit.SECONDS))
+            assertEquals(0, connections.single().reads)
+        } finally {
+            threads.shutdownNow()
+        }
+    }
+
+    /**
      * A connection whose start is never reported is replaced at the next check rather than waited on again, so the
      * catalogue recovers once the engine starts.
      */
