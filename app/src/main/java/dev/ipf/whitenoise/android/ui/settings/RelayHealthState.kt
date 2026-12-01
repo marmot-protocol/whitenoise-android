@@ -9,16 +9,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.RelayHealthRowFfi
+import dev.ipf.marmotkit.RelayLivenessFfi
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
+private const val BACKGROUND_CHECK_POLL_MS = 2_000L
+
+/** How long Relays waits before reopening a liveness stream that ended or failed to open. */
+private const val LIVENESS_RETRY_MS = 2_000L
 
 /**
  * MDK's relay health for one account while Relays shows it: a status per relay and warnings about the inbox list.
@@ -26,7 +39,7 @@ import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
  */
 @Stable
 internal class AccountRelayHealthState(
-    private val account: String,
+    val account: String,
     private val read: suspend () -> AccountRelayHealthFfi,
     private val inboxCheck: suspend () -> AccountRelayHealthFfi,
 ) {
@@ -37,7 +50,10 @@ internal class AccountRelayHealthState(
         private set
 
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
-    val checking: Boolean get() = requested || health?.rows?.any { it.checking } == true
+    val checking: Boolean get() = requested || backgroundChecking
+
+    /** MDK reports a check running that this screen did not ask for, such as the worker's automatic one. */
+    val backgroundChecking: Boolean get() = !requested && health?.rows?.any { it.checking } == true
 
     /** Re-reads MDK's answer; a failed read keeps the last one rather than showing nothing. */
     suspend fun refresh() {
@@ -47,6 +63,25 @@ internal class AccountRelayHealthState(
     /** Re-reads when MDK says this account's relay health changed. */
     suspend fun onEvent(event: MarmotEventFfi) {
         if (event is MarmotEventFfi.RelayHealthChanged && event.accountLabel == account) refresh()
+    }
+
+    /**
+     * Re-reads after each liveness snapshot from [next] until the stream ends. Connection changes reach MDK's
+     * liveness stream, not its health events, and the health read carries each relay's current liveness.
+     */
+    suspend fun followLiveness(next: suspend () -> List<RelayLivenessFfi>?) {
+        while (next() != null) refresh()
+    }
+
+    /**
+     * Re-reads every [pollMs] while a check this screen did not start is running. A check whose verdict matches the
+     * last one ends without a health event, so without this the rows would keep saying they are checking.
+     */
+    suspend fun settleBackgroundCheck(pollMs: Long = BACKGROUND_CHECK_POLL_MS) {
+        while (backgroundChecking) {
+            delay(pollMs)
+            refresh()
+        }
     }
 
     /**
@@ -98,8 +133,40 @@ internal fun rememberAccountRelayHealth(
             while (nextEvent != null) state.onEvent(nextEvent() ?: break)
         }
     }
+    LaunchedEffect(holder, lifecycle) {
+        val state = holder ?: return@LaunchedEffect
+        appState.followRelayLivenessWhileStarted(state.account, lifecycle, state::followLiveness)
+    }
+    val backgroundChecking = holder?.backgroundChecking == true
+    LaunchedEffect(holder, lifecycle, backgroundChecking) {
+        if (backgroundChecking) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { holder?.settleBackgroundCheck() }
+    }
     LaunchedEffect(holder, lists) { if (lists != null) holder?.refresh() }
     return holder
+}
+
+/**
+ * Hands [follow] the next-snapshot read of [account]'s relay liveness stream while [lifecycle] is started, and opens
+ * the stream again after it ends or fails to open. The subscription is always released off the main thread.
+ */
+private suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
+    account: String,
+    lifecycle: Lifecycle,
+    follow: suspend (next: suspend () -> List<RelayLivenessFfi>?) -> Unit,
+) {
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        while (true) {
+            val subscription = runCatchingCancellable { marmotIo { subscribeRelayLiveness(account) } }.getOrNull()
+            try {
+                if (subscription != null) {
+                    runCatchingCancellable { follow { withContext(Dispatchers.IO) { subscription.next() } } }
+                }
+            } finally {
+                subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
+            }
+            delay(LIVENESS_RETRY_MS)
+        }
+    }
 }
 
 /** What the Relays list renders from MDK's health, and what its warnings and check do. */

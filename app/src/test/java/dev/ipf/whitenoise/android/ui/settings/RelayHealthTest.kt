@@ -8,12 +8,14 @@ import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayListPresenceFfi
+import dev.ipf.marmotkit.RelayLivenessFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayStatusFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +139,42 @@ class RelayHealthTest {
             assertEquals(1, reads)
         }
 
+    /** Each liveness snapshot re-reads health, so a relay that connects or drops updates while Relays is open. */
+    @Test
+    fun livenessSnapshotsReReadUntilTheStreamEnds() =
+        runTest {
+            val statuses = ArrayDeque(listOf(RelayStatusFfi.OFFLINE, RelayStatusFfi.CONNECTED))
+            val read = { health(rows = listOf(healthRow(liveness = statuses.removeFirst()))) }
+            val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { health() })
+            val snapshots = ArrayDeque(listOf(livenessSnapshot(), livenessSnapshot()))
+
+            state.followLiveness { snapshots.removeFirstOrNull() }
+
+            assertEquals(
+                RelayStatusFfi.CONNECTED,
+                state.health
+                    ?.rows
+                    ?.single()
+                    ?.liveness,
+            )
+            assertTrue(statuses.isEmpty())
+        }
+
+    /** A check Relays did not start re-reads until MDK stops reporting it, since a same-verdict end sends no event. */
+    @Test
+    fun backgroundCheckSettlesWithoutAnEvent() =
+        runTest {
+            val answers = ArrayDeque(listOf(true, true, false).map { health(rows = listOf(healthRow(checking = it))) })
+            val state = AccountRelayHealthState(ACCOUNT, read = { answers.removeFirst() }, inboxCheck = { health() })
+            state.refresh()
+            assertTrue(state.backgroundChecking)
+
+            state.settleBackgroundCheck(pollMs = 1_000)
+
+            assertFalse(state.checking)
+            assertEquals(2_000L, currentTime)
+        }
+
     private companion object {
         const val ACCOUNT = "account"
     }
@@ -181,3 +219,9 @@ internal fun health(
         highestSeverity = warnings.firstOrNull()?.severity,
         fallsBackToDefaults = false,
     )
+
+/** One relay's liveness entry, as a snapshot from MDK's liveness stream carries it. */
+internal fun livenessSnapshot(): List<RelayLivenessFfi> {
+    val relay = RelayLivenessFfi("wss://relay.example.com", RelayStatusFfi.CONNECTED, null, null)
+    return listOf(relay)
+}
