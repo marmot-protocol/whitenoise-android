@@ -26,6 +26,14 @@
         "test_ids": [
           "NTF-061"
         ]
+      },
+      {
+        "surface": "A Firebase token read that never completes ends after a bounded wait, so a Push selection cannot keep the delivery choices disabled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryControllerNativePushSync.kt",
+        "anchor": "withTimeoutOrNull(fcmTokenReadTimeoutMs) { reader() }",
+        "test_ids": [
+          "NTF-062"
+        ]
       }
     ]
   },

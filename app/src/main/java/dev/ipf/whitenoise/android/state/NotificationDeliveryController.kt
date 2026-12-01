@@ -87,6 +87,7 @@ internal interface NotificationDeliveryHost {
 }
 
 private const val DEFERRED_REGISTRATION_DRAIN_TIMEOUT_MS = 15_000L
+private const val FCM_TOKEN_READ_TIMEOUT_MS = 30_000L
 
 /**
  * Owns local notification settings, the notification delivery mode (rendering, foreground
@@ -132,6 +133,10 @@ internal class NotificationDeliveryController(
     // How long the last change's deferred registration retry may hold the native sync lock, such as on a stalled
     // Firebase token task, before it gives up and leaves its durable marker for the next sync.
     internal var deferredRegistrationDrainTimeoutMs = DEFERRED_REGISTRATION_DRAIN_TIMEOUT_MS
+
+    // How long one Firebase token read may take. The SDK task has no cancel surface and can stay incomplete, and
+    // a Push selection waits for it under the mode lock, so an unbounded read left the delivery choices disabled.
+    internal var fcmTokenReadTimeoutMs = FCM_TOKEN_READ_TIMEOUT_MS
 
     // Whether the latest Firebase auto-init write failed. A failed write records the pending registration
     // sync, and no sync acknowledges it until a later write succeeds, so the next sync retries the write.
