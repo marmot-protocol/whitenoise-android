@@ -58,6 +58,14 @@
         "test_ids": [
           "DIC-023"
         ]
+      },
+      {
+        "surface": "Plus and its system Paste fallback retire with the editor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerConfiguredAction.kt",
+        "anchor": "The popup and any system Paste fallback belong to the editor that opened them.",
+        "test_ids": [
+          "DIC-027"
+        ]
       }
     ]
   },

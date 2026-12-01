@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -180,7 +181,7 @@ class ComposerToolbarDictationTest {
      * while Camera and the picker's exits to other screens stay unavailable.
      */
     @Test
-    fun pinnedEmojiAddsToTheDraftWhileDictationRuns() {
+    fun rightPinnedEmojiAddsToTheDraftWhileDictationRuns() {
         val controller =
             renderDictating(
                 shortcuts = listOf(ComposerShortcut.Emoji, ComposerShortcut.Camera),
@@ -238,7 +239,7 @@ class ComposerToolbarDictationTest {
         }
     }
 
-    /** The open picker cannot follow the composer to a different chat. */
+    /** An emoji touch started in the old chat cannot finish in the next chat. */
     @Test
     fun pickerTapCannotEditAfterChatSwitch() = assertRetiredPickerCannotEdit(DICTATION_ACCOUNT to "another-chat")
 
@@ -246,13 +247,14 @@ class ComposerToolbarDictationTest {
     @Test
     fun pickerTapCannotEditAfterAccountSwitch() = assertRetiredPickerCannotEdit("another-account" to DICTATION_CHAT)
 
-    /** Presents another draft while the original picker is open and verifies both drafts remain intact. */
+    /** Switches owners during a real touch gesture, then confirms a fresh picker edits the replacement draft. */
     private fun assertRetiredPickerCannotEdit(nextOwner: Pair<String, String>) {
         val controller = renderDictating(listOf(ComposerShortcut.Emoji))
         try {
             composeRule.onNodeWithContentDescription(context.getString(R.string.open_emoji_picker)).performClick()
-            grinningFace().assertIsEnabled()
+            grinningFace().assertIsEnabled().performTouchInput { down(center) }
             composeRule.runOnIdle { owner = nextOwner }
+            composeRule.onRoot().performTouchInput { up() }
 
             composeRule.onNodeWithTag(EMOJI_PICKER_GRID_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
             assertEquals(replacementDraft, text.valueState.value)
@@ -273,10 +275,10 @@ class ComposerToolbarDictationTest {
         val controller = renderDictating(listOf(ComposerShortcut.More))
         try {
             composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
-            val retiredEmoji = clickAction(composeRule.onNodeWithTag("conversation.attachment.menu.emoji"))
+            val action = clickAction(composeRule.onNodeWithTag("conversation.attachment.menu.emoji"))
             composeRule.mainClock.autoAdvance = false
             composeRule.runOnIdle {
-                retiredEmoji()
+                action()
                 owner = "another-account" to DICTATION_CHAT
             }
             composeRule.mainClock.autoAdvance = true
@@ -290,7 +292,7 @@ class ComposerToolbarDictationTest {
         }
     }
 
-    /** Captures a displayed action so the test can invoke the same callback after its owner changes. */
+    /** Captures an attached action so the test can accept it and switch drafts in the same UI turn. */
     private fun clickAction(node: SemanticsNodeInteraction): () -> Boolean =
         checkNotNull(
             node
@@ -380,6 +382,7 @@ class ComposerToolbarDictationTest {
                                 dictationAccountRef = account,
                                 dictationGroupIdHex = chat,
                                 textState = text,
+                                recentEmojis = listOf("😀"),
                                 onBrowseEmojiSets = { leaves++ },
                                 onOpenEmojiSettings = { leaves++ },
                             )
@@ -392,13 +395,8 @@ class ComposerToolbarDictationTest {
         return controller
     }
 
-    /** Waits for the picker to display the grinning face. */
-    private fun grinningFace(): SemanticsNodeInteraction {
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("😀").fetchSemanticsNodes().isNotEmpty()
-        }
-        return composeRule.onAllNodesWithText("😀").onFirst()
-    }
+    /** Selects the seeded recent emoji before any matching catalog items. */
+    private fun grinningFace(): SemanticsNodeInteraction = composeRule.onAllNodesWithText("😀").onFirst()
 
     /** Picks the grinning face and lets the draft update. */
     private fun pickGrinningFace() {

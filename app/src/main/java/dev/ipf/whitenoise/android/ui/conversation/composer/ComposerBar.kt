@@ -1915,13 +1915,11 @@ internal fun ComposerBar(
                         modifier = Modifier.fillMaxWidth(),
                         alpha = 1f,
                         recentEmojis = recentEmojis,
-                        onEmojiUsed = { emoji -> if (draftOverlays.isCurrent) onEmojiUsed(emoji) },
+                        onEmojiUsed = onEmojiUsed,
                         onEmojiPicked = { emoji ->
-                            if (draftOverlays.isCurrent) {
-                                applyComposerFieldValue(insertEmojiAtSelection(textFieldValue, emoji))
-                            }
+                            applyComposerFieldValue(insertEmojiAtSelection(textFieldValue, emoji))
                         },
-                        onBackspace = draftOverlays.guard(::deleteFromComposer),
+                        onBackspace = ::deleteFromComposer,
                         onSearchActiveChange = {
                             composerEmojiSearchActive = it
                             if (draftOverlays.isCurrent) onBottomInputChanged()
@@ -1929,8 +1927,8 @@ internal fun ComposerBar(
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },
-                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft()?.let(draftOverlays::guard),
-                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft()?.let(draftOverlays::guard),
+                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(),
+                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(),
                     )
                 }
             }
