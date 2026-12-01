@@ -2771,12 +2771,12 @@
         {
           "case": "presentation-surface-onboarding-first-run-chats",
           "selector": {
-            "text": "Sign in or restore"
+            "text": "Sign in with an existing account"
           },
-          "scope": "The first-run welcome page for a prepared name shows the ready title, people search and the profile, share, invite, agent and Sign in or restore rows."
+          "scope": "The first-run page for a prepared name greets it and shows Change name, Find people, Share your contact, Say hi to the White Noise team and Sign in with an existing account."
         }
       ],
-      "remaining": "Verify account creation and publication of the suggested name, assert the name in the welcome message, open each row and the focused New Message search, and exercise Retry after a failed creation."
+      "remaining": "Verify that showing the page and Sign in create nothing, that Share, the team, a saved name and a pasted or scanned contact create one account and open their destination, and exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",

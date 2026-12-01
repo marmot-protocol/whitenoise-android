@@ -2945,4 +2945,17 @@
     <string name="first_run_account_failed">Dein Konto konnte nicht erstellt werden. Versuche es erneut oder melde dich bei einem bestehenden Konto an.</string>
     <string name="first_run_search_people">Personen nach Name oder npub suchen</string>
     <string name="first_run_connect_agent">Deinen Agenten verbinden</string>
+    <string name="first_run_greeting">Hallo, %1$s!</string>
+    <string name="first_run_ready_detail">Dein Konto ist bereit. Keine Telefonnummer, keine E-Mail, kein Warten.</string>
+    <string name="first_run_change_name">Namen ändern</string>
+    <string name="first_run_change_name_detail">Diesen Namen sehen andere, wenn du deinen Kontakt teilst oder ihnen schreibst.</string>
+    <string name="first_run_find_people">Leute finden</string>
+    <string name="first_run_share_contact">Deinen Kontakt teilen</string>
+    <string name="first_run_say_hi_team">Sag Hallo zum White-Noise-Team</string>
+    <string name="first_run_sign_in_existing">Mit bestehendem Konto anmelden</string>
+    <string name="first_run_setting_up">Dein Konto wird eingerichtet …</string>
+    <string name="first_run_find_detail">Bitte deine Freundin oder deinen Freund um den White-Noise-Kontakt. Füge ihn hier ein oder scanne den QR-Code.</string>
+    <string name="first_run_contact_field">Kontaktlink oder Schlüssel</string>
+    <string name="first_run_contact_invalid">Das ist kein White-Noise-Kontakt. Prüfe, was du kopiert hast, und versuche es erneut.</string>
+    <string name="first_run_search_by_name">Nach Namen suchen</string>
 </resources>

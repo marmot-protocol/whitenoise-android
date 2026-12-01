@@ -2880,4 +2880,17 @@
     <string name="first_run_account_failed">無法建立帳戶。請重試，或登入你已有的帳戶。</string>
     <string name="first_run_search_people">依名稱或 npub 尋找使用者</string>
     <string name="first_run_connect_agent">連接你的代理</string>
+    <string name="first_run_greeting">你好，%1$s！</string>
+    <string name="first_run_ready_detail">你的帳戶已準備好。不需要電話號碼，不需要電子郵件，不用等待。</string>
+    <string name="first_run_change_name">修改名稱</string>
+    <string name="first_run_change_name_detail">你分享聯絡方式或傳訊息給別人時，對方會看到這個名稱。</string>
+    <string name="first_run_find_people">尋找聯絡人</string>
+    <string name="first_run_share_contact">分享你的聯絡方式</string>
+    <string name="first_run_say_hi_team">向 White Noise 團隊打聲招呼</string>
+    <string name="first_run_sign_in_existing">使用現有帳戶登入</string>
+    <string name="first_run_setting_up">正在設定你的帳戶…</string>
+    <string name="first_run_find_detail">向你的朋友索取他們的 White Noise 聯絡方式。貼到這裡，或掃描他們的 QR 碼。</string>
+    <string name="first_run_contact_field">聯絡方式連結或金鑰</string>
+    <string name="first_run_contact_invalid">這不是 White Noise 聯絡方式。請檢查你複製的內容後再試一次。</string>
+    <string name="first_run_search_by_name">依名稱搜尋</string>
 </resources>

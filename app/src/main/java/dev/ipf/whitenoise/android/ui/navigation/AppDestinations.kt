@@ -90,5 +90,5 @@ internal fun welcomeDetail(action: WelcomeAction): SettingsDetail? =
         WelcomeAction.Support -> SettingsDetail.Support
         WelcomeAction.Learn -> SettingsDetail.LearnWhiteNoise
         WelcomeAction.ConnectAgent -> SettingsDetail.AiAgents
-        WelcomeAction.Search, WelcomeAction.Invite, WelcomeAction.SignIn, WelcomeAction.Retry -> null
+        WelcomeAction.Search, WelcomeAction.Invite, WelcomeAction.SignIn -> null
     }

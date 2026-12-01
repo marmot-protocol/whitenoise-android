@@ -9,10 +9,9 @@ class OnboardingEntryTest {
 
     private fun entry(
         setupStarted: Boolean = false,
-        canAutoStart: Boolean = true,
         invite: Boolean = false,
         name: String? = nickname,
-    ) = firstRunNicknameForEntry(name, setupStarted, canAutoStart, openedFromPersonalInvite = invite)
+    ) = firstRunNicknameForEntry(name, setupStarted, openedFromPersonalInvite = invite)
 
     @Test
     fun `personal invite keeps existing setup until first-run setup has started`() {
@@ -22,10 +21,10 @@ class OnboardingEntryTest {
         assertNull(entry(setupStarted = true, name = null))
     }
 
-    /** Back from an invite or from account setup must not reopen first-run Chats once its automatic start is spent. */
+    /** Showing first-run Chats creates nothing, so a prepared name always opens it outside a personal invite. */
     @Test
-    fun `a spent automatic start opens Welcome unless setup is under way`() {
-        assertNull(entry(canAutoStart = false))
-        assertEquals(nickname, entry(setupStarted = true, canAutoStart = false))
+    fun `a prepared name opens first-run Chats without an invite`() {
+        assertEquals(nickname, entry())
+        assertNull(entry(name = null))
     }
 }

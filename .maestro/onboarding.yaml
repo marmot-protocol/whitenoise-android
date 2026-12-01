@@ -9,14 +9,14 @@ name: First-run welcome, sign in, and return
     permissions:
       all: deny
 - extendedWaitUntil:
-    visible: "Your account is ready"
+    visible: "Share your contact"
     timeout: 30000
 - tapOn:
-    text: "Sign in or restore"
+    text: "Sign in with an existing account"
     enabled: true
 - assertVisible: "Private key"
 - back
-- assertVisible: "Your account is ready"
-- assertVisible: "Sign in or restore"
+- assertVisible: "Share your contact"
+- assertVisible: "Sign in with an existing account"
 - assertNotVisible: "Private key"
 - takeScreenshot: first-run-chats-returned

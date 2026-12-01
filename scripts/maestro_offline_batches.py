@@ -143,6 +143,11 @@ def execute(reports):
                 reset = subprocess.run(ADB + ['shell', 'pm', 'clear', PACKAGE],
                                        timeout=min(30, remaining), capture_output=True, text=True, check=False)
                 row['reset_verified'] = reset.returncode == 0 and reset.stdout.strip() == 'Success'
+                if row['reset_verified'] and batch['install'] == 'updated':
+                    # Clearing data looks like a fresh install; an empty runtime folder keeps updated journeys on Welcome.
+                    seed = subprocess.run(ADB + ['shell', 'run-as', PACKAGE, 'mkdir', '-p', 'files/Marmot'],
+                                          timeout=min(30, remaining), capture_output=True, text=True, check=False)
+                    row['reset_verified'] = seed.returncode == 0
             except subprocess.TimeoutExpired:
                 result = 124
                 break

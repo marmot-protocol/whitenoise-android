@@ -3034,4 +3034,17 @@
     <string name="first_run_account_failed">Не удалось создать аккаунт. Повторите попытку или войдите в уже существующий аккаунт.</string>
     <string name="first_run_search_people">Найти людей по имени или npub</string>
     <string name="first_run_connect_agent">Подключить агента</string>
+    <string name="first_run_greeting">Привет, %1$s!</string>
+    <string name="first_run_ready_detail">Ваш аккаунт готов. Без номера телефона, без почты, без ожидания.</string>
+    <string name="first_run_change_name">Изменить имя</string>
+    <string name="first_run_change_name_detail">Это имя видят другие, когда вы делитесь контактом или пишете им.</string>
+    <string name="first_run_find_people">Найти людей</string>
+    <string name="first_run_share_contact">Поделиться контактом</string>
+    <string name="first_run_say_hi_team">Поздороваться с командой White Noise</string>
+    <string name="first_run_sign_in_existing">Войти в существующий аккаунт</string>
+    <string name="first_run_setting_up">Настраиваем аккаунт…</string>
+    <string name="first_run_find_detail">Попросите у друга его контакт в White Noise. Вставьте его сюда или отсканируйте QR-код.</string>
+    <string name="first_run_contact_field">Ссылка или ключ контакта</string>
+    <string name="first_run_contact_invalid">Это не контакт White Noise. Проверьте, что вы скопировали, и попробуйте снова.</string>
+    <string name="first_run_search_by_name">Искать по имени</string>
 </resources>

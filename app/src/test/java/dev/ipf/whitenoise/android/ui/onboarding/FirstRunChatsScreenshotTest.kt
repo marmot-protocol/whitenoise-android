@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -29,12 +28,12 @@ class FirstRunChatsScreenshotTest {
     @Test
     fun light() {
         renderChats("first_run_chats_light", failed = false)
-        composeRule.onNodeWithText("We set it up for you", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Finishing setup…").assertDoesNotExist()
-        composeRule.onNodeWithTag("welcome.search").assertIsEnabled()
-        composeRule.onNodeWithText("Customize your profile").assertIsEnabled()
-        composeRule.onNodeWithText("Connect your agent").assertIsEnabled()
-        composeRule.onNodeWithText("Sign in or restore").assertIsEnabled()
+        composeRule.onNodeWithText("Your account is ready", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Change name").assertIsEnabled()
+        composeRule.onNodeWithText("Find people").assertIsEnabled()
+        composeRule.onNodeWithText("Share your contact").assertIsEnabled()
+        composeRule.onNodeWithText("Say hi to the White Noise team").assertIsEnabled()
+        composeRule.onNodeWithText("Sign in with an existing account").assertIsEnabled()
     }
 
     @Test fun amoled() = renderChats("first_run_chats_amoled", failed = false, amoled = true)
@@ -46,10 +45,28 @@ class FirstRunChatsScreenshotTest {
         renderChats("first_run_chats_retry", failed = true)
         composeRule.onNodeWithText("Couldn’t create your account", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertIsEnabled()
-        // Only the actions that work without an account remain.
-        composeRule.onNodeWithTag("welcome.search").assertDoesNotExist()
-        composeRule.onNodeWithText("Share your profile").assertDoesNotExist()
-        composeRule.onNodeWithText("Sign in or restore").assertIsEnabled()
+        composeRule.onNodeWithText("Share your contact").assertDoesNotExist()
+        composeRule.onNodeWithText("Sign in with an existing account").assertIsEnabled()
+    }
+
+    @Test
+    fun settingUpReplacesTheChoices() {
+        renderChats("first_run_chats_setting_up", failed = false, connecting = true)
+        composeRule.onNodeWithText("Setting up your account…").assertIsDisplayed()
+        composeRule.onNodeWithText("Share your contact").assertDoesNotExist()
+    }
+
+    @Test
+    fun findPage() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                FirstRunFindPage(resolve = { null }, onBack = {}, onContact = {}, onSearchByName = {})
+            }
+        }
+        composeRule.onNodeWithText("Ask your friend", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Scan QR Code").assertIsEnabled()
+        composeRule.onNodeWithText("Search by name").assertIsEnabled()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_find_light.png")
     }
 
     private fun renderChats(
@@ -57,6 +74,7 @@ class FirstRunChatsScreenshotTest {
         failed: Boolean,
         amoled: Boolean = false,
         rtl: Boolean = false,
+        connecting: Boolean = false,
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -64,13 +82,18 @@ class FirstRunChatsScreenshotTest {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = if (rtl) 2f else 1f),
             ) {
                 WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
-                    FirstRunChatsContent(nickname = "Apricot Heron", failed = failed, onAction = {})
+                    FirstRunChatsContent(
+                        nickname = "Apricot Heron",
+                        connecting = connecting,
+                        failed = failed,
+                        suggestName = { "Cedar Wren" },
+                        onRename = {},
+                        onAction = {},
+                    )
                 }
             }
         }
-        val title = if (failed) "Welcome to White Noise" else "Your account is ready"
-        composeRule.onNodeWithText(title).assertIsDisplayed()
-        if (!failed) composeRule.onNodeWithText("Apricot Heron", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Hi, Apricot Heron!").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

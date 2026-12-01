@@ -38,7 +38,7 @@ internal const val ONBOARDING_OFFLINE_NOTICE_TAG = "onboarding-offline-notice"
 // stretching full-bleed (per the `adaptive` skill's max-content-width guidance).
 internal val OnboardingMaxContentWidth = 520.dp
 
-/** Shows first-run Chats for a prepared nickname, or Welcome otherwise and for an unconfirmed personal invite. */
+/** Shows first-run Chats for a prepared nickname, or Welcome for a personal invite that has not started setup. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun OnboardingRoute(
@@ -47,17 +47,15 @@ internal fun OnboardingRoute(
     onSetupCancelled: () -> Unit,
 ) {
     val firstRun = appState.firstRunChats
-    // Once shown, first-run Chats keeps its own Sign In page, including one chosen before any attempt started.
+    // Once shown, first-run Chats keeps its own pages, including a Sign In page opened from it.
     var shownFirstRun by rememberSaveable { mutableStateOf(false) }
     val nickname =
         firstRunNicknameForEntry(
             nickname = firstRun.nickname,
             setupStarted = firstRun.started || shownFirstRun,
-            canAutoStart = firstRun.autoStartAvailable,
             openedFromPersonalInvite = openedFromPersonalInvite,
         )
     if (nickname == null) {
-        if (openedFromPersonalInvite && firstRun.nickname != null) LaunchedEffect(Unit) { firstRun.declineAutoStart() }
         OnboardingScreen(appState, onSetupCancelled = onSetupCancelled)
     } else {
         SideEffect { shownFirstRun = true }
@@ -66,15 +64,14 @@ internal fun OnboardingRoute(
 }
 
 /**
- * First-run Chats opens for a setup already under way, or for the install's one automatic start when no personal
- * invite asked for Welcome. Otherwise, such as after Back from an invite or from account setup, Welcome opens.
+ * First-run Chats opens whenever a nickname is prepared, since showing it creates nothing. A personal invite that has
+ * not started setup opens Welcome instead, which carries the invite through account setup or sign-in.
  */
 internal fun firstRunNicknameForEntry(
     nickname: String?,
     setupStarted: Boolean,
-    canAutoStart: Boolean,
     openedFromPersonalInvite: Boolean,
-): String? = nickname.takeIf { setupStarted || (canAutoStart && !openedFromPersonalInvite) }
+): String? = nickname.takeIf { setupStarted || !openedFromPersonalInvite }
 
 /** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
 @Composable

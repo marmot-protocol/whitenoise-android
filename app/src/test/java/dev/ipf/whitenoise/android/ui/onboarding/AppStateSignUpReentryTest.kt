@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import android.content.Context
 import android.os.Looper
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -243,7 +245,7 @@ class AppStateSignUpReentryTest {
         assertEquals(0, f.readinessReads.get())
     }
 
-    /** Back from a personal invite's Sign in returns to Welcome and never creates the suggested account. */
+    /** A personal invite shows Welcome, and leaving it opens first-run Chats without creating the suggested account. */
     @Test
     fun cancelledPersonalInviteNeverStartsFirstRunSetup() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
@@ -253,7 +255,6 @@ class AppStateSignUpReentryTest {
         val invite = mutableStateOf(true)
         composeRule.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, invite.value) { invite.value = false } } }
         composeRule.waitForIdle()
-        assertFalse(f.app.firstRunChats.autoStartAvailable)
         composeRule.runOnIdle { invite.value = false }
         settle()
         assertEquals(0, f.creations.get())
@@ -268,19 +269,43 @@ class AppStateSignUpReentryTest {
         val setup = f.app.firstRunChats
         runBlocking {
             setup.prepare(freshInstall = true) { "Quiet Otter" }
-            assertTrue(setup.takeAutoStart())
             assertFalse(setup.connect { error("Offline") })
         }
         f.app.dismissProfileSignUp()
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, false) {} } }
-        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_or_restore)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
         composeRule.waitForIdle()
         restoration.emulateSavedInstanceStateRestore()
         settle()
         assertEquals(0, f.creations.get())
         assertFalse(setup.connecting)
         assertTrue(setup.failed)
+    }
+
+    /** First-run Chats and its Sign in page create nothing; the first tap on Share creates the account once. */
+    @Test
+    fun firstRunChatsCreatesTheAccountOnlyOnShare() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        val setup = f.app.firstRunChats
+        runBlocking { setup.prepare(freshInstall = true) { "Quiet Otter" } }
+        f.app.dismissProfileSignUp()
+        var back: OnBackPressedDispatcher? = null
+        composeRule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            WhiteNoiseTheme { OnboardingRoute(f.app, false) {} }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
+        settle()
+        composeRule.runOnIdle { checkNotNull(back).onBackPressed() }
+        settle()
+        assertEquals(0, f.creations.get())
+        assertFalse(setup.started)
+
+        composeRule.onNodeWithText(context.getString(R.string.first_run_share_contact)).performClick()
+        idleUntil { setup.nickname == null }
+        assertEquals(1, f.creations.get())
+        assertEquals("ShareProfile", setup.pendingAction)
     }
 
     /** Gives a wrongly started creation time to reach the native double before a negative assertion. */

@@ -16,9 +16,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val STARTED = "first_run_chats_started"
-private const val AUTO_START_USED = "first_run_chats_auto_start_used"
 
-/** Holds the install-local name until first-run setup has published it as a new identity. */
+/**
+ * Holds the install-local name until first-run setup creates and publishes it as a new identity. Nothing is created
+ * until a committing tap: sharing, opening a contact, starting a chat or saving a new name.
+ */
 internal class FirstRunChats(
     private val preferences: SharedPreferences,
     private val context: Context? = null,
@@ -47,15 +49,12 @@ internal class FirstRunChats(
     var pendingAction by mutableStateOf<String?>(null)
         private set
 
-    /** True once setup has begun publishing the name, including after a cold start that restores it. */
-    var started by mutableStateOf(false)
+    /** A pasted or scanned contact that committed setup; Chats opens its profile once, after the account opens. */
+    var pendingProfile by mutableStateOf<String?>(null)
         private set
 
-    /**
-     * True until this install has made its one automatic start. A failure, a Sign in choice or a Welcome shown for a
-     * personal invite spends it too, so afterwards only Retry creates the account, including after process death.
-     */
-    var autoStartAvailable by mutableStateOf(!preferences.getBoolean(AUTO_START_USED, false))
+    /** True once setup has begun publishing the name, including after a cold start that restores it. */
+    var started by mutableStateOf(false)
         private set
 
     /**
@@ -96,49 +95,43 @@ internal class FirstRunChats(
         if (saved != null) {
             updateNickname(saved)
             started = preferences.getBoolean(STARTED, false)
-            // An attempt that a cold start finds without an account ended without one, so offer Retry.
+            // An attempt that a cold start finds without an account ended without one, so offer Retry, which still
+            // finishes the tap that started it.
             failed = started
+            if (started) {
+                queue(preferences.getString(PENDING_ACTION, null), preferences.getString(PENDING_PROFILE, null))
+            }
         } else if (freshInstall) {
             // Without a suggested name the install falls back to Welcome instead of failing startup.
             suggestedOrNull(suggestNickname)?.let(::updateNickname)
         }
     }
 
-    /**
-     * Returns true once per install, when first-run Chats may create the account without a tap. [connect] saves the
-     * spent start with the attempt, so a process that ends before the attempt begins starts again on the next launch.
-     */
-    fun takeAutoStart(): Boolean {
-        if (nickname == null || !autoStartAvailable) return false
-        autoStartAvailable = false
-        return true
-    }
-
-    /**
-     * Spends the automatic start without creating. A Sign in choice or a Welcome shown for a personal invite leaves
-     * creation to Retry or the invite.
-     */
-    fun declineAutoStart() {
-        if (!autoStartAvailable) return
-        preferences.edit().putBoolean(AUTO_START_USED, true).apply()
-        autoStartAvailable = false
-    }
-
-    /** Saves a suggested nickname while first-run entry has not completed. */
-    private fun updateNickname(value: String) {
+    /** Saves a suggested or edited nickname while first-run entry has not completed; blank names are ignored. */
+    fun updateNickname(value: String) {
         val clean = ProfileSanitizer.displayName(value) ?: return
         if (preferences.getBoolean(COMPLETE, false)) return
         preferences.edit().putString(NICKNAME, clean).apply()
         nickname = clean
     }
 
-    /** Remembers [action] for Chats while the account is still being created; a later tap replaces it. */
-    fun queue(action: String) {
+    /**
+     * Remembers what Chats opens once the account exists: [action], or the profile for a pasted or scanned [profile].
+     * A later tap replaces both.
+     */
+    fun queue(
+        action: String?,
+        profile: String? = null,
+    ) {
         pendingAction = action
+        pendingProfile = profile
     }
 
     /** Returns the queued action once and forgets it. */
     fun takePendingAction(): String? = pendingAction.also { pendingAction = null }
+
+    /** Returns the queued contact once and forgets it. */
+    fun takePendingProfile(): String? = pendingProfile.also { pendingProfile = null }
 
     /** Records [account] as the one first-run setup created, published as [name], before Chats opens. */
     suspend fun recordCreated(
@@ -163,7 +156,8 @@ internal class FirstRunChats(
                 .edit()
                 .remove(NICKNAME)
                 .remove(STARTED)
-                .remove(AUTO_START_USED)
+                .remove(PENDING_ACTION)
+                .remove(PENDING_PROFILE)
                 .putBoolean(COMPLETE, true)
                 .apply()
         }
@@ -174,7 +168,7 @@ internal class FirstRunChats(
 
     /**
      * Creates the identity, which publishes the nickname, and returns true, having ended first-run entry, when Chats
-     * can open. A failure keeps the nickname for Retry.
+     * can open. A failure keeps the nickname and the queued tap for Retry.
      */
     @Suppress("ReturnCount", "TooGenericExceptionCaught") // Native failures stay retryable.
     suspend fun connect(create: suspend (String) -> AccountSummaryFfi): Boolean {
@@ -183,14 +177,14 @@ internal class FirstRunChats(
         connecting = true
         started = true
         failed = false
-        autoStartAvailable = false
         return try {
             withContext(Dispatchers.IO) {
                 val saved =
                     preferences
                         .edit()
                         .putBoolean(STARTED, true)
-                        .putBoolean(AUTO_START_USED, true)
+                        .putString(PENDING_ACTION, pendingAction)
+                        .putString(PENDING_PROFILE, pendingProfile)
                         .commit()
                 check(saved) { "Could not save first-run setup" }
             }
@@ -201,7 +195,6 @@ internal class FirstRunChats(
             // Creation throws a cancellation when a newer selection supersedes it; only this job's own cancellation
             // propagates, so a superseded attempt still offers Retry.
             if (failure is CancellationException) currentCoroutineContext().ensureActive()
-            pendingAction = null
             failed = true
             false
         } finally {
@@ -214,6 +207,8 @@ internal class FirstRunChats(
         const val COMPLETE = "first_run_chats_complete"
         const val CREATED = "first_run_chats_created_account"
         const val CREATED_NAME = "first_run_chats_created_name"
+        const val PENDING_ACTION = "first_run_chats_pending_action"
+        const val PENDING_PROFILE = "first_run_chats_pending_profile"
     }
 }
 

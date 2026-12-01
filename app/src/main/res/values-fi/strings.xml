@@ -3016,4 +3016,17 @@
     <string name="first_run_account_failed">Tilin luominen epäonnistui. Yritä uudelleen tai kirjaudu tilille, joka sinulla jo on.</string>
     <string name="first_run_search_people">Etsi ihmisiä nimellä tai npubilla</string>
     <string name="first_run_connect_agent">Yhdistä agenttisi</string>
+    <string name="first_run_greeting">Hei, %1$s!</string>
+    <string name="first_run_ready_detail">Tilisi on valmis. Ei puhelinnumeroa, ei sähköpostia, ei odottelua.</string>
+    <string name="first_run_change_name">Vaihda nimi</string>
+    <string name="first_run_change_name_detail">Muut näkevät tämän nimen, kun jaat yhteystietosi tai lähetät heille viestin.</string>
+    <string name="first_run_find_people">Etsi ihmisiä</string>
+    <string name="first_run_share_contact">Jaa yhteystietosi</string>
+    <string name="first_run_say_hi_team">Tervehdi White Noisen tiimiä</string>
+    <string name="first_run_sign_in_existing">Kirjaudu olemassa olevalla tilillä</string>
+    <string name="first_run_setting_up">Tiliäsi luodaan…</string>
+    <string name="first_run_find_detail">Pyydä ystävältäsi hänen White Noise -yhteystietonsa. Liitä se tähän tai skannaa hänen QR-koodinsa.</string>
+    <string name="first_run_contact_field">Yhteystiedon linkki tai avain</string>
+    <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Tarkista kopioimasi teksti ja yritä uudelleen.</string>
+    <string name="first_run_search_by_name">Hae nimellä</string>
 </resources>

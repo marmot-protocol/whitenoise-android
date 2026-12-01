@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "FirstRunButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunButton(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
         "surface": "FirstRunChatsContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "fun FirstRunChatsContent(",
@@ -15,6 +23,30 @@
         "surface": "FirstRunChatsScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
         "anchor": "fun FirstRunChatsScreen(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "FirstRunGreeting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunGreeting(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "FirstRunProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunProgress(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "FirstRunRenameDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+        "anchor": "fun FirstRunRenameDialog(",
         "test_ids": [
           "ONB-032"
         ]

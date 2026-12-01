@@ -67,15 +67,6 @@
         ]
       },
       {
-        "surface": "R.string.first_run_account_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
-        "anchor": "R.string.first_run_account_failed",
-        "test_ids": [
-          "CHL-001",
-          "ONB-032"
-        ]
-      },
-      {
         "surface": "R.string.first_run_search_people",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
         "anchor": "R.string.first_run_search_people",
@@ -142,15 +133,6 @@
         "surface": "R.string.first_run_sign_in_or_restore",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
         "anchor": "R.string.first_run_sign_in_or_restore",
-        "test_ids": [
-          "CHL-001",
-          "ONB-032"
-        ]
-      },
-      {
-        "surface": "R.string.retry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
-        "anchor": "R.string.retry",
         "test_ids": [
           "CHL-001",
           "ONB-032"

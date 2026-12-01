@@ -88,8 +88,8 @@ class FirstRunChatsTest {
             assertFalse(attempt.await())
             assertTrue(first.failed)
             assertEquals("Apricot Heron", first.nickname)
-            // A tap queued for an account that was never created must not run after a later Retry.
-            assertNull(first.pendingAction)
+            // A failure keeps the queued tap, so Retry finishes it once the account exists.
+            assertEquals("EditProfile", first.pendingAction)
             assertNull(first.createdAccount)
 
             val reopened = FirstRunChats(preferences)
@@ -121,7 +121,7 @@ class FirstRunChatsTest {
             assertFalse(first.connect { throw CancellationException("Identity creation superseded") })
             assertTrue(first.failed)
             assertFalse(first.connecting)
-            assertNull(first.pendingAction)
+            assertEquals("EditProfile", first.pendingAction)
 
             val second = FirstRunChats(preferences)
             second.prepare(freshInstall = false) { error("Expected the saved name") }
@@ -133,40 +133,59 @@ class FirstRunChatsTest {
             assertFalse(second.connecting)
         }
 
-    /** After a failure, Sign in and a cold restart keep the attempt visible as Retry and never start it again. */
+    /** After a failure, a cold restart keeps the attempt visible as Retry and never starts it again. */
     @Test
-    fun signInAfterAFailureKeepsRetryAcrossRestart() =
+    fun aFailureKeepsRetryAcrossRestart() =
         runTest {
             val first = FirstRunChats(preferences)
             first.prepare(freshInstall = true) { "Apricot Heron" }
-            assertTrue(first.takeAutoStart())
+            first.queue("ShareProfile")
             assertFalse(first.connect { error("Offline") })
-            first.declineAutoStart()
             assertTrue(first.started)
+            // Retry finishes the tap that started setup.
+            assertEquals("ShareProfile", first.pendingAction)
 
             val reopened = FirstRunChats(preferences)
             reopened.prepare(freshInstall = false) { error("Expected the saved name") }
             assertEquals("Apricot Heron", reopened.nickname)
             assertTrue(reopened.started)
             assertTrue(reopened.failed)
-            assertFalse(reopened.takeAutoStart())
+            // A cold Retry still finishes the tap that started setup, then forgets it.
+            assertEquals("ShareProfile", reopened.pendingAction)
+            assertTrue(reopened.connect { account })
+            assertEquals("ShareProfile", reopened.takePendingAction())
+            assertNull(preferences.getString(FirstRunChats.PENDING_ACTION, null))
         }
 
-    /** Recomposing first-run Chats, including after Activity recreation or process death, never starts it again. */
     @Test
-    fun theAutomaticStartRunsOncePerInstall() =
+    fun aColdRetryKeepsTheContactThatStartedSetup() =
         runTest {
             val first = FirstRunChats(preferences)
-            assertFalse(first.takeAutoStart())
-            first.prepare(freshInstall = true) { "Amber Finch" }
-            assertTrue(first.takeAutoStart())
-            assertFalse(first.takeAutoStart())
+            first.prepare(freshInstall = true) { "Cedar Wren" }
+            first.queue(null, "npub1friend")
+            assertFalse(first.connect { error("Offline") })
 
-            // Nothing was attempted before the process ended, so the next launch still starts automatically.
+            val reopened = FirstRunChats(preferences)
+            reopened.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertNull(reopened.pendingAction)
+            assertEquals("npub1friend", reopened.pendingProfile)
+        }
+
+    /** Showing first-run Chats, including after process death, creates nothing until a committing tap. */
+    @Test
+    fun preparingAndRestartingNeverCreatesTheAccount() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            first.prepare(freshInstall = true) { "Amber Finch" }
+            assertFalse(first.started)
+
             val beforeAttempt = FirstRunChats(preferences)
             beforeAttempt.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertEquals("Amber Finch", beforeAttempt.nickname)
+            assertFalse(beforeAttempt.started)
             assertFalse(beforeAttempt.failed)
-            assertTrue(beforeAttempt.takeAutoStart())
+            assertNull(beforeAttempt.createdAccount)
+
             val entered = CompletableDeferred<Unit>()
             val attempt = launch { beforeAttempt.connect { entered.complete(Unit).let { awaitCancellation() } } }
             entered.await()
@@ -177,24 +196,45 @@ class FirstRunChatsTest {
             reopened.prepare(freshInstall = false) { error("Expected the saved name") }
             assertTrue(reopened.started)
             assertTrue(reopened.failed)
-            assertFalse(reopened.takeAutoStart())
         }
 
+    /** A saved name replaces the suggestion, survives a restart and is the name the account is created with. */
     @Test
-    fun signInAndPersonalInviteSpendTheAutomaticStart() =
+    fun aNewNameIsKeptAndCreatedWith() =
         runTest {
-            val signIn = FirstRunChats(preferences)
-            signIn.prepare(freshInstall = true) { "Cedar Wren" }
-            signIn.declineAutoStart()
-            assertFalse(signIn.takeAutoStart())
-            assertFalse(FirstRunChats(preferences).autoStartAvailable)
+            val setup = FirstRunChats(preferences)
+            setup.prepare(freshInstall = true) { "Cedar Wren" }
+            setup.updateNickname("   ")
+            assertEquals("Cedar Wren", setup.nickname)
+            setup.updateNickname("  Sam  ")
+            assertEquals("Sam", setup.nickname)
 
-            preferences.edit().clear().commit()
-            val invite = FirstRunChats(preferences)
-            invite.prepare(freshInstall = true) { "Cedar Wren" }
-            invite.declineAutoStart()
-            assertFalse(invite.takeAutoStart())
-            assertFalse(FirstRunChats(preferences).autoStartAvailable)
+            val reopened = FirstRunChats(preferences)
+            reopened.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertEquals("Sam", reopened.nickname)
+            var created: String? = null
+            assertTrue(
+                reopened.connect { name ->
+                    created = name
+                    account
+                },
+            )
+            assertEquals("Sam", created)
+            assertEquals("Sam", reopened.createdName)
+        }
+
+    /** A pasted or scanned contact waits for Chats once and replaces a queued action. */
+    @Test
+    fun aQueuedContactOpensOnce() =
+        runTest {
+            val setup = FirstRunChats(preferences)
+            setup.prepare(freshInstall = true) { "Cedar Wren" }
+            setup.queue("ShareProfile")
+            setup.queue(null, "npub1friend")
+            assertTrue(setup.connect { account })
+            assertNull(setup.takePendingAction())
+            assertEquals("npub1friend", setup.takePendingProfile())
+            assertNull(setup.takePendingProfile())
         }
 
     @Test

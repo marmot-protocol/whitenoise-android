@@ -163,11 +163,12 @@ private fun welcomeIsCurrent(
         !appState.signOutInProgress &&
         !appState.wipeInProgress
 
-/** Runs the welcome action tapped on first launch before the created account opened, once. */
+/** Runs the tap that created the account on first launch, once: a welcome action, or the contact it opened. */
 private fun replayQueuedWelcome(
     appState: WhiteNoiseAppState,
     run: (WelcomeAction, Rect?) -> Unit,
 ) {
+    appState.firstRunChats.takePendingProfile()?.let(appState::presentNostrProfile)
     val name = appState.firstRunChats.takePendingAction() ?: return
     WelcomeAction.entries.firstOrNull { it.name == name }?.let { run(it, null) }
 }

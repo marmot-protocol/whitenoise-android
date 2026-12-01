@@ -2933,4 +2933,17 @@
     <string name="first_run_account_failed">Impossible de créer votre compte. Réessayez ou connectez-vous à un compte que vous avez déjà.</string>
     <string name="first_run_search_people">Trouver des personnes par nom ou npub</string>
     <string name="first_run_connect_agent">Connecter votre agent</string>
+    <string name="first_run_greeting">Bonjour, %1$s !</string>
+    <string name="first_run_ready_detail">Votre compte est prêt. Sans numéro de téléphone, sans e-mail, sans attente.</string>
+    <string name="first_run_change_name">Changer de nom</string>
+    <string name="first_run_change_name_detail">Les autres voient ce nom quand vous partagez votre contact ou leur écrivez.</string>
+    <string name="first_run_find_people">Trouver des personnes</string>
+    <string name="first_run_share_contact">Partager votre contact</string>
+    <string name="first_run_say_hi_team">Dites bonjour à l’équipe de White Noise</string>
+    <string name="first_run_sign_in_existing">Se connecter avec un compte existant</string>
+    <string name="first_run_setting_up">Configuration de votre compte…</string>
+    <string name="first_run_find_detail">Demandez son contact White Noise à votre ami. Collez-le ici ou scannez son code QR.</string>
+    <string name="first_run_contact_field">Lien ou clé du contact</string>
+    <string name="first_run_contact_invalid">Ce n’est pas un contact White Noise. Vérifiez ce que vous avez copié et réessayez.</string>
+    <string name="first_run_search_by_name">Rechercher par nom</string>
 </resources>

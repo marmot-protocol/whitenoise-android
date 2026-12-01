@@ -55,19 +55,16 @@ internal enum class WelcomeAction(
     Support(R.string.chat_with_support, R.drawable.ic_settings_chat_bubble_outline),
     Learn(R.string.learn_white_noise, R.drawable.ic_help),
     SignIn(R.string.first_run_sign_in_or_restore, R.drawable.ic_settings_backup_restore),
-    Retry(R.string.retry, R.drawable.ic_refresh),
 }
 
 private val PeopleRows =
     listOf(WelcomeAction.EditProfile, WelcomeAction.ShareProfile, WelcomeAction.Invite, WelcomeAction.ConnectAgent)
 private val HelpRows = listOf(WelcomeAction.Support, WelcomeAction.Learn, WelcomeAction.SignIn)
-private val FailedRows = listOf(WelcomeAction.Retry, WelcomeAction.SignIn)
 
 /**
  * The empty Chats page for a profile with no conversations. An account the app [created] on first launch leads with
  * "Your account is ready" and the name others see; any other account names who is signed in. A people search and one
- * list style for every other action follow. When the account could not be created ([failed]) the page offers only
- * Retry and Sign in.
+ * list style for every other action follow.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -76,7 +73,6 @@ internal fun WelcomeChats(
     onAction: (WelcomeAction, Rect?) -> Unit,
     modifier: Modifier = Modifier,
     created: Boolean = false,
-    failed: Boolean = false,
     scrollState: ScrollState = rememberScrollState(),
 ) {
     Column(
@@ -89,26 +85,21 @@ internal fun WelcomeChats(
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section, Alignment.CenterVertically),
     ) {
         val width = Modifier.widthIn(max = WhiteNoiseSizes.StatePageMaxWidth).fillMaxWidth()
-        val title = if (created && !failed) R.string.first_run_account_ready_title else R.string.first_run_welcome_title
+        val title = if (created) R.string.first_run_account_ready_title else R.string.first_run_welcome_title
         StateContent(
             modifier = width.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
             title = stringResource(title),
             message =
                 when {
-                    failed -> stringResource(R.string.first_run_account_failed)
                     name == null -> stringResource(R.string.first_run_account_ready)
                     created -> stringResource(R.string.first_run_account_created, name)
                     else -> stringResource(R.string.first_run_account_named, name)
                 },
         )
         Column(width, verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-            if (failed) {
-                SettingsGroup { FailedRows.forEach { welcomeRow(it, onAction) } }
-            } else {
-                WelcomeSearch { origin -> onAction(WelcomeAction.Search, origin) }
-                SettingsGroup { PeopleRows.forEach { welcomeRow(it, onAction) } }
-                SettingsGroup { HelpRows.forEach { welcomeRow(it, onAction) } }
-            }
+            WelcomeSearch { origin -> onAction(WelcomeAction.Search, origin) }
+            SettingsGroup { PeopleRows.forEach { welcomeRow(it, onAction) } }
+            SettingsGroup { HelpRows.forEach { welcomeRow(it, onAction) } }
         }
     }
 }

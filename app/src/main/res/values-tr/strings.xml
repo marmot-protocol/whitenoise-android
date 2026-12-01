@@ -2926,4 +2926,17 @@
     <string name="first_run_account_failed">Hesabınız oluşturulamadı. Tekrar deneyin veya zaten sahip olduğunuz bir hesapla oturum açın.</string>
     <string name="first_run_search_people">Kişileri ada veya npub’a göre bul</string>
     <string name="first_run_connect_agent">Ajanını bağla</string>
+    <string name="first_run_greeting">Merhaba, %1$s!</string>
+    <string name="first_run_ready_detail">Hesabınız hazır. Telefon numarası yok, e-posta yok, bekleme yok.</string>
+    <string name="first_run_change_name">Adı değiştir</string>
+    <string name="first_run_change_name_detail">Kişinizi paylaştığınızda veya mesaj gönderdiğinizde diğerleri bu adı görür.</string>
+    <string name="first_run_find_people">Kişileri bul</string>
+    <string name="first_run_share_contact">Kişini paylaş</string>
+    <string name="first_run_say_hi_team">White Noise ekibine merhaba de</string>
+    <string name="first_run_sign_in_existing">Mevcut bir hesapla oturum aç</string>
+    <string name="first_run_setting_up">Hesabınız hazırlanıyor…</string>
+    <string name="first_run_find_detail">Arkadaşınızdan White Noise kişisini isteyin. Buraya yapıştırın veya QR kodunu tarayın.</string>
+    <string name="first_run_contact_field">Kişi bağlantısı veya anahtarı</string>
+    <string name="first_run_contact_invalid">Bu bir White Noise kişisi değil. Kopyaladığınız şeyi kontrol edip tekrar deneyin.</string>
+    <string name="first_run_search_by_name">Ada göre ara</string>
 </resources>
