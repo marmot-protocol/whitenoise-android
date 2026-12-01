@@ -27,7 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -129,7 +128,8 @@ internal class NotificationDeliveryController(
 
     // Accounts whose worker timed out during the open delivery-mode changes. Every later call to that worker in
     // those changes would wait out the same timeout, so it fails at once instead until the last of them ends.
-    internal val unresponsiveAccountWorkers: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    // Guarded by its own monitor, which the last change also holds while it drops the count and clears it.
+    internal val unresponsiveAccountWorkers: MutableSet<String> = mutableSetOf()
 
     // Held only while a delivery-mode change opens and while an on write checks it is still admitted and calls
     // the SDK setter, never across native work, so a newer choice still supersedes an older change at once.

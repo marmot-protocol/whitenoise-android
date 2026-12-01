@@ -120,8 +120,10 @@ internal fun NotificationDeliveryController.beginDeliveryModeTransaction(): Long
  * change in a `finally`, schedules that retry instead.
  */
 internal suspend fun NotificationDeliveryController.endDeliveryModeTransaction() {
-    if (activeDeliveryModeTransactions.decrementAndGet() != 0) return
-    unresponsiveAccountWorkers.clear()
+    synchronized(unresponsiveAccountWorkers) {
+        if (activeDeliveryModeTransactions.decrementAndGet() != 0) return
+        unresponsiveAccountWorkers.clear()
+    }
     if (currentCoroutineContext().isActive) {
         drainDeferredRegistrationSync()
     } else {
