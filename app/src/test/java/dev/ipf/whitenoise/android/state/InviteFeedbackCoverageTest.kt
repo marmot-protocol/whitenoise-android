@@ -69,8 +69,7 @@ class InviteFeedbackCoverageTest {
         assertEquals(emptyList<String>(), offenders)
     }
 
-    private fun fixedInviteResults(source: String): List<String> =
-        Regex("""R\.string\.toast_invites?_sent\w*""").findAll(source).map { it.value }.toList()
+    private fun fixedInviteResults(source: String): List<String> = Regex("""R\.string\.toast_invites?_sent\w*""").findAll(source).map { it.value }.toList()
 
     private companion object {
         const val STATE = "src/main/java/dev/ipf/whitenoise/android/state"
