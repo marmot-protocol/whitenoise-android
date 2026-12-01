@@ -12,22 +12,26 @@ import org.junit.Test
 
 /** Which disc the composer shows: Stop for the chat's working agent while nothing is drafted, otherwise Send. */
 class AgentComposerStopTest {
+    /** Without a working agent the composer keeps Send. */
     @Test
     fun noAgentKeepsSend() {
         assertFalse(showsStop(emptyList()))
     }
 
+    /** A single open turn shows Stop while the box is empty or holds only spaces. */
     @Test
     fun openTurnWithAnEmptyBoxShowsStop() {
         assertTrue(showsStop(listOf(turn("t1", CODEX, AgentItemState.Running))))
         assertTrue(showsStop(listOf(turn("t1", CODEX, AgentItemState.Waiting)), text = "  "))
     }
 
+    /** Typed text keeps Send even while an agent works. */
     @Test
     fun openTurnWithTextKeepsSend() {
         assertFalse(showsStop(listOf(turn("t1", CODEX, AgentItemState.Running)), text = "and also"))
     }
 
+    /** A turn in any closed state keeps Send. */
     @Test
     fun closedTurnKeepsSend() {
         AgentItemState.entries.filterNot { it.isOpen }.forEach { state ->
@@ -35,11 +39,13 @@ class AgentComposerStopTest {
         }
     }
 
+    /** A viewer who may not send controls keeps Send. */
     @Test
     fun viewerWhoCannotSendControlsKeepsSend() {
         assertFalse(showsStop(listOf(turn("t1", CODEX, AgentItemState.Running)), canSendControls = false))
     }
 
+    /** Attachments, an edit or a voice recording in progress keep Send. */
     @Test
     fun stagedWorkKeepsSend() {
         val working = listOf(turn("t1", CODEX, AgentItemState.Running))
@@ -50,6 +56,7 @@ class AgentComposerStopTest {
         }
     }
 
+    /** Open turns from several agents are listed most recent first, so the composer shows no single Stop. */
     @Test
     fun severalOpenTurnsListTheMostRecentFirst() {
         val items =
@@ -62,6 +69,7 @@ class AgentComposerStopTest {
         assertEquals(listOf("t2", "t1"), composerStopTurns(items, canSendControls = true).map { it.rowId })
     }
 
+    /** An agent's newer closed turn hides its older open one, matching the agent case-insensitively. */
     @Test
     fun anAgentsNewerClosedTurnSupersedesItsStaleOpenTurn() {
         val items =
@@ -74,11 +82,13 @@ class AgentComposerStopTest {
         assertTrue(composerStopTurns(items.drop(1), canSendControls = true).isEmpty())
     }
 
+    /** A running tool call is not a turn and offers no Stop. */
     @Test
     fun openToolCallsAreNotTurns() {
         assertTrue(composerStopTurns(listOf(tool("x1", CODEX)), canSendControls = true).isEmpty())
     }
 
+    /** Whether the composer shows Stop for [items] with this draft state: exactly one open turn and nothing staged. */
     @Suppress("LongParameterList")
     private fun showsStop(
         items: List<AgentItem>,
@@ -91,6 +101,7 @@ class AgentComposerStopTest {
         composerStopTurns(items, canSendControls).singleOrNull() != null &&
             composerShowsStop(text, attachments, editing, voice)
 
+    /** Merging keeps the higher version of a row and ignores a stale one. */
     @Test
     fun mergeKeepsTheHigherVersionPerRow() {
         val window = listOf(turn("t1", CODEX, AgentItemState.Running))
@@ -100,6 +111,7 @@ class AgentComposerStopTest {
         assertEquals(window, mergeAgentTurns(window, listOf(stale)))
     }
 
+    /** Merging adds an agent's latest turn from outside the loaded window. */
     @Test
     fun mergePrefersEachAgentsLatestTurn() {
         val outside = turn("t0", CODEX, AgentItemState.Running)
@@ -109,6 +121,7 @@ class AgentComposerStopTest {
         assertEquals(listOf(outside), composerStopTurns(mergeAgentTurns(window, listOf(outside)), true))
     }
 
+    /** An older closed turn in the window does not hide the agent's latest open turn. */
     @Test
     fun anOlderClosedWindowTurnDoesNotHideTheLatestOpenOne() {
         val history = listOf(turn("old", CODEX, AgentItemState.Done))
@@ -116,6 +129,7 @@ class AgentComposerStopTest {
         assertEquals(listOf(latest), composerStopTurns(mergeAgentTurns(history, listOf(latest)), true))
     }
 
+    /** Across agents, the most recent open turn comes first. */
     @Test
     fun theMostRecentOpenTurnAcrossAgentsComesFirst() {
         val older = turn("a", CLAUDE, AgentItemState.Running)
@@ -123,17 +137,20 @@ class AgentComposerStopTest {
         assertEquals(listOf(newer, older), composerStopTurns(mergeAgentTurns(emptyList(), listOf(older, newer)), true))
     }
 
+    /** A turn row from [agent] in [state]. */
     private fun turn(
         rowId: String,
         agent: String,
         state: AgentItemState,
     ) = item(rowId, agent, state, AgentItemBody.Turn(durationMs = null))
 
+    /** A running tool-call row from [agent]. */
     private fun tool(
         rowId: String,
         agent: String,
     ) = item(rowId, agent, AgentItemState.Running, AgentItemBody.Reasoning)
 
+    /** An item from [agent] in [state] with [body], at version 1. */
     private fun item(
         rowId: String,
         agent: String,

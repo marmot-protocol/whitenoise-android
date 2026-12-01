@@ -77,7 +77,7 @@ internal fun rememberAgentWaitingItems(
     // A member change can make a secret question answerable here or not, so the roster is a key too.
     val members = controller.members
     val membersVerified = controller.membersVerified
-    // The read's sessions come last, so they win over loaded rows; a failed read leaves only sessions seen in the chat.
+    // Loaded rows cover an agent the read missed or a failed read; see agentWaitingForViewer for which one wins.
     return remember(waiting, sessions, loadedSessions, members, membersVerified) {
         sessions
             ?.let { read ->
@@ -91,8 +91,10 @@ internal fun rememberAgentWaitingItems(
 /**
  * The waiting [items] the viewer can answer from their cards: the agent's latest session in [sessions] lets
  * [viewerPubkeyHex] approve or answer, and a question takes an answer here, so neither one answered by chat message nor
- * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. An agent without a session read
- * here (none published, or the read failed) has not stated rights, so its items stay out.
+ * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. The last of an agent's entries in
+ * [sessions] names its session, and the highest version of that session decides, so a loaded row that is newer than a
+ * read still running wins. An agent without a session here (none published, or none read) has not stated rights, so
+ * its items stay out.
  */
 internal fun agentWaitingForViewer(
     items: List<AgentItem>,
@@ -101,7 +103,9 @@ internal fun agentWaitingForViewer(
     secretAnswers: (agentPubkeyHex: String) -> Boolean,
 ): List<AgentItem> =
     agentWaitingItems(items).filter { item ->
-        val session = sessions.lastOrNull { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
+        val agentSessions = sessions.filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
+        val named = agentSessions.lastOrNull()?.itemId
+        val session = agentSessions.filter { it.itemId == named }.maxByOrNull { it.version }
         val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
         when (val body = item.body) {
             is AgentItemBody.Question ->

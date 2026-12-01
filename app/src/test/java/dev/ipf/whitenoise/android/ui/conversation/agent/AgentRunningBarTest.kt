@@ -90,6 +90,33 @@ class AgentRunningBarTest {
     }
 
     /**
+     * The newest version of the agent's session decides, so a stale read finishing after a new loaded row cannot bring
+     * back old rights, while a newer session from the read replaces an older one seen in the chat.
+     */
+    @Test
+    fun waitingForViewerUsesTheNewestVersionOfTheAgentsSession() {
+        val items = listOf(item("a1", AgentItemState.Waiting, AgentItemBody.Approval(emptyList(), null)))
+        val nobody = AgentSessionRights(AgentRightHolders.Members(emptyList()), AgentRightHolders.Members(emptyList()))
+
+        fun session(
+            id: String,
+            version: Long,
+            rights: AgentSessionRights?,
+        ): AgentItem {
+            val body = AgentItemBody.Session(settings = emptyList(), rights = rights)
+            return item(id, AgentItemState.Running, body).copy(version = version)
+        }
+
+        fun waiting(sessions: List<AgentItem>) = agentWaitingForViewer(items, sessions, "me") { true }.map { it.rowId }
+
+        // The loaded row is version 2 and revokes the viewer; the read still returns version 1.
+        assertEquals(emptyList<String>(), waiting(listOf(session("s1", 2, nobody), session("s1", 1, null))))
+        assertEquals(listOf("a1"), waiting(listOf(session("s1", 1, nobody), session("s1", 2, null))))
+        // A new session named by the read replaces an older session's higher version.
+        assertEquals(listOf("a1"), waiting(listOf(session("s1", 5, nobody), session("s2", 1, null))))
+    }
+
+    /**
      * Review skips questions the card would refuse here: secret ones the roster refuses and ones answered by message.
      */
     @Test
