@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -14,6 +15,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
+import dev.ipf.whitenoise.android.ui.common.SearchCollapse
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
@@ -104,3 +107,20 @@ private const val SETTINGS_SEARCH_PLACEMENT_MILLIS = 200
 private fun SettingsSearchEntry.categoryIcon(): Int =
     SettingsHomeRow.entries.firstOrNull { it.titleRes == categoryRes || it.detail == destination }?.iconRes
         ?: R.drawable.ic_search
+
+/** Build only the existing title slot; the Settings toolbar continues owning its layout. */
+internal fun settingsHomeSearchTitle(
+    searchOpen: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    searchCollapse: SearchCollapse,
+): (@Composable () -> Unit)? =
+    if (searchOpen) {
+        {
+            CompositionLocalProvider(LocalSearchCollapse provides searchCollapse) {
+                SettingsSearchField(query, onQueryChange)
+            }
+        }
+    } else {
+        null
+    }

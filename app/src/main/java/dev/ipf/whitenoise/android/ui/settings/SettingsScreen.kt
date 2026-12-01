@@ -54,9 +54,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
-import dev.ipf.whitenoise.android.ui.common.SearchCollapse
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -696,23 +694,6 @@ internal fun SettingsHomeContent(
         }
     }
 }
-
-/** Build only the existing title slot; the Settings toolbar continues owning its layout. */
-private fun settingsHomeSearchTitle(
-    searchOpen: Boolean,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    searchCollapse: SearchCollapse,
-): (@Composable () -> Unit)? =
-    if (searchOpen) {
-        {
-            CompositionLocalProvider(LocalSearchCollapse provides searchCollapse) {
-                SettingsSearchField(query, onQueryChange)
-            }
-        }
-    } else {
-        null
-    }
 
 @Composable
 @Suppress("FunctionNaming")
