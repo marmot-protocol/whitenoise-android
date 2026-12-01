@@ -22,6 +22,16 @@
           "PRO-010"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "The inline emoji panel measures to the current input-pane height",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPicker.kt",
+        "anchor": "composerMeasuredHeight",
+        "test_ids": [
+          "CON-013"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

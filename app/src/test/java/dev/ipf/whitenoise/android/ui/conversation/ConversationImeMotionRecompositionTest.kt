@@ -5,6 +5,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.animation.LinearInterpolator
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
@@ -14,8 +15,10 @@ import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -28,6 +31,8 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.EMOJI_PICKER_GRID_TEST_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
 import org.junit.After
@@ -43,15 +48,15 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.foundation.layout.WindowInsets as ComposeWindowInsets
 
 /**
- * A keyboard animation changes the IME inset on every frame. The composer and the transcript host only
- * use values that stay fixed while it runs, so mid-animation frames must not recompose either of them.
+ * Input motion changes the available height on each frame. The keyboard leaves the composer and
+ * transcript composition idle, and the emoji pane changes its layout without recomposing the composer.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationImeMotionRecompositionTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private var controller: ConversationController? = null
     private val observedImeBottoms = mutableListOf<Int>()
@@ -116,6 +121,69 @@ class ConversationImeMotionRecompositionTest {
         val countedInsets = IME_FRAMES.subList(1, IME_FRAMES.lastIndex)
         assertTrue("Layout missed inset frames: $observedImeBottoms", observedImeBottoms.containsAll(countedInsets))
         assertEquals("Keyboard animation frames recomposed the composer or transcript host: $traceCounts", 0, runs)
+    }
+
+    /** Exercises both glides through the real emoji control and the composer's Back handler. */
+    @Test
+    fun midAnimationEmojiPaneFramesDoNotRecomposeComposer() {
+        val mountCounts = mutableMapOf<String, Int>()
+        countCompositions(mountCounts) { mountScreen() }
+        assertTrue("The tracer never saw the composer on mount", mountCounts.keys.any { COMPOSER_SOURCE in it })
+        composeRule.mainClock.autoAdvance = false
+        settleCompositions()
+        assertQuietEmojiGlide("opening") {
+            composeRule.onNodeWithTag("composer.shortcut.emoji", useUnmergedTree = true).performClick()
+        }
+        assertQuietEmojiGlide("closing") {
+            composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        }
+    }
+
+    /** Counts mid-glide composition only after the action and checks that the real grid moved. */
+    private fun assertQuietEmojiGlide(
+        phase: String,
+        changePaneVisibility: () -> Unit,
+    ) {
+        val startingPillHeight = composerPillHeight()
+        changePaneVisibility()
+        repeat(4) { advanceEmojiFrame() }
+        val traceCounts = mutableMapOf<String, Int>()
+        val heights = mutableSetOf<Float>()
+        val pillHeights = mutableSetOf<Float>()
+        countCompositions(traceCounts) {
+            repeat(8) {
+                advanceEmojiFrame()
+                val grid = composeRule.onAllNodesWithTag(EMOJI_PICKER_GRID_TEST_TAG, useUnmergedTree = true)
+                heights += grid
+                    .fetchSemanticsNodes()
+                    .singleOrNull()
+                    ?.boundsInWindow
+                    ?.height ?: 0f
+                pillHeights += composerPillHeight()
+            }
+        }
+        assertTrue("Emoji $phase missed intermediate layout frames: $heights", heights.size >= 4)
+        val composerScopes = traceCounts.filterKeys { COMPOSER_SOURCE in it }
+        assertTrue("Emoji $phase recomposed the composer: $composerScopes", composerScopes.isEmpty())
+        composeRule.mainClock.advanceTimeBy(ANIMATION_MS * 2)
+        settleCompositions()
+        val settledPillHeight = composerPillHeight()
+        assertTrue(
+            "Emoji $phase stretched the empty composer beyond both endpoints: $pillHeights",
+            pillHeights.all { it <= maxOf(startingPillHeight, settledPillHeight) },
+        )
+    }
+
+    private fun composerPillHeight(): Float =
+        composeRule
+            .onNodeWithTag(COMPOSER_PILL_SURFACE_TAG)
+            .fetchSemanticsNode()
+            .boundsInWindow.height
+
+    /** Renders one manually clocked emoji animation frame. */
+    private fun advanceEmojiFrame() {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
     }
 
     /** Sends one animation frame at [IME_FRAMES] index [frame] and renders it. */
@@ -278,7 +346,8 @@ class ConversationImeMotionRecompositionTest {
     }
 
     private companion object {
-        val COUNTED_SOURCES = listOf("(ComposerBar.kt:", "(ConversationScreen.kt:")
+        const val COMPOSER_SOURCE = "(ComposerBar.kt:"
+        val COUNTED_SOURCES = listOf(COMPOSER_SOURCE, "(ConversationScreen.kt:")
         val IME_FRAMES = listOf(30, 75, 120, 165, 210, 250, 280, 300)
         const val ANIMATION_MS = 250L
         const val QUIET_FRAMES = 4

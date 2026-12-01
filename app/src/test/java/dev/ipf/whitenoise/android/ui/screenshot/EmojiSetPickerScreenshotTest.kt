@@ -113,7 +113,7 @@ class EmojiSetPickerScreenshotTest {
                     LocalHiddenBuiltinEmojiSets provides hidden,
                 ) {
                     ComposerEmojiPickerPane(
-                        height = ComposerEmojiPickerFallbackHeight,
+                        height = { ComposerEmojiPickerFallbackHeight },
                         alpha = 1f,
                         recentEmojis = listOf("👍", "❤️", "😂"),
                         onEmojiUsed = {},

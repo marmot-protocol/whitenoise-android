@@ -1,16 +1,20 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -21,6 +25,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
@@ -44,6 +51,8 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerCompactLayoutTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val composerWidth = mutableStateOf(360.dp)
+    private lateinit var composeView: View
 
     /** At the default scale the row is exactly one 24 dp line between two 12 dp insets, as tall as its controls. */
     @Test
@@ -91,6 +100,29 @@ class ComposerCompactLayoutTest {
     @Test fun leadingIconsHaveEvenSpacingWithoutIdentity() = assertIconSpacing(LayoutDirection.Ltr, false)
 
     @Test fun leadingIconsHaveEvenSpacingWithoutIdentityRtl() = assertIconSpacing(LayoutDirection.Rtl, false)
+
+    /** A side navigation bar and an equally narrow container give the draft the same line budget. */
+    @Test
+    fun sideNavigationInsetUsesTheSameDraftLayoutAsTheRemainingWidth() {
+        composerWidth.value = 296.dp
+        render(fontScale = 1f, direction = LayoutDirection.Ltr, draft = "m".repeat(40))
+        val narrowPill = pill()
+
+        composeRule.runOnIdle {
+            composerWidth.value = 360.dp
+            val bars = WindowInsetsCompat.Type.navigationBars()
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(bars, Insets.of(0, 0, 64, 0))
+                    .setVisible(bars, true)
+                    .build()
+            ViewCompat.dispatchApplyWindowInsets(composeView.rootView, insets)
+        }
+
+        assertEquals(narrowPill.width, pill().width, 1f)
+        assertEquals("Draft layout should use the inset-adjusted width", narrowPill.height, pill().height, 1f)
+    }
 
     /** Checks that visible leading action centers retain their spacing in either layout direction. */
     private fun assertIconSpacing(
@@ -186,22 +218,27 @@ class ComposerCompactLayoutTest {
             .fetchSemanticsNode()
             .boundsInRoot
 
-    /** Composes the empty resting composer at the given font scale and layout direction. */
+    /** Composes the composer at the given font scale and layout direction, with an optional draft. */
     private fun render(
         fontScale: Float,
         direction: LayoutDirection,
         identity: Boolean = false,
+        draft: String = "",
     ) {
         val accounts = listOf(testAccount("alice", "aa".repeat(32)), testAccount("bob", "bb".repeat(32)))
         val state = if (identity) emptyAppState(accounts = accounts, activeAccountRef = "alice") else null
         composeRule.setContent {
+            composeView = LocalView.current
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, fontScale),
                 LocalLayoutDirection provides direction,
             ) {
                 WhiteNoiseTheme(darkTheme = false) {
                     Surface {
-                        Box(Modifier.width(360.dp).height(600.dp), contentAlignment = Alignment.BottomCenter) {
+                        Box(
+                            Modifier.width(composerWidth.value).height(600.dp),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
                             ComposerBar(
                                 appState = state,
                                 draftAccountRef = if (identity) "alice" else null,
@@ -210,7 +247,7 @@ class ComposerCompactLayoutTest {
                                 onCancelReply = {},
                                 onSend = { _, _ -> },
                                 onPickDocument = {},
-                                textState = ComposerTextState(TextFieldValue()),
+                                textState = remember(draft) { ComposerTextState(TextFieldValue(draft)) },
                                 modifier = Modifier.testTag(ROOT_TAG),
                             )
                         }
