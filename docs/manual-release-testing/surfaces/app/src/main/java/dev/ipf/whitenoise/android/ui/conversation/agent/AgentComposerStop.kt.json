@@ -4,11 +4,12 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Composer Stop lists the open turns the viewer may control, most recent first",
+        "surface": "Composer Stop appears only while a single open turn is one the viewer may control",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerStop.kt",
-        "anchor": "fun composerStopTurns(",
+        "anchor": "turns.singleOrNull()",
         "test_ids": [
-          "CON-059"
+          "CON-059",
+          "CON-081"
         ]
       },
       {

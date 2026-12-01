@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
 import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
+import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
 
 /**
  * Sends an answer or a control to the agent in this chat.
@@ -37,10 +38,16 @@ internal suspend fun ConversationController.sendAgentRequest(
         val admission =
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendMessages && boundAccountRef == account && group.groupIdHex == groupId)
-                // Reads the cached roster: a commit not yet reflected in members can still slip past this check.
                 if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
                 appState.marmotIo {
                     check(isCurrentAgentSession(account, groupId, target))
+                    // The cached roster can trail a commit MDK already applied, so read MDK's own roster here.
+                    // A failed read fails the send, which keeps the draft.
+                    if (request.isSecretAnswer &&
+                        !secretAnswersAllowed(true, groupMembers(account, groupId), target.agent)
+                    ) {
+                        throw SecretAnswerRefused()
+                    }
                     agentNativeRequestHistory(account, groupId, listOf(target)).outstanding(target)
                         ?: admitAgentRequest(account, groupId, target, event, token)
                 }

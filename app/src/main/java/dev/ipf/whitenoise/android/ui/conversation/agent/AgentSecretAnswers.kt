@@ -42,9 +42,8 @@ internal fun secretAnswersFor(
 /**
  * [send] for [item]'s answers, returning whether the answer started; `onAdmitted` then reports MDK's admission. An
  * answer to a secret question goes only while [rosterAllows] still accepts the asking agent, read from the cached
- * roster as the answer leaves. That narrows the window after the card drew but does not close it: a member change
- * still in flight can land first, and only a member-restricted send in MDK closes it. A refused answer sends nothing
- * and returns false, so the card keeps it and says why.
+ * roster as the answer leaves; the send then checks MDK's roster under the commit lock. A refused answer sends
+ * nothing and returns false, so the card keeps it and says why.
  */
 internal fun secretCheckedSend(
     item: AgentItem,
