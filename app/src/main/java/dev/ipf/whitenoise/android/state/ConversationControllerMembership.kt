@@ -119,10 +119,11 @@ suspend fun ConversationController.inviteMembers(
                         val absent = reconcileInitialAdminInvite(refs, adminTargets)
                         if (absent != null) {
                             diagnostic.record(DmCreationPhase.RECONCILIATION, DmCreationOutcome.SUCCESS)
-                            // The roster shows the commit, but the lost reply never said whether it was published.
+                            // The roster shows the commit. Without a native reply, acceptance stays UNCONFIRMED;
+                            // when MDK answered before a local failure, keep the acceptance it reported.
                             presentInviteAccepted(
                                 absent.missingGroupMembersDetail(appState::displayName),
-                                InviteAcceptance.UNCONFIRMED,
+                                acceptance,
                             )
                             return@track true
                         }

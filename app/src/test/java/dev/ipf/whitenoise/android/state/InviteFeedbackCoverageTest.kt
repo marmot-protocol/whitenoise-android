@@ -28,8 +28,8 @@ class InviteFeedbackCoverageTest {
                     .trim()
                     .trimEnd(',')
             assertTrue(
-                "presentInviteAccepted must end with MDK's acceptance: $arguments",
-                Regex("""(?:\bacceptance|InviteAcceptance\.UNCONFIRMED)$""").containsMatchIn(arguments),
+                "presentInviteAccepted must end with the stored acceptance: $arguments",
+                Regex("""(?:^|,)\s*acceptance$""").containsMatchIn(arguments),
             )
         }
     }

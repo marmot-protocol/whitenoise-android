@@ -14,8 +14,8 @@
     <string name="group_member_invitation_delayed">Invitation retardée</string>
     <string name="group_member_invitation_undeliverable">Impossible d’envoyer l’invitation</string>
     <plurals name="group_member_invitation_partly_stored">
-        <item quantity="one">Un relais a enregistré l’invitation pour %1$d appareil sur %2$d</item>
-        <item quantity="many">Un relais a enregistré l’invitation pour %1$d appareils sur %2$d</item>
-        <item quantity="other">Un relais a enregistré l’invitation pour %1$d appareils sur %2$d</item>
+        <item quantity="one">Un relais a enregistré l’invitation pour %1$d des %2$d appareils</item>
+        <item quantity="many">Un relais a enregistré l’invitation pour %1$d des %2$d appareils</item>
+        <item quantity="other">Un relais a enregistré l’invitation pour %1$d des %2$d appareils</item>
     </plurals>
 </resources>
