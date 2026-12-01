@@ -874,7 +874,13 @@ internal fun ComposerBar(
     // animated height catches up, so the composer never drops behind the keyboard.
     val renderedEmojiPaneHeight =
         remember(currentImePaneHeight) {
-            { resolveRenderedEmojiPaneHeight(composerEmojiPickerOpen, emojiPaneHeightAnim.value, currentImePaneHeight()) }
+            {
+                resolveRenderedEmojiPaneHeight(
+                    composerEmojiPickerOpen,
+                    emojiPaneHeightAnim.value,
+                    currentImePaneHeight(),
+                )
+            }
         }
     val emojiPaneRendered by remember(renderedEmojiPaneHeight) {
         derivedStateOf { composerEmojiPickerOpen || renderedEmojiPaneHeight() > 0.dp }
@@ -942,7 +948,8 @@ internal fun ComposerBar(
             composerExpansion.mode != ComposerExpansionMode.Automatic || composerHeightTransitionActive
         // Only layout and active transitions need the measured height, which can change on pane frames.
         val resolvedAutomaticHeightPx = {
-            val estimate = if (sizingEstimateNeeded) automaticLayoutEstimate?.takeIf { it.first == textFieldValue } else null
+            val estimate =
+                if (sizingEstimateNeeded) automaticLayoutEstimate?.takeIf { it.first == textFieldValue } else null
             val height =
                 if (estimate != null && estimate != measuredAutomaticLayoutEstimate) {
                     estimate.second
@@ -992,7 +999,8 @@ internal fun ComposerBar(
             Modifier.composerMeasuredHeight(exact = !automaticViewport) {
                 val maximum = liveMaximumComposerHeight()
                 when {
-                    automaticViewport -> resolveAutomaticComposerCeiling(maximum, measuredEditorLineHeight = editorLineHeight)
+                    automaticViewport ->
+                        resolveAutomaticComposerCeiling(maximum, measuredEditorLineHeight = editorLineHeight)
                     composerHeightTransitionActive && !composerHeightDragActive ->
                         composerHeightAnimation.value.toDp().coerceAtMost(maximum)
                     else -> requestedComposerHeightPx(maximum.toPx()).toDp()
@@ -1059,8 +1067,10 @@ internal fun ComposerBar(
                                 size.height,
                                 automaticComposerHeightPx.toInt().coerceAtLeast(0),
                             )
-                        }.padding(horizontal = ComposerViewportHorizontalPadding, vertical = ComposerOuterVerticalPadding)
-                        .composerExplanationEdge(),
+                        }.padding(
+                            horizontal = ComposerViewportHorizontalPadding,
+                            vertical = ComposerOuterVerticalPadding,
+                        ).composerExplanationEdge(),
                 fillEditorHeight = composerExpansion.mode != ComposerExpansionMode.Automatic,
                 minimumEditorHeight = with(density) { minimumManualComposerHeightPx.toDp() } - 12.dp,
             ) {
