@@ -745,8 +745,10 @@ class ConversationViewportRestorationOwnerTest {
      * The entry position the unread entry falls back to when its row stays unmeasurable: the row reached by its
      * newest edge under the stable-layout history commit. A tail entry is unchanged by the copy.
      */
-    private fun newestEdgeEntry(unread: String?) =
-        requireNotNull(conversationViewportEntryPosition(rows(5), unread, 1)).copy(readingStart = false)
+    private fun newestEdgeEntry(unread: String?): ConversationViewportInitialPosition {
+        val entry = requireNotNull(conversationViewportEntryPosition(rows(5), unread, 1))
+        return entry.copy(readingStart = false)
+    }
 
     private fun structure() = ConversationTimelineStructure(rows(5), 0)
 
