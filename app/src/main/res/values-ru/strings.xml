@@ -2314,6 +2314,10 @@
     <string name="group_sync_delayed">Этот чат отстаёт. Новые сообщения могут приходить с задержкой.</string>
     <string name="group_sync_stalled">Этот чат сейчас не может обновиться. Сообщения могут задерживаться или отсутствовать.</string>
     <string name="group_sync_may_be_missing">В этом чате могут отсутствовать некоторые сообщения.</string>
+    <string name="chat_row_sync_catching_up">Загрузка пропущенных сообщений</string>
+    <string name="chat_row_sync_delayed">Сообщения задерживаются</string>
+    <string name="chat_row_sync_stalled">Не удаётся наверстать отставание</string>
+    <string name="chat_row_sync_may_be_missing">Некоторые сообщения могут отсутствовать</string>
     <string name="group_convergence_retrying">Повторная попытка…</string>
     <string name="group_convergence_retry_still_parked">Этот чат всё ещё не синхронизируется. Повторите попытку позже.</string>
     <string name="group_convergence_retry_failed">Не удалось повторить синхронизацию этого чата. Повторите попытку позже.</string>

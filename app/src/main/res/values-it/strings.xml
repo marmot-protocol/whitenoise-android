@@ -2233,6 +2233,10 @@
     <string name="group_sync_delayed">Questa chat è in ritardo. I nuovi messaggi potrebbero arrivare in ritardo.</string>
     <string name="group_sync_stalled">Questa chat non riesce ad aggiornarsi al momento. I messaggi potrebbero essere in ritardo o mancanti.</string>
     <string name="group_sync_may_be_missing">Alcuni messaggi in questa chat potrebbero mancare.</string>
+    <string name="chat_row_sync_catching_up">Recupero dei messaggi</string>
+    <string name="chat_row_sync_delayed">Messaggi in ritardo</string>
+    <string name="chat_row_sync_stalled">Impossibile recuperare i messaggi</string>
+    <string name="chat_row_sync_may_be_missing">Potrebbero mancare dei messaggi</string>
     <string name="group_convergence_retrying">Nuovo tentativo…</string>
     <string name="group_convergence_retry_still_parked">Questa chat ancora non si sincronizza. Riprova più tardi.</string>
     <string name="group_convergence_retry_failed">Impossibile riprovare la sincronizzazione di questa chat. Riprova più tardi.</string>

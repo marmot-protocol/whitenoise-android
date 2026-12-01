@@ -1332,6 +1332,11 @@
     <string name="group_sync_delayed">This chat is behind. New messages may be delayed.</string>
     <string name="group_sync_stalled">This chat can’t catch up right now. Messages may be delayed or missing.</string>
     <string name="group_sync_may_be_missing">Some messages in this chat may be missing.</string>
+    <!-- Short sync labels shown below the affected chat name in the chat list. -->
+    <string name="chat_row_sync_catching_up">Catching up</string>
+    <string name="chat_row_sync_delayed">Messages delayed</string>
+    <string name="chat_row_sync_stalled">Can’t catch up</string>
+    <string name="chat_row_sync_may_be_missing">Messages may be missing</string>
     <string name="group_convergence_retrying">Retrying…</string>
     <string name="group_convergence_retry_still_parked">This chat still isn’t syncing. Try again later.</string>
     <string name="group_convergence_retry_failed">Couldn’t retry syncing this chat. Try again later.</string>

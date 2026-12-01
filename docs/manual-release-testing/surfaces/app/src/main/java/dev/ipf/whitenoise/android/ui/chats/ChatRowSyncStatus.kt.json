@@ -22,6 +22,38 @@
     ],
     "source_coverage": [
       {
+        "surface": "Catching-up row label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
+        "anchor": "R.string.chat_row_sync_catching_up",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Delayed row label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
+        "anchor": "R.string.chat_row_sync_delayed",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Stalled row label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
+        "anchor": "R.string.chat_row_sync_stalled",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
+        "surface": "Missing-messages row label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
+        "anchor": "R.string.chat_row_sync_may_be_missing",
+        "test_ids": [
+          "GRP-052"
+        ]
+      },
+      {
         "surface": "Catching-up sync sentence",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
         "anchor": "R.string.group_sync_catching_up",

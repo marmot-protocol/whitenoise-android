@@ -2233,6 +2233,10 @@
     <string name="group_sync_delayed">Este chat va con retraso. Los mensajes nuevos pueden tardar en llegar.</string>
     <string name="group_sync_stalled">Este chat no puede ponerse al día ahora. Puede que falten mensajes o lleguen con retraso.</string>
     <string name="group_sync_may_be_missing">Puede que falten algunos mensajes en este chat.</string>
+    <string name="chat_row_sync_catching_up">Poniendo mensajes al día</string>
+    <string name="chat_row_sync_delayed">Mensajes con retraso</string>
+    <string name="chat_row_sync_stalled">No se puede poner al día</string>
+    <string name="chat_row_sync_may_be_missing">Puede que falten mensajes</string>
     <string name="group_convergence_retrying">Reintentando…</string>
     <string name="group_convergence_retry_still_parked">Este chat todavía no se sincroniza. Inténtalo de nuevo más tarde.</string>
     <string name="group_convergence_retry_failed">No se pudo reintentar la sincronización de este chat. Inténtalo de nuevo más tarde.</string>

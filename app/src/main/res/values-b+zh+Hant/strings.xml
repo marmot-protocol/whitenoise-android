@@ -2188,6 +2188,10 @@
     <string name="group_sync_delayed">此聊天進度落後。新訊息可能會延遲。</string>
     <string name="group_sync_stalled">此聊天暫時無法跟上進度。訊息可能會延遲或遺失。</string>
     <string name="group_sync_may_be_missing">此聊天中的部分訊息可能遺失。</string>
+    <string name="chat_row_sync_catching_up">正在追趕訊息</string>
+    <string name="chat_row_sync_delayed">訊息延遲</string>
+    <string name="chat_row_sync_stalled">無法追趕訊息</string>
+    <string name="chat_row_sync_may_be_missing">可能缺少部分訊息</string>
     <string name="group_convergence_retrying">正在重試…</string>
     <string name="group_convergence_retry_still_parked">此聊天仍未同步，請稍後再試。</string>
     <string name="group_convergence_retry_failed">無法重新同步此聊天，請稍後再試。</string>

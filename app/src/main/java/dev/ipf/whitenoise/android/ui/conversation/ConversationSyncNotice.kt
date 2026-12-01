@@ -148,7 +148,7 @@ internal fun ConversationSyncStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GroupSyncGlyph(notice.indicator, size = 20.dp, describe = false)
+            GroupSyncGlyph(notice.indicator, size = 20.dp)
             Text(
                 stringResource(notice.message),
                 style = MaterialTheme.typography.bodyMedium,
@@ -186,7 +186,7 @@ internal fun ConversationSyncDetailsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    GroupSyncGlyph(live, size = 20.dp, describe = false)
+                    GroupSyncGlyph(live, size = 20.dp)
                     Text(stringResource(live.message), style = MaterialTheme.typography.bodyMedium)
                 }
             }

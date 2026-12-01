@@ -2233,6 +2233,10 @@
     <string name="group_sync_delayed">Cette discussion est en retard. Les nouveaux messages peuvent être retardés.</string>
     <string name="group_sync_stalled">Cette discussion ne peut pas se mettre à jour pour le moment. Des messages peuvent être retardés ou manquants.</string>
     <string name="group_sync_may_be_missing">Certains messages de cette discussion peuvent manquer.</string>
+    <string name="chat_row_sync_catching_up">Rattrapage des messages</string>
+    <string name="chat_row_sync_delayed">Messages retardés</string>
+    <string name="chat_row_sync_stalled">Rattrapage impossible</string>
+    <string name="chat_row_sync_may_be_missing">Des messages peuvent manquer</string>
     <string name="group_convergence_retrying">Nouvelle tentative…</string>
     <string name="group_convergence_retry_still_parked">Cette discussion ne se synchronise toujours pas. Réessayez plus tard.</string>
     <string name="group_convergence_retry_failed">Impossible de relancer la synchronisation de cette discussion. Réessayez plus tard.</string>
