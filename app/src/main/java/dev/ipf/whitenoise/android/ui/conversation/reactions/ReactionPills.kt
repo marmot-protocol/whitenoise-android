@@ -109,8 +109,8 @@ internal fun reactionPillBorderColor(selected: Boolean): Color {
 
 /**
  * The prototype's reaction row under a bubble: 23dp pills, one per emoji, each inside a 48dp touch row.
- * Every tap opens the unfiltered reactor list so the details surface consistently starts on All.
- * Host clipping is independent of row selection and mutation ownership.
+ * A tap opens the reactor list on the pill's emoji, or on All for the "+N" pill; it never mutates. The
+ * enclosing message row owns holds. Host clipping is independent of row selection and mutation ownership.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -142,13 +142,16 @@ internal fun ReactionPillRow(
     }
 }
 
-/** Centered wrapping activity-row chips: tap toggles an emoji, long press opens its reactors. */
+/**
+ * Centered wrapping activity-row chips with the message row's gestures: tap opens the reactors, and a hold
+ * calls [onReact] to offer the reaction picker. A null [onReact] (read-only) leaves only the details.
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ReactionPillFlow(
     tallies: List<ReactionTally>,
-    onToggleReaction: ((String) -> Unit)?,
     onOpenDetails: (String?) -> Unit,
+    onReact: (() -> Unit)?,
     localMotion: LocalReactionMotion? = null,
 ) {
     FlowRow(
@@ -161,7 +164,7 @@ internal fun ReactionPillFlow(
                 index,
                 true,
                 onOpenDetails,
-                onToggleReaction,
+                onReact,
                 localMotion,
                 motionEmoji = pill.motionEmoji(tallies, localMotion),
             )
@@ -169,7 +172,7 @@ internal fun ReactionPillFlow(
     }
 }
 
-/** One reaction pill in the row. */
+/** One reaction pill: tap opens its reactors; a hold calls [onReact] when the host offers reactions here. */
 @Suppress("LongParameterList", "FunctionNaming")
 @Composable
 private fun ReactionPillItem(
@@ -177,7 +180,7 @@ private fun ReactionPillItem(
     index: Int,
     enabled: Boolean,
     onOpenDetails: (String?) -> Unit,
-    onToggleReaction: ((String) -> Unit)? = null,
+    onReact: (() -> Unit)? = null,
     localMotion: LocalReactionMotion? = null,
     motionEmoji: String? = pill.emoji,
     allowHostClipping: Boolean = false,
@@ -193,9 +196,7 @@ private fun ReactionPillItem(
     val selectedState =
         stringResource(if (pill.selected) R.string.selection_state_selected else R.string.selection_state_not_selected)
     val viewReactors = stringResource(R.string.view_reactors)
-    val toggleLabel =
-        stringResource(if (pill.selected) R.string.reaction_tap_to_remove else R.string.message_react)
-    val canToggle = emoji != null && onToggleReaction != null
+    val react = stringResource(R.string.message_react)
     val single = emoji != null && pill.count == 1
     Box(
         modifier =
@@ -214,16 +215,10 @@ private fun ReactionPillItem(
                             interactionSource = interactionSource,
                             indication = null,
                             role = Role.Button,
-                            onClick = {
-                                if (emoji != null && onToggleReaction != null) {
-                                    onToggleReaction(emoji)
-                                } else {
-                                    onOpenDetails(null)
-                                }
-                            },
-                            onClickLabel = if (canToggle) toggleLabel else viewReactors,
-                            onLongClickLabel = viewReactors,
-                            onLongClick = { onOpenDetails(null) },
+                            onClick = { onOpenDetails(emoji) },
+                            onClickLabel = viewReactors,
+                            onLongClickLabel = react.takeIf { onReact != null },
+                            onLongClick = onReact,
                         )
                     } else {
                         Modifier

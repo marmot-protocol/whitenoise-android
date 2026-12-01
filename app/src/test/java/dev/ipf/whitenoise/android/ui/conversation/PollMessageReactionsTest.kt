@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_REACTION_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
@@ -32,6 +34,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -89,6 +92,27 @@ class PollMessageReactionsTest : PollMessageTestFixtures(Dispatchers.Unconfined)
             assertEquals(emptyList<String>(), item.projected?.poll?.localSelection)
             assertEquals(0uL, item.projected?.poll?.participants)
         }
+    }
+
+    /** A hold on a bubble's pill is the message row's hold: it offers the menu's reactions, never the reactor sheet. */
+    @Test fun pillHoldOpensMessageReactionsWithoutDetails() {
+        val item = render()
+        openMenu(item.record.messageIdHex)
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
+        advanceReactionQuietPeriod()
+        composeRule.waitUntil { recordedCalls().any { it.first == "reactToMessage" } }
+        stubPublishedReactionDetails(item, "👍")
+        composeRule.runOnIdle { assertFalse(menuOpen.value) }
+        composeRule
+            .onNodeWithTag("$REACTION_PILL_TEST_TAG:0", useUnmergedTree = true)
+            .performTouchInput { longClick() }
+        advanceReactionQuietPeriod()
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.runOnIdle { assertTrue(menuOpen.value) }
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").assertExists()
+        composeRule.onNodeWithText("Tap to remove").assertDoesNotExist()
+        assertEquals(1, recordedCalls().count { it.first == "reactToMessage" })
+        assertTrue(recordedCalls().none { it.first == "unreactFromMessageMatching" })
     }
 
     @Test fun fullPickerReactionKeepsOriginalTargetAndDoesNotVote() {

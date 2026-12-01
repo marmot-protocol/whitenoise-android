@@ -1118,7 +1118,7 @@ internal fun MessageBubble(
                     !mine && (showSenderName || showSenderAvatar),
                 ) { appState.presentProfile(appState.npub(record.sender)) },
                 MessageRowAction(stringResource(R.string.view_reactors), reactionTallies.isNotEmpty()) {
-                    surfaces.reactionSheetOpen = true
+                    surfaces.openReactionDetails(null)
                 },
                 MessageRowAction(stringResource(R.string.edit_history), editState != null) {
                     // A row accessibility action has no activated edited-label rectangle.
@@ -2861,11 +2861,8 @@ internal fun MessageBubble(
                     localMotion = localReactionMotion,
                     enabled = !deleted,
                     rowOwnsSemantics = rowMerged,
-                    onClick = {
-                        if (!deleted) {
-                            surfaces.reactionSheetOpen = true
-                        }
-                    },
+                    // A tap shows who reacted; a hold reaches the row's message actions and their reactions.
+                    onClick = { emoji -> if (!deleted) surfaces.openReactionDetails(emoji) },
                 )
                 if (surfaces.reactionSheetOpen && !deleted) {
                     CompleteReactionDetailsSheet(
@@ -2874,6 +2871,7 @@ internal fun MessageBubble(
                         appState = appState,
                         onRemoveOwnReaction = if (actionsReadOnly || deleted) null else messageActions::reactWithEmoji,
                         onDismissRequest = { surfaces.reactionSheetOpen = false },
+                        initialEmoji = surfaces.reactionSheetEmoji,
                     )
                 }
             }
