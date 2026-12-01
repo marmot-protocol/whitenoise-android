@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-077"
         ]
+      },
+      {
+        "surface": "Paused photo retry reports interrupted progress in the conversation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSendRetry.kt",
+        "anchor": "R.string.attachment_collection_paused",
+        "test_ids": [
+          "MED-077"
+        ]
       }
     ]
   },

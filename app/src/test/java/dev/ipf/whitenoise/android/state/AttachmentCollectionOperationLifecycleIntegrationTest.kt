@@ -259,6 +259,68 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertEquals(1, fixture.calls.publishes.count { it == "First document" })
         }
 
+    /** A retry on an evicted, paused collection reports where the send stopped and leaves it ready to resume. */
+    @Test
+    fun evictedPausedCollectionRetryReportsInterruptedProgress() =
+        lifecycle(uploadFailures = setOf(2)) { fixture ->
+            fixture.send(images = emptyList(), documents = fixture.readableDocuments())
+            awaitUntil("second chunk blocked") { fixture.operation?.phase == CollectionOperationPhase.BLOCKED }
+            val operation = requireNotNull(fixture.operation)
+            val token = requireNotNull(operation.nextChunk?.clientToken)
+            val key = collectionChunkKey(token)
+            val failed = fixture.controller.optimisticMessages.getValue(key)
+            fixture.registry.update(operation.id) { it.copy(paused = true) }
+            fixture.controller.retainedMediaUploads.remove(key)
+
+            fixture.controller.retryFailedSend(failed)
+
+            val notice = requireNotNull(fixture.state.transientNotice)
+            assertEquals(AppText.Resource(R.string.attachment_collection_paused, listOf(1, 2)), notice.title)
+            assertTrue(notice.isForConversation(operation.accountRef, operation.groupIdHex))
+            assertEquals(token, fixture.operation?.nextChunk?.clientToken)
+            assertEquals(CollectionOperationPhase.PAUSED, fixture.operation?.phase)
+            assertEquals(MessageStatus.Failed, fixture.controller.optimisticMessages[key]?.status)
+            assertEquals(1, fixture.calls.publishes.size)
+        }
+
+    /** A hidden native draft-cleanup record must not take over Retry for a standalone photo. */
+    @Test
+    fun evictedStandalonePhotoWithCleanupRecordStillAsksToReattach() =
+        lifecycle(uploadFailures = setOf(1)) { fixture ->
+            val photo = image(0).second
+            fixture.controller.sendAttachments(listOf(photo), caption = null)
+            val failed =
+                fixture.controller.optimisticMessages.values
+                    .single()
+            assertEquals(MessageStatus.Failed, failed.status)
+            val token = failed.record.messageIdHex
+            val now = fixture.registry.now()
+            val item = CollectionItem("photo", "", CollectionItemKind.DOCUMENT, CollectionItemState.UPLOADING)
+            val chunk = CollectionChunk(token, 0, listOf(item.id), false, token, CollectionChunkState.UPLOADING)
+            val cleanup =
+                AttachmentCollectionOperation(
+                    id = "stored-$token",
+                    accountRef = requireNotNull(fixture.controller.boundAccountRef),
+                    groupIdHex = fixture.controller.group.groupIdHex,
+                    items = listOf(item),
+                    chunks = listOf(chunk),
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                    paused = true,
+                    cleanupOnly = true,
+                )
+            assertTrue(fixture.registry.start(cleanup))
+            fixture.controller.retainedMediaUploads.remove(failed.id)
+            fixture.state.clearToast()
+
+            fixture.controller.retryFailedSend(failed)
+
+            assertEquals(AppText.Resource(R.string.toast_reattach_to_retry_media), fixture.state.toast?.title)
+            assertEquals(cleanup, fixture.operation)
+            assertEquals(MessageStatus.Failed, fixture.controller.optimisticMessages[failed.id]?.status)
+            assertTrue(fixture.calls.publishes.isEmpty())
+        }
+
     /** The panel retries from the original sources, naming an unavailable item without blocking later items. */
     @Test
     fun panelRetryPromptsToReselectAnUnreadableSource() =

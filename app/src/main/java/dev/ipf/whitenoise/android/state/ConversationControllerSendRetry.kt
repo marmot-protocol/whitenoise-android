@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.R
 
 /**
  * Retries a failed media send [current] through the shared upload path. A collection can prepare its chunk
@@ -38,7 +39,10 @@ internal suspend fun ConversationController.retryFailedMediaSend(
     performMediaUpload(account, key, mediaTempId, mediaOrder, current.record)
 }
 
-/** Relinquishes a failed bubble and replans only the chunk it still owns, with no intermediate retryable row. */
+/**
+ * Recovers an evicted upload for a user-visible collection. Paused collections keep the failed row and show
+ * their interrupted progress, and standalone sends keep their ordinary reattach path.
+ */
 private suspend fun ConversationController.recoverCollectionRetry(
     account: String,
     key: String,
@@ -50,11 +54,15 @@ private suspend fun ConversationController.recoverCollectionRetry(
     val operation =
         if (retainedMediaUploads.get(key) == null) {
             registry.operations.value.values.firstOrNull {
-                it.accountRef == account && it.groupIdHex == groupId && it.nextChunk?.clientToken == token
+                !it.cleanupOnly &&
+                    it.accountRef == account &&
+                    it.groupIdHex == groupId &&
+                    it.nextChunk?.clientToken == token
             }
         } else {
             null
         } ?: return false
+    var interrupted: AttachmentCollectionOperation? = null
     cancelOptimisticSendResult(failed.record, optimisticKeyOverride = key) {
         if (optimisticMessages[key]?.status != MessageStatus.Failed) {
             false
@@ -63,17 +71,30 @@ private suspend fun ConversationController.recoverCollectionRetry(
             registry.update(operation.id) { current ->
                 val chunk =
                     current.nextChunk?.takeIf {
-                        !current.paused && !current.cancelRequested && it.clientToken == token
+                        !current.cleanupOnly && !current.cancelRequested && it.clientToken == token
                     }
-                if (chunk == null) {
-                    current
-                } else {
-                    replanned = true
-                    current.replanned(chunk.id, registry.now())
+                when {
+                    chunk == null -> current
+                    current.paused -> {
+                        interrupted = current
+                        current
+                    }
+                    else -> {
+                        replanned = true
+                        current.replanned(chunk.id, registry.now())
+                    }
                 }
             }
             replanned
         }
+    }
+    interrupted?.let { paused ->
+        appState.presentConversationTransient(
+            account,
+            groupId,
+            AppText.Resource(R.string.attachment_collection_paused, listOf(paused.published, paused.total)),
+            kind = TransientNoticeKind.Information,
+        )
     }
     // A competing action can take ownership while the lock is contended. Its result owns the row now.
     return true
