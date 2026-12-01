@@ -3122,15 +3122,12 @@
     <string name="remote_signer_disconnect_body">This account stays on this device. Sending and other signed actions stop until you pair again.</string>
     <string name="remote_signer_disconnect_confirm">Disconnect</string>
     <string name="remote_signer_switcher_attention">Remote signer needs attention</string>
-    <string name="first_run_chats_title">Start your first conversation</string>
-    <string name="first_run_chats_detail">Invite someone you talk to. While you wait, ask the White Noise team anything.</string>
-    <string name="first_run_new_chat">New chat</string>
     <string name="first_run_sign_in_or_restore">Sign in or restore</string>
-    <string name="first_run_nickname">Display name</string>
-    <string name="first_run_edit_nickname">Edit display name</string>
-    <string name="first_run_connect_title">Connect to White Noise?</string>
-    <string name="first_run_connect_detail">Connecting publishes your display name and sets up your profile for messaging.</string>
-    <string name="first_run_connect">Connect</string>
-    <string name="first_run_connection_pending">Preparing your profile for messaging.</string>
-    <string name="first_run_connection_failed">Couldn’t finish connecting. Try again when you’re online.</string>
+    <string name="first_run_welcome_title">Welcome to White Noise</string>
+    <string name="first_run_welcome_named">You’re set up as %1$s. Customize your profile, then share it or invite a friend so you have people to talk to.</string>
+    <string name="first_run_welcome_detail">Customize your profile, then share it or invite a friend so you have people to talk to.</string>
+    <string name="first_run_edit_profile">Customize your profile</string>
+    <string name="first_run_share_profile">Share your profile</string>
+    <string name="first_run_setting_up">Finishing setup…</string>
+    <string name="first_run_setup_failed">Couldn’t finish setting up. Try again when you’re online.</string>
 </resources>

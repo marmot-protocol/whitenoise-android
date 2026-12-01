@@ -2764,50 +2764,10 @@
           "selector": {
             "text": "Sign in or restore"
           },
-          "scope": "The existing account route remains visible on the empty Chats screen."
+          "scope": "A clean install publishes its suggested name without a confirmation and lands on the welcome page, with sign-in still available."
         }
       ],
-      "remaining": "Launch a clean install and assert that Chats, help and the existing sign-in route are available before profile creation."
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-      "symbol": "FirstRunConnectionDialog",
-      "bindings": [
-        {
-          "case": "presentation-surface-onboarding-first-run-chats",
-          "selector": {
-            "text": "Connect"
-          },
-          "scope": "New chat asks for connection before creating a profile.",
-          "entry_assertion": {
-            "text": "Connect to White Noise[?]"
-          },
-          "opened_by": {
-            "text": "New chat"
-          }
-        }
-      ],
-      "remaining": "Open New chat with no profile, assert the publication confirmation, and exercise the offline retry with the same profile."
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-      "symbol": "FirstRunNicknameDialog",
-      "bindings": [
-        {
-          "case": "presentation-surface-onboarding-first-run-chats",
-          "selector": {
-            "text": "Save"
-          },
-          "scope": "The suggested name's avatar opens the editable display name dialog.",
-          "entry_assertion": {
-            "text": "Edit display name"
-          },
-          "opened_by": {
-            "text": "Edit display name.*"
-          }
-        }
-      ],
-      "remaining": "Edit the suggested display name before connecting, then reopen the app and assert the saved value."
+      "remaining": "Assert the suggested name in the welcome message, then reopen the app offline and exercise Retry after a failed setup."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",

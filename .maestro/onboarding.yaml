@@ -1,5 +1,5 @@
 appId: dev.ipf.whitenoise.android.dev
-name: First-run Chats, sign in, and return
+name: First-run welcome, sign in, and return
 ---
 # The offline runner verifies a fresh data reset before starting this driver.
 - stopApp
@@ -8,13 +8,15 @@ name: First-run Chats, sign in, and return
     clearState: false
     permissions:
       all: deny
-- assertVisible: "Start your first conversation"
-- assertVisible: "Sign in or restore"
-- tapOn: "Sign in or restore"
+- extendedWaitUntil:
+    visible: "Welcome to White Noise"
+    timeout: 30000
+- tapOn:
+    text: "Sign in or restore"
+    enabled: true
 - assertVisible: "Private key"
-- assertNotVisible: "Start your first conversation"
 - back
-- assertVisible: "Start your first conversation"
+- assertVisible: "Welcome to White Noise"
 - assertVisible: "Sign in or restore"
 - assertNotVisible: "Private key"
 - takeScreenshot: first-run-chats-returned

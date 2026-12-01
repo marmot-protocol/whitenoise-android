@@ -2927,15 +2927,12 @@
     <string name="private_key_reminder_body">Si pierdes este teléfono, solo podrás conservar tu identidad y tus contactos con tu clave.</string>
     <string name="private_key_reminder_save">Guardar clave</string>
     <string name="private_key_reminder_not_now">Ahora no</string>
-    <string name="first_run_chats_title">Inicia tu primera conversación</string>
-    <string name="first_run_chats_detail">Invita a alguien con quien suelas hablar. Mientras esperas, puedes preguntarle lo que quieras al equipo de White Noise.</string>
-    <string name="first_run_new_chat">Nuevo chat</string>
     <string name="first_run_sign_in_or_restore">Iniciar sesión o restaurar</string>
-    <string name="first_run_nickname">Nombre visible</string>
-    <string name="first_run_edit_nickname">Editar nombre visible</string>
-    <string name="first_run_connect_title">¿Conectar con White Noise?</string>
-    <string name="first_run_connect_detail">Al conectarte se publica tu nombre visible y se configura tu perfil para enviar mensajes.</string>
-    <string name="first_run_connect">Conectar</string>
-    <string name="first_run_connection_pending">Estamos preparando tu perfil para enviar mensajes.</string>
-    <string name="first_run_connection_failed">No se pudo completar la conexión. Vuelve a intentarlo cuando tengas conexión.</string>
+    <string name="first_run_welcome_title">Te damos la bienvenida a White Noise</string>
+    <string name="first_run_welcome_named">Te hemos configurado como %1$s. Personaliza tu perfil y luego compártelo o invita a alguien para tener con quién hablar.</string>
+    <string name="first_run_welcome_detail">Personaliza tu perfil y luego compártelo o invita a alguien para tener con quién hablar.</string>
+    <string name="first_run_edit_profile">Personalizar tu perfil</string>
+    <string name="first_run_share_profile">Compartir tu perfil</string>
+    <string name="first_run_setting_up">Terminando la configuración…</string>
+    <string name="first_run_setup_failed">No se pudo completar la configuración. Vuelve a intentarlo cuando tengas conexión.</string>
 </resources>

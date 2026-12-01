@@ -1833,7 +1833,7 @@ internal fun MainShell(
                                             onConversationReturnHeadHandled(chatListReturnHeadSnap)
                                     },
                                     chatsActive = chatsActive,
-                                    onFirstRunHelp = { support -> openSettingsAt(firstRunHelpDetail(support)) },
+                                    onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     onOpenSettings = {
                                         firstRunHelpRoot = null

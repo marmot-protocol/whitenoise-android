@@ -10,7 +10,7 @@ name: navigation-account-empty
     id: "settings.switch_profile"
 - tapOn: "Maestro Carol"
 - assertVisible: "^(Open settings|Switch Profile), Maestro Carol$"
-- assertVisible: "Start your first conversation"
+- assertVisible: "Welcome to White Noise"
 - assertVisible: "Invite a friend"
 - assertNotVisible: "Maestro group"
 - runFlow: ../fixtures/open-settings.yaml

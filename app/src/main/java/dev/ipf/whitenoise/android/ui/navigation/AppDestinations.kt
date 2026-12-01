@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.ui.chats.WelcomeAction
 
 internal enum class MainSection {
     Chats,
@@ -81,4 +82,12 @@ internal enum class SettingsDetail {
     AgentKeyReview,
 }
 
-internal fun firstRunHelpDetail(team: Boolean) = if (team) SettingsDetail.Support else SettingsDetail.LearnWhiteNoise
+/** The Settings page a welcome row opens; Invite, Sign in and Retry act in place and open none. */
+internal fun welcomeDetail(action: WelcomeAction): SettingsDetail? =
+    when (action) {
+        WelcomeAction.EditProfile -> SettingsDetail.Profile
+        WelcomeAction.ShareProfile -> SettingsDetail.ShareConnect
+        WelcomeAction.Support -> SettingsDetail.Support
+        WelcomeAction.Learn -> SettingsDetail.LearnWhiteNoise
+        WelcomeAction.Invite, WelcomeAction.SignIn, WelcomeAction.Retry -> null
+    }

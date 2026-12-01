@@ -1,0 +1,126 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "WelcomeChats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "fun WelcomeChats(",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_welcome_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_welcome_title",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_welcome_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_welcome_named",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_welcome_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_welcome_detail",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_setting_up",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_setting_up",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_setup_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_setup_failed",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_edit_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_edit_profile",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_share_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_share_profile",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.new_message_invite_friend",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.new_message_invite_friend",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.chat_with_support",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.chat_with_support",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.learn_white_noise",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.learn_white_noise",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_sign_in_or_restore",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_sign_in_or_restore",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

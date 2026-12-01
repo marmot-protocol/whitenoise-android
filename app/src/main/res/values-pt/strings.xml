@@ -2927,15 +2927,12 @@
     <string name="private_key_reminder_body">Se você perder este celular, só poderá manter sua identidade e seus contatos com a sua chave.</string>
     <string name="private_key_reminder_save">Salvar chave</string>
     <string name="private_key_reminder_not_now">Agora não</string>
-    <string name="first_run_chats_title">Inicie sua primeira conversa</string>
-    <string name="first_run_chats_detail">Convide alguém com quem você conversa. Enquanto espera, pergunte o que quiser à equipe do White Noise.</string>
-    <string name="first_run_new_chat">Novo chat</string>
     <string name="first_run_sign_in_or_restore">Entrar ou restaurar</string>
-    <string name="first_run_nickname">Nome de exibição</string>
-    <string name="first_run_edit_nickname">Editar nome de exibição</string>
-    <string name="first_run_connect_title">Conectar ao White Noise?</string>
-    <string name="first_run_connect_detail">Ao se conectar, seu nome de exibição é publicado e seu perfil é configurado para enviar mensagens.</string>
-    <string name="first_run_connect">Conectar</string>
-    <string name="first_run_connection_pending">Preparando seu perfil para enviar mensagens.</string>
-    <string name="first_run_connection_failed">Não foi possível concluir a conexão. Tente novamente quando estiver online.</string>
+    <string name="first_run_welcome_title">Boas-vindas ao White Noise</string>
+    <string name="first_run_welcome_named">Seu perfil se chama %1$s. Personalize-o e depois compartilhe-o ou convide alguém para ter com quem conversar.</string>
+    <string name="first_run_welcome_detail">Personalize seu perfil e depois compartilhe-o ou convide alguém para ter com quem conversar.</string>
+    <string name="first_run_edit_profile">Personalizar seu perfil</string>
+    <string name="first_run_share_profile">Compartilhar seu perfil</string>
+    <string name="first_run_setting_up">Concluindo a configuração…</string>
+    <string name="first_run_setup_failed">Não foi possível concluir a configuração. Tente novamente quando estiver online.</string>
 </resources>

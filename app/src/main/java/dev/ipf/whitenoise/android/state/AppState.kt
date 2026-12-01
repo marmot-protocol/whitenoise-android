@@ -3679,7 +3679,7 @@ class WhiteNoiseAppState private constructor(
             if (targetAccount == null) {
                 completeStartupWithoutAccount()
             } else {
-                val startupPhase = firstRunChats.phaseForExistingAccount(targetAccount, this)
+                firstRunChats.complete()
                 val target = targetAccount.label
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
@@ -3690,7 +3690,7 @@ class WhiteNoiseAppState private constructor(
                             deferUnreadRefresh = true,
                             preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION,
                             awaitPostActivationWork = { completeReceiverGatedStartup() },
-                            onActivated = { phase = startupPhase },
+                            onActivated = { phase = AppPhase.Ready },
                         )
                     }
                 check(activated || accountSetup.controller != null) { "startup account activation did not complete" }
@@ -3999,11 +3999,10 @@ class WhiteNoiseAppState private constructor(
     /** Creates and contains a native identity before publishing it as the active Android account. */
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
 
-    internal fun connectFirstRun(action: FirstRunAction) {
-        firstRunChats.connect(action, this, profileSignUp) { phase = AppPhase.Ready }
-    }
+    /** Publishes the suggested first-run name as a new identity, then opens its Chats. */
+    internal fun startFirstRunSetup() = firstRunChats.connect(this, profileSignUp) { phase = AppPhase.Ready }
 
-    /** Activates a new identity atomically; only [firstRun] setup keeps install-only entry until its Chats handoff. */
+    /** Activates a new identity atomically; only [firstRun] setup keeps install-only entry until Chats opens. */
     private suspend fun activateCreatedIdentity(
         summary: AccountSummaryFfi,
         firstRun: Boolean,
@@ -4597,7 +4596,7 @@ class WhiteNoiseAppState private constructor(
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
-            firstRunChats.accountActivated(label)
+            firstRunChats.complete()
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
             reloadMediaAutoDownloadMatrix()

@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
-import dev.ipf.whitenoise.android.state.FirstRunAction
 import dev.ipf.whitenoise.android.state.IdentityImportOutcome
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -46,7 +45,7 @@ internal fun OnboardingRoute(
     onSetupCancelled: () -> Unit,
 ) {
     val firstRun = appState.firstRunChats
-    val nickname = firstRunNicknameForEntry(firstRun.nickname, firstRun.pendingAction, openedFromPersonalInvite)
+    val nickname = firstRunNicknameForEntry(firstRun.nickname, firstRun.started, openedFromPersonalInvite)
     if (nickname == null) {
         OnboardingScreen(appState, onSetupCancelled = onSetupCancelled)
     } else {
@@ -54,12 +53,12 @@ internal fun OnboardingRoute(
     }
 }
 
-/** A received invite waits for the profile if the user already confirmed first-run setup. */
+/** A received invite opens Welcome unless first-run setup has already started publishing the suggested name. */
 internal fun firstRunNicknameForEntry(
     nickname: String?,
-    pendingAction: FirstRunAction?,
+    setupStarted: Boolean,
     openedFromPersonalInvite: Boolean,
-): String? = nickname.takeUnless { openedFromPersonalInvite && pendingAction == null }
+): String? = nickname.takeUnless { openedFromPersonalInvite && !setupStarted }
 
 /** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
 @Composable

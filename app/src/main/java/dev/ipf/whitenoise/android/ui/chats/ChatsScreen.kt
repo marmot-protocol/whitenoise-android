@@ -204,7 +204,7 @@ internal fun ChatsScreen(
     },
     onGroupCreateFlowSuperseded: () -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
-    onFirstRunHelp: ((Boolean) -> Unit)? = null,
+    onWelcome: ((WelcomeAction) -> Unit)? = null,
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
 ) {
@@ -1131,7 +1131,6 @@ internal fun ChatsScreen(
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }
-    FirstRunSocialAction(appState, openNewMessageFlow, chatsActive)
 
     LaunchedEffect(visibleChatIds, selectionMode, completeSelection) {
         if (!selectionMode) return@LaunchedEffect
@@ -2419,7 +2418,7 @@ internal fun ChatsScreen(
                         !appState.wipeInProgress
                 val unreadActionsAvailable = !searchOpen && !selectionMode && unreadOwnerAvailable
                 val otherScope = searchOpen || searchActive || showArchived || unreadOnly || selectedFolderId != null
-                val firstRunHelp = onFirstRunHelp.takeIf { controller.showsFirstRun(sourceList.isEmpty(), otherScope) }
+                val welcome = onWelcome.takeIf { controller.showsFirstRun(sourceList.isEmpty(), otherScope) }
                 key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen) {
                     val listEmpty = visibleItems.isEmpty()
                     val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
@@ -2585,7 +2584,7 @@ internal fun ChatsScreen(
                                     appState,
                                     onCreate = openNewMessageFlow,
                                     scrollState = emptyPageScroll,
-                                    onFirstRunHelp = firstRunHelp,
+                                    onWelcome = welcome?.let(accountSheets::welcomeActions),
                                     canShareInvite = {
                                         chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
                                     },

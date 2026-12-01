@@ -201,11 +201,6 @@ internal class AppProfileSignUp(
         return summary
     }
 
-    /** Waits for the first-run identity's relay setup, resuming MDK setup when the request retries. */
-    suspend fun awaitFirstRunNetworkReadiness(request: FirstRunChatHandoff) {
-        awaitOwnedNetworkReadiness(request.account.label, request.runtime, resumeSetup = request.retrySetup)
-    }
-
     /** How long the profile stage waits for relay setup before offering Retry; tests shorten it. */
     internal var setupWaitTimeoutMillis = ACCOUNT_NETWORK_READY_TIMEOUT_MILLIS
 
@@ -217,29 +212,20 @@ internal class AppProfileSignUp(
      * through `start()`, as the iOS client does. That restart also replaces MDK's product worker and records one
      * more AppStart telemetry sample, which is not a cold start.
      */
-    private suspend fun awaitOwnedNetworkReadiness(
-        account: String,
-        runtime: Int = appState.runtimeGeneration,
-        resumeSetup: Boolean = false,
-    ) {
-        fun requireOwner() {
-            if (appState.runtimeGeneration != runtime || appState.activeAccountRef != account || !ownerAvailable()) {
-                throw CancellationException("Sign-up owner changed")
-            }
-        }
-        requireOwner()
+    private suspend fun awaitOwnedNetworkReadiness(account: String) {
         val resume: (suspend () -> Unit)? =
-            if (resumeSetup || stalledSetupAccount == account) {
+            if (stalledSetupAccount == account) {
                 { appState.marmotIo { start() } }
             } else {
                 null
             }
         try {
             awaitAccountNetworkReady(account, setupWaitTimeoutMillis, resume) { ref ->
-                requireOwner()
+                if (appState.activeAccountRef != ref || !ownerAvailable()) {
+                    throw kotlinx.coroutines.CancellationException("Sign-up owner changed")
+                }
                 appState.marmotIo { accountSetupReadiness(ref) }
             }
-            requireOwner()
             stalledSetupAccount = null
         } catch (expired: MarmotKitException.AccountSetupRetryRequired) {
             stalledSetupAccount = account

@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppProfileSignUp
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.FirstRunAction
 import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
@@ -28,7 +27,6 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -226,17 +224,18 @@ class AppStateSignUpReentryTest {
         assertEquals(1, f.creations.get())
     }
 
-    /** First-run setup activates its own identity without ending first-run entry before Chats takes the handoff. */
+    /** First-run setup publishes its suggested name as an active identity, then ends entry and opens Chats. */
     @Test
-    fun firstRunSetupKeepsItsEntryUntilChatsTakesTheHandoff() {
+    fun firstRunSetupOpensChatsWithoutAWait() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
         runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
-        f.app.connectFirstRun(FirstRunAction.NewChat)
-        idleUntil { f.app.firstRunChats.handoff != null }
+        f.app.startFirstRunSetup()
+        idleUntil { f.app.firstRunChats.nickname == null }
+        assertEquals(AppPhase.Ready, f.app.phase)
         assertEquals("created", f.app.activeAccountRef)
-        assertEquals("Quiet Otter", checkNotNull(f.app.firstRunChats.handoff).nickname)
-        assertFalse(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+        assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
         assertEquals(1, f.creations.get())
+        assertEquals(0, f.readinessReads.get())
     }
 
     /** The real adapter over a native double whose setup readiness each test scripts. */

@@ -3010,15 +3010,12 @@
     <string name="remote_signer_disconnect_body">Tämä tili pysyy tällä laitteella. Lähettäminen ja muut allekirjoitetut toiminnot pysähtyvät, kunnes muodostat pariliitoksen uudelleen.</string>
     <string name="remote_signer_disconnect_confirm">Katkaise yhteys</string>
     <string name="remote_signer_switcher_attention">Etäallekirjoittaja vaatii huomiota</string>
-    <string name="first_run_chats_title">Aloita ensimmäinen keskustelusi</string>
-    <string name="first_run_chats_detail">Kutsu joku, jonka kanssa juttelet. Odotellessasi voit kysyä White Noisen tiimiltä mitä tahansa.</string>
-    <string name="first_run_new_chat">Uusi keskustelu</string>
     <string name="first_run_sign_in_or_restore">Kirjaudu sisään tai palauta</string>
-    <string name="first_run_nickname">Näyttönimi</string>
-    <string name="first_run_edit_nickname">Muokkaa näyttönimeä</string>
-    <string name="first_run_connect_title">Yhdistetäänkö White Noiseen?</string>
-    <string name="first_run_connect_detail">Yhdistäminen julkaisee näyttönimesi ja valmistelee profiilisi viestintää varten.</string>
-    <string name="first_run_connect">Yhdistä</string>
-    <string name="first_run_connection_pending">Profiiliasi valmistellaan viestintää varten.</string>
-    <string name="first_run_connection_failed">Yhdistäminen ei onnistunut. Yritä uudelleen, kun olet verkossa.</string>
+    <string name="first_run_welcome_title">Tervetuloa White Noiseen</string>
+    <string name="first_run_welcome_named">Sinut on otettu käyttöön nimellä %1$s. Muokkaa profiiliasi ja jaa se tai kutsu ystävä, niin sinulla on keskustelukumppaneita.</string>
+    <string name="first_run_welcome_detail">Muokkaa profiiliasi ja jaa se tai kutsu ystävä, niin sinulla on keskustelukumppaneita.</string>
+    <string name="first_run_edit_profile">Muokkaa profiiliasi</string>
+    <string name="first_run_share_profile">Jaa profiilisi</string>
+    <string name="first_run_setting_up">Viimeistellään käyttöönottoa…</string>
+    <string name="first_run_setup_failed">Käyttöönottoa ei saatu valmiiksi. Yritä uudelleen, kun olet verkossa.</string>
 </resources>

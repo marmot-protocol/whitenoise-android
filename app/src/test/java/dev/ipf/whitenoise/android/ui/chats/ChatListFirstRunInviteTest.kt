@@ -32,7 +32,7 @@ class ChatListFirstRunInviteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun firstRunInviteSharesDownloadCardAndNewChatRetainsMeasuredOrigin() {
+    fun welcomeInviteSharesDownloadCardAndOtherRowsReachTheirOwner() {
         val activity = composeRule.activity
         val sharePackage = "test.invite.target"
         shadowOf(activity.packageManager).addResolveInfoForIntent(
@@ -48,15 +48,10 @@ class ChatListFirstRunInviteTest {
             },
         )
         val appState = topBarTestAppState(activity.applicationContext, "first-run", "ab".repeat(32))
-        val newChat = mutableListOf<String>()
+        val opened = mutableListOf<WelcomeAction>()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                EmptyChats(
-                    appState = appState,
-                    onCreate = { newChat.add("open") },
-                    onFirstRunHelp = {},
-                    onCreateOrigin = { if (it != null) newChat.add("origin") },
-                )
+                EmptyChats(appState = appState, onCreate = {}, onWelcome = { opened.add(it) })
             }
         }
 
@@ -71,7 +66,8 @@ class ChatListFirstRunInviteTest {
         assertEquals(activity.getString(R.string.invite_message), send.getStringExtra(Intent.EXTRA_TEXT))
         assertNotNull(send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
 
-        composeRule.onNodeWithText(activity.getString(R.string.first_run_new_chat)).performClick()
-        composeRule.runOnIdle { assertEquals(listOf("origin", "open"), newChat) }
+        composeRule.onNodeWithText(activity.getString(R.string.first_run_share_profile)).performClick()
+        composeRule.onNodeWithText(activity.getString(R.string.first_run_edit_profile)).performClick()
+        composeRule.runOnIdle { assertEquals(listOf(WelcomeAction.ShareProfile, WelcomeAction.EditProfile), opened) }
     }
 }
