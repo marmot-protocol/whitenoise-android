@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
         "anchor": "fun RemoteGiphyMediaBubble(",
         "test_ids": [
-          "MED-021"
+          "MED-021",
+          "MED-078"
         ]
       },
       {
@@ -17,7 +18,17 @@
         "anchor": "fun RemoteGiphyMediaCard(",
         "test_ids": [
           "MED-021",
-          "MED-026"
+          "MED-026",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "RemoteGiphyMedia.attributionLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
+        "anchor": "fun RemoteGiphyMedia.attributionLabel(",
+        "test_ids": [
+          "MED-021",
+          "MED-078"
         ]
       },
       {

@@ -87,7 +87,7 @@ internal fun trimRemoteGiphyMemory(trim: dev.ipf.whitenoise.android.media.Presen
 }
 
 /** Creates the supervised transport only for an actual row; pure policy/cache reads need no Android dispatcher. */
-private val giphyAcquisition by lazy {
+internal val giphyAcquisition by lazy {
     RemoteGiphyAcquisition(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         cache = giphyByteCache,
@@ -149,7 +149,7 @@ internal fun shouldLoadRemoteGiphyMedia(
 ): Boolean = ownerEligible && (cachedAvailable || manualRequest || (!automaticDownloadsPaused && automaticAllowed))
 
 /** Reads live consent at slot admission, even before a policy change has recomposed its row. */
-private fun remoteGiphyNetworkAllowed(
+internal fun remoteGiphyNetworkAllowed(
     controller: ConversationController,
     manualRequest: Boolean,
 ): Boolean =
@@ -178,6 +178,7 @@ internal fun RemoteGiphyMediaBubble(
     var failed by remember(identity) { mutableStateOf(false) }
     var manualRequest by remember(identity) { mutableStateOf(false) }
     var retryToken by remember(identity) { mutableIntStateOf(0) }
+    var viewerOpen by remember(identity) { mutableStateOf(false) }
     val imageRequest = remember(identity) { media.imageRequest() }
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
     val automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused()
@@ -241,7 +242,16 @@ internal fun RemoteGiphyMediaBubble(
             retryToken++
         },
         onLongPress = onLongPress,
+        onOpenViewer = { viewerOpen = true },
     )
+    if (viewerOpen && imageRequest != null) {
+        RemoteGiphyMediaViewer(
+            media = media,
+            request = imageRequest,
+            controller = controller,
+            onDismiss = { viewerOpen = false },
+        )
+    }
 }
 
 /** Stateless GIPHY card used by production state ownership and deterministic screenshot tests. */
@@ -256,10 +266,12 @@ internal fun RemoteGiphyMediaCard(
     onLoad: () -> Unit,
     onLongPress: () -> Unit = {},
     animationSource: InlineAnimationSource? = null,
+    onOpenViewer: () -> Unit = {},
 ) {
-    val attribution = media.attribution?.let { "via GIPHY · $it" } ?: stringResource(R.string.giphy_attribution)
+    val attribution = media.attributionLabel()
     val noAppToOpen = rememberTransientNoticeOf(R.string.media_no_app_to_open, TransientNoticeKind.Information)
     val uriHandler = LocalUriHandler.current
+    val openLabel = stringResource(R.string.media_open)
     val openMedia = {
         try {
             uriHandler.openUri(media.url)
@@ -290,7 +302,11 @@ internal fun RemoteGiphyMediaCard(
                             modifier =
                                 Modifier
                                     .fillMaxSize()
-                                    .combinedClickable(onClick = openMedia, onLongClick = onLongPress),
+                                    .combinedClickable(
+                                        onClickLabel = openLabel,
+                                        onClick = onOpenViewer,
+                                        onLongClick = onLongPress,
+                                    ),
                         )
                     is DecodedAttachmentPresentation.Animated ->
                         AnimatedDrawableAttachmentImage(
@@ -300,7 +316,11 @@ internal fun RemoteGiphyMediaCard(
                             modifier =
                                 Modifier
                                     .fillMaxSize()
-                                    .combinedClickable(onClick = openMedia, onLongClick = onLongPress),
+                                    .combinedClickable(
+                                        onClickLabel = openLabel,
+                                        onClick = onOpenViewer,
+                                        onLongClick = onLongPress,
+                                    ),
                         )
                     null ->
                         when {
@@ -324,6 +344,11 @@ internal fun RemoteGiphyMediaCard(
         }
     }
 }
+
+/** The visible GIPHY credit, naming the creator when the sender's picker supplied one. */
+@Composable
+internal fun RemoteGiphyMedia.attributionLabel(): String =
+    attribution?.let { "via GIPHY · $it" } ?: stringResource(R.string.giphy_attribution)
 
 /** Reserves the visible GIPHY credit and timestamp first, then ellipsizes optional edit metadata. */
 @Composable
@@ -413,21 +438,28 @@ private fun RowScope.GiphyMetadataRow(
     }
 }
 
-/** Rejects retired owners before decoding and releases any result that finishes after owner retirement. */
+/** Decodes the row's card still; GIPHY bytes have no member-pinned digest, so they decode single-use. */
 private suspend fun decodeOwnedGiphyPresentation(
     controller: ConversationController,
     request: RemoteGiphyMedia.ImageRequest,
     bytes: ByteArray,
-): DecodedAttachmentPresentation? {
-    if (!controller.ownsRetainedForegroundPresentation) throw CancellationException("GIPHY owner retired")
-    val result =
+): DecodedAttachmentPresentation? =
+    decodeOwnedByGiphyController(controller) {
         decodeMessageAttachmentImage(
             bytes,
             request.mediaType,
             MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-            // GIPHY serves these bytes from an allow-listed host with no digest a member pinned, so single-use.
             domain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
         )
+    }
+
+/** Rejects retired owners before decoding and releases any result that finishes after owner retirement. */
+internal suspend fun decodeOwnedByGiphyController(
+    controller: ConversationController,
+    decode: suspend () -> DecodedAttachmentPresentation?,
+): DecodedAttachmentPresentation? {
+    if (!controller.ownsRetainedForegroundPresentation) throw CancellationException("GIPHY owner retired")
+    val result = decode()
     if (!controller.ownsRetainedForegroundPresentation) {
         result?.releaseOwnedPresentation()
         throw CancellationException("GIPHY owner retired during decode")
