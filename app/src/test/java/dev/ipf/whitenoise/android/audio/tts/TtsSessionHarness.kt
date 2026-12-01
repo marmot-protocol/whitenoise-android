@@ -18,6 +18,7 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Session-level fixture shared by the read-aloud paging tests: the real
@@ -258,13 +259,23 @@ internal class FakeSessionEngine : TtsSpeechEngine {
     /** The thread of each language change, in order. */
     val languageThreads = CopyOnWriteArrayList<Thread>()
 
-    /** Opened by the next language change. */
-    @Volatile
-    var languageStarted = CountDownLatch(1)
+    /** One engine call a test holds, as a slow engine connection would: [started] opens on entry, [release] ends it. */
+    class Hold {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
 
-    /** When set, holds each language change until a test opens it, as a slow engine connection would. */
-    @Volatile
-    var languageGate: CountDownLatch? = null
+        /** Waits for [release], failing the call, and with it the test, if the test never opens it. */
+        fun await() = check(release.await(5, TimeUnit.SECONDS)) { "the held engine call was never released" }
+    }
+
+    private val nextLanguageHold = AtomicReference<Hold?>()
+    private val nextSilenceHold = AtomicReference<Hold?>()
+
+    /** Holds only the next language change, so later ones, such as a replacement start's, run straight through. */
+    fun holdNextLanguageChange(): Hold = Hold().also(nextLanguageHold::set)
+
+    /** Holds the next start's language change where it waits for silence, before it checks it is still current. */
+    fun holdNextSilenceWait(): Hold = Hold().also(nextSilenceHold::set)
 
     /** What the engine answers to a language change. */
     @Volatile
@@ -277,13 +288,27 @@ internal class FakeSessionEngine : TtsSpeechEngine {
     @Volatile
     override var effectiveLocale: Locale? = null
 
-    /** Answers [languageStatus], recording the calling thread and waiting on [languageGate]. */
+    /** Answers [languageStatus], recording the calling thread and waiting on a hold from [holdNextLanguageChange]. */
     override fun setLanguage(locale: Locale): Int {
         calls += "language"
         languageThreads += Thread.currentThread()
-        languageStarted.countDown()
-        languageGate?.await(5, TimeUnit.SECONDS)
+        nextLanguageHold.getAndSet(null)?.let { hold ->
+            hold.started.countDown()
+            hold.await()
+        }
         return languageStatus.also { if (it >= TextToSpeech.LANG_AVAILABLE) effectiveLocale = locale }
+    }
+
+    /** Waits on a hold from [holdNextSilenceWait], then applies [locale] only if [isCurrent] still allows it. */
+    override fun setLanguageWhenSilent(
+        locale: Locale,
+        isCurrent: () -> Boolean,
+    ): Int {
+        nextSilenceHold.getAndSet(null)?.let { hold ->
+            hold.started.countDown()
+            hold.await()
+        }
+        return if (isCurrent()) setLanguage(locale) else TextToSpeech.ERROR
     }
 
     override fun setSpeechRate(rate: Float) = Unit

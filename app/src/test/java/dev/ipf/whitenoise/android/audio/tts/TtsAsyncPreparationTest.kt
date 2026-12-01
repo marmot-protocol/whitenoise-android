@@ -13,7 +13,6 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -258,13 +257,11 @@ class TtsAsyncPreparationTest {
             val harness = SessionHarness(this)
             harness.speakConversation("old")
             val caller = Thread.currentThread()
-            val gate = CountDownLatch(1)
-            harness.engine.languageStarted = CountDownLatch(1)
-            harness.engine.languageGate = gate
+            val hold = harness.engine.holdNextLanguageChange()
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
             runCurrent()
-            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
             assertNotSame("language change on the caller", caller, harness.engine.languageThreads.last())
             val stopper = Executors.newSingleThreadExecutor()
             try {
@@ -272,7 +269,7 @@ class TtsAsyncPreparationTest {
             } finally {
                 stopper.shutdownNow()
             }
-            gate.countDown()
+            hold.release.countDown()
 
             assertFalse(start.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
@@ -287,17 +284,16 @@ class TtsAsyncPreparationTest {
     fun headphoneDisconnectDuringLanguagePreflightCancelsTheStart() =
         runTest {
             val harness = SessionHarness(this)
-            val gate = CountDownLatch(1)
-            harness.engine.languageGate = gate
+            val hold = harness.engine.holdNextLanguageChange()
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
             runCurrent()
-            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
             assertEquals(1, harness.noisyRoutes.listeners)
             harness.noisyRoutes.disconnect()
             assertEquals(harness.focus.acquires, harness.focus.releases)
             assertEquals(0, harness.noisyRoutes.listeners)
-            gate.countDown()
+            hold.release.countDown()
 
             assertFalse(start.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
@@ -309,14 +305,13 @@ class TtsAsyncPreparationTest {
     fun stopDuringLanguagePreflightFromIdleGivesBackItsFocus() =
         runTest {
             val harness = SessionHarness(this)
-            val gate = CountDownLatch(1)
-            harness.engine.languageGate = gate
+            val hold = harness.engine.holdNextLanguageChange()
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
             runCurrent()
-            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
             harness.controller.stop()
-            gate.countDown()
+            hold.release.countDown()
 
             assertFalse(start.await())
             assertEquals(harness.focus.acquires, harness.focus.releases)
@@ -334,23 +329,45 @@ class TtsAsyncPreparationTest {
         runTest {
             val harness = SessionHarness(this)
             harness.speakConversation("old")
-            val gate = CountDownLatch(1)
-            harness.engine.languageStarted = CountDownLatch(1)
-            harness.engine.languageGate = gate
+            val hold = harness.engine.holdNextLanguageChange()
+            val callsBefore = harness.engine.calls.size
 
             val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
             runCurrent()
-            assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
             assertTrue("a placeholder keeps Stop available", harness.controller.state.value is TtsState.Preparing)
-            val calls = harness.engine.calls.toList()
-            assertTrue("stopped before the language change", calls.lastIndexOf("stop") < calls.lastIndexOf("language"))
+            val calls = harness.engine.calls.drop(callsBefore)
+            assertTrue("the start stopped the playing message", "stop" in calls)
+            assertTrue("stopped before the language change", calls.indexOf("stop") < calls.indexOf("language"))
             assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)
             harness.noisyRoutes.disconnect()
-            gate.countDown()
+            hold.release.countDown()
 
             assertFalse(start.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
             assertEquals(1, harness.spokenTexts().size)
+            assertEquals(0, harness.noisyRoutes.listeners)
+        }
+
+    /**
+     * A start whose caller is cancelled while its language change waits for silence never changes the engine's
+     * language, even though no stop or newer start invalidated it.
+     */
+    @Test
+    fun cancelledStartNeverChangesTheLanguage() =
+        runTest {
+            val harness = SessionHarness(this)
+            val hold = harness.engine.holdNextSilenceWait()
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+
+            start.cancel()
+            hold.release.countDown()
+            start.join()
+
+            assertTrue("no language change reached the engine", "language" !in harness.engine.calls)
+            assertTrue(harness.controller.state.value is TtsState.Idle)
             assertEquals(0, harness.noisyRoutes.listeners)
         }
 

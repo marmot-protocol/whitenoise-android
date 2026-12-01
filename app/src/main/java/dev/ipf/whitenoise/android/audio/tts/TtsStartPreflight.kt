@@ -4,6 +4,8 @@ import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -61,7 +63,8 @@ internal class TtsStartPreflights(
     ): LanguagePreflight = LanguagePreflight(engine, focusMode, generations.advance()).also { pending = it }
 
     /**
-     * Applies [locale] to [preflight]'s engine on [dispatcher], then decides under [lock]. A claim superseded meanwhile
+     * Applies [locale] to [preflight]'s engine on [dispatcher], then decides under [lock]. A cancelled caller's change
+     * never reaches the engine, even one already waiting for silence there. A claim superseded meanwhile
      * yields null and leaves focus to its new owner. One no longer [stillOwned], or whose language the engine refused
      * (after [onUnsupported]), gives its focus back and yields null. Otherwise [begin] runs with the language the
      * engine uses, and the claim becomes a ticket under a new preparation generation.
@@ -73,10 +76,13 @@ internal class TtsStartPreflights(
         onUnsupported: () -> Unit,
         begin: (effective: Locale) -> Unit,
     ): PreparationTicket? {
+        val caller = currentCoroutineContext().job
         val languageStatus =
             try {
                 withContext(dispatcher) {
-                    preflight.engine.setLanguageWhenSilent(locale) { generations.isCurrent(preflight.generation) }
+                    preflight.engine.setLanguageWhenSilent(locale) {
+                        caller.isActive && generations.isCurrent(preflight.generation)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 synchronized(lock) { abandon(preflight) }
@@ -116,6 +122,15 @@ internal class TtsStartPreflights(
         // Drops the claim's language change if it has not reached the engine yet.
         generations.advance()
         return true
+    }
+
+    /**
+     * Keeps any earlier start, whether applying its language or preparing its text, from beginning, without ending its
+     * placeholder or giving back its focus: a newer start is about to take both over.
+     */
+    fun supersede() {
+        pending = null
+        generations.advance()
     }
 
     /** Ends [preflight]'s claim, as when its caller can no longer show it, unless something else took over. */

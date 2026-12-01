@@ -119,6 +119,55 @@ class TtsVoiceCatalogueTest {
         }
     }
 
+    /**
+     * A connection whose start is never reported is replaced at the next check rather than waited on again, so the
+     * catalogue recovers once the engine starts.
+     */
+    @Test
+    fun connectionThatNeverStartsIsReplacedAtTheNextCheck() {
+        initStatus = null
+        val catalogue = catalogue(readyTimeoutMs = 10)
+        assertSame(TtsVoiceRead.Unreadable, catalogue.read())
+
+        initStatus = TextToSpeech.SUCCESS
+        assertEquals(listOf(offlineVoice), catalogue.read().listed())
+        assertEquals(2, connections.size)
+        assertTrue("the connection that never started is closed", connections.first().shutDown)
+    }
+
+    /**
+     * A catalogue read that never returns is abandoned after its bound: that check yields no catalogue, and the next
+     * check reads a fresh connection instead of queueing behind the stuck one.
+     */
+    @Test
+    fun stuckReadIsAbandonedAndTheNextCheckReconnects() {
+        val stuck = CountDownLatch(1)
+        val closer = Executors.newSingleThreadExecutor()
+        val catalogue =
+            ConnectedTtsVoiceCatalogue(
+                context,
+                factory,
+                "engine.a",
+                fallbackEngines = { fallbackEngines },
+                readTimeoutMs = 50,
+                closeOn = closer,
+            )
+        connections.single().readGate = stuck
+        val checks = Executors.newSingleThreadExecutor()
+        try {
+            val first = checks.submit<TtsVoiceRead> { catalogue.read() }
+            assertSame(TtsVoiceRead.Unreadable, first.get(2, TimeUnit.SECONDS))
+
+            val next = checks.submit<TtsVoiceRead> { catalogue.read() }.get(2, TimeUnit.SECONDS)
+            assertEquals(listOf(offlineVoice), next.listed())
+            assertEquals(2, connections.size)
+        } finally {
+            stuck.countDown()
+            checks.shutdownNow()
+            closer.shutdown()
+        }
+    }
+
     /** A released connection is never read again. */
     @Test
     fun releasedConnectionIsNotRead() {

@@ -33,13 +33,14 @@ class AndroidTtsPlaybackCheckTest {
         val tts = CountingVoiceTextToSpeech(voice("Offline", Locale.US, 300), expectedSpeaks = 1)
         tts.finishAtOnce = false
         onHandOffThread { thread ->
+            val handOffThread = thread.submit<Thread> { Thread.currentThread() }.get(5, TimeUnit.SECONDS)
             val engine = offlineEngine(tts, thread)
             engine.recordRefusals()
             engine.speak("First.", "u0")
             engine.speak("Second.", "u1")
             assertTrue(tts.allSpoken.await(5, TimeUnit.SECONDS))
 
-            CountDownLatch(1).await(SETTLE_MS, TimeUnit.MILLISECONDS)
+            awaitParkedIn(handOffThread, "awaitSilent")
             assertEquals("no read while the first sentence is audible", 1, tts.voiceReads)
             requireNotNull(tts.listener).onDone("u0")
             thread.submit {}.get(5, TimeUnit.SECONDS)
@@ -138,11 +139,10 @@ class AndroidTtsPlaybackCheckTest {
         tts.voicesGate = lookup
         val others = Executors.newFixedThreadPool(2)
         try {
-            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK) { true } }
-            assertFalse(
-                "no playback call while a sentence is audible",
-                tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS),
-            )
+            val waiting = CountDownLatch(1)
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking { true }) }
+            assertTrue(waiting.await(5, TimeUnit.SECONDS))
+            assertEquals("no playback call while a sentence is audible", 1L, tts.languageStarted.count)
 
             others.submit(engine::stop).get(1, TimeUnit.SECONDS)
             lookup.countDown()
@@ -177,11 +177,10 @@ class AndroidTtsPlaybackCheckTest {
         tts.languageStarted = CountDownLatch(1)
         val others = Executors.newSingleThreadExecutor()
         try {
-            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK) { true } }
-            assertFalse(
-                "no playback call while a sentence is audible",
-                tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS),
-            )
+            val waiting = CountDownLatch(1)
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking { true }) }
+            assertTrue(waiting.await(5, TimeUnit.SECONDS))
+            assertEquals("no playback call while a sentence is audible", 1L, tts.languageStarted.count)
 
             requireNotNull(tts.listener).onDone("u0")
             assertEquals(TextToSpeech.LANG_AVAILABLE, change.get(5, TimeUnit.SECONDS))
@@ -205,9 +204,10 @@ class AndroidTtsPlaybackCheckTest {
         tts.stopGate = stopping
         val others = Executors.newFixedThreadPool(2)
         try {
-            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK) { true } }
-            // Lets the change reach its wait for silence before the stop begins.
-            assertFalse(tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS))
+            val waiting = CountDownLatch(1)
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking { true }) }
+            // The change reaches its wait for silence before the stop begins.
+            assertTrue(waiting.await(5, TimeUnit.SECONDS))
             val stop = others.submit(engine::stop)
             assertTrue(tts.stopStarted.await(5, TimeUnit.SECONDS))
             assertFalse(
@@ -236,8 +236,9 @@ class AndroidTtsPlaybackCheckTest {
         val current = AtomicBoolean(true)
         val others = Executors.newSingleThreadExecutor()
         try {
-            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, current::get) }
-            assertFalse(tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS))
+            val waiting = CountDownLatch(1)
+            val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking(current::get)) }
+            assertTrue(waiting.await(5, TimeUnit.SECONDS))
             current.set(false)
             engine.stop()
 
@@ -306,7 +307,17 @@ class AndroidTtsPlaybackCheckTest {
         return refused
     }
 
-    /** Runs [block] with a fresh single hand-off thread, shut down afterwards. */
+    /**
+     * [isCurrent], opening this latch the first time a language change evaluates it, which it does on reaching its
+     * wait for silence while a sentence is audible.
+     */
+    private fun CountDownLatch.marking(isCurrent: () -> Boolean): () -> Boolean =
+        {
+            countDown()
+            isCurrent()
+        }
+
+    /** Runs [block] with one hand-off thread a test can submit to, shut down afterwards. */
     private fun onHandOffThread(block: (ExecutorService) -> Unit) {
         val thread = Executors.newSingleThreadExecutor()
         try {

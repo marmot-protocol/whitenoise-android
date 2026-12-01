@@ -14,7 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
@@ -29,11 +28,11 @@ class TtsReplacementStartTest {
         runTest {
             val harness = SessionHarness(this)
             harness.speakConversation("old")
-            val gate = CountDownLatch(1)
-            val start = heldStart(harness, gate)
+            val hold = harness.engine.holdNextLanguageChange()
+            val start = heldStart(harness, hold)
 
             harness.controller.attachEngine(FakeSessionEngine())
-            gate.countDown()
+            hold.release.countDown()
 
             assertFalse(start.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
@@ -57,14 +56,14 @@ class TtsReplacementStartTest {
             runCurrent()
             harness.engine.complete(0)
             assertTrue("parked for the seek", harness.controller.state.value is TtsState.Preparing)
-            val gate = CountDownLatch(1)
-            val start = heldStart(harness, gate)
+            val hold = harness.engine.holdNextLanguageChange()
+            val start = heldStart(harness, hold)
 
             load.complete(Unit)
             advanceUntilIdle()
             assertTrue("only the new start's placeholder", harness.controller.state.value is TtsState.Preparing)
             assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)
-            gate.countDown()
+            hold.release.countDown()
 
             assertTrue(start.await())
             assertTrue(harness.spokenTexts().none { it.contains("m2") })
@@ -79,12 +78,12 @@ class TtsReplacementStartTest {
     fun synchronousStartCancelsAPendingStart() =
         runTest {
             val harness = SessionHarness(this)
-            val gate = CountDownLatch(1)
-            val start = heldStart(harness, gate)
+            val hold = harness.engine.holdNextLanguageChange()
+            val start = heldStart(harness, hold)
 
             harness.speakConversation("sync")
             harness.engine.complete(0)
-            gate.countDown()
+            hold.release.countDown()
 
             assertFalse(start.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
@@ -99,15 +98,15 @@ class TtsReplacementStartTest {
     fun secondStartDeniedFocusLeavesNoEarlierStartPending() =
         runTest {
             val harness = SessionHarness(this)
-            val gate = CountDownLatch(1)
-            val first = heldStart(harness, gate)
+            val hold = harness.engine.holdNextLanguageChange()
+            val first = heldStart(harness, hold)
             harness.focus.grants = false
 
             assertFalse(harness.controller.speakAsync(listOf(harness.entry("second")), Locale.US) { true })
             assertEquals(TtsStartFailure.AudioFocusDenied, harness.controller.lastStartFailure)
             // Focus is available again, so only the earlier start's cancellation keeps it from beginning.
             harness.focus.grants = true
-            gate.countDown()
+            hold.release.countDown()
 
             assertFalse(first.await())
             assertTrue(harness.controller.state.value is TtsState.Idle)
@@ -129,13 +128,13 @@ class TtsReplacementStartTest {
             harness.speakConversation("m1")
             harness.session.nextMessage()
             runCurrent()
-            val gate = CountDownLatch(1)
-            val start = heldStart(harness, gate)
+            val hold = harness.engine.holdNextLanguageChange()
+            val start = heldStart(harness, hold)
 
             load.complete(Unit)
             advanceUntilIdle()
             assertTrue(harness.controller.state.value is TtsState.Preparing)
-            gate.countDown()
+            hold.release.countDown()
 
             assertTrue(start.await())
             assertTrue(harness.spokenTexts().none { it.contains("m2") })
@@ -169,6 +168,60 @@ class TtsReplacementStartTest {
             assertTrue(harness.spokenTexts().isEmpty())
         }
 
+    /**
+     * A second start that replaces one still applying its language keeps the same headphone listener through the
+     * handoff, so a disconnect already queued for that listener still reaches the start that now plays.
+     */
+    @Test
+    fun replacingAPendingStartKeepsItsHeadphoneListener() =
+        runTest {
+            val harness = SessionHarness(this)
+            val hold = harness.engine.holdNextLanguageChange()
+            val first = heldStart(harness, hold)
+            assertEquals(1, harness.noisyRoutes.registrations)
+
+            val second = async { harness.controller.speakAsync(listOf(harness.entry("second")), Locale.US) { true } }
+            runCurrent()
+
+            assertEquals("the listener was never closed and reopened", 1, harness.noisyRoutes.registrations)
+            assertEquals(1, harness.noisyRoutes.listeners)
+            hold.release.countDown()
+            assertFalse(first.await())
+            assertTrue(second.await())
+            assertEquals(1, harness.noisyRoutes.registrations)
+            assertTrue(harness.spokenTexts().last().contains("second"))
+        }
+
+    /**
+     * A new start refused focus while the session it would replace is parked for a history seek pauses that session,
+     * as a focus loss would, so it stays resumable and its seek cannot resume it once the target loads.
+     */
+    @Test
+    fun deniedStartPausesASessionParkedForASeek() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.loadTimeline("m1")
+            harness.pager.newerPages.addLast(listOf(harness.record("m2")))
+            val load = CompletableDeferred<Unit>()
+            harness.pager.loadNewerGate = load
+            harness.speakConversation("m1")
+            harness.session.requestSentenceSeek("m2", 2uL, 0, "")
+            runCurrent()
+            harness.engine.complete(0)
+            assertTrue("parked for the seek", harness.controller.state.value is TtsState.Preparing)
+            harness.focus.grants = false
+
+            assertFalse(harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true })
+            harness.focus.grants = true
+            load.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(TtsStartFailure.AudioFocusDenied, harness.controller.lastStartFailure)
+            assertTrue(harness.controller.state.value is TtsState.Paused)
+            assertEquals(0, harness.noisyRoutes.listeners)
+            assertTrue(harness.spokenTexts().none { it.contains("m2") || it.contains("new") })
+        }
+
     /** Holds dispatched work until [runPending], so a test can act between preparation steps. */
     private class PausedDispatcher : CoroutineDispatcher() {
         private val pending = ConcurrentLinkedQueue<Runnable>()
@@ -189,16 +242,14 @@ class TtsReplacementStartTest {
         }
     }
 
-    /** Starts "new" from the test thread and returns once its language change is held on [gate]. */
+    /** Starts "new" from the test thread and returns once its language change is held by [hold]. */
     private fun TestScope.heldStart(
         harness: SessionHarness,
-        gate: CountDownLatch,
+        hold: FakeSessionEngine.Hold,
     ): Deferred<Boolean> {
-        harness.engine.languageStarted = CountDownLatch(1)
-        harness.engine.languageGate = gate
         val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
         runCurrent()
-        assertTrue(harness.engine.languageStarted.await(5, TimeUnit.SECONDS))
+        assertTrue(hold.started.await(5, TimeUnit.SECONDS))
         return start
     }
 }

@@ -569,27 +569,31 @@ class AndroidTtsSpeechEngineTest {
     }
 
     /**
-     * A sentence whose turn comes while a language change is applying its voice checks the voice that change leaves
-     * behind, never the half-applied state in between.
+     * A sentence whose turn comes while a language change is applying its voice waits for that change, then checks the
+     * voice it leaves behind, never the old one or the half-applied state in between.
      */
     @Test
     fun sentenceDuringALanguageChangeChecksTheVoiceItApplies() {
-        val offline = voice("Offline", Locale.US, 300)
+        val old = voice("Old", Locale.US, 300)
+        val new = voice("New", Locale.UK, 300)
         val voicesRead = CountDownLatch(1)
-        val tts = CountingVoiceTextToSpeech(offline)
-        val catalogue = FakeCatalogue(listOf(offline))
+        val tts = CountingVoiceTextToSpeech(old)
+        // Lists only the voice the change applies, so a check against the old voice would refuse the sentence.
+        val catalogue = FakeCatalogue(listOf(new))
         onHandOffThread { thread ->
+            val handOffThread = thread.submit<Thread> { Thread.currentThread() }.get(5, TimeUnit.SECONDS)
             val engine = catalogueEngine(tts, catalogue, thread)
             val refused = engine.recordRefusals()
+            tts.activeVoice = new
             tts.voicesStarted = CountDownLatch(1)
             tts.voicesGate = voicesRead
             val change = Executors.newSingleThreadExecutor()
             try {
-                val status = change.submit<Int> { engine.setLanguage(Locale.US) }
+                val status = change.submit<Int> { engine.setLanguage(Locale.UK) }
                 assertTrue(tts.voicesStarted.await(5, TimeUnit.SECONDS))
                 engine.speak("First.", "u1")
-                // Gives an unguarded check time to read the voice mid-change, then lets the change finish.
-                catalogue.started.await(SETTLE_MS, TimeUnit.MILLISECONDS)
+                awaitParkedIn(handOffThread, "whenVoiceSettled")
+                assertEquals("no check before the change publishes its voice", 0, catalogue.reads.get())
                 voicesRead.countDown()
                 assertEquals(TextToSpeech.LANG_AVAILABLE, status.get(5, TimeUnit.SECONDS))
                 thread.submit {}.get(5, TimeUnit.SECONDS)
@@ -736,10 +740,5 @@ class AndroidTtsSpeechEngineTest {
             lastUtteranceId = utteranceId
             return speakResult
         }
-    }
-
-    private companion object {
-        /** How long a test waits for a hand-off that should stay blocked before it moves on. */
-        const val SETTLE_MS = 200L
     }
 }

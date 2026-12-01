@@ -170,3 +170,18 @@ internal class FakeCatalogue(
         return if (engineVerified) TtsVoiceRead.Listed(voices) else TtsVoiceRead.EngineUnverified
     }
 }
+
+/**
+ * Returns once [thread] is parked inside [method], an explicit checkpoint for background work that has no hook of its
+ * own: it then waits there until another thread wakes it.
+ */
+internal fun awaitParkedIn(
+    thread: Thread,
+    method: String,
+) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (!(thread.state == Thread.State.WAITING && thread.stackTrace.any { it.methodName == method })) {
+        check(System.nanoTime() < deadline) { "${thread.name} never parked in $method" }
+        Thread.yield()
+    }
+}

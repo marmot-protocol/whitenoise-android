@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.media.session.MediaSession
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.notifications.QueuedStartShadowService
@@ -28,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -556,6 +558,38 @@ class TtsPlaybackForegroundServiceTest {
 
         assertTrue(harness.controller.state.value is TtsState.Idle)
         assertEquals(1, harness.stops)
+    }
+
+    /**
+     * A replacement queue the service observes before its own service start arrives is the session a platform Stop
+     * ends, because its controls are published only once the media callback operates it.
+     */
+    @Test
+    fun platformStopReachesAReplacementBeforeItsServiceStart() {
+        val harness = installHost()
+        harness.speak()
+        val lifecycle = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
+        val service = lifecycle.get()
+        service.onStartCommand(Intent(RuntimeEnvironment.getApplication(), service::class.java), 0, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        harness.speak("Replacement private sentence.")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        platformCallbackOf(service).onStop()
+
+        assertEquals(1, harness.stops)
+        assertTrue(harness.controller.state.value is TtsState.Idle)
+        lifecycle.destroy()
+    }
+
+    /**
+     * The callback the service's platform session delivers system media commands to. Robolectric's media controllers
+     * do not reach it, so a test reads it from the session the way the platform would dispatch to it.
+     */
+    private fun platformCallbackOf(service: TtsPlaybackForegroundService): MediaSession.Callback {
+        val session = ReflectionHelpers.getField<MediaSession>(service, "mediaSession")
+        val dispatcher = ReflectionHelpers.getField<Any>(session, "mCallback")
+        return ReflectionHelpers.getField(dispatcher, "mCallback")
     }
 
     @Test

@@ -446,10 +446,15 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertTrue(appState.ttsController.state.value is TtsState.Idle)
                 originalRequest.respond(true)
+                val queueBeforeRefusal = appState.ttsController.playbackCallbackGeneration()
                 val pending = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 assertEquals(0, replacement.utterances)
                 requireNotNull(appState.ttsPlaybackTrust.pending).respond(false)
                 assertFalse(pending.await())
+                // A sentence handed off on another thread may not have reached the fake yet, so the refusal is also
+                // checked where text would enter: no queue was started for the replacement.
+                assertEquals(queueBeforeRefusal, appState.ttsController.playbackCallbackGeneration())
+                assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertEquals(0, replacement.utterances)
 
                 attach(replacement, verified = true)
@@ -494,8 +499,12 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 awaitUtterance(original)
 
                 attach(replacement, verified = false)
+                val queueAfterSwap = appState.ttsController.playbackCallbackGeneration()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
 
+                // Checked where text would enter as well as at the fake, which a deferred hand-off may not reach yet.
+                assertEquals(queueAfterSwap, appState.ttsController.playbackCallbackGeneration())
+                assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertEquals(0, replacement.utterances)
                 assertNull(appState.ttsPlaybackTrust.pending)
                 assertFalse(appState.ownsTtsAutoReadSession("group-1"))

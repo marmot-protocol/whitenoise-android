@@ -469,15 +469,21 @@ class TtsController internal constructor(
      */
     private fun claimLanguagePreflight(entries: List<TtsSpeakableEntry>): LanguagePreflight? =
         validatedEngine(entries)?.let { activeEngine ->
-            // An earlier start still applying its language or preparing its text is superseded before focus is
-            // requested again, so a refused request cannot leave it running without its headphone listener.
-            if (state.value is TtsState.Preparing) stop()
+            // An earlier start still applying its language or preparing its text can no longer begin, but keeps
+            // its focus and headphone listener through the request, so a disconnect already on its way still lands.
+            val superseding = state.value is TtsState.Preparing
+            if (superseding) preflights.supersede()
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
                 preflights.claim(activeEngine, focus.requestedMode).also { queue.beginTextPreparation() }
             } else {
                 lastStartFailure = TtsStartFailure.AudioFocusDenied
-                restorePreviousFocusIfNeeded(focus.wasSpeaking, focus.previousMode)
+                // A refusal also drops the headphone listener, so what was preparing is silenced as on a focus loss.
+                if (superseding) {
+                    silencePlayback()
+                } else {
+                    restorePreviousFocusIfNeeded(focus.wasSpeaking, focus.previousMode)
+                }
                 null
             }
         }

@@ -7,7 +7,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.FutureTask
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** Reads a speech engine's current voices for the per-sentence offline-voice check. */
 fun interface TtsVoiceCatalogue {
@@ -36,7 +40,8 @@ sealed interface TtsVoiceRead {
  * A second connection to the playback engine, used only to read its voice catalogue; it never receives text. Android
  * runs one call at a time per [TextToSpeech] instance and a catalogue read is a long binder call, so reading over its
  * own connection keeps it from holding up the playback connection's stop and language change. A connection that fails
- * to start is replaced at the next check, so a transient failure does not refuse every later sentence.
+ * to start, or does not start or answer a read within its bound, is replaced at the next check, so neither a transient
+ * failure nor a stuck engine refuses or holds up every later sentence.
  *
  * Android does not report which engine a connection reached: when the requested engine cannot be bound, it silently
  * binds its default or first-ranked engine instead. So the connection is trusted only while [fallbackEngines], every
@@ -49,6 +54,7 @@ class ConnectedTtsVoiceCatalogue(
     private val enginePackage: String,
     private val fallbackEngines: () -> Set<String>,
     private val readyTimeoutMs: Long = CATALOGUE_READY_TIMEOUT_MS,
+    private val readTimeoutMs: Long = CATALOGUE_READ_TIMEOUT_MS,
     private val closeOn: Executor = Dispatchers.IO.asExecutor(),
 ) : TtsVoiceCatalogue {
     private val lock = Any()
@@ -72,7 +78,7 @@ class ConnectedTtsVoiceCatalogue(
                 discard(synchronized(lock) { connection })
                 null
             }
-        val voices = current?.read(readyTimeoutMs)
+        val voices = current?.read(readyTimeoutMs, readTimeoutMs)
         // Rechecked after the read, so a connection survives only while no other engine could have been bound.
         val verified = current != null && reachesOnlyEnginePackage()
         if (current != null && (current.failed || !verified)) discard(current)
@@ -116,6 +122,7 @@ class ConnectedTtsVoiceCatalogue(
 
     private companion object {
         const val CATALOGUE_READY_TIMEOUT_MS = 5_000L
+        const val CATALOGUE_READ_TIMEOUT_MS = 5_000L
     }
 }
 
@@ -134,6 +141,19 @@ private class CatalogueConnection(
     @Volatile
     private var closed = false
 
+    /** Set when the start or a read overran its bound; such a connection is never read again. */
+    @Volatile
+    private var stuck = false
+
+    /**
+     * Runs each read, so a read that never returns holds this connection's thread rather than the caller's. Its thread
+     * ends once idle.
+     */
+    private val reader =
+        ThreadPoolExecutor(0, 1, READER_IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue()) { task ->
+            Thread(task, "tts-voice-catalogue").apply { isDaemon = true }
+        }
+
     private val tts: TextToSpeech? =
         runCatching {
             factory.create(
@@ -146,22 +166,49 @@ private class CatalogueConnection(
             )
         }.getOrNull()
 
-    /** Whether this connection can never be read: it could not be created, or Android reported a failed start. */
+    /**
+     * Whether this connection can never be read: it could not be created, Android reported a failed start, or its
+     * start or a read overran its bound.
+     */
     val failed: Boolean
-        get() = tts == null || startStatus.let { it != null && it != TextToSpeech.SUCCESS }
+        get() = tts == null || stuck || startStatus.let { it != null && it != TextToSpeech.SUCCESS }
 
-    /** Waits up to [timeoutMs] for a successful start, then reads the catalogue; null when it is not usable. */
-    fun read(timeoutMs: Long): Collection<Voice>? {
-        val usable =
-            tts?.takeIf {
-                ready.await(timeoutMs, TimeUnit.MILLISECONDS) && startStatus == TextToSpeech.SUCCESS && !closed
-            }
-        return usable?.let { runCatching { it.voices }.getOrNull() }
+    /**
+     * Waits up to [readyTimeoutMs] for a successful start, then up to [readTimeoutMs] for the catalogue; null when it
+     * is not usable. An overrun marks the connection [failed], and a read that answers after it is discarded.
+     */
+    fun read(
+        readyTimeoutMs: Long,
+        readTimeoutMs: Long,
+    ): Collection<Voice>? {
+        val started = tts != null && ready.await(readyTimeoutMs, TimeUnit.MILLISECONDS)
+        if (tts != null && !started) stuck = true
+        val usable = tts?.takeIf { started && startStatus == TextToSpeech.SUCCESS && !closed && !stuck }
+        return usable?.let(::readVoices)?.let { pending -> awaitVoices(pending, readTimeoutMs) }
     }
+
+    /** Starts reading [tts]'s voices on this connection's own thread. */
+    private fun readVoices(tts: TextToSpeech): FutureTask<Collection<Voice>?> =
+        FutureTask<Collection<Voice>?> { runCatching { tts.voices }.getOrNull() }.also(reader::execute)
+
+    /** The voices [pending] read within [timeoutMs], or null when it failed or overran, which marks this stuck. */
+    private fun awaitVoices(
+        pending: FutureTask<Collection<Voice>?>,
+        timeoutMs: Long,
+    ): Collection<Voice>? =
+        runCatching { pending.get(timeoutMs, TimeUnit.MILLISECONDS) }
+            .onFailure { failure ->
+                if (failure is TimeoutException) stuck = true
+                if (failure is InterruptedException) Thread.currentThread().interrupt()
+            }.getOrNull()
 
     /** Shuts the framework connection down. */
     fun close() {
         closed = true
+        reader.shutdown()
         tts?.shutdown()
     }
 }
+
+/** How long an idle catalogue reader keeps its thread. */
+private const val READER_IDLE_SECONDS = 30L
