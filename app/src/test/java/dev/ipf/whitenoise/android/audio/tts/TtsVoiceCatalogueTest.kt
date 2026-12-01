@@ -17,6 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -35,11 +36,16 @@ class TtsVoiceCatalogueTest {
     /** Every engine Android could bind instead of engine.a, as the catalogue sees it at each check. */
     @Volatile
     private var fallbackEngines = setOf("engine.a")
+
+    /** Applied to each connection as it opens, before it reports its start, so a test can shape its first read. */
+    @Volatile
+    private var configure: (CatalogueTextToSpeech) -> Unit = {}
     private val factory =
         TtsFactory { _, listener, engine ->
             assertEquals("engine.a", engine)
             CatalogueTextToSpeech(listener).also { connection ->
                 connections += connection
+                configure(connection)
                 initStatus?.let(listener::onInit)
             }
         }
@@ -50,6 +56,28 @@ class TtsVoiceCatalogueTest {
         handle().release()
 
         assertTrue(connections.isEmpty())
+    }
+
+    /**
+     * Creating a catalogue, as attaching an engine does on the main thread, neither looks up the engines Android could
+     * bind nor opens a connection. Both wait for the first check, which runs off the main thread.
+     */
+    @Test
+    fun catalogueOpensNothingUntilItsFirstCheck() {
+        var lookups = 0
+        val catalogue =
+            ConnectedTtsVoiceCatalogue(
+                context,
+                factory,
+                "engine.a",
+                fallbackEngines = { fallbackEngines.also { lookups++ } },
+                closeOn = Runnable::run,
+            )
+
+        assertEquals(0, lookups)
+        assertTrue(connections.isEmpty())
+        assertEquals(listOf(offlineVoice), catalogue.read().listed())
+        assertEquals(1, connections.size)
     }
 
     /** The catalogue connection opens on first use and shuts down with its handle. */
@@ -102,11 +130,11 @@ class TtsVoiceCatalogueTest {
         val readGate = CountDownLatch(1)
         // Closes on its own executor, as in production, since Android's shutdown waits for the read in flight.
         val catalogue = ConnectedTtsVoiceCatalogue(context, factory, "engine.a", fallbackEngines = { fallbackEngines })
-        val connection = connections.single()
-        connection.readGate = readGate
+        val opened = gatedConnection(readGate)
         val threads = Executors.newFixedThreadPool(2)
         try {
             val read = threads.submit<TtsVoiceRead> { catalogue.read() }
+            val connection = opened.get(5, TimeUnit.SECONDS)
             assertTrue(connection.readStarted.await(5, TimeUnit.SECONDS))
 
             threads.submit(catalogue::release).get(1, TimeUnit.SECONDS)
@@ -142,22 +170,25 @@ class TtsVoiceCatalogueTest {
     @Test
     fun connectionThatAnswersNothingIsReplacedAtTheNextCheck() {
         val catalogue = catalogue()
-        connections.single().answersNothing = true
+        configure = { it.answersNothing = true }
         assertSame(TtsVoiceRead.Unreadable, catalogue.read())
 
+        configure = {}
         assertEquals(listOf(offlineVoice), catalogue.read().listed())
         assertEquals(2, connections.size)
         assertTrue("the connection that answered nothing is closed", connections.first().shutDown)
     }
 
-    /** A released connection is never read again. */
+    /** A released connection is closed and never read again, and a check after release opens no other. */
     @Test
     fun releasedConnectionIsNotRead() {
         val catalogue = catalogue()
+        assertEquals(listOf(offlineVoice), catalogue.read().listed())
         catalogue.release()
 
         assertSame(TtsVoiceRead.Unreadable, catalogue.read())
-        assertEquals(0, connections.single().reads)
+        assertEquals(1, connections.single().reads)
+        assertTrue(connections.single().shutDown)
     }
 
     /**
@@ -181,11 +212,12 @@ class TtsVoiceCatalogueTest {
     fun connectionIsClosedOnceAnotherEngineCouldBeBound() {
         val readGate = CountDownLatch(1)
         val catalogue = catalogue()
-        val first = connections.single()
-        first.readGate = readGate
+        val opened = gatedConnection(readGate)
         val thread = Executors.newSingleThreadExecutor()
         try {
             val read = thread.submit<TtsVoiceRead> { catalogue.read() }
+            val first = opened.get(5, TimeUnit.SECONDS)
+            configure = {}
             assertTrue(first.readStarted.await(5, TimeUnit.SECONDS))
             fallbackEngines = setOf("engine.a", "engine.b")
             readGate.countDown()
@@ -194,7 +226,7 @@ class TtsVoiceCatalogueTest {
         } finally {
             thread.shutdownNow()
         }
-        assertTrue("the unverified connection is closed", first.shutDown)
+        assertTrue("the unverified connection is closed", connections.first().shutDown)
         assertSame(TtsVoiceRead.EngineUnverified, catalogue.read())
 
         fallbackEngines = setOf("engine.a")
@@ -267,6 +299,16 @@ class TtsVoiceCatalogueTest {
             readyTimeoutMs = readyTimeoutMs,
             closeOn = Runnable::run,
         )
+
+    /** Holds the next connection's reads on [readGate] and completes with that connection once it opens. */
+    private fun gatedConnection(readGate: CountDownLatch): CompletableFuture<CatalogueTextToSpeech> {
+        val opened = CompletableFuture<CatalogueTextToSpeech>()
+        configure = { connection ->
+            connection.readGate = readGate
+            opened.complete(connection)
+        }
+        return opened
+    }
 
     /** The voices a read listed, or null when it listed none. */
     private fun TtsVoiceRead.listed(): List<Voice>? = (this as? TtsVoiceRead.Listed)?.voices?.toList()

@@ -58,8 +58,11 @@ class ConnectedTtsVoiceCatalogue(
     @Volatile
     private var released = false
 
-    /** Guarded by [lock]. Null after a failed or unverified start, until the next check reconnects. */
-    private var connection: CatalogueConnection? = if (reachesOnlyEnginePackage()) connect() else null
+    /**
+     * Guarded by [lock]. Null until the first check opens it, on that check's thread rather than where the engine is
+     * attached, and after a failed or unverified start, until the next check reconnects.
+     */
+    private var connection: CatalogueConnection? = null
 
     /**
      * Waits a bounded time for the connection, then reads its catalogue. A connection that failed to start, or that
