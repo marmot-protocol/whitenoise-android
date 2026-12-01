@@ -106,7 +106,11 @@ internal class FirstRunChats(
         name: String,
     ) {
         withContext(Dispatchers.IO) {
-            preferences.edit().putString(CREATED, account).putString(CREATED_NAME, name).commit()
+            preferences
+                .edit()
+                .putString(CREATED, account)
+                .putString(CREATED_NAME, name)
+                .commit()
         }
         createdAccount = account
         createdName = name

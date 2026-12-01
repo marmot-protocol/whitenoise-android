@@ -2878,7 +2878,7 @@
     <string name="first_run_welcome_title">欢迎使用 White Noise</string>
     <string name="first_run_edit_profile">自定义个人资料</string>
     <string name="first_run_share_profile">分享你的个人资料</string>
-    <string name="first_run_account_created">我们已为你设置好，你现在就可以开始。在你修改之前，其他人看到的名字是 %1$s。</string>
+    <string name="first_run_account_created">我们已为你设置好。在你修改之前，其他人看到的名字是 %1$s。</string>
     <string name="first_run_account_ready_title">你的账户已就绪</string>
     <string name="first_run_account_named">你已以 %1$s 的身份登录。找个人聊天，或邀请好友。</string>
     <string name="first_run_account_ready">找个人聊天，或邀请好友。</string>

@@ -2924,7 +2924,7 @@
     <string name="first_run_welcome_title">White Noise’a hoş geldiniz</string>
     <string name="first_run_edit_profile">Profilini özelleştir</string>
     <string name="first_run_share_profile">Profilini paylaş</string>
-    <string name="first_run_account_created">Sizin için hazırladık, hemen başlayabilirsiniz. Siz değiştirene kadar diğerleri sizi %1$s olarak görür.</string>
+    <string name="first_run_account_created">Sizin için hazırladık. Siz değiştirene kadar diğerleri sizi %1$s olarak görür.</string>
     <string name="first_run_account_ready_title">Hesabınız hazır</string>
     <string name="first_run_account_named">%1$s olarak oturum açtınız. Konuşacak birini bulun veya bir arkadaşınızı davet edin.</string>
     <string name="first_run_account_ready">Konuşacak birini bulun veya bir arkadaşınızı davet edin.</string>

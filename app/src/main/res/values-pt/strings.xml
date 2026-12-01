@@ -2931,7 +2931,7 @@
     <string name="first_run_welcome_title">Boas-vindas ao White Noise</string>
     <string name="first_run_edit_profile">Personalizar seu perfil</string>
     <string name="first_run_share_profile">Compartilhar seu perfil</string>
-    <string name="first_run_account_created">Configuramos tudo para você começar agora mesmo. Os outros veem você como %1$s até que você mude.</string>
+    <string name="first_run_account_created">Configuramos tudo para você. Os outros veem você como %1$s até que você mude.</string>
     <string name="first_run_account_ready_title">Sua conta está pronta</string>
     <string name="first_run_account_named">Você entrou como %1$s. Encontre alguém para conversar ou convide um amigo.</string>
     <string name="first_run_account_ready">Encontre alguém para conversar ou convide um amigo.</string>
