@@ -177,7 +177,9 @@ internal fun rememberChatListUnreadFilter(
             mutableStateOf(false)
         }
     val unread =
-        remember(controller, selectedFolderId) { ChatListUnreadSnapshot(controller, selectedFolderId, folderStoreState) }
+        remember(controller, selectedFolderId) {
+            ChatListUnreadSnapshot(controller, selectedFolderId, folderStoreState)
+        }
     val unreadOnly = unreadOnlyFilter ?: localUnreadOnly
     val setUnreadOnly: (Boolean) -> Unit = { enabled ->
         // Opening always starts a fresh read, which retries a failure from while the filter was closed, so
