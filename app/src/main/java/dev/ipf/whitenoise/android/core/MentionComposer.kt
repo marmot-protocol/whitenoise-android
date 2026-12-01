@@ -109,10 +109,12 @@ object MentionComposer {
      * - the NIP-05 local part (before `@`) starts with the query, OR
      * - the npub starts with `npub1` + query (so typing the bech32 body filters).
      *
-     * An empty query returns all candidates (the picker opens listing everyone
-     * the moment `@` is typed). Order is preserved: the UI is expected to feed
-     * candidates already sorted most-recently-active first, and ties keep that
-     * order (stable).
+     * Matches are ranked by [PeoplePickerRanking]: exact name, then name or
+     * username prefix, then name substring, then key-only rows (including a key
+     * shown as the fallback label), so typing `n` cannot bury a name under every
+     * `npub1…` row (#4480). An empty query returns all candidates (the picker
+     * opens listing everyone the moment `@` is typed). The UI feeds candidates
+     * most-recently-active first, and rows keep that order within a tier.
      */
     fun filter(
         query: String,
@@ -120,21 +122,31 @@ object MentionComposer {
     ): List<Candidate> {
         val q = query.trim().lowercase(Locale.ROOT)
         if (q.isEmpty()) return candidates
-        return candidates.filter { matches(it, q) }
+        return PeoplePickerRanking.ranked(candidates) { matchTier(it, q) }
     }
 
-    private fun matches(
+    /** The ranking tier [candidate] reaches for [loweredQuery], or null when it does not match. */
+    private fun matchTier(
         candidate: Candidate,
         loweredQuery: String,
-    ): Boolean {
-        if (candidate.displayName.lowercase(Locale.ROOT).contains(loweredQuery)) return true
+    ): PeoplePickerRanking.Tier? {
+        val name = candidate.displayName.lowercase(Locale.ROOT)
+        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, candidate.npub, candidate.accountIdHex)
         val nip05Local = candidate.nip05?.substringBefore('@')?.lowercase(Locale.ROOT)
-        if (nip05Local != null && nip05Local.isNotEmpty() && nip05Local.startsWith(loweredQuery)) return true
+        PeoplePickerRanking
+            .nameTier(
+                needle = loweredQuery,
+                names = if (nameIsKey) emptyList() else listOf(name),
+                usernames = listOfNotNull(nip05Local),
+                matchUsernameSubstrings = false,
+            )?.let { return it }
         val npub = candidate.npub.lowercase(Locale.ROOT)
-        if (npub.startsWith(loweredQuery)) return true
-        // Also allow matching the npub body (what the user types after `npub1`).
-        if (npub.startsWith("npub1") && npub.substring(5).startsWith(loweredQuery)) return true
-        return false
+        val keyMatches =
+            (nameIsKey && name.contains(loweredQuery)) ||
+                npub.startsWith(loweredQuery) ||
+                // Also allow matching the npub body (what the user types after `npub1`).
+                (npub.startsWith("npub1") && npub.substring(5).startsWith(loweredQuery))
+        return PeoplePickerRanking.Tier.KeyOnly.takeIf { keyMatches }
     }
 
     /**
