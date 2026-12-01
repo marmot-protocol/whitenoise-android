@@ -89,9 +89,10 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   When the runtime does not expose the effort, the person who ran the agent
   states it.
 - Review with [pr-review](.agents/skills/pr-review/SKILL.md). Do not review
-  code that another review already covered: once a PR has a review,
+  code that another review already covered:
   [pr-follow-up-review](.agents/skills/pr-follow-up-review/SKILL.md) covers only
-  the commits since it and carries earlier findings until they are resolved.
+  the commits since the last review that covers commits, as its step 1 defines,
+  and carries earlier findings until they are resolved.
 - A review of someone else's PR with findings ends with a prompt the author can
   give their own agent. For each finding a rule, test or check could have
   prevented, it asks for that guard, not only a fix for that PR.
