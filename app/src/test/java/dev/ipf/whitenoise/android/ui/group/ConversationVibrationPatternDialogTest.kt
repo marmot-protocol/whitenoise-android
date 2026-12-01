@@ -63,7 +63,11 @@ class ConversationVibrationPatternDialogTest {
             .onNodeWithContentDescription(context.getString(R.string.preview_vibration_pattern, last))
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText(last).performScrollTo().assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithText(last)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
 
         composeRule.runOnIdle { assertEquals(ConversationVibrationPattern.LONG, selected) }

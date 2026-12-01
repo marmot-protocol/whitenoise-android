@@ -27,8 +27,7 @@ class VibrationPatternDialogScreenshotTest {
     @Test fun light() = capture("vibration_pattern_dialog_light")
 
     /** AMOLED, right-to-left and 200% text, where the radio, label and preview button must still fit the row. */
-    @Test fun amoledLargeRtl() =
-        capture("vibration_pattern_dialog_amoled_large_rtl", dark = true, amoled = true, rtl = true, fontScale = 2f)
+    @Test fun amoledLargeRtl() = capture("vibration_pattern_dialog_amoled_large_rtl", dark = true, amoled = true, rtl = true, fontScale = 2f)
 
     /** Renders the dialog with Short selected and captures the dialog window as [name]. */
     private fun capture(
