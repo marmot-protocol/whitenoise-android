@@ -25,6 +25,14 @@
           "NAV-004",
           "SET-001"
         ]
+      },
+      {
+        "surface": "PublicKeyIndicators",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FullPublicKey.kt",
+        "anchor": "private fun PublicKeyIndicators(",
+        "test_ids": [
+          "NCH-013"
+        ]
       }
     ],
     "settings_controls": [
@@ -36,6 +44,14 @@
           "ACC-002",
           "GRP-001",
           "SYS-007"
+        ]
+      },
+      {
+        "surface": "R.string.friends_on_marmot_ready_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FullPublicKey.kt",
+        "anchor": "R.string.friends_on_marmot_ready_label",
+        "test_ids": [
+          "NCH-013"
         ]
       },
       {
