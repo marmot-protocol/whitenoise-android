@@ -6,8 +6,16 @@ import android.os.Looper
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationNavigation
@@ -35,6 +43,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ComponentController
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Contract 7, third rule: a notification tap or an inbound share is a one-shot request. Once it has been handled,
@@ -80,6 +91,53 @@ class ShellIntentReplayContractTest {
     @Test
     fun aHandledNotificationTapIsNotReplayedByActivityRecreation() {
         withLaunchedActivity(notificationTapIntent()) { activity, fixture -> handledThenRecreated(activity, fixture) }
+    }
+
+    /**
+     * An external chat link still resolving when a newer in-app link opens another chat stays consumed: recreating the
+     * Activity neither looks the older link up again nor replaces the chat the in-app link opened (#4186).
+     */
+    @Test
+    fun aSupersededExternalChatLinkIsNotReplayedByActivityRecreation() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val externalLink = Intent(Intent.ACTION_VIEW, Uri.parse(EXTERNAL_LINK), context, MainActivity::class.java)
+        val externalLookupStarted = CountDownLatch(1)
+        val releaseExternalLookup = CountDownLatch(1)
+        val externalLookups = AtomicInteger()
+        val holdFirstExternalLookup: (String) -> Unit = { groupIdHex ->
+            if (groupIdHex == EXTERNAL_GROUP && externalLookups.getAndIncrement() == 0) {
+                externalLookupStarted.countDown()
+                releaseExternalLookup.await(WAIT_MILLIS, TimeUnit.MILLISECONDS)
+            }
+        }
+        val linkMessage =
+            CONVERSATION_MESSAGE.copy(
+                plaintext = IN_APP_LINK,
+                contentTokens = chatLinkDocument(IN_APP_LINK),
+            )
+        try {
+            withLaunchedActivity(notificationTapIntent(), message = linkMessage, onChatRow = holdFirstExternalLookup) {
+                activity,
+                _,
+                ->
+                val process = (activity.get().application as WhiteNoiseApplication).mainShellProcessState
+                awaitCondition { process.selectedChat.value?.id == ConversationTimelineTestIds.GROUP_ID }
+                awaitCondition { inAppLinkShown() }
+
+                activity.newIntent(externalLink)
+                awaitCondition { externalLookupStarted.count == 0L }
+                composeRule.onAllNodes(inAppLink).onFirst().performClick()
+                awaitCondition { process.selectedChat.value?.id == IN_APP_GROUP }
+
+                relaunchWithCurrentIntent(activity)
+                repeat(SETTLE_ROUNDS) { settle() }
+
+                assertEquals("the in-app link's chat stays open", IN_APP_GROUP, process.selectedChat.value?.id)
+                assertEquals("recreation must not look the older link up again", 1, externalLookups.get())
+            }
+        } finally {
+            releaseExternalLookup.countDown()
+        }
     }
 
     /**
@@ -144,13 +202,12 @@ class ShellIntentReplayContractTest {
     private fun withLaunchedActivity(
         intent: Intent,
         initialPhase: AppPhase = AppPhase.Ready,
+        message: TimelineMessageRecordFfi = CONVERSATION_MESSAGE,
+        onChatRow: (groupIdHex: String) -> Unit = {},
         exercise: (ActivityController<MainActivity>, ReturnFixture) -> Unit,
     ) {
-        val message =
-            timelineRecord("cd".repeat(32), 1uL)
-                .copy(groupIdHex = ConversationTimelineTestIds.GROUP_ID, plaintext = CONVERSATION_MESSAGE)
         val scripts = List(OPEN_SCRIPTS) { ScriptedConversationTimelineSubscription(timelinePage(message)) }
-        val fixture = ReturnFixture(timelineScripts = scripts)
+        val fixture = ReturnFixture(timelineScripts = scripts, beforeChatListRow = onChatRow)
         val seededBootstrap = CompletableDeferred<Unit>()
         seedStartup(fixture.appState, seededBootstrap, initialPhase)
         ContractShellTestApplication.fixtureAppState = fixture.appState
@@ -232,9 +289,34 @@ class ShellIntentReplayContractTest {
 
     /** True while the conversation's one message is composed. */
     private fun messageShown(): Boolean {
-        val carriers = composeRule.onAllNodes(hasText(CONVERSATION_MESSAGE, substring = true))
+        val carriers = composeRule.onAllNodes(hasText(MESSAGE_TEXT, substring = true))
         return carriers.fetchSemanticsNodes().isNotEmpty()
     }
+
+    /** True while the message's chat link to [IN_APP_GROUP] is composed. */
+    private fun inAppLinkShown(): Boolean = composeRule.onAllNodes(inAppLink).fetchSemanticsNodes().isNotEmpty()
+
+    /** The message's chat link, named by its chat's title once the chat list has it, else by its URL. */
+    private val inAppLink = hasText(IN_APP_TITLE) or hasText(IN_APP_LINK)
+
+    /** A one-paragraph message whose only content is the chat link [url]. */
+    private fun chatLinkDocument(url: String) =
+        MarkdownDocumentFfi(
+            truncated = false,
+            blocks =
+                listOf(
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(
+                            MarkdownInlineFfi.Autolink(
+                                url,
+                                MarkdownAutolinkKindFfi.URI,
+                                MarkdownLinkDestinationKindFfi.WEB,
+                            ),
+                        ),
+                    ),
+                ),
+            blankLinesBefore = ByteArray(0),
+        )
 
     /** Lets route transitions and a deferred open's bound pass. */
     private fun settle() {
@@ -253,11 +335,21 @@ class ShellIntentReplayContractTest {
     }
 
     private companion object {
-        const val CONVERSATION_MESSAGE = "replay contract only message"
+        const val MESSAGE_TEXT = "replay contract only message"
+        val CONVERSATION_MESSAGE =
+            timelineRecord("cd".repeat(32), 1uL)
+                .copy(groupIdHex = ConversationTimelineTestIds.GROUP_ID, plaintext = MESSAGE_TEXT)
+
+        // The fixture's first two chat-list rows: the in-app link opens the first, the external link the second.
+        val IN_APP_GROUP = "0a".repeat(16)
+        val EXTERNAL_GROUP = "0b".repeat(16)
+        const val IN_APP_TITLE = "Return chat 0"
+        val IN_APP_LINK = "marmot://chat/$IN_APP_GROUP"
+        val EXTERNAL_LINK = "marmot://chat/$EXTERNAL_GROUP"
         const val INVITER_NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         const val SHARED_TEXT = "shared once"
         const val NOTIFICATION_KEY = "replay-contract-notification"
-        const val OPEN_SCRIPTS = 3
+        const val OPEN_SCRIPTS = 5
         const val SETTLE_ROUNDS = 3
         const val SETTLE_MILLIS = 1_000L
         const val WAIT_MILLIS = 10_000L

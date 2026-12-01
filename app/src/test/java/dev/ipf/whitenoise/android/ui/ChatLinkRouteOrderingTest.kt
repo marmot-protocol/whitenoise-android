@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.SavedStateHandle
+import dev.ipf.whitenoise.android.ProfileIntentData
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import kotlinx.coroutines.CompletableDeferred
@@ -116,6 +117,39 @@ class ChatLinkRouteOrderingTest {
 
         assertEquals(1L, restored.routeGeneration)
         assertEquals(restored.routeGeneration, choice.routeGeneration)
+    }
+
+    /**
+     * A delivered link stays pending, through process death, until it settles or a newer route or in-app link
+     * supersedes it. Only a pending link is replayed from a recreated Activity's stored intent (#4186).
+     */
+    @Test
+    fun aLinkStaysReplayableOnlyUntilItSettlesOrIsSuperseded() {
+        val saved = SavedStateHandle()
+        NotificationInboundState(saved).route(null, null, CHAT_LINK, null, null)
+        assertTrue(NotificationInboundState(saved).linkDeliveryPending)
+
+        NotificationInboundState(saved).supersede()
+        assertFalse(NotificationInboundState(saved).linkDeliveryPending)
+
+        val settled = NotificationInboundState(saved).apply { route(null, null, CHAT_LINK, null, null) }
+        settled.settleLink()
+        assertFalse(NotificationInboundState(saved).linkDeliveryPending)
+    }
+
+    /**
+     * A recreated Activity drops its stored chat link once that delivery is no longer pending and clears the intent,
+     * while a pending one and every new delivery of the same link still route.
+     */
+    @Test
+    fun aRestoredChatLinkRoutesOnlyWhileItsDeliveryIsPending() {
+        val consumed = ProfileIntentData(CHAT_LINK, restoring = true, linkDeliveryPending = false)
+        assertNull(consumed.payload)
+        assertTrue(consumed.isOneShot(hasNotification = false, hasShare = false))
+
+        assertEquals(CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = true, linkDeliveryPending = true).payload)
+        assertEquals(CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = false).payload)
+        assertEquals(PROFILE_LINK, ProfileIntentData(PROFILE_LINK, restoring = true).payload)
     }
 
     /** A newer inbound route closes the account chooser that was offered under an older one. */

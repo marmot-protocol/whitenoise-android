@@ -59,6 +59,9 @@ interface InboundRouteGenerations {
 
     /** Records a newer route or link: one that bypasses intent routing, or a chat link tapped inside the app. */
     fun supersede()
+
+    /** Marks the pending inbound link settled: it opened, showed its notice or chooser, or a newer route dropped it. */
+    fun settleLink()
 }
 
 /** Retains an accepted tap through unlock and Activity recreation without serializing its text. */
@@ -79,10 +82,24 @@ class NotificationInboundState(
     override var linkRequestId by mutableLongStateOf(0L)
         private set
 
+    /**
+     * Whether the Activity's stored link is still waiting to settle: it was the last route accepted and has not
+     * opened, shown its notice or chooser, or been dropped. A recreated Activity replays the stored link only then, so
+     * a link a newer route or in-app link superseded cannot replace the chat opened since (#4186). The generation it
+     * was accepted under is saved, so this holds after process death too.
+     */
+    val linkDeliveryPending: Boolean
+        get() = savedState.get<Long>(PENDING_LINK_GENERATION_KEY) == routeGeneration
+
     /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */
     override fun supersede() {
         routeGeneration += 1
         savedState[ROUTE_GENERATION_KEY] = routeGeneration
+    }
+
+    /** Forgets the pending link generation, so a recreated Activity does not replay the settled link. */
+    override fun settleLink() {
+        savedState.remove<Long>(PENDING_LINK_GENERATION_KEY)
     }
 
     /** Merges a parsed inbound route into the pending routes, keeping the notification half here. */
@@ -95,7 +112,10 @@ class NotificationInboundState(
     ): InboundIntentRouting {
         val current = InboundIntentRouting(target, profilePayload, shareRequest, requestId)
         if (parsedTarget != null || parsedShare != null || dataString != null) supersede()
-        if (parsedTarget == null && parsedShare == null && dataString != null) linkRequestId = routeGeneration
+        if (parsedTarget == null && parsedShare == null && dataString != null) {
+            linkRequestId = routeGeneration
+            savedState[PENDING_LINK_GENERATION_KEY] = routeGeneration
+        }
         return routeInboundIntent(parsedTarget, parsedShare, dataString, current).also { routing ->
             target = routing.notificationTarget
             requestId = routing.notificationRequestId
@@ -106,6 +126,8 @@ class NotificationInboundState(
 private const val MAX_REMOTE_DRAFT_CHARS = 65_536
 
 private const val ROUTE_GENERATION_KEY = "inbound_route_generation"
+
+private const val PENDING_LINK_GENERATION_KEY = "inbound_pending_link_generation"
 
 internal const val NOTIFICATION_BOUND_ROUTE_QUERY = "bound"
 

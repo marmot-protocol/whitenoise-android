@@ -181,6 +181,8 @@ class InboundLinkCoverageTest {
         val inbound = NotificationInboundState()
         val pending = mutableStateOf<String?>(null)
         val opened = CopyOnWriteArrayList<NotificationTarget?>()
+        val outcomes = CopyOnWriteArrayList<ChatLinkOutcome>()
+        val state = { lookupState(fixture, pending.value, opened, outcomes) }
         try {
             composeRule.setContent {
                 InboundLinkEffect(
@@ -189,28 +191,20 @@ class InboundLinkCoverageTest {
                     profileEntryTicket = null,
                     onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
                     onChatLinkResolved = { _, target -> opened += target },
-                    showChatLinkOutcome = {},
+                    showChatLinkOutcome = { outcomes += it },
                     routeGenerations = inbound,
                 )
             }
             // The lookup reads only signed-in accounts, so a slow start must not answer "not found" before any read.
-            composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
-                ShadowLooper.idleMainLooper()
-                fixture.appState.phase == AppPhase.Ready && fixture.appState.accounts.isNotEmpty()
-            }
+            awaitOrReport(state) { fixture.appState.phase == AppPhase.Ready && fixture.appState.accounts.isNotEmpty() }
             composeRule.runOnIdle { pending.value = inbound.route(null, null, LINKED_CHAT, null, null).profilePayload }
-            composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
-                ShadowLooper.idleMainLooper()
-                lookupStarted.count == 0L
-            }
+            // The first lookup must be reading before the second delivery, or the test proves nothing about a restart.
+            awaitOrReport(state) { lookupStarted.count == 0L }
             composeRule.runOnIdle {
                 pending.value = inbound.route(null, null, LINKED_CHAT, pending.value, null).profilePayload
             }
             releaseLookup.countDown()
-            composeRule.waitUntil(LOOKUP_TIMEOUT_SECONDS * 1_000) {
-                ShadowLooper.idleMainLooper()
-                pending.value == null && opened.isNotEmpty()
-            }
+            awaitOrReport(state) { pending.value == null && opened.isNotEmpty() }
 
             assertEquals(listOf(chatLinkTarget(FIXTURE_ACCOUNT, LINKED_GROUP)), opened)
         } finally {
@@ -275,6 +269,34 @@ class InboundLinkCoverageTest {
         }
     }
 
+    /** Waits for [condition] on the idled main looper and fails with [state], so a CI timeout names its cause. */
+    private fun awaitOrReport(
+        state: () -> String,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(LOOKUP_TIMEOUT_SECONDS)
+        while (System.nanoTime() < deadline) {
+            composeRule.waitForIdle()
+            ShadowLooper.idleMainLooper()
+            if (condition()) return
+            Thread.sleep(POLL_MILLIS)
+        }
+        throw AssertionError("Timed out: ${state()}")
+    }
+
+    /** The app and route state a stalled chat-link lookup depends on, including any outcome it already reached. */
+    private fun lookupState(
+        fixture: NotificationBootstrapTestFixture,
+        pending: String?,
+        opened: List<NotificationTarget?>,
+        outcomes: List<ChatLinkOutcome>,
+    ): String {
+        val app = fixture.appState
+        return "phase=${app.phase} accounts=${app.accounts.map { it.label }} active=${app.activeAccountRef} " +
+            "locked=${app.appLock.screenVisible} lockPending=${app.appLock.evaluationPending} " +
+            "pending=$pending opened=$opened outcomes=$outcomes rowReads=${fixture.chatListRowCalls.get()}"
+    }
+
     private fun setPhase(
         app: WhiteNoiseAppState,
         phase: AppPhase,
@@ -317,6 +339,7 @@ class InboundLinkCoverageTest {
         const val LINKED_GROUP = "0123456789abcdef0123456789abcdef"
         const val LINKED_CHAT = "marmot://chat/$LINKED_GROUP"
         const val LOOKUP_TIMEOUT_SECONDS = 15L
+        const val POLL_MILLIS = 20L
         const val INVITER = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
         const val INVITE = "https://www.whitenoise.chat/invite#$INVITER"
     }

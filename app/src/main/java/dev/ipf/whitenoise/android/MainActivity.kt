@@ -331,9 +331,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Keeps the themed system splash until ordinary bootstrap hands off or an
-     * inbound share has a renderable local-first picker frame. Installed before
-     * `super.onCreate`; this predicate takes ownership once [appState] exists.
+     * Keeps the themed system splash until bootstrap hands off or an inbound share has a renderable local-first
+     * picker frame. Installed before `super.onCreate`, this predicate takes ownership once [appState] exists.
      */
     private fun holdSplashThroughBootstrap(
         splashScreen: androidx.core.splashscreen.SplashScreen,
@@ -392,9 +391,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Posting from the splash-release pre-draw callback to the next animation
-     * step guarantees that app-owned UI gets its first frame before the first
-     * WorkManager use can initialize its database on a background thread.
+     * Posting from the splash-release pre-draw callback to the next animation step guarantees that app-owned UI gets
+     * its first frame before the first WorkManager use can initialize its database on a background thread.
      */
     private fun schedulePeriodicWorkAfterFirstFrame() {
         window.decorView.postOnAnimation {
@@ -403,10 +401,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Route an inbound intent: a notification tap (our [NotificationNavigation.ACTION_OPEN]
-     * action) becomes a navigation target; a White Noise data URI becomes a
-     * profile-link payload. A dataless, non-notification intent leaves any
-     * already-queued target/link intact (see [routeInboundIntent]).
+     * Route an inbound intent: a notification tap ([NotificationNavigation.ACTION_OPEN]) becomes a navigation target;
+     * a White Noise data URI becomes a profile-link payload. A dataless, non-notification intent leaves any queued
+     * target/link intact (see [routeInboundIntent]). A recreated Activity reroutes its stored chat link while pending.
      */
     private fun consumeIntent(
         intent: Intent?,
@@ -452,7 +449,11 @@ class MainActivity : AppCompatActivity() {
         val retainedShare = retainPendingShareOnRecreation && inboundShareRequest != null
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
         val profileData =
-            ProfileIntentData(intent?.dataString.takeUnless { retainNotification }, retainPendingShareOnRecreation)
+            ProfileIntentData(
+                intent?.dataString.takeUnless { retainNotification },
+                retainPendingShareOnRecreation,
+                notificationInboundState.linkDeliveryPending,
+            )
         pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData.payload)
         applyInboundRouting(parsedTarget, parsedShare, profileData.payload, lifecycleClass)
         if (profileData.isOneShot(parsedTarget != null, parsedShare != null)) {
@@ -461,8 +462,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Merges a parsed inbound route into the pending routes; a notification target also starts its route trace. A chat
-    // link (#3658) opens through here as a notification target, sharing account switching, app lock and cold/warm
-    // handling; its stored intent is replaced first so activity recreation cannot resolve the link again.
+    // link (#3658) opens here as a notification target, sharing account switching, app lock and cold/warm handling.
     private fun applyInboundRouting(
         target: NotificationTarget?,
         share: ShareRequest?,
@@ -827,10 +827,9 @@ class MainActivity : AppCompatActivity() {
 internal const val MAX_RETAINED_SYSTEM_SPLASH_MILLIS = 300L
 
 /**
- * The platform splash is deliberately brief for ordinary startup. An unresolved
- * inbound share instead remains protected until its picker request and local
- * recipient projection can own the first app-rendered frame. App lock,
- * onboarding, and failure phases still release to their explicit gate surface.
+ * The platform splash is deliberately brief for ordinary startup. An unresolved inbound share instead remains protected
+ * until its picker request and local recipient projection can own the first app-rendered frame. App lock, onboarding,
+ * and failure phases still release to their explicit gate surface.
  */
 internal fun shouldRetainSystemSplash(
     phase: AppPhase,

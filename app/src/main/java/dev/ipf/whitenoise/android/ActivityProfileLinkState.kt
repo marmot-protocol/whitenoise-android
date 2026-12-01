@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.savedstate.SavedStateRegistry
+import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.PersonalInviteLink
 
 /** Holds the current profile link and saves only still-pending, valid personal invitations. */
@@ -57,18 +58,27 @@ internal class ActivityProfileLinkState {
     }
 }
 
+/**
+ * The link an intent carries, as [MainActivity] routes it. [restoring] says the intent is the stored one a recreated
+ * Activity got back, and [linkDeliveryPending] whether that stored link still waits to settle.
+ */
 internal class ProfileIntentData(
     raw: String?,
     restoring: Boolean,
+    linkDeliveryPending: Boolean = false,
 ) {
     private val isPersonalInvite = raw?.let(PersonalInviteLink::isInviteUrl) == true
 
-    // After recreation only saved pending state can represent the original personal invitation.
-    val payload = raw.takeUnless { isPersonalInvite && restoring }
+    // A recreated Activity replays its stored chat link only while that delivery is still pending, so a link that
+    // settled or that a newer route or in-app link superseded stays consumed. New deliveries never restore (#4186).
+    private val isConsumedChatLink = restoring && !linkDeliveryPending && ChatLink.isChatLink(raw)
 
-    // Clear the stored intent for one-shot routes so Activity recreation cannot replay them.
+    // After recreation only saved pending state can represent the original personal invitation.
+    val payload = raw.takeUnless { (isPersonalInvite && restoring) || isConsumedChatLink }
+
+    /** Whether to clear the stored intent after routing, so Activity recreation cannot replay a one-shot route. */
     fun isOneShot(
         hasNotification: Boolean,
         hasShare: Boolean,
-    ): Boolean = hasNotification || hasShare || isPersonalInvite
+    ): Boolean = hasNotification || hasShare || isPersonalInvite || isConsumedChatLink
 }
