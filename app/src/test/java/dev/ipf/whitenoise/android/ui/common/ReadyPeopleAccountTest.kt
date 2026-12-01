@@ -80,7 +80,9 @@ class ReadyPeopleAccountTest {
         composeRule.waitUntil("Bob's read starts", TIMEOUT_MILLIS) { native.reads(BOB) == 1 }
         native.release(ALICE)
         // Once only Bob's held read is still running, Alice's answer has gone back to the app; idling delivers it.
-        composeRule.waitUntil("Alice's read returns", TIMEOUT_MILLIS) { native.finished(ALICE) == 1 && native.running() == 1 }
+        composeRule.waitUntil("Alice's read returns", TIMEOUT_MILLIS) {
+            native.finished(ALICE) == 1 && native.running() == 1
+        }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(BOB, requireNotNull(source).accountRef)
@@ -88,7 +90,9 @@ class ReadyPeopleAccountTest {
         }
 
         native.release(BOB)
-        composeRule.waitUntil("Bob's read returns", TIMEOUT_MILLIS) { native.finished(BOB) == 1 && native.running() == 0 }
+        composeRule.waitUntil("Bob's read returns", TIMEOUT_MILLIS) {
+            native.finished(BOB) == 1 && native.running() == 0
+        }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             val people = requireNotNull(source).people
