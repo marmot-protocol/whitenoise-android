@@ -4584,14 +4584,36 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
       "symbol": "EraseAllCleanupSheet",
-      "bindings": [],
-      "remaining": "This sheet appears only after every account is erased while relay or local cleanup did not finish, which ends by clearing the app's data and stopping the process the runner drives. EraseAllAppDataTest covers the report and the deferred clear; manual SET-092 covers it in airplane mode."
+      "bindings": [
+        {
+          "case": "presentation-extra-erase-all-cleanup-finish",
+          "selector": {
+            "text": "Accounts erased with issues"
+          },
+          "scope": "erase-all cleanup result names the erased account and its failed stage; Finish erasing dispatches without a wipe or data clear.",
+          "entry_assertion": {
+            "text": "Accounts erased with issues"
+          },
+          "visible_on_entry": true
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
       "symbol": "EraseAllKeptAccountsSheet",
-      "bindings": [],
-      "remaining": "This sheet appears only when a native account wipe fails during Erase all app data, which the runner fixture cannot force. EraseAllAppDataTest covers the kept-account report and Retry; manual SET-092 covers the flow on a device."
+      "bindings": [
+        {
+          "case": "presentation-extra-erase-all-kept-retry",
+          "selector": {
+            "text": "1 account was not erased"
+          },
+          "scope": "erase-all kept-account result names the account still on this device; Retry dispatches without a wipe.",
+          "entry_assertion": {
+            "text": "1 account was not erased"
+          },
+          "visible_on_entry": true
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FullSpectrumColorPicker.kt",
