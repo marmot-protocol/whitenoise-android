@@ -51,6 +51,7 @@ class EraseAllAppDataTest {
     private val relayCleanupFails = mutableSetOf<String>()
     private val failsAfterRemoval = mutableSetOf<String>()
     private var accountListFails = false
+    private var accountListFailsAfterEveryWipe = false
     private var state: WhiteNoiseAppState? = null
     private val markedDuringWipe = mutableListOf<Boolean>()
 
@@ -93,6 +94,7 @@ class EraseAllAppDataTest {
                 }
                 "listAccounts" -> {
                     check(!accountListFails) { "account list unavailable" }
+                    check(!accountListFailsAfterEveryWipe || wiped.size < 3) { "account list unavailable" }
                     listed.map(::account)
                 }
                 "signInAccount" -> Unit
@@ -133,7 +135,8 @@ class EraseAllAppDataTest {
     private fun SharedPreferences.withFailingDiskWrites(): SharedPreferences {
         val saved = this
         val editorType = SharedPreferences.Editor::class.java
-        return Proxy.newProxyInstance(SharedPreferences::class.java.classLoader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+        val preferencesType = SharedPreferences::class.java
+        return Proxy.newProxyInstance(preferencesType.classLoader, arrayOf(preferencesType)) { _, method, args ->
             if (method.name != "edit") return@newProxyInstance method.invoke(saved, *args.orEmpty())
             val editor = saved.edit()
             Proxy.newProxyInstance(editorType.classLoader, arrayOf(editorType)) { proxy, call, callArgs ->
@@ -225,6 +228,22 @@ class EraseAllAppDataTest {
         assertTrue(outcome.everyAccountErased)
         assertEquals(listOf(LAST), outcome.cleanupUnfinished.map { it.label })
         assertTrue("an unconfirmed cleanup is shown before Android's data is cleared", clears.isEmpty())
+    }
+
+    @Test
+    fun anUnreadableFinalAccountListKeepsTheMarkForTheNextLaunch() {
+        accountListFailsAfterEveryWipe = true
+        val state = appState()
+
+        val clears = state.eraseAll()
+
+        assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
+        val outcome = state.eraseAllAppData.outcome!!
+        assertNull(outcome.accountsRemain)
+        assertTrue(outcome.kept.isEmpty())
+        assertFalse("an unconfirmed run never clears Android's data at once", outcome.everyAccountErased)
+        assertTrue(clears.isEmpty())
+        assertTrue("the next launch reads the list again and finishes", state.eraseAllFinishing)
     }
 
     @Test

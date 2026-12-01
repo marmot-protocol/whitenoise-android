@@ -170,21 +170,22 @@ internal fun launchEraseAllAppData(
     erase.running = true
     appState.wipeInProgress = true
     appState.launchMutation {
-        var everyAccountErased = false
+        var keepMark = false
         runAccountWipeMutation(
             onUnconfirmed = { error ->
                 Log.w("EraseAllAppData", "Erase outcome could not be confirmed: ${error.javaClass.simpleName}")
                 appState.present(R.string.toast_wipe_outcome_unconfirmed, copyable = true)
             },
             onFinished = {
-                // A run that kept an account must never clear Android's data later.
-                if (!everyAccountErased) appState.forgetEraseAllFinishing()
+                // A run that MDK confirms kept an account must never clear Android's data later. An unreadable final
+                // list keeps the mark, and the next launch reads the list again before it clears anything.
+                if (!keepMark) appState.forgetEraseAllFinishing()
                 appState.wipeInProgress = false
                 erase.running = false
             },
         ) {
             val outcome = eraseEveryAccount()
-            everyAccountErased = outcome?.everyAccountErased == true
+            keepMark = outcome != null && outcome.accountsRemain != true
             when {
                 outcome == null -> appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
                 outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> finishOrReport(appState, finish)
