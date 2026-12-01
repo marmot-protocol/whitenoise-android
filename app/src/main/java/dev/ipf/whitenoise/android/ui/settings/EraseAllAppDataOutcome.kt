@@ -66,10 +66,8 @@ internal fun EraseAllAppDataChrome(appState: WhiteNoiseAppState) {
     } else {
         EraseAllKeptAccountsSheet(
             outcome = outcome,
-            onRetry = {
-                erase.outcome = null
-                start()
-            },
+            // The sheet stays up until the credential is accepted and the retry starts, which clears the outcome.
+            onRetry = start,
             onDismiss = { erase.outcome = null },
         )
     }
@@ -101,7 +99,7 @@ internal fun EraseAllKeptAccountsSheet(
             accounts = outcome.kept + outcome.cleanupUnfinished,
         ) {
             WhiteNoiseButton(
-                onClick = { terminal.close(onRetry) },
+                onClick = onRetry,
                 modifier = Modifier.fillMaxWidth().testTag(ERASE_ALL_APP_DATA_RETRY_TAG),
             ) {
                 ProfileKeyActionLabel(stringResource(R.string.retry), R.drawable.ic_delete)

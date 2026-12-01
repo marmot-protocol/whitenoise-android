@@ -17,8 +17,8 @@ internal data class ErasedAccount(
     /** The account's wipe report, or null when its wipe failed before it could report. */
     val report: WipeReport?,
 ) {
-    /** Erased, but some relay or local cleanup stages did not finish. */
-    val cleanupUnfinished: Boolean get() = erased && report?.clean == false
+    /** Erased, but some relay or local cleanup stages did not finish, or its wipe ended without a report. */
+    val cleanupUnfinished: Boolean get() = erased && report?.clean != true
 }
 
 /** What one Erase all app data run did to each account MDK listed when it started. */
@@ -90,13 +90,14 @@ private suspend fun WhiteNoiseAppState.wipeAccountForErase(account: AccountSumma
 }
 
 /**
- * Whether a run that erased every account stopped before Android cleared the app's data, such as when the process
- * died while the outcome sheet was up. Android's clear removes this flag with everything else.
+ * Whether an erase run started and has not yet ended with an account kept, so a process that died once every account
+ * was gone, before Android cleared the app's data, finishes on the next launch. Android's clear removes this flag
+ * with everything else.
  */
 internal val WhiteNoiseAppState.eraseAllFinishing: Boolean
     get() = preferences.getBoolean(ERASE_ALL_FINISHING_KEY, false)
 
-/** Records that every account is gone, so a process that dies before Android's clear finishes it on next launch. */
+/** Records that an erase is under way, so a process that dies after the last wipe finishes it on next launch. */
 internal fun WhiteNoiseAppState.markEraseAllFinishing() {
     preferences.edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()
 }

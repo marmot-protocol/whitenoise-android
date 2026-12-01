@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.eraseEveryAccount
 import dev.ipf.whitenoise.android.state.finishErasingDevice
+import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.state.markEraseAllFinishing
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -115,7 +116,10 @@ internal fun EraseAllAppDataFlow(
     }
 }
 
-/** Whether App Lock is on, so erasing needs a fresh device-credential check first. */
+/**
+ * Whether App Lock is on, so erasing needs a fresh device-credential check first. App Lock without a screen lock is
+ * off in effect, as Privacy shows it, so the erase follows the same rule.
+ */
 internal val WhiteNoiseAppState.eraseNeedsAuthentication: Boolean
     get() = appLock.required && appLock.credentialAvailable
 
@@ -158,20 +162,25 @@ internal fun launchEraseAllAppData(
     erase.outcome = null
     erase.running = true
     appState.wipeInProgress = true
+    // Marked before the first wipe: a process that dies once the last account is gone finishes the clear at the
+    // next launch, and a launch that still finds an account drops the mark.
+    appState.markEraseAllFinishing()
     appState.launchMutation {
+        var everyAccountErased = false
         runAccountWipeMutation(
             onUnconfirmed = { error ->
                 Log.w("EraseAllAppData", "Erase outcome could not be confirmed: ${error.javaClass.simpleName}")
                 appState.present(R.string.toast_wipe_outcome_unconfirmed, copyable = true)
             },
             onFinished = {
+                // A run that kept an account must never clear Android's data later.
+                if (!everyAccountErased) appState.forgetEraseAllFinishing()
                 appState.wipeInProgress = false
                 erase.running = false
             },
         ) {
             val outcome = eraseEveryAccount()
-            // With every account gone the run must end in Android's clear, even after a process death.
-            if (outcome?.everyAccountErased == true) appState.markEraseAllFinishing()
+            everyAccountErased = outcome?.everyAccountErased == true
             when {
                 outcome == null -> appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
                 outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> finishOrReport(appState, finish)

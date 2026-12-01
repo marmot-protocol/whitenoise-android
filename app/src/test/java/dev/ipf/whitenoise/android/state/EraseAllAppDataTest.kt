@@ -47,7 +47,10 @@ class EraseAllAppDataTest {
     private val wiped = mutableListOf<String>()
     private val localCleanupFails = mutableSetOf<String>()
     private val relayCleanupFails = mutableSetOf<String>()
+    private val failsAfterRemoval = mutableSetOf<String>()
     private var accountListFails = false
+    private var state: WhiteNoiseAppState? = null
+    private val markedDuringWipe = mutableListOf<Boolean>()
 
     private fun account(label: String) =
         AccountSummaryFfi(
@@ -55,7 +58,8 @@ class EraseAllAppDataTest {
             accountIdHex = label.hashCode().toUInt().toString(16).padStart(64, '0'),
             localSigning = true,
             externalSigning = false,
-            signedOut = false,
+            // A saved, signed-out account keeps its keys and is erased like the rest.
+            signedOut = label == LAST,
             running = true,
             unlinked = false,
         )
@@ -70,8 +74,10 @@ class EraseAllAppDataTest {
                 "signOutAndWipe" -> {
                     val label = arguments?.firstOrNull() as String
                     wiped += label
+                    markedDuringWipe += state?.eraseAllFinishing == true
                     val completed = label !in localCleanupFails
                     if (completed) listed -= label
+                    check(label !in failsAfterRemoval) { "wipe failed after removal" }
                     WipeOutcomeFfi(
                         groupsLeft = 0u,
                         groupLeaveFailures = emptyList(),
@@ -110,6 +116,7 @@ class EraseAllAppDataTest {
             accounts = listed.map(::account),
             activeAccountRef = ACTIVE,
         ).also { state ->
+            this.state = state
             state.phase = AppPhase.Ready
             WhiteNoiseAppState::class.java
                 .getDeclaredField("marmotRuntime")
@@ -141,6 +148,7 @@ class EraseAllAppDataTest {
         val clears = state.eraseAll()
 
         assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
+        assertEquals("a process death mid-run still finishes the erase", listOf(true, true, true), markedDuringWipe)
         assertTrue(state.accounts.isEmpty())
         assertNull(state.activeAccountRef)
         assertEquals(AppPhase.Onboarding, state.phase)
@@ -183,6 +191,20 @@ class EraseAllAppDataTest {
     }
 
     @Test
+    fun anAccountRemovedByAWipeThatThrewIsReportedAsUnfinishedCleanup() {
+        failsAfterRemoval += LAST
+        val state = appState()
+
+        val clears = state.eraseAll()
+
+        assertTrue(state.accounts.isEmpty())
+        val outcome = state.eraseAllAppData.outcome!!
+        assertTrue(outcome.everyAccountErased)
+        assertEquals(listOf(LAST), outcome.cleanupUnfinished.map { it.label })
+        assertTrue("an unconfirmed cleanup is shown before Android's data is cleared", clears.isEmpty())
+    }
+
+    @Test
     fun anUnreadableAccountListWipesNothing() {
         accountListFails = true
         val state = appState()
@@ -191,6 +213,7 @@ class EraseAllAppDataTest {
 
         assertTrue(wiped.isEmpty())
         assertTrue(clears.isEmpty())
+        assertFalse(state.eraseAllFinishing)
         assertEquals(R.string.toast_couldnt_erase_all_app_data, (state.toast?.title as? AppText.Resource)?.resId)
         assertEquals(ACTIVE, state.activeAccountRef)
     }
