@@ -307,18 +307,19 @@ internal fun rememberConversationUnreadMentions(
                 documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
             }
     }
-    val unreadMentionMessageIdsState = remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache) {
-        derivedStateOf {
-            // Anchor on the UI read high-water mark. It advances immediately when
-            // the user visits a mention and when the visible row settles, so a
-            // recreated controller cannot briefly resurrect already-read mentions.
-            if (!initialTimelineAnchored || selfAccountIdHex.isNullOrBlank() || readAnchorMessageId == null) {
-                emptyList()
-            } else {
-                unreadReceivedMentionIds(controller.timeline, readAnchorMessageId, mentionsSelf)
+    val unreadMentionMessageIdsState =
+        remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache) {
+            derivedStateOf {
+                // Anchor on the UI read high-water mark. It advances immediately when
+                // the user visits a mention and when the visible row settles, so a
+                // recreated controller cannot briefly resurrect already-read mentions.
+                if (!initialTimelineAnchored || selfAccountIdHex.isNullOrBlank() || readAnchorMessageId == null) {
+                    emptyList()
+                } else {
+                    unreadReceivedMentionIds(controller.timeline, readAnchorMessageId, mentionsSelf)
+                }
             }
         }
-    }
     // #4030: MDK's entry count shows the control on the first frame; the loaded rows take over as they settle.
     val mentionSeed = rememberConversationMentionJumpSeed(entryUnreadSessionIdentity, entryRow)
     val mentionCoverage by remember(controller, mentionSeed) {
@@ -332,9 +333,10 @@ internal fun rememberConversationUnreadMentions(
         }
     }
     val unreadMentionMessageIds by unreadMentionMessageIdsState
-    val unreadMentionCountState = remember(mentionSeed) {
-        derivedStateOf { mentionSeed.count(unreadMentionMessageIds, mentionCoverage) }
-    }
+    val unreadMentionCountState =
+        remember(mentionSeed) {
+            derivedStateOf { mentionSeed.count(unreadMentionMessageIds, mentionCoverage) }
+        }
     LaunchedEffect(mentionSeed) {
         snapshotFlow { Triple(controller.timeline, readAnchorMessageId, mentionCoverage) }
             .collect { (rows, anchor, coverage) -> mentionSeed.observe(rows, anchor, coverage, mentionsSelf) }

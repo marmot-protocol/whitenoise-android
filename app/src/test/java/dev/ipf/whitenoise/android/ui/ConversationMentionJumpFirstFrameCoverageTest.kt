@@ -86,6 +86,7 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         mentionNodes().assertCountEquals(0)
     }
 
+    /** The screen gives the mention projection its entry session and row, then displays its count. */
     @Test
     fun conversationScreenSeedsTheControlFromTheEntryRow() {
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
