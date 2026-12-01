@@ -1,0 +1,250 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Synthetic gravity traces at the production 40 ms sampling period. Pitch is the angle in the device's y–z plane
+ * (0° upright portrait, 90° face up, 180° inverted portrait facing away); roll tilts gravity onto the x axis.
+ */
+class FlipToShowQrClassifierTest {
+    @Test fun deliberateForwardFlipsFireOnceAfterTheDwell() {
+        for (turnMillis in listOf(250L, 400L, 700L, 1_100L)) {
+            for (startPitch in listOf(0f, 25f, 50f)) {
+                val trace =
+                    Trace()
+                        .hold(startPitch, 400)
+                        .turn(startPitch, 180f, turnMillis)
+                        .hold(180f, 600)
+                val fired = trace.fireTimes()
+                assertEquals("turn=$turnMillis start=$startPitch", 1, fired.size)
+                val heldAt = trace.firstInvertedMillis()
+                assertTrue("fired before dwell: $fired vs $heldAt", fired.single() - heldAt >= 200)
+                assertTrue("QR later than 500 ms after the held pose", fired.single() - heldAt <= 500)
+            }
+        }
+    }
+
+    @Test fun naturalJitterRollAndAnImperfectEndPoseStillFire() {
+        repeat(20) { seed ->
+            val random = Random(seed)
+            val trace =
+                Trace(noiseDegrees = 3f, random = random)
+                    .hold(35f, 300, roll = 8f)
+                    .turn(35f, 160f + random.nextFloat() * 35f, 350L + random.nextLong(500L), roll = 12f)
+                    .holdCurrent(500, roll = 10f)
+            assertEquals("seed $seed", 1, trace.fireTimes().size)
+        }
+    }
+
+    @Test fun reverseFlipThroughFaceDownNeverFires() {
+        val trace = Trace().hold(20f, 300).turn(20f, -180f, 600).hold(-180f, 800)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
+    @Test fun sidewaysTurnIntoUpsideDownNeverFires() {
+        // Rolling onto the side and over keeps the y–z pitch meaningless; the sideways limit rejects it.
+        val trace = Trace().hold(10f, 300).turn(10f, 10f, 300, rollTo = 90f).rollTurn(90f, 180f, 10f, 300).hold(180f, 800)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
+    @Test fun shakingWalkingAndHandlingNeverFire() {
+        val shake = Trace(noiseDegrees = 4f).oscillate(center = 30f, amplitude = 35f, periodMillis = 300, durationMillis = 3_000)
+        val walk = Trace(noiseDegrees = 2f).oscillate(center = 20f, amplitude = 8f, periodMillis = 550, durationMillis = 5_000, roll = 6f)
+        val pickUp = Trace().hold(90f, 500).turn(90f, 30f, 600).hold(30f, 800)
+        val putDownFaceUp = Trace().hold(30f, 500).turn(30f, 90f, 500).hold(90f, 1_500)
+        // Laying it face down by tipping forward passes inverted without holding still there.
+        val putDownFaceDown = Trace().hold(30f, 500).turn(30f, 270f, 1_200).hold(270f, 1_500)
+        for ((name, trace) in listOf("shake" to shake, "walk" to walk, "pick up" to pickUp, "face up" to putDownFaceUp, "face down" to putDownFaceDown)) {
+            assertTrue(name, trace.fireTimes().isEmpty())
+        }
+    }
+
+    @Test fun turningOnThroughInvertedWithoutSettlingNeverFires() {
+        // Tipping on to lay the phone face down: a steady turn passes the inverted range without stopping there.
+        for (degreesPerSecond in listOf(60, 70, 90, 120, 200)) {
+            val millis = 250L * 1_000 / degreesPerSecond
+            val trace = Trace().hold(20f, 300).turn(20f, 270f, millis).hold(270f, 1_000)
+            assertTrue("$degreesPerSecond°/s", trace.fireTimes().isEmpty())
+        }
+        // Slowing to 35°/s through the inverted range is still a turn, not a hold.
+        val slowing = Trace().hold(20f, 300).turn(20f, 148f, 1_280).turn(148f, 155f, 200).turn(155f, 270f, 1_000)
+        assertTrue("slowing", slowing.fireTimes().isEmpty())
+    }
+
+    @Test fun theTurnDeadlineAppliesToTheFirstInvertedSample() {
+        fun reachInvertedAfter(millis: Long) = Trace().hold(20f, 300).turn(20f, 60f, 160).turn(60f, 140f, millis).hold(150f, 600)
+        assertEquals("1,440 ms", 1, reachInvertedAfter(1_400).fireTimes().size)
+        assertTrue("1,520 ms", reachInvertedAfter(1_480).fireTimes().isEmpty())
+    }
+
+    @Test fun startingInvertedNeedsUprightBeforeAFlipCounts() {
+        assertTrue(Trace().hold(180f, 2_000).fireTimes().isEmpty())
+        val rearmed = Trace().hold(180f, 1_000).turn(180f, 30f, 600).hold(30f, 300).turn(30f, 180f, 500).hold(180f, 400)
+        assertEquals(1, rearmed.fireTimes().size)
+    }
+
+    @Test fun holdingAfterFiringNeedsUprightBeforeFiringAgain() {
+        val trace =
+            Trace()
+                .hold(20f, 300)
+                .turn(20f, 180f, 500)
+                .hold(180f, 3_000)
+                .turn(180f, 100f, 300)
+                .turn(100f, 180f, 300)
+                .hold(180f, 600)
+        assertEquals(1, trace.fireTimes().size)
+        val again = trace.turn(180f, 20f, 500).hold(20f, 300).turn(20f, 180f, 500).hold(180f, 600)
+        assertEquals(2, again.fireTimes().size)
+    }
+
+    @Test fun tooSlowTooShortOrInterruptedAttemptsDoNotFire() {
+        val slow = Trace().hold(20f, 300).turn(20f, 180f, 3_500).hold(180f, 800)
+        val brief = Trace().hold(20f, 300).turn(20f, 180f, 400).hold(180f, 120).turn(180f, 30f, 400).hold(30f, 400)
+        val gap = Trace().hold(20f, 300).turn(20f, 100f, 250).skip(400).turn(100f, 180f, 250).hold(180f, 800)
+        val overshoot = Trace().hold(20f, 300).turn(20f, 240f, 600).hold(240f, 800)
+        assertTrue("slow", slow.fireTimes().isEmpty())
+        assertTrue("brief", brief.fireTimes().isEmpty())
+        assertTrue("gap", gap.fireTimes().isEmpty())
+        assertTrue("overshoot", overshoot.fireTimes().isEmpty())
+        // An instant jump from upright to inverted has no observable direction.
+        assertTrue("jump", Trace().hold(20f, 300).hold(180f, 800).fireTimes().isEmpty())
+    }
+
+    @Test fun resetDropsAHalfFinishedFlip() {
+        val classifier = FlipToShowQrClassifier()
+        val first = Trace().hold(20f, 300).turn(20f, 150f, 400)
+        first.samples.forEach { classifier.onSample(it.nanos, it.x, it.y, it.z) }
+        classifier.reset()
+        val rest = Trace(startMillis = first.endMillis + 40).hold(180f, 800)
+        assertTrue(rest.samples.none { classifier.onSample(it.nanos, it.x, it.y, it.z) })
+    }
+
+    @Test fun nonGravityReadingsClearTheCandidate() {
+        val classifier = FlipToShowQrClassifier()
+        val start = Trace().hold(20f, 300).turn(20f, 150f, 300)
+        start.samples.forEach { classifier.onSample(it.nanos, it.x, it.y, it.z) }
+        classifier.onSample((start.endMillis + 40) * 1_000_000L, 0f, 0.5f, 0.5f)
+        val rest = Trace(startMillis = start.endMillis + 80).hold(180f, 800)
+        assertTrue(rest.samples.none { classifier.onSample(it.nanos, it.x, it.y, it.z) })
+    }
+
+    private data class Sample(
+        val millis: Long,
+        val x: Float,
+        val y: Float,
+        val z: Float,
+        val pitch: Float,
+    ) {
+        val nanos get() = millis * 1_000_000L
+    }
+
+    /** Builds a sampled trace from poses and linear movements between them. */
+    private class Trace(
+        private val noiseDegrees: Float = 0f,
+        private val random: Random = Random(0),
+        startMillis: Long = 1_000L,
+    ) {
+        val samples = mutableListOf<Sample>()
+        private var now = startMillis
+        private var lastPitch = 0f
+        private var lastRoll = 0f
+        val endMillis get() = now - STEP
+
+        fun hold(
+            pitch: Float,
+            millis: Long,
+            roll: Float = 0f,
+        ) = apply { repeatFor(millis) { add(pitch, roll) } }
+
+        fun holdCurrent(
+            millis: Long,
+            roll: Float = 0f,
+        ) = hold(lastPitch, millis, roll)
+
+        fun turn(
+            from: Float,
+            to: Float,
+            millis: Long,
+            roll: Float = 0f,
+            rollTo: Float = roll,
+        ) = apply {
+            val steps = (millis / STEP).coerceAtLeast(1)
+            for (i in 1..steps) {
+                val f = i.toFloat() / steps
+                add(from + (to - from) * f, roll + (rollTo - roll) * f)
+            }
+        }
+
+        /** Turns about the device's y axis: sideways onto the edge and over. */
+        fun rollTurn(
+            fromRoll: Float,
+            toRoll: Float,
+            pitch: Float,
+            millis: Long,
+        ) = apply {
+            val steps = (millis / STEP).coerceAtLeast(1)
+            for (i in 1..steps) add(pitch, fromRoll + (toRoll - fromRoll) * i / steps)
+        }
+
+        fun oscillate(
+            center: Float,
+            amplitude: Float,
+            periodMillis: Long,
+            durationMillis: Long,
+            roll: Float = 0f,
+        ) = apply {
+            val start = now
+            repeatFor(durationMillis) {
+                val phase = 2 * Math.PI * (now - start) / periodMillis
+                add(center + amplitude * sin(phase).toFloat(), roll * cos(phase).toFloat())
+            }
+        }
+
+        fun skip(millis: Long) = apply { now += millis }
+
+        fun fireTimes(): List<Long> {
+            val classifier = FlipToShowQrClassifier()
+            return samples.filter { classifier.onSample(it.nanos, it.x, it.y, it.z) }.map { it.millis }
+        }
+
+        fun firstInvertedMillis(): Long = samples.first { it.pitch >= 145f }.millis
+
+        private fun repeatFor(
+            millis: Long,
+            block: () -> Unit,
+        ) {
+            repeat((millis / STEP).toInt().coerceAtLeast(1)) { block() }
+        }
+
+        private fun add(
+            pitch: Float,
+            roll: Float,
+        ) {
+            val p = Math.toRadians((pitch + jitter()).toDouble())
+            val r = Math.toRadians((roll + jitter()).toDouble())
+            samples +=
+                Sample(
+                    millis = now,
+                    x = (G * sin(r)).toFloat(),
+                    y = (G * cos(r) * cos(p)).toFloat(),
+                    z = (G * cos(r) * sin(p)).toFloat(),
+                    pitch = pitch,
+                )
+            lastPitch = pitch
+            lastRoll = roll
+            now += STEP
+        }
+
+        private fun jitter(): Float = if (noiseDegrees == 0f) 0f else (random.nextFloat() * 2 - 1) * noiseDegrees
+
+        private companion object {
+            const val STEP = 40L
+            const val G = 9.81
+        }
+    }
+}

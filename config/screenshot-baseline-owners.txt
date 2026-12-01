@@ -213,6 +213,7 @@
 *.GestureSettingsScreenTest.amoled
 *.GestureSettingsScreenTest.largeRtl
 *.GestureSettingsScreenTest.configured
+*.GestureSettingsScreenTest.flipToShowQrSettingIsUnavailableWithoutAGravitySensor
 
 # Current chat swipe cues.
 *.ChatRowPortGestureTest.readCueDark

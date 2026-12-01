@@ -1835,6 +1835,7 @@ internal fun MainShell(
                                     chatsActive = chatsActive,
                                     onFirstRunHelp = { support -> openSettingsAt(firstRunHelpDetail(support)) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
+                                    onFlipToShowQr = { openSettingsAt(SettingsDetail.ShareConnect) },
                                     onOpenSettings = {
                                         firstRunHelpRoot = null
                                         pendingConversationOpen = null

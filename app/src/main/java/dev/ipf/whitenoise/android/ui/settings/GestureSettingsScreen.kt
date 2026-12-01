@@ -6,9 +6,11 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -20,6 +22,7 @@ import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.SwipePreferenceState
 import dev.ipf.whitenoise.android.state.SwipePreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.hasFlipToShowQrSensor
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -33,24 +36,30 @@ internal fun GestureSettingsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val flipSupported = remember(context) { context.hasFlipToShowQrSensor() }
     GestureSettingsContent(
         appState.swipePreferences.state,
         appState.swipePreferences::set,
         appState.swipePreferences::reset,
         onBack,
         appState.swipePreferences::setPullUnread,
+        flipToShowQrSupported = flipSupported,
+        onFlipToShowQrChange = appState.swipePreferences::setFlipToShowQr,
     )
 }
 
 /** The stateless settings body exposes the currently effective default and physical-direction choices. */
 @Composable
-@Suppress("LongMethod") // Two bounded settings groups and their choice dialog.
+@Suppress("LongMethod") // Bounded settings groups and their choice dialog.
 internal fun GestureSettingsContent(
     state: SwipePreferenceState,
     onChange: (SwipeBinding, SwipeAction) -> Unit,
     onReset: () -> Unit,
     onBack: () -> Unit,
     onPullUnreadChange: (Boolean) -> Unit = {},
+    flipToShowQrSupported: Boolean = true,
+    onFlipToShowQrChange: (Boolean) -> Unit = {},
 ) {
     var picker by rememberSaveable { mutableStateOf<SwipeBinding?>(null) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -133,6 +142,26 @@ internal fun GestureSettingsContent(
                             modifier = Modifier.testTag("gestures.pull_unread"),
                             explanation = stringResource(R.string.explanation_gestures_pull_unread),
                             leading = { SettingsLeadingIcon(R.drawable.ic_mark_chat_unread) },
+                        )
+                    }
+                    row("flip_to_show_qr") { context ->
+                        SettingsSwitch(
+                            context,
+                            stringResource(R.string.flip_to_show_qr_setting),
+                            state.flipToShowQr && flipToShowQrSupported,
+                            onFlipToShowQrChange,
+                            modifier = Modifier.testTag("gestures.flip_to_show_qr"),
+                            explanation = stringResource(R.string.explanation_gestures_flip_to_show_qr),
+                            subtitle =
+                                stringResource(
+                                    if (flipToShowQrSupported) {
+                                        R.string.flip_to_show_qr_detail
+                                    } else {
+                                        R.string.flip_to_show_qr_unavailable
+                                    },
+                                ),
+                            enabled = flipToShowQrSupported,
+                            leading = { SettingsLeadingIcon(R.drawable.ic_settings_qr_code_2) },
                         )
                     }
                 }

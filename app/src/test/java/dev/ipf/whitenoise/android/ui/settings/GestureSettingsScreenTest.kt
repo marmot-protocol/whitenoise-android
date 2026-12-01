@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -85,6 +87,43 @@ class GestureSettingsScreenTest {
         }
         rule.onNodeWithTag("gestures.pull_unread").performScrollTo().performClick()
         assertEquals(false, enabled)
+    }
+
+    @Test fun flipToShowQrSettingIsAnOptIn() {
+        var enabled = false
+        rule.setContent {
+            WhiteNoiseTheme {
+                GestureSettingsContent(
+                    SwipePreferenceState(),
+                    { _, _ -> },
+                    {},
+                    {},
+                    onFlipToShowQrChange = { enabled = it },
+                )
+            }
+        }
+        rule.onNodeWithTag("gestures.flip_to_show_qr").performScrollTo().assertIsOff().performClick()
+        assertEquals(true, enabled)
+    }
+
+    @Test fun flipToShowQrSettingIsUnavailableWithoutAGravitySensor() {
+        var changes = 0
+        rule.setContent {
+            WhiteNoiseTheme {
+                GestureSettingsContent(
+                    SwipePreferenceState(flipToShowQr = true),
+                    { _, _ -> },
+                    {},
+                    {},
+                    flipToShowQrSupported = false,
+                    onFlipToShowQrChange = { changes++ },
+                )
+            }
+        }
+        rule.onNodeWithTag("gestures.flip_to_show_qr").performScrollTo().assertIsNotEnabled().assertIsOff()
+        rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_flip_unavailable.png")
+        rule.onNodeWithTag("gestures.flip_to_show_qr").performClick()
+        assertEquals(0, changes)
     }
 
     /** Mounts the stateless settings screen under controlled theme, direction, text scale and binding state. */

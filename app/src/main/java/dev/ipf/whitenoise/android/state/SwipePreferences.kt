@@ -18,6 +18,8 @@ internal data class SwipePreferenceState(
     val chatLeft: SwipeAction = SwipeAction.Off,
     val chatRight: SwipeAction = SwipeAction.Off,
     val pullUnread: Boolean = true,
+    /** Opt-in until the forward flip is qualified on more devices (#4413). */
+    val flipToShowQr: Boolean = false,
 ) {
     /** Returns the stored choice, before resolving the mirrored default. */
     fun choice(binding: SwipeBinding): SwipeAction =
@@ -63,6 +65,12 @@ internal class SwipePreferences(
         state = read()
     }
 
+    /** Persists the opt-in for opening the profile QR with a forward flip on Chats. */
+    fun setFlipToShowQr(enabled: Boolean) {
+        preferences.edit().putBoolean(FLIP_TO_SHOW_QR_KEY, enabled).apply()
+        state = read()
+    }
+
     /** Removes only these gesture preferences and restores upgrade-compatible behavior. */
     fun reset() {
         preferences
@@ -70,6 +78,7 @@ internal class SwipePreferences(
             .also { edit ->
                 SwipeBinding.entries.forEach { edit.remove(key(it)) }
                 edit.remove("pull_unread")
+                edit.remove(FLIP_TO_SHOW_QR_KEY)
             }.apply()
         state = SwipePreferenceState()
     }
@@ -87,10 +96,13 @@ internal class SwipePreferences(
             value(SwipeBinding.ChatLeft),
             value(SwipeBinding.ChatRight),
             runCatching { preferences.getBoolean("pull_unread", true) }.getOrDefault(true),
+            runCatching { preferences.getBoolean(FLIP_TO_SHOW_QR_KEY, false) }.getOrDefault(false),
         )
     }
 
     companion object {
+        private const val FLIP_TO_SHOW_QR_KEY = "flip_to_show_qr"
+
         /** Message and conversation choices remain separate; destructive chat commands are excluded. */
         fun choices(binding: SwipeBinding): List<SwipeAction> =
             when (binding) {
