@@ -21,7 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
-import dev.ipf.whitenoise.android.media.sandbox.IsolatedAnimationSession
+import dev.ipf.whitenoise.android.media.sandbox.processAnimationAdmission
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isConversationReadVisible
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -116,7 +116,7 @@ internal fun InlineAttachmentImage(
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
     decode: suspend (ByteArray) -> Drawable? = ::decodeInlineAttachmentAnimation,
-    admissionChanges: StateFlow<Long> = IsolatedAnimationSession.admissionAvailability,
+    admissionChanges: StateFlow<Long> = processAnimationAdmission.availabilityGeneration,
 ) {
     if (!still.animationDeferred || source == null) {
         Image(still.toImageBitmap(), contentDescription, modifier, contentScale = contentScale)

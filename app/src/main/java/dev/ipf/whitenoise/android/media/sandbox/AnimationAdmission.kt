@@ -312,3 +312,9 @@ internal class AnimationAdmission(
             }
     }
 }
+
+/**
+ * The process's single worker admission. Only [IsolatedAnimationSession] acquires or releases it; other callers
+ * only observe [AnimationAdmission.availabilityGeneration], which also changes on confirmed death of a closed worker.
+ */
+internal val processAnimationAdmission = AnimationAdmission()
