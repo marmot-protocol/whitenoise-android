@@ -101,7 +101,7 @@ private fun LinkedDevicesPages(
                         reviewingSlot = page.reviewingSlot
                         repairing = page.repairing
                     },
-                onShowChatSyncInfo = rememberLinkedDevicesChatSyncInfo(controller.accountRef, management),
+                onShowChatSyncInfo = rememberLinkedDevicesChatSyncInfo(appState, management),
                 health =
                     linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
                         .copy(

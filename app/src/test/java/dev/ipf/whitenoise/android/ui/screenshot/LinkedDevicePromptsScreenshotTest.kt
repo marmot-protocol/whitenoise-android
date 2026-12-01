@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesReasonFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
@@ -153,12 +156,18 @@ class LinkedDevicePromptsScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/account_devices_ready_amoled_rtl_large_font.png")
     }
 
-    /** The explanation on a device with chats closed to linked devices leads with their count. */
+    /** The Devices sheet names the affected chats and shows each meaningfully different reason. */
     @Test
     fun chatSyncInfoWithClosedChatsLight() {
-        showSheet(Look(), closedChats = 4)
+        showSheet(Look(), closedChats = AFFECTED_CHATS.size, affectedChats = AFFECTED_CHATS)
         compose.onNodeWithText("Chats not syncing").assertExists()
-        compose.onNodeWithText("4 chats on this device can’t add linked devices yet.").assertExists()
+        compose.onNodeWithText("3 chats on this device can’t add linked devices yet.").assertExists()
+        compose.onNodeWithText("Family").assertExists()
+        compose.onNodeWithText("Linked devices can't join yet because someone in this chat uses an app that needs an update.").assertExists()
+        compose.onNodeWithText("Weekend plans").assertExists()
+        compose.onNodeWithText("No relays are configured for this chat.").assertExists()
+        compose.onNodeWithText("Book club").assertExists()
+        compose.onNodeWithText("Linked devices can't join yet because an account has too many devices in this chat.").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_closed_light.png")
     }
 
@@ -174,7 +183,7 @@ class LinkedDevicePromptsScreenshotTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
     fun chatSyncInfoAmoledRtlLargeFont() {
-        showSheet(Look(dark = true, amoled = true, rtl = true), closedChats = 2)
+        showSheet(Look(dark = true, amoled = true, rtl = true), closedChats = AFFECTED_CHATS.size, affectedChats = AFFECTED_CHATS)
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_amoled_rtl_large_font.png")
     }
 
@@ -223,10 +232,18 @@ class LinkedDevicePromptsScreenshotTest {
     private fun showSheet(
         look: Look,
         closedChats: Int,
+        affectedChats: List<ChatClosedToLinkedDevicesFfi> = emptyList(),
     ) {
         show(look) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column { LinkedDevicesChatSyncInfo(closedChats, onDismiss = {}) }
+                Column {
+                    LinkedDevicesChatSyncInfo(
+                        closedChats = closedChats,
+                        onDismiss = {},
+                        affectedChats = affectedChats,
+                        chatTitle = CHAT_TITLES::get,
+                    )
+                }
             }
         }
     }
@@ -245,5 +262,27 @@ class LinkedDevicePromptsScreenshotTest {
                 WhiteNoiseTheme(darkTheme = look.dark, amoled = look.amoled, content = content)
             }
         }
+    }
+
+    private companion object {
+        val CHAT_TITLES = mapOf("family" to "Family", "weekend" to "Weekend plans", "books" to "Book club")
+        val AFFECTED_CHATS =
+            listOf(
+                ChatClosedToLinkedDevicesFfi(
+                    "family",
+                    ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF,
+                    AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                ),
+                ChatClosedToLinkedDevicesFfi(
+                    "weekend",
+                    ChatClosedToLinkedDevicesReasonFfi.CHAT_RELAYS,
+                    AccountDevicesActivationFfi.ALREADY_ENABLED,
+                ),
+                ChatClosedToLinkedDevicesFfi(
+                    "books",
+                    ChatClosedToLinkedDevicesReasonFfi.DEVICE_LIMIT_REACHED,
+                    AccountDevicesActivationFfi.ALREADY_ENABLED,
+                ),
+            )
     }
 }
