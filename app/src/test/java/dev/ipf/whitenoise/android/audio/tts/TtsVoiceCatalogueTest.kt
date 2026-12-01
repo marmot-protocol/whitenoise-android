@@ -136,36 +136,18 @@ class TtsVoiceCatalogueTest {
     }
 
     /**
-     * A catalogue read that never returns is abandoned after its bound: that check yields no catalogue, and the next
-     * check reads a fresh connection instead of queueing behind the stuck one.
+     * A started connection whose read answers nothing, as a connection Android has disconnected does, is replaced at
+     * the next check rather than kept and refusing every later sentence.
      */
     @Test
-    fun stuckReadIsAbandonedAndTheNextCheckReconnects() {
-        val stuck = CountDownLatch(1)
-        val closer = Executors.newSingleThreadExecutor()
-        val catalogue =
-            ConnectedTtsVoiceCatalogue(
-                context,
-                factory,
-                "engine.a",
-                fallbackEngines = { fallbackEngines },
-                readTimeoutMs = 50,
-                closeOn = closer,
-            )
-        connections.single().readGate = stuck
-        val checks = Executors.newSingleThreadExecutor()
-        try {
-            val first = checks.submit<TtsVoiceRead> { catalogue.read() }
-            assertSame(TtsVoiceRead.Unreadable, first.get(2, TimeUnit.SECONDS))
+    fun connectionThatAnswersNothingIsReplacedAtTheNextCheck() {
+        val catalogue = catalogue()
+        connections.single().answersNothing = true
+        assertSame(TtsVoiceRead.Unreadable, catalogue.read())
 
-            val next = checks.submit<TtsVoiceRead> { catalogue.read() }.get(2, TimeUnit.SECONDS)
-            assertEquals(listOf(offlineVoice), next.listed())
-            assertEquals(2, connections.size)
-        } finally {
-            stuck.countDown()
-            checks.shutdownNow()
-            closer.shutdown()
-        }
+        assertEquals(listOf(offlineVoice), catalogue.read().listed())
+        assertEquals(2, connections.size)
+        assertTrue("the connection that answered nothing is closed", connections.first().shutDown)
     }
 
     /** A released connection is never read again. */
@@ -318,13 +300,17 @@ class TtsVoiceCatalogueTest {
         val readStarted = CountDownLatch(1)
         val closed = CountDownLatch(1)
 
+        /** When set, each read answers null, as Android does once a connection is lost. */
+        @Volatile
+        var answersNothing = false
+
         /** Counts the catalogue read, holding the connection on [readGate]. */
-        override fun getVoices(): MutableSet<Voice> =
+        override fun getVoices(): MutableSet<Voice>? =
             synchronized(this) {
                 reads++
                 readStarted.countDown()
                 readGate?.await(5, TimeUnit.SECONDS)
-                mutableSetOf(offlineVoice)
+                if (answersNothing) null else mutableSetOf(offlineVoice)
             }
 
         /** Records the shutdown without a framework connection, once no read holds the connection. */
