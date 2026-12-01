@@ -125,13 +125,13 @@ internal class MessageBubbleSurfaceState(
     var messageReports by mutableStateOf<List<ContentReportFfi>?>(null)
     var reportsRevision by mutableIntStateOf(0)
 
-    /** Closes the report sheet. A group report already sent is remembered, so reopening offers only the team copy. */
     /** Opens the reactor sheet on [emoji]'s filter, or on All for a combined or overflow control. */
     fun openReactionDetails(emoji: String?) {
         reactionSheetEmoji = emoji
         reactionSheetOpen = true
     }
 
+    /** Closes the report sheet. A group report already sent is remembered, so reopening offers only the team copy. */
     fun closeReport() {
         reportSheetOpen = false
         reportSheetGeneration += 1
