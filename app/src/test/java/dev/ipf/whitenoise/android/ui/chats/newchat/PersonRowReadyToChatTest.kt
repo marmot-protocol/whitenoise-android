@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -11,18 +13,26 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.IdentityName
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
-import dev.ipf.whitenoise.android.ui.common.READY_TO_CHAT_LABEL_TEST_TAG
+import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
+import dev.ipf.whitenoise.android.ui.common.READY_TO_CHAT_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.ReadyPeople
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,8 +40,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A person row shows Ready to chat only for a follow MDK reports ready, as visible text read with the row, and keeps it
- * apart from the followed badge's `You follow` state.
+ * A person row shows the Ready to chat icon only for a follow MDK reports ready, read with the row, and keeps it apart
+ * from the followed badge's `You follow` state. The icon sits at the end of the name line, so a row or a profile name
+ * keeps its height with or without it, and a long row name is shortened to make room.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -41,8 +52,9 @@ class PersonRowReadyToChatTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /** The row announces readiness and following independently. */
     @Test
-    fun onlyTheReadyFollowCarriesTheLabelAndFollowedStaysSeparate() {
+    fun onlyTheReadyFollowCarriesTheIconAndFollowedStaysSeparate() {
         val followedLabel = context.getString(R.string.user_search_you_follow)
         val readyLabel = context.getString(R.string.friends_on_marmot_ready_label)
         composeRule.setContent {
@@ -63,17 +75,18 @@ class PersonRowReadyToChatTest {
 
         composeRule
             .onNodeWithTag(READY_ROW)
-            .assert(hasText(readyLabel))
+            .assert(hasContentDescription(readyLabel))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, followedLabel))
         composeRule
             .onNodeWithTag(UNAVAILABLE_ROW)
-            .assert(!hasText(readyLabel))
+            .assert(!hasContentDescription(readyLabel))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, followedLabel))
         composeRule
-            .onAllNodes(hasTestTag(READY_TO_CHAT_LABEL_TEST_TAG), useUnmergedTree = true)
+            .onAllNodes(hasTestTag(READY_TO_CHAT_TEST_TAG), useUnmergedTree = true)
             .assertCountEquals(1)
     }
 
+    /** Readiness text never announces that the viewer follows someone. */
     @Test
     fun aReadyPersonTheAccountDoesNotFollowHasNoFollowedState() {
         val readyLabel = context.getString(R.string.friends_on_marmot_ready_label)
@@ -89,10 +102,63 @@ class PersonRowReadyToChatTest {
 
         composeRule
             .onNodeWithTag(READY_ROW)
-            .assert(hasText(readyLabel))
+            .assert(hasContentDescription(readyLabel))
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
+    /** At large font scale on a narrow screen, the icon stays beside a long name. */
+    @Test
+    fun theIconKeepsTheRowHeight() {
+        composeRule.setContent {
+            WhiteNoiseTheme(fontScale = LARGEST_FONT_SCALE) {
+                Surface {
+                    CompositionLocalProvider(LocalReadyPeople provides ReadyPeople.of(listOf(READY_HEX), null)) {
+                        Column(Modifier.width(288.dp)) {
+                            row(LONG_NAME, READY_HEX, READY_ROW)
+                            row(LONG_NAME, UNAVAILABLE_HEX, UNAVAILABLE_ROW)
+                        }
+                    }
+                }
+            }
+        }
+
+        val readyRow = composeRule.onNodeWithTag(READY_ROW).getBoundsInRoot()
+        val plainRow = composeRule.onNodeWithTag(UNAVAILABLE_ROW).getBoundsInRoot()
+        assertEquals(plainRow.height, readyRow.height)
+        val icon = composeRule.onNodeWithTag(READY_TO_CHAT_TEST_TAG, useUnmergedTree = true).getBoundsInRoot()
+        val readyName =
+            composeRule
+                .onNode(hasText(LONG_NAME) and hasAnyAncestor(hasTestTag(READY_ROW)), useUnmergedTree = true)
+                .getBoundsInRoot()
+        assertTrue("The icon follows the title", icon.left >= readyName.right && icon.width > 0.dp)
+        assertEquals((readyName.top + readyName.bottom).value, (icon.top + icon.bottom).value, 2f)
+    }
+
+    /** A wrapped profile name keeps its line count as readiness changes. */
+    @Test
+    fun theIconKeepsTheProfileNameHeight() {
+        composeRule.setContent {
+            WhiteNoiseTheme(fontScale = LARGEST_FONT_SCALE) {
+                Surface {
+                    Column(Modifier.width(288.dp)) {
+                        listOf(true, false).forEach { ready ->
+                            NameWithReadyToChat(
+                                ready,
+                                MaterialTheme.typography.headlineSmall,
+                                centered = true,
+                            ) { IdentityName(PROFILE_NAME, it.testTag("profile-name-$ready"), maxLines = Int.MAX_VALUE) }
+                        }
+                    }
+                }
+            }
+        }
+
+        val ready = composeRule.onNodeWithTag("profile-name-true", useUnmergedTree = true).getBoundsInRoot()
+        val plain = composeRule.onNodeWithTag("profile-name-false", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(plain.height, ready.height)
+    }
+
+    /** Renders the production recipient row with neither a subtitle nor a trailing control. */
     @Composable
     private fun row(
         title: String,
@@ -114,5 +180,8 @@ class PersonRowReadyToChatTest {
         const val UNAVAILABLE_ROW = "unavailable-row"
         val READY_HEX = "aa".repeat(32)
         val UNAVAILABLE_HEX = "bb".repeat(32)
+        val LONG_NAME = "Alexandria Montgomery-Featherstonehaugh of the Northern Reaches"
+        const val PROFILE_NAME = "Alexandria Montgomery"
+        const val LARGEST_FONT_SCALE = 2f
     }
 }

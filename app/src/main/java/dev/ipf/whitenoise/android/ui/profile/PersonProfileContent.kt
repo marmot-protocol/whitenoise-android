@@ -54,7 +54,8 @@ import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityName
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
-import dev.ipf.whitenoise.android.ui.common.ReadyToChatLabel
+import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
+import dev.ipf.whitenoise.android.ui.common.ReadyToChatIcon
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
@@ -370,10 +371,7 @@ private fun PersonProfileIdentity(
         },
     ) {
         val keyShown = person.publicKey.isNotBlank()
-        PersonProfileNames(person, keyShown)
-        if (!person.self && LocalReadyPeople.current.contains(person.seed)) {
-            ReadyToChatLabel()
-        }
+        PersonProfileNames(person, keyShown, ready = !person.self && LocalReadyPeople.current.contains(person.seed))
         person.about?.let { about ->
             Surface(
                 Modifier.fillMaxWidth().testTag("person_profile.about"),
@@ -445,11 +443,13 @@ private fun PersonProfileIdentity(
 private fun PersonProfileNames(
     person: PersonProfilePresentation,
     keyShown: Boolean,
+    ready: Boolean,
 ) {
     if (person.titleIsPublicKey && keyShown) {
         val heading = stringResource(R.string.profile)
-        // Nonzero width keeps the heading's bounds visible to TalkBack's heading navigation.
-        Spacer(
+        // Nonzero width keeps the heading's bounds visible to TalkBack's heading navigation; a ready person's icon sits
+        // inside that same space, so it never adds height.
+        Box(
             Modifier
                 .fillMaxWidth()
                 .height(WhiteNoiseSpacing.FormField)
@@ -458,9 +458,14 @@ private fun PersonProfileNames(
                     heading()
                     contentDescription = heading
                 },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            if (ready) ReadyToChatIcon(WhiteNoiseSpacing.FormField)
+        }
     } else {
-        IdentityName(person.title, Modifier.testTag("person_profile.name"), maxLines = Int.MAX_VALUE)
+        NameWithReadyToChat(ready, MaterialTheme.typography.headlineSmall, centered = true) {
+            IdentityName(person.title, it.testTag("person_profile.name"), maxLines = Int.MAX_VALUE)
+        }
     }
     if (person.title != person.publishedName && !(person.publishedNameIsPublicKey && keyShown)) {
         EmojiLabel(

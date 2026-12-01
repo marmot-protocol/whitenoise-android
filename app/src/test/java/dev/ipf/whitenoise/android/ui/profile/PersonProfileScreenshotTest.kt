@@ -55,7 +55,7 @@ class PersonProfileScreenshotTest {
     /** A followed person's badge stays whole at the avatar's corner, because the avatar's highlight never clips it. */
     @Test fun followedBadge() = profile("followed", followed = true)
 
-    /** A followed person MDK reports ready carries Ready to chat under the names, apart from the followed badge. */
+    /** A followed person MDK reports ready carries the Ready to chat icon after the name, apart from the badge. */
     @Test fun readyToChatLight() = profile("ready_light", followed = true, ready = true)
 
     @Test

@@ -32,8 +32,8 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
+import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
-import dev.ipf.whitenoise.android.ui.common.ReadyToChatLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.isFollowedPerson
@@ -54,8 +54,8 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  * state once from the row; a row naming its person as [followedAccount] gets both while the
  * active account follows them. [selectionState] remains separate so multi-select pickers can expose
  * selected and followed at the same time without making the badge look like a selection control.
- * [readyAccount] adds the Ready to chat label under the subtitle while MDK reports that account as a ready follow of
- * the active account; it is visible text, separate from the followed badge and its state.
+ * [readyAccount] adds the Ready to chat icon at the end of the title while MDK reports that account as a ready follow
+ * of the active account; it keeps the row's height and stays separate from the followed badge and its state.
  * [avatarAnimationKey] lets a stored person picture in [avatarImage] animate under the profile policy.
  * [avatarDomain] is the worker domain that decodes [avatarUrl], single-use unless the caller names one: a person
  * row passes [dev.ipf.whitenoise.android.core.AvatarImageLoader.publicProfiles], a group row its presentation's.
@@ -131,26 +131,31 @@ internal fun PersonRow(
         }
     }
     val headline: @Composable () -> Unit = {
-        if (publicKey != null && publicKeyInTitle) {
-            PublicKeyCopyText(
-                title,
-                publicKey,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = titleMaxLines,
-                enabled = publicKeyCopyEnabled,
-                keyboardFocusable = keyFocusable,
-            )
-        } else {
-            EmojiLabel(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = titleMaxLines,
-                overflow = TextOverflow.Ellipsis,
-            )
+        val titleStyle = MaterialTheme.typography.bodyLarge
+        NameWithReadyToChat(ready, titleStyle) { nameModifier ->
+            if (publicKey != null && publicKeyInTitle) {
+                PublicKeyCopyText(
+                    title,
+                    publicKey,
+                    nameModifier,
+                    style = titleStyle,
+                    maxLines = titleMaxLines,
+                    enabled = publicKeyCopyEnabled,
+                    keyboardFocusable = keyFocusable,
+                )
+            } else {
+                EmojiLabel(
+                    title,
+                    nameModifier,
+                    style = titleStyle,
+                    maxLines = titleMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
     val supporting: (@Composable () -> Unit)? =
-        if (subtitle == null && secondaryContent == null && !ready) {
+        if (subtitle == null && secondaryContent == null) {
             null
         } else {
             {
@@ -164,7 +169,6 @@ internal fun PersonRow(
                             keyboardFocusable = keyFocusable,
                         )
                     }
-                    if (ready) ReadyToChatLabel()
                     secondaryContent?.invoke()
                 }
             }

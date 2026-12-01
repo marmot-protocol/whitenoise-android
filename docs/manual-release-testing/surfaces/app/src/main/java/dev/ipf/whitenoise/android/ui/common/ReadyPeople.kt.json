@@ -4,9 +4,17 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "ReadyToChatLabel",
+        "surface": "ReadyToChatIcon",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ReadyPeople.kt",
-        "anchor": "fun ReadyToChatLabel(",
+        "anchor": "fun ReadyToChatIcon(",
+        "test_ids": [
+          "NCH-013"
+        ]
+      },
+      {
+        "surface": "NameWithReadyToChat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ReadyPeople.kt",
+        "anchor": "fun NameWithReadyToChat(",
         "test_ids": [
           "NCH-013"
         ]

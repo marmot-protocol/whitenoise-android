@@ -91,7 +91,7 @@ class FriendsOnMarmotScreenshotTest {
 
     @Test fun newMessageEntryAmoled() = captureEntry("friends_on_marmot_new_message_entry_amoled", Theme.Amoled)
 
-    /** A followed person MDK reports ready carries Ready to chat in New message; the other follow does not. */
+    /** A followed person MDK reports ready carries the Ready to chat icon after the name; the other follow does not. */
     @Test fun newMessageReadyLight() = captureEntry("friends_on_marmot_new_message_ready_light", ready = true)
 
     @Test

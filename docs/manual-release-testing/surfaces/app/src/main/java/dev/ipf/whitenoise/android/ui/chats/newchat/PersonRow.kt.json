@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "PersonRow Ready to chat label",
+        "surface": "PersonRow Ready to chat icon",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
-        "anchor": "if (ready) ReadyToChatLabel()",
+        "anchor": "NameWithReadyToChat(ready, titleStyle)",
         "test_ids": [
           "NCH-013"
         ]

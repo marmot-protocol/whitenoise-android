@@ -2,10 +2,10 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,10 +22,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
@@ -189,31 +192,50 @@ internal fun rememberReadyPeopleSource(
 }
 
 /**
- * The messaging-readiness label: MDK holds a current key package for this follow, so a chat can start now. It is a
- * glyph and visible text, never colour alone, and stays separate from the followed badge, which only means the
- * account follows them. It makes no claim about which Marmot app they use.
+ * The messaging-readiness indicator: MDK holds a current key package for this follow, so a chat can start now. It is a
+ * glyph with Ready to chat as its content description, separate from the followed badge.
  */
 @Composable
 @Suppress("FunctionNaming")
-internal fun ReadyToChatLabel(modifier: Modifier = Modifier) {
+internal fun ReadyToChatIcon(size: Dp) {
+    Icon(
+        painterResource(R.drawable.ic_chat),
+        contentDescription = stringResource(R.string.friends_on_marmot_ready_label),
+        modifier = Modifier.size(size).testTag(READY_TO_CHAT_TEST_TAG),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * Adds the readiness icon beside [name] at the font size, which fits within [nameStyle]'s line height.
+ * Centered profile names keep equal space on both sides so a long name wraps identically when readiness changes.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun NameWithReadyToChat(
+    ready: Boolean,
+    nameStyle: TextStyle,
+    centered: Boolean = false,
+    name: @Composable (Modifier) -> Unit,
+) {
+    if (!ready && !centered) {
+        name(Modifier)
+        return
+    }
+    val size = with(LocalDensity.current) { nameStyle.fontSize.toDp() }
     Row(
-        modifier = modifier.testTag(READY_TO_CHAT_LABEL_TEST_TAG),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        modifier = if (centered) Modifier.semantics(mergeDescendants = true) {} else Modifier,
+        horizontalArrangement =
+            Arrangement.spacedBy(
+                Dimens.spaceXs,
+                if (centered) Alignment.CenterHorizontally else Alignment.Start,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_chat),
-            contentDescription = null,
-            modifier = Modifier.size(READY_TO_CHAT_ICON_SIZE),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            stringResource(R.string.friends_on_marmot_ready_label),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium,
-        )
+        if (centered) Spacer(Modifier.size(size))
+        name(Modifier.weight(1f, fill = false))
+        if (ready) ReadyToChatIcon(size) else Spacer(Modifier.size(size))
     }
 }
 
-internal const val READY_TO_CHAT_LABEL_TEST_TAG = "ready-to-chat-label"
-private val READY_TO_CHAT_ICON_SIZE = 16.dp
+internal const val READY_TO_CHAT_TEST_TAG = "ready-to-chat"

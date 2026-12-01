@@ -31,6 +31,6 @@
     <string name="friends_on_marmot_none_ready_title">No one you follow is ready yet</string>
     <string name="friends_on_marmot_none_ready_message">They can join with White Noise or another Marmot app.</string>
     <string name="friends_on_marmot_footer">Ready means they\'ve set up White Noise or another Marmot app, so you can message them now.</string>
-    <!-- Label on a person row and profile: MDK found a current White Noise or other Marmot app setup for this followed person, so a chat can start now. Never imply they installed White Noise. -->
+    <!-- Content description of the chat icon after a person\'s name on rows and the profile: MDK found a current White Noise or other Marmot app setup for this followed person, so a chat can start now. Never imply they installed White Noise. -->
     <string name="friends_on_marmot_ready_label">Ready to chat</string>
 </resources>
