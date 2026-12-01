@@ -90,6 +90,7 @@ internal fun agentWaitingForViewer(
         }
     }
 
+/** The usable approval and question rows among these timeline rows, read as items and kept if still waiting. */
 private fun List<TimelineMessage>.waitingAgentItems(): List<AgentItem> =
     mapNotNull { row ->
         val projected = row.projected
@@ -223,7 +224,7 @@ private fun AgentNeedsYouRow(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 subtitle?.let {

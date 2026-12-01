@@ -242,119 +242,121 @@ internal fun ConversationBottomBar(
                                 controller.timeline.firstOrNull { it.record.messageIdHex == id }?.record
                             }
                         val workingAgents = rememberWorkingAgentTurns(controller, appState)
-                        AgentRunningBar(
-                            waiting = rememberAgentWaitingItems(controller, appState),
-                            working = workingAgents,
-                            controller = controller,
-                            appState = appState,
-                            onReview = onReviewAgentItem,
-                        )
-                        ExplainAboveComposer {
-                            ComposerBar(
-                                conversationEmoji =
-                                    dev.ipf.whitenoise.android.ui
-                                        .rememberConversationEmojiPicker(controller),
-                                replyingToEmoji =
-                                    rememberReplyReceivedEmoji(
-                                        controller.replyingTo?.messageIdHex,
-                                        controller,
-                                        appState,
-                                    ),
-                                replyingTo = controller.replyingTo,
-                                ownerAccountIdHex = controller.boundAccountIdHex,
-                                replyingToMedia =
-                                    controller.replyingTo
-                                        ?.let(controller::mediaReferencesFor)
-                                        .orEmpty(),
-                                replyingToDisplay =
-                                    controller.replyingTo
-                                        ?.let { controller.replyTargetPreview(it, messageTextCopy) },
-                                messageTextCopy = messageTextCopy,
-                                onCancelReply = { controller.replyingTo = null },
-                                onSend = { text, onAccepted ->
-                                    appState.launchMutation {
-                                        appState.sendConversationText(controller, text, onAccepted = onAccepted)
-                                    }
-                                },
-                                onSendWithPresentation = { text, onAccepted ->
-                                    appState.launchMutation {
-                                        var acceptedId: String? = null
-                                        appState.sendConversationText(
-                                            controller = controller,
-                                            text = text,
-                                            onPresentationAccepted = { acceptedId = it },
-                                            onAccepted = { onAccepted(acceptedId) },
-                                        )
-                                    }
-                                },
-                                initialDraft = initialDraft,
-                                onDraftChange = onDraftChange,
-                                draftKey =
-                                    composerDraftOwnerKey(
-                                        controller.boundAccountRef,
-                                        controller.group.groupIdHex,
-                                    ),
-                                draftAccountRef = controller.boundAccountRef,
-                                draftGroupIdHex = controller.group.groupIdHex,
-                                textState = composerTextState,
-                                attachmentSheetState = composerAttachmentSheet,
-                                attachmentContent = attachmentContent,
-                                hasPendingAttachments = hasPendingAttachments,
-                                agentStop = rememberComposerStopAction(workingAgents, controller, appState),
-                                agentSelector = rememberAgentComposerSelector(appState, controller, agentActivity),
-                                attachmentsPreparing = attachmentsPreparing,
-                                onSendAttachments = onSendAttachments,
-                                editingMessageId = controller.editingMessageId,
-                                editingInitialText = editingRecord?.let { controller.displayedText(it) },
-                                onCancelEdit = controller::cancelMessageEdit,
-                                onAfterSend = onAfterSend,
-                                onPickFromGallery = onPickFromGallery,
-                                onCaptureFromCamera = onCaptureFromCamera,
-                                onPickDocument = onPickDocument,
-                                onShareLocation = onShareLocation,
-                                onAttachmentRouteOrigin = onAttachmentRouteOrigin,
-                                onShareUser = onShareUser,
-                                onShareContact = onShareContact,
-                                onCreatePoll = onCreatePoll,
-                                onOpenStickers = onOpenStickers,
-                                onSearchGifs = onSearchGifs,
-                                onBrowseEmojiSets = onBrowseEmojiSets,
-                                onOpenEmojiSettings = onOpenEmojiSettings,
-                                onPasteImageUris = onPasteImageUris,
-                                voiceRecordingController = voiceRecordingController,
-                                voiceReview = voiceReview,
-                                dictationController = appState.conversationDictation,
-                                dictationAccountRef = controller.boundAccountRef,
-                                dictationGroupIdHex = controller.group.groupIdHex,
-                                dictationControlsVisible = dictationControlsVisible,
-                                dictationOriginVisible = dictationOriginVisible,
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AgentRunningBar(
+                                waiting = rememberAgentWaitingItems(controller, appState),
+                                working = workingAgents,
+                                controller = controller,
                                 appState = appState,
-                                onCustomizeToolbar = onCustomizeComposer,
-                                mentionCandidates = mentionCandidates,
-                                mentionPickerEnabled = mentionPickerEnabled,
-                                agentCommands = rememberAgentCommandSets(controller),
-                                autoFocusOnEnter = autoFocusOnEnter,
-                                autoFocusOnDraftRestore = autoFocusOnDraftRestore,
-                                autoFocusConsumedState = autoFocusConsumedState,
-                                enterKeyBehavior = appState.enterKeyBehavior,
-                                composerFocus = composerFocus,
-                                onComposerFocusChanged = onComposerFocusChanged,
-                                onComposerPreImeBack = onComposerPreImeBack,
-                                composerDismissInProgress = composerDismissInProgress,
-                                preserveComposerEditingLayout = preserveComposerEditingLayout,
-                                onBottomInputChanged = onBottomInputChanged,
-                                onTimelineComposerMeasured = onTimelineComposerMeasured,
-                                onKeyboardRestoreFromCustomInput = onKeyboardRestoreFromCustomInput,
-                                onKeyboardRestoreFromCustomInputFailed = onKeyboardRestoreFromCustomInputFailed,
-                                recentEmojis = recentEmojis,
-                                onEmojiUsed = onEmojiUsed,
-                                topInteractionClearance =
-                                    if (compactHeight) {
-                                        compactTopClearanceFor(LocalDensity.current.fontScale)
-                                    } else {
-                                        ConversationTopInteractionClearance
-                                    },
+                                onReview = onReviewAgentItem,
                             )
+                            ExplainAboveComposer {
+                                ComposerBar(
+                                    conversationEmoji =
+                                        dev.ipf.whitenoise.android.ui
+                                            .rememberConversationEmojiPicker(controller),
+                                    replyingToEmoji =
+                                        rememberReplyReceivedEmoji(
+                                            controller.replyingTo?.messageIdHex,
+                                            controller,
+                                            appState,
+                                        ),
+                                    replyingTo = controller.replyingTo,
+                                    ownerAccountIdHex = controller.boundAccountIdHex,
+                                    replyingToMedia =
+                                        controller.replyingTo
+                                            ?.let(controller::mediaReferencesFor)
+                                            .orEmpty(),
+                                    replyingToDisplay =
+                                        controller.replyingTo
+                                            ?.let { controller.replyTargetPreview(it, messageTextCopy) },
+                                    messageTextCopy = messageTextCopy,
+                                    onCancelReply = { controller.replyingTo = null },
+                                    onSend = { text, onAccepted ->
+                                        appState.launchMutation {
+                                            appState.sendConversationText(controller, text, onAccepted = onAccepted)
+                                        }
+                                    },
+                                    onSendWithPresentation = { text, onAccepted ->
+                                        appState.launchMutation {
+                                            var acceptedId: String? = null
+                                            appState.sendConversationText(
+                                                controller = controller,
+                                                text = text,
+                                                onPresentationAccepted = { acceptedId = it },
+                                                onAccepted = { onAccepted(acceptedId) },
+                                            )
+                                        }
+                                    },
+                                    initialDraft = initialDraft,
+                                    onDraftChange = onDraftChange,
+                                    draftKey =
+                                        composerDraftOwnerKey(
+                                            controller.boundAccountRef,
+                                            controller.group.groupIdHex,
+                                        ),
+                                    draftAccountRef = controller.boundAccountRef,
+                                    draftGroupIdHex = controller.group.groupIdHex,
+                                    textState = composerTextState,
+                                    attachmentSheetState = composerAttachmentSheet,
+                                    attachmentContent = attachmentContent,
+                                    hasPendingAttachments = hasPendingAttachments,
+                                    agentStop = rememberComposerStopAction(workingAgents, controller, appState),
+                                    agentSelector = rememberAgentComposerSelector(appState, controller, agentActivity),
+                                    attachmentsPreparing = attachmentsPreparing,
+                                    onSendAttachments = onSendAttachments,
+                                    editingMessageId = controller.editingMessageId,
+                                    editingInitialText = editingRecord?.let { controller.displayedText(it) },
+                                    onCancelEdit = controller::cancelMessageEdit,
+                                    onAfterSend = onAfterSend,
+                                    onPickFromGallery = onPickFromGallery,
+                                    onCaptureFromCamera = onCaptureFromCamera,
+                                    onPickDocument = onPickDocument,
+                                    onShareLocation = onShareLocation,
+                                    onAttachmentRouteOrigin = onAttachmentRouteOrigin,
+                                    onShareUser = onShareUser,
+                                    onShareContact = onShareContact,
+                                    onCreatePoll = onCreatePoll,
+                                    onOpenStickers = onOpenStickers,
+                                    onSearchGifs = onSearchGifs,
+                                    onBrowseEmojiSets = onBrowseEmojiSets,
+                                    onOpenEmojiSettings = onOpenEmojiSettings,
+                                    onPasteImageUris = onPasteImageUris,
+                                    voiceRecordingController = voiceRecordingController,
+                                    voiceReview = voiceReview,
+                                    dictationController = appState.conversationDictation,
+                                    dictationAccountRef = controller.boundAccountRef,
+                                    dictationGroupIdHex = controller.group.groupIdHex,
+                                    dictationControlsVisible = dictationControlsVisible,
+                                    dictationOriginVisible = dictationOriginVisible,
+                                    appState = appState,
+                                    onCustomizeToolbar = onCustomizeComposer,
+                                    mentionCandidates = mentionCandidates,
+                                    mentionPickerEnabled = mentionPickerEnabled,
+                                    agentCommands = rememberAgentCommandSets(controller),
+                                    autoFocusOnEnter = autoFocusOnEnter,
+                                    autoFocusOnDraftRestore = autoFocusOnDraftRestore,
+                                    autoFocusConsumedState = autoFocusConsumedState,
+                                    enterKeyBehavior = appState.enterKeyBehavior,
+                                    composerFocus = composerFocus,
+                                    onComposerFocusChanged = onComposerFocusChanged,
+                                    onComposerPreImeBack = onComposerPreImeBack,
+                                    composerDismissInProgress = composerDismissInProgress,
+                                    preserveComposerEditingLayout = preserveComposerEditingLayout,
+                                    onBottomInputChanged = onBottomInputChanged,
+                                    onTimelineComposerMeasured = onTimelineComposerMeasured,
+                                    onKeyboardRestoreFromCustomInput = onKeyboardRestoreFromCustomInput,
+                                    onKeyboardRestoreFromCustomInputFailed = onKeyboardRestoreFromCustomInputFailed,
+                                    recentEmojis = recentEmojis,
+                                    onEmojiUsed = onEmojiUsed,
+                                    topInteractionClearance =
+                                        if (compactHeight) {
+                                            compactTopClearanceFor(LocalDensity.current.fontScale)
+                                        } else {
+                                            ConversationTopInteractionClearance
+                                        },
+                                )
+                            }
                         }
                     }
                 }
