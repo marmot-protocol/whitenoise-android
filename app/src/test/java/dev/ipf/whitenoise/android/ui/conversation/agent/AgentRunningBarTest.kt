@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import org.junit.Assert.assertEquals
@@ -85,6 +86,35 @@ class AgentRunningBarTest {
         assertTrue(secretAnswersAllowed(true, listOf(me, agent), "C0DE"))
         assertFalse("two humans, the agent removed", secretAnswersAllowed(true, listOf(me, other), "c0de"))
         assertFalse(secretAnswersAllowed(true, listOf(me, agent, other), "c0de"))
+    }
+
+    @Test
+    fun secretCheckedSendReadsTheRosterAsTheAnswerLeaves() {
+        val body = AgentItemBody.Question(false, listOf(question("q", secret = true)), null)
+        val item = item("q1", AgentItemState.Waiting, body)
+        val answers = listOf(AgentQuestionAnswer("q", emptyList(), "hunter2"))
+        val secret = AgentRequest.Questions(answers, "Answered", secret = true)
+        val sent = mutableListOf<AgentRequest>()
+        val asked = mutableListOf<String>()
+        var qualifies = true
+        val rosterAllows = { agent: String ->
+            asked += agent
+            qualifies
+        }
+        val send = secretCheckedSend(item, rosterAllows) { sent += it }
+
+        assertTrue(send(secret))
+        assertEquals(listOf(secret), sent)
+        assertEquals("the asking agent is the one checked", listOf("c0de"), asked)
+
+        qualifies = false
+        assertFalse("a member change after the card drew refuses the send", send(secret))
+        assertEquals("nothing more went out", listOf(secret), sent)
+
+        val plain = AgentRequest.Questions(answers, "hunter2")
+        assertTrue("an ordinary answer does not need the roster", send(plain))
+        assertEquals(listOf(secret, plain), sent)
+        assertEquals(2, asked.size)
     }
 
     private fun question(

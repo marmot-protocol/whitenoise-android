@@ -82,6 +82,7 @@
     <string name="agent_question_secret_kept">此聊天中只有你和代理，它會在自己的紀錄中保留你的回答。</string>
     <string name="agent_question_secret_hint">你的回答（僅限此聊天）</string>
     <string name="agent_question_answered_secret">已回答</string>
+    <string name="agent_question_secret_refused">回答未傳送：此聊天中已不只有你和代理。</string>
     <string name="agent_needs_you">%1$s 需要你</string>
     <plurals name="agent_needs_you_many">
         <item quantity="other">%1$d 個請求需要你</item>

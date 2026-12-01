@@ -27,9 +27,14 @@ internal data class AgentItemActions(
     val sessionControls: Boolean = false,
     /** True only in a chat of the viewer and the agent alone, the one place a secret answer may be typed (D-041). */
     val secretAnswers: Boolean = false,
+    /** Sends an answer to a secret question and returns whether it went; by default it refuses and sends nothing. */
+    val onSendSecret: (AgentRequest) -> Boolean = RefuseSecretAnswer,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 }
+
+/** The default for rows that never take a secret answer; one shared instance keeps [AgentItemActions] equal. */
+private val RefuseSecretAnswer: (AgentRequest) -> Boolean = { false }
 
 @Stable
 internal class AgentRequestSender(

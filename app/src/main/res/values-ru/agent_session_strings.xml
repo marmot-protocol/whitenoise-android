@@ -85,6 +85,7 @@
     <string name="agent_question_secret_kept">В этом чате только вы и агент, и он хранит ваш ответ в своей истории.</string>
     <string name="agent_question_secret_hint">Ваш ответ (виден только в этом чате)</string>
     <string name="agent_question_answered_secret">Ответ отправлен</string>
+    <string name="agent_question_secret_refused">Ответ не отправлен: в этом чате теперь не только вы и агент.</string>
     <string name="agent_needs_you">%1$s ждёт вас</string>
     <plurals name="agent_needs_you_many">
         <item quantity="one">%1$d запрос ждёт вас</item>

@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBarContent
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentWorkingTurn
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -109,9 +110,30 @@ class AgentRunningBarScreenshotTest {
         val request = sent.single() as AgentRequest.Questions
         assertEquals(context.getString(R.string.agent_question_answered_secret), request.words)
         assertEquals(listOf(AgentQuestionAnswer("q", emptyList(), "hunter2")), request.answers)
+        assertTrue("the request is marked secret for the check under the lock", request.secret)
         composeRule
             .onNode(hasSetTextAction())
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+    }
+
+    /** When the chat stops qualifying as the answer leaves, nothing goes, the answer stays and the card says why. */
+    @Test
+    fun refusedSecretAnswerKeepsTheTypedAnswerAndSaysWhy() {
+        setContent(dark = false, amoled = false, rtl = false) { secret(allowed = true, rosterAllows = false) }
+        val refused = context.getString(R.string.agent_question_secret_refused)
+        composeRule.onNodeWithText(refused).assertDoesNotExist()
+        composeRule.onNode(hasSetTextAction()).performTextInput("hunter2")
+        composeRule.onNodeWithText(context.getString(R.string.agent_question_send)).performClick()
+        assertEquals(emptyList<Any>(), sent)
+        composeRule.onNodeWithText(refused).assertIsDisplayed()
+        composeRule
+            .onNode(hasSetTextAction())
+            .assert(
+                SemanticsMatcher("keeps the typed answer") {
+                    val text = it.config.getOrElseNullable(SemanticsProperties.EditableText) { null }
+                    text?.text?.length == "hunter2".length
+                },
+            )
     }
 
     @Test
@@ -151,7 +173,10 @@ class AgentRunningBarScreenshotTest {
         }
 
     @androidx.compose.runtime.Composable
-    private fun secret(allowed: Boolean) {
+    private fun secret(
+        allowed: Boolean,
+        rosterAllows: Boolean = true,
+    ) {
         val body =
             AgentItemBody.Question(
                 answerViaMessage = false,
@@ -171,7 +196,13 @@ class AgentRunningBarScreenshotTest {
             )
         AgentQuestionCard(
             item("q1", body, "c0de"),
-            AgentItemActions(agentName = "Codex", enabled = true, secretAnswers = allowed, onSend = { sent += it }),
+            AgentItemActions(
+                agentName = "Codex",
+                enabled = true,
+                secretAnswers = allowed,
+                onSend = { sent += it },
+                onSendSecret = { request -> rosterAllows.also { if (it) sent += request } },
+            ),
         )
     }
 

@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "R.string.agent_question_secret_refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAgentRequests.kt",
+        "anchor": "R.string.agent_question_secret_refused",
+        "test_ids": [
+          "CON-076"
+        ]
+      },
+      {
         "surface": "R.string.agent_request_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAgentRequests.kt",
         "anchor": "R.string.agent_request_failed",

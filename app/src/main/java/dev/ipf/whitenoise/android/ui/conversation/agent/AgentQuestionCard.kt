@@ -63,7 +63,10 @@ internal fun AgentQuestionCard(
     val typing = remember(item.rowId) { HashMap<String, TextFieldState>() }
     question.questions.forEach { typing.getOrPut(it.id, ::TextFieldState) }
     val typed = question.questions.associate { it.id to typing.getValue(it.id).text.toString() }
-    val secretBlocked = question.questions.any { it.secret } && !actions.secretAnswers
+    val anySecret = question.questions.any { it.secret }
+    val secretBlocked = anySecret && !actions.secretAnswers
+    // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
+    var secretRefused by remember(item.rowId) { mutableStateOf(false) }
     val secretWords = stringResource(R.string.agent_question_answered_secret)
     // A secret answer never reaches the plain rendering every member reads (D-041).
     val words = { asked: AgentItemBody.Question, given: List<AgentQuestionAnswer> ->
@@ -87,6 +90,7 @@ internal fun AgentQuestionCard(
             )
         }
         AgentQuestionFootnote(question, secretBlocked)
+        if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
         if (answerable) {
             val answers = agentQuestionAnswers(question.questions, selected, typed)
@@ -97,16 +101,33 @@ internal fun AgentQuestionCard(
                     enabled = actions.canSend && answers != null,
                     onClick = {
                         answers?.let {
-                            actions.onSend(AgentRequest.Questions(it, words = words(question, it)))
-                            question.questions.filter { asked -> asked.secret }.forEach { asked ->
-                                typing.getValue(asked.id).clearText()
-                            }
+                            val request = AgentRequest.Questions(it, words = words(question, it), secret = anySecret)
+                            secretRefused = !sendQuestionAnswers(question, request, actions, typing)
                         }
                     },
                 )
             }
         }
     }
+}
+
+/**
+ * Sends [request] for [question]. A secret answer goes through [AgentItemActions.onSendSecret], and its typed text is
+ * cleared only once it went; returns false, keeping the text, when the chat no longer qualifies.
+ */
+private fun sendQuestionAnswers(
+    question: AgentItemBody.Question,
+    request: AgentRequest.Questions,
+    actions: AgentItemActions,
+    typing: Map<String, TextFieldState>,
+): Boolean {
+    if (!request.secret) {
+        actions.onSend(request)
+        return true
+    }
+    val sent = actions.onSendSecret(request)
+    if (sent) question.questions.filter { it.secret }.forEach { typing.getValue(it.id).clearText() }
+    return sent
 }
 
 private class AgentAskedAnswer(

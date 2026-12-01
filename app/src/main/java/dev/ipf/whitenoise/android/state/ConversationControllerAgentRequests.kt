@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
+import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
 
 /**
  * Sends an answer or a control to the agent in this chat.
@@ -18,7 +19,9 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
  * An existing pending request for [target] is reused. The agent settles it with an updated
  * item, a message, or a `refused` notice that explains why it did not act.
  * Returns null when nothing was sent, after showing the failure. A chat that cannot send, and every
- * native or lock failure, is reported to the person; cancellation is rethrown.
+ * native or lock failure, is reported to the person; cancellation is rethrown. An answer to a secret
+ * question is refused, with its own reason, unless the verified roster is still the viewer and the asking
+ * agent alone when the lock is held (D-041, D-181).
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun ConversationController.sendAgentRequest(
@@ -34,6 +37,7 @@ internal suspend fun ConversationController.sendAgentRequest(
         val admission =
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendMessages && boundAccountRef == account && group.groupIdHex == groupId)
+                if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
                 appState.marmotIo {
                     check(isCurrentAgentSession(account, groupId, target))
                     agentNativeRequestHistory(account, groupId, listOf(target)).outstanding(target)
@@ -42,6 +46,10 @@ internal suspend fun ConversationController.sendAgentRequest(
             }
         Log.i("WNAgents", "event=request_result outcome=accepted action=${request.logName}")
         admission
+    } catch (refused: SecretAnswerRefused) {
+        Log.i("WNAgents", "event=request_result outcome=refused action=${request.logName}")
+        appState.presentFailure(R.string.agent_question_secret_refused, "AGENT_REQUEST", refused)
+        null
     } catch (throwable: Throwable) {
         rethrowIfCancellation(throwable)
         Log.i("WNAgents", "event=request_result outcome=failed action=${request.logName}")
@@ -49,6 +57,11 @@ internal suspend fun ConversationController.sendAgentRequest(
         null
     }
 }
+
+private val AgentRequest.isSecretAnswer: Boolean get() = this is AgentRequest.Questions && secret
+
+/** The chat stopped being the viewer and the asking agent alone before a secret answer could leave. */
+private class SecretAnswerRefused : IllegalStateException("secret answer refused: roster no longer qualifies")
 
 /**
  * Admits [event] under [token] and returns the request event MDK now owns.

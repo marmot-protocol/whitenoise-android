@@ -17,10 +17,14 @@ sealed interface AgentRequest {
         override val words: String,
     ) : AgentRequest
 
-    /** Answers a question item, one entry per question. */
+    /**
+     * Answers a question item, one entry per question. [secret] marks an answer to a secret question, which may go
+     * only to a chat of the viewer and the asking agent; the send checks that again under the group's commit lock.
+     */
     data class Questions(
         val answers: List<AgentQuestionAnswer>,
         override val words: String,
+        val secret: Boolean = false,
     ) : AgentRequest
 
     /** Stops the agent's running turn in this chat. */

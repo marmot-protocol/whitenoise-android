@@ -83,6 +83,7 @@
     <string name="agent_question_secret_kept">Bu sohbette yalnızca sen ve ajan var, ajan yanıtını geçmişinde saklar.</string>
     <string name="agent_question_secret_hint">Yanıtın (bu sohbete özel)</string>
     <string name="agent_question_answered_secret">Yanıtlandı</string>
+    <string name="agent_question_secret_refused">Yanıt gönderilmedi: bu sohbet artık yalnızca sen ve ajandan oluşmuyor.</string>
     <string name="agent_needs_you">%1$s sana ihtiyaç duyuyor</string>
     <plurals name="agent_needs_you_many">
         <item quantity="one">%1$d istek sana ihtiyaç duyuyor</item>

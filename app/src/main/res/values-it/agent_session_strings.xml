@@ -84,6 +84,7 @@
     <string name="agent_question_secret_kept">In questa chat ci siete solo tu e l’agente, e lui conserva la tua risposta nella sua cronologia.</string>
     <string name="agent_question_secret_hint">La tua risposta (privata in questa chat)</string>
     <string name="agent_question_answered_secret">Risposta inviata</string>
+    <string name="agent_question_secret_refused">Risposta non inviata: in questa chat non ci siete più solo tu e l’agente.</string>
     <string name="agent_needs_you">%1$s ha bisogno di te</string>
     <plurals name="agent_needs_you_many">
         <item quantity="one">%1$d richiesta ha bisogno di te</item>

@@ -83,6 +83,7 @@
     <string name="agent_question_secret_kept">Nur du und der Agent seid in diesem Chat, und er behält deine Antwort in seinem Verlauf.</string>
     <string name="agent_question_secret_hint">Deine Antwort (privat in diesem Chat)</string>
     <string name="agent_question_answered_secret">Beantwortet</string>
+    <string name="agent_question_secret_refused">Antwort nicht gesendet: In diesem Chat seid nicht mehr nur du und der Agent.</string>
     <string name="agent_needs_you">%1$s braucht dich</string>
     <plurals name="agent_needs_you_many">
         <item quantity="one">%1$d Anfrage braucht dich</item>

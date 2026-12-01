@@ -79,6 +79,8 @@
     <string name="agent_question_secret_hint">Your answer (private to this chat)</string>
     <!-- The plain text sent with, and shown for, a secret answer; it never repeats the answer itself. -->
     <string name="agent_question_answered_secret">Answered</string>
+    <!-- Under a secret question when its answer was not sent because the chat gained a member or lost the agent; the typed answer is kept. -->
+    <string name="agent_question_secret_refused">Answer not sent: this chat is no longer just you and the agent.</string>
     <!-- Above the composer while one agent waits for the viewer. %1$s is the agent's name. -->
     <string name="agent_needs_you">%1$s needs you</string>
     <!-- Above the composer while several approvals or questions wait. %1$d is how many. -->
