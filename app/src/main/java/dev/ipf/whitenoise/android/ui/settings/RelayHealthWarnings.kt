@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
@@ -85,7 +86,7 @@ internal fun LazyListScope.relayHealthSection(
             SettingsCallout(
                 text = if (copy.namesRelays) stringResource(copy.detailRes, names) else stringResource(copy.detailRes),
                 modifier = Modifier.testTag(key),
-                title = if (rechecking && warning.kind.followsCheck()) previousResult(title) else title,
+                title = if (rechecking && warning.restsOnCheck(view.health)) previousResult(title) else title,
                 isError = warning.severity == RelayWarningSeverityFfi.CRITICAL,
                 icon = warning.severity.iconRes(),
             )
@@ -136,17 +137,12 @@ internal const val RELAY_HEALTH_ACTIONS_TAG = "relay-health.actions"
 private fun AccountRelayWarningFfi.tag(): String = "relay-warning.${kind.name}"
 
 /**
- * Whether the warning rests on what an inbox check found, so a running check may change it. An empty list and a
- * relay this device refuses do not.
+ * Whether the warning rests on what an earlier inbox check found about its relays, so a running check may change it.
+ * An empty list, a relay this device refuses, and relays no check has answered for yet do not.
  */
-private fun RelayWarningKindFfi.followsCheck(): Boolean =
-    when (this) {
-        RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningKindFfi.INBOX_RELAYS_NOT_ALLOWED -> false
-        RelayWarningKindFfi.NO_ALLOWED_INBOX_RELAY,
-        RelayWarningKindFfi.INBOX_RELAY_FAILING,
-        RelayWarningKindFfi.SINGLE_INBOX_RELAY,
-        -> true
-    }
+private fun AccountRelayWarningFfi.restsOnCheck(health: AccountRelayHealthFfi): Boolean =
+    kind !in setOf(RelayWarningKindFfi.INBOX_LIST_EMPTY, RelayWarningKindFfi.INBOX_RELAYS_NOT_ALLOWED) &&
+        relays.any { health.rowFor(it)?.checkedAtUnix != null }
 
 /** Error for critical, warning for warning, information for a notice. */
 @DrawableRes

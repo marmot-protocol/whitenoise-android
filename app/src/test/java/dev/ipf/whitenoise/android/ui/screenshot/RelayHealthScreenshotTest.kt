@@ -25,12 +25,15 @@ import dev.ipf.whitenoise.android.ui.settings.healthRow
 import dev.ipf.whitenoise.android.ui.settings.relayLists
 import dev.ipf.whitenoise.android.ui.settings.warning
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
 
 /**
  * Relays with MDK's relay health: inbox warnings with their repairs and the check, row statuses, and a relay's
@@ -42,6 +45,15 @@ import org.robolectric.annotation.GraphicsMode
 class RelayHealthScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val originalTimeZone = TimeZone.getDefault()
+
+    /** Check times render in UTC, so baselines match wherever they are recorded. */
+    @Before
+    fun pinTimeZone() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+
+    @After
+    fun restoreTimeZone() = TimeZone.setDefault(originalTimeZone)
 
     /** A refused inbox relay beside a working one: its warning, Remove, and each row's status, in light. */
     @Test
