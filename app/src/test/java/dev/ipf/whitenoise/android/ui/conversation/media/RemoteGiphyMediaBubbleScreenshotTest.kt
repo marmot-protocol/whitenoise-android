@@ -46,21 +46,32 @@ class RemoteGiphyMediaBubbleScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** The GIF opens in the in-app viewer; only the GIPHY credit leaves the app for the source. */
     @Test
-    fun opensOriginalFromCard() {
-        render(darkTheme = false)
+    fun opensViewerFromGifAndSourceFromCredit() {
+        var viewerOpens = 0
+        render(darkTheme = false, onOpenViewer = { viewerOpens++ })
         val app = ApplicationProvider.getApplicationContext<Application>()
         composeRule.onNodeWithContentDescription("GIF via GIPHY").performClick()
-        var opened = shadowOf(app).nextStartedActivity
-        assertEquals(Intent.ACTION_VIEW, opened?.action)
-        assertEquals("https://media.giphy.com/media/abc/giphy.gif", opened?.dataString)
+        composeRule.runOnIdle { assertEquals(1, viewerOpens) }
+        assertNull(shadowOf(app).nextStartedActivity)
         for (index in 0..2) {
             composeRule.onAllNodesWithTag("giphy.attribution", useUnmergedTree = true)[index].performClick()
-            opened = shadowOf(app).nextStartedActivity
+            val opened = shadowOf(app).nextStartedActivity
             assertEquals(Intent.ACTION_VIEW, opened?.action)
             assertEquals("https://media.giphy.com/media/abc/giphy.gif", opened?.dataString)
         }
         assertNull(shadowOf(app).nextStartedActivity)
+        assertEquals(1, viewerOpens)
+    }
+
+    /** Placeholder states have no media to view, so tapping them never opens the viewer. */
+    @Test
+    fun placeholdersDoNotOpenViewer() {
+        var viewerOpens = 0
+        render(darkTheme = false, onOpenViewer = { viewerOpens++ })
+        composeRule.onNodeWithContentDescription("Tap to retry").performClick()
+        composeRule.runOnIdle { assertEquals(0, viewerOpens) }
     }
 
     @Test
@@ -108,6 +119,7 @@ class RemoteGiphyMediaBubbleScreenshotTest {
         amoled: Boolean = false,
         rtl: Boolean = false,
         scale: Float = 1f,
+        onOpenViewer: () -> Unit = {},
     ) {
         val media =
             RemoteGiphyMedia(
@@ -132,6 +144,7 @@ class RemoteGiphyMediaBubbleScreenshotTest {
                                 loading = false,
                                 failed = false,
                                 onLoad = {},
+                                onOpenViewer = onOpenViewer,
                             )
                             RemoteGiphyMediaCard(
                                 media = media.copy(attribution = null),
@@ -155,6 +168,7 @@ class RemoteGiphyMediaBubbleScreenshotTest {
                                 loading = false,
                                 failed = true,
                                 onLoad = {},
+                                onOpenViewer = onOpenViewer,
                             )
                         }
                     }
