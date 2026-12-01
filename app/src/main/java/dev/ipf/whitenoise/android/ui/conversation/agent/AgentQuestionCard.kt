@@ -66,7 +66,8 @@ internal fun AgentQuestionCard(
     question.questions.forEach { asked ->
         if (typing[asked.id]?.first != asked.secret) typing[asked.id] = asked.secret to TextFieldState()
     }
-    val typed = question.questions.associate { it.id to typing.getValue(it.id).second.text.toString() }
+    val fields = question.questions.associate { it.id to typing.getValue(it.id).second }
+    val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val anySecret = question.questions.any { it.secret }
     val secretBlocked = anySecret && !actions.secretAnswers
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
@@ -82,7 +83,7 @@ internal fun AgentQuestionCard(
             AgentAskedQuestion(
                 asked = asked,
                 prominent = question.questions.size == 1,
-                answer = AgentAskedAnswer(selected[asked.id].orEmpty(), typing.getValue(asked.id).second),
+                answer = AgentAskedAnswer(selected[asked.id].orEmpty(), fields.getValue(asked.id)),
                 controls =
                     AgentAskedControls(
                         enabled = answerable && actions.canSend,
@@ -106,7 +107,6 @@ internal fun AgentQuestionCard(
                     onClick = {
                         answers?.let {
                             val request = AgentRequest.Questions(it, words = words(question, it), secret = anySecret)
-                            val fields = typing.mapValues { (_, field) -> field.second }
                             secretRefused = !sendQuestionAnswers(question, request, actions, fields)
                         }
                     },

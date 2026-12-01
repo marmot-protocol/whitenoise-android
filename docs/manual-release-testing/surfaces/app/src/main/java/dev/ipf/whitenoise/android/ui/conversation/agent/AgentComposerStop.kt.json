@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Composer Stop targets the most recent open turn the viewer may control",
+        "surface": "Composer Stop lists the open turns the viewer may control, most recent first",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerStop.kt",
-        "anchor": "fun composerStopTurn(",
+        "anchor": "fun composerStopTurns(",
         "test_ids": [
           "CON-059"
         ]
