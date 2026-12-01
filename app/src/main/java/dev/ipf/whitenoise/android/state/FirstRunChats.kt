@@ -6,12 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private const val STARTED = "first_run_chats_started"
 
@@ -20,6 +22,9 @@ internal class FirstRunChats(
     private val preferences: SharedPreferences,
     private val context: Context? = null,
 ) {
+    /** Read before the runtime opens: no runtime data means a new install or one whose storage was cleared. */
+    internal val startedWithoutData = context?.let { !File(it.filesDir, MarmotClient.ROOT_DIRECTORY).exists() } == true
+
     var nickname by mutableStateOf<String?>(null)
         private set
 
@@ -46,8 +51,8 @@ internal class FirstRunChats(
         private set
 
     /**
-     * Prepares the local nickname once the account list is known to be empty. Only an install that was never updated
-     * counts as fresh, so an install updated before its first launch keeps the Welcome route.
+     * Prepares the local nickname once the account list is known to be empty. An install counts as fresh when it was
+     * never updated or started without runtime data, which covers Clear storage after an update.
      */
     suspend fun prepareWithoutAccount(app: WhiteNoiseAppState) {
         if (app.accounts.isNotEmpty()) {
@@ -59,7 +64,7 @@ internal class FirstRunChats(
             withContext(Dispatchers.IO) {
                 @Suppress("DEPRECATION")
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                info.firstInstallTime == info.lastUpdateTime
+                startedWithoutData || info.firstInstallTime == info.lastUpdateTime
             }
         prepare(freshInstall) { app.marmotIo { randomProfilePseudonym() } }
     }

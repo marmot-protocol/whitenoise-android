@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -20,6 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -145,4 +147,17 @@ class FirstRunChatsTest {
             assertEquals("Apricot Heron", reopened.nickname)
             assertFalse(reopened.started)
         }
+
+    /** Clear storage after an update removes the runtime directory, so first launch counts as fresh again. */
+    @Test
+    fun clearedStorageCountsAsStartingWithoutData() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = File(context.filesDir, MarmotClient.ROOT_DIRECTORY)
+        root.deleteRecursively()
+        assertTrue(FirstRunChats(preferences, context).startedWithoutData)
+        root.mkdirs()
+        assertFalse(FirstRunChats(preferences, context).startedWithoutData)
+        root.deleteRecursively()
+        assertFalse(FirstRunChats(preferences).startedWithoutData)
+    }
 }
