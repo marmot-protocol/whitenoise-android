@@ -270,13 +270,28 @@ class TtsAutoReadWiringCoverageTest {
         )
     }
 
+    /** The preparing session claims the account captured before preparation, never the one active at commit. */
     @Test
     fun asynchronousSpeechOwnershipUsesTheAccountCapturedBeforePreparation() {
         val source = source("state/AppReadAloud.kt")
+        val prepared = source.functionBody("speakAloudPrepared")
+        val capture = prepared.indexOf("val ownerAccount = host.activeAccountRef")
+        val preparation = prepared.indexOf("ttsController.speakAsync(")
+        val claim =
+            Regex(
+                """preparingSessionId = ttsController\.state\.value\.sessionId\s+""" +
+                    """ttsSpeechAccountRef = ownerAccount""",
+            ).find(prepared)
+                ?.range
+                ?.first ?: -1
 
         assertTrue(
-            "both asynchronous manual-speech ownership writes must use the captured account",
-            Regex("ttsSpeechAccountRef = ownerAccount").findAll(source).count() >= 2,
+            "the account must be captured before preparation and claimed when the preparing session starts",
+            capture >= 0 && preparation > capture && claim > preparation,
+        )
+        assertFalse(
+            "prepared speech must not claim whichever account is active later",
+            "ttsSpeechAccountRef = host.activeAccountRef" in prepared,
         )
         assertTrue(
             "auto-read history ownership must use the captured account",
