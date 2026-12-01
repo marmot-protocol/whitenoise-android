@@ -318,6 +318,7 @@ internal class ConversationEntryPositioning(
         if (!owner.isActive) return
         var rendered = renderedTimeline()
         var structure = controller.conversationTimelineStructure()
+
         fun entryPosition() =
             conversationViewportEntryPosition(
                 rendered.map { it.id to it.record.messageIdHex },

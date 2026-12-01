@@ -188,10 +188,11 @@ class ConversationUnreadJumpScreenshotTest {
             mountUnreadJump(
                 unreadHeight = 72.dp,
                 unreadLabel = "First unread message",
-                initialFirstVisibleItemIndex = 1,
-                messageCount = 14,
+                initialFirstVisibleItemIndex = 4,
+                messageCount = 18,
             )
-        // Nine newer rows keep the unread row a full viewport above the reader, so the tap measures it off screen.
+        // The newest rows sit below the reader, so the jump button shows, and the unread row lies a full viewport
+        // above, so the tap measures it off screen.
         composeRule.onNodeWithTag(UNREAD_TAG).assertDoesNotExist()
 
         composeRule.onNodeWithTag(BUTTON_TAG).performClick()

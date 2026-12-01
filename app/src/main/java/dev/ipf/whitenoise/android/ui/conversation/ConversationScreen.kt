@@ -1959,8 +1959,9 @@ internal fun ConversationScreen(
         )
 
     /** True when the row at [index] begins at the top of the clear reading viewport. */
-    fun isTimelineItemTopAligned(index: Int): Boolean =
-        isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
+    fun isTimelineItemTopAligned(index: Int): Boolean {
+        return isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
+    }
 
     val unreadMentionJump =
         rememberConversationUnreadMentionJump(
