@@ -93,6 +93,17 @@
           "SET-091"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Closed-chat count in the linked-device notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDeviceChatNotices.kt",
+        "anchor": "chatsClosedToLinkedDevices(account).size",
+        "test_ids": [
+          "INT-010",
+          "SET-091"
+        ]
+      }
     ]
   }
 }

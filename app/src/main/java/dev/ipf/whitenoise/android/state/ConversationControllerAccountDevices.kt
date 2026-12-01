@@ -14,7 +14,7 @@ internal suspend fun ConversationController.readAccountDevicesActivation(): Acco
     val account = conversationAccountRef ?: return null
     val groupId = group.groupIdHex
     return runCatchingCancellable {
-        appState.marmotIo { accountDevicesActivation(account, groupId) }
+        appState.marmotIo { accountDevicesActivation(account, groupId).activation }
     }.getOrNull()
 }
 

@@ -64,6 +64,16 @@
           "SET-065"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Closed-chat count in Devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
+        "anchor": "return closedChats.size.toUInt()",
+        "test_ids": [
+          "INT-010"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

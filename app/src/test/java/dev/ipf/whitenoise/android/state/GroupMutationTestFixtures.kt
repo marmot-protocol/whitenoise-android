@@ -44,8 +44,8 @@ internal fun testGroupMutationResult(
                 emptyList(),
                 false,
                 false,
-                emptyList(),
-                null,
+                disbandingBlockers = emptyList(),
+                disbandRequest = null,
             ),
         )
     val management =

@@ -65,7 +65,10 @@ internal class RuntimeLinkedDeviceManagement(
     override suspend fun removedDeviceLeftoverChats(accountRef: String) = io { removedDeviceLeftoverChats(accountRef) }
 
     /** Reads the count of chats closed to linked devices. */
-    override suspend fun chatsClosedToLinkedDevices(accountRef: String) = io { chatsClosedToLinkedDevices(accountRef) }
+    override suspend fun chatsClosedToLinkedDevices(accountRef: String): UInt {
+        val closedChats = io { chatsClosedToLinkedDevices(accountRef) }
+        return closedChats.size.toUInt()
+    }
 
     /** Reads whether the KeyPackage refresh is overdue. */
     override suspend fun keyPackageRefreshOverdue(accountRef: String) = io { keyPackageRefreshOverdue(accountRef) }
