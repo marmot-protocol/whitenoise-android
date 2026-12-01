@@ -134,6 +134,15 @@
           "SCR-003",
           "SCR-004"
         ]
+      },
+      {
+        "surface": "Reactor sheet keeps its initial filter while loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt",
+        "anchor": "mutableStateOf(initialEmoji)",
+        "test_ids": [
+          "MSG-005",
+          "MSG-052"
+        ]
       }
     ]
   },

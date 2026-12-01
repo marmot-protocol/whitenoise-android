@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ipf.marmotkit.DeviceLinkEmojiFfi
@@ -215,9 +218,10 @@ internal fun deviceLinkEndReason(reason: DeviceLinkEndReasonFfi): Int =
     }
 
 /**
- * MDK's comparison code as large emoji in MDK's order, each above MDK's name for it, four over three as the other
- * apps draw it so the two screens can be compared line by line. Each emoji is announced with its position and that
- * name, so the order survives a screen reader. The code itself is never logged or copied anywhere.
+ * MDK's comparison code as large emoji in MDK's order, each above MDK's name for it, four over three and left to
+ * right as the other apps draw it, so two screens can be compared line by line even when one of them uses a
+ * right-to-left language. Each emoji is announced with its position and that name, so the order survives a screen
+ * reader. The code itself is never logged or copied anywhere.
  */
 @Composable
 internal fun DeviceLinkCode(
@@ -228,15 +232,17 @@ internal fun DeviceLinkCode(
         val spacing = WhiteNoiseSpacing.Related
         val cellWidth = (maxWidth - spacing * (DEVICE_LINK_CODE_COLUMNS - 1)) / DEVICE_LINK_CODE_COLUMNS
         val names = rememberFittedNames(code.map { it.description }, cellWidth - NAME_PADDING * 2)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
-            code.chunked(DEVICE_LINK_CODE_COLUMNS).forEachIndexed { row, emojis ->
-                Row(
-                    Modifier.fillMaxWidth().boundedIntrinsicHeight(IntrinsicSize.Max),
-                    Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
-                ) {
-                    emojis.forEachIndexed { column, emoji ->
-                        val index = row * DEVICE_LINK_CODE_COLUMNS + column
-                        DeviceLinkEmojiCell(emoji, names[index], index + 1, code.size, cellWidth)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
+                code.chunked(DEVICE_LINK_CODE_COLUMNS).forEachIndexed { row, emojis ->
+                    Row(
+                        Modifier.fillMaxWidth().boundedIntrinsicHeight(IntrinsicSize.Max),
+                        Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
+                    ) {
+                        emojis.forEachIndexed { column, emoji ->
+                            val index = row * DEVICE_LINK_CODE_COLUMNS + column
+                            DeviceLinkEmojiCell(emoji, names[index], index + 1, code.size, cellWidth)
+                        }
                     }
                 }
             }

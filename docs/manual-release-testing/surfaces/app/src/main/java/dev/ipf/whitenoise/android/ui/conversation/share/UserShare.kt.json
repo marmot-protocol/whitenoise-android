@@ -18,6 +18,24 @@
         "test_ids": [
           "ACC-002"
         ]
+      },
+      {
+        "surface": "UserShareViewAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/UserShare.kt",
+        "anchor": "fun UserShareViewAction(",
+        "test_ids": [
+          "MED-013"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "View profile action on a shared person card",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/UserShare.kt",
+        "anchor": "R.string.share_user_view",
+        "test_ids": [
+          "MED-013"
+        ]
       }
     ]
   },

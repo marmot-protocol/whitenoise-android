@@ -268,6 +268,15 @@
           "MSG-004",
           "MSG-010"
         ]
+      },
+      {
+        "surface": "Message reaction pill tap opens its emoji in the reactor list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt",
+        "anchor": "surfaces.openReactionDetails(emoji)",
+        "test_ids": [
+          "MSG-005",
+          "MSG-052"
+        ]
       }
     ],
     "message_rendering_contracts": [

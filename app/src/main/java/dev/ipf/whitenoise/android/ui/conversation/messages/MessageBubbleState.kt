@@ -85,6 +85,9 @@ internal class MessageBubbleSurfaceState(
     var editHistoryOpen by mutableStateOf(false)
     var editHistoryOrigin by mutableStateOf<Rect?>(null)
     var reactionSheetOpen by mutableStateOf(false)
+
+    /** The emoji filter the reactor sheet opens on; null opens on All. */
+    var reactionSheetEmoji by mutableStateOf<String?>(null)
     var customizeReactionsOpen by mutableStateOf(false)
     var configureReactionsDraft by mutableStateOf<List<String>>(emptyList())
     var configureReactionSlot by mutableStateOf<Int?>(null)
@@ -121,6 +124,12 @@ internal class MessageBubbleSurfaceState(
     var reportError by mutableStateOf<Int?>(null)
     var messageReports by mutableStateOf<List<ContentReportFfi>?>(null)
     var reportsRevision by mutableIntStateOf(0)
+
+    /** Opens the reactor sheet on [emoji]'s filter, or on All for a combined or overflow control. */
+    fun openReactionDetails(emoji: String?) {
+        reactionSheetEmoji = emoji
+        reactionSheetOpen = true
+    }
 
     /** Closes the report sheet. A group report already sent is remembered, so reopening offers only the team copy. */
     fun closeReport() {

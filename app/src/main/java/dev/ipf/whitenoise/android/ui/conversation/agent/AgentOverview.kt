@@ -309,7 +309,11 @@ private fun AgentCommandRow(
     context: SettingsRowContext,
     command: AgentSessionCommand,
 ) {
-    val title = listOf("/${command.name}", command.hint).filter { it.isNotBlank() }.joinToString(" ")
+    // Commands are typed left to right, so they keep that order in a right-to-left layout, as in the composer.
+    val title =
+        listOf("/${command.name}", command.hint)
+            .filter { it.isNotBlank() }
+            .joinToString(" ", prefix = LEFT_TO_RIGHT_ISOLATE, postfix = POP_DIRECTIONAL_ISOLATE)
     val description = command.description
     if (description != null) {
         SettingsValue(context, title = title, value = description, leading = null)
@@ -334,6 +338,9 @@ private val AgentStatus.label: Int
         }
 
 private val AgentOverviewAvatarSize = 48.dp
+
+private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
+private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
 
 /** Matches a one-line settings value row's vertical padding. */
 private val AgentCommandPadding = WhiteNoiseSpacing.Related + 4.dp

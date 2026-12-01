@@ -18,7 +18,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionPills.kt",
         "anchor": "internal fun ReactionPillFlow(",
         "test_ids": [
-          "GRP-023"
+          "GRP-023",
+          "MSG-052"
         ]
       },
       {
@@ -26,7 +27,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionPills.kt",
         "anchor": "fun ReactionPillItem(",
         "test_ids": [
-          "MSG-005"
+          "MSG-005",
+          "MSG-052"
         ]
       },
       {
@@ -34,7 +36,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionPills.kt",
         "anchor": "fun ReactionPillRow(",
         "test_ids": [
-          "MSG-005"
+          "MSG-005",
+          "MSG-052"
         ]
       },
       {
@@ -50,15 +53,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionPills.kt",
         "anchor": "R.string.message_react",
         "test_ids": [
-          "GRP-023"
+          "GRP-023",
+          "MSG-052"
         ]
       },
       {
-        "surface": "Activity reaction action: reaction_tap_to_remove",
+        "surface": "Reaction pill tap opens its emoji in the reactor list",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionPills.kt",
-        "anchor": "R.string.reaction_tap_to_remove",
+        "anchor": "onClick = { onOpenDetails(emoji) }",
         "test_ids": [
-          "GRP-023"
+          "MSG-005",
+          "MSG-052"
         ]
       },
       {
@@ -92,17 +97,18 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionPills.kt",
         "anchor": "R.string.view_reactors",
         "test_ids": [
-          "MSG-001"
+          "MSG-001",
+          "MSG-052"
         ]
       }
     ],
     "source_coverage": [
       {
-        "surface": "Canonical pill toggle retains accepted pulse-only feedback",
+        "surface": "Reaction pill hold offers reactions without opening details",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/ReactionPills.kt",
-        "anchor": "onToggleReaction(emoji)",
+        "anchor": "onLongClick = onReact",
         "test_ids": [
-          "MSG-041"
+          "MSG-052"
         ]
       }
     ]
