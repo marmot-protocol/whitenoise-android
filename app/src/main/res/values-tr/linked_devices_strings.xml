@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">Cihazlar birbirini doğrulayamadı, bu yüzden emojilere güvenilemez. Hiçbir şey bağlanmadı.</string>
     <string name="link_device_ended_timed_out">Bağlama zaman aşımına uğradı. Hiçbir şey bağlanmadı.</string>
     <string name="link_device_ended_answered_elsewhere">Bu isteği başka bir cihazınız yanıtlıyor.</string>
-    <string name="link_device_ended_cannot_link">O cihazdaki uygulama henüz bağlanamıyor. Güncelleyip tekrar deneyin.</string>
+    <string name="link_device_ended_cannot_link">Cihazlar bağlanamadı. Ayrıntılar için diğer cihazı kontrol edin.</string>
     <string name="link_device_ended_rejected">Bu oturum açma, cihazlarınızdan birinde reddedildi.</string>
     <string name="link_device_ended_link_failed">İki cihaz da onayladı ancak bağlama tamamlanmadı. Temizlik bitene kadar cihaz listede kalabilir.</string>
     <string name="link_device_action_failed">Bu bağlama adımı tamamlanamadı</string>

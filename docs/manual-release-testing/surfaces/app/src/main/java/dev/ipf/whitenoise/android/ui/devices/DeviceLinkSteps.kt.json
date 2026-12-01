@@ -76,7 +76,7 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.link_device_ended_cannot_link",
+        "surface": "Check the other device after a link fails",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
         "anchor": "R.string.link_device_ended_cannot_link",
         "test_ids": [

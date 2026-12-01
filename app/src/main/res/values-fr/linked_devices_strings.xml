@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">Les appareils n’ont pas pu se vérifier mutuellement, les emoji ne sont donc pas fiables. Rien n’a été associé.</string>
     <string name="link_device_ended_timed_out">Le délai d’association a expiré. Rien n’a été associé.</string>
     <string name="link_device_ended_answered_elsewhere">Un autre de vos appareils traite cette demande.</string>
-    <string name="link_device_ended_cannot_link">L’application de cet appareil ne peut pas encore être associée. Mettez-la à jour et réessayez.</string>
+    <string name="link_device_ended_cannot_link">Impossible d’associer les appareils. Consultez les détails sur l’autre appareil.</string>
     <string name="link_device_ended_rejected">Cette connexion a été refusée sur l’un de vos appareils.</string>
     <string name="link_device_ended_link_failed">Les deux appareils ont confirmé, mais l’association ne s’est pas terminée. L’appareil peut rester affiché jusqu’à la fin du nettoyage.</string>
     <string name="link_device_action_failed">Impossible de terminer cette étape de l’association</string>

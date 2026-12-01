@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">I dispositivi non sono riusciti a verificarsi a vicenda, quindi le emoji non sono affidabili. Non è stato collegato nulla.</string>
     <string name="link_device_ended_timed_out">Tempo scaduto per il collegamento. Non è stato collegato nulla.</string>
     <string name="link_device_ended_answered_elsewhere">Un altro dei tuoi dispositivi sta gestendo questa richiesta.</string>
-    <string name="link_device_ended_cannot_link">L’app di quel dispositivo non può ancora essere collegata. Aggiornala e riprova.</string>
+    <string name="link_device_ended_cannot_link">Impossibile collegare i dispositivi. Controlla i dettagli sull’altro dispositivo.</string>
     <string name="link_device_ended_rejected">Questo accesso è stato rifiutato su uno dei tuoi dispositivi.</string>
     <string name="link_device_ended_link_failed">Entrambi i dispositivi hanno confermato, ma il collegamento non è terminato. Il dispositivo potrebbe restare in elenco fino al termine della pulizia.</string>
     <string name="link_device_action_failed">Impossibile completare questo passaggio del collegamento</string>

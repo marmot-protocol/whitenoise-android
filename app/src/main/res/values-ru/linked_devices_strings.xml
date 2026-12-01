@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">Устройства не смогли проверить друг друга, поэтому эмодзи нельзя доверять. Ничего не связано.</string>
     <string name="link_device_ended_timed_out">Время связывания истекло. Ничего не связано.</string>
     <string name="link_device_ended_answered_elsewhere">Этот запрос обрабатывает другое ваше устройство.</string>
-    <string name="link_device_ended_cannot_link">Приложение на том устройстве пока нельзя связать. Обновите его и повторите попытку.</string>
+    <string name="link_device_ended_cannot_link">Не удалось связать устройства. Подробности можно посмотреть на другом устройстве.</string>
     <string name="link_device_ended_rejected">Этот вход был отклонён на одном из ваших устройств.</string>
     <string name="link_device_ended_link_failed">Оба устройства подтвердили, но связывание не завершилось. Устройство может оставаться в списке, пока не завершится очистка.</string>
     <string name="link_device_action_failed">Не удалось выполнить этот шаг связывания</string>
