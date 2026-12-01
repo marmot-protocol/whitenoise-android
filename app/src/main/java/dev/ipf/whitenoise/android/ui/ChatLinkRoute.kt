@@ -50,7 +50,8 @@ internal fun rootInAppLinkHandler(
             if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@open
             val chatLink = ChatLink.parse(link)
             if (chatLink == ChatLinkParse.NotChatLink) {
-                appState.presentProfilePayload(link)
+                // An opened profile is a newer navigation, so no older chat-link lookup may show its result after it.
+                if (appState.presentProfilePayload(link)) lookups.supersede()
                 return@open
             }
             lookups.launch(resolve = { resolveChatLinkOutcome(chatLink, appState) }) { outcome ->
@@ -147,14 +148,22 @@ internal class InAppChatLinkLookups(
         resolve: suspend () -> ChatLinkOutcome?,
         apply: (ChatLinkOutcome) -> Unit,
     ) {
-        current?.cancel()
-        generations()?.supersede()
+        supersede()
         val startedAt = generations()?.routeGeneration
         current =
             scope.launch {
                 val outcome = resolve()
                 outcome.ifStillCurrent(generations(), startedAt)?.let(apply)
             }
+    }
+
+    /**
+     * Records a newer navigation from inside the app: cancels the in-app lookup and advances [generations], so neither
+     * it nor an older lookup of a link from another app applies its result.
+     */
+    fun supersede() {
+        current?.cancel()
+        generations()?.supersede()
     }
 }
 

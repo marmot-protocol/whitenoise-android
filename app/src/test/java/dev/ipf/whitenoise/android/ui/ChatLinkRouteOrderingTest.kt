@@ -93,6 +93,30 @@ class ChatLinkRouteOrderingTest {
         }
 
     /**
+     * A profile opened from inside the app is a newer navigation: it cancels the pending in-app lookup and advances the
+     * shared generation, so neither that lookup nor an older external one shows a chooser or notice after the profile.
+     */
+    @Test
+    fun anOpenedProfileSupersedesPendingChatLinkLookups() =
+        runTest {
+            val inbound = NotificationInboundState()
+            inbound.route(null, null, CHAT_LINK, null, null)
+            val externalAcceptedAt = inbound.routeGeneration
+            val lookups = InAppChatLinkLookups(this) { inbound }
+            val tapRead = CompletableDeferred<ChatLinkOutcome>()
+            val applied = mutableListOf<ChatLinkOutcome>()
+
+            lookups.launch(resolve = { tapRead.await() }, apply = applied::add)
+            runCurrent()
+            lookups.supersede()
+            tapRead.complete(OPEN)
+            runCurrent()
+
+            assertTrue(applied.isEmpty())
+            assertNull(OPEN.ifStillCurrent(inbound, externalAcceptedAt))
+        }
+
+    /**
      * A link tapped inside the app while a link from another app is still being looked up wins: the tap advances the
      * shared generation when it is accepted, so the older external result is dropped even if it finishes first.
      */
