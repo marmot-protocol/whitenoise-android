@@ -136,6 +136,23 @@ class AgentRunningBarScreenshotTest {
             )
     }
 
+    /** A send refused after the tap, under the commit lock or by MDK, keeps the typed answer for a later try. */
+    @Test
+    fun secretAnswerRefusedAfterTheTapKeepsTheTypedAnswer() {
+        setContent(dark = false, amoled = false, rtl = false) { secret(allowed = true, admits = false) }
+        composeRule.onNode(hasSetTextAction()).performTextInput("hunter2")
+        composeRule.onNodeWithText(context.getString(R.string.agent_question_send)).performClick()
+        assertEquals(1, sent.size)
+        composeRule
+            .onNode(hasSetTextAction())
+            .assert(
+                SemanticsMatcher("keeps the typed answer") {
+                    val text = it.config.getOrElseNullable(SemanticsProperties.EditableText) { null }
+                    text?.text?.length == "hunter2".length
+                },
+            )
+    }
+
     @Test
     fun secretAllowedDark() = show("agent_question_secret_allowed_dark.png", dark = true) { secret(allowed = true) }
 
@@ -176,6 +193,7 @@ class AgentRunningBarScreenshotTest {
     private fun secret(
         allowed: Boolean,
         rosterAllows: Boolean = true,
+        admits: Boolean = true,
     ) {
         val body =
             AgentItemBody.Question(
@@ -201,7 +219,14 @@ class AgentRunningBarScreenshotTest {
                 enabled = true,
                 secretAnswers = allowed,
                 onSend = { sent += it },
-                onSendSecret = { request -> rosterAllows.also { if (it) sent += request } },
+                onSendSecret = { request, onAdmitted ->
+                    rosterAllows.also {
+                        if (it) {
+                            sent += request
+                            onAdmitted(admits)
+                        }
+                    }
+                },
             ),
         )
     }

@@ -27,14 +27,20 @@ internal data class AgentItemActions(
     val sessionControls: Boolean = false,
     /** True only in a chat of the viewer and the agent alone, the one place a secret answer may be typed (D-041). */
     val secretAnswers: Boolean = false,
-    /** Sends an answer to a secret question and returns whether it went; by default it refuses and sends nothing. */
-    val onSendSecret: (AgentRequest) -> Boolean = RefuseSecretAnswer,
+    /**
+     * Sends an answer to a secret question and returns whether the roster let it start; the callback then reports
+     * whether MDK admitted it. By default it refuses and sends nothing.
+     */
+    val onSendSecret: SecretAnswerSend = RefuseSecretAnswer,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 }
 
 /** The default for rows that never take a secret answer; one shared instance keeps [AgentItemActions] equal. */
-private val RefuseSecretAnswer: (AgentRequest) -> Boolean = { false }
+private val RefuseSecretAnswer: SecretAnswerSend = { _, _ -> false }
+
+/** Sends a request, returns whether it started, and later reports whether it was admitted. */
+internal typealias SecretAnswerSend = (request: AgentRequest, onAdmitted: (Boolean) -> Unit) -> Boolean
 
 @Stable
 internal class AgentRequestSender(
@@ -47,13 +53,20 @@ internal class AgentRequestSender(
 
     /**
      * Starts the request with a fresh token unless the row already has one in flight or awaiting the agent, then
-     * records its admission or clears it on failure.
+     * records its admission or clears it on failure. [onAdmitted] says whether it was admitted; a request that
+     * never started counts as not admitted.
      */
-    fun send(request: AgentRequest) {
-        if (status != AgentRequestStatus.Idle) return
+    fun send(
+        request: AgentRequest,
+        onAdmitted: (Boolean) -> Unit = {},
+    ) {
+        if (status != AgentRequestStatus.Idle) return onAdmitted(false)
         val token = UUID.randomUUID().toString()
         progress.begin(rowId, agent)
-        start(request, token) { eventId -> progress.completeAdmission(rowId, eventId) }
+        start(request, token) { admission ->
+            progress.completeAdmission(rowId, admission)
+            onAdmitted(admission != null)
+        }
     }
 }
 

@@ -101,20 +101,32 @@ class AgentRunningBarTest {
             asked += agent
             qualifies
         }
-        val send = secretCheckedSend(item, rosterAllows) { sent += it }
+        var admits = true
+        val send =
+            secretCheckedSend(item, rosterAllows) { request, onAdmitted ->
+                sent += request
+                onAdmitted(admits)
+            }
+        val admitted = mutableListOf<Boolean>()
 
-        assertTrue(send(secret))
+        assertTrue(send(secret) { admitted += it })
         assertEquals(listOf(secret), sent)
         assertEquals("the asking agent is the one checked", listOf("c0de"), asked)
 
+        admits = false
+        assertTrue(send(secret) { admitted += it })
+        assertEquals("a refusal after the tap reaches the card", listOf(true, false), admitted)
+        sent.removeAt(sent.lastIndex)
+
         qualifies = false
-        assertFalse("a member change after the card drew refuses the send", send(secret))
+        assertFalse("a member change after the card drew refuses the send", send(secret) { admitted += it })
         assertEquals("nothing more went out", listOf(secret), sent)
+        assertEquals("a send that never started reports nothing", 2, admitted.size)
 
         val plain = AgentRequest.Questions(answers, "hunter2")
-        assertTrue("an ordinary answer does not need the roster", send(plain))
+        assertTrue("an ordinary answer does not need the roster", send(plain) {})
         assertEquals(listOf(secret, plain), sent)
-        assertEquals(2, asked.size)
+        assertEquals(3, asked.size)
     }
 
     private fun question(

@@ -113,7 +113,8 @@ internal fun AgentQuestionCard(
 
 /**
  * Sends [request] for [question]. A secret answer goes through [AgentItemActions.onSendSecret], and its typed text is
- * cleared only once it went; returns false, keeping the text, when the chat no longer qualifies.
+ * cleared only once MDK admitted it, so a refusal under the commit lock or a failed send keeps it. Returns false,
+ * keeping the text, when the chat no longer qualifies as Send is tapped.
  */
 private fun sendQuestionAnswers(
     question: AgentItemBody.Question,
@@ -125,9 +126,9 @@ private fun sendQuestionAnswers(
         actions.onSend(request)
         return true
     }
-    val sent = actions.onSendSecret(request)
-    if (sent) question.questions.filter { it.secret }.forEach { typing.getValue(it.id).clearText() }
-    return sent
+    return actions.onSendSecret(request) { admitted ->
+        if (admitted) question.questions.filter { it.secret }.forEach { typing.getValue(it.id).clearText() }
+    }
 }
 
 private class AgentAskedAnswer(

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
@@ -62,7 +63,9 @@ internal fun rememberAgentWaitingItems(
     val account = controller.conversationAccountRef
     val group = controller.group.groupIdHex
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
-    val sessions by produceState<List<AgentItem>?>(null, waiting, account, group) {
+    // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
+    val sessionRows = remember(timeline, agents) { timeline.loadedSessionRows(agents) }
+    val sessions by produceState<List<AgentItem>?>(null, waiting, sessionRows, account, group) {
         value =
             if (waiting.isEmpty() || account == null) {
                 emptyList()
@@ -87,6 +90,14 @@ internal fun agentWaitingForViewer(
             rights.allowsApprove(viewerPubkeyHex)
         } else {
             rights.allowsPrompt(viewerPubkeyHex)
+        }
+    }
+
+/** The usable session rows of [agents] among these timeline rows, which change when a session gets a new version. */
+private fun List<TimelineMessage>.loadedSessionRows(agents: List<String>): List<TimelineMessageRecordFfi> =
+    mapNotNull { row ->
+        row.projected?.takeIf { projected ->
+            projected.isUsableAgentItem("session") && agents.any { it.equals(row.record.sender, ignoreCase = true) }
         }
     }
 

@@ -90,5 +90,5 @@
         <item quantity="other">%1$d pyyntöä tarvitsee sinua</item>
     </plurals>
     <string name="agent_needs_you_review">Tarkista</string>
-    <string name="agent_needs_you_review_description">Tarkista pyyntö: %1$s</string>
+    <string name="agent_needs_you_review_description">Tarkista agentin %1$s pyyntö</string>
 </resources>

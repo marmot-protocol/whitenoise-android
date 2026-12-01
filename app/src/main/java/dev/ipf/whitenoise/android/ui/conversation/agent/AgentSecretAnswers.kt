@@ -40,20 +40,20 @@ internal fun secretAnswersFor(
 ): Boolean = controller.allowsSecretAnswerTo(item.agentPubkeyHex)
 
 /**
- * [send] for [item]'s answers, returning whether the answer went. An answer to a secret question goes only while
- * [rosterAllows] still accepts the asking agent, read as the answer leaves, so a member change after the card drew
- * cannot send it to a chat that no longer qualifies. A refused answer sends nothing and returns false, so the card
- * keeps it and says why.
+ * [send] for [item]'s answers, returning whether the answer started; `onAdmitted` then reports MDK's admission. An
+ * answer to a secret question goes only while [rosterAllows] still accepts the asking agent, read as the answer leaves,
+ * so a member change after the card drew cannot send it to a chat that no longer qualifies. A refused answer sends
+ * nothing and returns false, so the card keeps it and says why.
  */
 internal fun secretCheckedSend(
     item: AgentItem,
     rosterAllows: (agentPubkeyHex: String) -> Boolean,
-    send: (AgentRequest) -> Unit,
-): (AgentRequest) -> Boolean =
-    { request ->
+    send: (AgentRequest, onAdmitted: (Boolean) -> Unit) -> Unit,
+): SecretAnswerSend =
+    { request, onAdmitted ->
         val secret = (request as? AgentRequest.Questions)?.secret == true
         val allowed = !secret || rosterAllows(item.agentPubkeyHex)
-        if (allowed) send(request)
+        if (allowed) send(request, onAdmitted)
         allowed
     }
 
@@ -63,7 +63,7 @@ internal fun rememberSecretCheckedSend(
     controller: ConversationController,
     item: AgentItem,
     requests: AgentRequestSender,
-): (AgentRequest) -> Boolean =
+): SecretAnswerSend =
     remember(controller, item, requests) {
         secretCheckedSend(item, controller::allowsSecretAnswerTo, requests::send)
     }
