@@ -1,20 +1,27 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.tracedPagingSection
+import dev.ipf.whitenoise.android.state.unreadReceivedMentionIds
+import dev.ipf.whitenoise.android.ui.MentionDetectionCache
+import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -264,4 +271,73 @@ internal fun rememberConversationUnreadMentionJump(
             latest = latest,
         )
     }
+}
+
+/** The screen's unread mentions: the entry seed, the detector, the loaded unread mention ids and the count shown. */
+internal class ConversationUnreadMentions(
+    val seed: ConversationMentionJumpSeed,
+    val mentionsSelf: (TimelineMessage) -> Boolean,
+    val messageIds: State<List<String>>,
+    val count: State<Int>,
+)
+
+/** Remembers the unread mentions of the entry session; the screen reads each state only where it is used. */
+@Composable
+@Suppress("LongParameterList") // One parameter per owner the projection captures, so a stale capture cannot hide.
+internal fun rememberConversationUnreadMentions(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    chat: ChatListItem,
+    selfAccountIdHex: String?,
+    entryUnreadSessionIdentity: Any,
+    entryRow: ChatListRowFfi?,
+    initialTimelineAnchoredState: State<Boolean>,
+    readAnchor: State<String?>,
+): ConversationUnreadMentions {
+    val initialTimelineAnchored by initialTimelineAnchoredState
+    val readAnchorMessageId by readAnchor
+    // Unread messages (after the read anchor) that mention the active account,
+    // oldest first — drives the in-conversation jump-to-mention chip. Mirrors
+    // countUnreadIncoming's anchor logic; kind-9 rows and thread messages, matching
+    // the engine's mention classification, reusing the #414 per-message detection.
+    val mentionDetectionCache = remember(controller, chat.id, selfAccountIdHex) { MentionDetectionCache() }
+    val mentionsSelf: (TimelineMessage) -> Boolean = { msg ->
+        !selfAccountIdHex.isNullOrBlank() &&
+            mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens) {
+                documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
+            }
+    }
+    val unreadMentionMessageIdsState = remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache) {
+        derivedStateOf {
+            // Anchor on the UI read high-water mark. It advances immediately when
+            // the user visits a mention and when the visible row settles, so a
+            // recreated controller cannot briefly resurrect already-read mentions.
+            if (!initialTimelineAnchored || selfAccountIdHex.isNullOrBlank() || readAnchorMessageId == null) {
+                emptyList()
+            } else {
+                unreadReceivedMentionIds(controller.timeline, readAnchorMessageId, mentionsSelf)
+            }
+        }
+    }
+    // #4030: MDK's entry count shows the control on the first frame; the loaded rows take over as they settle.
+    val mentionSeed = rememberConversationMentionJumpSeed(entryUnreadSessionIdentity, entryRow)
+    val mentionCoverage by remember(controller, mentionSeed) {
+        derivedStateOf {
+            conversationMentionCoverage(
+                initialTimelineAnchored,
+                readAnchorMessageId,
+                controller.timeline,
+                controller.hasMoreAfterTimeline,
+            )
+        }
+    }
+    val unreadMentionMessageIds by unreadMentionMessageIdsState
+    val unreadMentionCountState = remember(mentionSeed) {
+        derivedStateOf { mentionSeed.count(unreadMentionMessageIds, mentionCoverage) }
+    }
+    LaunchedEffect(mentionSeed) {
+        snapshotFlow { Triple(controller.timeline, readAnchorMessageId, mentionCoverage) }
+            .collect { (rows, anchor, coverage) -> mentionSeed.observe(rows, anchor, coverage, mentionsSelf) }
+    }
+    return ConversationUnreadMentions(mentionSeed, mentionsSelf, unreadMentionMessageIdsState, unreadMentionCountState)
 }

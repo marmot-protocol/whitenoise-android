@@ -141,17 +141,21 @@ class FreshSweepCoverageTest {
                 tracking.contains("val badgeUi = badge.value.uiState(initialTimelineAnchored)") &&
                 tracking.contains("if (!badgeUi.reconciled) return@LaunchedEffect"),
         )
+        val mentions =
+            source("ui/conversation/ConversationUnreadMentionJump.kt")
+                .functionBody("rememberConversationUnreadMentions")
+                .replace(Regex("\\s+"), " ")
         assertTrue(
-            source.contains(
+            mentions.contains(
                 "val mentionDetectionCache = remember(controller, chat.id, selfAccountIdHex) { MentionDetectionCache() }",
             ),
         )
         assertTrue(
-            source.contains(
-                "val unreadMentionMessageIds by remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache)",
+            mentions.contains(
+                "val unreadMentionMessageIdsState = remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache)",
             ),
         )
-        assertTrue(source.contains("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)"))
+        assertTrue(mentions.contains("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)"))
     }
 
     @Test
