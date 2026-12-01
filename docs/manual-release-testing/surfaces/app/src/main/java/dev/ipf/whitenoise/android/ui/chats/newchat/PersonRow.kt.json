@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "PersonRow Ready to chat label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
+        "anchor": "if (ready) ReadyToChatLabel()",
+        "test_ids": [
+          "NCH-013"
+        ]
+      },
+      {
         "surface": "PersonRow public-key copy label",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
         "anchor": "PublicKeyCopyText(",

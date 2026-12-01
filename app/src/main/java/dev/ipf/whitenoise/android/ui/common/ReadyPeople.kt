@@ -1,0 +1,180 @@
+package dev.ipf.whitenoise.android.ui.common
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.ipf.marmotkit.FollowAvailabilityStateFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.newchat.AppStateFollowAvailabilityReader
+import dev.ipf.whitenoise.android.ui.chats.newchat.pageAll
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.conflate
+
+/**
+ * The active account's follows that MDK reports READY for Marmot messaging, as canonical lowercase public-key hex.
+ * MDK owns the availability rows; this is a render-time snapshot of its network-free page read. [None] stands for an
+ * unread list, so a missing or failed read never marks anyone ready. Not ready is not shown either: a follow outside
+ * the set may be unchecked, expired or unreachable.
+ */
+@Immutable
+internal class ReadyPeople(
+    private val accountIdsHex: Set<String>,
+) {
+    /** Whether [accountIdHex] is a ready follow; null and non-canonical references are never matched. */
+    fun contains(accountIdHex: String?): Boolean = accountIdHex != null && accountIdHex in accountIdsHex
+
+    override fun equals(other: Any?): Boolean = other is ReadyPeople && other.accountIdsHex == accountIdsHex
+
+    override fun hashCode(): Int = accountIdsHex.hashCode()
+
+    companion object {
+        val None = ReadyPeople(emptySet())
+
+        /** Keeps the account itself out, so its own rows never claim it is ready to chat with itself. */
+        fun of(
+            readyIds: Collection<String>,
+            ownAccountIdHex: String?,
+        ): ReadyPeople {
+            val ids = readyIds.toHashSet()
+            ownAccountIdHex?.let(ids::remove)
+            return if (ids.isEmpty()) None else ReadyPeople(ids)
+        }
+    }
+}
+
+/**
+ * One account's [ReadyPeople]. Every reader of that account's availability rows, the app-wide read and the People you
+ * follow check, takes a ticket with [startRead] before its native read and hands the answer to [publish], so a read
+ * that started earlier never replaces a later one. A source belongs to one account: switching accounts makes a new
+ * source, and a read still running for the previous account can publish only into the discarded one. Main thread only.
+ */
+@Stable
+internal class ReadyPeopleSource(
+    val accountRef: String,
+    private val ownAccountIdHex: String?,
+) {
+    var people: ReadyPeople by mutableStateOf(ReadyPeople.None)
+        private set
+    private var issued = 0L
+    private var applied = 0L
+
+    /** The ticket for a read about to start. */
+    fun startRead(): Long = ++issued
+
+    /** Applies the ready ids from the read with [ticket] unless a later-started read already answered. */
+    fun publish(
+        ticket: Long,
+        readyIds: Collection<String>,
+    ) {
+        if (ticket <= applied) return
+        applied = ticket
+        people = ReadyPeople.of(readyIds, ownAccountIdHex)
+    }
+}
+
+internal val LocalReadyPeople = compositionLocalOf { ReadyPeople.None }
+
+/** The active account's source, so the People you follow check can publish what it reads; null without an account. */
+internal val LocalReadyPeopleSource = staticCompositionLocalOf<ReadyPeopleSource?> { null }
+
+/** Supplies [LocalFollowedPeople], [LocalReadyPeople] and [LocalReadyPeopleSource] for the whole app. */
+@Composable
+internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<ProvidedValue<*>> {
+    val source = rememberReadyPeopleSource(appState)
+    return arrayOf(
+        followedPeopleFor(appState),
+        LocalReadyPeopleSource provides source,
+        LocalReadyPeople provides (source?.people ?: ReadyPeople.None),
+    )
+}
+
+/**
+ * Reads the active account's ready follows from MDK's cached availability rows, network-free, whenever the account
+ * or runtime changes, the app returns to the foreground or this app follows or unfollows someone. A failed read keeps
+ * the same account's last answer; another account starts from [ReadyPeople.None].
+ */
+@Composable
+@Suppress("TooGenericExceptionCaught") // A failed read keeps the last answer rather than clearing it.
+internal fun rememberReadyPeopleSource(appState: WhiteNoiseAppState): ReadyPeopleSource? {
+    val accountRef = appState.activeAccountRef
+    val ownAccountIdHex = appState.activeAccount?.accountIdHex
+    val source = remember(accountRef, ownAccountIdHex) { accountRef?.let { ReadyPeopleSource(it, ownAccountIdHex) } }
+    var foregroundCount by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { foregroundCount++ }
+    val ready = appState.phase == AppPhase.Ready
+    LaunchedEffect(source, ready, appState.runtimeGeneration) {
+        if (source == null || !ready) return@LaunchedEffect
+        val reader = AppStateFollowAvailabilityReader(appState, source.accountRef)
+        // Reads run one at a time; triggers arriving meanwhile fold into the next read.
+        snapshotFlow { appState.relationshipRevision to foregroundCount }.conflate().collect {
+            val ticket = source.startRead()
+            val readyIds =
+                try {
+                    reader.pageAll().filter { it.state == FollowAvailabilityStateFfi.READY }.map { it.accountIdHex }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return@collect
+                }
+            source.publish(ticket, readyIds)
+        }
+    }
+    return source
+}
+
+/**
+ * The messaging-readiness label: MDK holds a current key package for this follow, so a chat can start now. It is a
+ * glyph and visible text, never colour alone, and stays separate from the followed badge, which only means the
+ * account follows them. It makes no claim about which Marmot app they use.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ReadyToChatLabel(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.testTag(READY_TO_CHAT_LABEL_TEST_TAG),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_chat),
+            contentDescription = null,
+            modifier = Modifier.size(READY_TO_CHAT_ICON_SIZE),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            stringResource(R.string.friends_on_marmot_ready_label),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+internal const val READY_TO_CHAT_LABEL_TEST_TAG = "ready-to-chat-label"
+private val READY_TO_CHAT_ICON_SIZE = 16.dp

@@ -11,6 +11,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.actions
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.people
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
+import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
+import dev.ipf.whitenoise.android.ui.common.ReadyPeople
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -89,6 +91,16 @@ class FriendsOnMarmotScreenshotTest {
 
     @Test fun newMessageEntryAmoled() = captureEntry("friends_on_marmot_new_message_entry_amoled", Theme.Amoled)
 
+    /** A followed person MDK reports ready carries Ready to chat in New message; the other follow does not. */
+    @Test fun newMessageReadyLight() = captureEntry("friends_on_marmot_new_message_ready_light", ready = true)
+
+    @Test
+    fun newMessageReadyAmoled() = captureEntry("friends_on_marmot_new_message_ready_amoled", Theme.Amoled, ready = true)
+
+    @Test
+    fun newMessageReadyLargeRtl() =
+        captureEntry("friends_on_marmot_new_message_ready_large_rtl", Theme.LargeRtl, ready = true)
+
     private enum class Theme { Light, Amoled, LargeRtl }
 
     private class Fixture(
@@ -107,10 +119,19 @@ class FriendsOnMarmotScreenshotTest {
     private fun captureEntry(
         name: String,
         theme: Theme = Theme.Light,
+        ready: Boolean = false,
     ) = record(name, theme) {
+        val rows = people(2)
+        val readyIds = if (ready) listOf(rows.first().candidate.accountIdHex) else emptyList()
+        val readyPeople = ReadyPeople.of(readyIds, ownAccountIdHex = null)
+        CompositionLocalProvider(LocalReadyPeople provides readyPeople) { newMessage(rows) }
+    }
+
+    @Composable
+    private fun newMessage(rows: List<NewMessagePerson>) =
         NewMessageContent(
             TextFieldState(""),
-            people(2),
+            rows,
             RecipientUserSearchState(),
             resolvingIdentifier = false,
             connectQrEnabled = true,
@@ -120,7 +141,6 @@ class FriendsOnMarmotScreenshotTest {
             isValidNpub = { true },
             friendsEntry = FriendsOnMarmotEntry(readyCount = 5),
         )
-    }
 
     private fun record(
         name: String,

@@ -52,7 +52,9 @@ import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityName
+import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
+import dev.ipf.whitenoise.android.ui.common.ReadyToChatLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
@@ -369,6 +371,9 @@ private fun PersonProfileIdentity(
     ) {
         val keyShown = person.publicKey.isNotBlank()
         PersonProfileNames(person, keyShown)
+        if (!person.self && LocalReadyPeople.current.contains(person.seed)) {
+            ReadyToChatLabel()
+        }
         person.about?.let { about ->
             Surface(
                 Modifier.fillMaxWidth().testTag("person_profile.about"),

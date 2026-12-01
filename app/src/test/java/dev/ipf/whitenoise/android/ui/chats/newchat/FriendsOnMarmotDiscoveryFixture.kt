@@ -6,20 +6,25 @@ import dev.ipf.marmotkit.FollowAvailabilityRefreshPhaseFfi
 import dev.ipf.marmotkit.FollowAvailabilityRefreshStatusFfi
 import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
 import dev.ipf.marmotkit.FollowAvailabilityStateFfi
+import dev.ipf.whitenoise.android.ui.common.ReadyPeopleSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.TestScope
 
 /** A scripted follow availability reader and discovery on the test scheduler's clock, shared by the discovery tests. */
 internal abstract class FriendsOnMarmotDiscoveryFixture {
-    /** A discovery over [reader] whose clock follows the test scheduler, with a cancel queue private to the test. */
+    /**
+     * A discovery over [reader] whose clock follows the test scheduler, with a cancel queue private to the test. Its
+     * reads publish into [readyPeople] when one is given.
+     */
     protected fun TestScope.discovery(
         reader: FakeReader,
         pending: MutableMap<String, Job> = mutableMapOf(),
+        readyPeople: ReadyPeopleSource? = null,
     ): FriendsOnMarmotDiscovery {
         val clock = { BASE_SECONDS + testScheduler.currentTime / 1_000 }
         nowSource = clock
         val cleanup = FollowAvailabilityCleanup(this, "account", pending)
-        return FriendsOnMarmotDiscovery(reader, this, cleanup, clock, TIMING)
+        return FriendsOnMarmotDiscovery(reader, this, cleanup, clock, TIMING, readyPeople)
     }
 
     private var nowSource: () -> Long = { BASE_SECONDS }

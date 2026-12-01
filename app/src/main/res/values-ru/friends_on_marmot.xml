@@ -29,4 +29,5 @@
     <string name="friends_on_marmot_none_ready_title">Пока никто из ваших подписок не готов</string>
     <string name="friends_on_marmot_none_ready_message">Они могут присоединиться через White Noise или другое приложение Marmot.</string>
     <string name="friends_on_marmot_footer">«Готов» значит, что человек настроил White Noise или другое приложение Marmot и ему можно написать прямо сейчас.</string>
+    <string name="friends_on_marmot_ready_label">Можно начать чат</string>
 </resources>

@@ -31,7 +31,9 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
+import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
+import dev.ipf.whitenoise.android.ui.common.ReadyToChatLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.isFollowedPerson
@@ -52,6 +54,8 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  * state once from the row; a row naming its person as [followedAccount] gets both while the
  * active account follows them. [selectionState] remains separate so multi-select pickers can expose
  * selected and followed at the same time without making the badge look like a selection control.
+ * [readyAccount] adds the Ready to chat label under the subtitle while MDK reports that account as a ready follow of
+ * the active account; it is visible text, separate from the followed badge and its state.
  * [avatarAnimationKey] lets a stored person picture in [avatarImage] animate under the profile policy.
  * [avatarDomain] is the worker domain that decodes [avatarUrl], single-use unless the caller names one: a person
  * row passes [dev.ipf.whitenoise.android.core.AvatarImageLoader.publicProfiles], a group row its presentation's.
@@ -79,6 +83,7 @@ internal fun PersonRow(
     avatarAnimationKey: String? = null,
     isFollowed: Boolean = false,
     followedAccount: String? = null,
+    readyAccount: String? = null,
     selectionState: Boolean? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -96,6 +101,7 @@ internal fun PersonRow(
 ) {
     val followed = isFollowedPerson(isFollowed, followedAccount)
     val followedStateDescription = if (followed) stringResource(R.string.user_search_you_follow) else null
+    val ready = LocalReadyPeople.current.contains(readyAccount)
     // The key takes its own focus stop only when the row offers none, so a selectable row keeps one stop.
     val keyFocusable = publicKeyCopyEnabled && (onClick == null || !enabled)
     val clickRole = role ?: if (selectionState == null) Role.Button else Role.Checkbox
@@ -144,7 +150,7 @@ internal fun PersonRow(
         }
     }
     val supporting: (@Composable () -> Unit)? =
-        if (subtitle == null && secondaryContent == null) {
+        if (subtitle == null && secondaryContent == null && !ready) {
             null
         } else {
             {
@@ -158,6 +164,7 @@ internal fun PersonRow(
                             keyboardFocusable = keyFocusable,
                         )
                     }
+                    if (ready) ReadyToChatLabel()
                     secondaryContent?.invoke()
                 }
             }

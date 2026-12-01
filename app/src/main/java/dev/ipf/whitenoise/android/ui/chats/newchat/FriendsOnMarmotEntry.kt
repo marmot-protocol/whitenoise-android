@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalReadyPeopleSource
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
@@ -47,7 +48,8 @@ internal class AppStateFollowAvailabilityReader(
 /**
  * Remembers the People you follow check for the New message screen's pinned [accountRef], or null without one. The
  * cached rows are reread, network-free, once the runtime is ready and whenever the account's follows change; a running
- * MDK refresh is cancelled on the app's lifetime scope when the screen leaves.
+ * MDK refresh is cancelled on the app's lifetime scope when the screen leaves. Its reads also update the same account's
+ * [LocalReadyPeopleSource], so rows elsewhere show what the check found.
  */
 @Composable
 internal fun rememberFriendsOnMarmot(
@@ -56,12 +58,14 @@ internal fun rememberFriendsOnMarmot(
 ): FriendsOnMarmotDiscovery? {
     accountRef ?: return null
     val scope = rememberCoroutineScope()
+    val readyPeople = LocalReadyPeopleSource.current?.takeIf { it.accountRef == accountRef }
     val discovery =
-        remember(accountRef, scope) {
+        remember(accountRef, scope, readyPeople) {
             FriendsOnMarmotDiscovery(
                 reader = AppStateFollowAvailabilityReader(appState, accountRef),
                 scope = scope,
                 cleanup = FollowAvailabilityCleanup(appState.mutationsScope, accountRef),
+                readyPeople = readyPeople,
             )
         }
     DisposableEffect(discovery) { onDispose { discovery.stop() } }

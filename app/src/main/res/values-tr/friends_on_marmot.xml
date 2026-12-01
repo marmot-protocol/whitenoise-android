@@ -23,4 +23,5 @@
     <string name="friends_on_marmot_none_ready_title">Takip ettiğin kimse henüz hazır değil</string>
     <string name="friends_on_marmot_none_ready_message">White Noise veya başka bir Marmot uygulamasıyla katılabilirler.</string>
     <string name="friends_on_marmot_footer">Hazır, White Noise veya başka bir Marmot uygulamasını kurdukları ve onlara hemen mesaj gönderebileceğin anlamına gelir.</string>
+    <string name="friends_on_marmot_ready_label">Sohbete hazır</string>
 </resources>
