@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,7 +84,8 @@ internal fun RelaysScreen(
     var addRoles by remember(account) { mutableStateOf(AccountRelayRole.entries.toSet()) }
     var removeInbox by remember(account) { mutableStateOf<List<String>?>(null) }
     val relayHealth = rememberAccountRelayHealth(appState, account, lists)
-    val healthScope = rememberCoroutineScope()
+    // One scope per health holder, so a check is cancelled when the account or runtime changes.
+    val healthScope = key(relayHealth) { rememberCoroutineScope() }
 
     /** Runs a relay list publication with progress and feedback. */
     fun runPublication(

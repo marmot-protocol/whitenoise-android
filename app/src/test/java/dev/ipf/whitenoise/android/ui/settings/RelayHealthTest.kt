@@ -15,7 +15,10 @@ import dev.ipf.marmotkit.RelayStatusFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,11 +142,11 @@ class RelayHealthTest {
             assertEquals(1, reads)
         }
 
-    /** Each liveness snapshot re-reads health, so a relay that connects or drops updates while Relays is open. */
+    /** The stream's opening and each later snapshot re-read health, so connection changes show while Relays is open. */
     @Test
     fun livenessSnapshotsReReadUntilTheStreamEnds() =
         runTest {
-            val statuses = ArrayDeque(listOf(RelayStatusFfi.OFFLINE, RelayStatusFfi.CONNECTED))
+            val statuses = ArrayDeque(listOf(RelayStatusFfi.OFFLINE, RelayStatusFfi.OFFLINE, RelayStatusFfi.CONNECTED))
             val read = { health(rows = listOf(healthRow(liveness = statuses.removeFirst()))) }
             val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { health() })
             val snapshots = ArrayDeque(listOf(livenessSnapshot(), livenessSnapshot()))
@@ -158,6 +161,35 @@ class RelayHealthTest {
                     ?.liveness,
             )
             assertTrue(statuses.isEmpty())
+        }
+
+    /** A stream whose opening snapshot is the only one still re-reads, so a relay that connected meanwhile shows. */
+    @Test
+    fun openingSnapshotAloneReReads() =
+        runTest {
+            val connected = health(rows = listOf(healthRow(liveness = RelayStatusFfi.CONNECTED)))
+            val state = AccountRelayHealthState(ACCOUNT, read = { connected }, inboxCheck = { health() })
+
+            state.followLiveness { null }
+
+            assertSame(connected, state.health)
+        }
+
+    /** A read that resumes after a check answered keeps the check's answer rather than its older one. */
+    @Test
+    fun slowReadDoesNotReplaceANewerCheckAnswer() =
+        runTest {
+            val stale = CompletableDeferred<AccountRelayHealthFfi>()
+            val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
+            val state = AccountRelayHealthState(ACCOUNT, read = { stale.await() }, inboxCheck = { answer })
+            val reading = launch { state.refresh() }
+            runCurrent()
+
+            state.check()
+            stale.complete(health(rows = listOf(healthRow(state = RelayHealthStateFfi.FAILING))))
+            reading.join()
+
+            assertSame(answer, state.health)
         }
 
     /** A check Relays did not start re-reads until MDK stops reporting it, since a same-verdict end sends no event. */

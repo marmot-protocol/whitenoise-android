@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
+import dev.ipf.marmotkit.RelayLivenessSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -49,15 +50,19 @@ internal class AccountRelayHealthState(
     var checkFailed by mutableStateOf(false)
         private set
 
+    // Advances on every read and every check answer, so a read that resumes after a newer answer drops its own.
+    private var answer = 0L
+
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
     val checking: Boolean get() = requested || backgroundChecking
 
     /** MDK reports a check running that this screen did not ask for, such as the worker's automatic one. */
     val backgroundChecking: Boolean get() = !requested && health?.rows?.any { it.checking } == true
 
-    /** Re-reads MDK's answer; a failed read keeps the last one rather than showing nothing. */
+    /** Re-reads MDK's answer; a failed read keeps the last one, and a newer read or check answer wins. */
     suspend fun refresh() {
-        runCatchingCancellable { read() }.onSuccess { health = it }
+        val started = ++answer
+        runCatchingCancellable { read() }.onSuccess { if (answer == started) health = it }
     }
 
     /** Re-reads when MDK says this account's relay health changed. */
@@ -66,10 +71,13 @@ internal class AccountRelayHealthState(
     }
 
     /**
-     * Re-reads after each liveness snapshot from [next] until the stream ends. Connection changes reach MDK's
-     * liveness stream, not its health events, and the health read carries each relay's current liveness.
+     * Re-reads once for the stream's opening snapshot, then after each later snapshot from [next] until the stream
+     * ends. Connection changes reach MDK's liveness stream, not its health events, and the health read carries each
+     * relay's current liveness. A relay that connected after the last read but before the stream opened shows up
+     * only in that opening snapshot, which [next] may not deliver.
      */
     suspend fun followLiveness(next: suspend () -> List<RelayLivenessFfi>?) {
+        refresh()
         while (next() != null) refresh()
     }
 
@@ -94,8 +102,10 @@ internal class AccountRelayHealthState(
         checkFailed = false
         try {
             runCatchingCancellable { inboxCheck() }
-                .onSuccess { health = it }
-                .onFailure { error ->
+                .onSuccess {
+                    answer++
+                    health = it
+                }.onFailure { error ->
                     checkFailed = error !is MarmotKitException.RelayCheckRunning
                     refresh()
                 }
@@ -156,10 +166,12 @@ private suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
 ) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         while (true) {
-            val subscription = runCatchingCancellable { marmotIo { subscribeRelayLiveness(account) } }.getOrNull()
+            // Kept inside the IO block, so a stop that lands while the open returns still releases it below.
+            var subscription: RelayLivenessSubscription? = null
             try {
-                if (subscription != null) {
-                    runCatchingCancellable { follow { withContext(Dispatchers.IO) { subscription.next() } } }
+                runCatchingCancellable { marmotIo { subscription = subscribeRelayLiveness(account) } }
+                subscription?.let { opened ->
+                    runCatchingCancellable { follow { withContext(Dispatchers.IO) { opened.next() } } }
                 }
             } finally {
                 subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
