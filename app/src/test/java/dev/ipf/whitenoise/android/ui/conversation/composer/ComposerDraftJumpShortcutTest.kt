@@ -48,8 +48,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Index among the default start shortcuts (Sending identity, More, Emoji) that places a jump just before Emoji. */
-private const val PLACED_BEFORE_EMOJI = 2
+/** Index among the default start shortcuts (Agent, Sending identity, More, Emoji) just before Emoji. */
+private const val PLACED_BEFORE_EMOJI = 3
 
 /** The draft jumps live in the configured toolbar row and follow the draft's scroll edges. */
 @RunWith(RobolectricTestRunner::class)

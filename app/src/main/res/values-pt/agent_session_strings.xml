@@ -69,4 +69,14 @@
     <string name="agent_overview_commands">Comandos</string>
     <string name="agent_overview_activity">Atividade</string>
     <string name="agent_session_title_as_group_name">Usar como nome do grupo</string>
+    <string name="agent_composer_shortcut">Agente</string>
+    <string name="explanation_composer_agent">Mostra o agente desta conversa e o que ele está fazendo. Toque para mudar o modelo e outras configurações da sessão do agente, ou para abrir os detalhes dele.</string>
+    <string name="agent_selector_ready">Pronto</string>
+    <string name="agent_selector_description_ready">%1$s, pronto. Opções do agente</string>
+    <string name="agent_selector_description_working">%1$s, trabalhando. Opções do agente</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, aguardando você. Opções do agente</string>
+    <string name="agent_selector_description_waiting">%1$s, aguardando uma resposta. Opções do agente</string>
+    <string name="agent_selector_details">Detalhes do agente</string>
+    <string name="agent_selector_loading">A carregar…</string>
+    <string name="agent_selector_description_unknown">%1$s. Opções do agente</string>
 </resources>

@@ -77,6 +77,9 @@ internal class ConversationAgentActivity(
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
+    /** The agents last seen sending items in the loaded timeline. */
+    val knownAgents: List<String> get() = agents.value
+
     /** Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview. */
     fun show() {
         threadPath.value = emptyList()
