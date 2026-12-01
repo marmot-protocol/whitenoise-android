@@ -1432,6 +1432,23 @@
       "remaining": "MED-057 still requires the keyed composer entry, debounced provider search, playback before selection, retry, cancellation during a request, and cross-platform delivery."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+      "symbol": "RemoteGiphyViewerDialog",
+      "bindings": [
+        {
+          "case": "presentation-giphy-viewer",
+          "selector": {
+            "text": "GIF via GIPHY"
+          },
+          "scope": "Actual GIPHY viewer dialog showing generated still pixels from the fixture loader and closed explicitly; GIPHY cache, download consent and animation playback unproven.",
+          "entry_assertion": {
+            "text": "via GIPHY · Maestro"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
       "symbol": "PendingStatusOverlay",
       "bindings": [

@@ -186,11 +186,15 @@ internal class MaestroPresentationFixture(
     private fun MediaContent() {
         when (scenario.substringBefore('-')) {
             "giphy" ->
-                GiphySearchSheet(
-                    apiKey = "",
-                    onDismiss = { finish("dismiss") },
-                    onSend = { record("unexpected-send") },
-                )
+                if (scenario == "giphy-viewer") {
+                    MaestroGiphyViewerPresentation(this)
+                } else {
+                    GiphySearchSheet(
+                        apiKey = "",
+                        onDismiss = { finish("dismiss") },
+                        onSend = { record("unexpected-send") },
+                    )
+                }
 
             "image" -> MaestroImagePresentation(this)
             "nostr" -> MaestroNostrPresentation(this)

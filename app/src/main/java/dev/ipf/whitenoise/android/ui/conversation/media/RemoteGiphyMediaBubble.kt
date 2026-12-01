@@ -245,10 +245,10 @@ internal fun RemoteGiphyMediaBubble(
         onOpenViewer = { viewerOpen = true },
     )
     if (viewerOpen && imageRequest != null) {
-        RemoteGiphyMediaViewer(
-            media = media,
-            request = imageRequest,
-            controller = controller,
+        RemoteGiphyViewerDialog(
+            title = media.attributionLabel(),
+            sourceKey = identity,
+            load = remember(identity) { giphyViewerLoader(controller, imageRequest) },
             onDismiss = { viewerOpen = false },
         )
     }
