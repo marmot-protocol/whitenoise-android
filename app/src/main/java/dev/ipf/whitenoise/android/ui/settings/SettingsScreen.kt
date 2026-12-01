@@ -525,9 +525,9 @@ private fun SettingsHomeScreen(
         onSwitchProfile = { whenIdle { showAccountSelector = true } },
         onOpenDetail = { detail -> whenIdle { onOpenDetail(detail) } },
         onSignOut = { whenIdle { showSignOut = true } },
-        eraseEnabled = !appState.wipeInProgress && !appState.signOutInProgress,
+        eraseEnabled = appState.canStartEraseAllAppData,
         onEraseAllAppData = {
-            if (!appState.wipeInProgress && !appState.signOutInProgress) eraseAll.open()
+            if (appState.canStartEraseAllAppData) eraseAll.open()
         },
         viewport = viewport,
         onViewportChange = onViewportChange,

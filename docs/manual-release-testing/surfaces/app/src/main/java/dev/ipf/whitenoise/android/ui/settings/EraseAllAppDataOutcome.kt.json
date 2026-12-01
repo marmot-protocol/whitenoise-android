@@ -132,6 +132,14 @@
         "test_ids": [
           "SET-094"
         ]
+      },
+      {
+        "surface": "string:wipe_report_other_devices_not_reached",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.wipe_report_other_devices_not_reached",
+        "test_ids": [
+          "SET-094"
+        ]
       }
     ]
   },

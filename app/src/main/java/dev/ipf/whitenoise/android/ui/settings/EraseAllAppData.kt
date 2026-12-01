@@ -150,6 +150,10 @@ internal fun requestEraseAllAppData(
     if (needsAuthentication) challenge.request(launch) else launch()
 }
 
+/** A device erase cannot start during another wipe or sign-out. */
+internal val WhiteNoiseAppState.canStartEraseAllAppData: Boolean
+    get() = !wipeInProgress && !signOutInProgress
+
 /**
  * Erases every account on the app's mutation scope, as Sign Out & Wipe does, since wiping the active account resets
  * navigation. A clean run clears Android's data at once, which stops the app. Otherwise the app-root sheet reports
@@ -161,7 +165,7 @@ internal fun launchEraseAllAppData(
     finish: () -> Boolean = { appState.finishErasingDevice() },
     mark: () -> Boolean = { appState.markEraseAllFinishing() },
 ) {
-    if (appState.signOutInProgress || appState.wipeInProgress) return
+    if (!appState.canStartEraseAllAppData) return
     val hadPendingMark = appState.eraseAllFinishing
     // Marked before the first wipe: a process that dies once the last account is gone finishes the clear at the
     // next launch, and a launch that still finds an account drops the mark. Without the mark nothing starts.
