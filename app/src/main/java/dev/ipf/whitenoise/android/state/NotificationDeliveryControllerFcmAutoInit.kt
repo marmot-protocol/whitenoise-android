@@ -12,7 +12,10 @@ internal suspend fun NotificationDeliveryController.nativePushDemand(accountRefs
     val pendingDisables = withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingDisables() }
     val unreadAccounts = mutableListOf<String>()
     for (account in accountRefs) {
-        val settings = runCatchingCancellable { host.marmotIo { notificationSettings(account) } }.getOrNull()
+        val settings =
+            runCatchingCancellable {
+                accountWorkerCall(account) { host.marmotIo { notificationSettings(account) } }
+            }.getOrNull()
         when {
             settings == null -> unreadAccounts += account
             settings.nativePushEnabled && account !in pendingDisables -> return NativePushDemand.Required

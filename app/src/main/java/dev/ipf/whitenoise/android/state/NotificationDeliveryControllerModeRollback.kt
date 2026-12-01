@@ -19,7 +19,9 @@ internal suspend fun NotificationDeliveryController.rollbackNativePushMode(
             val restored =
                 runCatchingCancellable {
                     withContext(Dispatchers.IO) {
-                        owner.runtime.marmot.setNativePushEnabled(account, settings.nativePushEnabled)
+                        accountWorkerCall(account) {
+                            owner.runtime.marmot.setNativePushEnabled(account, settings.nativePushEnabled)
+                        }
                     }
                 }.getOrNull() ?: return@forEach
             if (account == owner.activeAccountRef && ownsNotificationDeliveryMode(owner)) {

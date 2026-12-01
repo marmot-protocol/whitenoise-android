@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
@@ -112,14 +113,33 @@ internal fun NotificationDeliveryController.beginDeliveryModeTransaction(): Long
 }
 
 /**
+ * Runs one call to [account]'s worker for a delivery-mode change. A worker that already timed out in an open change
+ * fails the call at once with the same error instead of waiting out the timeout again, and a new timeout marks it.
+ */
+internal suspend fun <T> NotificationDeliveryController.accountWorkerCall(
+    account: String,
+    call: suspend () -> T,
+): T {
+    if (account in unresponsiveAccountWorkers) throw MarmotKitException.AccountWorkerResponseTimedOut()
+    return try {
+        call()
+    } catch (timedOut: MarmotKitException.AccountWorkerResponseTimedOut) {
+        if (activeDeliveryModeTransactions.get() > 0) unresponsiveAccountWorkers += account
+        throw timedOut
+    }
+}
+
+/**
  * Ends a change opened by [beginDeliveryModeTransaction], after its finish has cleared the busy flag. The count
  * drops at once, without waiting for any lock, so ending never blocks on a registration sync another caller holds.
- * The last open change then drains a registration sync left pending meanwhile, because a sync or enable that saw an
- * open change left auto-init to it, through [drainDeferredRegistrationSync], which is cancellable and bounded. A
- * caller already cancelled, ending its change in a `finally`, schedules that retry instead.
+ * The last open change forgets which account workers timed out, so a later choice tries them again. It then drains
+ * a registration sync left pending meanwhile, because a sync or enable that saw an open change left auto-init to it,
+ * through [drainDeferredRegistrationSync], which is cancellable and bounded. A caller already cancelled, ending its
+ * change in a `finally`, schedules that retry instead.
  */
 internal suspend fun NotificationDeliveryController.endDeliveryModeTransaction() {
     if (activeDeliveryModeTransactions.decrementAndGet() != 0) return
+    unresponsiveAccountWorkers.clear()
     if (currentCoroutineContext().isActive) {
         drainDeferredRegistrationSync()
     } else {
@@ -208,19 +228,21 @@ internal suspend fun NotificationDeliveryController.syncPushForNotificationDeliv
     val outcome =
         withContext(Dispatchers.IO) {
             if (!pushTokenStore.registrationAllowed()) throw PushTokenStorageException()
-            owner.runtime.marmot.upsertPushRegistration(
-                accountRef = account,
-                platform = PushPlatformFfi.FCM,
-                rawToken = token,
-                serverPubkeyHex = config.serverPubkeyHex,
-                relayHint = config.relayHint,
-            )
+            accountWorkerCall(account) {
+                owner.runtime.marmot.upsertPushRegistration(
+                    accountRef = account,
+                    platform = PushPlatformFfi.FCM,
+                    rawToken = token,
+                    serverPubkeyHex = config.serverPubkeyHex,
+                    relayHint = config.relayHint,
+                )
+            }
         }
     logPushRegistrationShareOutcome("delivery mode upsert", account, outcome.share)
     if (!ownsNotificationDeliveryMode(owner)) return false
     val settingsAfter =
         withContext(Dispatchers.IO) {
-            owner.runtime.marmot.notificationSettings(account)
+            accountWorkerCall(account) { owner.runtime.marmot.notificationSettings(account) }
         }
     if (!ownsNotificationDeliveryMode(owner) || !settingsAfter.nativePushEnabled) return false
     perAccountSyncedFingerprints[account] = fingerprint
@@ -235,7 +257,7 @@ internal suspend fun NotificationDeliveryController.clearPushRegistrationForNoti
     val result =
         runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                owner.runtime.marmot.clearPushRegistration(account)
+                accountWorkerCall(account) { owner.runtime.marmot.clearPushRegistration(account) }
             }
         }
     result.onSuccess { outcome ->

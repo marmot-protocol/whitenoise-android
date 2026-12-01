@@ -90,7 +90,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.robolectric.Shadows.shadowOf
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
+import java.lang.reflect.UndeclaredThrowableException
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -98,7 +100,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.resumeWithException
 
 /** Marks a fixture call whose owning test coroutine is already advancing the paused main looper. */
 private object MainLooperPumpingContext : CoroutineContext.Element {
@@ -327,7 +333,7 @@ internal class NotificationBootstrapTestFixture(
     val notificationCardKey
         get() = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
 
-    private val marmot =
+    private val fakeMarmot =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -693,6 +699,28 @@ internal class NotificationBootstrapTestFixture(
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
                 else -> throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+            }
+        } as MarmotInterface
+
+    /**
+     * Resumes a suspend call that a fake fails with a MarmotKit error with that error, as the real binding does. The
+     * binding's interface declares no checked errors, so the proxy alone would wrap it and hide its type.
+     */
+    private val marmot =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { _, method, arguments ->
+            try {
+                method.invoke(fakeMarmot, *(arguments ?: emptyArray()))
+            } catch (wrapped: InvocationTargetException) {
+                val failure = wrapped.targetException.let { (it as? UndeclaredThrowableException)?.cause ?: it }
+
+                @Suppress("UNCHECKED_CAST")
+                val continuation = arguments?.lastOrNull() as? Continuation<Any?>
+                if (failure !is MarmotKitException || continuation == null) throw failure
+                continuation.intercepted().resumeWithException(failure)
+                COROUTINE_SUSPENDED
             }
         } as MarmotInterface
 

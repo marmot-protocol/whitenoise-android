@@ -204,7 +204,10 @@ private suspend fun NotificationDeliveryController.configureNativeDeliveryForAcc
     previous: MutableMap<String, NotificationSettingsFfi>,
 ): Boolean {
     if (!ownsNotificationDeliveryMode(owner)) return false
-    val settings = withContext(Dispatchers.IO) { owner.runtime.marmot.notificationSettings(account) }
+    val settings =
+        withContext(Dispatchers.IO) {
+            accountWorkerCall(account) { owner.runtime.marmot.notificationSettings(account) }
+        }
     if (!ownsNotificationDeliveryMode(owner)) return false
     previous[account] = settings
     val desiredNative = settings.localNotificationsEnabled
@@ -214,7 +217,7 @@ private suspend fun NotificationDeliveryController.configureNativeDeliveryForAcc
             settings
         } else {
             withContext(Dispatchers.IO) {
-                owner.runtime.marmot.setNativePushEnabled(account, desiredNative)
+                accountWorkerCall(account) { owner.runtime.marmot.setNativePushEnabled(account, desiredNative) }
             }
         }
     if (!ownsNotificationDeliveryMode(owner) || updated.nativePushEnabled != desiredNative) return false
@@ -320,9 +323,8 @@ private suspend fun NotificationDeliveryController.disableNativePushForPersisten
             perAccountSyncedFingerprints.remove(account)
             val settings =
                 withContext(Dispatchers.IO) {
-                    modeOwner.runtime.marmot.setNativePushEnabled(account, false).also { updated ->
-                        if (!updated.nativePushEnabled) nativeDisableCommitted.set(true)
-                    }
+                    accountWorkerCall(account) { modeOwner.runtime.marmot.setNativePushEnabled(account, false) }
+                        .also { updated -> if (!updated.nativePushEnabled) nativeDisableCommitted.set(true) }
                 }
             if (!ownsNotificationDeliveryMode(modeOwner) || settings.nativePushEnabled) return@withLock false
             if (account == modeOwner.activeAccountRef) localNotificationSettings = settings
