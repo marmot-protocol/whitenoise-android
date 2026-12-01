@@ -134,7 +134,7 @@ class AddAccountSheetContentTest {
         composeRule.onNodeWithText(string(R.string.sign_in_error_public_key)).assertExists()
     }
 
-    /** Sign in or restore from first-run Chats opens on key entry, and Back closes the entry instead of showing Welcome. */
+    /** Sign in or restore opens on key entry, and Back closes the entry instead of showing Welcome. */
     @Test
     fun directSignInOpensOnKeyEntryAndBackDismisses() {
         var backs = 0
