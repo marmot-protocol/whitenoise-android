@@ -103,6 +103,19 @@ class GroupSyncStatusTest {
             assertNull(indicator())
         }
 
+    /** A start from a read that is no longer trusted is not reused, so a new catch-up waits for the debounce again. */
+    @Test
+    fun staleCatchingUpStartIsNotReused() =
+        runTest {
+            backgroundScope.launch { status.runReads(ALICE, generation = 0) { recovery(catchingUp = listOf(GROUP)) } }
+            runCurrent()
+            time += GROUP_SYNC_READ_TRUST_MS
+            status.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged(ACCOUNT_ID, ALICE))
+            runCurrent()
+            assertEquals(time, status.factsFor(ALICE)?.catchingUpSince?.get(GROUP))
+            assertNull(indicator())
+        }
+
     /** While a group is catching up the status is read again inside the trust window. */
     @Test
     fun catchingUpIsReadAgainBeforeTrustExpires() =

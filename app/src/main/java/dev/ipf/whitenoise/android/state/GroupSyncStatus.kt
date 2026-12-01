@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a chat shows about its sync, most severe first. */
@@ -232,7 +233,7 @@ internal class GroupSyncStatus(
             boundGeneration = generation
             readAccount = accountRef
         }
-        changes.value += 1
+        changes.update { it + 1 }
     }
 
     internal fun applyRead(
@@ -241,6 +242,9 @@ internal class GroupSyncStatus(
     ) {
         val at = clock()
         update(accountRef, onlyForReadAccount = true) { facts ->
+            // A start from a read that is no longer trusted would skip the debounce for a new catch-up.
+            val trusted = facts.readAt != null && at - facts.readAt < GROUP_SYNC_READ_TRUST_MS
+            val since = if (trusted) facts.catchingUpSince else emptyMap()
             if (status == null) {
                 facts.copy(catchingUpSince = emptyMap(), readAt = null)
             } else {
@@ -248,7 +252,7 @@ internal class GroupSyncStatus(
                     catchingUpSince =
                         status.catchingUpGroupIdsHex.associate { raw ->
                             val group = raw.lowercase()
-                            group to (facts.catchingUpSince[group] ?: at)
+                            group to (since[group] ?: at)
                         },
                     readAt = at,
                     noticeGroups = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() },
@@ -259,7 +263,7 @@ internal class GroupSyncStatus(
 
     private fun requestRead(accountRef: String) {
         val current = synchronized(lock) { readAccount == accountRef }
-        if (current) readRequests.value += 1
+        if (current) readRequests.update { it + 1 }
     }
 
     private fun update(
@@ -275,6 +279,6 @@ internal class GroupSyncStatus(
             if (after == before) return
             facts = facts + (accountRef to after)
         }
-        changes.value += 1
+        changes.update { it + 1 }
     }
 }

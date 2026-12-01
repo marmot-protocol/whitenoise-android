@@ -12,8 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -55,7 +55,7 @@ internal fun GroupSyncGlyph(
     when (indicator) {
         GroupSyncIndicator.CatchingUp ->
             Box(
-                modifier.size(size).semantics { description?.let { contentDescription = it } },
+                modifier.size(size).clearAndSetSemantics { description?.let { contentDescription = it } },
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(

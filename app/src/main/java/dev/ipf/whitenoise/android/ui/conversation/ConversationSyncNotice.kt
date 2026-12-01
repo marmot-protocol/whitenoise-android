@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.chats.message
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
@@ -168,6 +169,7 @@ internal fun ConversationSyncStrip(
 }
 
 /** The recovery card in a sheet, under any live sync activity it outranks in the strip. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
 internal fun ConversationSyncDetailsSheet(
@@ -177,7 +179,7 @@ internal fun ConversationSyncDetailsSheet(
 ) {
     WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss) {
         WhiteNoiseSheetHeader(stringResource(R.string.details), onClose = onDismiss)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Column(Modifier.fadingVerticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             activity?.let { live ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset, vertical = 8.dp),

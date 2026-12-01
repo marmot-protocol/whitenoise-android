@@ -75,6 +75,8 @@ class GroupSyncStatusScreenshotTest {
     @Test
     fun rowGlyphsAreDescribedAndDetailsOpens() {
         var details = 0
+        // The catching-up ring never idles, so frames advance by hand.
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column {
@@ -83,13 +85,15 @@ class GroupSyncStatusScreenshotTest {
                 }
             }
         }
+        composeRule.mainClock.advanceTimeByFrame()
 
         GroupSyncIndicator.entries.forEach { indicator ->
             composeRule.onNodeWithTag("chat.row.sync.${indicator.name}").assertIsDisplayed()
             composeRule.onNodeWithContentDescription(text(indicator.message)).assertIsDisplayed()
         }
         composeRule.onNodeWithTag("conversation.sync.details").performClick()
-        composeRule.runOnIdle { assertEquals(1, details) }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(1, details)
     }
 
     /** A line without Details shows no button. */
@@ -135,7 +139,7 @@ class GroupSyncStatusScreenshotTest {
     }
 
     private fun text(id: Int) =
-ApplicationProvider.getApplicationContext<Context>().getString(id)
+        ApplicationProvider.getApplicationContext<Context>().getString(id)
 
     private enum class Theme(
         val slug: String,
