@@ -71,7 +71,6 @@ internal fun ComposerConfiguredAction(
         ComposerShortcut.SendingIdentity, ComposerShortcut.Agent ->
             bindings.slotFor(shortcut, sendingIdentity, enabled)?.invoke(modifier)
         ComposerShortcut.More -> {
-            val pasteAccepted = rememberSystemPasteGuard(enabled)
             Box(
                 Modifier.onGloballyPositioned { coordinates ->
                     val position = coordinates.positionInWindow()
@@ -98,10 +97,14 @@ internal fun ComposerConfiguredAction(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                attachmentMenu?.invoke(
-                    anchor,
-                    bindings.menuTextShortcuts(onEmoji, onPaste, onDictation, pasteAccepted),
-                )
+                // The popup and any system Paste fallback belong to the editor that opened them.
+                key(pasteKey) {
+                    val pasteAccepted = rememberSystemPasteGuard(enabled)
+                    attachmentMenu?.invoke(
+                        anchor,
+                        bindings.menuTextShortcuts(onEmoji, onPaste, onDictation, pasteAccepted),
+                    )
+                }
             }
         }
         ComposerShortcut.Emoji ->
