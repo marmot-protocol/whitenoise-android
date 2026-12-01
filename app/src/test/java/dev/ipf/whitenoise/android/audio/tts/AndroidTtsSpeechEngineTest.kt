@@ -405,23 +405,33 @@ class AndroidTtsSpeechEngineTest {
         }
     }
 
-    /** A stop while a sentence's rate is being applied still keeps that sentence from reaching the engine. */
+    /**
+     * A stop while a sentence's rate is being applied returns without waiting for that write, and the sentence never
+     * reaches the engine once the write finishes.
+     */
     @Test
     fun stopWhileTheRateIsAppliedNeverSpeaks() {
         val offline = voice("Offline", Locale.US, 300)
         val rateWrite = CountDownLatch(1)
         val tts = CountingVoiceTextToSpeech(offline, rateGate = rateWrite)
-        onHandOffThread { thread ->
-            val engine = catalogueEngine(tts, FakeCatalogue(listOf(offline)), thread)
-            engine.setSpeechRate(1.5f)
-            engine.speak("Old account.", "u1")
-            assertTrue(tts.rateStarted.await(5, TimeUnit.SECONDS))
+        val stopper = Executors.newSingleThreadExecutor()
+        try {
+            onHandOffThread { thread ->
+                val engine = catalogueEngine(tts, FakeCatalogue(listOf(offline)), thread)
+                engine.setSpeechRate(1.5f)
+                engine.speak("Old account.", "u1")
+                assertTrue(tts.rateStarted.await(5, TimeUnit.SECONDS))
 
-            engine.stop()
+                // Well inside the fake's five-second hold, so a stop queued behind the rate write fails here.
+                stopper.submit(engine::stop).get(1, TimeUnit.SECONDS)
+                rateWrite.countDown()
+                thread.submit {}.get(5, TimeUnit.SECONDS)
+
+                assertEquals(listOf("stop"), tts.events)
+            }
+        } finally {
             rateWrite.countDown()
-            thread.submit {}.get(5, TimeUnit.SECONDS)
-
-            assertEquals(listOf("stop"), tts.events)
+            stopper.shutdownNow()
         }
     }
 

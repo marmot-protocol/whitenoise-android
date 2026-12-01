@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -277,17 +278,27 @@ class TtsAutoReadWiringCoverageTest {
         val prepared = source.functionBody("speakAloudPrepared")
         val capture = prepared.indexOf("val ownerAccount = host.activeAccountRef")
         val preparation = prepared.indexOf("ttsController.speakAsync(")
-        val claim =
+        val arguments = prepared.kotlinBlockFrom(prepared.indexOf('(', preparation), "speakAsync arguments", '(', ')')
+        // The trailing lambda is the onPreparing callback, run when the preparing session starts.
+        val onPreparing =
+            prepared.kotlinBlockFrom(
+                prepared.indexOf('(', preparation) + arguments.length,
+                "speakAsync onPreparing callback",
+                searchForOpening = true,
+            )
+        val afterPreparation = prepared.substring(prepared.indexOf('(', preparation) + arguments.length)
+
+        assertTrue("the account must be captured before preparation", capture >= 0 && preparation > capture)
+        assertTrue(
+            "the preparing session must claim the captured account inside its onPreparing callback",
             Regex(
                 """preparingSessionId = ttsController\.state\.value\.sessionId\s+""" +
                     """ttsSpeechAccountRef = ownerAccount""",
-            ).find(prepared)
-                ?.range
-                ?.first ?: -1
-
-        assertTrue(
-            "the account must be captured before preparation and claimed when the preparing session starts",
-            capture >= 0 && preparation > capture && claim > preparation,
+            ).containsMatchIn(onPreparing),
+        )
+        assertFalse(
+            "no claim may move after the start returns",
+            "ttsSpeechAccountRef = ownerAccount" in afterPreparation.substringAfter(onPreparing),
         )
         assertFalse(
             "prepared speech must not claim whichever account is active later",

@@ -38,6 +38,7 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Pins speech-account ownership and auto-read teardown at the read-aloud owner, without a full AppState. */
 @RunWith(RobolectricTestRunner::class)
@@ -211,11 +212,13 @@ class AppReadAloudTest {
         runBlocking {
             val changing = CountDownLatch(1)
             val finish = CountDownLatch(1)
+            // Set when the old engine's language change outlived its gate, so its report was not late after all.
+            val gateExpired = AtomicBoolean()
             val original =
                 object : TextToSpeech(context, {}) {
                     override fun setLanguage(locale: Locale?): Int {
                         changing.countDown()
-                        finish.await(5, TimeUnit.SECONDS)
+                        if (!finish.await(5, TimeUnit.SECONDS)) gateExpired.set(true)
                         return LANG_COUNTRY_AVAILABLE
                     }
 
@@ -239,6 +242,7 @@ class AppReadAloudTest {
                 finish.countDown()
 
                 assertFalse(start.await())
+                assertFalse("the old engine must still be held when the replacement is published", gateExpired.get())
                 assertEquals(replacementVoices, readAloud.ttsVoiceResolution)
             } finally {
                 finish.countDown()
