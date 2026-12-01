@@ -9,7 +9,7 @@
         "anchor": "fun AccountWipeChrome(",
         "test_ids": [
           "SET-001",
-          "SET-092"
+          "SET-094"
         ]
       },
       {
@@ -66,7 +66,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeProgressSheets.kt",
         "anchor": "R.string.erase_all_app_data_progress",
         "test_ids": [
-          "SET-092"
+          "SET-094"
         ]
       }
     ],
