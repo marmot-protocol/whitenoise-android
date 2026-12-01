@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -72,29 +73,38 @@ internal class ReadyPeople(
 /**
  * One account's [ReadyPeople]. Every reader of that account's availability rows, the app-wide read and the People you
  * follow check, takes a ticket with [startRead] before its native read and hands the answer to [publish], so a read
- * that started earlier never replaces a later one. A source belongs to one account: switching accounts makes a new
+ * that started earlier never replaces a later one, and a read that started before a follow change made in this app is
+ * dropped; every such change starts a fresh read. A source belongs to one account: switching accounts makes a new
  * source, and a read still running for the previous account can publish only into the discarded one. Main thread only.
  */
 @Stable
 internal class ReadyPeopleSource(
     val accountRef: String,
     private val ownAccountIdHex: String?,
+    /** The app's relationship revision, which moves when this app follows or unfollows someone. */
+    private val relationshipRevision: () -> Long = { 0L },
 ) {
     var people: ReadyPeople by mutableStateOf(ReadyPeople.None)
         private set
     private var issued = 0L
     private var applied = 0L
 
-    /** The ticket for a read about to start. */
-    fun startRead(): Long = ++issued
+    /** One read's place in start order and the relationship revision it started under. */
+    class Ticket(
+        val order: Long,
+        val revision: Long,
+    )
 
-    /** Applies the ready ids from the read with [ticket] unless a later-started read already answered. */
+    /** The ticket for a read about to start. */
+    fun startRead(): Ticket = Ticket(++issued, relationshipRevision())
+
+    /** Applies the ready ids from the read with [ticket] unless a later-started read answered or a follow changed. */
     fun publish(
-        ticket: Long,
+        ticket: Ticket,
         readyIds: Collection<String>,
     ) {
-        if (ticket <= applied) return
-        applied = ticket
+        if (ticket.order <= applied || ticket.revision != relationshipRevision()) return
+        applied = ticket.order
         people = ReadyPeople.of(readyIds, ownAccountIdHex)
     }
 }
@@ -107,9 +117,10 @@ internal val LocalReadyPeopleSource = staticCompositionLocalOf<ReadyPeopleSource
 /** Supplies [LocalFollowedPeople], [LocalReadyPeople] and [LocalReadyPeopleSource] for the whole app. */
 @Composable
 internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<ProvidedValue<*>> {
-    val source = rememberReadyPeopleSource(appState)
+    val followed = rememberFollowedPeople(appState)
+    val source = rememberReadyPeopleSource(appState, followed)
     return arrayOf(
-        followedPeopleFor(appState),
+        LocalFollowedPeople provides followed,
         LocalReadyPeopleSource provides source,
         LocalReadyPeople provides (source?.people ?: ReadyPeople.None),
     )
@@ -117,15 +128,23 @@ internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<Provide
 
 /**
  * Reads the active account's ready follows from MDK's cached availability rows, network-free, whenever the account
- * or runtime changes, the app returns to the foreground or this app follows or unfollows someone. A failed read keeps
- * the same account's last answer; another account starts from [ReadyPeople.None].
+ * or runtime changes, the app returns to the foreground, this app follows or unfollows someone, or a reread of the
+ * account's [follows] finds a different list. A failed read keeps the same account's last answer; another account
+ * starts from [ReadyPeople.None].
  */
 @Composable
 @Suppress("TooGenericExceptionCaught") // A failed read keeps the last answer rather than clearing it.
-internal fun rememberReadyPeopleSource(appState: WhiteNoiseAppState): ReadyPeopleSource? {
+internal fun rememberReadyPeopleSource(
+    appState: WhiteNoiseAppState,
+    follows: FollowedPeople,
+): ReadyPeopleSource? {
     val accountRef = appState.activeAccountRef
     val ownAccountIdHex = appState.activeAccount?.accountIdHex
-    val source = remember(accountRef, ownAccountIdHex) { accountRef?.let { ReadyPeopleSource(it, ownAccountIdHex) } }
+    val source =
+        remember(accountRef, ownAccountIdHex) {
+            accountRef?.let { ReadyPeopleSource(it, ownAccountIdHex) { appState.relationshipRevision } }
+        }
+    val currentFollows by rememberUpdatedState(follows)
     var foregroundCount by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { foregroundCount++ }
     val ready = appState.phase == AppPhase.Ready
@@ -133,7 +152,7 @@ internal fun rememberReadyPeopleSource(appState: WhiteNoiseAppState): ReadyPeopl
         if (source == null || !ready) return@LaunchedEffect
         val reader = AppStateFollowAvailabilityReader(appState, source.accountRef)
         // Reads run one at a time; triggers arriving meanwhile fold into the next read.
-        snapshotFlow { appState.relationshipRevision to foregroundCount }.conflate().collect {
+        snapshotFlow { Triple(appState.relationshipRevision, foregroundCount, currentFollows) }.conflate().collect {
             val ticket = source.startRead()
             val readyIds =
                 try {

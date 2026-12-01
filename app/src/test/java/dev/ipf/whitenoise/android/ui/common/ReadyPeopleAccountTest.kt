@@ -30,6 +30,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -53,7 +54,7 @@ class ReadyPeopleAccountTest {
         native.release(ALICE)
         val state = appState()
         var source: ReadyPeopleSource? = null
-        composeRule.setContent { source = rememberReadyPeopleSource(state) }
+        composeRule.setContent { source = rememberReadyPeopleSource(state, FollowedPeople.None) }
 
         composeRule.waitUntil(TIMEOUT_MILLIS) { source?.people != ReadyPeople.None }
         composeRule.runOnIdle {
@@ -68,7 +69,7 @@ class ReadyPeopleAccountTest {
     fun aReadForThePreviousAccountNeverMarksTheNextAccount() {
         val state = appState()
         var source: ReadyPeopleSource? = null
-        composeRule.setContent { source = rememberReadyPeopleSource(state) }
+        composeRule.setContent { source = rememberReadyPeopleSource(state, FollowedPeople.None) }
 
         // Alice's read is held at the runtime while the app switches to Bob, whose own read is held too.
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.reads(ALICE) == 1 }
@@ -78,7 +79,8 @@ class ReadyPeopleAccountTest {
         composeRule.waitUntil("the source follows Bob", TIMEOUT_MILLIS) { source?.accountRef == BOB }
         composeRule.waitUntil("Bob's read starts", TIMEOUT_MILLIS) { native.reads(BOB) == 1 }
         native.release(ALICE)
-        composeRule.waitUntil(TIMEOUT_MILLIS) { native.finished(ALICE) == 1 }
+        // Once only Bob's held read is still running, Alice's answer has gone back to the app; idling delivers it.
+        composeRule.waitUntil("Alice's read returns", TIMEOUT_MILLIS) { native.finished(ALICE) == 1 && native.running() == 1 }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(BOB, requireNotNull(source).accountRef)
@@ -86,9 +88,13 @@ class ReadyPeopleAccountTest {
         }
 
         native.release(BOB)
-        composeRule.waitUntil(TIMEOUT_MILLIS) { native.finished(BOB) == 1 }
+        composeRule.waitUntil("Bob's read returns", TIMEOUT_MILLIS) { native.finished(BOB) == 1 && native.running() == 0 }
         composeRule.waitForIdle()
-        composeRule.runOnIdle { assertEquals(ReadyPeople.None, requireNotNull(source).people) }
+        composeRule.runOnIdle {
+            val people = requireNotNull(source).people
+            assertTrue(people.contains(BOB_READY_HEX))
+            assertFalse(people.contains(AVAILABLE_HEX))
+        }
     }
 
     private fun appState(): WhiteNoiseAppState {
@@ -126,11 +132,11 @@ class ReadyPeopleAccountTest {
 
     /**
      * A runtime whose availability page reads wait until their account is released. Alice follows one ready, one
-     * unavailable and one unchecked person; Bob follows the same ready person, not yet checked for him. Any other
-     * native call fails as if the runtime had not started.
+     * unavailable and one unchecked person; Bob follows the same person, not yet checked for him, and another who is
+     * ready. Any other native call fails as if the runtime had not started.
      */
     private class HeldAvailabilityReads {
-        private val pool = Executors.newCachedThreadPool()
+        private val pool = Executors.newCachedThreadPool() as ThreadPoolExecutor
         private val gates = ConcurrentHashMap<String, CountDownLatch>()
         private val counts = ConcurrentHashMap<String, AtomicInteger>()
         private val done = ConcurrentHashMap<String, AtomicInteger>()
@@ -164,6 +170,9 @@ class ReadyPeopleAccountTest {
         /** How many availability reads for [account] returned. */
         fun finished(account: String): Int = done[account]?.get() ?: 0
 
+        /** How many runtime calls are still running, including the dispatch of their answer back to the caller. */
+        fun running(): Int = pool.activeCount
+
         fun release(account: String) = gate(account).countDown()
 
         fun stop() {
@@ -181,7 +190,10 @@ class ReadyPeopleAccountTest {
                     row(UNCHECKED_HEX, FollowAvailabilityStateFfi.UNKNOWN),
                 )
             } else {
-                listOf(row(AVAILABLE_HEX, FollowAvailabilityStateFfi.UNKNOWN))
+                listOf(
+                    row(AVAILABLE_HEX, FollowAvailabilityStateFfi.UNKNOWN),
+                    row(BOB_READY_HEX, FollowAvailabilityStateFfi.READY),
+                )
             }
 
         private fun row(
@@ -208,5 +220,6 @@ class ReadyPeopleAccountTest {
         val AVAILABLE_HEX = "aa".repeat(32)
         val UNAVAILABLE_HEX = "bb".repeat(32)
         val UNCHECKED_HEX = "cc".repeat(32)
+        val BOB_READY_HEX = "dd".repeat(32)
     }
 }
