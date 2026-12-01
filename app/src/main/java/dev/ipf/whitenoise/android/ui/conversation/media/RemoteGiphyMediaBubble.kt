@@ -348,7 +348,8 @@ internal fun RemoteGiphyMediaCard(
 /** The visible GIPHY credit, naming the creator when the sender's picker supplied one. */
 @Composable
 internal fun RemoteGiphyMedia.attributionLabel(): String =
-    attribution?.let { "via GIPHY · $it" } ?: stringResource(R.string.giphy_attribution)
+    attribution?.let { "via GIPHY · $it" }
+        ?: stringResource(R.string.giphy_attribution)
 
 /** Reserves the visible GIPHY credit and timestamp first, then ellipsizes optional edit metadata. */
 @Composable

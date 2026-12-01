@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,8 +111,7 @@ internal fun inlineAnimationEligible(
     "FunctionNaming",
     "LongParameterList",
     "LongMethod",
-    "TooGenericExceptionCaught",
-) // One effect owns every result; optional local-read failures keep the still, while cancellation propagates.
+) // One effect owns every result and its retry budget.
 internal fun InlineAttachmentImage(
     still: DecodedAttachmentPresentation.Static,
     source: InlineAnimationSource?,
@@ -149,26 +149,7 @@ internal fun InlineAttachmentImage(
             val generation = admission.availabilityGeneration.value
             val outcome =
                 inlineAnimationSlot.withPermit {
-                    val deferrals = admission.inlineDeferrals
-                    var owned: Drawable? = null
-                    try {
-                        val bytes = latestRead() ?: return@withPermit InlineAttempt.Stopped
-                        currentCoroutineContext().ensureActive()
-                        owned = decode(bytes)
-                        currentCoroutineContext().ensureActive()
-                        // staleness-exempt: row/eligibility owns this state; cancellation fences publication.
-                        drawableState.value = owned
-                        if (owned != null) awaitCancellation()
-                        if (admission.inlineDeferrals != deferrals) InlineAttempt.Deferred else InlineAttempt.Failed
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        // Local bytes may have been evicted or the worker may fail; the admitted still remains usable.
-                        InlineAttempt.Stopped
-                    } finally {
-                        drawableState.value = null
-                        (owned as? java.io.Closeable)?.close()
-                    }
+                    attemptInlineAnimation(admission, { latestRead() }, decode, drawableState)
                 }
             when (outcome) {
                 InlineAttempt.Stopped -> return@LaunchedEffect
@@ -190,5 +171,38 @@ internal fun InlineAttachmentImage(
         } else {
             AnimatedDrawableAttachmentImage(drawable, contentDescription, contentScale, Modifier.fillMaxSize())
         }
+    }
+}
+
+/**
+ * One slot-held start. A played drawable stays published until cancellation; a null start is deferred when busier
+ * admission refused or displaced it, and failed otherwise. Optional local-read failures stop and keep the still.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun attemptInlineAnimation(
+    admission: InlineAnimationAdmission,
+    read: suspend () -> ByteArray?,
+    decode: suspend (ByteArray) -> Drawable?,
+    drawableState: MutableState<Drawable?>,
+): InlineAttempt {
+    val deferrals = admission.inlineDeferrals
+    var owned: Drawable? = null
+    return try {
+        val bytes = read() ?: return InlineAttempt.Stopped
+        currentCoroutineContext().ensureActive()
+        owned = decode(bytes)
+        currentCoroutineContext().ensureActive()
+        // staleness-exempt: row/eligibility owns this state; cancellation fences publication.
+        drawableState.value = owned
+        if (owned != null) awaitCancellation()
+        if (admission.inlineDeferrals != deferrals) InlineAttempt.Deferred else InlineAttempt.Failed
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Local bytes may have been evicted or the worker may fail; the admitted still remains usable.
+        InlineAttempt.Stopped
+    } finally {
+        drawableState.value = null
+        (owned as? java.io.Closeable)?.close()
     }
 }

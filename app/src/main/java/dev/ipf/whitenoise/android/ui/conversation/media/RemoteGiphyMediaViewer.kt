@@ -47,11 +47,7 @@ internal const val GIPHY_VIEWER_TAG = "giphy.viewer"
  * every result.
  */
 @Composable
-@Suppress(
-    "FunctionNaming",
-    "LongMethod",
-    "TooGenericExceptionCaught",
-) // One viewer owns its decoded resource and animation recovery; any load failure keeps the shared retry.
+@Suppress("FunctionNaming", "LongMethod") // One viewer owns its decoded resource and animation recovery.
 internal fun RemoteGiphyViewerDialog(
     title: String,
     sourceKey: Any,
@@ -96,29 +92,16 @@ internal fun RemoteGiphyViewerDialog(
         // A stopped app neither fetches nor decodes; returning to the foreground restarts this effect.
         if (!started) return@LaunchedEffect
         val current = presentation
-        val promoteAnimation = animate && (current as? DecodedAttachmentPresentation.Static)?.animationDeferred == true
-        val restartAnimation = animationFailure != null && restartRequested
-        if (current != null && !promoteAnimation && !restartAnimation) return@LaunchedEffect
+        if (!giphyViewerNeedsLoad(current, animate, animationFailure != null && restartRequested)) return@LaunchedEffect
         loading = true
         failed = false
-        try {
-            val decoded = load(animate)
-            try {
-                currentCoroutineContext().ensureActive()
-                if (decoded == null) {
-                    failed = current == null
-                } else {
-                    animationFailure = null
-                    presentation = decoded
-                }
-            } catch (cancelled: CancellationException) {
-                decoded?.releaseOwnedPresentation()
-                throw cancelled
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
+        val decoded = loadOwnedGiphyPresentation(load, animate)
+        if (decoded == null) {
+            // A still already on screen stays usable; only a first load shows the failed state.
             failed = current == null
+        } else {
+            animationFailure = null
+            presentation = decoded
         }
         restartRequested = false
         loading = false
@@ -161,6 +144,39 @@ internal fun RemoteGiphyViewerDialog(
             }
         }
     }
+}
+
+/** Loads a first presentation, promotes a deferred still to motion, or restarts a failed animation on request. */
+private fun giphyViewerNeedsLoad(
+    current: DecodedAttachmentPresentation?,
+    animate: Boolean,
+    restartAnimation: Boolean,
+): Boolean =
+    current == null ||
+        restartAnimation ||
+        (animate && (current as? DecodedAttachmentPresentation.Static)?.animationDeferred == true)
+
+/** Any load failure is null, so the shared retry stays available; a result arriving after cancellation is released. */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun loadOwnedGiphyPresentation(
+    load: suspend (animate: Boolean) -> DecodedAttachmentPresentation?,
+    animate: Boolean,
+): DecodedAttachmentPresentation? {
+    val decoded =
+        try {
+            load(animate)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return null
+        }
+    try {
+        currentCoroutineContext().ensureActive()
+    } catch (cancelled: CancellationException) {
+        decoded?.releaseOwnedPresentation()
+        throw cancelled
+    }
+    return decoded
 }
 
 /** Zoomable pixels once decoded, otherwise the shared viewer's pending or failed state. */
@@ -237,7 +253,9 @@ internal fun giphyViewerLoader(
     controller: ConversationController,
     request: RemoteGiphyMedia.ImageRequest,
 ): suspend (Boolean) -> DecodedAttachmentPresentation? =
-    { animate -> loadGiphyViewerPresentation(controller, request, animate) }
+    { animate ->
+        loadGiphyViewerPresentation(controller, request, animate)
+    }
 
 /** Cached or explicitly refetched GIPHY bytes, decoded only for the controller that still owns the chat. */
 private suspend fun loadGiphyViewerPresentation(

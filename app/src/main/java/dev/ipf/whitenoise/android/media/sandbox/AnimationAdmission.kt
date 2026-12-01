@@ -38,7 +38,9 @@ internal class AnimationAdmission(
     override val inlineDeferrals: Long get() = synchronized(lock) { deferrals }
 
     override fun inlineOpen(): Boolean =
-        synchronized(lock) { interactiveWaiters == 0 && pendingGroups.isEmpty() && permit.availablePermits() > 0 }
+        synchronized(lock) {
+            interactiveWaiters == 0 && pendingGroups.isEmpty() && permit.availablePermits() > 0
+        }
 
     /** Higher-priority demand displacing an inline lease defers that row, callers hold the lock. */
     private fun displaceInline(): Lease? = current?.takeIf { it.purpose == Purpose.Inline }?.also { deferrals++ }

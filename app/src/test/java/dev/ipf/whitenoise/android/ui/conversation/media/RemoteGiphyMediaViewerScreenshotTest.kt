@@ -71,7 +71,9 @@ class RemoteGiphyMediaViewerScreenshotTest {
             state.offset = Offset.Zero
         }
         val zoomIn =
-            composeRule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).fetchSemanticsNode()
+            composeRule
+                .onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG)
+                .fetchSemanticsNode()
                 .config[SemanticsActions.CustomActions]
                 .first { it.label == "Zoom in" }
         composeRule.runOnIdle { assertTrue(zoomIn.action()) }
