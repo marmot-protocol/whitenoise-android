@@ -1299,11 +1299,26 @@ class ScreenshotTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 metadata.require_png(path, dimensions=(1, 1), color_type=2, allow_opaque_rgba=True)
 
+    def test_zapstore_summary_is_read_from_its_single_line(self):
+        self.assertEqual(metadata.zapstore_summary('name: "X"\nsummary: "Private chats."\n'), 'Private chats.')
+        self.assertEqual(metadata.zapstore_summary('summary: "Private chats #1"\n'), 'Private chats #1')
+        for document in (
+            'name: "X"\n',
+            'summary: Private chats #1\n',
+            'summary: "Private chats" # note\n',
+            'summary: "Private \\"chats\\""\n',
+            "summary: 'Private chats'\n",
+            'summary:"Private chats"\n',
+        ):
+            with self.subTest(document=document), self.assertRaises(SystemExit):
+                metadata.zapstore_summary(document)
+
     def test_generator_preserves_curated_screenshots(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'scripts').mkdir()
             (root / 'bin').mkdir()
+            (root / 'store-assets').mkdir()
             images = root / 'fastlane/metadata/android/en-US/images/phoneScreenshots'
             images.mkdir(parents=True)
             (images / 'custom.png').write_bytes(b'user artwork')
