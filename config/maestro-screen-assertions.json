@@ -1361,6 +1361,26 @@
       "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+      "symbol": "AgentSelectorPopup",
+      "bindings": [
+        {
+          "case": "presentation-extra-composer-agent-selector",
+          "selector": {
+            "id": "composer.agent.menu"
+          },
+          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
+          "entry_assertion": {
+            "id": "composer.agent.menu"
+          },
+          "opened_by": {
+            "id": "composer.agent"
+          }
+        }
+      ],
+      "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
       "symbol": "EmojiPickerContent",
       "bindings": [
@@ -1410,6 +1430,23 @@
         }
       ],
       "remaining": "MED-057 still requires the keyed composer entry, debounced provider search, playback before selection, retry, cancellation during a request, and cross-platform delivery."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+      "symbol": "RemoteGiphyViewerDialog",
+      "bindings": [
+        {
+          "case": "presentation-giphy-viewer",
+          "selector": {
+            "text": "GIF via GIPHY"
+          },
+          "scope": "Actual GIPHY viewer dialog showing generated still pixels from the fixture loader and closed explicitly; GIPHY cache, download consent and animation playback unproven.",
+          "entry_assertion": {
+            "text": "via GIPHY · Maestro"
+          },
+          "visible_on_entry": true
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",

@@ -4,11 +4,68 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Profile invite toast: toast_invites_sent_to_groups_waited",
+        "surface": "Profile invite toast: toast_invitations_started_some_groups_waited",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
-        "anchor": "R.string.toast_invites_sent_to_groups_waited",
+        "anchor": "R.string.toast_invitations_started_some_groups_waited",
         "test_ids": [
-          "GRP-032"
+          "GRP-032",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Profile invite toast: sending, queued or unconfirmed invitations to selected groups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.toast_invitations_sending_to_groups",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Profile invite toast: toast_invitations_queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.toast_invitations_queued",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Profile invite toast: toast_invitations_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.toast_invitations_unconfirmed",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Profile invite failure detail keeps weaker acceptance notes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.invite_result_detail_lines",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Profile invite toast: mixed acceptance keeps queued and unconfirmed groups visible",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.toast_invitations_started_for_groups",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Profile invite toast: some groups failed beside weaker acceptance notes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.toast_invitations_started_some_groups_failed",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Profile invite toast when every selected group rejects the invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.toast_couldnt_add_members",
+        "test_ids": [
+          "GRP-050"
         ]
       }
     ]

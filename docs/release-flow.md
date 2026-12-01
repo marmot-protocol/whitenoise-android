@@ -1,0 +1,106 @@
+# Release flow and MarmotKit channels
+
+White Noise Android uses the same cross-platform release model as `whitenoise-ios`
+and `whitenoise-mac`: two branches (`develop`, `master`), a strict RC-vs-Stable
+channel boundary, and one immutable public release tag (`vYYYY.MM.DD`).
+
+| Branch | MarmotKit channel | Builds | Purpose |
+| --- | --- | --- | --- |
+| `develop` (default) | Daily RC (`0.20.0-rc.*`) | `White Noise Staging` (`dev.ipf.whitenoise.android.staging`) | Continuous dogfooding & fast feedback; never bump versions or changelogs here |
+| `master` | Stable only (`0.20.0`, CI enforced) | `White Noise` Production (`dev.ipf.whitenoise.android`) | Frozen 2–4 day internal soak (Play Internal + sideload APK) → zero-rebuild public release |
+
+For signing keys, artifact verification, Play Console specifics, and Zapstore
+publication recovery, see [android-release-pipeline.md](android-release-pipeline.md).
+
+## 1. Everyday development on `develop`
+
+- Branch features and fixes from `origin/develop` and open PRs targeting `develop`.
+- Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
+  (or `just sync-rc`).
+- A nightly build on `develop` (03:07 UTC, plus manual dispatch when needed) builds
+  a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
+  with `-staging-<shortsha>` appended.
+- **Do not bump `versionName`, `versionCode`, or release changelogs on `develop`.**
+  Staging installs side-by-side with Production in its own package and data container.
+
+## 2. Cut a release candidate (`develop` → `master`)
+
+When Staging looks healthy and you are ready to start a multi-day release soak:
+
+1. **Promote that build's MDK RC to Stable** in `marmot-protocol/mdk` (`just promote-rc <rc>`).
+   MDK builds Stable from the exact verified RC source commit (zero Rust/JNI code diff).
+2. **Branch `release/YYYY.MM.DD`** from the soaked `develop` commit (or its `staging/*` tag):
+   ```bash
+   git fetch origin develop master --tags
+   git switch -c release/YYYY.MM.DD <soaked-develop-commit-or-staging-tag>
+   ```
+3. **Swap to Stable MarmotKit and record promotion evidence:**
+   ```bash
+   just promote-stable --create-staging-tag   # preview diff first
+   just promote-stable --create-staging-tag --apply
+   ```
+   Push the `staging/*` bookmark tag if one was created (`git push origin staging/...`).
+4. **Bump version, changelog, and Settings baselines once:**
+   - Advance `versionName` (`YYYY.MM.DD`) and `versionCode` (`+1`) in `app/build.gradle.kts`.
+   - Add `fastlane/metadata/android/en-US/changelogs/<code>.txt` and update `release_notes`
+     in `zapstore.yaml`.
+   - Update deterministic Settings version fixtures / Roborazzi baselines and run
+     `just verify-release-metadata`.
+5. **Open a PR into `master` (`--base master`)** and merge via a **regular merge commit**
+   (preserving linear first-parent history on `master` and clean git ancestry with `develop`).
+
+## 3. Multi-day internal soak on `master`
+
+- Merging to `master` automatically starts:
+  - **Android Production Build** (`.github/workflows/android-production-release.yml`): pauses at
+    `android-release-signing` for 1-click approval, builds and verifies the ARM64 direct APK +
+    4-ABI Play AAB + R8 mappings + `release-manifest.json` (retained 30 days), and then queues
+    **Play Internal** behind 1-click `google-play-internal` approval.
+  - **Android Reproducible Release Verify** (`.github/workflows/android-repro-verify.yml`) on
+    that exact commit.
+- Soak this frozen Production build internally (Play Internal and/or sideloaded signed APK from
+  the CI bundle) for 2–4 days while `develop` keeps moving unblocked.
+- **If the soak finds a bug:** land a targeted fix PR on `master` that bumps `versionCode` by
+  `+1` (Play never allows reusing a `versionCode`), keep the Stable MarmotKit pin (or adopt a
+  Stable patch release), and let the new `master` push build and upload the replacement candidate.
+
+## 4. Public release (zero rebuild)
+
+Once internal soak and **Android Reproducible Release Verify** pass on that exact `master` commit:
+
+1. **Tag the qualified `master` commit** (pinning the soaked build run ID and manifest SHA-256 in the tag annotation so promotion never drifts to a later unsoaked build):
+   ```bash
+   git fetch origin master --tags
+   git checkout origin/master
+   just tag-release --build-run-id <run-id> --manifest-sha256 <manifest-sha256>
+   git push origin vYYYY.MM.DD
+   ```
+   Never move or delete an existing tag. Once `vYYYY.MM.DD` has shipped publicly,
+   any replacement release uses a fresh calendar `versionName` and higher `versionCode`.
+2. **GitHub Release (automatic on `v*` tag push):** `.github/workflows/android-github-release.yml`
+   verifies `origin/master` ancestry, verifies **Android Reproducible Release Verify** passed for
+   the tagged commit, reuses the exact verified `Android Production Build` bundle (no rebuild),
+   and publishes the GitHub Release.
+3. **Google Play Production:** promote the already-soaked Play Internal release to Production
+   in Google Play Console.
+4. **Zapstore (deliberate manual dispatch):** run **Android Zapstore - PUBLIC Publication** on
+   `master` with `expected_version` and `confirmation="PUBLISH ZAPSTORE <version>"` (omitting
+   `build_run_id`/`manifest_sha256` auto-resolves the unique verified bundle for the tag/master)
+   and approve `zapstore-production`.
+
+## 5. Sync `master` back into `develop`
+
+After shipping, open a quick PR merging `master` back into `develop` (`--base develop`):
+- Keep `develop`'s RC `app/src/main/marmotkit/MARMOT_VERSION` pin (do not downgrade `develop` to
+  an older Stable pin) and remove `app/src/main/marmotkit/STABLE_PROMOTION.json` when `develop`
+  is on an RC.
+- Keep the bumped `versionName`/`versionCode`, new `changelogs/<code>.txt`, `zapstore.yaml`,
+  Settings screenshot baselines, and any soak hotfixes from `master`.
+
+## Repository protection rules
+
+- `develop` is the default branch (PRs + Android CI required; no force-push or delete).
+- `master` requires PRs, current-base CI, signed commits, and uses `MERGE` commits in the merge
+  queue so `develop` ↔ `master` ancestry stays intact.
+- Tag rulesets protect `staging/*`, `v*`, and `android-v*` from deletion or force-update, and
+  restrict `v*` tag creation to release maintainers/admins.

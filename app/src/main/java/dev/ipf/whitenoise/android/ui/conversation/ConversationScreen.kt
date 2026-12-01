@@ -3687,6 +3687,7 @@ internal fun ConversationScreen(
                         onUnblockBlockedDm = ::unblockBlockedDm,
                         controller = controller,
                         appState = appState,
+                        agentActivity = agentActivity,
                         messageTextCopy = messageTextCopy,
                         onBack = exitConversation,
                         initialDraft = restoredDraftSnapshot?.textFieldValue ?: TextFieldValue(""),
@@ -4418,10 +4419,7 @@ internal fun ConversationScreen(
                                 // (label + isScrollInProgress) recompose only the ribbon,
                                 // not this LazyColumn-hosting Box scope (#375).
                                 if (transcriptReadyToReveal) {
-                                    StickyDayRibbon(
-                                        listState = listState,
-                                        labelState = stickyDayLabelState,
-                                    )
+                                    StickyDayRibbon(listState = listState, labelState = stickyDayLabelState)
                                 }
                                 if (transcriptReadyToReveal) {
                                     ConversationNavigationStack(composerOverlap = overlayPadding) {
@@ -4458,10 +4456,13 @@ internal fun ConversationScreen(
                                                 unreadMentionJump.jumpToNextUnreadMention()
                                             }
                                         }
-                                        val showNewestJump = !nearBottom || controller.hasMoreAfterTimeline
-                                        ConversationNavigationControl(
-                                            visible = !selectionMode && showNewestJump,
-                                        ) {
+                                        val showNewestJump =
+                                            conversationJumpToNewestVisible(
+                                                nearBottom = nearBottom,
+                                                hasMoreAfterTimeline = controller.hasMoreAfterTimeline,
+                                                scrollCoordinator = scrollCoordinator,
+                                            )
+                                        ConversationNavigationControl(visible = !selectionMode && showNewestJump) {
                                             ConversationJumpToNewestButton(
                                                 unreadIncomingCount = unreadIncomingCount,
                                                 onClick = {

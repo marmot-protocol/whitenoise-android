@@ -10,6 +10,7 @@
     <string name="explanation_composer_paste">Pastes what you copied into the message.</string>
     <string name="explanation_composer_dictation">Types what you say using Android speech recognition. White Noise asks for offline recognition, but your device may still use an online service.</string>
     <string name="explanation_composer_translate">Turns translate mode on or off. While it is on, Send delivers the translation shown on the Will send line, and nothing is sent until a translation is ready.</string>
+    <string name="explanation_composer_agent_commands">Lists the commands the AI agents in this chat offer. Pick one to start your message with it; in a group, the agent is mentioned too so it reads the command. Appears only in chats with an agent.</string>
     <string name="explanation_composer_voice_note">Hold to record a voice message.</string>
     <string name="explanation_composer_camera">Opens the camera to take a photo or record a video to attach. Android asks for camera access the first time, and for microphone access the first time you record.</string>
     <string name="explanation_composer_gallery">Opens the Android photo picker. White Noise only receives the photos and videos you choose.</string>

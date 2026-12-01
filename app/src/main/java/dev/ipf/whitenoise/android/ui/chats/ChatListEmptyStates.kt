@@ -1,6 +1,12 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -12,9 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.activeAccountInvite
@@ -24,8 +33,14 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isJoiningChats
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
+import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.devices.linkChatProgressText
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -158,17 +173,37 @@ internal fun FirstRunEmptyChats(
             onCreateOrigin(it)
             onCreate()
         }
-    StatePage(
-        title = stringResource(R.string.first_run_chats_title),
-        message = stringResource(R.string.first_run_chats_detail),
-        scrollState = scrollState,
-        primary = StateAction(stringResource(R.string.new_message_invite_friend), onInvite),
-        secondary = StateAction(stringResource(R.string.first_run_new_chat), create, modifier = origin),
-        footer = {
-            TextButton(onClick = { onHelp(true) }) { Text(stringResource(R.string.chat_with_support)) }
-            TextButton(onClick = { onHelp(false) }) { Text(stringResource(R.string.learn_white_noise)) }
-        },
-    )
+    Column(
+        modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(scrollState),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        WhiteNoiseCallout(
+            modifier =
+                Modifier
+                    .widthIn(max = WhiteNoiseSizes.StatePageMaxWidth)
+                    .padding(
+                        start = WhiteNoiseSpacing.CompactScreenMargin,
+                        top = WhiteNoiseSpacing.Related,
+                        end = WhiteNoiseSpacing.CompactScreenMargin,
+                        // Keep the final action above the Chats pencil in short windows.
+                        bottom = 72.dp,
+                    ),
+            title = stringResource(R.string.first_run_chats_title),
+            text = stringResource(R.string.first_run_chats_detail),
+            leading = {},
+        ) {
+            WhiteNoiseButton(onClick = onInvite, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.new_message_invite_friend))
+            }
+            WhiteNoiseOutlinedButton(onClick = create, modifier = Modifier.fillMaxWidth().then(origin)) {
+                Text(stringResource(R.string.first_run_new_chat))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+                TextButton(onClick = { onHelp(true) }) { Text(stringResource(R.string.chat_with_support)) }
+                TextButton(onClick = { onHelp(false) }) { Text(stringResource(R.string.learn_white_noise)) }
+            }
+        }
+    }
 }
 
 /**

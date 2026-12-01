@@ -1,0 +1,58 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Add member result: toast_invitation_sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+        "anchor": "R.string.toast_invitation_sending",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Add member result: toast_invitation_queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+        "anchor": "R.string.toast_invitation_queued",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Add member result: toast_invitation_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+        "anchor": "R.string.toast_invitation_unconfirmed",
+        "test_ids": [
+          "GRP-005",
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Invite result detail keeps skipped people beside the acceptance line",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+        "anchor": "R.string.invite_result_detail_lines",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Mixed profile invite detail: invite_note_some_queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+        "anchor": "R.string.invite_note_some_queued",
+        "test_ids": [
+          "GRP-050"
+        ]
+      },
+      {
+        "surface": "Mixed profile invite detail: invite_note_some_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteAcceptance.kt",
+        "anchor": "R.string.invite_note_some_unconfirmed",
+        "test_ids": [
+          "GRP-050"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

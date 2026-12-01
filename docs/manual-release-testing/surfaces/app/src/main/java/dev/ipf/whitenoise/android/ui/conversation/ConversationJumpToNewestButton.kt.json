@@ -10,7 +10,8 @@
         "test_ids": [
           "CON-001",
           "CHL-022",
-          "AXY-022"
+          "AXY-022",
+          "CON-077"
         ]
       },
       {
@@ -30,6 +31,14 @@
         "anchor": "R.drawable.ic_jump_to_edge",
         "test_ids": [
           "CHL-022"
+        ]
+      },
+      {
+        "surface": "Jump to newest visibility follows scroll intent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationJumpToNewestButton.kt",
+        "anchor": "fun conversationJumpToNewestVisible(",
+        "test_ids": [
+          "CON-077"
         ]
       }
     ]

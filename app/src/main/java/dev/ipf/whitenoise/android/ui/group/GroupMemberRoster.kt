@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
@@ -203,6 +204,7 @@ internal fun GroupMemberRosterRow(
     mutationPending: Boolean,
     nativeGroup: Any,
     suppressChrome: () -> Boolean,
+    inviteDeliveries: GroupInviteDeliveries? = null,
 ) {
     // Only another member with a presentable identity has a profile to
     // open, so self and unresolved rows stay inert and chevron-free.
@@ -227,6 +229,7 @@ internal fun GroupMemberRosterRow(
             segmented = false,
             title = memberTitle,
             subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
+            secondaryContent = memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending),
             publicKey = profileNpub.takeIf { titleIsKey },
             publicKeyInTitle = true,
             avatarSeed = member.memberIdHex,
