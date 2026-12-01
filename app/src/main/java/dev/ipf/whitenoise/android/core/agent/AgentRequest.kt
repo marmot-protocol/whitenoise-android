@@ -19,7 +19,9 @@ sealed interface AgentRequest {
 
     /**
      * Answers a question item, one entry per question. [secret] marks an answer to a secret question, which may go
-     * only to a chat of the viewer and the asking agent; the send checks that again under the group's commit lock.
+     * only to a chat of the viewer and the asking agent. The send checks the controller's cached roster again under
+     * the group's commit lock, which narrows the window but cannot see a commit that has not reached that roster yet;
+     * a member-restricted send in MDK closes it.
      */
     data class Questions(
         val answers: List<AgentQuestionAnswer>,

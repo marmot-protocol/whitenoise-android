@@ -37,6 +37,7 @@ internal suspend fun ConversationController.sendAgentRequest(
         val admission =
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendMessages && boundAccountRef == account && group.groupIdHex == groupId)
+                // Reads the cached roster: a commit not yet reflected in members can still slip past this check.
                 if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
                 appState.marmotIo {
                     check(isCurrentAgentSession(account, groupId, target))
