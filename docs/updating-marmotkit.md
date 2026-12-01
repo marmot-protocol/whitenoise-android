@@ -220,9 +220,19 @@ map stays anchored to the `artifact-id` field and continues to reference `INT-01
 
 ### Verify a Stable promotion for production
 
-Choose the staging tag for the build that was tested. Once MDK promotes that
-RC, pin the Stable Android bundle in `MARMOT_VERSION` and commit
-`app/src/main/marmotkit/STABLE_PROMOTION.json` alongside it with these fields:
+Choose the soaked `develop` commit (or `staging/*` tag) that was tested. Once MDK
+promotes that RC to Stable, run `just promote-stable` on your `release/YYYY.MM.DD`
+branch (add `--create-staging-tag` if the `develop` base commit has no `staging/*`
+bookmark tag yet, then `--apply` after reviewing the diff):
+
+```bash
+just promote-stable --create-staging-tag
+just promote-stable --create-staging-tag --apply
+```
+
+This verifies MDK's signed `rc-meta` promotion evidence, updates `MARMOT_VERSION`
+to the Stable Android bundle, and writes `app/src/main/marmotkit/STABLE_PROMOTION.json`
+with these fields:
 
 ```json
 {

@@ -100,4 +100,16 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         validate('normal.yml',{'on':{'push':{'branches':['master']}},'permissions':{},'jobs':{'test':{
             'steps':[{'env':{'KEY':'${{ secrets.SIGNING_KEY }}'}}]}}})
 
+    def test_github_release_tag_workflow_has_scoped_contents_write_and_no_secrets(self):
+        name = 'android-github-release.yml'
+        trigger = {'push': {'tags': ['v*']}}
+        validate(name, {'on': trigger, 'permissions': {'contents': 'read', 'actions': 'read'}, 'jobs': {
+            'publish-github-release': {'permissions': {'contents': 'write', 'actions': 'read'}}}})
+        with self.assertRaisesRegex(ValueError, 'unreviewed write permission: contents'):
+            validate(name, {'on': trigger, 'permissions': {'contents': 'write'}, 'jobs': {
+                'publish-github-release': {}}})
+        with self.assertRaisesRegex(ValueError, 'secrets'):
+            validate(name, {'on': trigger, 'permissions': {'contents': 'read'}, 'jobs': {
+                'publish-github-release': {'steps': [{'env': {'K': '${{ secrets.KEY }}'}}]}}})
+
 if __name__ == '__main__':unittest.main()

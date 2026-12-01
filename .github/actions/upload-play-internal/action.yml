@@ -1,0 +1,52 @@
+name: Upload reviewed bundle to Play internal testing
+description: Upload a verified AAB, mapping file, and release notes to the Google Play internal track only.
+
+inputs:
+  service-account-json:
+    description: Google Play service account JSON (scoped to testing tracks only)
+    required: true
+  version:
+    description: Exact verified app versionName
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare localized Play release notes
+      shell: bash
+      run: |
+        mkdir -p build/play-whats-new
+        cp build/production-release/release-notes-en-US.txt build/play-whats-new/whatsnew-en-US
+
+    - name: Upload reviewed AAB to internal testing only
+      id: play_deferred
+      # Play requires changesNotSentForReview while other changes await review and
+      # rejects it when nothing else is pending. Try the deferred commit first.
+      continue-on-error: true
+      uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+      with:
+        serviceAccountJsonPlainText: ${{ inputs.service-account-json }}
+        packageName: dev.ipf.whitenoise.android
+        releaseFiles: build/production-release/*.aab
+        tracks: internal
+        status: completed
+        releaseName: White Noise ${{ inputs.version }}
+        whatsNewDirectory: build/play-whats-new
+        mappingFile: build/production-release/mapping-${{ inputs.version }}-play.txt
+        changesNotSentForReview: true
+
+    - name: Upload reviewed AAB to internal testing only (nothing else pending)
+      if: steps.play_deferred.outcome == 'failure'
+      # A fresh edit that Play sends for review itself. Play accepts this only when
+      # no other changes await review, so it submits this internal release alone.
+      # If the first edit was in fact committed, Play rejects the reused version code.
+      uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+      with:
+        serviceAccountJsonPlainText: ${{ inputs.service-account-json }}
+        packageName: dev.ipf.whitenoise.android
+        releaseFiles: build/production-release/*.aab
+        tracks: internal
+        status: completed
+        releaseName: White Noise ${{ inputs.version }}
+        whatsNewDirectory: build/play-whats-new
+        mappingFile: build/production-release/mapping-${{ inputs.version }}-play.txt
