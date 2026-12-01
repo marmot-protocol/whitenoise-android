@@ -98,15 +98,13 @@ internal val WhiteNoiseAppState.eraseAllFinishing: Boolean
     get() = preferences.getBoolean(ERASE_ALL_FINISHING_KEY, false)
 
 /** Records that an erase is under way, so a process that dies after the last wipe finishes it on next launch. */
-internal fun WhiteNoiseAppState.markEraseAllFinishing(): Boolean =
-    preferences.edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()
+internal fun WhiteNoiseAppState.markEraseAllFinishing(): Boolean = preferences.edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()
 
 /**
  * Whether MDK still lists any account, read fresh for a finishing mark found at launch; null when the list cannot be
  * read. Onboarding also opens when only saved, signed-out accounts remain, and those must not lose Android's data.
  */
-internal suspend fun WhiteNoiseAppState.accountsLeftAfterErase(): Boolean? =
-    runCatchingCancellable { marmotIo { listAccounts() } }.getOrNull()?.isNotEmpty()
+internal suspend fun WhiteNoiseAppState.accountsLeftAfterErase(): Boolean? = runCatchingCancellable { marmotIo { listAccounts() } }.getOrNull()?.isNotEmpty()
 
 /** Drops a stale finishing mark once an account exists again, so a later launch never clears that account's data. */
 internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
@@ -118,9 +116,7 @@ internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
  * Android stops the process when it does, so the next launch opens at onboarding. The flag is written first so a
  * process that dies before the clear finishes it on the next launch; a refused clear drops the flag again.
  */
-internal fun WhiteNoiseAppState.finishErasingDevice(
-    clear: (Context) -> Boolean = { clearAndroidAppData(it) },
-): Boolean {
+internal fun WhiteNoiseAppState.finishErasingDevice(clear: (Context) -> Boolean = { clearAndroidAppData(it) }): Boolean {
     markEraseAllFinishing()
     val cleared = runCatching { clear(appContext) }.getOrDefault(false)
     if (!cleared) forgetEraseAllFinishing()

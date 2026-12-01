@@ -177,6 +177,9 @@ private fun ErasedAccountReport(account: ErasedAccount) {
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        account.report?.stages?.filter { it.hasIssues }?.forEach { stage -> WipeOutcomeStageRow(stage) }
+        account.report
+            ?.stages
+            ?.filter { it.hasIssues }
+            ?.forEach { stage -> WipeOutcomeStageRow(stage) }
     }
 }
