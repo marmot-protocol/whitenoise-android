@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity() {
         registerAmberSignerLauncher()
         profileLinks.attach(savedStateRegistry)
         consumeIntent(
-            intent = restoredLaunchIntent(this, intent, notificationInboundState.pendingChatLink, savedInstanceState),
+            intent = restoredLaunchIntent(this, intent, notificationInboundState.pendingLink, savedInstanceState),
             retainPendingShareOnRecreation = savedInstanceState != null,
         )
         pinTapGate.replayWhenDecided(lifecycleScope, ::consumeIntent)
@@ -401,7 +401,7 @@ class MainActivity : AppCompatActivity() {
     /**
      * Route an inbound intent: a notification tap ([NotificationNavigation.ACTION_OPEN]) becomes a navigation target;
      * a White Noise data URI becomes a profile-link payload. A dataless, non-notification intent leaves any queued
-     * target/link intact (see [routeInboundIntent]). A recreated Activity routes only its saved pending chat link.
+     * target/link intact (see [routeInboundIntent]). A recreated Activity routes only its saved pending link.
      */
     private fun consumeIntent(
         intent: Intent?,
@@ -450,7 +450,7 @@ class MainActivity : AppCompatActivity() {
             ProfileIntentData(
                 intent?.dataString.takeUnless { retainNotification },
                 retainPendingShareOnRecreation,
-                notificationInboundState.pendingChatLink,
+                notificationInboundState.pendingLink,
             )
         pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData.payload)
         applyInboundRouting(parsedTarget, parsedShare, profileData.payload, lifecycleClass)

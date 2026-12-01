@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.savedstate.SavedStateRegistry
-import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.PersonalInviteLink
 
 /** Holds the current profile link and saves only still-pending, valid personal invitations. */
@@ -63,23 +62,22 @@ internal class ActivityProfileLinkState {
 
 /**
  * The link an intent carries, as [MainActivity] routes it. [restoring] says the intent is the stored one a recreated
- * Activity got back, and [pendingChatLink] is the saved chat link that still waits to settle.
+ * Activity got back, and [pendingLink] is the saved link that still waits to settle.
  */
 internal class ProfileIntentData(
     raw: String?,
     restoring: Boolean,
-    pendingChatLink: String? = null,
+    pendingLink: String? = null,
 ) {
     private val isPersonalInvite = raw?.let(PersonalInviteLink::isInviteUrl) == true
-    private val isChatLink = ChatLink.isChatLink(raw)
 
-    // After recreation only saved pending state can represent the original personal invitation. A chat link is
-    // one-shot too: a recreated Activity routes only the saved pending one, never its stored or launch intent, which
-    // may hold a link that settled or that a newer route or in-app link superseded (#4186).
+    // Every link is one-shot. After recreation only saved pending state can represent it: the personal invitation, or
+    // the pending link, never the stored or launch intent, which may hold a link that settled or that a newer route or
+    // in-app link superseded and would discard a chooser restored since (#4186).
     val payload =
         when {
-            restoring && (raw == null || isChatLink) -> pendingChatLink
             restoring && isPersonalInvite -> null
+            restoring -> pendingLink
             else -> raw
         }
 
@@ -87,22 +85,22 @@ internal class ProfileIntentData(
     fun isOneShot(
         hasNotification: Boolean,
         hasShare: Boolean,
-    ): Boolean = hasNotification || hasShare || isPersonalInvite || isChatLink
+    ): Boolean = hasNotification || hasShare || raw != null
 }
 
 /**
- * The intent an Activity routes on create: when it is recreated ([savedState] is non-null) with a saved
- * [pendingChatLink] that still waits to settle, that link as a fresh delivery, else the [stored] intent. After process
- * death Android hands back the task's launch intent, which may be an older link or notification tap that would
- * otherwise replace the newer chat link (#4186).
+ * The intent an Activity routes on create: when it is recreated ([savedState] is non-null) with a saved [pendingLink]
+ * that still waits to settle, that link as a fresh delivery, else the [stored] intent. After process death Android
+ * hands back the task's launch intent, which may be an older link or notification tap that would otherwise replace
+ * the newer link (#4186).
  */
 internal fun restoredLaunchIntent(
     context: Context,
     stored: Intent?,
-    pendingChatLink: String?,
+    pendingLink: String?,
     savedState: Bundle?,
 ): Intent? =
-    pendingChatLink
+    pendingLink
         ?.takeIf { savedState != null }
         ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it), context, MainActivity::class.java) }
         ?: stored

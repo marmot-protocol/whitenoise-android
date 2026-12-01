@@ -128,41 +128,49 @@ class ChatLinkRouteOrderingTest {
     }
 
     /**
-     * A delivered chat link stays saved, through process death, until it settles or a newer route or in-app link
-     * supersedes it. Only that saved link is routed again by a recreated Activity (#4186).
+     * A delivered link stays saved, through process death, until it settles or a newer route or in-app link supersedes
+     * it. Settling another link leaves it pending, and a personal invitation is saved elsewhere. Only that saved link
+     * is routed again by a recreated Activity (#4186).
      */
     @Test
-    fun aChatLinkStaysPendingOnlyUntilItSettlesOrIsSuperseded() {
+    fun aLinkStaysPendingOnlyUntilItSettlesOrIsSuperseded() {
         val saved = SavedStateHandle()
         NotificationInboundState(saved).route(null, null, CHAT_LINK, null, null)
-        assertEquals(CHAT_LINK, NotificationInboundState(saved).pendingChatLink)
+        assertEquals(CHAT_LINK, NotificationInboundState(saved).pendingLink)
 
         NotificationInboundState(saved).supersede()
-        assertNull(NotificationInboundState(saved).pendingChatLink)
+        assertNull(NotificationInboundState(saved).pendingLink)
 
-        val settled = NotificationInboundState(saved).apply { route(null, null, CHAT_LINK, null, null) }
-        settled.settleLink()
-        assertNull(NotificationInboundState(saved).pendingChatLink)
+        val profile = NotificationInboundState(saved).apply { route(null, null, PROFILE_LINK, null, null) }
+        profile.settleLink(CHAT_LINK)
+        assertEquals("settling an older link keeps this one", PROFILE_LINK, NotificationInboundState(saved).pendingLink)
+        profile.settleLink(PROFILE_LINK)
+        assertNull(NotificationInboundState(saved).pendingLink)
 
-        NotificationInboundState(saved).route(null, null, PROFILE_LINK, null, null)
-        assertNull("only chat links are saved", NotificationInboundState(saved).pendingChatLink)
+        NotificationInboundState(saved).route(null, null, INVITE_LINK, null, null)
+        assertNull("invitations are saved by the Activity", NotificationInboundState(saved).pendingLink)
     }
 
     /**
-     * A recreated Activity routes only the saved pending chat link: not a stored link that settled or was superseded,
-     * and not an older launch intent Android restores after process death. A chat link's intent is always cleared,
-     * while a new delivery of the same link still routes.
+     * A recreated Activity routes only the saved pending link: not a stored link that settled or was superseded, and
+     * not an older launch intent Android restores after process death. A handled profile link therefore cannot route
+     * again and discard an account chooser restored since. Every link's intent is cleared, while a new delivery of the
+     * same link still routes.
      */
     @Test
-    fun aRestoredActivityRoutesOnlyTheSavedPendingChatLink() {
-        val consumed = ProfileIntentData(CHAT_LINK, restoring = true, pendingChatLink = null)
+    fun aRestoredActivityRoutesOnlyTheSavedPendingLink() {
+        val consumed = ProfileIntentData(CHAT_LINK, restoring = true, pendingLink = null)
         assertNull(consumed.payload)
         assertTrue(consumed.isOneShot(hasNotification = false, hasShare = false))
+        val handledProfile = ProfileIntentData(PROFILE_LINK, restoring = true, pendingLink = null)
+        assertNull(handledProfile.payload)
+        assertTrue(handledProfile.isOneShot(hasNotification = false, hasShare = false))
 
         assertEquals(OTHER_CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = true, OTHER_CHAT_LINK).payload)
         assertEquals(OTHER_CHAT_LINK, ProfileIntentData(null, restoring = true, OTHER_CHAT_LINK).payload)
         assertEquals(CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = false, OTHER_CHAT_LINK).payload)
-        assertEquals(PROFILE_LINK, ProfileIntentData(PROFILE_LINK, restoring = true).payload)
+        assertEquals(PROFILE_LINK, ProfileIntentData(PROFILE_LINK, restoring = false).payload)
+        assertFalse(ProfileIntentData(null, restoring = false).isOneShot(hasNotification = false, hasShare = false))
     }
 
     /**
@@ -171,7 +179,7 @@ class ChatLinkRouteOrderingTest {
      * with nothing pending, keeps the intent it was given (#4186).
      */
     @Test
-    fun aSavedPendingChatLinkReplacesAnOlderRestoredLaunchIntent() {
+    fun aSavedPendingLinkReplacesAnOlderRestoredLaunchIntent() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val launch = Intent(Intent.ACTION_VIEW, Uri.parse(PROFILE_LINK), context, MainActivity::class.java)
 
@@ -180,7 +188,7 @@ class ChatLinkRouteOrderingTest {
         assertEquals(OTHER_CHAT_LINK, restored?.dataString)
         assertEquals(Intent.ACTION_VIEW, restored?.action)
         assertSame(launch, restoredLaunchIntent(context, launch, OTHER_CHAT_LINK, savedState = null))
-        assertSame(launch, restoredLaunchIntent(context, launch, pendingChatLink = null, Bundle()))
+        assertSame(launch, restoredLaunchIntent(context, launch, pendingLink = null, Bundle()))
     }
 
     /** A newer inbound route closes the account chooser that was offered under an older one. */
@@ -252,5 +260,7 @@ class ChatLinkRouteOrderingTest {
         const val CHAT_LINK = "marmot://chat/0123456789abcdef0123456789abcdef"
         const val OTHER_CHAT_LINK = "marmot://chat/fedcba9876543210fedcba9876543210"
         const val PROFILE_LINK = "marmot://profile/npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m"
+        const val INVITER = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        const val INVITE_LINK = "https://www.whitenoise.chat/invite#$INVITER"
     }
 }

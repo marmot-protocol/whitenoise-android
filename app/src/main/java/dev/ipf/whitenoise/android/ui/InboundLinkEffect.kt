@@ -73,8 +73,8 @@ internal fun InboundLinkEffect(
             // A newer delivery of this link restarted the lookup, and that lookup acknowledges it.
             if (routeGenerations?.linkRequestId != acceptedAt) return@LaunchedEffect
             onProfilePayloadHandled(payload)
-            // A settled link stays consumed, so a recreated Activity does not look it up again from its intent.
-            routeGenerations?.settleLink()
+            // A settled link stays consumed, so a recreated Activity does not look it up again.
+            routeGenerations?.settleLink(payload)
             return@LaunchedEffect onChatLinkResolved(payload, (outcome as? ChatLinkOutcome.Open)?.target)
         }
         if (appState.presentProfilePayload(payload)) {
@@ -82,6 +82,7 @@ internal fun InboundLinkEffect(
         } else {
             appState.present(R.string.toast_unsupported_link)
         }
+        routeGenerations?.settleLink(payload)
         onProfilePayloadHandled(payload)
     }
 }

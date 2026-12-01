@@ -90,6 +90,29 @@ class ShellIntentReplayContractTest {
         }
     }
 
+    /**
+     * A handled profile link is one-shot: recreating the Activity does not present the profile again, so it cannot
+     * advance the route generation and close an account chooser restored since (#4186).
+     */
+    @Test
+    fun aHandledProfileLinkIsNotReplayedByActivityRecreation() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val uri = Uri.parse("whitenoise://profile/$INVITER_NPUB")
+        val link = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
+
+        withLaunchedActivity(link) { activity, fixture ->
+            val app = fixture.appState
+            awaitCondition { app.pendingProfileNpub == INVITER_NPUB }
+            assertNull("the handled link's intent is cleared", activity.get().intent.data)
+            val presentationId = app.pendingProfilePresentationId
+
+            relaunchWithCurrentIntent(activity)
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            assertEquals("recreation must not present it again", presentationId, app.pendingProfilePresentationId)
+        }
+    }
+
     /** A handled notification tap stays handled: after Back and an Activity recreation the chat list stays. */
     @Test
     fun aHandledNotificationTapIsNotReplayedByActivityRecreation() {
@@ -130,7 +153,7 @@ class ShellIntentReplayContractTest {
 
                 activity.newIntent(externalLink)
                 awaitCondition { externalLookupStarted.count == 0L }
-                composeRule.onAllNodes(inAppLink).onFirst().performClick()
+                composeRule.onAllNodes(inAppLink, useUnmergedTree = true).onFirst().performClick()
                 awaitCondition { process.selectedChat.value?.id == IN_APP_GROUP }
 
                 relaunchWithCurrentIntent(activity)
@@ -302,11 +325,14 @@ class ShellIntentReplayContractTest {
     }
 
     /** True while the message's chat link to [IN_APP_GROUP] is composed. */
-    private fun inAppLinkShown(): Boolean = composeRule.onAllNodes(inAppLink).fetchSemanticsNodes().isNotEmpty()
+    private fun inAppLinkShown(): Boolean =
+        composeRule.onAllNodes(inAppLink, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * The message's chat link, named by its chat's title once the chat list has it, else by its URL. The chat list
-     * stays composed behind the open conversation and shows the same title, so its rows are excluded.
+     * The message's chat link, named by its chat's title once the chat list has it, else by its URL. It is matched in
+     * the unmerged tree, where the paragraph's own text node is exactly the link, so a tap at its center lands on the
+     * link rather than elsewhere in the bubble. The chat list stays composed behind the open conversation and shows
+     * the same title, so its rows are excluded.
      */
     private val inAppLink =
         (hasText(IN_APP_TITLE) or hasText(IN_APP_LINK)) and

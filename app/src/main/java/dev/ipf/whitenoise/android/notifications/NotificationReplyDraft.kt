@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import dev.ipf.whitenoise.android.core.ChatLink
+import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.share.ShareRequest
 import java.security.MessageDigest
 import java.util.Base64
@@ -61,8 +61,11 @@ interface InboundRouteGenerations {
     /** Records a newer route or link: one that bypasses intent routing, or a chat link tapped inside the app. */
     fun supersede()
 
-    /** Marks the pending inbound link settled: it opened, showed its notice or chooser, or a newer route dropped it. */
-    fun settleLink()
+    /**
+     * Marks [link] settled when it is still the pending inbound link: it opened, showed its notice, chooser or profile,
+     * or a newer route dropped it.
+     */
+    fun settleLink(link: String)
 }
 
 /** Retains an accepted tap through unlock and Activity recreation without serializing its text. */
@@ -84,12 +87,12 @@ class NotificationInboundState(
         private set
 
     /**
-     * The chat link a recreated Activity routes again: the last link accepted, while it is still the newest route and
-     * has not opened, shown its notice or chooser, or been dropped. It is saved with the generation it was accepted
-     * under, so a newer route or in-app link retires it, and it survives process death, when Android may hand back an
-     * older launch intent instead (#4186).
+     * The link a recreated Activity routes again: the last link accepted, while it is still the newest route and has
+     * not settled. It is saved with the generation it was accepted under, so a newer route or in-app link retires it,
+     * and it survives process death, when Android may hand back an older launch intent instead (#4186). A personal
+     * invitation is saved separately by [dev.ipf.whitenoise.android.ActivityProfileLinkState].
      */
-    val pendingChatLink: String?
+    val pendingLink: String?
         get() =
             savedState.get<String>(PENDING_LINK_KEY)?.takeIf {
                 savedState.get<Long>(PENDING_LINK_GENERATION_KEY) == routeGeneration
@@ -101,8 +104,9 @@ class NotificationInboundState(
         savedState[ROUTE_GENERATION_KEY] = routeGeneration
     }
 
-    /** Forgets the pending chat link, so a recreated Activity does not route the settled link again. */
-    override fun settleLink() {
+    /** Forgets [link] if it is the pending link, so a recreated Activity does not route the settled link again. */
+    override fun settleLink(link: String) {
+        if (savedState.get<String>(PENDING_LINK_KEY) != link) return
         savedState.remove<String>(PENDING_LINK_KEY)
         savedState.remove<Long>(PENDING_LINK_GENERATION_KEY)
     }
@@ -119,7 +123,7 @@ class NotificationInboundState(
         if (parsedTarget != null || parsedShare != null || dataString != null) supersede()
         if (parsedTarget == null && parsedShare == null && dataString != null) {
             linkRequestId = routeGeneration
-            savedState[PENDING_LINK_KEY] = dataString.takeIf(ChatLink::isChatLink)
+            savedState[PENDING_LINK_KEY] = dataString.takeUnless(PersonalInviteLink::isInviteUrl)
             savedState[PENDING_LINK_GENERATION_KEY] = routeGeneration
         }
         return routeInboundIntent(parsedTarget, parsedShare, dataString, current).also { routing ->
@@ -133,7 +137,7 @@ private const val MAX_REMOTE_DRAFT_CHARS = 65_536
 
 private const val ROUTE_GENERATION_KEY = "inbound_route_generation"
 
-private const val PENDING_LINK_KEY = "inbound_pending_chat_link"
+private const val PENDING_LINK_KEY = "inbound_pending_link"
 
 private const val PENDING_LINK_GENERATION_KEY = "inbound_pending_link_generation"
 
