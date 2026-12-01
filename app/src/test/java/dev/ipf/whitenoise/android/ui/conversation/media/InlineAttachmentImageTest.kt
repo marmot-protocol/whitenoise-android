@@ -30,10 +30,12 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.sandbox.AnimationSessionControl
+import dev.ipf.whitenoise.android.media.sandbox.InlineAnimationAdmission
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedAnimationDrawable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -224,6 +226,61 @@ class InlineAttachmentImageTest {
         assertEquals(1, attempts)
     }
 
+    /**
+     * A closed viewer's retiring worker, then an animated group avatar, keep admission busy. The row waits without
+     * spending attempts, survives more refusals than its failure bound, and plays once the worker is free.
+     */
+    @Test
+    fun busyAdmissionNeverExhaustsTheRowsAttempts() {
+        val admission = FakeAdmission(open = false)
+        var attempts = 0
+        var refusals = 5
+        val busyThenFree: suspend (ByteArray) -> Drawable? = {
+            attempts++
+            if (refusals-- > 0) {
+                // Another owner takes the worker between the open signal and this request.
+                admission.inlineDeferrals++
+                admission.open = false
+                null
+            } else {
+                newAnimation()
+            }
+        }
+        composeRule.setContent { Harness { RowImage(decoder = busyThenFree, admission = admission) } }
+        composeRule.runOnIdle { admission.change() } // The avatar queues behind the retiring viewer worker.
+        composeRule.runOnIdle { admission.change() } // The viewer worker dies; the avatar now holds admission.
+        composeRule.runOnIdle {
+            assertEquals(0, attempts)
+            assertTrue(decoded.isEmpty())
+        }
+        repeat(6) {
+            composeRule.runOnIdle {
+                admission.open = true
+                admission.change()
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(6, attempts)
+            assertTrue(decoded.single().isRunning)
+        }
+    }
+
+    /** A source the worker admits but never starts stops after the bound, however often admission changes. */
+    @Test
+    fun admittedFailuresStopAfterTheirBound() {
+        val admission = FakeAdmission(open = true)
+        var attempts = 0
+        val failing: suspend (ByteArray) -> Drawable? = {
+            attempts++
+            null
+        }
+        composeRule.setContent { Harness { RowImage(decoder = failing, admission = admission) } }
+        composeRule.runOnIdle { assertEquals(1, attempts) }
+        repeat(5) { composeRule.runOnIdle { admission.change() } }
+        composeRule.waitForIdle()
+        assertEquals(3, attempts)
+    }
+
     /** A mounted row loses eligibility on account or runtime replacement, and cannot adopt the new owner. */
     @Test
     fun accountAndRuntimeReplacementInvalidateTheCapturedSource() {
@@ -294,6 +351,7 @@ class InlineAttachmentImageTest {
         image: DecodedAttachmentPresentation.Static = still,
         read: suspend () -> ByteArray? = { byteArrayOf(1) },
         decoder: suspend (ByteArray) -> Drawable? = decode,
+        admission: InlineAnimationAdmission = FakeAdmission(open = true),
     ) {
         InlineAttachmentImage(
             image,
@@ -302,7 +360,22 @@ class InlineAttachmentImageTest {
             ContentScale.Crop,
             Modifier.size(64.dp),
             decoder,
+            admission,
         )
+    }
+
+    /** Admission whose busy state and refusals the test drives directly. */
+    private class FakeAdmission(
+        var open: Boolean,
+    ) : InlineAnimationAdmission {
+        override val availabilityGeneration = MutableStateFlow(0L)
+        override var inlineDeferrals = 0L
+
+        override fun inlineOpen() = open
+
+        fun change() {
+            availabilityGeneration.value++
+        }
     }
 
     /** Produces only copied pixels; no fake native decoder is installed into production. */
