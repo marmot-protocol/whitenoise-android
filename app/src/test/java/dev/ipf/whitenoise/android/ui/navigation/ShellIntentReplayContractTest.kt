@@ -325,8 +325,10 @@ class ShellIntentReplayContractTest {
     }
 
     /** True while the message's chat link to [IN_APP_GROUP] is composed. */
-    private fun inAppLinkShown(): Boolean =
-        composeRule.onAllNodes(inAppLink, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun inAppLinkShown(): Boolean {
+        val links = composeRule.onAllNodes(inAppLink, useUnmergedTree = true)
+        return links.fetchSemanticsNodes().isNotEmpty()
+    }
 
     /**
      * The message's chat link, named by its chat's title once the chat list has it, else by its URL. It is matched in
