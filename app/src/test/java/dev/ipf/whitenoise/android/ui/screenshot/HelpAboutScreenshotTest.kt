@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.settings.AboutContent
 import dev.ipf.whitenoise.android.ui.settings.BugReportContent
@@ -90,6 +93,13 @@ class HelpAboutScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/about_licenses_amoled.png")
     }
 
+    /** Build facts and legal links at 200% font scale with mirrored navigation. */
+    @Test
+    fun aboutLargeRtl() {
+        renderAbout(dark = true, amoled = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/about_licenses_amoled_large_rtl.png")
+    }
+
     /** The retained Developer destination fits alongside build facts and legal links. */
     @Test
     fun aboutDeveloperEnabled() {
@@ -114,18 +124,22 @@ class HelpAboutScreenshotTest {
         dark: Boolean,
         amoled: Boolean,
         developerMode: Boolean = false,
+        fontScale: Float = 1f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                AboutContent(
-                    developerMode = developerMode,
-                    versionName = "1.4.0",
-                    buildNumber = "140",
-                    mdkShortSha = "0a5ab20",
-                    onBack = {},
-                    onOpenLicenses = { true },
-                    onOpenPrivacy = { true },
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
+                    AboutContent(
+                        developerMode = developerMode,
+                        versionName = "1.4.0",
+                        buildNumber = "140",
+                        mdkShortSha = "0a5ab20",
+                        onBack = {},
+                        onOpenLicenses = { true },
+                        onOpenPrivacy = { true },
+                    )
+                }
             }
         }
     }
