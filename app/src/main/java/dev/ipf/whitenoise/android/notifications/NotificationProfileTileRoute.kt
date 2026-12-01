@@ -18,6 +18,9 @@ internal class NotificationProfileTileRoute : ViewModel() {
     var pending by mutableStateOf(false)
         private set
 
+    /** The queued chooser as a pending route, null once none is queued. */
+    val route: Boolean? get() = pending.takeIf { it }
+
     /** Queues the chooser on a tile launch. */
     fun accept(intent: Intent?): Boolean {
         if (intent?.action != ACTION_OPEN) return false
