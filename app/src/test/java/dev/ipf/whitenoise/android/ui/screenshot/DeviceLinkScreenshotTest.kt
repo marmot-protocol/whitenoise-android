@@ -127,7 +127,11 @@ class DeviceLinkScreenshotTest {
     @Config(qualifiers = "de-rDE-ldrtl-w360dp-h900dp-mdpi")
     fun newDeviceCannotLinkAmoledRtlLargeFont() {
         val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANNOT_LINK)
-        newDevice("device_link_new_cannot_link_amoled_rtl_large_font", ended, Look(dark = true, amoled = true, rtl = true))
+        newDevice(
+            "device_link_new_cannot_link_amoled_rtl_large_font",
+            ended,
+            Look(dark = true, amoled = true, rtl = true),
+        )
     }
 
     /** The approving device comparing, with Link device one tap away and the choices behind Options. */
