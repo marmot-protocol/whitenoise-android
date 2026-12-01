@@ -27,8 +27,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountsLeftAfterErase
+import dev.ipf.whitenoise.android.state.eraseAllFinishing
 import dev.ipf.whitenoise.android.state.eraseEveryAccount
 import dev.ipf.whitenoise.android.state.finishErasingDevice
 import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
@@ -192,6 +195,28 @@ internal fun launchEraseAllAppData(
                 else -> erase.outcome = outcome
             }
         }
+    }
+}
+
+/**
+ * Finishes or drops a finishing mark left by an earlier run, once no run or outcome sheet is active. At onboarding it
+ * reads MDK's account list first, since onboarding also opens when only saved, signed-out accounts remain.
+ */
+internal suspend fun resumeEraseAllAppData(
+    appState: WhiteNoiseAppState,
+    finish: () -> Boolean = { appState.finishErasingDevice() },
+) {
+    if (!appState.eraseAllFinishing) return
+    when (appState.phase) {
+        AppPhase.Onboarding ->
+            when (appState.accountsLeftAfterErase()) {
+                false -> finishOrReport(appState, finish)
+                true -> appState.forgetEraseAllFinishing()
+                // An unreadable list decides nothing; a later launch reads it again.
+                null -> Unit
+            }
+        AppPhase.Ready -> appState.forgetEraseAllFinishing()
+        else -> Unit
     }
 }
 

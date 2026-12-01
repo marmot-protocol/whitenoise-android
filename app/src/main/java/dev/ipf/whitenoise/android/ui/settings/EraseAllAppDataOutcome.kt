@@ -20,13 +20,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.accountsLeftAfterErase
-import dev.ipf.whitenoise.android.state.eraseAllFinishing
-import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -47,19 +43,11 @@ internal fun EraseAllAppDataChrome(appState: WhiteNoiseAppState) {
     val erase = appState.eraseAllAppData
     // Composed with the chrome, not the sheet, so closing the sheet for a retry does not cancel the credential check.
     val start = rememberEraseAllAppDataStart(appState)
-    LaunchedEffect(appState.phase) {
-        if (erase.running || erase.outcome != null || !appState.eraseAllFinishing) return@LaunchedEffect
-        when (appState.phase) {
-            AppPhase.Onboarding ->
-                when (appState.accountsLeftAfterErase()) {
-                    false -> finishOrReport(appState)
-                    true -> appState.forgetEraseAllFinishing()
-                    // An unreadable list decides nothing; a later launch reads it again.
-                    null -> Unit
-                }
-            AppPhase.Ready -> appState.forgetEraseAllFinishing()
-            else -> Unit
-        }
+    // Also runs when an outcome sheet closes, so a run whose final account list was unreadable is decided at once
+    // instead of being dropped when the user then sets up an account.
+    LaunchedEffect(appState.phase, erase.running, erase.outcome) {
+        if (erase.running || erase.outcome != null) return@LaunchedEffect
+        resumeEraseAllAppData(appState)
     }
     val outcome = erase.outcome ?: return
     if (outcome.everyAccountErased) {

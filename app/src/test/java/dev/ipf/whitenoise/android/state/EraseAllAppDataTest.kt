@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
+import dev.ipf.whitenoise.android.ui.settings.resumeEraseAllAppData
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -243,7 +244,24 @@ class EraseAllAppDataTest {
         assertTrue(outcome.kept.isEmpty())
         assertFalse("an unconfirmed run never clears Android's data at once", outcome.everyAccountErased)
         assertTrue(clears.isEmpty())
-        assertTrue("the next launch reads the list again and finishes", state.eraseAllFinishing)
+        assertTrue("the mark survives until the list is read again", state.eraseAllFinishing)
+
+        // Closing the sheet reads the list again at once, before the user can set up a new account.
+        accountListFailsAfterEveryWipe = false
+        state.eraseAllAppData.outcome = null
+        assertEquals(AppPhase.Onboarding, state.phase)
+        runBlocking { resumeEraseAllAppData(state) { clears += Unit; true } }
+        assertEquals("a confirmed empty list finishes the erase", 1, clears.size)
+    }
+
+    @Test
+    fun aPendingMarkIsDroppedOnceAnAccountIsSignedIn() {
+        val state = appState()
+        assertTrue(state.markEraseAllFinishing())
+
+        runBlocking { resumeEraseAllAppData(state) { error("an account is signed in") } }
+
+        assertFalse(state.eraseAllFinishing)
     }
 
     @Test
