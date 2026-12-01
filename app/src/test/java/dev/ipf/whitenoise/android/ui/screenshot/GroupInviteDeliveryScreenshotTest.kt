@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
@@ -7,19 +8,21 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
+import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.InviteDeliveryRecord
 import dev.ipf.whitenoise.android.state.InviteDeliveryStatus
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.group.PendingGroupInviteRow
+import dev.ipf.whitenoise.android.ui.group.invitationStatusLine
 import dev.ipf.whitenoise.android.ui.group.memberInvitationLine
 import dev.ipf.whitenoise.android.ui.group.memberRoleLabel
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -39,6 +42,8 @@ class GroupInviteDeliveryScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val app = ApplicationProvider.getApplicationContext<Context>()
+
     @Test
     fun inviteDeliveryRowsLight() = capture("group_invite_delivery_rows_light")
 
@@ -49,23 +54,36 @@ class GroupInviteDeliveryScreenshotTest {
     fun inviteDeliveryRowsLargeRtl() = capture("group_invite_delivery_rows_large_rtl", largeRtl = true)
 
     @Test
+    fun memberRowShowsItsInvitationStateBelowTheRole() {
+        adaRow(updating = false)
+
+        composeRule.onNodeWithText(app.getString(R.string.member)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.toast_invitation_sending)).assertExists()
+    }
+
+    @Test
     fun pendingRosterChangeHidesAnOlderInvitationState() {
+        adaRow(updating = true)
+
+        composeRule.onNodeWithText(app.getString(R.string.group_member_updating)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.toast_invitation_sending)).assertDoesNotExist()
+    }
+
+    /** Ada's member row as Members renders it, with her invitation still sending. */
+    private fun adaRow(updating: Boolean) {
         val deliveries = deliveries()
         composeRule.setContent {
             WhiteNoiseTheme {
                 PersonRow(
                     segmented = false,
                     title = "Ada Lovelace",
-                    subtitle = memberRoleLabel(isAdmin = false, mutationPending = true),
-                    secondaryContent = memberInvitationLine(deliveries, ADA, mutationPending = true),
+                    subtitle = memberRoleLabel(isAdmin = false, updating = updating),
+                    secondaryContent = memberInvitationLine(deliveries, ADA, mutationPending = updating),
                     avatarSeed = "ada",
                     avatarUrl = null,
                 )
             }
         }
-
-        composeRule.onNodeWithText("Updating", substring = true).assertExists()
-        composeRule.onNodeWithText("Invitation", substring = true).assertDoesNotExist()
     }
 
     private fun capture(
@@ -85,19 +103,21 @@ class GroupInviteDeliveryScreenshotTest {
                                 PersonRow(
                                     segmented = false,
                                     title = title,
-                                    subtitle = memberRoleLabel(isAdmin, mutationPending = false),
+                                    subtitle = memberRoleLabel(isAdmin, updating = false),
                                     secondaryContent =
                                         memberInvitationLine(deliveries, memberIdHex, mutationPending = false),
                                     avatarSeed = memberIdHex,
                                     avatarUrl = null,
                                 )
                             }
+                            // The Waiting invitee's passive row, as GroupPendingInviteRow renders it.
                             PendingGroupInviteRow(
                                 title = "Katherine Johnson",
-                                subtitle = stringResource(R.string.toast_invitation_queued),
+                                subtitle = null,
                                 avatarSeed = "katherine",
                                 avatarUrl = null,
-                                onClick = {},
+                                onClick = null,
+                                status = invitationStatusLine(InviteDeliveryNote.Queued),
                             )
                         }
                     }
@@ -105,6 +125,9 @@ class GroupInviteDeliveryScreenshotTest {
             }
         }
 
+        // Each wrapping status is whole in semantics, including at 200% text.
+        composeRule.onNodeWithText(app.getString(R.string.toast_invitation_sending)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.toast_invitation_queued)).assertExists()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 

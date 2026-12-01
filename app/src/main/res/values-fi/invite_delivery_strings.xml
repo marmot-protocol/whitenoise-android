@@ -6,9 +6,9 @@
     <string name="toast_invitations_sending_to_groups">Lähetetään kutsuja valittuihin ryhmiin</string>
     <string name="toast_invitations_queued">Kutsut jonossa</string>
     <string name="toast_invitations_unconfirmed">Kutsuja ei ole vielä vahvistettu</string>
-    <string name="toast_invitations_started_for_groups">Kutsut aloitettu valittuihin ryhmiin</string>
-    <string name="toast_invitations_started_some_groups_waited">Kutsut aloitettu joihinkin ryhmiin, muut odottavat uutta yritystä</string>
-    <string name="toast_invitations_started_some_groups_failed">Kutsut aloitettu joihinkin ryhmiin, osa epäonnistui</string>
+    <string name="toast_invitations_started_for_groups">Kutsut kirjattu valittuihin ryhmiin</string>
+    <string name="toast_invitations_started_some_groups_waited">Kutsut kirjattu joihinkin ryhmiin. Muut odottavat uutta yritystä.</string>
+    <string name="toast_invitations_started_some_groups_failed">Kutsut kirjattu joihinkin ryhmiin. Osa epäonnistui.</string>
     <string name="invite_note_some_queued">Osa kutsuista on jonossa.</string>
     <string name="invite_note_some_unconfirmed">Osaa kutsuista ei ole vielä vahvistettu.</string>
     <string name="group_member_invitation_delayed">Kutsu viivästynyt</string>

@@ -7,13 +7,17 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.InviteDeliveryFfi
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
 /** MDK's durable state of one invitation this account sent, reduced to what the Members screen may say. */
 internal enum class InviteDeliveryStatus {
-    /** The invite commit is not confirmed yet, so nothing sends the Welcome. */
+    /**
+     * MDK's Waiting: it prepared and stored this recipient's Welcome, but the invite commit is not confirmed yet, so
+     * nothing sends it. An invite queued before MDK prepares a Welcome has no record at all.
+     */
     QUEUED,
 
     /** Being sent, before any attempt finished or after one that did. */
@@ -119,8 +123,9 @@ internal fun inviteDeliveryNote(
 ): InviteDeliveryNote? = if (mutationPending) null else deliveries[recipientKey(memberIdHex)]?.note()
 
 /**
- * Invitees whose commit is still queued but who have no row yet: neither on the roster nor in a pending invitation.
- * Any other state of someone off the roster is an invitation the roster has since moved past, so it is not shown.
+ * Invitees with a Waiting record but no row yet: neither in [rosterIds] nor in a pending invitation. Any other state of
+ * someone off the roster is an invitation the roster has since moved past, so it is not shown. [rosterIds] must be the
+ * authoritative roster, never one that hides a member optimistically while their removal is pending.
  */
 internal fun queuedInviteesWithoutRow(
     deliveries: Map<String, InviteDeliveryRecord>,
@@ -135,17 +140,26 @@ internal fun queuedInviteesWithoutRow(
 
 /**
  * Mirrors MDK's invitation records for one group of one account. MDK owns them durably: each refresh re-reads
- * [readDeliveries], and change events are only a trigger to do so. Reads are serialized so an older read never
- * replaces a newer one, and nothing is published once [owns] says the account or runtime has moved on.
+ * [readDeliveries], and change events are only a trigger to do so, backed by [reconcile]. Reads are serialized so an
+ * older read never replaces a newer one, and nothing is published once [owns] says the account or runtime has moved on.
+ * [rosterIds] is the authoritative roster each read starts from, published with it as [rosterAtRead].
  */
 @Stable
 internal class GroupInviteDeliveries(
     val accountRef: String,
     val groupIdHex: String,
     private val readDeliveries: suspend () -> List<InviteDeliveryRecord>,
+    private val rosterIds: () -> Collection<String> = { emptyList() },
     val owns: () -> Boolean,
 ) {
     var deliveries by mutableStateOf<Map<String, InviteDeliveryRecord>>(emptyMap())
+        private set
+
+    /**
+     * The roster when [deliveries] was read. Someone on it then but off the roster now left after that read, so their
+     * record predates the change and gets no queued row until the read the roster change triggers replaces it.
+     */
+    var rosterAtRead by mutableStateOf<Set<String>>(emptySet())
         private set
 
     private val reads = Mutex()
@@ -155,6 +169,7 @@ internal class GroupInviteDeliveries(
     suspend fun refresh() {
         reads.withLock {
             if (!owns()) return
+            val roster = rosterIds().toSet()
             val records =
                 try {
                     readDeliveries()
@@ -163,11 +178,17 @@ internal class GroupInviteDeliveries(
                 } catch (_: Throwable) {
                     return
                 }
-            if (owns()) deliveries = currentInviteDeliveries(records, groupIdHex)
+            if (owns()) {
+                deliveries = currentInviteDeliveries(records, groupIdHex)
+                rosterAtRead = roster
+            }
         }
     }
 
-    /** Reads once, then re-reads after each event [isChange] accepts, until the stream ends or fails. */
+    /**
+     * Reads once, then re-reads after each event [isChange] accepts, until the stream ends or fails or [owns] stops
+     * holding, so a holder that lost its account or runtime takes no further event from the stream.
+     */
     @Suppress("TooGenericExceptionCaught") // A closed subscription is retried by the lifecycle owner.
     suspend fun <T : Any> observe(
         nextEvent: suspend () -> T?,
@@ -175,7 +196,7 @@ internal class GroupInviteDeliveries(
     ) {
         refresh()
         try {
-            while (true) {
+            while (owns()) {
                 val event = nextEvent() ?: return
                 if (isChange(event)) refresh()
             }
@@ -183,6 +204,17 @@ internal class GroupInviteDeliveries(
             throw cancel
         } catch (_: Throwable) {
             return
+        }
+    }
+
+    /**
+     * Re-reads every [intervalMs] while [owns] holds, so a dropped or lagged change event, or a failed read that no
+     * later event retries, cannot leave a status stale. It only reads MDK's local records; it never sends anything.
+     */
+    suspend fun reconcile(intervalMs: Long) {
+        while (owns()) {
+            delay(intervalMs)
+            refresh()
         }
     }
 }

@@ -116,7 +116,7 @@ suspend fun WhiteNoiseAppState.inviteProfileToGroups(
     for (groupIdHex in targets) {
         // A switch mid-fan-out ends it: the rest belonged to the previous account.
         if (!stillCurrent()) return false
-        val attempt = inviteProfileToGroup(account, groupIdHex, ref)
+        val attempt = inviteProfileToGroup(account, groupIdHex, ref, stillCurrent)
         if (attempt == null) {
             waited += 1
             continue
@@ -169,15 +169,20 @@ private fun WhiteNoiseAppState.presentProfileGroupInvite(
 /**
  * Invites [ref] to one group of a profile fan-out. Returns null when the user chose to wait on that group's
  * change question, so only that group stays uninvited; cancellation still propagates and stops the fan-out.
+ * Waiting for the group's lock can outlast [account] or the runtime, so the fan-out's [stillCurrent] is checked again
+ * under the lock: a stale attempt calls nothing native and returns null, which the fan-out never reports because it
+ * ends on the same check. A late result still returns, but only projects into the chat list while still current.
  */
 private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
     account: String,
     groupIdHex: String,
     ref: String,
+    stillCurrent: () -> Boolean,
 ): Result<InviteAcceptance>? =
     try {
         runCatchingCancellable {
             withGroupCommitLock(account, groupIdHex) {
+                if (!stillCurrent()) return@withGroupCommitLock null
                 runGroupChange(
                     account,
                     groupIdHex,
@@ -189,11 +194,14 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
                             inviteMembersDetailed(account, groupIdHex, listOf(ref)).requireAcceptedInvite()
                         }
-                    chatsController?.applyProfileGroupDetails(account, result.details)
+                    if (stillCurrent()) chatsController?.applyProfileGroupDetails(account, result.details)
                     result.inviteAcceptance()
                 }
             }
-        }
+        }.fold(
+            onSuccess = { acceptance -> acceptance?.let { Result.success(it) } },
+            onFailure = { Result.failure<InviteAcceptance>(it) },
+        )
     } catch (_: GroupChangeDeclinedException) {
         null
     }

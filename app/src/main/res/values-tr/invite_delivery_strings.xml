@@ -6,9 +6,9 @@
     <string name="toast_invitations_sending_to_groups">Davetler seçili gruplara gönderiliyor</string>
     <string name="toast_invitations_queued">Davetler sırada</string>
     <string name="toast_invitations_unconfirmed">Davetler henüz onaylanmadı</string>
-    <string name="toast_invitations_started_for_groups">Davetler seçili gruplar için başlatıldı</string>
-    <string name="toast_invitations_started_some_groups_waited">Davetler bazı gruplar için başlatıldı; diğerleri yeniden denemeyi bekliyor</string>
-    <string name="toast_invitations_started_some_groups_failed">Davetler bazı gruplar için başlatıldı; bazıları başarısız oldu</string>
+    <string name="toast_invitations_started_for_groups">Davetler seçili gruplar için kaydedildi</string>
+    <string name="toast_invitations_started_some_groups_waited">Davetler bazı gruplar için kaydedildi. Diğerleri yeniden denemeyi bekliyor.</string>
+    <string name="toast_invitations_started_some_groups_failed">Davetler bazı gruplar için kaydedildi. Bazıları başarısız oldu.</string>
     <string name="invite_note_some_queued">Bazı davetler sırada.</string>
     <string name="invite_note_some_unconfirmed">Bazı davetler henüz onaylanmadı.</string>
     <string name="group_member_invitation_delayed">Davet gecikti</string>

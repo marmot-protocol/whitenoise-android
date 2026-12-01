@@ -3,8 +3,13 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -168,6 +173,109 @@ class GroupInviteDeliveriesTest {
             assertEquals(3, reads.get())
         }
 
+    @Test
+    fun observeTakesNoEventAfterOwnershipEnds() =
+        runBlocking {
+            val owned = AtomicBoolean(true)
+            val holder = GroupInviteDeliveries(ACCOUNT, GROUP, { emptyList() }) { owned.get() }
+            val events = ArrayDeque(listOf("this group", "this group"))
+
+            holder.observe({
+                owned.set(false)
+                events.removeFirstOrNull()
+            }) { true }
+
+            assertEquals(listOf("this group"), events.toList())
+        }
+
+    /**
+     * A member removed after the records were read keeps no Waiting row from that older read, even before the read
+     * their removal triggers; once that read sees them off the roster, MDK's record decides alone.
+     */
+    @Test
+    fun aWaitingRecordReadWhileTheRecipientWasRosteredAddsNoRowAfterTheirRemoval() =
+        runBlocking {
+            var roster = listOf("AA")
+            val holder =
+                GroupInviteDeliveries(
+                    ACCOUNT,
+                    GROUP,
+                    { listOf(record(InviteDeliveryStatus.QUEUED, recipient = "aa")) },
+                    { roster },
+                ) { true }
+
+            holder.refresh()
+            roster = emptyList()
+            assertTrue(queuedInviteesWithoutRow(holder.deliveries, roster + holder.rosterAtRead, emptyList()).isEmpty())
+
+            holder.refresh()
+            assertEquals(
+                listOf("aa"),
+                queuedInviteesWithoutRow(holder.deliveries, roster + holder.rosterAtRead, emptyList()),
+            )
+        }
+
+    @Test
+    fun reconcileRecoversALostEventAndAFailedRead() =
+        runTest {
+            val reads = AtomicInteger()
+            val holder =
+                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                    when (reads.incrementAndGet()) {
+                        1 -> listOf(record(InviteDeliveryStatus.SENDING))
+                        2 -> error("native read failed")
+                        else -> listOf(record(InviteDeliveryStatus.RELAY_STORED, stored = 1))
+                    }
+                }) { true }
+            // As on screen: the stream stays open but never delivers the terminal event, beside the slow re-read.
+            val screen =
+                launch {
+                    coroutineScope {
+                        launch { holder.reconcile(INTERVAL_MS) }
+                        holder.observe<String>({ awaitCancellation() }) { true }
+                    }
+                }
+
+            runCurrent()
+            assertEquals(InviteDeliveryStatus.SENDING, holder.deliveries.getValue("aa").status)
+            advanceTimeBy(INTERVAL_MS)
+            runCurrent()
+            assertEquals(2, reads.get())
+            assertEquals(InviteDeliveryStatus.SENDING, holder.deliveries.getValue("aa").status)
+            advanceTimeBy(INTERVAL_MS)
+            runCurrent()
+            assertEquals(3, reads.get())
+            assertEquals(InviteDeliveryStatus.RELAY_STORED, holder.deliveries.getValue("aa").status)
+            assertNull(holder.deliveries.getValue("aa").note())
+
+            screen.cancel()
+            advanceTimeBy(INTERVAL_MS * 10)
+            assertEquals(3, reads.get())
+        }
+
+    @Test
+    fun reconcileStopsOnceTheScreenLosesOwnership() =
+        runTest {
+            val owned = AtomicBoolean(true)
+            val reads = AtomicInteger()
+            val holder =
+                GroupInviteDeliveries(ACCOUNT, GROUP, {
+                    reads.incrementAndGet()
+                    listOf(record(InviteDeliveryStatus.SENDING))
+                }) { owned.get() }
+
+            val loop = launch { holder.reconcile(INTERVAL_MS) }
+            advanceTimeBy(INTERVAL_MS)
+            runCurrent()
+            assertEquals(1, reads.get())
+            owned.set(false)
+            advanceTimeBy(INTERVAL_MS * 10)
+            runCurrent()
+
+            assertEquals(1, reads.get())
+            assertTrue(loop.isCompleted)
+        }
+
     private fun record(
         status: InviteDeliveryStatus,
         recipient: String = "aa",
@@ -179,5 +287,6 @@ class GroupInviteDeliveriesTest {
     private companion object {
         const val ACCOUNT = "account"
         const val GROUP = "0a1b"
+        const val INTERVAL_MS = 30_000L
     }
 }

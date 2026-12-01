@@ -16,7 +16,7 @@
     ],
     "source_coverage": [
       {
-        "surface": "Invitation records refresh on entry, resume, delivery events and roster changes",
+        "surface": "Invitation records refresh on entry, resume, delivery events, roster changes and a 30-second re-read",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
         "anchor": "event is MarmotEventFfi.InviteDeliveryChanged",
         "test_ids": [
@@ -33,7 +33,7 @@
         ]
       },
       {
-        "surface": "Queued invitation row and member status: toast_invitation_queued",
+        "surface": "Prepared Waiting invitation: passive row below the roster and member status, toast_invitation_queued",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
         "anchor": "R.string.toast_invitation_queued",
         "test_ids": [

@@ -6,9 +6,9 @@
     <string name="toast_invitations_sending_to_groups">Приглашения отправляются в выбранные группы</string>
     <string name="toast_invitations_queued">Приглашения в очереди</string>
     <string name="toast_invitations_unconfirmed">Приглашения ещё не подтверждены</string>
-    <string name="toast_invitations_started_for_groups">Отправка приглашений в выбранные группы начата</string>
-    <string name="toast_invitations_started_some_groups_waited">Отправка приглашений начата для некоторых групп; остальные ждут повторной попытки</string>
-    <string name="toast_invitations_started_some_groups_failed">Отправка приглашений начата для некоторых групп; часть не удалась</string>
+    <string name="toast_invitations_started_for_groups">Приглашения в выбранные группы оформлены</string>
+    <string name="toast_invitations_started_some_groups_waited">Приглашения оформлены для некоторых групп. Остальные ждут повторной попытки.</string>
+    <string name="toast_invitations_started_some_groups_failed">Приглашения оформлены для некоторых групп. Часть не удалась.</string>
     <string name="invite_note_some_queued">Некоторые приглашения в очереди.</string>
     <string name="invite_note_some_unconfirmed">Некоторые приглашения ещё не подтверждены.</string>
     <string name="group_member_invitation_delayed">Приглашение задерживается</string>

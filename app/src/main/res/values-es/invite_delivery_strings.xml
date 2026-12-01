@@ -6,9 +6,9 @@
     <string name="toast_invitations_sending_to_groups">Enviando invitaciones a los grupos seleccionados</string>
     <string name="toast_invitations_queued">Invitaciones en cola</string>
     <string name="toast_invitations_unconfirmed">Invitaciones aún sin confirmar</string>
-    <string name="toast_invitations_started_for_groups">Invitaciones iniciadas en los grupos seleccionados</string>
-    <string name="toast_invitations_started_some_groups_waited">Invitaciones iniciadas en algunos grupos; las demás esperan a que lo intentes de nuevo</string>
-    <string name="toast_invitations_started_some_groups_failed">Invitaciones iniciadas en algunos grupos; algunas fallaron</string>
+    <string name="toast_invitations_started_for_groups">Invitaciones registradas en los grupos seleccionados</string>
+    <string name="toast_invitations_started_some_groups_waited">Invitaciones registradas en algunos grupos. Las demás esperan a que lo intentes de nuevo.</string>
+    <string name="toast_invitations_started_some_groups_failed">Invitaciones registradas en algunos grupos. Algunas fallaron.</string>
     <string name="invite_note_some_queued">Algunas invitaciones están en cola.</string>
     <string name="invite_note_some_unconfirmed">Algunas invitaciones aún no están confirmadas.</string>
     <string name="group_member_invitation_delayed">Invitación retrasada</string>

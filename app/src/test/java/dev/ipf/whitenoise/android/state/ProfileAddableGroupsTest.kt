@@ -254,6 +254,18 @@ class ProfileAddableGroupsTest {
             detail = AppText.Resource(R.string.invite_result_detail_lines, listOf(failure, unconfirmed)),
             copyable = true,
         )
+        // An absent failure detail is skipped, never joined as an empty first line.
+        assertInviteToast(
+            outcome = ProfileGroupInviteOutcome(2, 1, acceptances = listOf(InviteAcceptance.UNCONFIRMED)),
+            messageRes = R.string.toast_invitations_started_some_groups_failed,
+            detail = unconfirmed,
+            copyable = true,
+        )
+        assertInviteToast(
+            outcome = ProfileGroupInviteOutcome(attempted = 2, failures = 1),
+            messageRes = R.string.toast_invitations_started_some_groups_failed,
+            copyable = true,
+        )
     }
 
     @Test

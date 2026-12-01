@@ -59,6 +59,14 @@
         "test_ids": [
           "GRP-050"
         ]
+      },
+      {
+        "surface": "Profile invite toast when every selected group rejects the invitation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStatePresentation.kt",
+        "anchor": "R.string.toast_couldnt_add_members",
+        "test_ids": [
+          "GRP-050"
+        ]
       }
     ]
   },

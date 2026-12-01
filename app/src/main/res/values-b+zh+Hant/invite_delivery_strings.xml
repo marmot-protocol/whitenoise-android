@@ -6,9 +6,9 @@
     <string name="toast_invitations_sending_to_groups">正在將邀請傳送到所選群組</string>
     <string name="toast_invitations_queued">邀請均已排入佇列</string>
     <string name="toast_invitations_unconfirmed">邀請均尚未確認</string>
-    <string name="toast_invitations_started_for_groups">已開始將邀請傳送到所選群組</string>
-    <string name="toast_invitations_started_some_groups_waited">已開始將邀請傳送到部分群組；其餘群組等待你重試</string>
-    <string name="toast_invitations_started_some_groups_failed">已開始將邀請傳送到部分群組；有些失敗</string>
+    <string name="toast_invitations_started_for_groups">已為所選群組提交邀請</string>
+    <string name="toast_invitations_started_some_groups_waited">已為部分群組提交邀請。其餘群組等待你重試。</string>
+    <string name="toast_invitations_started_some_groups_failed">已為部分群組提交邀請。有些失敗。</string>
     <string name="invite_note_some_queued">部分邀請已排入佇列。</string>
     <string name="invite_note_some_unconfirmed">部分邀請尚未確認。</string>
     <string name="group_member_invitation_delayed">邀請已延遲</string>

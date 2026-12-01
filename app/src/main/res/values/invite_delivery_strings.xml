@@ -1,18 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Result right after adding someone to a group: White Noise is sending the invitation now. Never means the person received it or joined. -->
+    <!-- Result right after adding someone to a group: White Noise is sending the invitation now. The same text is shown under a member on the Members screen while their invitation is being sent. Never means the person received it or joined. -->
     <string name="toast_invitation_sending">Sending invitation</string>
-    <!-- The group change is saved but waits for confirmation before the invitation can be sent. Also shown under a member on the Members screen. -->
+    <!-- The group change is saved but waits for confirmation before the invitation can be sent. Also shown under a member on the Members screen, or alone below the members for someone not added yet. -->
     <string name="toast_invitation_queued">Invitation queued</string>
     <!-- White Noise could not confirm whether the group change was sent. The Members screen shows its later state. -->
     <string name="toast_invitation_unconfirmed">Invitation not confirmed yet</string>
     <string name="toast_invitations_sending_to_groups">Sending invitations to selected groups</string>
     <string name="toast_invitations_queued">Invitations queued</string>
     <string name="toast_invitations_unconfirmed">Invitations not confirmed yet</string>
-    <!-- Adding one person to several groups: every group accepted the change, but some invitations are queued or unconfirmed. -->
-    <string name="toast_invitations_started_for_groups">Invitations started for selected groups</string>
-    <string name="toast_invitations_started_some_groups_waited">Invitations started for some groups; the others wait for you to try again</string>
-    <string name="toast_invitations_started_some_groups_failed">Invitations started for some groups; some failed</string>
+    <!-- Adding one person to several groups: White Noise accepted the request for every group, but some invitations are queued or unconfirmed, so none is claimed as sent. -->
+    <string name="toast_invitations_started_for_groups">Invitations submitted for selected groups</string>
+    <!-- Adding one person to several groups: the request was accepted for some groups, and the user chose to wait on the others. Two sentences. -->
+    <string name="toast_invitations_started_some_groups_waited">Invitations submitted for some groups. The others wait for you to try again.</string>
+    <!-- Adding one person to several groups: the request was accepted for some groups and failed for others. Two sentences. -->
+    <string name="toast_invitations_started_some_groups_failed">Invitations submitted for some groups. Some failed.</string>
     <string name="invite_note_some_queued">Some invitations are queued.</string>
     <string name="invite_note_some_unconfirmed">Some invitations aren’t confirmed yet.</string>
     <string name="invite_result_detail_lines" translatable="false">%1$s\n%2$s</string>

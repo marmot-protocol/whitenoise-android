@@ -46,7 +46,6 @@ internal fun profileGroupInviteToast(outcome: ProfileGroupInviteOutcome): Profil
     require(outcome.waited in 0..outcome.attempted - outcome.failures) { "waited must fit beside failures" }
     require(outcome.acceptances.size == outcome.delivered) { "every accepted group needs one acceptance" }
     if (outcome.attempted == 0) return null
-    val failureDetail = outcome.firstFailure ?: AppText.Plain("")
     val weaker = outcome.acceptances.weakerAcceptanceDetail()
     val shared = outcome.acceptances.distinct().singleOrNull()
     return when {
@@ -77,16 +76,30 @@ internal fun profileGroupInviteToast(outcome: ProfileGroupInviteOutcome): Profil
                 kind = TransientNoticeKind.Partial,
             )
         outcome.delivered == 0 ->
-            ProfileGroupInviteToast(R.string.toast_couldnt_add_members, failureDetail, copyable = true)
+            ProfileGroupInviteToast(
+                R.string.toast_couldnt_add_members,
+                outcome.firstFailure ?: AppText.Plain(""),
+                copyable = true,
+            )
         else ->
             ProfileGroupInviteToast(
                 R.string.toast_invitations_started_some_groups_failed,
-                weaker?.let { AppText.Resource(R.string.invite_result_detail_lines, listOf(failureDetail, it)) }
-                    ?: failureDetail,
+                inviteDetailLines(outcome.firstFailure, weaker),
                 copyable = true,
             )
     }
 }
+
+/** Joins the present details one per line, so a missing one never leaves an empty line; null when none is present. */
+internal fun inviteDetailLines(
+    first: AppText?,
+    second: AppText?,
+): AppText? =
+    when {
+        first == null -> second
+        second == null -> first
+        else -> AppText.Resource(R.string.invite_result_detail_lines, listOf(first, second))
+    }
 
 /**
  * Whether the main shell should pop its in-shell navigation (Settings, an open
