@@ -14,8 +14,10 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
+import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.STARTUP_LOADING_TEST_TAG
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
@@ -41,6 +43,77 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36])
 class InboundLinkCoverageTest {
     @get:Rule val composeRule = createComposeRule()
+
+    @Test
+    fun personalInviteWaitsForOnboardingAndUnlockThenOnlyQueuesTheProfile() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fixture = readyAccountFixture(context)
+        runBlocking { fixture.bootstrap() }
+        val app = fixture.appState
+        val handled = mutableListOf<String>()
+        val pending = mutableStateOf<String?>(INVITE)
+        setPhase(app, AppPhase.Onboarding)
+        try {
+            composeRule.setContent {
+                InboundLinkEffect(
+                    pending.value,
+                    app,
+                    profileEntryTicket = null,
+                    onProfilePayloadHandled = {
+                        handled += it
+                        pending.value = null
+                    },
+                    onChatLinkResolved = { _, _ -> error("An invite must never open a chat") },
+                    showChatLinkOutcome = { error("An invite must never resolve a chat") },
+                )
+            }
+            composeRule.runOnIdle {
+                assertNull(app.pendingProfileNpub)
+                assertEquals(emptyList<String>(), handled)
+                app.setAppLockScreenVisibleForTest(true)
+                setPhase(app, AppPhase.Ready)
+            }
+            composeRule.runOnIdle {
+                assertNull(app.pendingProfileNpub)
+                assertEquals(emptyList<String>(), handled)
+                app.setAppLockScreenVisibleForTest(false)
+            }
+            composeRule.runOnIdle {
+                assertEquals(INVITER, app.pendingProfileNpub)
+                assertEquals(listOf(INVITE), handled)
+            }
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun personalInviteForAReplacedAccountIsConsumedWithoutOpeningAProfile() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fixture = readyAccountFixture(context)
+        runBlocking { fixture.bootstrap() }
+        val app = fixture.appState
+        val handled = mutableListOf<String>()
+        try {
+            composeRule.setContent {
+                InboundLinkEffect(
+                    INVITE,
+                    app,
+                    profileEntryTicket = null,
+                    onProfilePayloadHandled = { handled += it },
+                    onChatLinkResolved = { _, _ -> error("An invite must never open a chat") },
+                    showChatLinkOutcome = { error("An invite must never resolve a chat") },
+                    personalInviteAccountRef = "previous-account",
+                )
+            }
+            composeRule.runOnIdle {
+                assertNull(app.pendingProfileNpub)
+                assertEquals(listOf(INVITE), handled)
+            }
+        } finally {
+            fixture.close()
+        }
+    }
 
     @Test
     fun unknownAndMalformedLinksAreConsumedAndLeaveTheAppUsable() {
@@ -202,6 +275,16 @@ class InboundLinkCoverageTest {
         }
     }
 
+    private fun setPhase(
+        app: WhiteNoiseAppState,
+        phase: AppPhase,
+    ) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setPhase", AppPhase::class.java)
+            .apply { isAccessible = true }
+            .invoke(app, phase)
+    }
+
     private fun readyAccountFixture(
         context: Context,
         extraAccounts: List<String> = emptyList(),
@@ -234,5 +317,7 @@ class InboundLinkCoverageTest {
         const val LINKED_GROUP = "0123456789abcdef0123456789abcdef"
         const val LINKED_CHAT = "marmot://chat/$LINKED_GROUP"
         const val LOOKUP_TIMEOUT_SECONDS = 15L
+        const val INVITER = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        const val INVITE = "https://www.whitenoise.chat/invite#$INVITER"
     }
 }

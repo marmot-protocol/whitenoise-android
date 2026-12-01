@@ -5,6 +5,9 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberAvatarUrl
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberDisplayName
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,6 +108,45 @@ class ProfileParityTest {
                 failure = error
             }
             assertTrue(failure is CancellationException)
+        }
+
+    /** A follow change that succeeds while an older confirmation read is out keeps its result when the read returns. */
+    @Test
+    fun followChangeDuringTheConfirmationReadKeepsItsResult() =
+        runTest {
+            var revision = 0L
+            var following: Boolean? = true
+            val answer = CompletableDeferred<Boolean?>()
+            val confirmation =
+                launch { confirmFollowingRead(following, { revision }, { answer.await() }) { following = it } }
+            runCurrent()
+            // Remove Contact succeeds while the read that began before it is still out.
+            following = false
+            revision += 1
+            answer.complete(true)
+            confirmation.join()
+            assertEquals(false, following)
+
+            // A read that fails after the change would fall back to the older answer; that is dropped too.
+            val failing = CompletableDeferred<Boolean?>()
+            val failed =
+                launch { confirmFollowingRead(true, { revision }, { failing.await() }) { following = it } }
+            runCurrent()
+            revision += 1
+            failing.completeExceptionally(IllegalStateException("binding unavailable"))
+            failed.join()
+            assertEquals(false, following)
+        }
+
+    /** With no follow change during the read, its answer applies, and a failed read keeps the current answer. */
+    @Test
+    fun confirmationReadAppliesItsAnswerWhenNothingChanged() =
+        runTest {
+            var following: Boolean? = true
+            confirmFollowingRead(following, { 0L }, { false }) { following = it }
+            assertEquals(false, following)
+            confirmFollowingRead(following, { 0L }, { error("binding unavailable") }) { following = it }
+            assertEquals(false, following)
         }
 
     @Test

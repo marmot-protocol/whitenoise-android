@@ -49,6 +49,16 @@
           "NCH-006"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Invite QR uses the same handoff as its text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/share/WhiteNoiseInviteShare.kt",
+        "anchor": "QrShareCardSpec(title, qrUrl)",
+        "test_ids": [
+          "ACC-019"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

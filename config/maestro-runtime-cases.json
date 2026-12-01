@@ -149,7 +149,7 @@
       "manual_ids": [
         "SET-016"
       ],
-      "assertions": "AI Agents opens its expected content; toolbar Back returns to Settings and Chats.",
+      "assertions": "AI Agents shows the connector list and opens key review with an empty input and disabled Check key action. Toolbar Back returns through AI Agents and Settings to Chats.",
       "postcondition": "none"
     },
     "settings-help": {
@@ -428,10 +428,11 @@
     "groups-details-return": {
       "suite": "groups",
       "manual_ids": [
+        "CON-060",
         "GRP-001",
         "NAV-008"
       ],
-      "assertions": "Conversation header opens real group details and Back restores its history.",
+      "assertions": "Conversation header opens real group details and Back restores its history. Agent activity opens from Chat details for an empty activity history and closes back to the conversation.",
       "postcondition": "none"
     },
     "groups-members": {
@@ -3719,6 +3720,7 @@
     "presentation-group-ui-successor-empty":{"suite":"presentation","manual_ids":["GRP-001","MSG-037","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual sole-admin handover picker with no successor rows, dismissed without selecting or deleting.","postcondition":"presentation-checked","presentation":"group-ui-successor-empty","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-group-ui-emoji-empty":{"suite":"presentation","manual_ids":["GRP-001"],"assertions":"Actual emoji group-image sheet blocks Apply with no selection; renderer and publication callback must remain untouched.","postcondition":"presentation-checked","presentation":"group-ui-emoji-empty","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "presentation-giphy-disclosure-dismiss":{"suite":"presentation","manual_ids":["MED-057"],"assertions":"The production GIPHY sheet shows its privacy disclosure and dispatches dismissal when opened without credentials in the presentation fixture.","postcondition":"presentation-checked","presentation":"giphy-disclosure-dismiss","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
+    "presentation-giphy-viewer":{"suite":"presentation","manual_ids":["MED-078"],"assertions":"The production GIPHY viewer dialog loads generated pixels once, shows the GIF with its credit title and dispatches dismissal from Close; no network fetch or GIPHY cache.","postcondition":"presentation-checked","presentation":"giphy-viewer","presentation_actions":["image-load","dismiss"],"layer":"production-presentation-ui"},
     "presentation-group-ui-image-search-empty":{"suite":"presentation","manual_ids":["GRP-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual image search sheet presents empty/error result from a bounded search port, checks the actual query, and cancels without fetching image bytes or public network.","postcondition":"presentation-checked","presentation":"group-ui-image-search-empty","presentation_actions":["search-requested","dismiss"],"layer":"production-presentation-ui"},
     "presentation-group-ui-image-search-error":{"suite":"presentation","manual_ids":["GRP-001","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual image search sheet presents empty/error result from a bounded search port, checks the actual query, and cancels without fetching image bytes or public network.","postcondition":"presentation-checked","presentation":"group-ui-image-search-error","presentation_actions":["search-requested","dismiss"],"layer":"production-presentation-ui"},
     "presentation-feedback-chat-copyable":{"suite":"presentation","manual_ids":["NCH-001"],"assertions":"Actual relay feedback dialog shows report/information; Copy verifies the synthetic report in the platform clipboard before dismissal.","postcondition":"presentation-checked","presentation":"feedback-chat-copyable","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
@@ -3803,6 +3805,7 @@
     "presentation-extra-notification-scope-select": {"suite": "presentation", "manual_ids": ["GRP-001", "NTF-026", "NTF-031"], "assertions": "The production delivery switch enables only the selected category without opening Android settings.", "postcondition": "presentation-checked", "presentation": "extra-notification-scope-select", "presentation_actions": ["delivery-enabled"], "layer": "production-presentation-ui"},
     "presentation-extra-notification-channel-open": {"suite": "presentation", "manual_ids": ["NTF-031"], "assertions": "The actual category row invokes its prepared Android channel callback while its independent delivery switch is off; no delivery callback is allowed.", "postcondition": "presentation-checked", "presentation": "extra-notification-channel-open", "presentation_actions": ["channel-opened"], "layer": "production-presentation-ui"},
     "presentation-extra-composer-sending-identity": {"suite": "presentation", "manual_ids": ["CON-035"], "assertions": "The actual composer opens its draft-owner identity popover while another native signing account is active; Back preserves its draft and active account.", "postcondition": "presentation-checked", "presentation": "extra-composer-sending-identity", "presentation_actions": ["identity-checked"], "layer": "production-presentation-ui"},
+    "presentation-extra-composer-agent-selector": {"suite": "presentation", "manual_ids": ["CON-072"], "assertions": "The actual composer opens its agent menu from the agent button with two synthetic agents; Back closes it, a setting option is reported through the production menu and Agent details closes it. Nothing is sent, and reading agent sessions from native history is not covered.", "postcondition": "presentation-checked", "presentation": "extra-composer-agent-selector", "presentation_actions": ["set-effort-high", "details"], "layer": "production-presentation-ui"},
     "presentation-extra-help-cancel":{"suite":"presentation","manual_ids":["SET-001","SET-018","SET-019","SET-020"],"assertions":"Actual bug-report parent receives a refused browser handoff, opens its recovery dialog, and verifies Cancel/Retry without any external browser launch.","postcondition":"presentation-checked","presentation":"extra-help-cancel","presentation_actions":["open-refused","dismiss"],"layer":"production-presentation-ui"},
     "presentation-extra-help-retry":{"suite":"presentation","manual_ids":["SET-001","SET-018","SET-019","SET-020"],"assertions":"Actual bug-report parent receives a refused browser handoff, opens its recovery dialog, and verifies Cancel/Retry without any external browser launch.","postcondition":"presentation-checked","presentation":"extra-help-retry","presentation_actions":["open-refused","open-refused","dismiss"],"layer":"production-presentation-ui"},
     "presentation-extra-wait-signout":{"suite":"presentation","manual_ids":["ACC-009","ACC-010","ACC-011","ACC-013","ACC-014","ACC-020","ONB-009","SCR-001","SCR-002","SCR-003","SCR-004","SET-001"],"assertions":"Actual non-cancellable sign-out progress window ignores Back and remains visible; observation-only receipt requires zero callbacks. No teardown runs.","postcondition":"presentation-observed","presentation":"extra-wait-signout","presentation_actions":[],"layer":"production-presentation-ui"},

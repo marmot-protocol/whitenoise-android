@@ -52,11 +52,51 @@
         ]
       },
       {
+        "surface": "Codex setup uses the Marmot Agents source installer and verifies a reply",
+        "source": "app/src/main/res/values/strings.xml",
+        "anchor": "name=\"agent_connector_codex_prompt\"",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
         "surface": "Claude Code first-installation prompt, approval boundaries and phone setup guidance",
         "source": "app/src/main/res/values/strings.xml",
         "anchor": "name=\"agent_connector_claude_prompt\"",
         "test_ids": [
           "SET-038"
+        ]
+      },
+      {
+        "surface": "Goose setup uses Marmot Agents with tool approval",
+        "source": "app/src/main/res/values/strings.xml",
+        "anchor": "name=\"agent_connector_goose_prompt\"",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
+        "surface": "Hermes setup uses Marmot Agents and verifies the selected profile",
+        "source": "app/src/main/res/values/strings.xml",
+        "anchor": "name=\"agent_connector_hermes_prompt\"",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
+        "surface": "OpenClaw setup links the Marmot Agents installation guide",
+        "source": "app/src/main/res/values/strings.xml",
+        "anchor": "name=\"agent_connector_openclaw_prompt\"",
+        "test_ids": [
+          "SET-016"
+        ]
+      },
+      {
+        "surface": "OpenCode setup links the Marmot Agents installation guide",
+        "source": "app/src/main/res/values/strings.xml",
+        "anchor": "name=\"agent_connector_opencode_prompt\"",
+        "test_ids": [
+          "SET-016"
         ]
       }
     ]

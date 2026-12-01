@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,7 +63,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.DeletionSourceFfi
@@ -111,6 +109,7 @@ import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.translateMessage
+import dev.ipf.whitenoise.android.translation.translationSourceRevision
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
@@ -349,15 +348,15 @@ internal fun MessageBubble(
     val colorScheme = MaterialTheme.colorScheme
     val customBubbleColorActive =
         bubbleTheme != BubbleTheme.Amoled && customBubbleArgb != null && !deleted && !persistedFailure
-    val bubblePresentation =
-        messageBubblePresentation(
+    // Reply quotes use the displayed fill; status and borders use the semantic presentation.
+    val (bubblePresentation, bubbleBackgroundColor, bubbleContentColor) =
+        messageBubbleAppearance(
+            record = record,
             deleted = deleted,
             mine = mine,
-            customArgb = customBubbleArgb,
             persistedFailure = persistedFailure,
+            customColor = BubbleCustomColor(customBubbleArgb, customBubbleColorActive),
         )
-    val bubbleBackgroundColor = colorFromArgb(bubblePresentation.backgroundArgb)
-    val bubbleContentColor = colorFromArgb(bubblePresentation.contentArgb)
     val replyQuoteColors =
         messageReplyQuoteColors(
             customBubbleColorActive = customBubbleColorActive,
@@ -428,16 +427,7 @@ internal fun MessageBubble(
                 }
             }
     val actionAnchorBoundsModifier =
-        Modifier.onGloballyPositioned { coordinates ->
-            val bounds = coordinates.boundsInWindow()
-            pressState.messageBoundsInWindow[0] =
-                IntRect(
-                    left = bounds.left.roundToInt(),
-                    top = bounds.top.roundToInt(),
-                    right = bounds.right.roundToInt(),
-                    bottom = bounds.bottom.roundToInt(),
-                )
-        }
+        Modifier.onGloballyPositioned { coordinates -> pressState.messageCoordinates[0] = coordinates }
     val swipeSettings = appState.swipePreferences.state
     val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeAccount = controller.boundAccountRef
@@ -566,9 +556,7 @@ internal fun MessageBubble(
             automaticEligible = !mine && !readOnly,
             selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
-            sourceRevision =
-                listOf(record.sourceEpoch, editState?.count, editState?.versions?.lastOrNull()?.messageIdHex)
-                    .joinToString(":"),
+            sourceRevision = translationSourceRevision(record, editState),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
     val translationPreferences = dev.ipf.whitenoise.android.translation.LocalTranslationPreferences.current
@@ -702,8 +690,8 @@ internal fun MessageBubble(
     val openForwardPayload =
         surfaces.forwardSnapshot?.takeIf { it is ForwardMessagePayload.Text || forwardPayload != null }
     val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
-    LaunchedEffect(surfaces.forwardSheetOpen, openForwardPayload) {
-        if (surfaces.forwardSheetOpen && openForwardPayload == null) {
+    if (surfaces.forwardSheetOpen && openForwardPayload == null) {
+        LaunchedEffect(Unit) {
             surfaces.forwardSheetOpen = false
             surfaces.forwardSnapshot = null
             onActionMenuOpenChange(false)
@@ -753,8 +741,8 @@ internal fun MessageBubble(
     }
     // A deleted message is inert: tear down every live-message surface if the
     // message is deleted out from under it (optimistic or remote delete).
-    LaunchedEffect(deleted) {
-        if (deleted) {
+    if (deleted) {
+        LaunchedEffect(Unit) {
             surfaces.messageShareJob?.cancel()
             surfaces.messageShareJob = null
             onActionMenuOpenChange(false)
@@ -770,8 +758,8 @@ internal fun MessageBubble(
             surfaces.messageShareInFlight = false
         }
     }
-    LaunchedEffect(actionsReadOnly, isPollRecord) {
-        if (isPollRecord && actionsReadOnly) {
+    if (isPollRecord && actionsReadOnly) {
+        LaunchedEffect(Unit) {
             if (isActionMenuOpen) onActionMenuOpenChange(false)
             surfaces.emojiPickerOpen = false
             surfaces.reactionSheetOpen = false
@@ -781,8 +769,8 @@ internal fun MessageBubble(
     LaunchedEffect(deleteCapability.canDeleteAtAll) {
         if (!deleteCapability.canDeleteAtAll) surfaces.deleteDialogOpen = false
     }
-    LaunchedEffect(selectionMode) {
-        if (selectionMode) {
+    if (selectionMode) {
+        LaunchedEffect(Unit) {
             onActionMenuOpenChange(false)
             onTextSelectionModeChange(false)
             surfaces.forwardSheetOpen = false
@@ -992,9 +980,7 @@ internal fun MessageBubble(
         Modifier
             .fillMaxWidth()
             .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
-            .onGloballyPositioned {
-                if (replySwipe.atRest) replySwipe.rowBoundsInRoot = it.boundsInRoot()
-            },
+            .swipeRow(replySwipe),
     ) {
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
@@ -1239,7 +1225,7 @@ internal fun MessageBubble(
                                                 windowPosition,
                                             )
                                         }
-                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                     pressState.initiatingMenuHoldActive = true
                                     // Freeze the rendered hit now. The bubble
                                     // can move while its popup is open; an old
@@ -1350,7 +1336,7 @@ internal fun MessageBubble(
                                         // anchor to the bubble top and seed the first word.
                                         pressState.longPressWindowPosition = null
                                         pressState.selectionSeedVisibleOffset = null
-                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                         onActionMenuOpenChange(true)
                                         true
                                     }
@@ -1450,10 +1436,8 @@ internal fun MessageBubble(
                             } else {
                                 Modifier
                             },
-                        ).absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) }
-                        .onGloballyPositioned {
-                            if (replySwipe.atRest) replySwipe.bubbleBoundsInRoot = it.boundsInRoot()
-                        },
+                        ).swipeBubble(replySwipe)
+                        .absoluteOffset { IntOffset((replySwipe.displayedDistance * swipeDirection).roundToInt(), 0) },
                 horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             ) {
                 val replyReceivedEmoji =
@@ -1696,7 +1680,7 @@ internal fun MessageBubble(
                             if (!selectionMode && !textSelectionMode) {
                                 pressState.longPressWindowPosition = null
                                 pressState.selectionSeedVisibleOffset = null
-                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                 onActionMenuOpenChange(true)
                             }
                         }
@@ -1867,7 +1851,7 @@ internal fun MessageBubble(
                                             if (!deleted && !selectionMode && !textSelectionMode) {
                                                 pressState.longPressWindowPosition = null
                                                 pressState.selectionSeedVisibleOffset = null
-                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow[0]
+                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
                                                 onActionMenuOpenChange(true)
                                             }
                                         },

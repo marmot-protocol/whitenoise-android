@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -40,7 +41,11 @@ internal fun DefaultDisappearingTimerDialog(
     onPick: (Long) -> Unit,
 ) {
     var custom by rememberSaveable(currentSecs) { mutableStateOf(false) }
-    val customState = rememberDisappearingCustomState(currentSecs.takeIf { it > 0L } ?: DEFAULT_CUSTOM_START_SECS)
+    // Keyed on the Custom page too, so Back discards the draft and the next open starts from the saved timer (#4349).
+    val customState =
+        remember(currentSecs, custom) {
+            DisappearingCustomState(currentSecs.takeIf { it > 0L } ?: DEFAULT_CUSTOM_START_SECS)
+        }
     val isCustom = currentSecs !in disappearingPresetSecs
 
     /** Applies a changed duration, then always releases the dialog's owner, even when nothing changed. */

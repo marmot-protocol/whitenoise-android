@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TtsRatePreferences
 import dev.ipf.whitenoise.android.ui.common.AnimatedBasicAlertDialog
+import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogSurface
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -74,6 +75,28 @@ internal fun ttsRateInputValue(
 internal fun isTtsCustomRate(rateOverride: Float?): Boolean = rateOverride != null && isNotTtsPresetRate(rateOverride)
 
 private fun isNotTtsPresetRate(rate: Float): Boolean = TtsRatePreferences.PRESET_RATES.none { it == rate }
+
+/**
+ * Speech rate's rows: System (no override), each preset, then Custom, which keeps the dialog open and runs
+ * [onCustom] to show the in-place editor. [onPick] receives the chosen rate, or null for System.
+ */
+@Composable
+internal fun speechRateChoices(
+    rateOverride: Float?,
+    locale: Locale,
+    onPick: (Float?) -> Unit,
+    onCustom: () -> Unit,
+): List<SpeechChoice> =
+    listOf(SpeechChoice(stringResource(R.string.tts_settings_rate_system), rateOverride == null) { onPick(null) }) +
+        TtsRatePreferences.PRESET_RATES.map { rate ->
+            SpeechChoice(ttsRateLabel(rate, locale), rateOverride == rate) { onPick(rate) }
+        } +
+        SpeechChoice(
+            stringResource(R.string.tts_rate_custom),
+            isTtsCustomRate(rateOverride),
+            keepOpen = true,
+            onClick = onCustom,
+        )
 
 @Suppress("FunctionNaming")
 @Composable

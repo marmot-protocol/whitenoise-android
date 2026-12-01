@@ -15,10 +15,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.BoundedNpubCache
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -47,6 +50,60 @@ class AiAgentsScreenTest {
     private var documentationOpens = true
     private var documentationHandOffs = 0
     private var backCount = 0
+    private var copySucceeds = true
+
+    /** A checked key must match the current input before it can open a profile. */
+    @Test
+    fun replacingCheckedAgentKeyRequiresCheckingTheNewInput() {
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                AgentKeyReviewScreen(
+                    ownAccountId = "own",
+                    normalizeReference = { if (it == TEST_NPUB) MemberRefFfi("agent", "agent", TEST_NPUB) else null },
+                    onBack = {},
+                    onOpenProfile = { opened += it },
+                )
+            }
+        }
+        val input = composeRule.onNodeWithTag("ai_agents.key_input")
+        val action = composeRule.onNodeWithTag("ai_agents.key_action")
+        action.assertIsNotEnabled()
+        input.performTextReplacement(TEST_NPUB)
+        action.performClick()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agent_open_profile)).assertExists()
+
+        input.performTextReplacement("npub1invalid")
+        action.performClick()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agent_key_invalid)).assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.ai_agent_open_profile)).assertDoesNotExist()
+        composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
+
+        input.performTextReplacement(TEST_NPUB)
+        action.performClick()
+        action.performClick()
+        composeRule.runOnIdle { assertEquals(listOf(TEST_NPUB), opened) }
+    }
+
+    /** Only a valid public reference for another account can continue to the profile. */
+    @Test
+    fun checkAgentKeyRejectsOwnAndNonPublicReferences() {
+        val hex = "1".repeat(64)
+        val normalize: (String) -> MemberRefFfi? = { input ->
+            when (input) {
+                TEST_NPUB -> MemberRefFfi("OWN", "OWN", TEST_NPUB)
+                "nprofile1agent", "marmot://profile/nprofile1agent" -> MemberRefFfi("agent", "agent", TEST_NPUB)
+                "nsec1secret", hex, "marmot://profile/$hex" -> error("Unexpected private input to the decoder")
+                else -> null
+            }
+        }
+        assertEquals(AgentKeyCheck.OwnKey, checkAgentKey(TEST_NPUB, "own", normalize))
+        assertEquals(AgentKeyCheck.Invalid, checkAgentKey("nsec1secret", "own", normalize))
+        assertEquals(AgentKeyCheck.Invalid, checkAgentKey(hex, "own", normalize))
+        assertEquals(AgentKeyCheck.Invalid, checkAgentKey("marmot://profile/$hex", "own", normalize))
+        assertEquals(AgentKeyCheck.Valid(TEST_NPUB), checkAgentKey(" NOSTR:nprofile1agent ", "own", normalize))
+        assertEquals(AgentKeyCheck.Valid(TEST_NPUB), checkAgentKey("marmot://profile/nprofile1agent", "own", normalize))
+    }
 
     /** Claude Code joins the existing connectors without changing the Codex row's position. */
     @Test
@@ -57,13 +114,15 @@ class AiAgentsScreenTest {
         assertEquals("goose", agentConnectors[5].id)
     }
 
-    /** Every connector prompt carries the account's npub and leaves no placeholder behind. */
+    /** Every connector prompt carries the account's npub and links to the current documentation. */
     @Test
-    fun everyConnectorPromptInterpolatesNpubWithoutPlaceholder() {
+    fun everyConnectorPromptIncludesPublicKeyAndMarmotAgentsGuide() {
         agentConnectors.forEach { connector ->
             val prompt = app.getString(connector.promptRes, TEST_NPUB)
-            assertTrue(prompt.contains(TEST_NPUB))
+            assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
             assertFalse(prompt.contains("<USER_NPUB>"))
+            assertTrue(prompt.contains(WhiteNoiseUrls.AGENT_CONNECTOR_DOCS))
+            assertTrue(prompt.contains("Choose an unused --name."))
         }
     }
 
@@ -74,12 +133,13 @@ class AiAgentsScreenTest {
 
         assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
         assertFalse(prompt.contains("<USER_NPUB>"))
-        assertTrue(prompt.contains(CODEX_HARNESS_README_URL))
-        assertTrue(prompt.contains("install-codex-marmot.sh"))
-        assertTrue(prompt.contains("wn-codex --version"))
-        assertTrue(prompt.contains("wn-agent"))
+        assertTrue(prompt.contains("install/codex.sh --from-source --owner"))
+        assertTrue(prompt.contains("git rev-parse HEAD"))
+        assertTrue(prompt.contains("--cwd"))
+        assertTrue(prompt.contains("--name"))
+        assertFalse(prompt.contains("install-codex-marmot.sh"))
         assertTrue(prompt.contains("send a test message"))
-        assertTrue(prompt.contains("Do not report setup complete until wn-codex returns a reply through White Noise"))
+        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
         assertTrue(prompt.contains("device verification required"))
     }
 
@@ -88,7 +148,6 @@ class AiAgentsScreenTest {
     fun hermesPromptRequiresProfileConfirmationAndPhoneVerification() {
         val prompt = app.getString(R.string.agent_connector_hermes_prompt, TEST_NPUB)
 
-        assertTrue(prompt.contains("integrations/hermes/marmot/README.md"))
         assertTrue(prompt.contains("confirm the intended Hermes profile"))
         assertTrue(prompt.contains("do not assume the default profile or overwrite another installation"))
         assertTrue(prompt.contains("Distinguish invite authorization from message-sender authorization"))
@@ -111,15 +170,12 @@ class AiAgentsScreenTest {
             assertEquals(listOf(app.getString(R.string.ai_agents_setup_title, name) to prompt), copies)
         }
         assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        assertTrue(prompt.contains("integrations/claude/marmot/README.md"))
-        assertTrue(prompt.contains("install-claude-marmot.sh"))
-        assertTrue(prompt.contains("wn-claude --version"))
         composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
     }
 
     /** First-time setup identifies the real host and preserves approval and pairing boundaries. */
     @Test
-    fun claudePromptExplainsHostPrerequisitesAndHomeRelativeFolder() {
+    fun claudePromptExplainsHostPrerequisitesAndSourceSetup() {
         val prompt = app.getString(R.string.agent_connector_claude_prompt, TEST_NPUB)
 
         assertTrue(prompt.contains("Claude Code in a terminal on the computer where the agent will run"))
@@ -131,15 +187,14 @@ class AiAgentsScreenTest {
         assertTrue(prompt.contains("changing PATH or sign-in setup"))
         assertTrue(prompt.contains("check on my phone"))
         assertFalse(prompt.contains("this machine uses the same public relay set as my phone"))
-        assertTrue(prompt.contains("/Claude selects \$HOME/Claude, not /Users/me/Claude"))
-        assertTrue(prompt.contains("bash install-claude-marmot.sh"))
-        assertTrue(prompt.contains("that npub as the only allowed welcomer"))
-        assertTrue(prompt.indexOf("bash install-claude-marmot.sh") < prompt.indexOf("invite it from White Noise"))
-        assertTrue(prompt.indexOf("invite it from White Noise") < prompt.indexOf("/Claude selects"))
-        assertTrue(prompt.indexOf("/Claude selects") < prompt.indexOf("send a test message"))
-        assertTrue(prompt.indexOf("send a test message") < prompt.indexOf("Do not report setup complete"))
-        assertTrue(prompt.contains("ask for my approval before making any changes"))
-        assertTrue(prompt.contains("Do not report setup complete until wn-claude returns a reply through White Noise"))
+        val approval = prompt.indexOf("ask for my approval before making any changes")
+        val install = prompt.indexOf("install/claude-code.sh --from-source --owner")
+        val invite = prompt.indexOf("invite it and send a test message from White Noise")
+        assertTrue(approval > prerequisiteApproval)
+        assertTrue(install > approval)
+        assertTrue(invite > install)
+        assertTrue(prompt.contains("--cwd to the project folder we chose"))
+        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
     }
 
     /** Goose copies only the active public key and explains the harness's execution limitations. */
@@ -151,15 +206,14 @@ class AiAgentsScreenTest {
         val prompt = app.getString(R.string.agent_connector_goose_prompt, TEST_NPUB)
         composeRule.runOnIdle { assertEquals(prompt, copies.single().second) }
         assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
-        assertTrue(prompt.contains("integrations/goose/marmot/README.md"))
-        assertTrue(prompt.contains("install-goose-marmot.sh"))
-        assertTrue(prompt.contains("Check the current harness guide for prerequisites"))
+        assertTrue(prompt.contains("Check the current installation guide for prerequisites"))
         assertFalse(Regex("""\b\d+\.\d+(?:\.\d+)?\b""").containsMatchIn(prompt))
-        assertTrue(prompt.contains("wn-goose"))
-        assertTrue(prompt.contains("ask for approval before changing anything"))
-        assertTrue(prompt.contains("explicit acknowledgement and external isolation"))
-        assertTrue(prompt.contains("Non-empty attachment batches are unsupported"))
-        assertTrue(prompt.contains("Do not report setup complete until wn-goose returns a reply through White Noise"))
+        val approval = prompt.indexOf("ask for approval before changing anything")
+        val install = prompt.indexOf("install/goose.sh --from-source --owner")
+        assertTrue(approval >= 0)
+        assertTrue(install > approval)
+        assertTrue(prompt.contains("--goose-mode approve"))
+        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
     }
 
     /** An account change closes the old setup sheet before its public-key prompt can be copied. */
@@ -173,7 +227,7 @@ class AiAgentsScreenTest {
                     onBack = {},
                     onCopy = { label, value ->
                         copies += label to value
-                        true
+                        copySucceeds
                     },
                     onOpenDocs = { true },
                 )
@@ -218,6 +272,37 @@ class AiAgentsScreenTest {
         }
         composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)).assertExists()
+    }
+
+    /** A refused retry clears the earlier Copied label while still attempting the copy. */
+    @Test
+    fun failedPromptCopyAfterSuccessClearsTheCopiedLabel() {
+        render()
+
+        openSetupSheet("codex")
+        composeRule.onNodeWithTag("ai_agents.copy.codex").performClick()
+        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertExists()
+
+        copySucceeds = false
+        composeRule.onNodeWithTag("ai_agents.copy.codex").performClick()
+
+        composeRule.onNodeWithTag("ai_agents.copy_feedback").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(2, copies.size) }
+    }
+
+    /** A refused public key copy clears the earlier Public key copied confirmation. */
+    @Test
+    fun failedPublicKeyCopyAfterSuccessClearsTheCopiedConfirmation() {
+        render()
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
+        composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertExists()
+
+        copySucceeds = false
+        composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
+
+        composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(2, copies.size) }
     }
 
     /** The prompt card is itself a copy button: one tap hands over the exact prompt and shows the same feedback. */
@@ -332,13 +417,14 @@ class AiAgentsScreenTest {
         }
     }
 
-    /** The screen itself puts the reviewed prompt on the system clipboard for the active account. */
+    /** The setup sheet copies the active account prompt, then asks Settings to open the key review page. */
     @Test
     fun screenCopiesTheReviewedPromptToTheSystemClipboard() {
         clearClipboard()
+        var reviewRequests = 0
         composeRule.setContent {
             WhiteNoiseTheme {
-                AiAgentsScreen(appState = appStateWithNpub(TEST_NPUB), onBack = {})
+                AiAgentsScreen(appState = appStateWithNpub(TEST_NPUB), onBack = {}, onReviewKey = { reviewRequests++ })
             }
         }
 
@@ -347,6 +433,8 @@ class AiAgentsScreenTest {
         composeRule.waitForIdle()
 
         assertEquals(app.getString(R.string.agent_connector_codex_prompt, TEST_NPUB), clipboardText())
+        composeRule.onNodeWithTag("ai_agents.continue_setup").performClick()
+        composeRule.runOnIdle { assertEquals(1, reviewRequests) }
     }
 
     /** Composes the surface under test with the given fixture. */
@@ -358,7 +446,7 @@ class AiAgentsScreenTest {
                     onBack = { backCount++ },
                     onCopy = { label, value ->
                         copies += label to value
-                        true
+                        copySucceeds
                     },
                     onOpenDocs = {
                         documentationHandOffs++
@@ -403,6 +491,7 @@ class AiAgentsScreenTest {
             unlinked = false,
         )
 
+    /** Puts [npub] in the app state's private npub cache for [accountIdHex], bypassing native encoding. */
     private fun seedNpub(
         appState: WhiteNoiseAppState,
         accountIdHex: String,
@@ -414,6 +503,7 @@ class AiAgentsScreenTest {
         cache.put(accountIdHex, npub)
     }
 
+    /** Reads the clipboard's first item as text, or null when it is empty. */
     private fun clipboardText(): String? =
         (app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             .primaryClip
@@ -422,6 +512,7 @@ class AiAgentsScreenTest {
             ?.coerceToText(app)
             ?.toString()
 
+    /** Clears the clipboard so a later copy assertion starts empty. */
     private fun clearClipboard() {
         val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.clearPrimaryClip()
@@ -429,8 +520,6 @@ class AiAgentsScreenTest {
 
     companion object {
         private const val ACCOUNT_REF = "test-account"
-        private const val CODEX_HARNESS_README_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/integrations/codex/marmot/README.md"
         private val ACCOUNT_HEX = "ab".repeat(32)
         private val TEST_NPUB = "npub1" + "a".repeat(58)
         private val ABBREVIATED_NPUB = TEST_NPUB.take(12) + "…" + TEST_NPUB.takeLast(5)

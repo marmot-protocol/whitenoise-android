@@ -113,14 +113,14 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
     wifi = None
     try:
         wifi = WifiAssociation(lambda *args, timeout: adb_command(adb, serial, "shell", *args, timeout=timeout))
-        wifi_ssid_hex = wifi.prepare()
-        report["wifi_setup"] = {"advertised_open_ap_selected": True, "radio_enabled": True}
         for service in (server, relay):
             thread = threading.Thread(target=service.serve_forever, daemon=True)
             thread.start()
             threads.append(thread)
             started.append(service)
         ports = (server.server_port, relay.port)
+        wifi_ssid_hex = wifi.prepare(server.server_port)
+        report["wifi_setup"] = {"advertised_open_ap_selected": True, "radio_enabled": True}
         for port in ports:
             adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
             forwards.append(port)
@@ -165,8 +165,10 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
         report["ledger"] = events
         report["http_get_requests"] = sum(e["kind"] == "get" for e in events)
         report["http_upload_requests"] = sum(e["kind"] == "upload" for e in events)
+        report["local_network_validation_seen"] = server.network_validation_seen.is_set()
         report["receipt_check"] = check_background_receipt(report["metrics"], events)
         report["qualified"] = (report.get("instrumentation_passed", False) and report["receipt_check"]["passed"]
+                               and report["local_network_validation_seen"]
                                and report.get("environment") == PROFILES[budget_profile] and failure is None)
         report["deferred"] = ["system-initiated-recreation", "physical-device", "doze", "representative-performance"]
         report["reverse_cleanup_failed"] = False

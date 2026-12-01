@@ -35,6 +35,10 @@
     <string name="toast_couldnt_enable_account_devices">无法允许已关联设备</string>
     <string name="device_unlinked_title">此设备已被取消关联</string>
     <string name="device_unlinked_detail">你的另一台设备已解除这台设备与 %1$s 的关联。要在这里重新使用此账号，请先从这台设备移除账号，然后重新登录并关联。</string>
+    <string name="device_unlinked_wiped_detail">你的另一台设备已解除这台设备与 %1$s 的关联，因此该账号的聊天和数据已从这台设备删除。</string>
+    <string name="device_unlinked_wiped_partial_detail">你的另一台设备已解除这台设备与 %1$s 的关联，因此该账号的聊天已从这台设备删除，但部分清理未完成。</string>
+    <string name="wipe_when_unlinked">取消关联时清除</string>
+    <string name="wipe_when_unlinked_detail">如果你的另一台设备解除了这台设备的关联，就在这里删除该账号的聊天和数据。</string>
     <string name="error_account_unlinked">此设备已被取消与此账户的关联，因此无法在此登录。请将该账户从此设备移除，然后重新登录以重新关联此设备。</string>
     <string name="wipe_report_left_to_other_devices">交由你的其他设备完成的聊天：%1$d</string>
     <string name="wipe_report_other_devices_not_reached">无法请你的其他设备完成此设备的退出登录。在你从其中一台设备移除它之前，它们可能仍会列出此设备。</string>

@@ -5,17 +5,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -32,6 +42,8 @@ import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,12 +60,272 @@ private typealias DictationSession = ConversationDictationRecognitionSession
 class ComposerToolbarDictationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var text: ComposerTextState
+    private var storedDraft = TextFieldValue()
+    private var storedRevision = 0L
+    private val platform = ListeningPlatform()
+    private var cameraCalls = 0
+    private var leaves = 0
 
+    /** A tall row keeps every mandatory dictation outcome reachable beside the full optional toolbar. */
     @Test fun activeControlsSurviveManyActionsAndARemovedLauncher() = assertActiveControls(360)
 
+    /** A narrow tall row scrolls the mandatory outcomes rather than overlapping the optional toolbar groups. */
     @Test fun narrowActiveControlsScrollWithoutOverlappingTheOptionalToolbar() = assertActiveControls(200)
 
+    /** A short narrow row keeps readable input and scrollable outcomes, with no room spent on an Emoji entry. */
     @Test fun shortNarrowActiveRowKeepsInputAndScrollableMandatoryOutcomes() = assertActiveControls(200, 100)
+
+    /**
+     * When dictation controls replace both toolbar groups in a short row, the row keeps an enabled Emoji entry beside
+     * every fully shown mandatory outcome, and it opens the picker while dictation keeps running.
+     */
+    @Test
+    fun shortActiveRowKeepsAnEmojiEntryWhileDictationRuns() {
+        val controller = renderDictating(listOf(ComposerShortcut.Camera, ComposerShortcut.Paste), height = 100)
+        try {
+            composeRule.onAllNodesWithTag("composer.shortcuts").assertCountEquals(0)
+            val emoji =
+                composeRule
+                    .onNodeWithTag(COMPOSER_DICTATION_EMOJI_TAG, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+            val editor = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+            assertTrue("the entry stays clear of the input", emoji.right <= editor.left + 1f)
+            listOf(R.string.send, R.string.paste_dictation_transcript, R.string.cancel).forEach { label ->
+                composeRule.onNodeWithContentDescription(context.getString(label)).assertIsDisplayed()
+            }
+            composeRule
+                .onNodeWithContentDescription(context.getString(R.string.open_emoji_picker))
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithContentDescription(context.getString(R.string.show_keyboard)).assertIsDisplayed()
+            assertDictationStillRunning(controller)
+            assertEquals(0, cameraCalls)
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /**
+     * At 200% system text, nonlinear scaling gives the editor less room than the commands' linear text reserve. In a
+     * row just wide enough for the Emoji entry by the first measure alone, it is left out rather than making the widest
+     * dictation commands scroll.
+     */
+    @Test
+    @Config(fontScale = 2f, qualifiers = "+w464dp")
+    fun shortRowEmojiNeverNarrowsTheCommandsAtLargeSystemText() {
+        val controller = renderDictating(listOf(ComposerShortcut.Camera), height = 100, style = RowStyle(width = 464))
+        try {
+            val commands =
+                composeRule
+                    .onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+            assertTrue("the widest commands keep their full viewport", commands.width >= 191f)
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /** The short row's Emoji entry sits at the start of a light, left-to-right row. */
+    @Test fun shortActiveRowEmojiLight() = captureShortRow("light")
+
+    /** In a dark right-to-left row the Emoji entry moves to the right-hand start, mirrored with the commands. */
+    @Test fun shortActiveRowEmojiDarkRtl() = captureShortRow("dark_rtl", dark = true, rtl = true)
+
+    /** At 1.5x text in a landscape-wide row, the Emoji entry still fits beside a readable editor and the commands. */
+    @Test
+    @Config(qualifiers = "+w640dp")
+    fun shortActiveRowEmojiLargeFont() = captureShortRow("large_font", fontScale = 1.5f, width = 640)
+
+    /**
+     * An emoji picked from the toolbar while dictation listens is still in the draft once Paste finalizes the
+     * dictation, next to the finalized transcript, and the composer leaves its dictation transaction.
+     */
+    @Test
+    fun emojiPickedMidDictationSurvivesFinalization() {
+        val controller = renderDictating(listOf(ComposerShortcut.Emoji))
+        try {
+            composeRule.onNodeWithContentDescription(context.getString(R.string.open_emoji_picker)).performClick()
+            pickGrinningFace()
+            assertEquals("😀", storedDraft.text)
+
+            composeRule
+                .onNodeWithContentDescription(context.getString(R.string.paste_dictation_transcript))
+                .performClick()
+            platform.listener.onResult("hello there")
+            composeRule.waitForIdle()
+
+            assertEquals(FINALIZED_DRAFT, storedDraft.text)
+            assertEquals(FINALIZED_DRAFT, text.valueState.value.text)
+            assertFalse(controller.isOwnedBy(DICTATION_ACCOUNT, DICTATION_CHAT))
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /**
+     * A pinned Emoji opens the picker while dictation runs, and its emoji joins the draft without ending the dictation,
+     * while Camera and the picker's exits to other screens stay unavailable.
+     */
+    @Test
+    fun pinnedEmojiAddsToTheDraftWhileDictationRuns() {
+        val controller = renderDictating(listOf(ComposerShortcut.Emoji, ComposerShortcut.Camera))
+        try {
+            composeRule.onNodeWithContentDescription(context.getString(R.string.attachment_camera)).assertIsNotEnabled()
+            composeRule
+                .onNodeWithContentDescription(context.getString(R.string.open_emoji_picker))
+                .assertIsEnabled()
+                .performClick()
+            pickGrinningFace()
+
+            assertEquals("😀", text.valueState.value.text)
+            assertDictationStillRunning(controller)
+            composeRule.onNodeWithTag(EMOJI_PICKER_BROWSE_SETS_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag(EMOJI_PICKER_SETTINGS_TEST_TAG, useUnmergedTree = true).assertDoesNotExist()
+            assertEquals(0, cameraCalls + leaves)
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /** The Plus menu offers Emoji while dictation runs and leaves out attachments, Dictate and Customize. */
+    @Test
+    fun plusMenuOffersEmojiButNoAttachmentsWhileDictationRuns() {
+        val controller = renderDictating(listOf(ComposerShortcut.More))
+        try {
+            composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("conversation.attachment.menu").assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.attachment_camera)).assertDoesNotExist()
+            composeRule.onNodeWithText(context.getString(R.string.composer_customize)).assertDoesNotExist()
+            composeRule.onNodeWithTag("conversation.attachment.menu.dictation").assertDoesNotExist()
+            composeRule.onNodeWithTag("conversation.attachment.menu.emoji").performClick()
+            pickGrinningFace()
+
+            assertEquals("😀", text.valueState.value.text)
+            assertDictationStillRunning(controller)
+            assertEquals(0, cameraCalls)
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /** With Emoji and Paste both pinned, Plus would offer nothing during dictation, so it stays disabled. */
+    @Test
+    fun plusIsDisabledDuringDictationWhenItsMenuHasNoDraftEdit() {
+        val controller = renderDictating(listOf(ComposerShortcut.More, ComposerShortcut.Emoji, ComposerShortcut.Paste))
+        try {
+            composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).assertIsNotEnabled()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.open_emoji_picker)).assertIsEnabled()
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /** Captures the short active dictation row with its Emoji entry as `composer_dictation_short_emoji_[name]`. */
+    private fun captureShortRow(
+        name: String,
+        dark: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
+        width: Int = 420,
+    ) {
+        val style = RowStyle(dark, if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr, fontScale, width)
+        val controller = renderDictating(listOf(ComposerShortcut.Camera), height = 100, style = style)
+        try {
+            composeRule.onNodeWithTag(COMPOSER_DICTATION_EMOJI_TAG, useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/composer_dictation_short_emoji_$name.png")
+        } finally {
+            controller.cancel()
+        }
+    }
+
+    /** Theme, layout direction, text scale and width in dp that a composer render uses. */
+    private data class RowStyle(
+        val dark: Boolean = false,
+        val direction: LayoutDirection = LayoutDirection.Ltr,
+        val fontScale: Float = 1f,
+        val width: Int = 420,
+    )
+
+    /**
+     * Renders the production composer, [height] dp tall in [style], with [shortcuts] pinned while a dictation of this
+     * chat is listening. Like the conversation screen, it stores the draft and re-presents it when dictation completes.
+     */
+    private fun renderDictating(
+        shortcuts: List<ComposerShortcut>,
+        height: Int = 780,
+        style: RowStyle = RowStyle(),
+    ): ConversationDictationController {
+        saveToolbar(ComposerToolbarSettings(shortcuts, ComposerToolbarLayout.AlwaysExpanded))
+        val controller = listeningController()
+        composeRule.setContent {
+            val presentation = controller.completionRevision(DICTATION_ACCOUNT, DICTATION_CHAT)
+            val ownerKey = composerDraftOwnerKey(DICTATION_ACCOUNT, DICTATION_CHAT)
+            text = rememberComposerTextState(ownerKey, storedDraft, presentation)
+            CompositionLocalProvider(LocalLayoutDirection provides style.direction) {
+                WhiteNoiseTheme(darkTheme = style.dark, fontScale = style.fontScale) {
+                    Surface {
+                        Box(
+                            Modifier.width(style.width.dp).height(height.dp),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            ComposerBar(
+                                appState = emptyAppState(),
+                                replyingTo = null,
+                                messageTextCopy = MessageTextCopy.Default,
+                                onCancelReply = {},
+                                onSend = { _, _ -> },
+                                onCaptureFromCamera = { cameraCalls++ },
+                                initialDraft = storedDraft,
+                                onDraftChange =
+                                    conversationDictationDraftWriter(
+                                        controller,
+                                        DICTATION_ACCOUNT,
+                                        DICTATION_CHAT,
+                                        presentation,
+                                    ) { value, changed ->
+                                        storedDraft = value
+                                        if (changed) storedRevision += 1
+                                    },
+                                draftKey = ownerKey,
+                                draftAccountRef = DICTATION_ACCOUNT,
+                                draftGroupIdHex = DICTATION_CHAT,
+                                dictationController = controller,
+                                dictationAccountRef = DICTATION_ACCOUNT,
+                                dictationGroupIdHex = DICTATION_CHAT,
+                                textState = text,
+                                onBrowseEmojiSets = { leaves++ },
+                                onOpenEmojiSettings = { leaves++ },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        return controller
+    }
+
+    /** Waits for the picker's emoji to load, then picks the grinning face. */
+    private fun pickGrinningFace() {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("😀").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("😀").onFirst().performClick()
+        composeRule.waitForIdle()
+    }
+
+    /** Asserts that [controller]'s dictation still owns this chat's draft and still needs its completion. */
+    private fun assertDictationStillRunning(controller: ConversationDictationController) {
+        assertTrue(controller.isOwnedBy(DICTATION_ACCOUNT, DICTATION_CHAT))
+        assertTrue(controller.completionControlsRequired)
+    }
 
     /** Checks that mandatory dictation outcomes remain reachable beside the configured toolbar. */
     @Suppress("LongMethod")
@@ -61,31 +333,15 @@ class ComposerToolbarDictationTest {
         width: Int,
         height: Int = 600,
     ) {
-        val settings =
+        saveToolbar(
             ComposerToolbarSettings(
                 ComposerShortcut.entries - ComposerShortcut.Dictation,
                 ComposerToolbarLayout.AlwaysExpanded,
-            )
-        context
-            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .putString("composer_toolbar_v1", settings.encode())
-            .commit()
+            ),
+        )
         val appState = emptyAppState()
-        val platform = ListeningPlatform()
-        val controller =
-            ConversationDictationController(
-                platform = platform,
-                readDraft = { _, _ -> ConversationDictationDraftSnapshot(TextFieldValue(), 0L) },
-                writeDraft = { _, _, _, _ -> 0L },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
-                scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
-            )
-        assertTrue(controller.requestStart("synthetic-account", "synthetic-chat", TextFieldValue()))
-        platform.listener.onReady()
-        val text = ComposerTextState(TextFieldValue())
+        val controller = listeningController()
+        val draft = ComposerTextState(TextFieldValue())
         composeRule.mainClock.autoAdvance = false
         try {
             composeRule.setContent {
@@ -106,9 +362,9 @@ class ComposerToolbarDictationTest {
                                 onShareContact = {},
                                 onCreatePoll = {},
                                 dictationController = controller,
-                                dictationAccountRef = "synthetic-account",
-                                dictationGroupIdHex = "synthetic-chat",
-                                textState = text,
+                                dictationAccountRef = DICTATION_ACCOUNT,
+                                dictationGroupIdHex = DICTATION_CHAT,
+                                textState = draft,
                             )
                         }
                     }
@@ -145,6 +401,7 @@ class ComposerToolbarDictationTest {
                 assertTrue("input stays clear of completion commands", editor.right <= controls.left + 1f)
             }
             if (height == 100) {
+                composeRule.onNodeWithTag(COMPOSER_DICTATION_EMOJI_TAG, useUnmergedTree = true).assertDoesNotExist()
                 composeRule.onRoot().captureRoboImage("src/test/snapshots/composer_dictation_short_narrow.png")
             }
             composeRule.mainClock.autoAdvance = true
@@ -170,13 +427,51 @@ class ComposerToolbarDictationTest {
         }
     }
 
+    /** Persists [settings] as the composer toolbar the next render reads. */
+    private fun saveToolbar(settings: ComposerToolbarSettings) {
+        context
+            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .putString("composer_toolbar_v1", settings.encode())
+            .commit()
+    }
+
+    /** A dictation controller, reading and writing the stored draft, whose recognizer listens for this test's chat. */
+    private fun listeningController(): ConversationDictationController {
+        val controller =
+            ConversationDictationController(
+                platform = platform,
+                readDraft = { _, _ -> ConversationDictationDraftSnapshot(storedDraft, storedRevision) },
+                writeDraft = { _, _, expected, value ->
+                    if (expected != storedRevision) {
+                        null
+                    } else {
+                        storedDraft = value
+                        storedRevision += 1
+                        storedRevision
+                    }
+                },
+                disclosureAccepted = { true },
+                markDisclosureAccepted = {},
+                scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
+            )
+        assertTrue(controller.requestStart(DICTATION_ACCOUNT, DICTATION_CHAT, storedDraft))
+        platform.listener.onReady()
+        return controller
+    }
+
+    /** A recognizer that grants every precondition and hands this test its listener to deliver results through. */
     private class ListeningPlatform : ConversationDictationPlatform {
         lateinit var listener: ConversationDictationRecognitionListener
 
+        /** Microphone permission is always granted. */
         override fun hasRecordAudioPermission() = true
 
+        /** Recognition is always available. */
         override fun recognitionAvailable() = true
 
+        /** Keeps [listener] for the test and returns a session with no platform side effects. */
         override fun createSession(listener: ConversationDictationRecognitionListener): DictationSession {
             this.listener = listener
             return object : ConversationDictationRecognitionSession {
@@ -189,5 +484,11 @@ class ComposerToolbarDictationTest {
                 override fun destroy() = Unit
             }
         }
+    }
+
+    private companion object {
+        const val DICTATION_ACCOUNT = "synthetic-account"
+        const val DICTATION_CHAT = "synthetic-chat"
+        const val FINALIZED_DRAFT = "😀 hello there"
     }
 }

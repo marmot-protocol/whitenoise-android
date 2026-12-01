@@ -4,6 +4,14 @@
   "categories": {
     "source_coverage": [
       {
+        "surface": "R.string.agent_composer_shortcut",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
+        "anchor": "R.string.agent_composer_shortcut",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
         "surface": "R.string.attach_contact",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
         "anchor": "R.string.attach_contact",
@@ -198,6 +206,14 @@
         "anchor": "R.string.composer_customize",
         "test_ids": [
           "CON-042",
+          "CON-048"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerShortcutCatalog.kt",
+        "surface": "Agent composer shortcut explanation",
+        "anchor": "R.string.explanation_composer_agent",
+        "test_ids": [
           "CON-048"
         ]
       },

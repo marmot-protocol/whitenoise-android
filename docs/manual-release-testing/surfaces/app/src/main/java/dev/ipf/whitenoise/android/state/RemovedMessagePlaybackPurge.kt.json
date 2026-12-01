@@ -1,0 +1,34 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RemovedMessagePlaybackPurge.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Removed message stops its voice playback and purges its playback copies",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RemovedMessagePlaybackPurge.kt",
+        "anchor": "fun WhiteNoiseAppState.purgeRemovedMessagePlayback(",
+        "test_ids": [
+          "GRP-017",
+          "MSG-008"
+        ]
+      },
+      {
+        "surface": "Open-conversation expiry purges the expired messages' playback copies",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RemovedMessagePlaybackPurge.kt",
+        "anchor": "fun ConversationController.purgeExpiredMessagePlayback(",
+        "test_ids": [
+          "GRP-017"
+        ]
+      },
+      {
+        "surface": "Delete for everyone removes the message's playback copies and nameable encrypted originals",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RemovedMessagePlaybackPurge.kt",
+        "anchor": "fun WhiteNoiseAppState.removeDeletedMessageMedia(",
+        "test_ids": [
+          "MSG-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

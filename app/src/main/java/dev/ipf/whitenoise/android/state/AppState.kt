@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.text.input.TextFieldValue
@@ -261,7 +262,7 @@ class WhiteNoiseAppState private constructor(
     pushTokenStoreOverride: PushTokenStore?,
     initialAccounts: List<AccountSummaryFfi>,
     initialActiveAccountRef: String?,
-    private val appLockTimestampWrite: ((Long) -> Unit)? = null,
+    private val appLockTimestampWrite: ((AppLockBaseline) -> Unit)? = null,
     private val appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val dictationDiagnosticLifecycle = DictationDiagnosticLifecycle()
@@ -356,7 +357,7 @@ class WhiteNoiseAppState private constructor(
         },
         preferences: SharedPreferences? = null,
         pushTokenStore: PushTokenStore? = null,
-        appLockTimestampWrite: ((Long) -> Unit)? = null,
+        appLockTimestampWrite: ((AppLockBaseline) -> Unit)? = null,
         appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) : this(
         context = context,
@@ -939,8 +940,8 @@ class WhiteNoiseAppState private constructor(
 
     @Volatile
     private var bootstrapCompleted = false
-    private val auditLogSettingsMutex = Mutex()
-    private val auditUploadConsent = AuditUploadConsent(preferences)
+    internal val auditLogSettingsMutex = Mutex()
+    internal val auditUploadConsent = AuditUploadConsent(preferences)
     val auditUploadConsentRequired: Boolean get() = auditUploadConsent.requiresChoice
     internal val conversationVibrationChannelMutex = Mutex()
 
@@ -1561,6 +1562,9 @@ class WhiteNoiseAppState private constructor(
 
     internal val profileScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
+    private val nostrEntityAccountIds = NostrEntityAccountIdCache()
+    private val mentionProfileRequests =
+        MentionProfileRequests(defer = { profileScope.launch(Dispatchers.Main) { it() } }, fetch = ::requestProfile)
     private val profileRefreshFanoutGate = Semaphore(PROFILE_REFRESH_FANOUT)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
@@ -1730,6 +1734,7 @@ class WhiteNoiseAppState private constructor(
                     override val wipeInProgress get() = this@WhiteNoiseAppState.wipeInProgress
                     override val pushWakeServiceOwned get() = pushWakeRecovery.pushWakeServiceOwned
                     override val startupAccountListPending get() = !bootstrapCompleted && !accountListLoaded
+                    override val onLocalNotificationsAllowed = { newly: Boolean -> retryHeldBackSignInAlerts(newly) }
 
                     override fun nativePushAccountRefs(): List<String> =
                         accounts
@@ -3690,6 +3695,7 @@ class WhiteNoiseAppState private constructor(
             }
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
+            wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
             if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
@@ -3729,10 +3735,6 @@ class WhiteNoiseAppState private constructor(
             migrateLegacyDrafts()
             migrateLegacyMutePreferences()
         }
-
-    /** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
-    private fun bootstrapFailure(error: Throwable): ErrorPresentation =
-        privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
 
     /** Restores only a native signed-in profile; retained signed-out identities require an explicit selection. */
     private fun startupAccount(): AccountSummaryFfi? =
@@ -3864,6 +3866,7 @@ class WhiteNoiseAppState private constructor(
         }
         runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
         StartupDiagnostics.stage(StartupDiagnosticStage.POST_START_READINESS) {
+            afterAuditRuntimeStart(runtime.marmot)
             runtime.marmot.emitAuditRuntimeReadinessAfterStart(auditUploadConsent.readyForStartupMarker)
             runtimeMirrors.attention.start(this, runtime.marmot)
         }
@@ -4350,6 +4353,7 @@ class WhiteNoiseAppState private constructor(
                     accountListLoaded = true
                     refreshNativeAttachmentPermissions()
                     releaseContactClearGuardForSignedInAccounts(refreshedAccounts)
+                    forgetRelinkedKeptAccounts(refreshedAccounts)
                     publishedAccounts = refreshedAccounts
                 }
             if (accepted) {
@@ -4849,7 +4853,7 @@ class WhiteNoiseAppState private constructor(
     private val contactClearGuard = Any()
     private val contactRefsBeingCleared = mutableSetOf<String>()
 
-    private fun isContactRefBeingCleared(accountRef: String): Boolean =
+    internal fun isContactRefBeingCleared(accountRef: String): Boolean =
         synchronized(contactClearGuard) {
             contactRefsBeingCleared.any { it.equals(accountRef.trim(), ignoreCase = true) }
         }
@@ -5289,7 +5293,7 @@ class WhiteNoiseAppState private constructor(
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
-                                deviceLinkRequests.forgetAccount(wipedRef)
+                                forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
                                 // Native wipe invalidates registration while the push-sync mutex is held.
                                 notificationDelivery.perAccountSyncedFingerprints.remove(wipedRef)
@@ -5450,7 +5454,7 @@ class WhiteNoiseAppState private constructor(
         auditLogSettingsMutex.withLock {
             // A failed re-read keeps what is on screen rather than presenting a settled choice as off.
             runCatchingCancellable { marmotIo { auditLogSettings() } }.getOrNull()?.let {
-                auditLogSettings = it
+                auditLogSettings = auditUploadConsent.presented(it)
                 DictationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                 DmCreationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
             }
@@ -5518,15 +5522,13 @@ class WhiteNoiseAppState private constructor(
             // Stop the local sink before a revoke/save, including a failed native update.
             DictationDiagnostics.setEnabled(false)
             DmCreationDiagnostics.setEnabled(false)
-            // setAuditLogSettings now applies the switch to every live session
-            // in place via a recorder hot-swap (enable → live recorder,
-            // disable → flush + close); no session reopen or runtime restart
-            // required on the host side.
+            // setAuditLogSettings applies the switch to every live session in place via a recorder hot-swap
+            // (enable → live recorder, disable → flush + close); no session reopen or runtime restart.
             updateAuditLogSettingsSerialized(
                 mutex = auditLogSettingsMutex,
                 cachedSettings = { auditLogSettings },
                 storeCachedSettings = {
-                    auditLogSettings = it
+                    auditLogSettings = auditUploadConsent.presented(it)
                     DictationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                     DmCreationDiagnostics.setEnabled(it.enabled && auditUploadConsent.granted)
                 },
@@ -5539,6 +5541,7 @@ class WhiteNoiseAppState private constructor(
                             settings,
                             configureUpload = { runtime.configureAuditRuntime(uploadConsentGranted = it) },
                             persistSettings = { runtime.setAuditLogSettings(it) },
+                            purgeLogs = { runtime.deleteUnsharedAuditLogs() },
                         )
                     }
                 },
@@ -6156,7 +6159,7 @@ class WhiteNoiseAppState private constructor(
             scheduleForegroundDisplayThumbnailReconciliation()
         }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
-            notificationDelivery.startBackgroundConnectionService()
+            notificationDelivery.resumeBackgroundConnectionService()
         }
         if (foreground) notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
@@ -6585,7 +6588,7 @@ class WhiteNoiseAppState private constructor(
         ContactNotesPreferences.writeNotes(preferences, account, accountIdHex, notes)
     }
 
-    private fun displayNameForAccount(
+    internal fun displayNameForAccount(
         accountRef: String?,
         accountIdHex: String,
     ): String {
@@ -7288,18 +7291,13 @@ class WhiteNoiseAppState private constructor(
         relationshipRevision += 1L
     }
 
-    /**
-     * Display name for a markdown mention entity (npub or nprofile bech32).
-     * Null when the reference doesn't normalize to a pubkey or the profile is
-     * unknown, so the renderer keeps its shortened-bech32 fallback. A miss
-     * schedules a relay profile fetch; the profile-revision read inside
-     * [profilePresentation] re-renders observers when the name lands.
-     */
+    /** Mention (npub/nprofile) display name or null; reads only that account's revision. A miss defers a fetch. */
     fun mentionDisplayName(bech32: String): String? {
         val accountIdHex = nostrEntityAccountIdHex(bech32) ?: return null
-        profileDisplayName(accountIdHex)?.let { return it }
-        requestProfile(accountIdHex)
-        return null
+        profileAccountRevisionForCompose(accountIdHex)
+        val name = Snapshot.withoutReadObservation { profileDisplayName(accountIdHex) }
+        if (name == null) mentionProfileRequests.request(accountIdHex)
+        return name
     }
 
     /**
@@ -7326,11 +7324,11 @@ class WhiteNoiseAppState private constructor(
         presentProfile(npub(accountIdHex))
     }
 
-    private fun nostrEntityAccountIdHex(bech32: String): String? {
-        val trimmed = bech32.trim()
-        return runCatching { marmot().accountIdHex(trimmed) }.getOrNull()
-            ?: accountIdHexResolver?.let { resolve -> runBlocking { resolve(trimmed) } }
-    }
+    private fun nostrEntityAccountIdHex(bech32: String): String? =
+        nostrEntityAccountIds.resolve(bech32.trim(), rememberMisses = accountIdHexResolver == null) { trimmed ->
+            runCatching { marmot().accountIdHex(trimmed) }.getOrNull()
+                ?: accountIdHexResolver?.let { resolve -> runBlocking { resolve(trimmed) } }
+        }
 
     /**
      * Public bech32 (npub/nprofile) → hex pubkey resolver for the renderer's
@@ -7602,7 +7600,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun configurePrivacyRuntime() {
         runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                marmot().configurePrivacyRuntime()
+                marmot().configurePrivacyRuntime().also { watchDiagnosticsRecordingExpiry() }
             }
         }.onFailure {
             appStateDebug(it) { "privacy runtime config failed: ${it.readableMessage()}" }

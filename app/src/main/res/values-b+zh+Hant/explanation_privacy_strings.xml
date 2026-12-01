@@ -16,6 +16,7 @@
     <string name="explanation_privacy_notif_push_retry">重新嘗試尚未完成的已儲存通知設定工作。下方的訊息會說明正在等待哪一步。</string>
     <string name="explanation_privacy_screen_security">封鎖螢幕截圖，並在 Android 的最近使用應用程式預覽中隱藏 White Noise。如果想允許螢幕截圖，請將其關閉。這是裝置設定。</string>
     <string name="explanation_privacy_incognito_keyboard">請你的鍵盤不要從你在 White Noise 中輸入的內容中學習。有些鍵盤會忽略該請求，因此無法保證。這是裝置設定。</string>
+    <string name="explanation_privacy_wipe_when_unlinked">當你的另一部裝置解除這部裝置的連結時，White Noise 會在這部裝置得知後立即刪除該帳號在此裝置上的聊天、媒體和金鑰，而不是等你手動移除。關機或離線的手機會保留這些內容，直到下次連線。如果刪除未完成，帳號會留在這裡供你移除。這是一項裝置設定。</string>
     <string name="explanation_privacy_device_auth">回到 White Noise 時要求驗證裝置的螢幕鎖定。需要先在 Android 中設定螢幕鎖定。這是裝置設定。</string>
     <string name="explanation_privacy_security_settings">開啟 Android 安全性設定，以便你設定螢幕鎖定。裝置驗證需要先有螢幕鎖定才能開啟。</string>
     <string name="explanation_privacy_auto_lock">選擇 White Noise 在背景停留多久後再次要求驗證螢幕鎖定。選項從立即到 15 分鐘。</string>

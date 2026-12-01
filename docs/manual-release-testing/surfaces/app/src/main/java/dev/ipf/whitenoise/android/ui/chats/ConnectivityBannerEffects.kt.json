@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerEffects.kt",
         "anchor": "fun ConnectivityEdgeRefreshEffects(",
         "test_ids": [
-          "INT-008"
+          "INT-008",
+          "CHL-043"
         ]
       },
       {
@@ -45,6 +46,14 @@
         "anchor": "internal fun ConnectivityEdgeRefreshEffects(",
         "test_ids": [
           "CHL-030"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerEffects.kt",
+        "surface": "Foreground count kept across chat-list returns",
+        "anchor": "private fun rememberHostForegroundEpoch(",
+        "test_ids": [
+          "CHL-043"
         ]
       }
     ]

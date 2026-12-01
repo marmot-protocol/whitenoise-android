@@ -2,13 +2,18 @@
 """Keep every committed Roborazzi golden owned by the curated screenshot CI selection.
 
 The registry in config/screenshot-baseline-owners.txt lists the Gradle `--tests`
-filters the PR precheck unit shards run. This script has three modes:
+filters the PR precheck unit shards run. This script has four modes:
 
 * no arguments: static consistency check for the tooling job. Every registry filter
   must resolve to an existing capturing test, and every unit-test class that calls
   captureRoboImage must be selected (or declared `diagnostic:`).
 * --gradle-test-args: print the filters as `--tests` arguments, one per line, for
   the PR precheck unit shards to pass to Gradle.
+* --touched-class-args FILE: FILE lists the paths a PR changed. Print `--tests`
+  arguments that run whole each class the registry selects only by method and whose
+  source the PR touched. A capture added beside the registered methods has no filter,
+  so this separate run is what fails while its golden is missing. It runs after the
+  registry run, whose summary stays the coverage evidence for --results.
 * --results SUMMARY [SUMMARY ...]: after a verification run, require that Roborazzi
   compared every PNG committed under app/src/test/snapshots/ (subdirectories included,
   matched by relative path) in at least one summary
@@ -134,6 +139,27 @@ def gradle_test_args(registry_text):
     return args
 
 
+def touched_class_args(registry_text, touched):
+    """Return `--tests` arguments that run whole the touched classes registered only by method."""
+    filters, _, problems = parse_registry(registry_text)
+    if problems:
+        raise ValueError('; '.join(problems))
+    touched_classes = set()
+    for raw in touched:
+        path = Path(raw.strip())
+        parts = path.parts
+        if len(parts) > 3 and parts[:2] == ('app', 'src') and parts[2].startswith('test') and path.suffix == '.kt':
+            touched_classes.add(path.stem)
+    whole = selected_classes([owner for owner in filters if not METHOD_FILTER.match(owner)], touched_classes)
+    args = []
+    for owner in filters:
+        method = METHOD_FILTER.match(owner)
+        name = method and method.group(1)
+        if name in touched_classes - whole and f'*.{name}' not in args:
+            args.extend(('--tests', f'*.{name}'))
+    return args
+
+
 def golden_relative_path(path, snapshots_dir):
     """Return a golden's POSIX path below the snapshots directory, or None outside it."""
     parts, anchor = Path(path).parts, snapshots_dir.parts
@@ -182,6 +208,10 @@ def main(argv=None, root=ROOT, out=sys.stdout, err=sys.stderr):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--gradle-test-args', action='store_true', help='print --tests arguments, one per line')
     mode.add_argument(
+        '--touched-class-args', type=Path, metavar='FILE',
+        help='print --tests arguments for the touched classes registered by method; FILE lists changed paths',
+    )
+    mode.add_argument(
         '--results', type=Path, nargs='+',
         help='Roborazzi results-summary.json files to check together for coverage (one per test shard)',
     )
@@ -190,6 +220,15 @@ def main(argv=None, root=ROOT, out=sys.stdout, err=sys.stderr):
     if args.gradle_test_args:
         try:
             print('\n'.join(gradle_test_args(registry_text)), file=out)
+        except ValueError as error:
+            print(f'screenshot owner registry: {error}', file=err)
+            return 1
+        return 0
+    if args.touched_class_args:
+        try:
+            touched = touched_class_args(registry_text, args.touched_class_args.read_text().splitlines())
+            if touched:
+                print('\n'.join(touched), file=out)
         except ValueError as error:
             print(f'screenshot owner registry: {error}', file=err)
             return 1

@@ -1,0 +1,36 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-extra-composer-agent-selector
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- tapOn:
+    id: composer.agent
+- assertVisible:
+    id: composer.agent.menu
+- assertVisible:
+    text: Codex
+    childOf:
+      id: composer.agent.menu
+- assertVisible:
+    text: Claude Code
+    childOf:
+      id: composer.agent.menu
+- assertVisible: Agent details
+- back
+- assertNotVisible:
+    id: composer.agent.menu
+- tapOn:
+    id: composer.agent
+- tapOn: Reasoning effort
+- assertVisible:
+    id: composer.agent.options
+- tapOn:
+    text: high
+    childOf:
+      id: composer.agent.options
+- assertNotVisible:
+    id: composer.agent.options
+- tapOn:
+    id: composer.agent
+- tapOn: Agent details
+- assertVisible:
+    id: presentation.complete

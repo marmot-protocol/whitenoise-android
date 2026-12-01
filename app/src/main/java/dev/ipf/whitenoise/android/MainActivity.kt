@@ -17,7 +17,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -72,12 +71,13 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 
 class MainActivity : AppCompatActivity() {
     private val activityCreatedAtElapsedMs = SystemClock.elapsedRealtime()
-    private var inboundProfilePayload by mutableStateOf<String?>(null)
+    private val profileLinks = ActivityProfileLinkState()
     private val notificationInboundState: NotificationInboundState by viewModels()
     private var inboundNotificationTarget: NotificationTarget?
         get() = notificationInboundState.target
@@ -146,6 +146,7 @@ class MainActivity : AppCompatActivity() {
         mainShellStateHolder.clearPendingShareRequest(requestId)
     }
 
+    /** Classifies this launch, binds the shell state and registers this Activity as a chat list host. */
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         val splashInstalledAtMs = SystemClock.elapsedRealtime()
@@ -163,9 +164,9 @@ class MainActivity : AppCompatActivity() {
                     activeAccountRef = appState.activeAccountRef,
                     runtimeGeneration = appState.runtimeGeneration,
                 )
-        // Resolve the ViewModel before classifying this Activity. The factory runs only for a genuinely fresh
-        // ViewModelStore; retained recreation returns the existing holder without invoking it.
+        // Resolve the ViewModel before classifying this Activity; its factory runs only for a fresh ViewModelStore.
         mainShellStateHolder
+        (application as WhiteNoiseApplication).mainShellProcessState.observeChatListHost(lifecycle)
         warmResumeLifecycleClass =
             warmResumeActivityLifecycleClass(
                 holderCreatedForActivity = mainShellHolderCreatedForActivity,
@@ -185,6 +186,7 @@ class MainActivity : AppCompatActivity() {
         )
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
+        profileLinks.attach(savedStateRegistry)
         consumeIntent(
             intent = intent,
             retainPendingShareOnRecreation = savedInstanceState != null,
@@ -193,6 +195,8 @@ class MainActivity : AppCompatActivity() {
         installAppUnlockPrompt()
         enableEdgeToEdge()
         window.applyPreComposeWindowBackground(appState.themeMode, initialSystemDarkTheme)
+        // Overlap the process-owned bootstrap with the first composition; WhiteNoiseApp's effect joins this attempt.
+        lifecycleScope.launch { appState.bootstrap() }
         installComposeContent()
         appState.recordHostPerformanceSince(
             HostPerformanceOperationFfi.WINDOW_INIT,
@@ -270,8 +274,9 @@ class MainActivity : AppCompatActivity() {
                         mainShellStateHolder = mainShellStateHolder,
                         warmResumeTraceToken = warmResumeTraceToken,
                         warmResumeEpoch = warmResumeEpoch,
-                        inboundProfilePayload = inboundProfilePayload,
-                        onProfilePayloadHandled = { if (inboundProfilePayload == it) inboundProfilePayload = null },
+                        inboundProfilePayload = profileLinks.payload,
+                        personalInviteAccountRef = profileLinks.receivingAccount,
+                        onProfilePayloadHandled = profileLinks::handled,
                         inboundNotificationTarget = inboundNotificationTarget,
                         inboundNotificationRequestId = inboundNotificationRequestId,
                         routeGenerations = notificationInboundState,
@@ -446,13 +451,11 @@ class MainActivity : AppCompatActivity() {
             )
         val retainedShare = retainPendingShareOnRecreation && inboundShareRequest != null
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
-        val profileData = intent?.dataString.takeUnless { retainNotification }
-        pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData)
-        applyInboundRouting(parsedTarget, parsedShare, profileData, lifecycleClass)
-        if (parsedTarget != null || parsedShare != null) {
-            // Notification taps and share intents are one-shot navigation requests.
-            // Replace the stored intent after parsing so activity recreation cannot
-            // replay the same target after the UI has already consumed it.
+        val profileData =
+            ProfileIntentData(intent?.dataString.takeUnless { retainNotification }, retainPendingShareOnRecreation)
+        pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData.payload)
+        applyInboundRouting(parsedTarget, parsedShare, profileData.payload, lifecycleClass)
+        if (profileData.isOneShot(parsedTarget != null, parsedShare != null)) {
             setIntent(Intent(this, MainActivity::class.java))
         }
     }
@@ -467,14 +470,15 @@ class MainActivity : AppCompatActivity() {
         lifecycleClass: WarmResumeLifecycleClass,
     ) {
         // Revoke before ON_RESUME: Compose can still show the old chat when this route arrives.
-        if (target != null || share != null || data != null) appState.conversationDictation.clearMicrophoneRecovery()
-        val routing = notificationInboundState.route(target, share, data, inboundProfilePayload, inboundShareRequest)
+        val hasNewRoute = target != null || share != null || data != null
+        if (hasNewRoute) appState.conversationDictation.clearMicrophoneRecovery()
+        val routing = notificationInboundState.route(target, share, data, profileLinks.payload, inboundShareRequest)
         foregroundConversationDismissal.onInboundRoute(hasNotificationTarget = target != null, data = data)
         if (target != null) {
             appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
-        inboundProfilePayload = routing.profilePayload
+        if (hasNewRoute) profileLinks.replace(routing.profilePayload, appState.activeAccountRef)
         inboundShareRequest = routing.shareRequest
     }
 
@@ -482,7 +486,7 @@ class MainActivity : AppCompatActivity() {
     private fun inboundRouteOwnsForeground(): Boolean =
         inboundIntentOwnsForeground(
             inboundNotificationTarget != null || appState.signInAlerts.devicesRequest != null,
-            inboundProfilePayload,
+            profileLinks.payload,
             readsHeld = appState.suppression.readsHeld,
         )
 
@@ -856,22 +860,5 @@ internal class AppUnlockPromptHostState : ViewModel() {
     fun clear() {
         sessionId = null
         expectedCipher = null
-    }
-}
-
-private fun parseNotificationTarget(
-    intent: Intent?,
-    retainPendingShareOnRecreation: Boolean,
-    retainNotification: Boolean,
-    pinTarget: NotificationTarget?,
-    tokens: NotificationTapTokens,
-): NotificationTarget? {
-    if (retainNotification) return null
-    return pinTarget ?: NotificationNavigation.parse(
-        intent,
-        importReplyDraft = !retainPendingShareOnRecreation,
-        isTrustedTargetSignature = tokens::isValidTarget,
-    ) { notificationKey, tapToken ->
-        tokens.isValid(notificationKey, tapToken)
     }
 }

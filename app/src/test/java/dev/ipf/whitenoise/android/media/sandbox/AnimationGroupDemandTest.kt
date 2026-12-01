@@ -2,8 +2,10 @@ package dev.ipf.whitenoise.android.media.sandbox
 
 import dev.ipf.whitenoise.android.media.AnimationAdmissionBusyException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Real admission tickets survive parked waits and respect the physical retirement boundary. */
@@ -96,5 +98,32 @@ class AnimationGroupDemandTest {
             first.close()
             second.close()
         }
+    }
+
+    /**
+     * Inline rows wait for an open worker, and a refusal or displacement by higher-priority demand counts as a
+     * deferral, never as a failed start.
+     */
+    @Test
+    fun inlineSignalsReportBusyAdmissionAndDeferrals() {
+        val admission = AnimationAdmission()
+        val viewer = checkNotNull(admission.acquire(false, 100))
+        assertFalse(admission.inlineOpen())
+        assertNull(admission.acquire(true, 100))
+        assertEquals(1L, admission.inlineDeferrals)
+        val generation = admission.availabilityGeneration.value
+        viewer.release()
+        assertTrue(admission.availabilityGeneration.value != generation)
+        assertTrue(admission.inlineOpen())
+
+        val inline = checkNotNull(admission.acquire(true, 100))
+        assertEquals(1L, admission.inlineDeferrals)
+        val avatar = admission.groupDemand()
+        assertEquals(2L, admission.inlineDeferrals)
+        inline.release()
+        assertFalse(admission.inlineOpen())
+        avatar.close()
+        assertTrue(admission.inlineOpen())
+        assertEquals(2L, admission.inlineDeferrals)
     }
 }

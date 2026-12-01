@@ -263,7 +263,7 @@ class LocalizationResourceTest {
         assertEquals(AGENT_CONNECTOR_DOCS_URL, WhiteNoiseUrls.AGENT_CONNECTOR_DOCS)
         assertTrue(
             "Agent connector copy must explain the tap-copy-paste flow. Prompts must link " +
-                "the evergreen MDK connector guide once, include one %1\$s placeholder, explain " +
+                "the Marmot Agents installation guide once, include one %1\$s placeholder, explain " +
                 "the connector before requesting pre-change approval, and avoid operational " +
                 "mechanics. Offenders:\n" +
                 offenders.joinToString("\n"),
@@ -271,6 +271,7 @@ class LocalizationResourceTest {
         )
     }
 
+    /** Lists a locale file's missing or unsafe agent connector disclosure and prompt strings. */
     private fun agentConnectorCopyOffenders(file: File): List<String> {
         val strings = stringValues(file)
         val requirements =
@@ -283,18 +284,16 @@ class LocalizationResourceTest {
                 if (value == null) {
                     add("${file.path}: missing $key")
                 } else {
-                    val violations =
-                        agentConnectorPromptViolations(value, requirements) +
-                            if (key == AGENT_CONNECTOR_HERMES_PROMPT_KEY) {
-                                hermesConnectorPromptTokenViolations(value)
-                            } else {
-                                emptyList()
-                            }
+                    val violations = agentConnectorPromptViolations(value, requirements)
                     if (violations.isNotEmpty()) {
                         add("${file.path}: $key (${violations.joinToString(", ")})")
                     }
+                    if (!value.contains("--name")) {
+                        add("${file.path}: $key omits the new agent name")
+                    }
                 }
             }
+            addAll(gooseConnectorCopyOffenders(file, strings[AGENT_CONNECTOR_GOOSE_PROMPT_KEY]))
             val codexPrompt = strings[AGENT_CONNECTOR_CODEX_PROMPT_KEY]
             if (codexPrompt == null) {
                 add("${file.path}: missing $AGENT_CONNECTOR_CODEX_PROMPT_KEY")
@@ -327,6 +326,22 @@ class LocalizationResourceTest {
         }
     }
 
+    /** Checks the Goose prompt, which is stored separately outside the default locale. */
+    private fun gooseConnectorCopyOffenders(
+        file: File,
+        inlinePrompt: String?,
+    ): List<String> {
+        val gooseFile = File(file.parentFile, "agent_goose.xml")
+        val prompt =
+            if (gooseFile.exists()) stringValues(gooseFile)[AGENT_CONNECTOR_GOOSE_PROMPT_KEY] else inlinePrompt
+        if (prompt == null) return listOf("${file.path}: missing $AGENT_CONNECTOR_GOOSE_PROMPT_KEY")
+        val requiredTokens = listOf("install/goose.sh --from-source --owner", "--goose-mode approve", "--name")
+        val violations =
+            agentConnectorGuideViolations(prompt) + requiredTokens.filterNot(prompt::contains).map { "missing $it" }
+        return violations.map { "${file.path}: $AGENT_CONNECTOR_GOOSE_PROMPT_KEY ($it)" }
+    }
+
+    /** Reports a locale file whose clipboard disclosure is missing or omits the choose-copy-paste flow. */
     private fun agentConnectorDisclosureOffenders(
         file: File,
         disclosure: String?,
@@ -342,29 +357,29 @@ class LocalizationResourceTest {
             }
         }
 
+    /** Each setup prompt links once to the current guide and avoids the legacy installation path. */
     @Test
-    fun hermesPromptGuardRejectsMissingOrAmbiguousHarnessGuides() {
-        val prompt = "Read the Hermes harness guide at $HERMES_HARNESS_README_URL."
-        assertTrue(hermesConnectorPromptTokenViolations(prompt).isEmpty())
-        assertTrue(hermesConnectorPromptTokenViolations(prompt.replace(HERMES_HARNESS_README_URL, "")).isNotEmpty())
-        assertTrue(hermesConnectorPromptTokenViolations("$prompt $HERMES_HARNESS_README_URL").isNotEmpty())
+    fun agentConnectorGuideGuardRejectsMissingDuplicateAndLegacyLinks() {
+        val prompt = "Read the Marmot Agents installation guide at $AGENT_CONNECTOR_DOCS_URL. My npub is %1\$s."
+        assertTrue(agentConnectorGuideViolations(prompt).isEmpty())
+        assertTrue(agentConnectorGuideViolations(prompt.replace(AGENT_CONNECTOR_DOCS_URL, "")).isNotEmpty())
+        assertTrue(agentConnectorGuideViolations("$prompt $AGENT_CONNECTOR_DOCS_URL").isNotEmpty())
+        assertTrue(agentConnectorGuideViolations("$prompt https://github.com/marmot-protocol/mdk").isNotEmpty())
     }
 
+    /** The Codex prompt guard accepts required install details but flags curl, pipe-to-bash and home paths. */
     @Test
     fun codexConnectorPromptPermitsRequiredOperationalDetailsButRejectsUnsafeSetup() {
         val requirements = requireNotNull(agentConnectorCopyRequirements["values"])
         val codexPrompt =
             "This is an installation prompt for connecting this Codex setup to White Noise through Marmot. " +
-                "Read the authoritative Codex harness guide at $CODEX_HARNESS_README_URL and the evergreen " +
-                "connector guide at $AGENT_CONNECTOR_DOCS_URL. Explain to me how the connector works and what " +
-                "the installation will change. Confirm prerequisites: Codex CLI is installed, authenticated, " +
-                "and available on PATH, and this machine uses the same public relay set as my phone. Then " +
-                "propose the installation steps for my public npub: %1\$s, and ask for my approval before " +
-                "making any changes. Once I approve, use the checksum-verified install-codex-marmot.sh release " +
-                "flow, bootstrap wn-agent for that npub with the allowed welcomer, verify wn-codex --version, " +
-                "and reply with your agent npub. Ask me to invite it from White Noise and send a test message. " +
-                "Do not report setup complete until wn-codex returns a reply through White Noise; otherwise " +
-                "mark device verification required."
+                "Read the Marmot Agents installation guide at $AGENT_CONNECTOR_DOCS_URL. " +
+                "Explain to me how the connector works and what the installation will change. " +
+                "Confirm that the Codex CLI is installed, signed in and available on PATH. " +
+                "Use my public npub %1\$s and ask for my approval before making any changes. " +
+                "Once I approve, follow the canary branch source installation guide. " +
+                "Run install/codex.sh --from-source --owner with my npub, a project with --cwd and an unused --name. " +
+                "Record the source revision with git rev-parse HEAD. Complete setup after a reply in White Noise."
 
         assertTrue(
             agentConnectorPromptViolations(
@@ -374,6 +389,9 @@ class LocalizationResourceTest {
             ).isEmpty(),
         )
         assertTrue(codexConnectorPromptTokenViolations(codexPrompt).isEmpty())
+        assertTrue(codexConnectorPromptTokenViolations(codexPrompt.replace("--from-source ", "")).isNotEmpty())
+        assertTrue(codexConnectorPromptTokenViolations(codexPrompt.replace("--name", "name")).isNotEmpty())
+        assertTrue(codexConnectorPromptTokenViolations("$codexPrompt Run wn-codex.").isNotEmpty())
 
         val unsafePrompt =
             codexPrompt +
@@ -737,31 +755,18 @@ class LocalizationResourceTest {
         Claude,
     }
 
-    private fun hermesConnectorPromptTokenViolations(prompt: String): List<String> =
-        if (prompt.windowed(HERMES_HARNESS_README_URL.length).count { it == HERMES_HARNESS_README_URL } == 1) {
-            emptyList()
-        } else {
-            listOf("missing single Hermes harness README URL")
-        }
-
+    /** Lists missing Claude installer details and approval before prerequisite host changes. */
     private fun claudeConnectorPromptTokenViolations(prompt: String): List<String> {
         val required =
             listOf(
-                CLAUDE_HARNESS_README_URL,
-                CLAUDE_INSTALLER_SCRIPT,
-                "wn-claude --version",
-                "wn-agent",
+                "$CLAUDE_INSTALLER_SCRIPT --from-source --owner",
+                "--cwd",
+                "--name",
                 "https://code.claude.com/docs/en/setup",
                 "wss://relay.eu.whitenoise.chat",
                 "wss://relay.us.whitenoise.chat",
-                "/Claude",
-                "\$HOME/Claude",
-                "bash install-claude-marmot.sh",
             )
         val violations = required.filterNot(prompt::contains).map { "missing $it" }.toMutableList()
-        if (prompt.windowed(CLAUDE_HARNESS_README_URL.length).count { it == CLAUDE_HARNESS_README_URL } != 1) {
-            violations += "missing single Claude harness README URL"
-        }
         val prerequisiteStart = prompt.indexOf("https://code.claude.com/docs/en/setup")
         val phoneCheck = prompt.indexOf("wss://relay.eu.whitenoise.chat")
         val prerequisiteApprovalPatterns =
@@ -774,6 +779,7 @@ class LocalizationResourceTest {
                 "chiedi la mia approvazione prima di qualsiasi modifica",
                 "запросите моё одобрение до любых изменений",
                 "her değişiklikten önce onayımı isteyin",
+                "pyydä hyväksyntääni ennen kuin teet koneelle muutoksia",
                 "任何更改之前请求我的批准",
                 "任何變更之前請求我的核准",
             )
@@ -784,43 +790,47 @@ class LocalizationResourceTest {
         ) {
             violations += "missing approval before prerequisite host changes"
         }
-        if (Regex("""\bwn-claude\b""").findAll(prompt).count() < 2) {
-            violations += "missing connector round-trip verification"
-        }
         return violations
     }
 
+    /** Lists required Codex installer details missing from [prompt] and any legacy connector references. */
     private fun codexConnectorPromptTokenViolations(prompt: String): List<String> {
         val violations = mutableListOf<String>()
-        if (prompt.windowed(CODEX_HARNESS_README_URL.length).count { it == CODEX_HARNESS_README_URL } != 1) {
-            violations += "missing Codex harness README URL"
-        }
         agentConnectorCodexRequiredPatterns.forEach { (label, pattern) ->
             if (!pattern.containsMatchIn(prompt)) {
                 violations += "missing $label"
             }
         }
-        if (Regex("""\bwn-codex\b""").findAll(prompt).count() < 2) {
-            violations += "missing connector round-trip verification"
+        if (Regex("""\bwn-(?:agent|codex)\b|install-codex-marmot\.sh""").containsMatchIn(prompt)) {
+            violations += "references the legacy connector"
         }
         return violations
     }
 
+    /** Checks the installation guide, legacy references and public-key placeholder. */
+    private fun agentConnectorGuideViolations(prompt: String): List<String> =
+        buildList {
+            if (prompt.windowed(AGENT_CONNECTOR_DOCS_URL.length).count { it == AGENT_CONNECTOR_DOCS_URL } != 1) {
+                add("missing single Marmot Agents installation guide URL")
+            }
+            if (legacyAgentConnectorPattern.containsMatchIn(prompt)) {
+                add("references legacy MDK connector setup")
+            }
+            if (prompt.windowed(AGENT_CONNECTOR_NPUB_PLACEHOLDER.length).count {
+                    it == AGENT_CONNECTOR_NPUB_PLACEHOLDER
+                } != 1
+            ) {
+                add("missing single %1\$s placeholder")
+            }
+        }
+
+    /** Lists guide, install-order and forbidden-pattern violations in [prompt] for [mode]. */
     private fun agentConnectorPromptViolations(
         prompt: String,
         requirements: AgentConnectorCopyRequirements,
         mode: AgentConnectorPromptGuardMode = AgentConnectorPromptGuardMode.Generic,
     ): List<String> {
-        val violations = mutableListOf<String>()
-        if (prompt.windowed(AGENT_CONNECTOR_DOCS_URL.length).count { it == AGENT_CONNECTOR_DOCS_URL } != 1) {
-            violations += "missing evergreen docs URL"
-        }
-        if (prompt.windowed(AGENT_CONNECTOR_NPUB_PLACEHOLDER.length).count {
-                it == AGENT_CONNECTOR_NPUB_PLACEHOLDER
-            } != 1
-        ) {
-            violations += "missing single %1\$s placeholder"
-        }
+        val violations = agentConnectorGuideViolations(prompt).toMutableList()
         violations += agentConnectorInstallationFlowViolations(prompt, requirements, mode)
         val forbiddenPatterns =
             when (mode) {
@@ -837,6 +847,7 @@ class LocalizationResourceTest {
         return violations
     }
 
+    /** Lists missing or out-of-order explanation, prerequisite, approval and install steps in [prompt]. */
     private fun agentConnectorInstallationFlowViolations(
         prompt: String,
         requirements: AgentConnectorCopyRequirements,
@@ -896,6 +907,7 @@ class LocalizationResourceTest {
                 "values" to "Resume following read-aloud",
                 "values-de" to "Erneut dem Vorlesen folgen",
                 "values-es" to "Reanudar el seguimiento de la lectura en voz alta",
+                "values-fi" to "Jatka ääneen luetun seuraamista",
                 "values-fr" to "Reprendre le suivi de la lecture à voix haute",
                 "values-it" to "Riprendi a seguire la lettura ad alta voce",
                 "values-pt" to "Retomar o acompanhamento da leitura em voz alta",
@@ -905,21 +917,21 @@ class LocalizationResourceTest {
                 "values-b+zh+Hant" to "恢復跟隨朗讀",
             )
 
-        const val AGENT_CONNECTOR_HERMES_PROMPT_KEY = "agent_connector_hermes_prompt"
-        const val HERMES_HARNESS_README_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/integrations/hermes/marmot/README.md"
+        const val AGENT_CONNECTOR_GOOSE_PROMPT_KEY = "agent_connector_goose_prompt"
         const val AGENT_CONNECTOR_CODEX_PROMPT_KEY = "agent_connector_codex_prompt"
         const val AGENT_CONNECTOR_CLAUDE_PROMPT_KEY = "agent_connector_claude_prompt"
         const val AGENT_CONNECTOR_NPUB_PLACEHOLDER = "%1\$s"
         const val AGENT_CONNECTOR_DOCS_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/crates/agent-connector/README.md"
-        const val CODEX_HARNESS_README_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/integrations/codex/marmot/README.md"
+            "https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent"
         const val CODEX_PREREQUISITES_MARKER = "PATH"
-        const val CODEX_INSTALLER_SCRIPT = "install-codex-marmot.sh"
-        const val CLAUDE_HARNESS_README_URL =
-            "https://github.com/marmot-protocol/mdk/blob/master/integrations/claude/marmot/README.md"
-        const val CLAUDE_INSTALLER_SCRIPT = "install-claude-marmot.sh"
+        const val CODEX_INSTALLER_SCRIPT = "install/codex.sh"
+        const val CLAUDE_INSTALLER_SCRIPT = "install/claude-code.sh"
+
+        val legacyAgentConnectorPattern =
+            Regex(
+                """github\.com/marmot-protocol/mdk|\bwn-(?:agent|codex|claude|goose|opencode)\b|""" +
+                    """install-[a-z-]+-marmot\.sh""",
+            )
 
         val agentConnectorPromptKeys =
             listOf(
@@ -955,6 +967,14 @@ class LocalizationResourceTest {
                         explanation = "Explícame cómo funciona el conector y qué cambiará la instalación.",
                         approval = "pide mi aprobación antes de realizar cualquier cambio.",
                         postApproval = "Una vez que lo apruebe, instala y verifica el conector",
+                    ),
+                "values-fi" to
+                    AgentConnectorCopyRequirements(
+                        disclosureFlow = "Napauta agenttiasi, kopioi sen kehote ja liitä se sinne",
+                        promptPrefix = "Tämä on asennuskehote",
+                        explanation = "Selitä minulle, miten connector toimii ja mitä asennus muuttaa.",
+                        approval = "pyydä hyväksyntääni ennen kuin teet muutoksia.",
+                        postApproval = "Kun hyväksyn, asenna connector ja varmista sen toiminta",
                     ),
                 "values-fr" to
                     AgentConnectorCopyRequirements(
@@ -1020,9 +1040,10 @@ class LocalizationResourceTest {
 
         val agentConnectorCodexRequiredPatterns =
             listOf(
-                "Codex installer script" to Regex("""install-codex-marmot\.sh"""),
-                "wn-agent bootstrap" to Regex("""\bwn-agent\b"""),
-                "wn-codex version check" to Regex("""wn-codex\s+--version"""),
+                "Codex source installer and owner" to Regex("""install/codex\.sh\s+--from-source\s+--owner\b"""),
+                "project directory" to Regex("""--cwd\b"""),
+                "new agent name" to Regex("""--name\b"""),
+                "source revision check" to Regex("""git\s+rev-parse\s+HEAD\b"""),
             )
 
         val agentConnectorCodexForbiddenPatterns =
@@ -1096,6 +1117,8 @@ class LocalizationResourceTest {
                 // A group-change notice joins its translated headline and reason with a full stop, which only the
                 // Chinese locales change.
                 "group_change_notice_detail",
+                // The list separator for the people a group change affects; only the Chinese locales use "、".
+                "group_change_question_people_separator",
                 // "Audio" is the established media label in German, Spanish, French and Italian.
                 "library_audio",
                 // Pure positional-format string ("current/total"); no
@@ -1143,6 +1166,7 @@ class LocalizationResourceTest {
                 "language_chinese_simplified",
                 "language_chinese_traditional",
                 "language_english",
+                "language_finnish",
                 "language_french",
                 "language_german",
                 "language_italian",
@@ -1277,6 +1301,8 @@ class LocalizationResourceTest {
                         "download_videos",
                         // "Name" is the German word for "name".
                         "name",
+                        // "Agent" is the German word for the composer's agent shortcut.
+                        "agent_composer_shortcut",
                     ),
                 "values-es" to
                     setOf(
@@ -1317,6 +1343,8 @@ class LocalizationResourceTest {
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
+                        // "Agent" is the French word for the composer's agent shortcut.
+                        "agent_composer_shortcut",
                         // "Version" is spelled identically in French.
                         "about_version",
                         "disappearing_unit_minutes",
@@ -1351,6 +1379,8 @@ class LocalizationResourceTest {
                     setOf(
                         // "emoji" is the loan word used for emoji counts in this locale.
                         "emoji_sets_item_count",
+                        // "Relay" is the loan word Italian uses for relays everywhere else in the app.
+                        "relay",
                         // "sticker" is the established Italian term in messaging apps.
                         "sticker",
                         "sticker_alt",
@@ -1385,6 +1415,19 @@ class LocalizationResourceTest {
                         "media_counted_format",
                         // "Emoji" is the standard Portuguese loan word.
                         "group_image_source_emoji",
+                    ),
+                "values-fi" to
+                    setOf(
+                        // "Video" and "Emoji" are the standard Finnish words.
+                        "attachment_type_video",
+                        "nostr_event_type_video",
+                        "group_image_source_emoji",
+                        // MLS "epoch" and the relay "Inbox" role keep their English terms in Finnish.
+                        "epoch",
+                        "relay_role_inbox",
+                        "setup_review_role_inbox",
+                        // The counted-preview format is punctuation-only here.
+                        "media_counted_format",
                     ),
                 "values-ru" to
                     setOf(

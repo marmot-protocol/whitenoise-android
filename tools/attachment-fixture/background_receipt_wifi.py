@@ -1,5 +1,7 @@
 """One discovered open AP on this fixture's disposable emulator; no raw network diagnostics."""
+from contextlib import ExitStack
 import re
+import shlex
 import time
 
 # Raw Android11/14/16 ScanResultUtil sources share this exact printf layout.
@@ -151,6 +153,8 @@ class WifiAssociation:
                           for line in status if line.startswith("Wifi is connected to ")]
         self.before = saved_networks(self.command(self.deadline, "list-networks"))
         self.ssid = None
+        self.validation_settings = ExitStack()
+        self.validation_configured = False
 
     def remaining(self, deadline):
         remaining = deadline - self.clock()
@@ -171,7 +175,43 @@ class WifiAssociation:
                 return
             self.sleep(min(OBSERVATION_INTERVAL_SECONDS, self.remaining(deadline)))
 
-    def prepare(self):
+    def validation_setting(self, setting, value):
+        """Set one probe option and register its restoration before writing it."""
+        tool, namespace, name = setting
+
+        def read():
+            """Read this probe option within the existing setup deadline."""
+            return self.shell(tool, "get", namespace, name, timeout=min(10, self.remaining(self.deadline))).strip()
+
+        prior = read()
+        self.validation_settings.callback(self.restore_validation_setting, setting, prior)
+        self.shell(tool, "put", namespace, name, value, timeout=min(10, self.remaining(self.deadline)))
+        if read() != value:
+            raise WifiSetupError("validation_setting_not_applied")
+
+    def restore_validation_setting(self, setting, prior):
+        """Restore a previously recorded value and verify the emulator accepted it."""
+        tool, namespace, name = setting
+        if prior == "null":
+            self.shell(tool, "delete", namespace, name, timeout=10)
+        else:
+            self.shell(tool, "put", namespace, name, shlex.quote(prior), timeout=10)
+        if self.shell(tool, "get", namespace, name, timeout=10).strip() != prior:
+            raise WifiSetupError("validation_setting_not_restored")
+
+    def prepare(self, validation_port=None):
+        """Prepare an open AP and optionally use the fixture server for real validation probes."""
+        if validation_port is not None:
+            self.stage = "validation_setup"
+            self.validation_configured = True
+            self.validation_setting(("settings", "global", "captive_portal_http_url"),
+                                    f"http://10.0.2.2:{validation_port}/__network-validation")
+            self.validation_setting(("device_config", "connectivity", "captive_portal_use_https"), "0")
+            self.validation_setting(("device_config", "connectivity", "dns_probe_private_ip_no_internet"), "0")
+            # NetworkMonitor snapshots these options when a new Wi-Fi network connects.
+            if self.enabled:
+                self.command(self.deadline, "set-wifi-enabled", "disabled")
+                self.observe_radio(self.deadline, False)
         self.stage = "radio_enable"
         self.command(self.deadline, "set-wifi-enabled", "enabled")
         self.observe_radio(self.deadline, True)
@@ -213,7 +253,18 @@ class WifiAssociation:
                     break
                 self.sleep(min(OBSERVATION_INTERVAL_SECONDS, self.remaining(deadline)))
         finally:
-            self.stage = "radio_restore"
+            self.restore_radio()
+
+    def restore_radio(self):
+        """Restore settings and recreate the original Wi-Fi connection using its original probe."""
+        self.stage = "radio_restore"
+        try:
+            with self.validation_settings:
+                if self.validation_configured:
+                    deadline = self.clock() + STATE_BUDGET_SECONDS
+                    self.command(deadline, "set-wifi-enabled", "disabled")
+                    self.observe_radio(deadline, False)
+        finally:
             restore_deadline = self.clock() + STATE_BUDGET_SECONDS
             self.command(restore_deadline, "set-wifi-enabled", "enabled" if self.enabled else "disabled")
             self.observe_radio(restore_deadline, self.enabled)

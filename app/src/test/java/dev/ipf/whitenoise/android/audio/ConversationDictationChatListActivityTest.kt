@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,9 +33,12 @@ internal class ConversationDictationChatListActivityTest {
                 controller.send()
                 assertEquals(transcribing, controller.chatListActivity("account", "group"))
 
+                // The dispatched transcript is no longer being transcribed; its pending message takes over.
                 host.platform.listener.onResult("dictated")
                 runCurrent()
-                assertEquals(transcribing, controller.chatListActivity("account", "group"))
+                assertEquals(listOf("dictated"), host.sent)
+                assertTrue(controller.deliveryInProgress)
+                assertNull(controller.chatListActivity("account", "group"))
 
                 delivery.complete(Unit)
                 runCurrent()

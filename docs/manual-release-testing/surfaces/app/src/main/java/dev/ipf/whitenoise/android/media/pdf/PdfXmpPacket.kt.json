@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/media/pdf/PdfXmpPacket.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Replacement XMP keeps PDF/A identification under any namespace prefix",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/pdf/PdfXmpPacket.kt",
+        "anchor": "private fun pdfaIdentification(",
+        "test_ids": [
+          "MED-064"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

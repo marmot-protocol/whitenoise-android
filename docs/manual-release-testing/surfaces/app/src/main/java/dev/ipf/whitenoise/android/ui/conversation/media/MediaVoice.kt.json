@@ -73,6 +73,15 @@
         "test_ids": [
           "MED-062"
         ]
+      },
+      {
+        "surface": "Voice playback copies use the purgeable message-id name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVoice.kt",
+        "anchor": "playbackPlaintextFileName(",
+        "test_ids": [
+          "GRP-017",
+          "MSG-008"
+        ]
       }
     ]
   },

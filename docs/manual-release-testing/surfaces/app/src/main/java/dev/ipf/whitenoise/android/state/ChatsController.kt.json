@@ -142,6 +142,14 @@
         "test_ids": [
           "CHL-007"
         ]
+      },
+      {
+        "surface": "Chat-list host started input",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
+        "anchor": "fun setChatListHostStarted(started: Boolean)",
+        "test_ids": [
+          "CHL-015"
+        ]
       }
     ]
   },

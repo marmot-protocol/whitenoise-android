@@ -83,6 +83,14 @@
         "test_ids": [
           "SET-041"
         ]
+      },
+      {
+        "surface": "Profile Groups in common row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "showSharedGroups =",
+        "test_ids": [
+          "ACC-008"
+        ]
       }
     ],
     "settings_controls": [
@@ -196,6 +204,22 @@
         "test_ids": [
           "ACC-002",
           "SEC-014"
+        ]
+      },
+      {
+        "surface": "Profile Follow row opens on the held follow list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "cachedProfileFollowing(",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
+        "surface": "Profile Block row opens on the block-list mirror",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "mirroredProfileBlocked(",
+        "test_ids": [
+          "ACC-001"
         ]
       }
     ]

@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryCursor
 import dev.ipf.marmotkit.AttachmentPageReadFfi
+import dev.ipf.marmotkit.AttachmentRoleFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import java.io.IOException
@@ -48,39 +49,93 @@ internal fun AttachmentEntryFfi.matchingAttachment(
  * Searches one stable native history generation. Any mutation or cursor
  * invalidation restarts at the head without mixing generations.
  */
-@Suppress("ReturnCount") // The bounded restart loop returns each terminal native outcome directly.
 internal suspend fun WhiteNoiseAppState.findNativeAttachment(
     request: AttachmentTransferRequest,
     restartBudget: Int = 1,
-): NativeAttachmentHistoryMatch? {
+): NativeAttachmentHistoryMatch? =
+    scanNativeAttachmentHistory(request.accountRef, request.groupIdHex, restartBudget, finish = { null }) {
+        { entries -> entries.firstNotNullOfOrNull { it.matchingAttachment(request) } }
+    }
+
+/**
+ * Shared attachment categories present anywhere in MDK's local index for one chat, independent of the loaded window.
+ * Stops once every category is found; null when history kept changing and no stable answer exists.
+ */
+internal suspend fun WhiteNoiseAppState.sharedAttachmentCategories(
+    accountRef: String,
+    groupIdHex: String,
+): Set<AttachmentCategoryFfi>? {
+    var found = mutableSetOf<AttachmentCategoryFfi>()
+    return scanNativeAttachmentHistory(accountRef, groupIdHex, restartBudget = 1, finish = { found.toSet() }) {
+        found = mutableSetOf()
+        val visit: (List<AttachmentEntryFfi>) -> Set<AttachmentCategoryFfi>? = { entries ->
+            entries.forEach { if (it.isSharedAccepted()) found += it.category }
+            found.toSet().takeIf { it.containsAll(SHARED_ATTACHMENT_CATEGORIES) }
+        }
+        visit
+    }
+}
+
+/** Every category a chat can share; finding all of them ends a presence scan early. */
+internal val SHARED_ATTACHMENT_CATEGORIES =
+    setOf(
+        AttachmentCategoryFfi.IMAGE,
+        AttachmentCategoryFfi.VIDEO,
+        AttachmentCategoryFfi.AUDIO,
+        AttachmentCategoryFfi.FILE,
+    )
+
+/** Gallery rows, as opposed to inline emoji artwork and rejected slots. */
+internal fun AttachmentEntryFfi.isSharedAccepted(): Boolean =
+    role == AttachmentRoleFfi.SHARED &&
+        attachment is MediaAttachmentOutcomeFfi.Accepted &&
+        category != AttachmentCategoryFfi.REJECTED
+
+/**
+ * Runs [start]'s page visitor over one stable generation, restarting at most [restartBudget] times. Each attempt calls
+ * [start] afresh so per-generation state resets; the visitor ends the scan early by returning a value, and [finish]
+ * supplies the result once history is exhausted.
+ */
+@Suppress("ReturnCount") // The bounded restart loop returns each terminal native outcome directly.
+private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentHistory(
+    accountRef: String,
+    groupIdHex: String,
+    restartBudget: Int,
+    finish: () -> T?,
+    start: () -> (List<AttachmentEntryFfi>) -> T?,
+): T? {
     require(restartBudget >= 0)
-    repeat(restartBudget + 1) { attempt ->
-        when (val result = findNativeAttachmentGeneration(request)) {
-            is NativeAttachmentHistoryRead.Found -> return result.match
-            NativeAttachmentHistoryRead.Complete -> return null
-            NativeAttachmentHistoryRead.Restart -> if (attempt == restartBudget) return null
+    repeat(restartBudget + 1) {
+        when (val result = scanNativeAttachmentGeneration(accountRef, groupIdHex, start())) {
+            is NativeAttachmentHistoryRead.Found -> return result.value
+            NativeAttachmentHistoryRead.Complete -> return finish()
+            NativeAttachmentHistoryRead.Restart -> Unit
         }
     }
     return null
 }
 
-private sealed interface NativeAttachmentHistoryRead {
-    data class Found(
-        val match: NativeAttachmentHistoryMatch,
-    ) : NativeAttachmentHistoryRead
+private sealed interface NativeAttachmentHistoryRead<out T> {
+    data class Found<T>(
+        val value: T,
+    ) : NativeAttachmentHistoryRead<T>
 
-    data object Complete : NativeAttachmentHistoryRead
+    data object Complete : NativeAttachmentHistoryRead<Nothing>
 
-    data object Restart : NativeAttachmentHistoryRead
+    data object Restart : NativeAttachmentHistoryRead<Nothing>
 }
 
 /**
  * Reads pages while retaining the original version handle as the only baseline.
  * Native handles require lexical close scopes around every outcome.
  */
-@Suppress("LongMethod", "MaxLineLength", "NestedBlockDepth", "ReturnCount")
-private suspend fun WhiteNoiseAppState.findNativeAttachmentGeneration(request: AttachmentTransferRequest): NativeAttachmentHistoryRead {
-    val baseline = marmotIo { attachmentHistoryVersion(request.accountRef, request.groupIdHex) }
+@Suppress("LongMethod", "NestedBlockDepth", "ReturnCount")
+private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentGeneration(
+    accountRef: String,
+    groupIdHex: String,
+    visit: (List<AttachmentEntryFfi>) -> T?,
+): NativeAttachmentHistoryRead<T> {
+    val baseline = marmotIo { attachmentHistoryVersion(accountRef, groupIdHex) }
     var cursor: AttachmentHistoryCursor? = null
     try {
         while (true) {
@@ -89,8 +144,8 @@ private suspend fun WhiteNoiseAppState.findNativeAttachmentGeneration(request: A
                 try {
                     marmotIo {
                         attachmentHistoryPage(
-                            request.accountRef,
-                            request.groupIdHex,
+                            accountRef,
+                            groupIdHex,
                             NATIVE_ATTACHMENT_HISTORY_PAGE_LIMIT,
                             previousCursor,
                         )
@@ -108,15 +163,15 @@ private suspend fun WhiteNoiseAppState.findNativeAttachmentGeneration(request: A
                         if (page.version.changeSince(baseline) != AttachmentHistoryChangeFfi.UNCHANGED) {
                             return NativeAttachmentHistoryRead.Restart
                         }
-                        page.entries.firstNotNullOfOrNull { it.matchingAttachment(request) }?.let { match ->
-                            return if (attachmentHistoryStillUnchanged(request, baseline)) {
-                                NativeAttachmentHistoryRead.Found(match)
+                        visit(page.entries)?.let { value ->
+                            return if (attachmentHistoryStillUnchanged(accountRef, groupIdHex, baseline)) {
+                                NativeAttachmentHistoryRead.Found(value)
                             } else {
                                 NativeAttachmentHistoryRead.Restart
                             }
                         }
                         if (!page.hasMore) {
-                            return if (attachmentHistoryStillUnchanged(request, baseline)) {
+                            return if (attachmentHistoryStillUnchanged(accountRef, groupIdHex, baseline)) {
                                 NativeAttachmentHistoryRead.Complete
                             } else {
                                 NativeAttachmentHistoryRead.Restart
@@ -145,10 +200,11 @@ private suspend fun WhiteNoiseAppState.findNativeAttachmentGeneration(request: A
 
 /** Compares a fresh native version with the retained generation baseline. */
 private suspend fun WhiteNoiseAppState.attachmentHistoryStillUnchanged(
-    request: AttachmentTransferRequest,
+    accountRef: String,
+    groupIdHex: String,
     baseline: dev.ipf.marmotkit.AttachmentHistoryVersion,
 ): Boolean {
-    val current = marmotIo { attachmentHistoryVersion(request.accountRef, request.groupIdHex) }
+    val current = marmotIo { attachmentHistoryVersion(accountRef, groupIdHex) }
     return try {
         current.changeSince(baseline) == AttachmentHistoryChangeFfi.UNCHANGED
     } finally {

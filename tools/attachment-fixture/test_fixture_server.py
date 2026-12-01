@@ -78,6 +78,14 @@ class FixtureContractTest(unittest.TestCase):
         self.assertEqual(payload.stat().st_size, next(e["value"] for e in events if e["kind"] == "payload_fetch"))
         self.assertEqual(0, sum(e["kind"] in ("get", "head", "status", "body_bytes") for e in events))
 
+    def test_network_probe_does_not_count_as_an_attachment_get(self):
+        """The disposable Android probe gets an empty 204 without touching the transfer ledger."""
+        self.assertFalse(self.server.network_validation_seen.is_set())
+        status, _, body = self.get("/__network-validation")
+        self.assertEqual((204, b""), (status, body))
+        self.assertTrue(self.server.network_validation_seen.wait(timeout=1))
+        self.assertEqual([], self.server.ledger.snapshot())
+
     def test_full_body_range_and_validator_change_count_repeated_bytes(self):
         """Count compatible remainder bytes and the incompatible-validator full restart separately."""
         source = self.server.generate("range", 65537)

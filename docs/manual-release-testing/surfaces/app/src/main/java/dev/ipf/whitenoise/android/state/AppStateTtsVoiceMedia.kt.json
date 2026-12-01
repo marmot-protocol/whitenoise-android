@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsVoiceMedia.kt",
+  "legacy_sha256": "bb98cb27aa24f3c9c12ce47311f3cac6b53d1b660dcf6f25a9d5e2a0d90b48c9",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "TTS start failure fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsVoiceMedia.kt",
+        "anchor": "R.string.tts_bar_error",
+        "test_ids": [
+          "TTS-001",
+          "TTS-004"
+        ]
+      },
+      {
+        "surface": "TTS start failure engine choice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateTtsVoiceMedia.kt",
+        "anchor": "R.string.speech_choose_engine",
+        "test_ids": [
+          "TTS-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

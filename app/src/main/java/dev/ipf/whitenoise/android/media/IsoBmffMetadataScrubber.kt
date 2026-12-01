@@ -196,7 +196,7 @@ internal class IsoBmffMetadataScrubber(
             IsoLevel.Media -> scrubMediaChild(child, depth)
             IsoLevel.MediaInfo -> scrubMediaInfoChild(child, depth)
             IsoLevel.DataInfo ->
-                if (type == DREF && !editor.dataReferencesSelfContained(child)) currentTrack?.externalData = true
+                if (type == DREF && !editor.scrubDataReferences(child)) currentTrack?.externalData = true
             IsoLevel.SampleTable -> recordSampleTable(child)
             IsoLevel.Fragment -> if (type == TRAF) walk(child, IsoLevel.TrackFragment, depth + 1)
             IsoLevel.MovieExtends, IsoLevel.TrackFragment -> Unit
@@ -288,8 +288,9 @@ internal class IsoBmffMetadataScrubber(
     companion object {
         private const val MAX_TRACKS = 1024
 
-        // Boxes that only carry descriptive metadata at every level the walk opens.
-        private val NEUTRALIZED = setOf("udta", "meta", "uuid", "prft").map(::isoFourCc).toSet()
+        // Boxes that only carry descriptive metadata, or QuickTime references to other movies (`rmra`), at every
+        // level the walk opens.
+        private val NEUTRALIZED = setOf("udta", "meta", "uuid", "prft", "rmra").map(::isoFourCc).toSet()
 
         // Top-level boxes that make up a movie's layout. Every other top-level box is neutralized.
         private val KEPT_TOP_LEVEL = setOf(FTYP, MDAT) + setOf("styp", "sidx", "ssix", "pdin", "mfra").map(::isoFourCc)

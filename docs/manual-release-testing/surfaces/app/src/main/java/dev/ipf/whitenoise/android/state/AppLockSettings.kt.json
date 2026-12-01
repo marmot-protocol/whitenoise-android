@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt",
+  "legacy_sha256": "b27aa29554ca401ca97a923b0898668a9894c04e62f3327a33d669a42ed17ed8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Lifecycle-stable app unlock session ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt",
+        "anchor": "internal data class AppUnlockSessionState(",
+        "test_ids": [
+          "SEC-002",
+          "SEC-003",
+          "SEC-004"
+        ]
+      },
+      {
+        "surface": "App-lock delay expiry on the wall and boot-relative clocks",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt",
+        "anchor": "internal fun shouldShowAppLock(",
+        "test_ids": [
+          "SEC-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

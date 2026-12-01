@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -80,3 +81,10 @@ internal fun Modifier.expandedComposerActionRow(reserveEndInset: Boolean = true)
 
 /** Default action slot width, matching the minimum height of the action row. */
 internal val ComposerToolbarSlotWidth = ComposerActionRowHeight
+
+/** Interpolates one layout-space distance without allocating an animation object. */
+internal fun interpolateDp(
+    start: Dp,
+    end: Dp,
+    fraction: Float,
+): Dp = start + (end - start) * fraction

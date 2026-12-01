@@ -18,6 +18,14 @@
         "test_ids": [
           "GRP-017"
         ]
+      },
+      {
+        "surface": "Closed-group retention sweep purges playback copies",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateRetentionSweep.kt",
+        "anchor": "purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex",
+        "test_ids": [
+          "GRP-017"
+        ]
       }
     ]
   },

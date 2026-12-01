@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_permission_ask_title">Tiedä, kun joku vastaa</string>
+    <string name="notification_permission_ask_message">Ota ilmoitukset käyttöön, niin näet uudet viestit ja keskustelukutsut avaamatta White Noisea.</string>
+    <string name="notification_permission_ask_confirm">Ota ilmoitukset käyttöön</string>
+    <string name="notification_permission_ask_not_now">Ei nyt</string>
+</resources>

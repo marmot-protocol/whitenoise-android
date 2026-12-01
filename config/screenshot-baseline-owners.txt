@@ -8,6 +8,8 @@
 # the Zapstore goldens and fail if any committed golden goes uncompared, so a
 # missing method fails the PR. Mixed-purpose classes list only their
 # golden-producing methods, which also supports focused local regeneration.
+# When a PR touches such a class, its precheck also runs the class whole in a
+# separate run, so a newly added capture fails while its golden is missing.
 
 *ScreenshotTest
 
@@ -76,6 +78,9 @@
 *.ComposerEmojiLibraryActionsTest.paneActionsLargeRtlDark
 *.ComposerEmojiPaneEditingLayoutCoverageTest
 *.ComposerToolbarDictationTest.shortNarrowActiveRowKeepsInputAndScrollableMandatoryOutcomes
+*.ComposerToolbarDictationTest.shortActiveRowEmojiLight
+*.ComposerToolbarDictationTest.shortActiveRowEmojiDarkRtl
+*.ComposerToolbarDictationTest.shortActiveRowEmojiLargeFont
 *.ComposerFabBaselineTest
 *.ComposerPrototypeGeometryTest.acceptedSendWithoutAnAdmittedFlightClearsAndSnapsThePill
 *.ComposerPrototypeGeometryTest.editingRowUsesFullWidthAboveActionsAndOnlyClearsAfterAcceptance
@@ -182,6 +187,7 @@
 *.ComposerDragAndReadingTest.narrowEditedDraftKeepsNavigationAndCancelUsable
 *.ComposerDraftJumpShortcutTest.jumpsShareTheToolbarRowAndFollowTheScrollEdges
 *.ComposerDraftJumpShortcutTest.arrangementPreviewShowsBothJumps
+*.ComposerDraftJumpShortcutTest.hiddenJumpLeavesNoGapBetweenUserPlacedShortcuts
 *.GroupDetailsNotificationControlsTest
 
 *.GroupMemberIdentitySearchUiTest.seeAllFindsPublicIdentityWithoutMetadataAndClearRestoresRoster
@@ -249,7 +255,6 @@
 
 # DM profile group picker retains a finite viewport.
 *.GroupDetailsEditNavigationTest.directMessageOverviewKeepsPeerGroupActionsTogether
-*.ProfileAddToGroupsFlowTest.profileWithoutSharedGroupsKeepsAddEntryReachable
 
 *.GroupDetailsEditNavigationTest.soleAdminLeaveReviewsChosenSuccessorBeforeMutation
 *.GroupEditNameEmojiPickerTest.changePhotoEmojiMenuDark

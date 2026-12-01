@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-087"
         ]
+      },
+      {
+        "surface": "Custom draft reset on Back",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+        "anchor": "remember(currentSecs, custom)",
+        "test_ids": [
+          "SET-087"
+        ]
       }
     ],
     "settings_controls": [

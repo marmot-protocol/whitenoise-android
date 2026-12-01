@@ -1321,6 +1321,66 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+      "symbol": "ActivitySheet",
+      "bindings": [
+        {
+          "case": "groups-details-return",
+          "selector": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "scope": "Opens Agent activity from Chat details in a generated native group and dismisses it back to that conversation.",
+          "entry_assertion": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "opened_by": {
+            "text": "Agent activity"
+          }
+        }
+      ],
+      "remaining": "CON-060 still exercises opening from the conversation header with live agent activity."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+      "symbol": "AgentActivitySheet",
+      "bindings": [
+        {
+          "case": "groups-details-return",
+          "selector": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "scope": "The production sheet renders the empty state from the generated group's native history window.",
+          "entry_assertion": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "opened_by": {
+            "text": "Agent activity"
+          }
+        }
+      ],
+      "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+      "symbol": "AgentSelectorPopup",
+      "bindings": [
+        {
+          "case": "presentation-extra-composer-agent-selector",
+          "selector": {
+            "id": "composer.agent.menu"
+          },
+          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
+          "entry_assertion": {
+            "id": "composer.agent.menu"
+          },
+          "opened_by": {
+            "id": "composer.agent"
+          }
+        }
+      ],
+      "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
       "symbol": "EmojiPickerContent",
       "bindings": [
@@ -1370,6 +1430,23 @@
         }
       ],
       "remaining": "MED-057 still requires the keyed composer entry, debounced provider search, playback before selection, retry, cancellation during a request, and cross-platform delivery."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+      "symbol": "RemoteGiphyViewerDialog",
+      "bindings": [
+        {
+          "case": "presentation-giphy-viewer",
+          "selector": {
+            "text": "GIF via GIPHY"
+          },
+          "scope": "Actual GIPHY viewer dialog showing generated still pixels from the fixture loader and closed explicitly; GIPHY cache, download consent and animation playback unproven.",
+          "entry_assertion": {
+            "text": "via GIPHY · Maestro"
+          },
+          "visible_on_entry": true
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
@@ -2357,11 +2434,11 @@
         {
           "case": "presentation-modal-group-change-catchingup",
           "selector": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "scope": "Actual app-level question for a catching-up refusal with Wait/Back/reopen and the Continue anyway callback; the answer reaches only the fixture, never acknowledge or a group change. Undelivered and invite wording are pinned by GroupChangeConfirmationScreenshotTest.",
           "entry_assertion": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "visible_on_entry": true
         }
@@ -3518,6 +3595,24 @@
           "scope": "Reset an invalid draft to default, verify disabled unchanged Save, then enter a valid draft and verify Save becomes enabled. Back/reopen retains original default. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
+      "symbol": "AgentKeyReviewScreen",
+      "bindings": [
+        {
+          "case": "settings-connectors",
+          "selector": {
+            "id": "ai_agents.key_action",
+            "enabled": false
+          },
+          "scope": "Manual setup opens agent key review with an empty field and a disabled Check key action. Back returns to AI Agents.",
+          "opened_by": {
+            "id": "ai_agents.review_key"
+          }
+        }
+      ],
+      "remaining": "Exercise clipboard paste, malformed or own keys, canonical key comparison and the profile handoff on-device."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
@@ -7168,6 +7263,15 @@
       "bindings": [],
       "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
       "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
+      "symbol": "LinkedDevicesChatSyncInfoSheet",
+      "bindings": [],
+      "remaining": "This explanation opens only on an account with linked devices: from the chat list's missing-chats notice on a newly linked device, or from Devices while MDK counts chats closed to linked devices, which it reports only once the account has linked devices. The single-emulator runner cannot provide that; JVM tests cover its states and SET-091 the device check.",
+      "second_device": [
+        "SET-091"
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
