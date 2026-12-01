@@ -82,6 +82,21 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   Recheck discussion before marking ready. Pending checks alone do not
   justify demoting a ready PR; readiness never authorizes merging.
 
+## Reviews and agent disclosure
+
+- A PR description, review or issue written with an agent states the model ID
+  and the effort it ran at, for example `Model: claude-opus-5-5, effort: xhigh`.
+  When the runtime does not expose the effort, the person who ran the agent
+  states it.
+- Review with [pr-review](.agents/skills/pr-review/SKILL.md). Do not review
+  code that another review already covered: once a PR has a review,
+  [pr-follow-up-review](.agents/skills/pr-follow-up-review/SKILL.md) covers only
+  the commits since it and carries earlier findings until they are resolved.
+- A review of someone else's PR with findings ends with a prompt the author can
+  give their own agent to prevent each finding from recurring, through a rule,
+  test or check, not only a fix for that PR.
+- Answer findings on your own PR with [review-feedback](.agents/skills/review-feedback/SKILL.md).
+
 ## Code structure
 
 Follow [code structure](docs/code-structure.md) and the ownership maps for the
