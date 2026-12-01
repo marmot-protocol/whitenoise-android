@@ -1,4 +1,6 @@
+from pathlib import Path
 import unittest
+import yaml
 from scripts.check_merge_authorization_boundary import validate
 
 
@@ -75,22 +77,29 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'secrets'):
                 validate('normal.yml',{'on':'merge_group','permissions':{},'jobs':{'test':{'if':expression}}})
 
-    def test_staging_push_filter_excludes_queue_candidates(self):
+    def test_staging_nightly_schedule_and_dispatch_stay_off_push_triggers(self):
         staging = 'android-staging-apk.yml'
-        push = {'branches': ['develop']}
         workflow = {'permissions': {}, 'jobs': {'test': {'steps': [
             {'env': {'KEY': '${{ secrets.SIGNING_KEY }}'}},
         ]}}}
-        validate(staging, {**workflow, 'on': {'push': push, 'workflow_dispatch': {}}})
+        validate(staging, {**workflow, 'on': {'schedule': [{'cron': '7 3 * * *'}], 'workflow_dispatch': {}}})
         for name, events in (
-            ('other.yml', {'push': push}),
+            ('other.yml', {'push': {'branches': ['develop']}}),
+            (staging, {'push': {'branches': ['develop']}}),
             (staging, {'push': {'branches': ['develop*']}}),
             (staging, {'push': {'branches': ['develop', 'gh-readonly-queue/**']}}),
-            (staging, {'push': push, 'merge_group': {}}),
-            (staging, {'push': push, 'pull_request': {}}),
+            (staging, {'schedule': [{'cron': '7 3 * * *'}], 'merge_group': {}}),
+            (staging, {'schedule': [{'cron': '7 3 * * *'}], 'pull_request': {}}),
         ):
             with self.subTest(name=name, events=events), self.assertRaisesRegex(ValueError, 'secrets'):
                 validate(name, {**workflow, 'on': events})
+
+        # Confirm the live staging workflow only runs on a nightly schedule and manual dispatch.
+        staging_path = Path(__file__).resolve().parents[1] / '.github/workflows/android-staging-apk.yml'
+        live = yaml.safe_load(staging_path.read_text())
+        live_events = live.get('on', live.get(True))
+        self.assertEqual(set(live_events), {'schedule', 'workflow_dispatch'})
+        self.assertTrue(live_events['schedule'])
 
     def test_candidate_jobs_cannot_escape_through_reusable_jobs_or_environments(self):
         for job in [{'uses':'organization/repo/.github/workflows/build.yml@main'},
