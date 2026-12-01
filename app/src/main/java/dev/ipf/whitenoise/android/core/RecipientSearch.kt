@@ -88,7 +88,8 @@ object RecipientSearch {
      * The ranking tier [candidate] reaches for the folded [needle], or null when
      * no supported field matches. A key shown as the fallback label matches as a
      * key and a NIP-05 local part counts as a username. An engine match ranks by
-     * the field it hit: profile text as another match, a key field as a key.
+     * the field it hit: profile text as another match, a key field as a key, and
+     * an unreported field as another match only when no local key signal applies.
      */
     private fun matchTier(
         candidate: Candidate,
@@ -96,7 +97,10 @@ object RecipientSearch {
         preMatched: Boolean,
     ): PeoplePickerRanking.Tier? {
         val keys = listOf(candidate.npub, candidate.accountIdHex)
-        val engineKeyMatch = candidate.searchMatchedField in ENGINE_KEY_FIELDS
+        // The engine reports which field it matched; an unknown field falls back to the local checks.
+        val engineField = candidate.searchMatchedField?.takeIf { preMatched }
+        val engineKeyHit = engineField in ENGINE_KEY_FIELDS
+        val engineTextHit = engineField != null && !engineKeyHit
         val (keyLabels, names) =
             listOfNotNull(
                 candidate.displayName,
@@ -112,11 +116,11 @@ object RecipientSearch {
                 keys.any { it.lowercase(Locale.ROOT).startsWith(needle) }
         return PeoplePickerRanking.nameTier(needle, names, listOfNotNull(username))
             ?: when {
-                nip05?.contains(needle) == true -> PeoplePickerRanking.Tier.OtherMatch
                 // A confirmed engine match on profile text outranks a local key hit.
-                preMatched && !engineKeyMatch -> PeoplePickerRanking.Tier.OtherMatch
-                keyLabels.any { it.contains(needle) } || keyPrefixMatches || preMatched ->
+                nip05?.contains(needle) == true || engineTextHit -> PeoplePickerRanking.Tier.OtherMatch
+                keyLabels.any { it.contains(needle) } || keyPrefixMatches || engineKeyHit ->
                     PeoplePickerRanking.Tier.KeyOnly
+                preMatched -> PeoplePickerRanking.Tier.OtherMatch
                 else -> null
             }
     }

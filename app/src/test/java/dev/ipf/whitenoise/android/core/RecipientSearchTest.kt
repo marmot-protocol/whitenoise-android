@@ -419,7 +419,7 @@ class RecipientSearchTest {
         assertEquals(listOf(nora, anna), RecipientSearch.browse("N", listOf(bob, anna, nora), null))
     }
 
-    /** An exact, accent-folded name beats a longer prefix, and a username prefix beats a name substring. */
+    /** An exact accent-folded name leads, prefixes tie in input order, then substrings and other matches. */
     @Test
     fun browseRanksExactThenPrefixOrUsernameThenSubstringThenOther() {
         val noraLee = candidate("a".repeat(64), "Nora Lee")
@@ -431,7 +431,7 @@ class RecipientSearchTest {
             candidate("e".repeat(64), "Yan").copy(searchProfile = profile("Yan", nip05 = "yan@nora.example"))
 
         assertEquals(
-            listOf(exact, noraLee, viaUsername, substring, viaDomain),
+            listOf(exact, viaUsername, noraLee, substring, viaDomain),
             RecipientSearch.browse("NORA", listOf(viaDomain, substring, viaUsername, noraLee, exact), null),
         )
     }

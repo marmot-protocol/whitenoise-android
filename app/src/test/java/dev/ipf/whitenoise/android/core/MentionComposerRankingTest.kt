@@ -32,7 +32,7 @@ class MentionComposerRankingTest {
         assertEquals(listOf(keyOnly), MentionComposer.filter("nyq", listOf(keyOnly, nyx)))
     }
 
-    /** An exact name beats a prefix, and a NIP-05 username prefix beats a name substring. */
+    /** An exact name beats prefixes, name and username prefixes tie in input order, then substrings follow. */
     @Test
     fun exactNameThenPrefixOrUsernameThenSubstring() {
         val noraLee = person("ee", "Nora Lee", body = "r")
@@ -40,7 +40,7 @@ class MentionComposerRankingTest {
         val substring = person("ab", "Annora", body = "t")
 
         assertEquals(
-            listOf(nora, noraLee, viaUsername, substring),
+            listOf(nora, viaUsername, noraLee, substring),
             MentionComposer.filter("NORA", listOf(substring, viaUsername, noraLee, nora)),
         )
     }

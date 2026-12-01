@@ -46,15 +46,14 @@ internal object PeoplePickerRanking {
         matchUsernameSubstrings: Boolean = true,
         ignoreCase: Boolean = false,
     ): Tier? {
+        // A non-empty needle can never match an empty name, so blanks need no filtering.
         if (needle.isEmpty()) return null
-        val realNames = names.filter(String::isNotEmpty)
-        val realUsernames = usernames.filter(String::isNotEmpty)
         return when {
-            realNames.any { it.equals(needle, ignoreCase) } -> Tier.ExactName
-            realNames.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
-            realUsernames.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
-            realNames.any { it.contains(needle, ignoreCase) } -> Tier.NameSubstring
-            matchUsernameSubstrings && realUsernames.any { it.contains(needle, ignoreCase) } ->
+            names.any { it.equals(needle, ignoreCase) } -> Tier.ExactName
+            names.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
+            usernames.any { it.startsWith(needle, ignoreCase) } -> Tier.NamePrefix
+            names.any { it.contains(needle, ignoreCase) } -> Tier.NameSubstring
+            matchUsernameSubstrings && usernames.any { it.contains(needle, ignoreCase) } ->
                 Tier.NameSubstring
             else -> null
         }
