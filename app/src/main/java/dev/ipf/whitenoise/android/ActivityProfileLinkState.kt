@@ -70,6 +70,7 @@ internal class ProfileIntentData(
     pendingLink: String? = null,
 ) {
     private val isPersonalInvite = raw?.let(PersonalInviteLink::isInviteUrl) == true
+    private val hasLink = raw != null
 
     // Every link is one-shot. After recreation only saved pending state can represent it: the personal invitation, or
     // the pending link, never the stored or launch intent, which may hold a link that settled or that a newer route or
@@ -85,7 +86,7 @@ internal class ProfileIntentData(
     fun isOneShot(
         hasNotification: Boolean,
         hasShare: Boolean,
-    ): Boolean = hasNotification || hasShare || raw != null
+    ): Boolean = hasNotification || hasShare || hasLink
 }
 
 /**
