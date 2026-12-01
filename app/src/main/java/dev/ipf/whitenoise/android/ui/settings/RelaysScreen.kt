@@ -328,14 +328,7 @@ internal fun RelaysContent(
                     destination = destination,
                     surface = "account-relays",
                 ) {
-                    // A row is titled by its address without the scheme; the summary repeats the full address only
-                    // to tell apart entries with the same title.
-                    val sharedNames =
-                        relays
-                            .groupingBy { it.name.lowercase() }
-                            .eachCount()
-                            .filterValues { it > 1 }
-                            .keys
+                    val sharedNames = relays.sharedNames()
                     relays.forEach { relay ->
                         row(relay.url) { context ->
                             SettingsLink(
@@ -496,10 +489,7 @@ private fun SettingsGroupScope.relayPublicationAction(
     }
 }
 
-/**
- * One relay: its host, full address, MDK's [health] as its connection and invitation delivery, and the lists it serves,
- * with Use-for switches and Remove.
- */
+/** One relay: host, full address, [health] as connection and delivery, its lists, Use-for switches and Remove. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun RelayDetailsScreen(

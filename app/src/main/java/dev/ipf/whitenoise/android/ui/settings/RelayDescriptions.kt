@@ -56,3 +56,13 @@ internal fun AccountRelayRole.explanationRes(): Int =
         AccountRelayRole.Profile -> R.string.explanation_relays_role_profile
         AccountRelayRole.Inbox -> R.string.explanation_relays_role_inbox
     }
+
+/**
+ * The row titles, lowercased, that more than one entry shares. A row is titled by its address without the scheme,
+ * so its summary repeats the full address only to tell such entries apart.
+ */
+internal fun List<AccountRelay>.sharedNames(): Set<String> =
+    groupingBy { it.name.lowercase() }
+        .eachCount()
+        .filterValues { it > 1 }
+        .keys
