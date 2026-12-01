@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.share.ShareRequest
 import java.security.MessageDigest
 import java.util.Base64
@@ -83,13 +84,16 @@ class NotificationInboundState(
         private set
 
     /**
-     * Whether the Activity's stored link is still waiting to settle: it was the last route accepted and has not
-     * opened, shown its notice or chooser, or been dropped. A recreated Activity replays the stored link only then, so
-     * a link a newer route or in-app link superseded cannot replace the chat opened since (#4186). The generation it
-     * was accepted under is saved, so this holds after process death too.
+     * The chat link a recreated Activity routes again: the last link accepted, while it is still the newest route and
+     * has not opened, shown its notice or chooser, or been dropped. It is saved with the generation it was accepted
+     * under, so a newer route or in-app link retires it, and it survives process death, when Android may hand back an
+     * older launch intent instead (#4186).
      */
-    val linkDeliveryPending: Boolean
-        get() = savedState.get<Long>(PENDING_LINK_GENERATION_KEY) == routeGeneration
+    val pendingChatLink: String?
+        get() =
+            savedState.get<String>(PENDING_LINK_KEY)?.takeIf {
+                savedState.get<Long>(PENDING_LINK_GENERATION_KEY) == routeGeneration
+            }
 
     /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */
     override fun supersede() {
@@ -97,8 +101,9 @@ class NotificationInboundState(
         savedState[ROUTE_GENERATION_KEY] = routeGeneration
     }
 
-    /** Forgets the pending link generation, so a recreated Activity does not replay the settled link. */
+    /** Forgets the pending chat link, so a recreated Activity does not route the settled link again. */
     override fun settleLink() {
+        savedState.remove<String>(PENDING_LINK_KEY)
         savedState.remove<Long>(PENDING_LINK_GENERATION_KEY)
     }
 
@@ -114,6 +119,7 @@ class NotificationInboundState(
         if (parsedTarget != null || parsedShare != null || dataString != null) supersede()
         if (parsedTarget == null && parsedShare == null && dataString != null) {
             linkRequestId = routeGeneration
+            savedState[PENDING_LINK_KEY] = dataString.takeIf(ChatLink::isChatLink)
             savedState[PENDING_LINK_GENERATION_KEY] = routeGeneration
         }
         return routeInboundIntent(parsedTarget, parsedShare, dataString, current).also { routing ->
@@ -126,6 +132,8 @@ class NotificationInboundState(
 private const val MAX_REMOTE_DRAFT_CHARS = 65_536
 
 private const val ROUTE_GENERATION_KEY = "inbound_route_generation"
+
+private const val PENDING_LINK_KEY = "inbound_pending_chat_link"
 
 private const val PENDING_LINK_GENERATION_KEY = "inbound_pending_link_generation"
 

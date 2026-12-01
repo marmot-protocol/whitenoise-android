@@ -95,7 +95,8 @@ class ShellIntentReplayContractTest {
 
     /**
      * An external chat link still resolving when a newer in-app link opens another chat stays consumed: recreating the
-     * Activity neither looks the older link up again nor replaces the chat the in-app link opened (#4186).
+     * Activity neither looks the older link up again nor replaces the chat the in-app link opened, while a new
+     * delivery of the same link still opens its chat (#4186).
      */
     @Test
     fun aSupersededExternalChatLinkIsNotReplayedByActivityRecreation() {
@@ -134,6 +135,10 @@ class ShellIntentReplayContractTest {
 
                 assertEquals("the in-app link's chat stays open", IN_APP_GROUP, process.selectedChat.value?.id)
                 assertEquals("recreation must not look the older link up again", 1, externalLookups.get())
+
+                // A new delivery of the same link is not a replay, so it still opens its chat.
+                activity.newIntent(Intent(externalLink))
+                awaitCondition { process.selectedChat.value?.id == EXTERNAL_GROUP }
             }
         } finally {
             releaseExternalLookup.countDown()

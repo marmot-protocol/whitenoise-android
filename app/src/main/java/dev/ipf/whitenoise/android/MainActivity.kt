@@ -403,7 +403,7 @@ class MainActivity : AppCompatActivity() {
     /**
      * Route an inbound intent: a notification tap ([NotificationNavigation.ACTION_OPEN]) becomes a navigation target;
      * a White Noise data URI becomes a profile-link payload. A dataless, non-notification intent leaves any queued
-     * target/link intact (see [routeInboundIntent]). A recreated Activity reroutes its stored chat link while pending.
+     * target/link intact (see [routeInboundIntent]). A recreated Activity routes only its saved pending chat link.
      */
     private fun consumeIntent(
         intent: Intent?,
@@ -452,7 +452,7 @@ class MainActivity : AppCompatActivity() {
             ProfileIntentData(
                 intent?.dataString.takeUnless { retainNotification },
                 retainPendingShareOnRecreation,
-                notificationInboundState.linkDeliveryPending,
+                notificationInboundState.pendingChatLink,
             )
         pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData.payload)
         applyInboundRouting(parsedTarget, parsedShare, profileData.payload, lifecycleClass)

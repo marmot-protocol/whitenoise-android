@@ -60,25 +60,29 @@ internal class ActivityProfileLinkState {
 
 /**
  * The link an intent carries, as [MainActivity] routes it. [restoring] says the intent is the stored one a recreated
- * Activity got back, and [linkDeliveryPending] whether that stored link still waits to settle.
+ * Activity got back, and [pendingChatLink] is the saved chat link that still waits to settle.
  */
 internal class ProfileIntentData(
     raw: String?,
     restoring: Boolean,
-    linkDeliveryPending: Boolean = false,
+    pendingChatLink: String? = null,
 ) {
     private val isPersonalInvite = raw?.let(PersonalInviteLink::isInviteUrl) == true
+    private val isChatLink = ChatLink.isChatLink(raw)
 
-    // A recreated Activity replays its stored chat link only while that delivery is still pending, so a link that
-    // settled or that a newer route or in-app link superseded stays consumed. New deliveries never restore (#4186).
-    private val isConsumedChatLink = restoring && !linkDeliveryPending && ChatLink.isChatLink(raw)
-
-    // After recreation only saved pending state can represent the original personal invitation.
-    val payload = raw.takeUnless { (isPersonalInvite && restoring) || isConsumedChatLink }
+    // After recreation only saved pending state can represent the original personal invitation. A chat link is
+    // one-shot too: a recreated Activity routes only the saved pending one, never its stored or launch intent, which
+    // may hold a link that settled or that a newer route or in-app link superseded (#4186).
+    val payload =
+        when {
+            restoring && (raw == null || isChatLink) -> pendingChatLink
+            restoring && isPersonalInvite -> null
+            else -> raw
+        }
 
     /** Whether to clear the stored intent after routing, so Activity recreation cannot replay a one-shot route. */
     fun isOneShot(
         hasNotification: Boolean,
         hasShare: Boolean,
-    ): Boolean = hasNotification || hasShare || isPersonalInvite || isConsumedChatLink
+    ): Boolean = hasNotification || hasShare || isPersonalInvite || isChatLink
 }

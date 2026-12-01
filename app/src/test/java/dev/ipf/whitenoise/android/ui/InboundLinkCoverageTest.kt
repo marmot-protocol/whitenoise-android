@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.STARTUP_LOADING_TEST_TAG
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
+import dev.ipf.whitenoise.android.ui.navigation.withGlobalSnapshotApply
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -184,29 +185,36 @@ class InboundLinkCoverageTest {
         val outcomes = CopyOnWriteArrayList<ChatLinkOutcome>()
         val state = { lookupState(fixture, pending.value, opened, outcomes) }
         try {
-            composeRule.setContent {
-                InboundLinkEffect(
-                    inboundProfilePayload = pending.value,
-                    appState = fixture.appState,
-                    profileEntryTicket = null,
-                    onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
-                    onChatLinkResolved = { _, target -> opened += target },
-                    showChatLinkOutcome = { outcomes += it },
-                    routeGenerations = inbound,
-                )
-            }
-            // The lookup reads only signed-in accounts, so a slow start must not answer "not found" before any read.
-            awaitOrReport(state) { fixture.appState.phase == AppPhase.Ready && fixture.appState.accounts.isNotEmpty() }
-            composeRule.runOnIdle { pending.value = inbound.route(null, null, LINKED_CHAT, null, null).profilePayload }
-            // The first lookup must be reading before the second delivery, or the test proves nothing about a restart.
-            awaitOrReport(state) { lookupStarted.count == 0L }
-            composeRule.runOnIdle {
-                pending.value = inbound.route(null, null, LINKED_CHAT, pending.value, null).profilePayload
-            }
-            releaseLookup.countDown()
-            awaitOrReport(state) { pending.value == null && opened.isNotEmpty() }
+            // The payload writes happen outside composition. A stranded global apply notification from an earlier test
+            // would otherwise keep them from ever recomposing the effect, so the first lookup would never start.
+            withGlobalSnapshotApply {
+                composeRule.setContent {
+                    InboundLinkEffect(
+                        inboundProfilePayload = pending.value,
+                        appState = fixture.appState,
+                        profileEntryTicket = null,
+                        onProfilePayloadHandled = { if (pending.value == it) pending.value = null },
+                        onChatLinkResolved = { _, target -> opened += target },
+                        showChatLinkOutcome = { outcomes += it },
+                        routeGenerations = inbound,
+                    )
+                }
+                // The lookup reads only signed-in accounts, so a slow start must not answer "not found" first.
+                val app = fixture.appState
+                awaitOrReport(state) { app.phase == AppPhase.Ready && app.accounts.isNotEmpty() }
+                composeRule.runOnIdle {
+                    pending.value = inbound.route(null, null, LINKED_CHAT, null, null).profilePayload
+                }
+                // The first lookup must be reading before the second delivery, or nothing proves a restart.
+                awaitOrReport(state) { lookupStarted.count == 0L }
+                composeRule.runOnIdle {
+                    pending.value = inbound.route(null, null, LINKED_CHAT, pending.value, null).profilePayload
+                }
+                releaseLookup.countDown()
+                awaitOrReport(state) { pending.value == null && opened.isNotEmpty() }
 
-            assertEquals(listOf(chatLinkTarget(FIXTURE_ACCOUNT, LINKED_GROUP)), opened)
+                assertEquals(listOf(chatLinkTarget(FIXTURE_ACCOUNT, LINKED_GROUP)), opened)
+            }
         } finally {
             releaseLookup.countDown()
             fixture.close()

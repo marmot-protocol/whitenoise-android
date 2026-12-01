@@ -120,35 +120,40 @@ class ChatLinkRouteOrderingTest {
     }
 
     /**
-     * A delivered link stays pending, through process death, until it settles or a newer route or in-app link
-     * supersedes it. Only a pending link is replayed from a recreated Activity's stored intent (#4186).
+     * A delivered chat link stays saved, through process death, until it settles or a newer route or in-app link
+     * supersedes it. Only that saved link is routed again by a recreated Activity (#4186).
      */
     @Test
-    fun aLinkStaysReplayableOnlyUntilItSettlesOrIsSuperseded() {
+    fun aChatLinkStaysPendingOnlyUntilItSettlesOrIsSuperseded() {
         val saved = SavedStateHandle()
         NotificationInboundState(saved).route(null, null, CHAT_LINK, null, null)
-        assertTrue(NotificationInboundState(saved).linkDeliveryPending)
+        assertEquals(CHAT_LINK, NotificationInboundState(saved).pendingChatLink)
 
         NotificationInboundState(saved).supersede()
-        assertFalse(NotificationInboundState(saved).linkDeliveryPending)
+        assertNull(NotificationInboundState(saved).pendingChatLink)
 
         val settled = NotificationInboundState(saved).apply { route(null, null, CHAT_LINK, null, null) }
         settled.settleLink()
-        assertFalse(NotificationInboundState(saved).linkDeliveryPending)
+        assertNull(NotificationInboundState(saved).pendingChatLink)
+
+        NotificationInboundState(saved).route(null, null, PROFILE_LINK, null, null)
+        assertNull("only chat links are saved", NotificationInboundState(saved).pendingChatLink)
     }
 
     /**
-     * A recreated Activity drops its stored chat link once that delivery is no longer pending and clears the intent,
-     * while a pending one and every new delivery of the same link still route.
+     * A recreated Activity routes only the saved pending chat link: not a stored link that settled or was superseded,
+     * and not an older launch intent Android restores after process death. A chat link's intent is always cleared,
+     * while a new delivery of the same link still routes.
      */
     @Test
-    fun aRestoredChatLinkRoutesOnlyWhileItsDeliveryIsPending() {
-        val consumed = ProfileIntentData(CHAT_LINK, restoring = true, linkDeliveryPending = false)
+    fun aRestoredActivityRoutesOnlyTheSavedPendingChatLink() {
+        val consumed = ProfileIntentData(CHAT_LINK, restoring = true, pendingChatLink = null)
         assertNull(consumed.payload)
         assertTrue(consumed.isOneShot(hasNotification = false, hasShare = false))
 
-        assertEquals(CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = true, linkDeliveryPending = true).payload)
-        assertEquals(CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = false).payload)
+        assertEquals(OTHER_CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = true, OTHER_CHAT_LINK).payload)
+        assertEquals(OTHER_CHAT_LINK, ProfileIntentData(null, restoring = true, OTHER_CHAT_LINK).payload)
+        assertEquals(CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = false, OTHER_CHAT_LINK).payload)
         assertEquals(PROFILE_LINK, ProfileIntentData(PROFILE_LINK, restoring = true).payload)
     }
 
@@ -219,6 +224,7 @@ class ChatLinkRouteOrderingTest {
         val OPEN = ChatLinkOutcome.Open(chatLinkTarget("account", "group"))
         val NOTICE = ChatLinkOutcome.Notice(R.string.chat_link_not_found)
         const val CHAT_LINK = "marmot://chat/0123456789abcdef0123456789abcdef"
+        const val OTHER_CHAT_LINK = "marmot://chat/fedcba9876543210fedcba9876543210"
         const val PROFILE_LINK = "marmot://profile/npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m"
     }
 }
