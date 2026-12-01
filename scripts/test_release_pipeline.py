@@ -472,6 +472,37 @@ class ProvenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'must specify exactly one Production build'):
                 bundle.read_tag_candidate(f'v{VERSION}', require_local=True)
 
+    def test_enforce_tag_pin_rejects_conflicting_play_candidate_after_tagging(self):
+        digest_a = 'a' * 64
+        digest_b = 'b' * 64
+        tag_body = (
+            f'White Noise Android {VERSION} (versionCode 28)\n\n'
+            f'Production build: 12345, attempt 1\n'
+            f'Manifest SHA-256: {digest_a}\n'
+        ).encode()
+
+        def fake_command(*args):
+            if args[:3] == ('git', 'rev-parse', '--verify'):
+                return SOURCE.encode()
+            if args[:3] == ('git', 'tag', '-l'):
+                return tag_body
+            raise AssertionError(f'Unexpected command: {args}')
+
+        with patch.object(bundle, 'resolve_remote_tag', return_value=None):
+            self.assertIsNone(bundle.enforce_tag_pin(VERSION, '12346', digest_b, attempt='1'))
+
+        with patch.object(bundle, 'resolve_remote_tag', return_value=SOURCE), \
+             patch.object(bundle, 'command', side_effect=fake_command):
+            self.assertEqual(bundle.enforce_tag_pin(VERSION, '12345', digest_a, attempt='1'), SOURCE)
+            for run_id, digest, attempt, pattern in (
+                ('12346', digest_a, '1', 'conflicts with release tag'),
+                ('12345', digest_b, '1', 'conflicts with release tag'),
+                ('12345', digest_a, '2', 'Explicit attempt conflicts'),
+            ):
+                with self.subTest(run_id=run_id, digest=digest[:4], attempt=attempt):
+                    with self.assertRaisesRegex(ValueError, pattern):
+                        bundle.enforce_tag_pin(VERSION, run_id, digest, attempt=attempt)
+
     def test_omitted_selectors_enforce_release_tag_pin_when_pinned_build_expired(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1190,6 +1221,11 @@ class WorkflowBoundaryTests(unittest.TestCase):
         self.assertNotIn('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON', prepare_job)
         self.assertNotIn('gh release', prepare_job)
         self.assertIn('environment: google-play-internal', play_job)
+        self.assertIn('group: google-play-internal-upload', play_job)
+        self.assertNotIn('group: google-play-internal-upload', prepare_job)
+        self.assertIn('rb.enforce_tag_pin(', play_job)
+        _, distribute_play_job = distribute.split('\n  play-internal:\n', 1)
+        self.assertIn('group: google-play-internal-upload', distribute_play_job)
         self.assertIn('needs.prepare.outputs.artifact_name', play_job)
         self.assertIn('needs.prepare.outputs.bundle_attempt', play_job)
         self.assertIn('uses: ./.github/actions/upload-play-internal', play_job)

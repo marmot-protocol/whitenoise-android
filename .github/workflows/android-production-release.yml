@@ -240,6 +240,9 @@ jobs:
     name: Upload reviewed bundle to Play internal testing
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: google-play-internal-upload
+      cancel-in-progress: false
     environment: google-play-internal
     permissions:
       contents: read
@@ -279,6 +282,12 @@ jobs:
           )
           rb.verify_source_metadata(bundle_dir, manifest)
           rb.check_tag(os.environ["SOURCE_COMMIT"], os.environ["EXPECTED_VERSION"])
+          rb.enforce_tag_pin(
+              os.environ["EXPECTED_VERSION"],
+              os.environ["BUILD_RUN_ID"],
+              os.environ["MANIFEST_SHA256"],
+              attempt=os.environ["BUILD_RUN_ATTEMPT"],
+          )
           PYCODE
       - name: Upload reviewed AAB to Play internal testing
         uses: ./.github/actions/upload-play-internal

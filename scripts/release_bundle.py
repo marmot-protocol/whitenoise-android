@@ -108,6 +108,22 @@ def check_tag(source, version):
     return tag_name
 
 
+def enforce_tag_pin(version, run_id, manifest_sha256, *, attempt=None):
+    """If remote v<version> exists, require the candidate to match its annotated tag pin."""
+    validate_version(version)
+    remote_tag_sha = resolve_remote_tag(f"v{version}")
+    if remote_tag_sha is None:
+        return None
+    tag_run_id, tag_digest, tag_attempt = read_tag_candidate(f"v{version}", require_local=True)
+    require(
+        str(run_id) == tag_run_id and manifest_sha256 == tag_digest,
+        f"Explicit build/manifest conflicts with release tag v{version} pin ({tag_run_id})",
+    )
+    if attempt is not None and tag_attempt is not None:
+        require(int(attempt) == tag_attempt, f"Explicit attempt conflicts with release tag v{version} pin")
+    return remote_tag_sha
+
+
 def validate_run(run, run_id=None):
     """Verify run provenance; producer job completion is checked separately so Play retries stay valid."""
     if run_id is not None:
