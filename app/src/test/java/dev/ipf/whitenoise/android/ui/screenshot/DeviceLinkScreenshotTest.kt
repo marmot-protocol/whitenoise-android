@@ -113,6 +113,23 @@ class DeviceLinkScreenshotTest {
         newDevice("device_link_new_ended_amoled", ended, Look(dark = true, amoled = true))
     }
 
+    /** A generic native refusal points to the other device for details and offers a retry. */
+    @Test
+    fun newDeviceCannotLinkLight() {
+        val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANNOT_LINK)
+        newDevice("device_link_new_cannot_link_light", ended)
+        compose.onNodeWithText("Couldn’t link the devices. Check the other device for details.").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+    }
+
+    /** The localized failure and retry still fit at double font scale with RTL layout. */
+    @Test
+    @Config(qualifiers = "de-rDE-ldrtl-w360dp-h900dp-mdpi")
+    fun newDeviceCannotLinkAmoledRtlLargeFont() {
+        val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANNOT_LINK)
+        newDevice("device_link_new_cannot_link_amoled_rtl_large_font", ended, Look(dark = true, amoled = true, rtl = true))
+    }
+
     /** The approving device comparing, with Link device one tap away and the choices behind Options. */
     @Test
     fun requestComparingLight() {

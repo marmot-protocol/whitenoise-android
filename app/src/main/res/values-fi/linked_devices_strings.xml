@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">Laitteet eivät voineet varmentaa toisiaan, joten emojeihin ei voi luottaa. Mitään ei linkitetty.</string>
     <string name="link_device_ended_timed_out">Linkitys aikakatkaistiin. Mitään ei linkitetty.</string>
     <string name="link_device_ended_answered_elsewhere">Toinen laitteesi käsittelee tätä pyyntöä.</string>
-    <string name="link_device_ended_cannot_link">Sen laitteen sovellusta ei voi vielä linkittää. Päivitä se ja yritä uudelleen.</string>
+    <string name="link_device_ended_cannot_link">Laitteita ei voitu linkittää. Katso lisätietoja toisesta laitteesta.</string>
     <string name="link_device_ended_rejected">Tämä kirjautuminen hylättiin yhdellä laitteistasi.</string>
     <string name="link_device_ended_link_failed">Molemmat laitteet vahvistivat, mutta linkitys ei valmistunut. Laite voi näkyä luettelossa, kunnes siivous on valmis.</string>
     <string name="link_device_action_failed">Linkityksen vaihetta ei voitu suorittaa</string>

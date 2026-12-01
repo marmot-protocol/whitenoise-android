@@ -202,7 +202,10 @@ internal fun notStartedLinkStep(starting: Boolean): DeviceLinkStep =
         )
     }
 
-/** The sentence for why MDK ended a link. Each reason keeps its own wording so none reads as another. */
+/**
+ * Explains why MDK ended a link. [DeviceLinkEndReasonFfi.CANNOT_LINK] covers capability checks and failures after
+ * confirmation, so its message points to the other device for details.
+ */
 @StringRes
 internal fun deviceLinkEndReason(reason: DeviceLinkEndReasonFfi): Int =
     when (reason) {

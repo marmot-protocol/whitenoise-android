@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">Los dispositivos no pudieron verificarse entre sí, así que los emoji no son fiables. No se vinculó nada.</string>
     <string name="link_device_ended_timed_out">Se agotó el tiempo de vinculación. No se vinculó nada.</string>
     <string name="link_device_ended_answered_elsewhere">Otro de tus dispositivos está gestionando esta solicitud.</string>
-    <string name="link_device_ended_cannot_link">La app de ese dispositivo aún no se puede vincular. Actualízala e inténtalo de nuevo.</string>
+    <string name="link_device_ended_cannot_link">No se pudieron vincular los dispositivos. Consulta los detalles en el otro dispositivo.</string>
     <string name="link_device_ended_rejected">Este inicio de sesión fue rechazado en uno de tus dispositivos.</string>
     <string name="link_device_ended_link_failed">Ambos dispositivos confirmaron, pero la vinculación no terminó. Es posible que el dispositivo siga apareciendo hasta que termine la limpieza.</string>
     <string name="link_device_action_failed">No se pudo completar ese paso de la vinculación</string>

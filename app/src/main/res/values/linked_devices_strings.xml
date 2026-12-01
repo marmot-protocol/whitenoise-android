@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">The devices couldn\'t verify each other, so the emoji can\'t be trusted. Nothing was linked.</string>
     <string name="link_device_ended_timed_out">Linking timed out. Nothing was linked.</string>
     <string name="link_device_ended_answered_elsewhere">Another of your devices is handling this request.</string>
-    <string name="link_device_ended_cannot_link">That device\'s app can\'t be linked yet. Update it and try again.</string>
+    <string name="link_device_ended_cannot_link">Couldn’t link the devices. Check the other device for details.</string>
     <string name="link_device_ended_rejected">This sign-in was rejected on one of your devices.</string>
     <string name="link_device_ended_link_failed">Both devices confirmed, but linking didn\'t finish. The device may still be listed until cleanup completes.</string>
     <string name="link_device_action_failed">Couldn\'t complete that linking step</string>
