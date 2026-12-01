@@ -68,7 +68,8 @@ internal fun ComposerConfiguredAction(
     }
     val voiceLabel = stringResource(R.string.voice_message_record)
     when (shortcut) {
-        ComposerShortcut.SendingIdentity -> sendingIdentity?.invoke(modifier)
+        ComposerShortcut.SendingIdentity, ComposerShortcut.Agent ->
+            bindings.slotFor(shortcut, sendingIdentity, enabled)?.invoke(modifier)
         ComposerShortcut.More -> {
             val pasteAccepted = rememberSystemPasteGuard(enabled)
             Box(
@@ -244,3 +245,18 @@ private fun ComposerToolbarBindings.menuTextShortcuts(
     translateActive = translate?.active == true,
     pasteAccepted = pasteAccepted,
 )
+
+/**
+ * The caller-drawn slot for the sending identity or the agent; each is absent while it has nothing to show. The agent
+ * button is [enabled] like the toolbar's other actions and rechecks activation when tapped.
+ */
+private fun ComposerToolbarBindings.slotFor(
+    shortcut: ComposerShortcut,
+    sendingIdentity: (@Composable (Modifier) -> Unit)?,
+    enabled: Boolean,
+): (@Composable (Modifier) -> Unit)? =
+    if (shortcut == ComposerShortcut.Agent) {
+        agent?.let { slot -> { modifier -> slot(modifier, enabled, canActivate) } }
+    } else {
+        sendingIdentity
+    }

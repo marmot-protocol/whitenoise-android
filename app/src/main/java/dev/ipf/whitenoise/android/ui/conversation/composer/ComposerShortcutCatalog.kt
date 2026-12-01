@@ -15,6 +15,7 @@ internal val ComposerShortcut.labelRes: Int
     @StringRes get() =
         when (this) {
             ComposerShortcut.SendingIdentity -> R.string.share_sending_as
+            ComposerShortcut.Agent -> R.string.agent_composer_shortcut
             ComposerShortcut.More -> R.string.attach_options
             ComposerShortcut.Emoji -> R.string.open_emoji_picker
             ComposerShortcut.Paste -> R.string.paste_from_clipboard
@@ -37,6 +38,7 @@ internal val ComposerShortcut.iconRes: Int
     @DrawableRes get() =
         when (this) {
             ComposerShortcut.SendingIdentity -> R.drawable.ic_settings_account_circle
+            ComposerShortcut.Agent -> R.drawable.ic_ai_agents
             ComposerShortcut.More -> R.drawable.ic_add
             ComposerShortcut.Emoji -> R.drawable.ic_emoji_smileys
             ComposerShortcut.Paste -> R.drawable.ic_content_paste
@@ -60,6 +62,7 @@ internal val ComposerShortcut.explanationRes: Int
     @StringRes get() =
         when (this) {
             ComposerShortcut.SendingIdentity -> R.string.explanation_composer_sending_identity
+            ComposerShortcut.Agent -> R.string.explanation_composer_agent
             ComposerShortcut.More -> R.string.explanation_composer_more
             ComposerShortcut.Emoji -> R.string.explanation_composer_emoji
             ComposerShortcut.Paste -> R.string.explanation_composer_paste
