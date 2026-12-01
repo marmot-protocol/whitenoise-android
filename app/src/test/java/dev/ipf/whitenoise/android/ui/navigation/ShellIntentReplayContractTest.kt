@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationNavigation
+import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
@@ -368,6 +369,26 @@ class ShellIntentReplayContractTest {
     }
 
     /**
+     * The Activity clears a tile intent once it queues the chooser, so a recreation while the lock decision is still
+     * pending must keep the queued chooser in retained state, or the tap is lost and the launch replay record with it.
+     */
+    @Test
+    fun aProfileTileTapWaitingForTheLockDecisionSurvivesRecreation() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tileTap = Intent(context, MainActivity::class.java).setAction(NotificationProfileTileRoute.ACTION_OPEN)
+        withLaunchedActivity(notificationTapIntent()) { activity, fixture ->
+            composeRule.runOnIdle { setAppLockEvaluationPending(fixture.appState, true) }
+            activity.newIntent(tileTap)
+            assertTrue("the tile tap waits for the lock decision", tileRoute(activity).pending)
+
+            relaunchWithCurrentIntent(activity)
+            repeat(SETTLE_ROUNDS) { settle() }
+
+            assertTrue("recreation must keep the tile tap", tileRoute(activity).pending)
+        }
+    }
+
+    /**
      * The launch intent opens the target chat, Back returns to the list, and the recreated Activity keeps showing
      * the list with no chat selected.
      */
@@ -487,6 +508,9 @@ class ShellIntentReplayContractTest {
 
     private fun pinTapState(activity: ActivityController<MainActivity>): PinnedShortcutTapState =
         ViewModelProvider(activity.get())[PinnedShortcutTapState::class.java]
+
+    private fun tileRoute(activity: ActivityController<MainActivity>): NotificationProfileTileRoute =
+        ViewModelProvider(activity.get())[NotificationProfileTileRoute::class.java]
 
     /** True while the chat link's account chooser is composed. */
     private fun chooserShown(): Boolean {

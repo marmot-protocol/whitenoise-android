@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.savedstate.SavedStateRegistry
 
@@ -40,6 +41,17 @@ internal class LaunchIntentReplay(
         launchGeneration = routeGeneration().takeIf { routed }
         launchRoutes = pendingRoutes()
     }
+
+    /**
+     * Wraps the replay of a tap held for the App Lock decision. When no route has been accepted since the launch, the
+     * held tap is the launch intent's, so what it leaves pending still restores the launch intent after process death.
+     */
+    fun continuing(route: (Intent) -> Unit): (Intent) -> Unit =
+        { intent ->
+            val continuesLaunch = launchGeneration == routeGeneration()
+            route(intent)
+            if (continuesLaunch) launched(routed = true)
+        }
 
     /** True while the newest route is the launch intent's and something it started is still pending. */
     fun launchRoutePending(): Boolean =

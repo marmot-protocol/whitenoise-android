@@ -71,6 +71,7 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
@@ -89,17 +90,12 @@ class MainActivity : AppCompatActivity() {
         set(value) {
             notificationInboundState.requestId = value
         }
-    private val notificationProfileTileRoute = NotificationProfileTileRoute()
-    private var inboundAppUpdateTap by mutableIntStateOf(0)
+    private val notificationProfileTileRoute: NotificationProfileTileRoute by viewModels()
+    private val appUpdateTaps: AppUpdateTapState by viewModels()
     private val launchReplay =
         LaunchIntentReplay({ notificationInboundState.routeGeneration }) {
-            listOf(
-                inboundNotificationTarget,
-                pendingPinTapState.held,
-                appState.signInAlerts.devicesRequest,
-                inboundAppUpdateTap.takeIf { it != 0 },
-                notificationProfileTileRoute.pending.takeIf { it },
-            )
+            listOf(inboundNotificationTarget, pendingPinTapState.held, appState.signInAlerts.devicesRequest) +
+                listOf(appUpdateTaps.pending.takeIf { it != 0 }, notificationProfileTileRoute.pending.takeIf { it })
         }
 
     /** Pending launcher capabilities belong to this task's retained owner, never saved instance state. */
@@ -204,7 +200,7 @@ class MainActivity : AppCompatActivity() {
             retainPendingShareOnRecreation = savedInstanceState != null,
         )
         launchReplay.launched(routed = launch != null)
-        pinTapGate.replayWhenDecided(lifecycleScope, ::consumeIntent)
+        pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))
         installAppUnlockPrompt()
         enableEdgeToEdge()
         window.applyPreComposeWindowBackground(appState.themeMode, initialSystemDarkTheme)
@@ -300,9 +296,9 @@ class MainActivity : AppCompatActivity() {
                         onChatLinkResolved = { _, target ->
                             if (target != null) applyInboundRouting(target, null, null, warmResumeLifecycleClass)
                         },
-                        inboundAppUpdateTap = inboundAppUpdateTap,
+                        inboundAppUpdateTap = appUpdateTaps.pending,
                         onAppUpdateTapHandled = { handled ->
-                            if (inboundAppUpdateTap == handled) inboundAppUpdateTap = 0
+                            if (appUpdateTaps.pending == handled) appUpdateTaps.pending = 0
                         },
                         onRequestAppUnlock = ::requestAppUnlock,
                     )
@@ -436,7 +432,7 @@ class MainActivity : AppCompatActivity() {
             notificationInboundState.supersede()
             if (signInAlertAccount == null && !opensProfileChooser) {
                 pinTapGate.supersede()
-                inboundAppUpdateTap += 1
+                appUpdateTaps.pending += 1
             }
             setIntent(Intent(this, MainActivity::class.java))
             return

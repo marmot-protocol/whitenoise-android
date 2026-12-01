@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -75,6 +76,24 @@ class LaunchIntentReplayTest {
         assertFalse(create(restored.save()).routesLaunch)
     }
 
+    /** A launch tap held for the App Lock decision and replayed later still belongs to the launch route. */
+    @Test
+    fun aReplayedHeldLaunchTapKeepsTheLaunchRoutePending() {
+        val first = launch(startsTap = false)
+        first.replayHeldTap()
+
+        assertTrue(create(first.save()).routesLaunch)
+    }
+
+    @Test
+    fun aHeldTapReplayedAfterANewerRouteDoesNotReplayTheLaunch() {
+        val first = launch(startsTap = false)
+        generation += 1
+        first.replayHeldTap()
+
+        assertFalse(create(first.save()).routesLaunch)
+    }
+
     @Test
     fun savedStateWithoutTheRecordDoesNotRoute() {
         assertFalse(create(Bundle()).routesLaunch)
@@ -112,6 +131,14 @@ class LaunchIntentReplayTest {
                 pendingTap = Any()
             }
             replay.launched(routed)
+        }
+
+        /** Replays a held tap, which routes a target that stays pending. */
+        fun replayHeldTap() {
+            replay.continuing {
+                generation += 1
+                pendingTap = Any()
+            }(Intent())
         }
 
         fun save(): Bundle = Bundle().also(controller::performSave)
