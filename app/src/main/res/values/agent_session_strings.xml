@@ -121,4 +121,28 @@
     <string name="agent_overview_activity">Activity</string>
     <!-- Renames the group chat to the title the AI agent gave its session; the title shows beneath. -->
     <string name="agent_session_title_as_group_name">Use as group name</string>
+    <!-- Names the composer button that shows the chat's AI agent, in the composer toolbar settings. -->
+    <string name="agent_composer_shortcut">Agent</string>
+    <!-- Explains the composer button that shows the chat's AI agent when someone holds it. -->
+    <string name="explanation_composer_agent">Shows the agent in this chat and what it is doing. Tap it to change the agent\'s model and other session settings, or to open its details.</string>
+    <!-- AI agent status in the composer's agent menu: it is not working on anything and can take a request. -->
+    <string name="agent_selector_ready">Ready</string>
+    <!-- Spoken description of the composer's agent button; %1$s is the agent's name. The agent is ready. -->
+    <string name="agent_selector_description_ready">%1$s, ready. Agent options</string>
+    <!-- Spoken description of the composer's agent button; %1$s is the agent's name. The agent is working. -->
+    <string name="agent_selector_description_working">%1$s, working. Agent options</string>
+    <!-- Spoken description of the composer's agent button; %1$s is the agent's name. The agent waits for the viewer. -->
+    <string name="agent_selector_description_waiting_for_you">%1$s, waiting for you. Agent options</string>
+    <!-- Spoken description of the composer's agent button; %1$s is the agent's name. The agent waits for someone else. -->
+    <string name="agent_selector_description_waiting">%1$s, waiting for an answer. Agent options</string>
+    <!-- Opens the AI agent's overview from the composer's agent menu. -->
+    <string name="agent_selector_details">Agent details</string>
+    <!-- The agent menu's status line while the agent's session is still being read. -->
+    <string name="agent_selector_loading">Loading…</string>
+    <!-- TalkBack label of the composer's agent button before the agent's status is known. %1$s is the agent's name. -->
+    <string name="agent_selector_description_unknown">%1$s. Agent options</string>
+    <!-- Composer toolbar shortcut that lists the slash commands of the AI agents in this chat. -->
+    <string name="composer_agent_commands">Agent commands</string>
+    <!-- Click action on a row of the agent command list; puts that command at the start of the message. -->
+    <string name="agent_command_insert">Insert command</string>
 </resources>

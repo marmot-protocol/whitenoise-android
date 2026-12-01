@@ -29,6 +29,7 @@ internal fun rememberComposerToolbarBindings(
     onVoiceBounds: (Rect?) -> Unit,
     voiceLauncherVisible: Boolean,
     translate: ComposerTranslateToggle?,
+    agent: ComposerAgentSlot? = null,
 ): ComposerToolbarBindings {
     val guardedActions =
         remember(attachmentActions, canActivate) {
@@ -47,6 +48,7 @@ internal fun rememberComposerToolbarBindings(
         onVoiceBounds,
         voiceLauncherVisible,
         translate,
+        agent,
     ) {
         ComposerToolbarBindings(
             onRouteOrigin = onRouteOrigin,
@@ -62,6 +64,7 @@ internal fun rememberComposerToolbarBindings(
             onVoiceBounds = onVoiceBounds,
             voiceLauncherVisible = voiceLauncherVisible,
             translate = translate,
+            agent = agent,
         )
     }
 }

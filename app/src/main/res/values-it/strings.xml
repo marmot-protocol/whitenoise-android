@@ -623,7 +623,7 @@
     <string name="developer_testing_only_detail">Può esporre informazioni tecniche e cambiare il comportamento dell’app.</string>
     <string name="developer_debugging">Debug</string>
     <string name="diagnostics">Diagnostica</string>
-    <string name="diagnostics_settings_subtitle">Inoltro integrità e componenti interni MLS</string>
+    <string name="diagnostics_settings_subtitle">Stato dei relay e componenti interni MLS</string>
     <string name="performance_logs">Log delle prestazioni</string>
     <string name="performance_logs_description">Raccoglie su questo dispositivo eventi di tempistica rispettosi della privacy. Si ferma dopo 30 minuti o al riavvio.</string>
     <string name="performance_logs_active">Attivo · %1$d min rimanenti</string>
@@ -764,7 +764,7 @@
     <string name="size">Dimensioni</string>
     <string name="bytes_count">%1$d byte</string>
     <string name="local">Locale</string>
-    <string name="relay">Relè</string>
+    <string name="relay">Relay</string>
     <string name="unknown">Gruppo sconosciuto</string>
     <string name="unknown_publish_time">Orario di pubblicazione sconosciuto</string>
     <string name="send_to_self">Invia a se stesso</string>
@@ -778,7 +778,7 @@
     <string name="paste_dictation_transcript">Incolla trascrizione</string>
     <string name="live">Live</string>
     <string name="relay_health">Relay Health</string>
-    <string name="no_relay_snapshot_yet">Nessuna istantanea dell’inoltro ancora.</string>
+    <string name="no_relay_snapshot_yet">Nessuna istantanea dei relay.</string>
     <string name="total">Totale</string>
     <string name="connected">Connesso</string>
     <string name="connecting">Connessione</string>
@@ -788,7 +788,7 @@
     <string name="runtime">Durata</string>
     <string name="active_account">Conto attivo</string>
     <string name="accounts">Conti</string>
-    <string name="bootstrap_relays">Relè di bootstrap</string>
+    <string name="bootstrap_relays">Relay di bootstrap</string>
     <string name="none">nessuno</string>
     <string name="waiting_for_events">In attesa degli eventi.</string>
     <string name="notification_channel_messages">Messaggi</string>
@@ -850,8 +850,8 @@
     <string name="toast_identity_created">Identità creata</string>
     <string name="toast_couldnt_create_identity">Impossibile creare l’identità</string>
     <string name="toast_identity_imported">Identità importata</string>
-    <string name="toast_relay_list_updated">Elenco relè aggiornato</string>
-    <string name="toast_relay_update_failed">Aggiornamento del relè non riuscito</string>
+    <string name="toast_relay_list_updated">Elenco relay aggiornato</string>
+    <string name="toast_relay_update_failed">Aggiornamento del relay non riuscito</string>
     <string name="error_remove_invalid_relay_urls_first">Rimuovi prima gli URL relay non validi.</string>
     <string name="error_no_safe_key_package_source_relay">Non è disponibile alcun relay di origine sicuro. Aggiorna i pacchetti chiavi e riprova.</string>
     <string name="error_couldnt_verify_relay_hosts">Impossibile verificare gli host dei relay. Controlla la connessione e riprova.</string>
@@ -916,15 +916,11 @@
     <string name="toast_group_updated">Gruppo aggiornato</string>
     <string name="toast_couldnt_update_group">Impossibile aggiornare il gruppo</string>
     <string name="toast_group_image_uploaded_cleanup_failed">La nuova immagine è stata caricata, ma non è stato possibile rimuovere la vecchia immagine del gruppo. Riprova per completare l’aggiornamento.</string>
-    <string name="toast_invite_sent">Invito inviato</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Invito inviato, ma impossibile aggiungere l’amministratore</string>
     <string name="toast_couldnt_add_members">Impossibile aggiungere membri. Riprova.</string>
     <string name="toast_some_members_not_added">Alcune persone non sono state aggiunte</string>
     <string name="group_members_not_added_count">Persone non aggiunte (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Impossibile aggiungere %1$s. È già un membro oppure la sua chiave di firma è in conflitto con quella di un membro esistente.</string>
-    <string name="toast_invites_sent_to_groups">Inviti inviati ai gruppi selezionati</string>
-    <string name="toast_invites_sent_to_groups_partial">Inviti inviati ad alcuni gruppi; alcuni non sono riusciti</string>
-    <string name="toast_invites_sent_to_groups_waited">Inviti inviati ad alcuni gruppi; gli altri attendono un nuovo tentativo</string>
     <string name="toast_member_removed">Membro rimosso</string>
     <string name="toast_couldnt_remove_member">Impossibile rimuovere il membro. Riprova.</string>
     <string name="toast_group_roster_changed">I membri del gruppo sono cambiati. Controlla il gruppo e riprova.</string>
@@ -1048,6 +1044,7 @@
     <string name="language_english">English</string>
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
+    <string name="language_finnish">Suomi</string>
     <string name="language_french">Français</string>
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Português</string>
@@ -2878,7 +2875,7 @@
     <string name="remote_signer_group_messages_detail">Sigilla i messaggi privati, prova il tuo account in gruppo, pubblica le chiavi di invito e cifrati o decriptati i dati privati</string>
     <string name="remote_signer_group_profile">Profile e elenchi</string>
     <string name="remote_signer_group_profile_detail">Aggiorna il tuo profilo, segue, lista mute e liste di relay</string>
-    <string name="remote_signer_group_access">Relai, carichi e notifiche</string>
+    <string name="remote_signer_group_access">Relay, caricamenti e notifiche</string>
     <string name="remote_signer_group_access_detail">Accedere ai relay, autorizzare l\'upload dei media e registrarsi per le notifiche</string>
     <string name="remote_signer_group_backup">Backup e cancellazione</string>
     <string name="remote_signer_group_backup_detail">Salvare la posizione del backup ed eliminare i contenuti che hai pubblicato</string>

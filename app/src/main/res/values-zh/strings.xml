@@ -606,7 +606,7 @@
     <string name="developer_testing_only_detail">可能暴露技术信息并改变应用行为。</string>
     <string name="developer_debugging">调试</string>
     <string name="diagnostics">诊断</string>
-    <string name="diagnostics_settings_subtitle">继电器健康状况和 MLS 内部结构</string>
+    <string name="diagnostics_settings_subtitle">中继器健康状况和 MLS 内部结构</string>
     <string name="performance_logs">性能日志</string>
     <string name="performance_logs_description">在此设备上收集保护隐私的计时事件。30 分钟后或重启时停止。</string>
     <string name="performance_logs_active">已启用 · 剩余 %1$d 分钟</string>
@@ -747,7 +747,7 @@
     <string name="size">尺寸</string>
     <string name="bytes_count">%1$d 字节</string>
     <string name="local">本地</string>
-    <string name="relay">继电器</string>
+    <string name="relay">中继器</string>
     <string name="unknown">未知群组</string>
     <string name="unknown_publish_time">发布时间未知</string>
     <string name="send_to_self">发送给自己</string>
@@ -771,7 +771,7 @@
     <string name="runtime">运行时</string>
     <string name="active_account">活跃账户</string>
     <string name="accounts">账户</string>
-    <string name="bootstrap_relays">自举继电器</string>
+    <string name="bootstrap_relays">自举中继器</string>
     <string name="none">无</string>
     <string name="waiting_for_events">等待事件发生。</string>
     <string name="notification_channel_messages">消息</string>
@@ -899,15 +899,11 @@
     <string name="toast_group_updated">群组已更新</string>
     <string name="toast_couldnt_update_group">无法更新群组</string>
     <string name="toast_group_image_uploaded_cleanup_failed">新图片已上传，但无法清除旧的群组图片。请重试以完成更新。</string>
-    <string name="toast_invite_sent">邀请已发送</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">邀请已发送，但无法添加管理员</string>
     <string name="toast_couldnt_add_members">添加成员失败。请重试。</string>
     <string name="toast_some_members_not_added">部分联系人未添加</string>
     <string name="group_members_not_added_count">未添加的联系人（%1$d 位）</string>
     <string name="toast_couldnt_add_member_duplicate_detail">无法添加 %1$s。对方已是成员，或其签名密钥与现有成员冲突。</string>
-    <string name="toast_invites_sent_to_groups">邀请已发送到所选群组</string>
-    <string name="toast_invites_sent_to_groups_partial">邀请已发送到部分群组；有些失败了</string>
-    <string name="toast_invites_sent_to_groups_waited">邀请已发送到部分群组；其余群组等待你重试</string>
     <string name="toast_member_removed">会员已删除</string>
     <string name="toast_couldnt_remove_member">移除成员失败。请重试。</string>
     <string name="toast_group_roster_changed">群组成员已更改。请检查群组并重试。</string>
@@ -1031,6 +1027,7 @@
     <string name="language_english">English</string>
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
+    <string name="language_finnish">Suomi</string>
     <string name="language_french">Français</string>
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Português</string>
@@ -2824,9 +2821,9 @@
     <string name="remote_signer_group_messages">信息和团体</string>
     <string name="remote_signer_group_messages_detail">密封私人消息,在群体中证明您的帐户,发布邀请钥匙,加密或解密私人数据</string>
     <string name="remote_signer_group_profile">个人资料和列表</string>
-    <string name="remote_signer_group_profile_detail">更新您的个人资料,后续,声列表和继电列表</string>
-    <string name="remote_signer_group_access">继电器,上传和通知</string>
-    <string name="remote_signer_group_access_detail">登录继电器,授权媒体上传,并注册通知</string>
+    <string name="remote_signer_group_profile_detail">更新你的个人资料、关注列表、静音列表和中继器列表</string>
+    <string name="remote_signer_group_access">中继器、上传和通知</string>
+    <string name="remote_signer_group_access_detail">登录中继器、授权媒体上传并注册通知</string>
     <string name="remote_signer_group_backup">备份和删除</string>
     <string name="remote_signer_group_backup_detail">保存备份位置并删除你发布的内容</string>
     <string name="remote_signer_group_other">其他</string>

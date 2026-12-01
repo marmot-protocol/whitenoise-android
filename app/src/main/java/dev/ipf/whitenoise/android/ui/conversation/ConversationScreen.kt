@@ -3687,6 +3687,7 @@ internal fun ConversationScreen(
                         onUnblockBlockedDm = ::unblockBlockedDm,
                         controller = controller,
                         appState = appState,
+                        agentActivity = agentActivity,
                         messageTextCopy = messageTextCopy,
                         onBack = exitConversation,
                         initialDraft = restoredDraftSnapshot?.textFieldValue ?: TextFieldValue(""),

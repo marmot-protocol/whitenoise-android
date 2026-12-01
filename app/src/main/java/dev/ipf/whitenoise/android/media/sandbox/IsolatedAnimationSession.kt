@@ -459,7 +459,7 @@ internal class IsolatedAnimationSession private constructor(
 
     companion object {
         private val ids = AtomicInteger()
-        private val admission = AnimationAdmission()
+        private val admission = processAnimationAdmission
         private val active =
             java.util.concurrent.atomic
                 .AtomicReference<IsolatedAnimationSession?>()

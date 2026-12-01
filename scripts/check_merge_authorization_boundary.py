@@ -15,6 +15,7 @@ WRITE_ALLOW = {
     # Deletes release assets using the trusted close-event cleanup script.
     ('android-pr-preview-cleanup.yml', 'prune'): {'contents'},
     ('android-release-distribute.yml', 'github-draft'): {'contents'},
+    ('android-github-release.yml', 'publish-github-release'): {'contents'},
     ('dependency-submission.yml', None): {'contents'},
     ('pr-screenshots.yml', None): {'issues', 'pull-requests'},
     ('codeql.yml', None): {'security-events'},

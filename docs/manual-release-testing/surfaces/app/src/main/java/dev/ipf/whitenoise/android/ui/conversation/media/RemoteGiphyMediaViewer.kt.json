@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RemoteGiphyViewerDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+        "anchor": "fun RemoteGiphyViewerDialog(",
+        "test_ids": [
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "RemoteGiphyViewerBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+        "anchor": "fun RemoteGiphyViewerBody(",
+        "test_ids": [
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "R.string.giphy_media_preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+        "anchor": "R.string.giphy_media_preview",
+        "test_ids": [
+          "MED-078"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

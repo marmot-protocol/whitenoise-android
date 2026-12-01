@@ -916,15 +916,11 @@
     <string name="toast_group_updated">Grupo atualizado</string>
     <string name="toast_couldnt_update_group">Não foi possível atualizar o grupo</string>
     <string name="toast_group_image_uploaded_cleanup_failed">A nova imagem foi carregada, mas não foi possível remover a imagem antiga do grupo. Tente novamente para concluir a atualização.</string>
-    <string name="toast_invite_sent">Convite enviado</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Convite enviado, mas não foi possível adicionar o administrador</string>
     <string name="toast_couldnt_add_members">Não foi possível adicionar membros. Tente novamente.</string>
     <string name="toast_some_members_not_added">Algumas pessoas não foram adicionadas</string>
     <string name="group_members_not_added_count">Pessoas não adicionadas (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Não foi possível adicionar %1$s. Já é membro ou a chave de assinatura conflita com a de um membro existente.</string>
-    <string name="toast_invites_sent_to_groups">Convites enviados aos grupos selecionados</string>
-    <string name="toast_invites_sent_to_groups_partial">Convites enviados a alguns grupos; alguns falharam</string>
-    <string name="toast_invites_sent_to_groups_waited">Convites enviados a alguns grupos; os outros aguardam uma nova tentativa</string>
     <string name="toast_member_removed">Membro removido</string>
     <string name="toast_couldnt_remove_member">Não foi possível remover o membro. Tente novamente.</string>
     <string name="toast_group_roster_changed">Os membros do grupo mudaram. Verifique o grupo e tente novamente.</string>
@@ -1048,6 +1044,7 @@
     <string name="language_english">English</string>
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
+    <string name="language_finnish">Suomi</string>
     <string name="language_french">Français</string>
     <string name="language_italian">Italiano</string>
     <string name="language_portuguese">Português</string>

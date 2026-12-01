@@ -161,7 +161,8 @@ internal fun ChatsController.applyProfileGroupDetails(
     account: String,
     details: GroupDetailsFfi,
 ) {
-    if (accountRef == null) return
+    // A late result for another account's group must not reach this account's chat list, even for a shared group.
+    if (accountRef != account) return
     val applied = applyAuthoritativeGroupDetails(details)
     val groupIdHex = applied.group.groupIdHex
     if (groupRecordsById[groupIdHex] == null && !chatRowsByGroup.containsKey(chatRowKey(groupIdHex))) return

@@ -19,9 +19,14 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
 
 ## Working and validation
 
-- Branch from `origin/develop`. Open and merge every PR into `develop`, including
-  release and hotfix PRs. Pass `--base develop` and verify the live base after
-  filing and before merging.
+- **Branch and PR routing:** Branch normal work from `origin/develop` and open
+  PRs against `develop` (`--base develop`). Never bump app versions, build codes,
+  or release changelogs on `develop`. `master` is production and changes only
+  through `release/YYYY.MM.DD` PRs (branched from a soaked `develop` commit with
+  Stable MarmotKit promoted via `just promote-stable`) or production hotfixes
+  (`--base master`), merged with a regular merge commit and synced back into
+  `develop` (keeping `develop`'s RC MarmotKit pin). Verify the live PR base after
+  filing and before merging. See [the release flow guide](docs/release-flow.md).
 - For Android UI design, implementation, and requested design reviews, use the
   [Android design skill](.agents/skills/white-noise-android-design/SKILL.md) and
   [illustrated UI guide](docs/android-ui-patterns.md). Monochrome is the default
@@ -51,6 +56,8 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   Compare the candidate MarmotKit lock with the latest production release before
   requesting a stable preview. An older native reader cannot reopen a newer
   shared-preview database.
+- When you add or change English strings, translate them for every shipped locale
+  in the same PR. Follow [Keep shipped locales current](docs/translating.md#keep-shipped-locales-current).
 - For user-visible changes, update permanent IDs in the [manual checklist](docs/manual-release-testing.md)
   and [surface inventory](docs/manual-release-testing-surfaces.json) in the same PR.
   Prefer [small scenario and source files](docs/manual-release-testing/README.md)
@@ -88,9 +95,11 @@ Follow [code structure](docs/code-structure.md) and the ownership maps for the
 
 ## Task guides
 
-- [Translations](docs/translating.md): priorities, resource checks, preview locales and release promotion.
+- [Translations](docs/translating.md): priorities, resource checks, glossary and locale style notes, preview locales and release promotion.
 - [Issue/Project triage](.agents/issue-triage.md): follow live Project 7 steering before metadata writes.
 - [MarmotKit adoption](docs/updating-marmotkit.md): artifact pins and API compatibility.
 - [Performance](docs/performance.md) and [analytics](docs/product-analytics.md): measurement and MDK/host boundaries.
-- [Releases](docs/android-release-pipeline.md): signing, artifact provenance and distribution gates;
-  distribute reviewed bytes without rebuilding. Internal testing does not authorize public Zapstore publication.
+- [Release flow](docs/release-flow.md) and [release pipeline](docs/android-release-pipeline.md):
+  `develop` RC → `master` Stable soak → `vYYYY.MM.DD` promotion, signing, artifact
+  provenance and distribution gates; distribute reviewed bytes without rebuilding.
+  Internal testing does not authorize public Zapstore publication.

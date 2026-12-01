@@ -18,6 +18,7 @@ internal data class ProfileGroupInviteToast(
     // Failure outcomes carry a diagnostic detail worth pasting into a bug
     // report; pure-success toasts stay non-copyable (#796).
     val copyable: Boolean = false,
+    val kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
 )
 
 /** Draft-generation and UI-revision fence for one optimistic composer send gesture. */
@@ -35,25 +36,56 @@ internal class StartProfileChatNoActiveAccountException : IllegalStateException(
 /**
  * The one toast that sums up [outcome]. Groups the user chose to wait on are never called failures: if every group
  * waited it stays as quiet as a single Wait, and if some were invited it says the rest wait for another try.
+ * Accepted groups report MDK's acceptance of their commit, never the recipient's delivery: a queued or unconfirmed
+ * commit keeps its own wording, or a detail line when the selection mixes outcomes.
  */
+@Suppress("CyclomaticComplexMethod") // One table of attempted, failed, waited and accepted outcomes.
 internal fun profileGroupInviteToast(outcome: ProfileGroupInviteOutcome): ProfileGroupInviteToast? {
     require(outcome.attempted >= 0) { "attempted must be non-negative" }
     require(outcome.failures in 0..outcome.attempted) { "failures must be between 0 and attempted" }
     require(outcome.waited in 0..outcome.attempted - outcome.failures) { "waited must fit beside failures" }
+    require(outcome.acceptances.size == outcome.delivered) { "every accepted group needs one acceptance" }
     if (outcome.attempted == 0) return null
-    val failureDetail = outcome.firstFailure ?: AppText.Plain("")
+    val weaker = outcome.acceptances.weakerAcceptanceDetail()
+    val shared = outcome.acceptances.distinct().singleOrNull()
     return when {
-        outcome.failures == 0 && outcome.waited == 0 && outcome.attempted == 1 ->
-            ProfileGroupInviteToast(R.string.toast_invite_sent)
+        outcome.failures == 0 && outcome.waited == 0 && shared != null && outcome.attempted == 1 ->
+            ProfileGroupInviteToast(shared.singleInviteTitle(), kind = shared.noticeKind())
         outcome.failures == 0 && outcome.waited == 0 ->
-            ProfileGroupInviteToast(R.string.toast_invites_sent_to_groups)
+            when (shared) {
+                InviteAcceptance.SENDING -> ProfileGroupInviteToast(R.string.toast_invitations_sending_to_groups)
+                InviteAcceptance.QUEUED ->
+                    ProfileGroupInviteToast(R.string.toast_invitations_queued, kind = TransientNoticeKind.Information)
+                InviteAcceptance.UNCONFIRMED ->
+                    ProfileGroupInviteToast(
+                        R.string.toast_invitations_unconfirmed,
+                        kind = TransientNoticeKind.Information,
+                    )
+                null ->
+                    ProfileGroupInviteToast(
+                        R.string.toast_invitations_started_for_groups,
+                        weaker,
+                        kind = TransientNoticeKind.Information,
+                    )
+            }
         outcome.failures == 0 && outcome.delivered == 0 -> null
         outcome.failures == 0 ->
-            ProfileGroupInviteToast(R.string.toast_invites_sent_to_groups_waited)
+            ProfileGroupInviteToast(
+                R.string.toast_invitations_started_some_groups_waited,
+                weaker,
+                kind = TransientNoticeKind.Partial,
+            )
         outcome.delivered == 0 ->
-            ProfileGroupInviteToast(R.string.toast_couldnt_add_members, failureDetail, copyable = true)
+            ProfileGroupInviteToast(R.string.toast_couldnt_add_members, outcome.firstFailure, copyable = true)
         else ->
-            ProfileGroupInviteToast(R.string.toast_invites_sent_to_groups_partial, failureDetail, copyable = true)
+            ProfileGroupInviteToast(
+                R.string.toast_invitations_started_some_groups_failed,
+                // One present detail per line, so a missing one never leaves an empty line; null when none is present.
+                listOfNotNull(outcome.firstFailure, weaker).reduceOrNull<AppText, AppText> { first, second ->
+                    AppText.Resource(R.string.invite_result_detail_lines, listOf(first, second))
+                },
+                copyable = true,
+            )
     }
 }
 

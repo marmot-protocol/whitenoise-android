@@ -50,10 +50,50 @@ practical so reviewers can find the corresponding text quickly.
 | Invite | A request to join a conversation or group. |
 | Leave / remove / delete | Leaving changes membership. Removing takes a chosen item or member out of its context. Deletion copy should state what is deleted and for whom. |
 
+## Terms and style
+
+The [glossary](translation-glossary.json) lists names that stay untranslated and
+the core terms, each tied to the English keys that show it. Print how a locale
+currently renders those terms:
+
+```sh
+python3 scripts/translation_worklist.py --glossary --locale fi
+```
+
+Reuse that wording in new strings. Each shipped locale also has a
+[style note](translations/README.md) with its form of address, how names behave
+in running text, term decisions from fluent reviewers, and open questions. The
+note takes precedence over older strings that disagree with it. When a fluent
+reviewer settles a term, record it in the note in the same pull request.
+
+## Keep shipped locales current
+
+A pull request that adds or changes English text in `app/src/main/res/values/`
+updates every shipped locale in the same pull request. This applies to every
+contributor, including agents.
+
+1. Run `python3 scripts/translation_worklist.py --base "$(git merge-base origin/develop HEAD)"`.
+   It lists each new or changed English key. `needs translation` names the
+   locales that lack the key. For a changed key, check the translation in each
+   locale listed under `in` against the new English meaning. Update it if it is
+   stale and keep it if `develop` already updated it.
+2. For each shipped locale, run the same command with `--locale <qualifier>`.
+   Translate entries marked `missing`. Check entries marked `source changed`
+   and update them only if they no longer match the English.
+3. Follow the locale's style note and glossary wording.
+4. In the pull request, say which strings were machine-assisted and need a fluent reviewer.
+
+CI runs the same check against the pull request's base. A missing key fails it,
+and the job summary lists changed English keys for review. A long-running branch
+falls behind when `develop` adds or changes strings. After merging `develop` into
+the branch, run step 1 with `--base "$(git merge-base HEAD^1 HEAD^2)"` from the
+merge commit. That base is the one from before the update, so the run also
+lists English that `develop` changed.
+
 ## Check and submit a pull request
 
 Run `python3 scripts/translation_worklist.py` to check the resource files. You
-can add `--base "$(git merge-base origin/master HEAD)"` to see new or changed English keys and their
+can add `--base "$(git merge-base origin/develop HEAD)"` to see new or changed English keys and their
 affected locales. A changed source entry calls for a review of its meaning.
 Name the locale and screens in your PR. List the checks you ran and flag wording that needs a fluent reviewer.
 Screenshot tests render in English, so a PR that edits a shipped locale under
@@ -74,12 +114,28 @@ check mirrored navigation and mixed-direction text such as links and public
 keys. Android's [pseudolocales](https://developer.android.com/guide/topics/resources/pseudolocales)
 are useful for layout checks before translated text is available.
 
-Shipped locales currently require full key coverage. Move the reviewed locale
-into `app/src/main/res/` and add its tag and native language name to
-[the language picker](../app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LanguageOption.kt)
-in the same PR. Check the release resources and picker, System default, persistence
-after restart, and the branded app-name overlays for debug and staging. Release
-and store listing translations are separate from the app resource files.
+Shipped locales currently require full key coverage. Promote a locale in one PR
+that contains:
+
+- the reviewed resources, moved into `app/src/main/res/values-<qualifier>/`;
+- its tag in [the language picker](../app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LanguageOption.kt),
+  with a `language_<name>` string holding its native name in the English
+  resources and in every shipped locale;
+- `app_name` overlays in `app/src/debug/res/values-<qualifier>/` and
+  `app/src/staging/res/values-<qualifier>/`, so those builds keep the
+  *White Noise Dev* and *White Noise Staging* names;
+- the locale's entries in `LocalizationResourceTest`: agent connector copy
+  requirements, the read-aloud follow label, and any words the language spells
+  like English;
+- a [style note](translations/README.md) in `docs/translations/<qualifier>.md`;
+- the language in the App language check of the
+  [manual release testing guide](manual-release-testing.md) and its picker
+  surface in the manual test inventory;
+- updated language picker screenshot baselines.
+
+Check the release resources and picker, System default, and persistence after
+restart. Release and store listing translations are separate from the app
+resource files.
 
 ## Browser translation pilot
 
