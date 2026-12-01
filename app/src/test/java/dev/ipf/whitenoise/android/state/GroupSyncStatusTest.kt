@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,7 +81,7 @@ class GroupSyncStatusTest {
         runTest {
             var reads = 0
             backgroundScope.launch {
-                status.runReads(ALICE, generation = 0) {
+                status.runReads(ALICE) {
                     reads++
                     recovery(catchingUp = listOf(GROUP.uppercase()))
                 }
@@ -107,7 +106,7 @@ class GroupSyncStatusTest {
     @Test
     fun staleCatchingUpStartIsNotReused() =
         runTest {
-            backgroundScope.launch { status.runReads(ALICE, generation = 0) { recovery(catchingUp = listOf(GROUP)) } }
+            backgroundScope.launch { status.runReads(ALICE) { recovery(catchingUp = listOf(GROUP)) } }
             runCurrent()
             time += GROUP_SYNC_READ_TRUST_MS
             status.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged(ACCOUNT_ID, ALICE))
@@ -122,7 +121,7 @@ class GroupSyncStatusTest {
         runTest {
             var reads = 0
             backgroundScope.launch {
-                status.runReads(ALICE, generation = 0) {
+                status.runReads(ALICE) {
                     reads++
                     recovery(catchingUp = listOf(GROUP))
                 }
@@ -138,7 +137,7 @@ class GroupSyncStatusTest {
         runTest {
             var fail = false
             backgroundScope.launch {
-                status.runReads(ALICE, generation = 0) {
+                status.runReads(ALICE) {
                     check(!fail) { "read failed" }
                     recovery(catchingUp = listOf(GROUP), notices = listOf(notice(GROUP.uppercase())))
                 }
@@ -160,9 +159,9 @@ class GroupSyncStatusTest {
     fun lateReadAfterAccountSwitchIsDropped() =
         runTest {
             val aliceRead = CompletableDeferred<AccountRecoveryStatusFfi>()
-            val alice = backgroundScope.launch { status.runReads(ALICE, generation = 0) { aliceRead.await() } }
+            val alice = backgroundScope.launch { status.runReads(ALICE) { aliceRead.await() } }
             runCurrent()
-            backgroundScope.launch { status.runReads(BOB, generation = 0) { recovery() } }
+            backgroundScope.launch { status.runReads(BOB) { recovery() } }
             runCurrent()
 
             aliceRead.complete(recovery(catchingUp = listOf(GROUP)))
@@ -177,7 +176,7 @@ class GroupSyncStatusTest {
         runTest {
             var reads = 0
             backgroundScope.launch {
-                status.runReads(ALICE, generation = 0) {
+                status.runReads(ALICE) {
                     reads++
                     recovery()
                 }
@@ -188,23 +187,45 @@ class GroupSyncStatusTest {
             assertEquals(1, reads)
         }
 
-    /**
-     * An escalation taken while the app was hidden is still shown once it is visible; a new runtime then drops it.
-     */
+    /** The runtime transition drops earlier facts and preserves events delivered before the next visible read. */
     @Test
-    fun backgroundEventSurvivesFirstBindAndNewRuntimeDropsIt() =
+    fun backgroundEventsSurviveVisibleReads() =
         runTest {
             status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, ALICE, GROUP, 7uL, 3u))
-            val first = backgroundScope.launch { status.runReads(ALICE, generation = 0) { recovery() } }
+            val first = backgroundScope.launch { status.runReads(ALICE) { recovery() } }
             runCurrent()
             assertEquals(GroupSyncIndicator.Stalled, indicator())
 
             first.cancel()
-            backgroundScope.launch { status.runReads(ALICE, generation = 1) { recovery() } }
-            runCurrent()
+            status.resetRuntime()
             assertNull(indicator())
-            val stalled = status.factsFor(ALICE)?.stalledAt.orEmpty()
-            assertFalse(GROUP in stalled)
+            status.onRuntimeEvent(refused())
+            val second = backgroundScope.launch { status.runReads(ALICE) { recovery() } }
+            runCurrent()
+            assertEquals(GroupSyncIndicator.Delayed, indicator())
+
+            second.cancel()
+            backgroundScope.launch { status.runReads(ALICE) { recovery() } }
+            runCurrent()
+            assertEquals(GroupSyncIndicator.Delayed, indicator())
+        }
+
+    /** A read from before the listener restart cannot republish facts for the same account. */
+    @Test
+    fun lateReadAfterRuntimeResetIsDropped() =
+        runTest {
+            val oldRead = CompletableDeferred<AccountRecoveryStatusFfi>()
+            val first = backgroundScope.launch { status.runReads(ALICE) { oldRead.await() } }
+            runCurrent()
+
+            status.resetRuntime()
+            backgroundScope.launch { status.runReads(ALICE) { recovery() } }
+            runCurrent()
+            oldRead.complete(recovery(notices = listOf(notice(GROUP))))
+            runCurrent()
+
+            first.cancel()
+            assertNull(indicator())
         }
 
     /** The presentation clock moves at the debounce deadline, so catching up appears without another event. */
@@ -212,7 +233,7 @@ class GroupSyncStatusTest {
     fun clockAdvancesAtTheNextDeadline() =
         runTest {
             val timed = GroupSyncStatus(clock = { testScheduler.currentTime })
-            backgroundScope.launch { timed.runReads(ALICE, generation = 0) { recovery(catchingUp = listOf(GROUP)) } }
+            backgroundScope.launch { timed.runReads(ALICE) { recovery(catchingUp = listOf(GROUP)) } }
             backgroundScope.launch { timed.runClock() }
             runCurrent()
             assertNull(timed.rowIndicator(ALICE, GROUP, unrecoverable = false))

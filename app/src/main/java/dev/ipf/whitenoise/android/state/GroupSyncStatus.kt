@@ -122,8 +122,9 @@ internal class GroupSyncStatus(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val lock = Any()
-    private var boundGeneration: Int? = null
-    private var readAccount: String? = null
+    private class ReadOwner(val accountRef: String)
+
+    private var readOwner: ReadOwner? = null
     private val readRequests = MutableStateFlow(0L)
     private val changes = MutableStateFlow(0L)
 
@@ -183,21 +184,30 @@ internal class GroupSyncStatus(
         }
     }
 
+    /** Clears facts after the previous runtime listener has drained, before restarting it. */
+    fun resetRuntime() {
+        synchronized(lock) {
+            readOwner = null
+            facts = emptyMap()
+        }
+        changes.update { it + 1 }
+    }
+
     /**
      * Reads [accountRef]'s recovery status now, again on each change event, every [GROUP_SYNC_REREAD_MS] while a
-     * group is catching up, and [GROUP_SYNC_READ_RETRY_MS] after a failure. Runs until cancelled. A new [generation]
-     * drops every fact from the previous runtime. A failed read hides catching-up but keeps notices.
+     * group is catching up, and [GROUP_SYNC_READ_RETRY_MS] after a failure. A failed read hides catching-up but
+     * keeps notices.
      */
     suspend fun runReads(
         accountRef: String,
-        generation: Int,
         read: suspend () -> AccountRecoveryStatusFfi,
     ) {
-        bind(accountRef, generation)
+        val owner = ReadOwner(accountRef)
+        synchronized(lock) { readOwner = owner }
         while (true) {
             val request = readRequests.value
             val status = runCatchingCancellable { read() }.getOrNull()
-            applyRead(accountRef, status)
+            applyRead(owner, status)
             val wait =
                 when {
                     status == null -> GROUP_SYNC_READ_RETRY_MS
@@ -227,25 +237,12 @@ internal class GroupSyncStatus(
         }
     }
 
-    private fun bind(
-        accountRef: String,
-        generation: Int,
-    ) {
-        synchronized(lock) {
-            // The first bind keeps what the event loop took before the app was first visible.
-            if (boundGeneration != null && boundGeneration != generation) facts = emptyMap()
-            boundGeneration = generation
-            readAccount = accountRef
-        }
-        changes.update { it + 1 }
-    }
-
-    internal fun applyRead(
-        accountRef: String,
+    private fun applyRead(
+        owner: ReadOwner,
         status: AccountRecoveryStatusFfi?,
     ) {
         val at = clock()
-        update(accountRef, onlyForReadAccount = true) { facts ->
+        update(owner.accountRef, owner) { facts ->
             // A start from a read that is no longer trusted would skip the debounce for a new catch-up.
             val trusted = facts.readAt != null && at - facts.readAt < GROUP_SYNC_READ_TRUST_MS
             val since = if (trusted) facts.catchingUpSince else emptyMap()
@@ -266,18 +263,17 @@ internal class GroupSyncStatus(
     }
 
     private fun requestRead(accountRef: String) {
-        val current = synchronized(lock) { readAccount == accountRef }
+        val current = synchronized(lock) { readOwner?.accountRef == accountRef }
         if (current) readRequests.update { it + 1 }
     }
 
     private fun update(
         accountRef: String,
-        onlyForReadAccount: Boolean = false,
+        owner: ReadOwner? = null,
         change: (GroupSyncFacts) -> GroupSyncFacts,
     ) {
         synchronized(lock) {
-            // A read that finishes after an account switch must not land on the new account's view.
-            if (onlyForReadAccount && readAccount != accountRef) return
+            if (owner != null && readOwner !== owner) return
             val before = facts[accountRef] ?: GroupSyncFacts()
             val after = change(before)
             if (after == before) return

@@ -25,7 +25,7 @@ internal fun GroupSyncStatusHost(appState: WhiteNoiseAppState) {
         val account = accountRef ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch { owner.runClock() }
-            owner.runReads(account, generation) { appState.marmotIo { accountRecoveryStatus(account) } }
+            owner.runReads(account) { appState.marmotIo { accountRecoveryStatus(account) } }
         }
     }
 }

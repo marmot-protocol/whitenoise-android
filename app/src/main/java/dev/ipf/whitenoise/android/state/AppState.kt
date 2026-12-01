@@ -2717,7 +2717,7 @@ class WhiteNoiseAppState private constructor(
                     oldConversations.forEach { it.closeLiveSubscriptionsForAccountTeardown(accountRef) }
                 },
             )
-        }
+        }.also { groupSyncStatus.resetRuntime() }
 
     /** Restores account and notification state after a wipe fails before commit. */
     private suspend fun restoreAfterFailedDestructiveAccountWipe(
