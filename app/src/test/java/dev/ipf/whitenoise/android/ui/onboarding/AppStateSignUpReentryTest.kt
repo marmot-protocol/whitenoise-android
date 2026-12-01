@@ -3,8 +3,11 @@ package dev.ipf.whitenoise.android.ui.onboarding
 import android.content.Context
 import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
@@ -15,6 +18,7 @@ import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
@@ -27,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -238,6 +243,52 @@ class AppStateSignUpReentryTest {
         assertEquals(0, f.readinessReads.get())
     }
 
+    /** Back from a personal invite's Sign in returns to Welcome and never creates the suggested account. */
+    @Test
+    fun cancelledPersonalInviteNeverStartsFirstRunSetup() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
+        val invite = mutableStateOf(true)
+        composeRule.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, invite.value) { invite.value = false } } }
+        composeRule.waitForIdle()
+        assertFalse(f.app.firstRunChats.autoStartAvailable)
+        composeRule.runOnIdle { invite.value = false }
+        settle()
+        assertEquals(0, f.creations.get())
+        assertFalse(f.app.firstRunChats.started)
+        assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
+    }
+
+    /** Recreating first-run Chats' Sign in page after a failed setup creates nothing; only Retry would. */
+    @Test
+    fun restoredSignInPageNeverStartsFirstRunSetup() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        val setup = f.app.firstRunChats
+        runBlocking {
+            setup.prepare(freshInstall = true) { "Quiet Otter" }
+            assertTrue(setup.takeAutoStart())
+            assertFalse(setup.connect { error("Offline") })
+        }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, false) {} } }
+        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_or_restore)).performClick()
+        composeRule.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+        settle()
+        assertEquals(0, f.creations.get())
+        assertFalse(setup.connecting)
+        assertTrue(setup.failed)
+    }
+
+    /** Gives a wrongly started creation time to reach the native double before a negative assertion. */
+    private fun settle() {
+        repeat(SETTLE_ROUNDS) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            Thread.sleep(10)
+        }
+    }
+
     /** The real adapter over a native double whose setup readiness each test scripts. */
     private inner class SetupWaitFixture(
         private val readiness: () -> AccountSetupReadinessFfi,
@@ -358,3 +409,5 @@ class AppStateSignUpReentryTest {
         }
     }
 }
+
+private const val SETTLE_ROUNDS = 20

@@ -113,12 +113,14 @@ private fun WelcomeChatsWithInvite(
     val currentCanShareInvite by rememberUpdatedState(canShareInvite)
     var shareJob by remember(accountRef, runtimeGeneration) { mutableStateOf<Job?>(null) }
 
+    /** True while the same account, runtime and share permission that composed this welcome still apply. */
     fun isCurrent(): Boolean = welcomeIsCurrent(appState, accountRef, runtimeGeneration) && currentCanShareInvite()
 
     LaunchedEffect(canShareInvite()) {
         if (!currentCanShareInvite()) shareJob?.cancel()
     }
 
+    /** Runs a welcome action; Invite shares at most once at a time and only while the welcome is current. */
     fun run(
         action: WelcomeAction,
         origin: Rect?,

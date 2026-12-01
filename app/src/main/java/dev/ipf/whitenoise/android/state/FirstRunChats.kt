@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val STARTED = "first_run_chats_started"
+private const val AUTO_START_USED = "first_run_chats_auto_start_used"
 
 /** Holds the install-local name until first-run setup has published it as a new identity. */
 internal class FirstRunChats(
@@ -48,6 +49,13 @@ internal class FirstRunChats(
 
     /** True once setup has begun publishing the name, including after a cold start that restores it. */
     var started by mutableStateOf(false)
+        private set
+
+    /**
+     * True until this install has made its one automatic start. A failure, a Sign in choice or a Welcome shown for a
+     * personal invite spends it too, so afterwards only Retry creates the account, including after process death.
+     */
+    var autoStartAvailable by mutableStateOf(!preferences.getBoolean(AUTO_START_USED, false))
         private set
 
     /**
@@ -85,8 +93,41 @@ internal class FirstRunChats(
     ) {
         if (preferences.getBoolean(COMPLETE, false) || nickname != null) return
         val saved = preferences.getString(NICKNAME, null)
-        if (freshInstall || saved != null) updateNickname(saved ?: suggestNickname())
-        if (saved != null) started = preferences.getBoolean(STARTED, false)
+        if (saved != null) {
+            updateNickname(saved)
+            started = preferences.getBoolean(STARTED, false)
+            // An attempt that a cold start finds without an account ended without one, so offer Retry.
+            failed = started
+        } else if (freshInstall) {
+            // Without a suggested name the install falls back to Welcome instead of failing startup.
+            suggestedOrNull(suggestNickname)?.let(::updateNickname)
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // Any native failure only skips the suggestion.
+    private suspend fun suggestedOrNull(suggest: suspend () -> String): String? =
+        try {
+            suggest()
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            null
+        }
+
+    /**
+     * Returns true once per install, when first-run Chats may create the account without a tap. [connect] saves the
+     * spent start with the attempt, so a process that ends before the attempt begins starts again on the next launch.
+     */
+    fun takeAutoStart(): Boolean {
+        if (nickname == null || !autoStartAvailable) return false
+        autoStartAvailable = false
+        return true
+    }
+
+    /** Spends the automatic start without creating; a Welcome shown for a personal invite leaves creation to it. */
+    fun declineAutoStart() {
+        if (!autoStartAvailable) return
+        preferences.edit().putBoolean(AUTO_START_USED, true).apply()
+        autoStartAvailable = false
     }
 
     /** Saves a suggested nickname while first-run entry has not completed. */
@@ -121,10 +162,9 @@ internal class FirstRunChats(
         createdName = name
     }
 
-    /** A deliberate sign-in supersedes a setup attempt that has not created its identity. */
+    /** A deliberate Sign in choice leaves account creation to Retry, even if it comes back. */
     fun enteringSignIn() {
-        preferences.edit().remove(STARTED).apply()
-        started = false
+        declineAutoStart()
     }
 
     /** An existing or newly activated profile ends install-only entry for this device. */
@@ -134,6 +174,7 @@ internal class FirstRunChats(
                 .edit()
                 .remove(NICKNAME)
                 .remove(STARTED)
+                .remove(AUTO_START_USED)
                 .putBoolean(COMPLETE, true)
                 .apply()
         }
@@ -153,9 +194,16 @@ internal class FirstRunChats(
         connecting = true
         started = true
         failed = false
+        autoStartAvailable = false
         return try {
             withContext(Dispatchers.IO) {
-                check(preferences.edit().putBoolean(STARTED, true).commit()) { "Could not save first-run setup" }
+                val saved =
+                    preferences
+                        .edit()
+                        .putBoolean(STARTED, true)
+                        .putBoolean(AUTO_START_USED, true)
+                        .commit()
+                check(saved) { "Could not save first-run setup" }
             }
             recordCreated(create(name).label, name)
             complete()

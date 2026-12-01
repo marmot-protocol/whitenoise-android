@@ -150,6 +150,7 @@ private fun WelcomeSearch(onOpen: (Rect?) -> Unit) {
     }
 }
 
+/** One welcome action as a settings link row with its icon. */
 private fun SettingsGroupScope.welcomeRow(
     action: WelcomeAction,
     onAction: (WelcomeAction, Rect?) -> Unit,

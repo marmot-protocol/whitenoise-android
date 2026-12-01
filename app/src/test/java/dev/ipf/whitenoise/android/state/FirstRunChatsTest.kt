@@ -133,19 +133,76 @@ class FirstRunChatsTest {
             assertFalse(second.connecting)
         }
 
+    /** After a failure, Sign in and a cold restart keep the attempt visible as Retry and never start it again. */
     @Test
-    fun signInBeforeCreationClearsTheStartedSetup() =
+    fun signInAfterAFailureKeepsRetryAcrossRestart() =
         runTest {
             val first = FirstRunChats(preferences)
             first.prepare(freshInstall = true) { "Apricot Heron" }
+            assertTrue(first.takeAutoStart())
             assertFalse(first.connect { error("Offline") })
             first.enteringSignIn()
-            assertFalse(first.started)
+            assertTrue(first.started)
 
             val reopened = FirstRunChats(preferences)
             reopened.prepare(freshInstall = false) { error("Expected the saved name") }
             assertEquals("Apricot Heron", reopened.nickname)
-            assertFalse(reopened.started)
+            assertTrue(reopened.started)
+            assertTrue(reopened.failed)
+            assertFalse(reopened.takeAutoStart())
+        }
+
+    /** Recomposing first-run Chats, including after Activity recreation or process death, never starts it again. */
+    @Test
+    fun theAutomaticStartRunsOncePerInstall() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            assertFalse(first.takeAutoStart())
+            first.prepare(freshInstall = true) { "Amber Finch" }
+            assertTrue(first.takeAutoStart())
+            assertFalse(first.takeAutoStart())
+
+            // Nothing was attempted before the process ended, so the next launch still starts automatically.
+            val beforeAttempt = FirstRunChats(preferences)
+            beforeAttempt.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertFalse(beforeAttempt.failed)
+            assertTrue(beforeAttempt.takeAutoStart())
+            val entered = CompletableDeferred<Unit>()
+            val attempt = launch { beforeAttempt.connect { entered.complete(Unit).let { awaitCancellation() } } }
+            entered.await()
+            attempt.cancelAndJoin()
+
+            // An attempt cut off without an account comes back as Retry rather than claiming the account is ready.
+            val reopened = FirstRunChats(preferences)
+            reopened.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertTrue(reopened.started)
+            assertTrue(reopened.failed)
+            assertFalse(reopened.takeAutoStart())
+        }
+
+    @Test
+    fun signInAndPersonalInviteSpendTheAutomaticStart() =
+        runTest {
+            val signIn = FirstRunChats(preferences)
+            signIn.prepare(freshInstall = true) { "Cedar Wren" }
+            signIn.enteringSignIn()
+            assertFalse(signIn.takeAutoStart())
+            assertFalse(FirstRunChats(preferences).autoStartAvailable)
+
+            preferences.edit().clear().commit()
+            val invite = FirstRunChats(preferences)
+            invite.prepare(freshInstall = true) { "Cedar Wren" }
+            invite.declineAutoStart()
+            assertFalse(invite.takeAutoStart())
+            assertFalse(FirstRunChats(preferences).autoStartAvailable)
+        }
+
+    @Test
+    fun aFailedSuggestionFallsBackToWelcome() =
+        runTest {
+            val setup = FirstRunChats(preferences)
+            setup.prepare(freshInstall = true) { error("Native pseudonym failure") }
+            assertNull(setup.nickname)
         }
 
     /** Clear storage after an update removes the runtime directory, so first launch counts as fresh again. */

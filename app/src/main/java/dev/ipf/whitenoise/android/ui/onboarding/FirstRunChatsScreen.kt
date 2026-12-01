@@ -26,9 +26,9 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 private enum class FirstRunPage { Chats, SignIn }
 
 /**
- * A fresh install creates its account with the suggested name as soon as Chats appears, with no confirmation and no
- * progress indicator. Every welcome action is available at once: one tapped before the account exists runs when Chats
- * opens. Only a failed creation shows its error, with Retry and Sign in or restore.
+ * A fresh install creates its account with the suggested name the first time Chats appears, with no confirmation and no
+ * progress indicator; after that only Retry creates it. Every welcome action is available at once: one tapped before
+ * the account exists runs when Chats opens. Only a failed creation shows its error, with Retry and Sign in or restore.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -38,7 +38,7 @@ internal fun FirstRunChatsScreen(
 ) {
     val setup = appState.firstRunChats
     var page by rememberSaveable { mutableStateOf(FirstRunPage.Chats) }
-    LaunchedEffect(Unit) { appState.startFirstRunSetup() }
+    LaunchedEffect(Unit) { if (setup.takeAutoStart()) appState.startFirstRunSetup() }
     BackHandler(enabled = page != FirstRunPage.Chats) { page = FirstRunPage.Chats }
     when (page) {
         FirstRunPage.Chats ->

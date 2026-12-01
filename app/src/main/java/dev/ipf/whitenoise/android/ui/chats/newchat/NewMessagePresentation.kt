@@ -76,6 +76,7 @@ internal data class NewMessageActions(
 internal class NewMessageSearchFocus(
     private var pending: Boolean,
 ) {
+    /** Returns true the first time only, so search is focused once per launch. */
     fun take(): Boolean = pending.also { pending = false }
 }
 

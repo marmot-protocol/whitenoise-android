@@ -47,11 +47,17 @@ internal fun OnboardingRoute(
     onSetupCancelled: () -> Unit,
 ) {
     val firstRun = appState.firstRunChats
-    // Once shown, first-run Chats keeps its own Sign In page after enteringSignIn() clears STARTED.
+    // Once shown, first-run Chats keeps its own Sign In page, including one chosen before any attempt started.
     var shownFirstRun by rememberSaveable { mutableStateOf(false) }
     val nickname =
-        firstRunNicknameForEntry(firstRun.nickname, firstRun.started || shownFirstRun, openedFromPersonalInvite)
+        firstRunNicknameForEntry(
+            nickname = firstRun.nickname,
+            setupStarted = firstRun.started || shownFirstRun,
+            canAutoStart = firstRun.autoStartAvailable,
+            openedFromPersonalInvite = openedFromPersonalInvite,
+        )
     if (nickname == null) {
+        if (openedFromPersonalInvite && firstRun.nickname != null) LaunchedEffect(Unit) { firstRun.declineAutoStart() }
         OnboardingScreen(appState, onSetupCancelled = onSetupCancelled)
     } else {
         SideEffect { shownFirstRun = true }
@@ -59,12 +65,16 @@ internal fun OnboardingRoute(
     }
 }
 
-/** A received invite opens Welcome unless first-run setup has already started publishing the suggested name. */
+/**
+ * First-run Chats opens for a setup already under way, or for the install's one automatic start when no personal
+ * invite asked for Welcome. Otherwise, such as after Back from an invite or from account setup, Welcome opens.
+ */
 internal fun firstRunNicknameForEntry(
     nickname: String?,
     setupStarted: Boolean,
+    canAutoStart: Boolean,
     openedFromPersonalInvite: Boolean,
-): String? = nickname.takeUnless { openedFromPersonalInvite && !setupStarted }
+): String? = nickname.takeIf { setupStarted || (canAutoStart && !openedFromPersonalInvite) }
 
 /** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
 @Composable
