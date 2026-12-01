@@ -141,21 +141,22 @@ class FreshSweepCoverageTest {
                 tracking.contains("val badgeUi = badge.value.uiState(initialTimelineAnchored)") &&
                 tracking.contains("if (!badgeUi.reconciled) return@LaunchedEffect"),
         )
+    }
+
+    /** The unread mention ids rebind to the visible controller, chat and account, and reuse the detection cache. */
+    @Test
+    fun conversationUnreadMentionsRebindToTheVisibleController() {
         val mentions =
             source("ui/conversation/ConversationUnreadMentionJump.kt")
                 .functionBody("rememberConversationUnreadMentions")
                 .replace(Regex("\\s+"), " ")
+        val cacheKeys = "remember(controller, chat.id, selfAccountIdHex)"
+        assertTrue("val mentionDetectionCache = $cacheKeys { MentionDetectionCache() }" in mentions)
         assertTrue(
-            mentions.contains(
-                "val mentionDetectionCache = remember(controller, chat.id, selfAccountIdHex) { MentionDetectionCache() }",
-            ),
+            "val unreadMentionMessageIdsState = remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache)"
+                in mentions,
         )
-        assertTrue(
-            mentions.contains(
-                "val unreadMentionMessageIdsState = remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache)",
-            ),
-        )
-        assertTrue(mentions.contains("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)"))
+        assertTrue("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)" in mentions)
     }
 
     @Test
