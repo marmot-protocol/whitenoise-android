@@ -51,7 +51,7 @@ internal fun GestureSettingsScreen(
 
 /** The stateless settings body exposes the currently effective default and physical-direction choices. */
 @Composable
-@Suppress("LongMethod") // Bounded settings groups and their choice dialog.
+@Suppress("LongMethod", "LongParameterList") // Stateless settings groups and their choice dialog.
 internal fun GestureSettingsContent(
     state: SwipePreferenceState,
     onChange: (SwipeBinding, SwipeAction) -> Unit,

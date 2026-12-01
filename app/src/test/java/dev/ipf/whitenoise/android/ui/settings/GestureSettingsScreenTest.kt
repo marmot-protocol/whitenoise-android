@@ -102,7 +102,11 @@ class GestureSettingsScreenTest {
                 )
             }
         }
-        rule.onNodeWithTag("gestures.flip_to_show_qr").performScrollTo().assertIsOff().performClick()
+        val toggleTag = "gestures.flip_to_show_qr"
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(toggleTag))
+        rule.onNodeWithTag(toggleTag).assertIsOff()
+        rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_flip_available.png")
+        rule.onNodeWithTag(toggleTag).performClick()
         assertEquals(true, enabled)
     }
 
@@ -120,9 +124,11 @@ class GestureSettingsScreenTest {
                 )
             }
         }
-        rule.onNodeWithTag("gestures.flip_to_show_qr").performScrollTo().assertIsNotEnabled().assertIsOff()
+        val toggleTag = "gestures.flip_to_show_qr"
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(toggleTag))
+        rule.onNodeWithTag(toggleTag).assertIsNotEnabled().assertIsOff()
         rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_flip_unavailable.png")
-        rule.onNodeWithTag("gestures.flip_to_show_qr").performClick()
+        rule.onNodeWithTag(toggleTag).performClick()
         assertEquals(0, changes)
     }
 

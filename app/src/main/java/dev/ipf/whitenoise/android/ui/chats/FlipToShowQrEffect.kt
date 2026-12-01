@@ -28,27 +28,28 @@ internal fun Context.hasFlipToShowQrSensor(): Boolean =
 @Composable
 @Suppress("FunctionNaming")
 internal fun FlipToShowQrEffect(
-    active: Boolean,
     appState: WhiteNoiseAppState,
     onFlip: (() -> Unit)?,
+    active: () -> Boolean,
 ) {
     FlipToShowQrListener(
-        active = active && appState.swipePreferences.state.flipToShowQr && appState.pendingProfileNpub == null,
-        owner = appState.activeAccountRef to appState.runtimeGeneration,
+        active = {
+            appState.swipePreferences.state.flipToShowQr && !appState.appLock.screenVisible && active()
+        },
+        owner = { appState.activeAccountRef to appState.runtimeGeneration },
         onFlip = onFlip,
     )
 }
 
 /**
- * Listens for the forward flip only while [active] and the host is resumed and focused. Any change of these inputs or of [owner]
- * unregisters the listener and drops the candidate, so a new registration must see an upright pose before it can open
- * the QR again. Samples stay in memory and are never stored.
+ * The host must be [active], resumed and focused to listen for a forward flip. Losing eligibility or changing [owner]
+ * drops the candidate. A new registration must see an upright pose before it can open the QR. Samples stay in memory.
  */
 @Composable
 @Suppress("FunctionNaming")
 internal fun FlipToShowQrListener(
-    active: Boolean,
-    owner: Any?,
+    active: () -> Boolean,
+    owner: () -> Any?,
     onFlip: (() -> Unit)?,
 ) {
     val context = LocalContext.current
@@ -57,10 +58,12 @@ internal fun FlipToShowQrListener(
     // The notification shade and system dialogs take window focus without pausing the activity.
     val window = LocalWindowInfo.current
     val focused = window.isWindowFocused
-    val listening = active && resumed && focused && onFlip != null
+    val listening = active() && resumed && focused && onFlip != null
+    val registeredOwner = owner()
     val currentOnFlip by rememberUpdatedState(onFlip)
-    val currentActive by rememberUpdatedState(listening)
-    DisposableEffect(listening, owner, context, lifecycle, window) {
+    val currentActive by rememberUpdatedState(active)
+    val currentOwner by rememberUpdatedState(owner)
+    DisposableEffect(listening, registeredOwner, context, lifecycle, window) {
         val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val gravity = sensors?.getDefaultSensor(Sensor.TYPE_GRAVITY)
         if (!listening || sensors == null || gravity == null) return@DisposableEffect onDispose {}
@@ -69,13 +72,18 @@ internal fun FlipToShowQrListener(
         val listener =
             object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
-                    // Focus can drop before the next frame re-keys this effect; a covered screen drops the candidate.
-                    if (!window.isWindowFocused) return classifier.reset()
+                    // Shell state and focus can change before recomposition replaces this listener.
+                    if (!window.isWindowFocused ||
+                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                        !currentActive() ||
+                        registeredOwner != currentOwner()
+                    ) {
+                        classifier.reset()
+                        return
+                    }
                     val values = event.values
                     if (!classifier.onSample(event.timestamp, values[0], values[1], values[2])) return
-                    val unlocked = keyguard?.isKeyguardLocked != true
-                    val stillResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    if (currentActive && unlocked && stillResumed) currentOnFlip?.invoke()
+                    if (keyguard?.isKeyguardLocked != true) currentOnFlip?.invoke()
                 }
 
                 override fun onAccuracyChanged(

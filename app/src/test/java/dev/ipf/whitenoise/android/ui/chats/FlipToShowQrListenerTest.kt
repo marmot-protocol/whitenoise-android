@@ -54,7 +54,7 @@ class FlipToShowQrListenerTest {
         host.registry.currentState = Lifecycle.State.RESUMED
         rule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides host, LocalWindowInfo provides window) {
-                FlipToShowQrListener(active = active, owner = owner, onFlip = { opens++ })
+                FlipToShowQrListener(active = { active }, owner = { owner }, onFlip = { opens++ })
             }
         }
         rule.waitForIdle()
@@ -94,6 +94,35 @@ class FlipToShowQrListenerTest {
         assertFalse(listening())
         // Back to Chats while still inverted: the new registration ignores the held pose.
         rule.runOnIdle { host.registry.currentState = Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        hold(180f, 800)
+        assertEquals(0, opens)
+        flip()
+        assertEquals(1, opens)
+    }
+
+    @Test fun aQuickSwitchDropsTheFlipBeforeTheNextFrame() {
+        hold(20f, 300)
+        tilt(20f, 180f, 480)
+        val delivered =
+            rule.runOnIdle {
+                active = false // The shell closes its Chats gate as soon as the switch starts.
+                repeat(10) { sendNow(180f) }
+                opens
+            }
+        assertEquals(0, delivered)
+    }
+
+    @Test fun anOwnerChangeDropsTheFlipBeforeTheNextFrame() {
+        hold(20f, 300)
+        tilt(20f, 180f, 480)
+        val delivered =
+            rule.runOnIdle {
+                owner = "bob"
+                repeat(10) { sendNow(180f) }
+                opens
+            }
+        assertEquals(0, delivered)
         rule.waitForIdle()
         hold(180f, 800)
         assertEquals(0, opens)

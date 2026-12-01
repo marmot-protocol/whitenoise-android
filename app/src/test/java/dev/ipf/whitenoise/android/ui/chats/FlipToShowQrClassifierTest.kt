@@ -48,18 +48,35 @@ class FlipToShowQrClassifierTest {
 
     @Test fun sidewaysTurnIntoUpsideDownNeverFires() {
         // Rolling onto the side and over keeps the y–z pitch meaningless; the sideways limit rejects it.
-        val trace = Trace().hold(10f, 300).turn(10f, 10f, 300, rollTo = 90f).rollTurn(90f, 180f, 10f, 300).hold(180f, 800)
+        val trace =
+            Trace()
+                .hold(10f, 300)
+                .turn(10f, 10f, 300, rollTo = 90f)
+                .rollTurn(90f, 180f, 10f, 300)
+                .hold(180f, 800)
         assertTrue(trace.fireTimes().isEmpty())
     }
 
     @Test fun shakingWalkingAndHandlingNeverFire() {
-        val shake = Trace(noiseDegrees = 4f).oscillate(center = 30f, amplitude = 35f, periodMillis = 300, durationMillis = 3_000)
-        val walk = Trace(noiseDegrees = 2f).oscillate(center = 20f, amplitude = 8f, periodMillis = 550, durationMillis = 5_000, roll = 6f)
+        val shake =
+            Trace(noiseDegrees = 4f)
+                .oscillate(center = 30f, amplitude = 35f, periodMillis = 300, durationMillis = 3_000)
+        val walk =
+            Trace(noiseDegrees = 2f)
+                .oscillate(center = 20f, amplitude = 8f, periodMillis = 550, durationMillis = 5_000, roll = 6f)
         val pickUp = Trace().hold(90f, 500).turn(90f, 30f, 600).hold(30f, 800)
         val putDownFaceUp = Trace().hold(30f, 500).turn(30f, 90f, 500).hold(90f, 1_500)
         // Laying it face down by tipping forward passes inverted without holding still there.
         val putDownFaceDown = Trace().hold(30f, 500).turn(30f, 270f, 1_200).hold(270f, 1_500)
-        for ((name, trace) in listOf("shake" to shake, "walk" to walk, "pick up" to pickUp, "face up" to putDownFaceUp, "face down" to putDownFaceDown)) {
+        val handling =
+            listOf(
+                "shake" to shake,
+                "walk" to walk,
+                "pick up" to pickUp,
+                "face up" to putDownFaceUp,
+                "face down" to putDownFaceDown,
+            )
+        for ((name, trace) in handling) {
             assertTrue(name, trace.fireTimes().isEmpty())
         }
     }
@@ -72,19 +89,35 @@ class FlipToShowQrClassifierTest {
             assertTrue("$degreesPerSecond°/s", trace.fireTimes().isEmpty())
         }
         // Slowing to 35°/s through the inverted range is still a turn, not a hold.
-        val slowing = Trace().hold(20f, 300).turn(20f, 148f, 1_280).turn(148f, 155f, 200).turn(155f, 270f, 1_000)
+        val slowing =
+            Trace()
+                .hold(20f, 300)
+                .turn(20f, 148f, 1_280)
+                .turn(148f, 155f, 200)
+                .turn(155f, 270f, 1_000)
         assertTrue("slowing", slowing.fireTimes().isEmpty())
     }
 
     @Test fun theTurnDeadlineAppliesToTheFirstInvertedSample() {
-        fun reachInvertedAfter(millis: Long) = Trace().hold(20f, 300).turn(20f, 60f, 160).turn(60f, 140f, millis).hold(150f, 600)
+        fun reachInvertedAfter(millis: Long) =
+            Trace()
+                .hold(20f, 300)
+                .turn(20f, 60f, 160)
+                .turn(60f, 140f, millis)
+                .hold(150f, 600)
         assertEquals("1,440 ms", 1, reachInvertedAfter(1_400).fireTimes().size)
         assertTrue("1,520 ms", reachInvertedAfter(1_480).fireTimes().isEmpty())
     }
 
     @Test fun startingInvertedNeedsUprightBeforeAFlipCounts() {
         assertTrue(Trace().hold(180f, 2_000).fireTimes().isEmpty())
-        val rearmed = Trace().hold(180f, 1_000).turn(180f, 30f, 600).hold(30f, 300).turn(30f, 180f, 500).hold(180f, 400)
+        val rearmed =
+            Trace()
+                .hold(180f, 1_000)
+                .turn(180f, 30f, 600)
+                .hold(30f, 300)
+                .turn(30f, 180f, 500)
+                .hold(180f, 400)
         assertEquals(1, rearmed.fireTimes().size)
     }
 
@@ -98,21 +131,45 @@ class FlipToShowQrClassifierTest {
                 .turn(100f, 180f, 300)
                 .hold(180f, 600)
         assertEquals(1, trace.fireTimes().size)
-        val again = trace.turn(180f, 20f, 500).hold(20f, 300).turn(20f, 180f, 500).hold(180f, 600)
+        val again =
+            trace
+                .turn(180f, 20f, 500)
+                .hold(20f, 300)
+                .turn(20f, 180f, 500)
+                .hold(180f, 600)
         assertEquals(2, again.fireTimes().size)
     }
 
     @Test fun tooSlowTooShortOrInterruptedAttemptsDoNotFire() {
         val slow = Trace().hold(20f, 300).turn(20f, 180f, 3_500).hold(180f, 800)
-        val brief = Trace().hold(20f, 300).turn(20f, 180f, 400).hold(180f, 120).turn(180f, 30f, 400).hold(30f, 400)
-        val gap = Trace().hold(20f, 300).turn(20f, 100f, 250).skip(400).turn(100f, 180f, 250).hold(180f, 800)
+        val brief =
+            Trace()
+                .hold(20f, 300)
+                .turn(20f, 180f, 400)
+                .hold(180f, 120)
+                .turn(180f, 30f, 400)
+                .hold(30f, 400)
+        val gap =
+            Trace()
+                .hold(20f, 300)
+                .turn(20f, 100f, 250)
+                .skip(400)
+                .turn(100f, 180f, 250)
+                .hold(180f, 800)
         val overshoot = Trace().hold(20f, 300).turn(20f, 240f, 600).hold(240f, 800)
         assertTrue("slow", slow.fireTimes().isEmpty())
         assertTrue("brief", brief.fireTimes().isEmpty())
         assertTrue("gap", gap.fireTimes().isEmpty())
         assertTrue("overshoot", overshoot.fireTimes().isEmpty())
         // An instant jump from upright to inverted has no observable direction.
-        assertTrue("jump", Trace().hold(20f, 300).hold(180f, 800).fireTimes().isEmpty())
+        assertTrue(
+            "jump",
+            Trace()
+                .hold(20f, 300)
+                .hold(180f, 800)
+                .fireTimes()
+                .isEmpty(),
+        )
     }
 
     @Test fun resetDropsAHalfFinishedFlip() {
@@ -152,7 +209,6 @@ class FlipToShowQrClassifierTest {
         val samples = mutableListOf<Sample>()
         private var now = startMillis
         private var lastPitch = 0f
-        private var lastRoll = 0f
         val endMillis get() = now - STEP
 
         fun hold(
@@ -236,7 +292,6 @@ class FlipToShowQrClassifierTest {
                     pitch = pitch,
                 )
             lastPitch = pitch
-            lastRoll = roll
             now += STEP
         }
 

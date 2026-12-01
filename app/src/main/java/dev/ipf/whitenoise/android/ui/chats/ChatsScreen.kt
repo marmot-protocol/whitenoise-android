@@ -1318,11 +1318,13 @@ internal fun ChatsScreen(
             pendingBulkDelete != null ||
             pendingLeaveAndDelete != null ||
             accountSheets.isOpen
-    val listUnobstructed = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
-    if (listUnobstructed) diagnosticsPrompt()
-    val canFlip = listUnobstructed && !folderManagerOpen && !selectionMode && !searchOpen && pendingAbandonment == null
-    FlipToShowQrEffect(canFlip && chatsActive(), appState, onFlipToShowQr)
 
+    fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
+    if (listUnobstructed()) diagnosticsPrompt()
+    FlipToShowQrEffect(appState, onFlipToShowQr) {
+        val noListAction = !folderManagerOpen && selectedChatIds.isEmpty() && pendingAbandonment == null
+        noListAction && listUnobstructed() && !searchOpen && chatsActive()
+    }
     val returnedSearchSelection = rememberReturnedSearchSelection(searchViewport?.selection)
     globalSearchReturnFocusExpiryEffect(
         owner = searchViewport?.selection,
