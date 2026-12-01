@@ -65,6 +65,7 @@ class ForwardMessageSheetCoverageTest {
         assertFalse("the old raw preview must stay removed", "forwardPreviewText" in source)
     }
 
+    /** The picker observes loading, errors and member snapshots, and each destination row exports its selection. */
     @Test
     fun pickerObservesLoadingErrorsAndSelectionAccessibility() {
         val source = forwardPickerSource().readText()
@@ -79,11 +80,11 @@ class ForwardMessageSheetCoverageTest {
         assertTrue("remember(dataSource.targets, dataSource.targetsRevision, originGroupIdHex)" in content)
         assertTrue("ErrorContent(" in targetList && "InlineErrorBanner(" in targetList)
         assertTrue("onRetry = retryLoad" in targetList)
-        assertTrue("ChatRow(" in targetRow && "selectionMode = true" in targetRow)
-        assertTrue("selected = selected" in targetRow)
+        // Forward draws the share picker's person row, which exports the selected state on the row itself.
+        assertTrue("ShareTargetRow(" in targetRow && "selected = selected" in targetRow)
         assertTrue(
-            "Modifier.fillMaxWidth().semantics { this.selected = selected }" in
-                sourceFile("ui/chats/ChatRow.kt").readText(),
+            "Modifier.semantics { this.selected = selected }" in
+                sourceFile("ui/share/ShareTargetRow.kt").readText().functionBody("ShareTargetRow"),
         )
     }
 
@@ -95,16 +96,16 @@ class ForwardMessageSheetCoverageTest {
         assertFalse("rememberSaveable" in sheet)
     }
 
-    /** Forwarding delegates presentation to Home with the originating owner, including private nickname resolution. */
+    /** Forward rows resolve titles and avatars through the originating owner, including private nicknames. */
     @Test
     fun forwardingTitlesUseTheDestinationOwnersNameResolution() {
         val body = forwardPickerSource().readText().functionBody("ForwardTargetRow")
 
-        assertTrue("accountRef = ownerAccountRef" in body && "ownerAccountIdHex = ownerAccountIdHex" in body)
+        assertTrue("ownerAccountRef = ownerAccountRef" in body && "selectedAccountIdHex = ownerAccountIdHex" in body)
         val picker = forwardPickerSource().readText()
         assertTrue("val titleOwner = destination.selectedAccountRef" in picker)
         assertTrue("forwardTargetDisplayTitle(it, appState, titleOwner, titleCopy)" in picker)
-        assertTrue("titleOverride = title" in body)
+        assertTrue("title = title" in body)
         val resolver =
             sourceFile("ui/conversation/messages/ForwardTargetPresentation.kt")
                 .readText()

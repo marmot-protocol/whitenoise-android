@@ -1857,7 +1857,6 @@
     <string name="mute_custom_time_title">Saat seç</string>
     <string name="mute_custom_future_error">Gelecekte bir saat seçin.</string>
     <string name="mute_custom_selected">%1$s tarihine kadar sessiz</string>
-    <string name="notify_for">Bildirim</string>
     <string name="ok">Tamam</string>
     <string name="ai_agents">Yapay zeka ajanları</string>
     <string name="ai_agents_clipboard_disclosure">Ajanınıza dokunun, istemini kopyalayın ve oraya yapıştırın. Yalnızca açık anahtarınız paylaşılır.</string>

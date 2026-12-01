@@ -1956,7 +1956,6 @@
     <string name="mute_custom_time_title">Выберите время</string>
     <string name="mute_custom_future_error">Выберите время в будущем.</string>
     <string name="mute_custom_selected">Отключено до %1$s</string>
-    <string name="notify_for">Уведомлять</string>
     <string name="ok">OK</string>
     <string name="ai_agents">ИИ-агенты</string>
     <string name="ai_agents_clipboard_disclosure">Выберите агента, скопируйте его запрос и вставьте его туда. Передаётся только ваш открытый ключ.</string>

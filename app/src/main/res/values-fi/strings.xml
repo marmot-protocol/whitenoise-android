@@ -2085,7 +2085,6 @@
     <string name="mute_custom_time_title">Valitse aika</string>
     <string name="mute_custom_future_error">Valitse tulevaisuudessa oleva aika.</string>
     <string name="mute_custom_selected">Mykistetty %1$s asti</string>
-    <string name="notify_for">Ilmoita</string>
     <string name="ok">OK</string>
     <string name="support">Tuki</string>
     <string name="app_font">Sovelluksen fontti</string>

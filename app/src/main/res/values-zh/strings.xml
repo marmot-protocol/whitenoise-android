@@ -1829,7 +1829,6 @@
     <string name="mute_custom_time_title">选择时间</string>
     <string name="mute_custom_future_error">请选择未来的时间。</string>
     <string name="mute_custom_selected">静音至 %1$s</string>
-    <string name="notify_for">通知</string>
     <string name="ok">确定</string>
     <string name="ai_agents">AI 代理</string>
     <string name="ai_agents_clipboard_disclosure">点按你的代理，复制其提示并粘贴到该代理中。只会分享你的公钥。</string>

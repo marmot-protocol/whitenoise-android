@@ -1875,7 +1875,6 @@
     <string name="mute_custom_time_title">Choisir une heure</string>
     <string name="mute_custom_future_error">Choisissez une heure à venir.</string>
     <string name="mute_custom_selected">En sourdine jusqu\'à %1$s</string>
-    <string name="notify_for">Notifier</string>
     <string name="ok">OK</string>
     <string name="ai_agents">Agents IA</string>
     <string name="ai_agents_clipboard_disclosure">Touchez votre agent, copiez son invite et collez-la dans l’agent. Seule votre clé publique est partagée.</string>

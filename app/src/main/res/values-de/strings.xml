@@ -1868,7 +1868,6 @@
     <string name="mute_custom_time_title">Zeit auswählen</string>
     <string name="mute_custom_future_error">Wähle eine zukünftige Zeit.</string>
     <string name="mute_custom_selected">Stummgeschaltet bis %1$s</string>
-    <string name="notify_for">Benachrichtigung für</string>
     <string name="ok">OK</string>
     <string name="ai_agents">KI-Agenten</string>
     <string name="ai_agents_clipboard_disclosure">Tippe auf deinen Agenten, kopiere seine Anweisung und füge sie dort ein. Nur dein öffentlicher Schlüssel wird geteilt.</string>

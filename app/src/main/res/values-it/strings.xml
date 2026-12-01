@@ -1875,7 +1875,6 @@
     <string name="mute_custom_time_title">Scegli un orario</string>
     <string name="mute_custom_future_error">Scegli un orario futuro.</string>
     <string name="mute_custom_selected">Silenziato fino a %1$s</string>
-    <string name="notify_for">Notifica</string>
     <string name="ok">OK</string>
     <string name="ai_agents">Agenti IA</string>
     <string name="ai_agents_clipboard_disclosure">Tocca il tuo agente, copia il suo prompt e incollalo lì. Viene condivisa solo la tua chiave pubblica.</string>

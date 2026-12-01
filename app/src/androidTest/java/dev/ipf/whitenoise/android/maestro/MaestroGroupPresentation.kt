@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import dev.ipf.whitenoise.android.media.ImageSearchClient
 import dev.ipf.whitenoise.android.media.ImageSearchException
 import dev.ipf.whitenoise.android.media.ImageSearchResult
-import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.ui.chats.ChatLeaveAndDeleteConfirmationDialog
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
@@ -16,7 +15,6 @@ import dev.ipf.whitenoise.android.ui.group.GroupInfoScreen
 import dev.ipf.whitenoise.android.ui.group.GroupRelaySettingsScreen
 import dev.ipf.whitenoise.android.ui.group.ImageSearchSheet
 import dev.ipf.whitenoise.android.ui.group.MuteDurationDialog
-import dev.ipf.whitenoise.android.ui.group.NotifyForDialog
 import dev.ipf.whitenoise.android.ui.group.SoleAdminDeletePicker
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -39,17 +37,6 @@ internal fun MaestroGroupPresentation(fixture: MaestroPresentationFixture) {
                 isDm = false,
                 isAdmin = fixture.scenario.contains("-admin-"),
                 onBack = { fixture.finish("dismiss") },
-            )
-        fixture.scenario.startsWith("group-ui-notify-") ->
-            NotifyForDialog(
-                currentMode = ChatNotifyMode.ALL,
-                onDismiss = { fixture.finish("dismiss") },
-                onSelect = {
-                    val expected =
-                        if (fixture.scenario.endsWith("mentions")) ChatNotifyMode.MENTIONS_ONLY else ChatNotifyMode.ALL
-                    check(it == expected)
-                    fixture.finish("notify-selected")
-                },
             )
         fixture.scenario.startsWith("group-ui-mute-") ->
             MuteDurationDialog(

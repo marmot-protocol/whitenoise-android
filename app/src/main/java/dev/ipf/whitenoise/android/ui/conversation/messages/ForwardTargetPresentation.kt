@@ -46,6 +46,27 @@ internal fun forwardTargetMembersPreview(
         ?.takeIf { it.isNotBlank() }
 }
 
+/** Where one destination row sits in its connected run: its [index] within a run of [count] rows. */
+internal data class ForwardTargetSegment(
+    val index: Int,
+    val count: Int,
+)
+
+/**
+ * Places the row at [position] of [size] destinations in its connected run. A [pinnedBoundary] (the first unpinned
+ * row, drawn after a divider) splits the list into the pinned run and the rest, so neither run joins across it.
+ */
+internal fun forwardTargetSegment(
+    position: Int,
+    size: Int,
+    pinnedBoundary: Int?,
+): ForwardTargetSegment =
+    when {
+        pinnedBoundary == null -> ForwardTargetSegment(position, size)
+        position < pinnedBoundary -> ForwardTargetSegment(position, pinnedBoundary)
+        else -> ForwardTargetSegment(position - pinnedBoundary, size - pinnedBoundary)
+    }
+
 /** Resolves all saved folders against the same bounded, eligible account-owned destinations. */
 internal fun destinationFolderMembershipRows(
     appState: WhiteNoiseAppState,

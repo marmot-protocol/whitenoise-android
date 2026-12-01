@@ -78,7 +78,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupContent.kt",
         "anchor": "fun GroupSetupDisclosure(",
         "test_ids": [
-          "NCH-002"
+          "NCH-002",
+          "AXY-024"
         ]
       },
       {

@@ -35,9 +35,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.ExpandLess
-import dev.ipf.whitenoise.android.ui.icons.filled.ExpandMore
+import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -141,7 +139,7 @@ private fun AgentActivityLabel(
     }
 }
 
-/** Progress while running, the exit status of a failed command, and the open/close chevron. */
+/** Progress while running, the exit status of a failed command, and the shared turning disclosure chevron. */
 @Composable
 private fun AgentActivityTrailing(
     item: AgentItem,
@@ -164,14 +162,7 @@ private fun AgentActivityTrailing(
             maxLines = 1,
         )
     }
-    if (expandable) {
-        Icon(
-            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-    }
+    if (expandable) DisclosureChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Exit-code label for a tool that exited non-zero, otherwise null. */
