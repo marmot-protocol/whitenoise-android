@@ -481,10 +481,10 @@ class RecipientSearchTest {
         assertEquals(RecipientSearch.Source.InDm, refreshed.first().source)
     }
 
-    /** A followed engine hit on an interior key substring ranks as a key, below an engine hit on profile text. */
+    /** An engine hit on profile text outranks a followed engine key hit, even when its fallback label matches. */
     @Test
     fun engineKeyFieldMatchRanksBelowOtherEngineMatches() {
-        val aboutHex = "e".repeat(64)
+        val aboutHex = "dada" + "e".repeat(60)
         val keyHex = "1" + "dada" + "1".repeat(59)
         val discovered =
             RecipientSearch.discoveredCandidates(
@@ -493,6 +493,7 @@ class RecipientSearchTest {
                         aboutHex,
                         radius = 2u,
                         quality = MatchQualityFfi.CONTAINS,
+                        profile = null,
                         field = MatchedFieldFfi.ABOUT,
                     ),
                     searchResult(
@@ -505,10 +506,11 @@ class RecipientSearchTest {
                 ),
             )
 
-        val matches = RecipientSearch.mergeAndBrowse("dada", emptyList(), discovered, activeAccountIdHex = null)
-
         assertEquals(listOf(keyHex, aboutHex), discovered.map { it.accountIdHex })
-        assertEquals(listOf(aboutHex, keyHex), matches.map { it.accountIdHex })
+        for (query in listOf("dada", "npub1dad")) {
+            val matches = RecipientSearch.mergeAndBrowse(query, emptyList(), discovered, activeAccountIdHex = null)
+            assertEquals(query, listOf(aboutHex, keyHex), matches.map { it.accountIdHex })
+        }
     }
 
     /** Builds directory matches whose social distance and direct-follow state vary independently. */

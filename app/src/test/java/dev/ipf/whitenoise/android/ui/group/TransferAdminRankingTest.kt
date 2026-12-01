@@ -1,34 +1,34 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The Transfer admin picker ranks names before key-only matches without widening eligibility (#4480). */
 class TransferAdminRankingTest {
-    private data class Member(
-        val hex: String,
-        val name: String,
-        val npub: String,
-    )
+    private val names = HashMap<String, String>()
+    private val npubs = HashMap<String, String>()
 
     private val nora = member("aa", "Nora", body = "q")
     private val anna = member("bb", "Anna", body = "p")
     private val bob = member("cc", "Bob", body = "z")
 
-    /** Typing `N` puts Nora, then Anna, then Bob, whose only match is his npub. */
+    /** Typing `N` puts Nora, then Anna, then Bob, whose only match is his npub; `no` finds only Nora. */
     @Test
     fun namesOutrankRowsThatOnlyMatchTheSharedNpubPrefix() {
         assertEquals(listOf(nora, anna, bob), rank("N", listOf(bob, anna, nora)))
+        assertEquals(listOf(nora), rank("no", listOf(bob, anna, nora)))
     }
 
-    /** A key-only hit for `no` stays below Nora, and a hex match still finds its member. */
+    /** A key-only hit stays below a name that starts the same way, and a hex match still finds its member. */
     @Test
     fun keyOnlyMatchesStaySelectableBelowNames() {
-        val keyOnly = Member(hex = "d".repeat(64), name = "Zed", npub = "npub1xno" + "z".repeat(55))
+        val nyx = member("ab", "Nyx", body = "q")
+        val keyOnly = member("dd", "Zed", body = "q", npub = "npub1qny" + "q".repeat(55))
 
-        assertEquals(listOf(nora, keyOnly), rank("no", listOf(keyOnly, nora)))
-        assertEquals(listOf(keyOnly), rank("DDDD", listOf(keyOnly, nora)))
+        assertEquals(listOf(nyx, keyOnly), rank("ny", listOf(keyOnly, nyx)))
+        assertEquals(listOf(keyOnly), rank("DDDD", listOf(keyOnly, nyx)))
     }
 
     /** An exact name beats a prefix, which beats a substring, ignoring case. */
@@ -43,9 +43,9 @@ class TransferAdminRankingTest {
     /** A short npub shown as the fallback name ranks as a key, below a name substring. */
     @Test
     fun fallbackKeyLabelRanksAsAKey() {
-        val unnamed = member("ab", "", body = "n")
-        val labelled = unnamed.copy(name = IdentityFormatter.short(unnamed.npub, prefix = 10, suffix = 8))
-        val annnie = member("ac", "Annnie", body = "v")
+        val npub = "npub1" + "n".repeat(58)
+        val labelled = member("ac", IdentityFormatter.short(npub, prefix = 10, suffix = 8), body = "n")
+        val annnie = member("ae", "Annnie", body = "v")
 
         assertEquals(listOf(annnie, labelled), rank("nnn", listOf(labelled, annnie)))
     }
@@ -56,27 +56,32 @@ class TransferAdminRankingTest {
         val eligible = listOf(bob, anna, nora)
 
         assertEquals(eligible, rank("  ", eligible))
-        assertEquals(emptyList<Member>(), rank("quinn", eligible))
+        assertEquals(emptyList<AppGroupMemberRecordFfi>(), rank("quinn", eligible))
         assertEquals(listOf(nora, anna), rank("n", listOf(nora, anna)))
     }
 
-    /** Runs the production ranking over the test members. */
+    /** Runs the production ranking with this test's display names and npubs. */
     private fun rank(
         query: String,
-        members: List<Member>,
-    ): List<Member> =
+        members: List<AppGroupMemberRecordFfi>,
+    ): List<AppGroupMemberRecordFfi> =
         rankedTransferAdminCandidates(
             query = query,
             candidates = members,
-            displayName = Member::name,
-            npub = Member::npub,
-            accountIdHex = Member::hex,
+            displayName = { names.getValue(it.memberIdHex) },
+            npub = { npubs.getValue(it) },
         )
 
-    /** Builds an eligible member whose npub body is one repeated character. */
+    /** Builds an eligible member and records its name and npub, by default one repeated Bech32 character. */
     private fun member(
         hexByte: String,
         name: String,
         body: String,
-    ) = Member(hex = hexByte.repeat(32), name = name, npub = "npub1" + body.repeat(58))
+        npub: String = "npub1" + body.repeat(58),
+    ): AppGroupMemberRecordFfi {
+        val hex = hexByte.repeat(32)
+        names[hex] = name
+        npubs[hex] = npub
+        return AppGroupMemberRecordFfi(memberIdHex = hex, account = hex, local = false)
+    }
 }

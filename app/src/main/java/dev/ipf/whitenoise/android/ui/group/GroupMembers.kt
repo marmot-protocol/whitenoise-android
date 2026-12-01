@@ -99,23 +99,23 @@ internal fun GroupMemberIdentityRows(
  * shown as the fallback name. Ranking never adds a row, so eligibility stays
  * with the caller. A blank query keeps every candidate in its input order.
  */
-internal fun <T> rankedTransferAdminCandidates(
+internal fun rankedTransferAdminCandidates(
     query: String,
-    candidates: List<T>,
-    displayName: (T) -> String,
-    npub: (T) -> String,
-    accountIdHex: (T) -> String,
-): List<T> {
+    candidates: List<AppGroupMemberRecordFfi>,
+    displayName: (AppGroupMemberRecordFfi) -> String,
+    npub: (String) -> String,
+): List<AppGroupMemberRecordFfi> {
     val needle = query.trim()
     if (needle.isEmpty()) return candidates
     return PeoplePickerRanking.ranked(candidates) { member ->
         val name = displayName(member)
-        val keys = listOf(npub(member), accountIdHex(member))
-        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, npub = keys.first(), accountIdHex = keys.last())
+        val memberNpub = npub(member.memberIdHex)
+        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, memberNpub, member.memberIdHex)
         PeoplePickerRanking.nameTier(needle, if (nameIsKey) emptyList() else listOf(name), ignoreCase = true)
             ?: PeoplePickerRanking.Tier.KeyOnly.takeIf {
                 (nameIsKey && name.contains(needle, ignoreCase = true)) ||
-                    keys.any { it.contains(needle, ignoreCase = true) }
+                    memberNpub.contains(needle, ignoreCase = true) ||
+                    member.memberIdHex.contains(needle, ignoreCase = true)
             }
     }
 }
@@ -146,8 +146,7 @@ internal fun TransferAdminSheet(
                 query = query,
                 candidates = candidates,
                 displayName = controller::memberDisplayName,
-                npub = { appState.npub(it.memberIdHex) },
-                accountIdHex = AppGroupMemberRecordFfi::memberIdHex,
+                npub = appState::npub,
             )
         }
 

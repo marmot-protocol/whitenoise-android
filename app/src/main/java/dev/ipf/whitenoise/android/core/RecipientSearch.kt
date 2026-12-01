@@ -87,8 +87,8 @@ object RecipientSearch {
     /**
      * The ranking tier [candidate] reaches for the folded [needle], or null when
      * no supported field matches. A key shown as the fallback label matches as a
-     * key, a NIP-05 local part counts as a username, and an engine match on a key
-     * field ranks as a key.
+     * key and a NIP-05 local part counts as a username. An engine match ranks by
+     * the field it hit: profile text as another match, a key field as a key.
      */
     private fun matchTier(
         candidate: Candidate,
@@ -113,10 +113,10 @@ object RecipientSearch {
         return PeoplePickerRanking.nameTier(needle, names, listOfNotNull(username))
             ?: when {
                 nip05?.contains(needle) == true -> PeoplePickerRanking.Tier.OtherMatch
-                keyLabels.any { it.contains(needle) } -> PeoplePickerRanking.Tier.KeyOnly
-                keyPrefixMatches -> PeoplePickerRanking.Tier.KeyOnly
-                preMatched && engineKeyMatch -> PeoplePickerRanking.Tier.KeyOnly
-                preMatched -> PeoplePickerRanking.Tier.OtherMatch
+                // A confirmed engine match on profile text outranks a local key hit.
+                preMatched && !engineKeyMatch -> PeoplePickerRanking.Tier.OtherMatch
+                keyLabels.any { it.contains(needle) } || keyPrefixMatches || preMatched ->
+                    PeoplePickerRanking.Tier.KeyOnly
                 else -> null
             }
     }

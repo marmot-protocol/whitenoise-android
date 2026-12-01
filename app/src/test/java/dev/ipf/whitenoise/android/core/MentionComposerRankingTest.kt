@@ -21,14 +21,15 @@ class MentionComposerRankingTest {
         assertEquals(listOf(nora, anna, bob), MentionComposer.filter("n", input))
     }
 
-    /** A key-only row that also matches `no` stays below Nora but remains selectable. */
+    /** Typing `no` finds only Nora, and a key-only row whose key body starts like a name stays below it. */
     @Test
     fun keyOnlyMatchIsNotPromotedAboveANamePrefix() {
-        val keyOnly = person("dd", "Zed", body = "n").copy(npub = "npub1no" + "z".repeat(56))
-        val result = MentionComposer.filter("no", listOf(keyOnly, nora))
+        val nyx = person("ad", "Nyx", body = "q")
+        val keyOnly = person("dd", "Zed", body = "q").copy(npub = "npub1ny" + "q".repeat(56))
 
-        assertEquals(listOf(nora, keyOnly), result)
-        assertEquals(listOf(keyOnly), MentionComposer.filter("nozz", listOf(keyOnly, nora)))
+        assertEquals(listOf(nora), MentionComposer.filter("no", listOf(bob, anna, nora)))
+        assertEquals(listOf(nyx, keyOnly), MentionComposer.filter("ny", listOf(keyOnly, nyx)))
+        assertEquals(listOf(keyOnly), MentionComposer.filter("nyq", listOf(keyOnly, nyx)))
     }
 
     /** An exact name beats a prefix, and a NIP-05 username prefix beats a name substring. */
