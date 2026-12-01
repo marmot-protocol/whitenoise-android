@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.whitenoise.android.R
 
 /** Visible guidance under the URL field: why an onion address cannot be added, else the wss:// hint. */
@@ -29,11 +30,18 @@ internal fun addRelayErrorRes(
         else -> null
     }
 
-/** Address and, when it is not a usable secure wss:// URL, the note naming its kind of concern. */
+/**
+ * Address and, when it is not a usable secure wss:// URL, the note naming its kind of concern, then MDK's status
+ * for the relay from [health] when it has one.
+ */
 @Composable
-internal fun relaySummary(relay: AccountRelay): String {
-    val note = relay.attention.summaryNoteRes() ?: return relay.url
-    return "${relay.url} · ${stringResource(note)}"
+internal fun relaySummary(
+    relay: AccountRelay,
+    health: RelayHealthRowFfi? = null,
+): String {
+    val note = relay.attention.summaryNoteRes()
+    val status = health?.statusLines(addressNoted = note != null).orEmpty()
+    return (listOf(relay.url) + listOfNotNull(note).plus(status).map { stringResource(it) }).joinToString(" · ")
 }
 
 internal val RelayProgressSize = 20.dp

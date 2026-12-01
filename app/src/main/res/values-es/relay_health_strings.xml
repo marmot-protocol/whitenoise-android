@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relay_health_connected">Conectado</string>
+    <string name="relay_health_connecting">Conectando…</string>
+    <string name="relay_health_offline">Sin conexión</string>
+    <string name="relay_health_checking">Comprobando la bandeja…</string>
+    <string name="relay_health_inbox_verified">Bandeja verificada</string>
+    <string name="relay_health_inbox_unverified">Bandeja sin verificar</string>
+    <string name="relay_health_inbox_refused">Rechazó tu bandeja</string>
+    <string name="relay_health_retired">Retirado, sin uso</string>
+    <string name="relay_health_not_used">No se usa en este dispositivo</string>
+    <string name="relay_health_not_checked">Aún sin comprobar</string>
+    <string name="relay_health_fault_retired">White Noise ya no usa este relé.</string>
+    <string name="relay_health_fault_invalid">Esta no es una dirección de relé válida.</string>
+    <string name="relay_health_fault_unsafe">Este dispositivo no se conecta a direcciones sin cifrar, locales ni onion.</string>
+    <string name="relay_health_fault_authentication">Pidió iniciar sesión y no aceptó tu cuenta.</string>
+    <string name="relay_health_fault_payment">Requiere un pago.</string>
+    <string name="relay_health_fault_restricted">Restringió o bloqueó tu cuenta.</string>
+    <string name="relay_health_fault_unreachable">No se pudo conectar, mientras otros relés respondieron.</string>
+    <string name="relay_health_fault_timed_out">Sin respuesta a tiempo, mientras otros relés respondieron.</string>
+    <string name="relay_health_fault_unexplained">Terminó la comprobación sin explicar por qué.</string>
+    <string name="relay_health_checked_at">Comprobado %1$s</string>
+    <string name="relay_health_check">Comprobar relés de entrada</string>
+    <string name="relay_health_check_help">Pregunta a cada relé de entrada si entrega tus invitaciones.</string>
+    <string name="relay_health_check_failed">No se pudo comprobar. Inténtalo de nuevo.</string>
+    <string name="relay_health_unreachable_title">Las invitaciones no pueden llegarte</string>
+    <string name="relay_health_inbox_empty_detail">Tu lista de entrada no incluye ningún relé, así que las invitaciones que te envían no tienen adónde ir.</string>
+    <string name="relay_health_no_allowed_detail">Ninguno de tus relés de entrada funciona: cada uno está rechazado en este dispositivo o rechazó tu bandeja al comprobarlo.</string>
+    <string name="relay_health_not_allowed_title">Algunos relés de entrada no se pueden usar</string>
+    <string name="relay_health_not_allowed_detail">Este dispositivo no usa %1$s, así que las invitaciones enviadas solo allí no llegarán.</string>
+    <string name="relay_health_failing_title">Algunos relés de entrada rechazaron tu bandeja</string>
+    <string name="relay_health_failing_detail">%1$s se negó a entregar tus invitaciones al comprobarlo.</string>
+    <string name="relay_health_single_title">Solo un relé de entrada</string>
+    <string name="relay_health_single_detail">Las invitaciones te llegan solo a través de %1$s. Añade otro relé de entrada para que una caída no las detenga.</string>
+    <string name="relay_health_add_inbox">Añadir un relé de entrada</string>
+    <string name="relay_health_remove_inbox">Quitar de la lista de entrada</string>
+    <string name="relay_health_remove_title">¿Quitar de tu lista de entrada?</string>
+    <string name="relay_health_remove_detail">Las invitaciones ya no se enviarán a %1$s. Un relé que también está en tu lista «Dónde publico» se queda allí.</string>
+    <string name="explanation_relays_health_repair">Cambia tu lista de entrada para resolver este aviso. No se publica nada hasta que confirmes.</string>
+    <string name="explanation_relays_health_check">Pide tus invitaciones a cada relé de tu lista de entrada, como lo haría alguien que te envía una, y muestra cuáles respondieron. No cambia nada.</string>
+    <string name="explanation_relays_health_status">Si este dispositivo está conectado al relé y, para un relé de entrada, si respondió a la última comprobación de la bandeja.</string>
+</resources>
