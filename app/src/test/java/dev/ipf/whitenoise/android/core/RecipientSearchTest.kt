@@ -513,6 +513,45 @@ class RecipientSearchTest {
         }
     }
 
+    /** A display name that is the person's own npub ranks as a key even when the engine reports a name hit. */
+    @Test
+    fun engineNameFieldHitOnAKeyValuedNameRanksAsAKey() {
+        val bobHex = "b".repeat(64)
+        val keyHex = "c".repeat(64)
+        val aboutHex = "e".repeat(64)
+        val discovered =
+            RecipientSearch.discoveredCandidates(
+                listOf(
+                    searchResult(
+                        bobHex,
+                        radius = 1u,
+                        quality = MatchQualityFfi.PREFIX,
+                        profile = profile(displayName = "npub1$bobHex"),
+                        followed = true,
+                        field = MatchedFieldFfi.DISPLAY_NAME,
+                    ),
+                    searchResult(
+                        keyHex,
+                        radius = 2u,
+                        quality = MatchQualityFfi.PREFIX,
+                        profile = profile(displayName = "Zed"),
+                        field = MatchedFieldFfi.NPUB,
+                    ),
+                    searchResult(
+                        aboutHex,
+                        radius = 3u,
+                        quality = MatchQualityFfi.CONTAINS,
+                        profile = profile(displayName = "Zed"),
+                        field = MatchedFieldFfi.ABOUT,
+                    ),
+                ),
+            )
+
+        val matches = RecipientSearch.mergeAndBrowse("n", emptyList(), discovered, activeAccountIdHex = null)
+
+        assertEquals(listOf(aboutHex, bobHex, keyHex), matches.map { it.accountIdHex })
+    }
+
     /** Builds directory matches whose social distance and direct-follow state vary independently. */
     private fun searchResult(
         hex: String,

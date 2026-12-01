@@ -87,9 +87,10 @@ object RecipientSearch {
     /**
      * The ranking tier [candidate] reaches for the folded [needle], or null when
      * no supported field matches. A key shown as the fallback label matches as a
-     * key and a NIP-05 local part counts as a username. An engine match ranks by
-     * the field it hit: profile text as another match, a key field as a key, and
-     * an unreported field as another match only when no local key signal applies.
+     * key and a NIP-05 local part counts as a username. An engine match on profile
+     * text ranks as another match and one on a key field as a key; any other engine
+     * match ranks as another match only when no local key signal applies, so a name
+     * field whose value is the person's own key still ranks as a key.
      */
     private fun matchTier(
         candidate: Candidate,
@@ -97,10 +98,11 @@ object RecipientSearch {
         preMatched: Boolean,
     ): PeoplePickerRanking.Tier? {
         val keys = listOf(candidate.npub, candidate.accountIdHex)
-        // The engine reports which field it matched; an unknown field falls back to the local checks.
+        // Trust the engine's field only where Android cannot judge the match itself: profile text it
+        // cannot read, and interior key substrings. Names and NIP-05 are judged by the checks below.
         val engineField = candidate.searchMatchedField?.takeIf { preMatched }
+        val engineTextHit = engineField == MatchedFieldFfi.ABOUT
         val engineKeyHit = engineField in ENGINE_KEY_FIELDS
-        val engineTextHit = engineField != null && !engineKeyHit
         val (keyLabels, names) =
             listOfNotNull(
                 candidate.displayName,
