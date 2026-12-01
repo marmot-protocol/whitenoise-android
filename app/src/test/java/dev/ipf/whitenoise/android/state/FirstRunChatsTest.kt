@@ -141,7 +141,7 @@ class FirstRunChatsTest {
             first.prepare(freshInstall = true) { "Apricot Heron" }
             assertTrue(first.takeAutoStart())
             assertFalse(first.connect { error("Offline") })
-            first.enteringSignIn()
+            first.declineAutoStart()
             assertTrue(first.started)
 
             val reopened = FirstRunChats(preferences)
@@ -185,7 +185,7 @@ class FirstRunChatsTest {
         runTest {
             val signIn = FirstRunChats(preferences)
             signIn.prepare(freshInstall = true) { "Cedar Wren" }
-            signIn.enteringSignIn()
+            signIn.declineAutoStart()
             assertFalse(signIn.takeAutoStart())
             assertFalse(FirstRunChats(preferences).autoStartAvailable)
 

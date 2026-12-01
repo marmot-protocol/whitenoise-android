@@ -49,7 +49,7 @@ internal fun FirstRunChatsScreen(
                         if (setup.connecting) {
                             setup.queue(action.name)
                         } else {
-                            setup.enteringSignIn()
+                            setup.declineAutoStart()
                             page = FirstRunPage.SignIn
                         }
                     else -> setup.queue(action.name)

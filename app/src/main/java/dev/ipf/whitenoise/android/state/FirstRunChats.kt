@@ -104,15 +104,6 @@ internal class FirstRunChats(
         }
     }
 
-    @Suppress("TooGenericExceptionCaught") // Any native failure only skips the suggestion.
-    private suspend fun suggestedOrNull(suggest: suspend () -> String): String? =
-        try {
-            suggest()
-        } catch (failure: Exception) {
-            if (failure is CancellationException) throw failure
-            null
-        }
-
     /**
      * Returns true once per install, when first-run Chats may create the account without a tap. [connect] saves the
      * spent start with the attempt, so a process that ends before the attempt begins starts again on the next launch.
@@ -123,7 +114,10 @@ internal class FirstRunChats(
         return true
     }
 
-    /** Spends the automatic start without creating; a Welcome shown for a personal invite leaves creation to it. */
+    /**
+     * Spends the automatic start without creating. A Sign in choice or a Welcome shown for a personal invite leaves
+     * creation to Retry or the invite.
+     */
     fun declineAutoStart() {
         if (!autoStartAvailable) return
         preferences.edit().putBoolean(AUTO_START_USED, true).apply()
@@ -160,11 +154,6 @@ internal class FirstRunChats(
         }
         createdAccount = account
         createdName = name
-    }
-
-    /** A deliberate Sign in choice leaves account creation to Retry, even if it comes back. */
-    fun enteringSignIn() {
-        declineAutoStart()
     }
 
     /** An existing or newly activated profile ends install-only entry for this device. */
@@ -227,3 +216,12 @@ internal class FirstRunChats(
         const val CREATED_NAME = "first_run_chats_created_name"
     }
 }
+
+@Suppress("TooGenericExceptionCaught") // Any native failure only skips the suggestion.
+private suspend fun suggestedOrNull(suggest: suspend () -> String): String? =
+    try {
+        suggest()
+    } catch (failure: Exception) {
+        if (failure is CancellationException) throw failure
+        null
+    }
