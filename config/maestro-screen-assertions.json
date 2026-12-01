@@ -1211,6 +1211,12 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+      "symbol": "ConversationSyncDetailsSheet",
+      "bindings": [],
+      "remaining": "Details opens only for a group whose recovery parked or whose history may be incomplete, which a single-emulator fixture cannot produce. GRP-052 covers opening the sheet from the sync line and its recovery card."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",
       "symbol": "TtsMessageMenu",
       "bindings": [

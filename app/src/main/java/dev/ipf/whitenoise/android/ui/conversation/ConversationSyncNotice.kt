@@ -46,7 +46,7 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
  * The one line a conversation shows about its sync. [details] opens the recovery card in a sheet; [activity] is
  * live sync activity that a recovery fact outranks, repeated in that sheet so it is never hidden.
  */
-internal data class ConversationSyncNoticeModel(
+internal data class ConversationSyncNotice(
     @param:StringRes val message: Int,
     val indicator: GroupSyncIndicator,
     val details: Boolean = false,
@@ -67,7 +67,7 @@ internal fun conversationSyncNotice(
     cardVisible: Boolean,
     transcriptEmpty: Boolean,
     unrecoverable: Boolean = false,
-): ConversationSyncNoticeModel? {
+): ConversationSyncNotice? {
     if (unrecoverable) return null
     val recoveryMessage =
         when {
@@ -79,8 +79,8 @@ internal fun conversationSyncNotice(
     val cardInView = transcriptEmpty && cardVisible
     return when {
         recoveryMessage != null && !cardInView ->
-            ConversationSyncNoticeModel(recoveryMessage, GroupSyncIndicator.MayBeMissing, cardVisible, activity)
-        activity != null -> ConversationSyncNoticeModel(activity.message, activity)
+            ConversationSyncNotice(recoveryMessage, GroupSyncIndicator.MayBeMissing, cardVisible, activity)
+        activity != null -> ConversationSyncNotice(activity.message, activity)
         else -> null
     }
 }
@@ -128,7 +128,7 @@ internal fun ChatTopNotices(
 @Suppress("FunctionNaming")
 @Composable
 internal fun ConversationSyncStrip(
-    notice: ConversationSyncNoticeModel,
+    notice: ConversationSyncNotice,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

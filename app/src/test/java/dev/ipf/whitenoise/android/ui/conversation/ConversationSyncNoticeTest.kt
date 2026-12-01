@@ -19,7 +19,7 @@ class ConversationSyncNoticeTest {
     @Test
     fun activityAloneShowsItsSentence() {
         assertEquals(
-            ConversationSyncNoticeModel(R.string.group_sync_catching_up, GroupSyncIndicator.CatchingUp),
+            ConversationSyncNotice(R.string.group_sync_catching_up, GroupSyncIndicator.CatchingUp),
             notice(activity = GroupSyncIndicator.CatchingUp),
         )
     }
@@ -28,7 +28,7 @@ class ConversationSyncNoticeTest {
     @Test
     fun parkedChatOutranksActivityAndOffersDetails() {
         assertEquals(
-            ConversationSyncNoticeModel(
+            ConversationSyncNotice(
                 R.string.group_convergence_parked,
                 GroupSyncIndicator.MayBeMissing,
                 details = true,
@@ -51,7 +51,7 @@ class ConversationSyncNoticeTest {
     @Test
     fun historyNoticeWithoutCardHasNoDetails() {
         assertEquals(
-            ConversationSyncNoticeModel(R.string.group_sync_may_be_missing, GroupSyncIndicator.MayBeMissing),
+            ConversationSyncNotice(R.string.group_sync_may_be_missing, GroupSyncIndicator.MayBeMissing),
             notice(hasNotice = true),
         )
     }

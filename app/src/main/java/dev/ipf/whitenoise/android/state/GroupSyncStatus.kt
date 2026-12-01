@@ -164,15 +164,17 @@ internal class GroupSyncStatus(
             is GroupEventKindFfi.TransportObjectResourceRefused -> {
                 val at = clock()
                 val last = factsFor(accountRef)?.refusedAt?.get(group)
-                if (last != null && at - last < GROUP_SYNC_REFUSAL_THROTTLE_MS) return
-                update(accountRef) { facts -> facts.copy(refusedAt = facts.refusedAt + (group to at)) }
+                if (last == null || at - last >= GROUP_SYNC_REFUSAL_THROTTLE_MS) {
+                    update(accountRef) { facts -> facts.copy(refusedAt = facts.refusedAt + (group to at)) }
+                }
             }
             // A new epoch means the group moved again; a group still full or stalled reports it again.
             is GroupEventKindFfi.EpochChanged -> {
-                val current = factsFor(accountRef) ?: return
-                if (group !in current.refusedAt && group !in current.stalledAt) return
-                update(accountRef) { facts ->
-                    facts.copy(refusedAt = facts.refusedAt - group, stalledAt = facts.stalledAt - group)
+                val current = factsFor(accountRef)
+                if (current != null && (group in current.refusedAt || group in current.stalledAt)) {
+                    update(accountRef) { facts ->
+                        facts.copy(refusedAt = facts.refusedAt - group, stalledAt = facts.stalledAt - group)
+                    }
                 }
             }
             else -> Unit

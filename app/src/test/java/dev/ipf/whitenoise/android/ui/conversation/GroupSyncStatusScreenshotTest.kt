@@ -102,7 +102,7 @@ class GroupSyncStatusScreenshotTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 ConversationSyncStrip(
-                    ConversationSyncNoticeModel(GroupSyncIndicator.Delayed.message, GroupSyncIndicator.Delayed),
+                    ConversationSyncNotice(GroupSyncIndicator.Delayed.message, GroupSyncIndicator.Delayed),
                     onDetails = {},
                 )
             }
@@ -114,7 +114,7 @@ class GroupSyncStatusScreenshotTest {
 
     private fun capture(theme: Theme) {
         val largeRtl = theme == Theme.LARGE_RTL
-        // The catching-up ring is indeterminate; a frozen clock keeps its frame stable.
+        // The ring is indeterminate; a fixed point in its cycle keeps the frame stable and the arc visible.
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             WhiteNoiseTheme(
@@ -134,7 +134,7 @@ class GroupSyncStatusScreenshotTest {
                 }
             }
         }
-        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(RING_FRAME_MS)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_sync_status_${theme.slug}.png")
     }
 
@@ -152,18 +152,19 @@ class GroupSyncStatusScreenshotTest {
 
     private companion object {
         const val TAG = "group-sync-status"
+        const val RING_FRAME_MS = 400L
         val PARKED =
-            ConversationSyncNoticeModel(
+            ConversationSyncNotice(
                 R.string.group_convergence_parked,
                 GroupSyncIndicator.MayBeMissing,
                 details = true,
             )
         val STRIPS =
             listOf(
-                ConversationSyncNoticeModel(GroupSyncIndicator.CatchingUp.message, GroupSyncIndicator.CatchingUp),
-                ConversationSyncNoticeModel(GroupSyncIndicator.Delayed.message, GroupSyncIndicator.Delayed),
-                ConversationSyncNoticeModel(GroupSyncIndicator.Stalled.message, GroupSyncIndicator.Stalled),
-                ConversationSyncNoticeModel(
+                ConversationSyncNotice(GroupSyncIndicator.CatchingUp.message, GroupSyncIndicator.CatchingUp),
+                ConversationSyncNotice(GroupSyncIndicator.Delayed.message, GroupSyncIndicator.Delayed),
+                ConversationSyncNotice(GroupSyncIndicator.Stalled.message, GroupSyncIndicator.Stalled),
+                ConversationSyncNotice(
                     GroupSyncIndicator.MayBeMissing.message,
                     GroupSyncIndicator.MayBeMissing,
                     details = true,
