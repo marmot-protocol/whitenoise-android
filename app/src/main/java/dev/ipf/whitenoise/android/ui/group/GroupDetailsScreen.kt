@@ -1447,7 +1447,6 @@ internal fun GroupDetailsScreen(
                 }
             }
         }
-        // A direct message has no Members screen, so it neither subscribes to nor reads invitation records.
         val inviteDeliveries = if (isDm) null else rememberGroupInviteDeliveries(appState, controller)
         val memberRow: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit =
             { index, member, count, roster ->

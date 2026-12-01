@@ -158,7 +158,7 @@ internal fun GroupPendingInviteRow(
         subtitle = stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub)),
         avatarSeed = invite.memberRef,
         avatarUrl = appState.contactAvatarSource(invite.memberRef),
-        onClick = if (inviteNpub.isBlank()) ({}) else ({ onCopy(inviteNpub) }),
+        onClick = if (inviteNpub.isBlank()) null else ({ onCopy(inviteNpub) }),
     )
 }
 

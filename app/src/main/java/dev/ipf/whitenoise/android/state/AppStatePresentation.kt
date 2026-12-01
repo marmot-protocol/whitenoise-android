@@ -76,30 +76,18 @@ internal fun profileGroupInviteToast(outcome: ProfileGroupInviteOutcome): Profil
                 kind = TransientNoticeKind.Partial,
             )
         outcome.delivered == 0 ->
-            ProfileGroupInviteToast(
-                R.string.toast_couldnt_add_members,
-                outcome.firstFailure ?: AppText.Plain(""),
-                copyable = true,
-            )
+            ProfileGroupInviteToast(R.string.toast_couldnt_add_members, outcome.firstFailure, copyable = true)
         else ->
             ProfileGroupInviteToast(
                 R.string.toast_invitations_started_some_groups_failed,
-                inviteDetailLines(outcome.firstFailure, weaker),
+                // One present detail per line, so a missing one never leaves an empty line; null when none is present.
+                listOfNotNull(outcome.firstFailure, weaker).reduceOrNull<AppText, AppText> { first, second ->
+                    AppText.Resource(R.string.invite_result_detail_lines, listOf(first, second))
+                },
                 copyable = true,
             )
     }
 }
-
-/** Joins the present details one per line, so a missing one never leaves an empty line; null when none is present. */
-internal fun inviteDetailLines(
-    first: AppText?,
-    second: AppText?,
-): AppText? =
-    when {
-        first == null -> second
-        second == null -> first
-        else -> AppText.Resource(R.string.invite_result_detail_lines, listOf(first, second))
-    }
 
 /**
  * Whether the main shell should pop its in-shell navigation (Settings, an open

@@ -50,7 +50,9 @@ class GroupInviteDeliveryScreenshotTest {
     @Test
     fun inviteDeliveryRowsAmoled() = capture("group_invite_delivery_rows_amoled", amoled = true)
 
+    // All six rows at 200% text exceed h780dp; the production list scrolls, so this fixture is taller.
     @Test
+    @Config(qualifiers = "en-w360dp-h1200dp-mdpi")
     fun inviteDeliveryRowsLargeRtl() = capture("group_invite_delivery_rows_large_rtl", largeRtl = true)
 
     @Test

@@ -28,7 +28,10 @@ internal fun SendAcceptDispositionFfi.inviteAcceptance(): InviteAcceptance =
     }
 
 /** An accepted invite always carries a summary; anything else is reported as unconfirmed, never as sending. */
-internal fun GroupInviteResultFfi.inviteAcceptance(): InviteAcceptance = invite.summary?.acceptDisposition?.inviteAcceptance() ?: InviteAcceptance.UNCONFIRMED
+internal fun GroupInviteResultFfi.inviteAcceptance(): InviteAcceptance {
+    val disposition = invite.summary?.acceptDisposition
+    return disposition?.inviteAcceptance() ?: InviteAcceptance.UNCONFIRMED
+}
 
 /** The notice for one invitation commit: one group, one or more people. */
 @StringRes
