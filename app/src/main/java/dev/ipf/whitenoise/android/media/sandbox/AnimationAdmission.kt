@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.media.sandbox
 
 import dev.ipf.whitenoise.android.media.AnimationAdmissionBusyException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -17,6 +19,9 @@ internal class AnimationAdmission(
     private var current: Lease? = null
     private val pendingGroups = ArrayDeque<GroupDemand>()
     private val availability = MutableStateFlow(0L)
+
+    /** Bumps whenever a lease, waiter or group demand changes, so a refused inline caller can try again. */
+    val availabilityGeneration: StateFlow<Long> = availability.asStateFlow()
 
     /** A mounted source owner's FIFO demand survives finite IO waits and coroutine parking. */
     inner class GroupDemand internal constructor() : java.io.Closeable {

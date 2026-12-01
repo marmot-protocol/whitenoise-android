@@ -34,6 +34,8 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedAnimationDrawable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -224,6 +226,43 @@ class InlineAttachmentImageTest {
         assertEquals(1, attempts)
     }
 
+    /** A row refused while a closed viewer's worker retires tries again once, and only once, per admission change. */
+    @Test
+    fun refusalRetriesAfterAdmissionChangesWithinItsBound() {
+        val admission = MutableStateFlow(0L)
+        var attempts = 0
+        var refuseUntil = 2
+        val busyThenFree: suspend (ByteArray) -> Drawable? = {
+            attempts++
+            if (attempts < refuseUntil) null else newAnimation()
+        }
+        composeRule.setContent { Harness { RowImage(decoder = busyThenFree, admissionChanges = admission) } }
+        composeRule.runOnIdle {
+            assertEquals(1, attempts)
+            assertTrue(decoded.isEmpty())
+            admission.value++
+        }
+        composeRule.runOnIdle {
+            assertEquals(2, attempts)
+            assertEquals(1, decoded.size)
+            assertTrue(decoded.single().isRunning)
+        }
+
+        // A source the worker never starts stops after the bound, however often admission changes.
+        composeRule.runOnIdle {
+            focused = false
+            refuseUntil = Int.MAX_VALUE
+        }
+        composeRule.runOnIdle {
+            assertFalse(decoded.single().isRunning)
+            attempts = 0
+            focused = true
+        }
+        repeat(5) { composeRule.runOnIdle { admission.value++ } }
+        composeRule.waitForIdle()
+        assertEquals(3, attempts)
+    }
+
     /** A mounted row loses eligibility on account or runtime replacement, and cannot adopt the new owner. */
     @Test
     fun accountAndRuntimeReplacementInvalidateTheCapturedSource() {
@@ -294,6 +333,7 @@ class InlineAttachmentImageTest {
         image: DecodedAttachmentPresentation.Static = still,
         read: suspend () -> ByteArray? = { byteArrayOf(1) },
         decoder: suspend (ByteArray) -> Drawable? = decode,
+        admissionChanges: StateFlow<Long> = MutableStateFlow(0L),
     ) {
         InlineAttachmentImage(
             image,
@@ -302,6 +342,7 @@ class InlineAttachmentImageTest {
             ContentScale.Crop,
             Modifier.size(64.dp),
             decoder,
+            admissionChanges,
         )
     }
 

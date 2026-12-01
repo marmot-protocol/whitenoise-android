@@ -460,6 +460,10 @@ internal class IsolatedAnimationSession private constructor(
     companion object {
         private val ids = AtomicInteger()
         private val admission = AnimationAdmission()
+
+        /** Changes after the single worker's admission changes, including confirmed death of a closed worker. */
+        val admissionAvailability: kotlinx.coroutines.flow.StateFlow<Long>
+            get() = admission.availabilityGeneration
         private val active =
             java.util.concurrent.atomic
                 .AtomicReference<IsolatedAnimationSession?>()
