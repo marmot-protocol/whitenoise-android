@@ -30,6 +30,14 @@
         "test_ids": [
           "NTF-060"
         ]
+      },
+      {
+        "surface": "A delivery switch stops calling an account worker that already timed out in that switch, so one stuck account cannot keep the delivery choices disabled for several timeouts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryControllerModeSelection.kt",
+        "anchor": "accountWorkerCall(account) { owner.runtime.marmot.setNativePushEnabled(account, desiredNative) }",
+        "test_ids": [
+          "NTF-063"
+        ]
       }
     ]
   },
