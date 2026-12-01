@@ -122,7 +122,10 @@ internal fun ResolvingContactRow(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spaceLg),
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+        CircularProgressIndicator(
+            modifier = Modifier.size(WhiteNoiseSizes.ProgressRowLeading),
+            strokeWidth = WhiteNoiseSizes.ProgressRowLeadingStroke,
+        )
         Text(
             stringResource(R.string.recipient_preview_resolving),
             style = MaterialTheme.typography.bodyMedium,
@@ -279,7 +282,10 @@ internal fun QuickActionButton(
             modifier = Modifier.size(52.dp).semantics { contentDescription = label },
         ) {
             if (inProgress) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                    strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                )
             } else {
                 Icon(icon, contentDescription = null)
             }

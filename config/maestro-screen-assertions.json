@@ -270,7 +270,7 @@
             "id": "new_message.screen"
           },
           "opened_by": {
-            "text": "New Message"
+            "text": "New message"
           }
         }
       ],
@@ -554,11 +554,11 @@
         {
           "case": "presentation-selection-photo-photos",
           "selector": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "scope": "bounded photo popup; dismissal precedes Photos callback, no system picker operation.",
           "entry_assertion": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "visible_on_entry": true
         }
@@ -909,11 +909,11 @@
         {
           "case": "presentation-selection-photo-files",
           "selector": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "scope": "Shared app dropdown rendered by group photo menu; item action and dismissal order checked.",
           "entry_assertion": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "visible_on_entry": true
         }
@@ -2173,7 +2173,7 @@
             "text": "Tap an emoji to replace it\\."
           },
           "opened_by": {
-            "text": "Configure Reactions"
+            "text": "Configure reactions"
           }
         }
       ]
@@ -2472,11 +2472,11 @@
         {
           "case": "groups-edit-photo-menu-cancel",
           "selector": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "scope": "group photo menu shows its platform-source options and Back leaves original native group image untouched.",
           "entry_assertion": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "group_edit.photoAction"
@@ -2498,7 +2498,7 @@
             "id": "group_edit.photoAction"
           },
           "opened_by": {
-            "text": "Edit Group"
+            "text": "Edit group"
           }
         }
       ],
@@ -3025,7 +3025,7 @@
             "id": "groups_in_common.list"
           },
           "opened_by": {
-            "text": "Groups in Common"
+            "text": "Groups in common"
           },
           "scope": "Actual generated native group from Bob profile: production list and creator-admin authorized overflow. Cancellation only; no removal commit or broad native permission-matrix credit."
         }
@@ -3172,11 +3172,11 @@
         {
           "case": "profiles-member-back",
           "selector": {
-            "text": "User Profile"
+            "text": "User profile"
           },
           "scope": "generated Bob profile opened from group member row then backed out.",
           "entry_assertion": {
-            "text": "User Profile"
+            "text": "User profile"
           },
           "opened_by": {
             "text": "Maestro Bob"
@@ -3198,7 +3198,7 @@
             "text": "Make Maestro Bob an admin[?]"
           },
           "opened_by": {
-            "text": "Make Admin"
+            "text": "Make admin"
           }
         }
       ]
@@ -3255,7 +3255,7 @@
           },
           "scope": "scanner QrScannerDialog renders denied-permission recovery state and closes; no QR decode or camera capture claim.",
           "entry_assertion": {
-            "text": "^Scan QR Code$"
+            "text": "^Scan QR code$"
           },
           "opened_by": {
             "id": "share_connect.open_scanner"
@@ -3277,7 +3277,7 @@
             "text": "Start date"
           },
           "opened_by": {
-            "text": "Custom Range"
+            "text": "Custom range"
           }
         }
       ]
@@ -3289,22 +3289,22 @@
         {
           "case": "presentation-surface-date-review-valid",
           "selector": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "scope": "app date-filter review validates forward/reversed date ranges with a fixed UTC calendar and exact callback payload.",
           "entry_assertion": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "visible_on_entry": true
         },
         {
           "case": "presentation-surface-date-review-reversed",
           "selector": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "scope": "app date-filter review validates forward/reversed date ranges with a fixed UTC calendar and exact callback payload.",
           "entry_assertion": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "visible_on_entry": true
         }
@@ -3426,7 +3426,7 @@
             "enabled": false
           },
           "opened_by": {
-            "text": "Export Encrypted Private Key"
+            "text": "Export encrypted private key"
           }
         }
       ]
@@ -3445,7 +3445,7 @@
             "text": "What gets destroyed"
           },
           "opened_by": {
-            "text": "Sign Out & Wipe"
+            "text": "Sign out & wipe"
           }
         }
       ]
@@ -3481,7 +3481,7 @@
             "text": "Stays on this device"
           },
           "opened_by": {
-            "text": "Sign Out"
+            "text": "Sign out"
           }
         }
       ]
@@ -4131,7 +4131,7 @@
         {
           "case": "notification-profiles-allowed-chats",
           "selector": {
-            "text": "Keep Editing"
+            "text": "Keep editing"
           },
           "scope": "Back from an editor with an unsaved allowed-chat change asks before discarding; Keep Editing keeps the draft and Discard Changes restores the saved chat.",
           "entry_assertion": {
@@ -4354,7 +4354,7 @@
             "id": "privacy.device_protection.group"
           },
           "opened_by": {
-            "text": "Privacy & Security"
+            "text": "Privacy & security"
           }
         }
       ]
@@ -4440,7 +4440,7 @@
             "id": "diagnostics.choices.group"
           },
           "opened_by": {
-            "text": "Diagnostics & Improvements"
+            "text": "Diagnostics & improvements"
           }
         }
       ]
@@ -4459,7 +4459,7 @@
             "id": "diagnostics.health"
           },
           "opened_by": {
-            "text": "Health & Performance"
+            "text": "Health & performance"
           }
         }
       ]
@@ -4950,7 +4950,7 @@
             "id": "folder.presetRead"
           },
           "opened_by": {
-            "text": "New Folder"
+            "text": "New folder"
           }
         }
       ]
@@ -4982,7 +4982,7 @@
             "id": "speech.engine.group"
           },
           "opened_by": {
-            "text": "Read Aloud"
+            "text": "Read aloud"
           }
         }
       ]
@@ -6151,7 +6151,7 @@
             "text": "Wipe this account[?]"
           },
           "opened_by": {
-            "text": "Sign Out & Wipe",
+            "text": "Sign out & wipe",
             "index": 1
           }
         }
@@ -6197,11 +6197,11 @@
         {
           "case": "presentation-modal-key-feedback-save",
           "selector": {
-            "text": "Couldn’t Save File"
+            "text": "Couldn’t save file"
           },
           "scope": "Shared actual export error/expiry dialog and exact dismissal, Back/reopen; no secret export, SAF write or chooser delivery.",
           "entry_assertion": {
-            "text": "Couldn’t Save File"
+            "text": "Couldn’t save file"
           },
           "visible_on_entry": true
         },
@@ -6225,14 +6225,14 @@
         {
           "case": "keys-raw-export-cancel",
           "selector": {
-            "text": "Keep Your Private Key Safe"
+            "text": "Keep your private key safe"
           },
           "scope": "Actual profile keys raw-export warning opened through owning native account then cancelled; all actual feedback branches are covered through shared ProfileKeyFeedbackDialogs.",
           "entry_assertion": {
-            "text": "Keep Your Private Key Safe"
+            "text": "Keep your private key safe"
           },
           "opened_by": {
-            "text": "Export Private Key"
+            "text": "Export private key"
           }
         }
       ]
@@ -6323,11 +6323,11 @@
         {
           "case": "developer-diagnostics-actions",
           "selector": {
-            "text": "Health & Performance"
+            "text": "Health & performance"
           },
           "scope": "Actual native diagnostics overflow shows Health, Send to self and Clear, then Back restores events; no diagnostic upload.",
           "entry_assertion": {
-            "text": "Health & Performance"
+            "text": "Health & performance"
           },
           "opened_by": {
             "id": "diagnostics.actions"
@@ -6380,11 +6380,11 @@
         {
           "case": "consent-default-close",
           "selector": {
-            "text": "Help Improve White Noise"
+            "text": "Help improve White Noise"
           },
           "scope": "Actual runtime consent prompt asserted unconditionally, closed and notification permission denied; native fixture checks consent preferences.",
           "entry_assertion": {
-            "text": "Help Improve White Noise"
+            "text": "Help improve White Noise"
           },
           "visible_on_entry": true
         }
@@ -7017,7 +7017,7 @@
           },
           "scope": "Assert the raw audit picker export control and cancel without exporting a file.",
           "entry_assertion": {
-            "text": "Choose Audit Files"
+            "text": "Choose audit files"
           },
           "opened_by": {
             "id": "audit.files.open"
@@ -7032,11 +7032,11 @@
         {
           "case": "nested-diagnostics",
           "selector": {
-            "text": "Choose Audit Files"
+            "text": "Choose audit files"
           },
           "scope": "Open the production raw audit picker through Diagnostics and assert the dialog entry.",
           "entry_assertion": {
-            "text": "Choose Audit Files"
+            "text": "Choose audit files"
           },
           "opened_by": {
             "id": "audit.files.open"
@@ -7118,7 +7118,7 @@
             "text": "Start date"
           },
           "opened_by": {
-            "text": "Custom Range"
+            "text": "Custom range"
           }
         }
       ],
@@ -7149,11 +7149,11 @@
         {
           "case": "presentation-selection-photo-files",
           "selector": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "scope": "Production new-group photo dropdown renders its Files item and dispatches it after dismissal.",
           "entry_assertion": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "visible_on_entry": true
         }
@@ -7175,7 +7175,7 @@
           },
           "opened_by": {
             "longPressOn": {
-              "text": "Privacy & Security"
+              "text": "Privacy & security"
             }
           }
         }

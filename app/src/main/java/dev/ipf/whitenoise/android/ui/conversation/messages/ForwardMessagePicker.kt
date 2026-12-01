@@ -101,6 +101,7 @@ import dev.ipf.whitenoise.android.ui.share.destinationFolderInputsComplete
 import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderRows
 import dev.ipf.whitenoise.android.ui.share.rememberShareChatPickerDataSource
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 import java.util.Locale
 
@@ -454,7 +455,7 @@ internal fun ForwardMessagePickerContent(
                                     Avatar(
                                         name,
                                         account.accountIdHex,
-                                        size = 32.dp,
+                                        size = WhiteNoiseSizes.AvatarSmall,
                                         pictureUrl = appState.avatarUrl(account.accountIdHex),
                                         pictureDomain = AvatarImageLoader.publicProfiles(),
                                     )
@@ -464,7 +465,7 @@ internal fun ForwardMessagePickerContent(
                                     Avatar(
                                         name,
                                         account.accountIdHex,
-                                        size = 32.dp,
+                                        size = WhiteNoiseSizes.AvatarSmall,
                                         pictureUrl = appState.avatarUrl(account.accountIdHex),
                                         pictureDomain = AvatarImageLoader.publicProfiles(),
                                     )

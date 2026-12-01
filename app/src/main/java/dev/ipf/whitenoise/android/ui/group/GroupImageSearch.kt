@@ -132,8 +132,8 @@ private fun ImageSourceButton(
         ) {
             if (loading) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                    strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else {
@@ -494,7 +494,10 @@ internal fun ImageSearchSheet(
                         enabled = !inputBlocked && !isSearching && queryDraft.trim().isNotEmpty(),
                     ) {
                         if (isSearching) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                                strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                            )
                         } else {
                             Icon(
                                 painterResource(R.drawable.ic_search),

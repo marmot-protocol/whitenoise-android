@@ -198,7 +198,10 @@ internal fun GroupEmojiImagePickerSheet(
                                 )
                             currentRenderState is GroupEmojiImageRenderState.Loading &&
                                 currentRenderState.emojis == selectedEmojis ->
-                                CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(WhiteNoiseSizes.ProgressRowLeading),
+                                    strokeWidth = WhiteNoiseSizes.ProgressRowLeadingStroke,
+                                )
                             else ->
                                 Icon(
                                     painterResource(R.drawable.ic_emoji_smileys),

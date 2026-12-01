@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -302,6 +304,11 @@ private fun ScannerHeader(
                 Text(
                     text = stringResource(titleRes),
                     maxLines = 1,
+                    autoSize =
+                        TextAutoSize.StepBased(
+                            minFontSize = MaterialTheme.typography.titleMedium.fontSize,
+                            maxFontSize = LocalTextStyle.current.fontSize,
+                        ),
                     overflow = TextOverflow.Ellipsis,
                 )
             },
