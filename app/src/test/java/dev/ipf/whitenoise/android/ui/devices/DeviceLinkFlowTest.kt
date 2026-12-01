@@ -171,7 +171,8 @@ class DeviceLinkFlowTest {
         val bounds =
             CODE.mapIndexed { index, emoji ->
                 val position = index + 1
-                val spoken = context.getString(R.string.link_device_emoji_position, position, CODE.size, emoji.description)
+                val spoken =
+                    context.getString(R.string.link_device_emoji_position, position, CODE.size, emoji.description)
                 compose.onNodeWithContentDescription(spoken).getBoundsInRoot()
             }
         val upper = bounds.take(4)
