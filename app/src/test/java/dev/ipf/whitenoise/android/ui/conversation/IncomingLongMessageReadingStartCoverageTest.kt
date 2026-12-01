@@ -1,14 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -385,6 +389,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             assertReadingIncoming(viewport)
             assertTrue("the preceding message stays reachable above", viewport.canScrollForward)
             assertTrue("the newest end stays reachable below", viewport.canScrollBackward)
+            assertFalse("nobody scrolled away from the newest message, so Jump to newest stays hidden", jumpShown())
         } else {
             composeRule.waitForIdle()
             val viewport = requireNotNull(evidence.latest())
@@ -443,6 +448,15 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             bubbleBounds(INCOMING_ID).first,
             1f,
         )
+    }
+
+    /** True while the Jump to newest control is in the semantics tree. */
+    private fun jumpShown(): Boolean {
+        val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.jump_to_newest)
+        return composeRule
+            .onAllNodes(hasContentDescription(label, substring = true), useUnmergedTree = true)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .isNotEmpty()
     }
 
     /** True once the screen has committed its initial position and revealed the transcript. */

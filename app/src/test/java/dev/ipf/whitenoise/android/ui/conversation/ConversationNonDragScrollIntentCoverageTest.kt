@@ -198,7 +198,10 @@ class ConversationNonDragScrollIntentCoverageTest {
         assertTrue(effects.contains("ttsQuickTransportViewportLock.holdsViewport"))
         assertTrue(effects.contains("dragAnchorTimelineId != null"))
         // A blocked automatic older page re-arms for screen-reader scrolling as it does for a drag.
-        assertTrue(started.contains("scrollCoordinator.onUserGestureStarted("))
+        // The restoration owner retires any app-made landing, then hands the gesture to the coordinator.
+        assertTrue(started.contains("viewportRestorationOwner.onReaderGestureStarted("))
+        val owner = appModuleSource("$CONVERSATION_SOURCE_DIR/ConversationViewportRestorationOwner.kt")
+        assertTrue(owner.functionBody("onReaderGestureStarted").contains("coordinator.onUserGestureStarted("))
         assertTrue(started.contains("controller.onOlderPagingGestureStarted()"))
     }
 
@@ -212,3 +215,5 @@ class ConversationNonDragScrollIntentCoverageTest {
         assertTrue(lock.contains("get() = anchor != null"))
     }
 }
+
+private const val CONVERSATION_SOURCE_DIR = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"

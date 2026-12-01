@@ -125,14 +125,15 @@ class ConversationJumpToNewestRouteCoverageTest {
         sendDraft(context, "Question")
         settle(60)
         val longReply = List(120) { line -> "Answer line $line" }.joinToString("\n")
+        evidence.modes.clear()
         val shown =
-            framesShowingJump {
+            framesShowingJump(frames = 180) {
                 emitLatest(timelineRecord("d2".repeat(32), 300uL, longReply))
             }
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
         val landed = checkNotNull(evidence.viewport)
-        assertTrue("the reply settles as a reading position", landed.mode is ConversationScrollMode.ReadingHistory)
-        assertEquals("the reply owns the reading anchor", "d2".repeat(32), landed.anchor.messageId)
+        val landing = (landed.mode as? ConversationScrollMode.ReadingHistory)?.anchorMessageId
+        assertEquals("the reply owns the reading anchor; modes seen: ${evidence.modes}", "d2".repeat(32), landing)
         assertTrue("the reply's end is still below the viewport", landed.canScrollBackward)
 
         composeRule.onRoot().performTouchInput {
@@ -340,9 +341,12 @@ private fun jumpRouteParagraph(text: String): MarkdownDocumentFfi =
 
 private class JumpRouteTailEvidence : ConversationScrollEvidenceSink {
     var viewport: ConversationViewportEvidence? = null
+    val modes = mutableListOf<String>()
 
     override fun onViewport(snapshot: ConversationViewportEvidence) {
         viewport = snapshot
+        val mode = "${snapshot.mode}".take(80) + " back=${snapshot.canScrollBackward}"
+        if (modes.lastOrNull() != mode) modes += mode
     }
 
     override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
