@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.PeoplePickerRanking
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -51,7 +52,6 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.flow.filter
 
 internal enum class GroupMemberMenuAction {
     GrantAdmin,
@@ -91,6 +91,36 @@ internal fun GroupMemberIdentityRows(
 }
 
 /**
+ * The eligible [candidates] that match [query], names before keys (#4480).
+ *
+ * A row matches when its display name, npub or hex key contains the query,
+ * ignoring case. Matches rank by [PeoplePickerRanking]: exact name, name
+ * prefix, name substring, then rows whose only hit is a key, including a key
+ * shown as the fallback name. Ranking never adds a row, so eligibility stays
+ * with the caller. A blank query keeps every candidate in its input order.
+ */
+internal fun <T> rankedTransferAdminCandidates(
+    query: String,
+    candidates: List<T>,
+    displayName: (T) -> String,
+    npub: (T) -> String,
+    accountIdHex: (T) -> String,
+): List<T> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return candidates
+    return PeoplePickerRanking.ranked(candidates) { member ->
+        val name = displayName(member)
+        val keys = listOf(npub(member), accountIdHex(member))
+        val nameIsKey = PeoplePickerRanking.isKeyLabel(name, keys)
+        PeoplePickerRanking.nameTier(needle, if (nameIsKey) emptyList() else listOf(name))
+            ?: PeoplePickerRanking.Tier.KeyOnly.takeIf {
+                (nameIsKey && name.contains(needle, ignoreCase = true)) ||
+                    keys.any { it.contains(needle, ignoreCase = true) }
+            }
+    }
+}
+
+/**
  * Bottom sheet listing the non-admin members eligible to receive a transferred
  * admin role, with a search/filter field. Picking a member hands selection
  * back to the caller, which confirms before mutating. Mirrors the Add member
@@ -112,16 +142,13 @@ internal fun TransferAdminSheet(
     val candidates = remember(controller.members) { controller.transferAdminCandidates() }
     val filtered =
         remember(query, candidates) {
-            val needle = query.trim()
-            if (needle.isBlank()) {
-                candidates
-            } else {
-                candidates.filter { member ->
-                    controller.memberDisplayName(member).contains(needle, ignoreCase = true) ||
-                        appState.npub(member.memberIdHex).contains(needle, ignoreCase = true) ||
-                        member.memberIdHex.contains(needle, ignoreCase = true)
-                }
-            }
+            rankedTransferAdminCandidates(
+                query = query,
+                candidates = candidates,
+                displayName = controller::memberDisplayName,
+                npub = { appState.npub(it.memberIdHex) },
+                accountIdHex = AppGroupMemberRecordFfi::memberIdHex,
+            )
         }
 
     WhiteNoiseModalBottomSheet(

@@ -1,0 +1,80 @@
+package dev.ipf.whitenoise.android.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * Ranking for the composer `@`-mention picker (#4480). Kept beside
+ * [MentionComposerTest], which already passes the 600-line topic-file budget.
+ */
+class MentionComposerRankingTest {
+    private val nora = person("aa", "Nora", body = "q")
+    private val anna = person("bb", "Anna", body = "p")
+    private val bob = person("cc", "Bob", body = "z")
+
+    /** Typing `n` puts the name prefix first, then the substring, then the npub-only row. */
+    @Test
+    fun namesOutrankRowsThatOnlyMatchTheSharedNpubPrefix() {
+        val input = listOf(bob, anna, nora)
+
+        assertEquals(listOf(nora, anna, bob), MentionComposer.filter("N", input))
+        assertEquals(listOf(nora, anna, bob), MentionComposer.filter("n", input))
+    }
+
+    /** A key-only row that also matches `no` stays below Nora but remains selectable. */
+    @Test
+    fun keyOnlyMatchIsNotPromotedAboveANamePrefix() {
+        val keyOnly = person("dd", "Zed", body = "n").copy(npub = "npub1no" + "z".repeat(56))
+        val result = MentionComposer.filter("no", listOf(keyOnly, nora))
+
+        assertEquals(listOf(nora, keyOnly), result)
+        assertEquals(listOf(keyOnly), MentionComposer.filter("nozz", listOf(keyOnly, nora)))
+    }
+
+    /** An exact name beats a prefix, and a NIP-05 username prefix beats a name substring. */
+    @Test
+    fun exactNameThenPrefixOrUsernameThenSubstring() {
+        val noraLee = person("ee", "Nora Lee", body = "r")
+        val viaUsername = person("ff", "Zed", body = "s").copy(nip05 = "nora_z@example.com")
+        val substring = person("ab", "Annora", body = "t")
+
+        assertEquals(
+            listOf(nora, noraLee, viaUsername, substring),
+            MentionComposer.filter("NORA", listOf(substring, viaUsername, noraLee, nora)),
+        )
+    }
+
+    /** A short npub shown as the fallback label matches as a key, after every name. */
+    @Test
+    fun fallbackKeyLabelRanksAsAKey() {
+        val npub = "npub1" + "n".repeat(58)
+        val labelled = person("ac", IdentityFormatter.short(npub, prefix = 10, suffix = 8), body = "n")
+        val annnie = person("ae", "Annnie", body = "v")
+
+        assertEquals(listOf(annnie, labelled), MentionComposer.filter("nnn", listOf(labelled, annnie)))
+        // A hit on the label's ellipsis still keeps the row, as a key.
+        val dotted = annnie.copy(displayName = "A...nnie")
+        assertEquals(listOf(dotted, labelled), MentionComposer.filter("...n", listOf(labelled, dotted)))
+    }
+
+    /** Ties keep the caller's recency order, and a blank query keeps every row in order. */
+    @Test
+    fun tiesAndBlankQueriesKeepInputOrder() {
+        val nina = person("ad", "Nina", body = "u")
+
+        assertEquals(listOf(nina, nora), MentionComposer.filter("n", listOf(nina, nora)))
+        assertEquals(listOf(nora, nina), MentionComposer.filter("n", listOf(nora, nina)))
+        assertEquals(listOf(bob, anna, nora), MentionComposer.filter("  ", listOf(bob, anna, nora)))
+    }
+
+    /** Builds a member whose canonical-length npub body is one repeated character. */
+    private fun person(
+        hexByte: String,
+        name: String,
+        body: String,
+    ) = MentionComposer.Candidate(
+        accountIdHex = hexByte.repeat(32),
+        npub = "npub1" + body.repeat(58),
+        displayName = name,
+    )
+}
