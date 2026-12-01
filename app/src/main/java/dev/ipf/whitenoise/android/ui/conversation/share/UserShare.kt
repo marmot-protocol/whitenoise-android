@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -118,7 +120,7 @@ internal fun UserMessageBubble(
             Spacer(Modifier.width(Dimens.spaceSm + Dimens.spaceXs))
             Column {
                 UserShareIdentity(title, shortened, resolvedName, user.npub)
-                if (showViewAction) UserShareViewAction()
+                if (showViewAction) UserShareViewAction(color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -130,10 +132,16 @@ private val UserShareAvatarSize = 40.dp
 /** Test tag of the "View profile" action when the message footer carries it. */
 internal const val SHARED_USER_FOOTER_ACTION_TAG = "shared-user-footer"
 
-/** The "View profile" label: plain inside the card, or a tappable action beside the time when [onClick] is set. */
+/**
+ * The "View profile" label: plain inside the card, or a tappable action beside the time when [onClick] is set.
+ * The footer form takes the bubble's content color, since primary matches the sent bubble in the monochrome theme.
+ */
 @Composable
 @Suppress("FunctionNaming")
-internal fun UserShareViewAction(onClick: (() -> Unit)? = null) {
+internal fun UserShareViewAction(
+    color: Color = LocalContentColor.current,
+    onClick: (() -> Unit)? = null,
+) {
     Text(
         stringResource(R.string.share_user_view),
         modifier =
@@ -143,7 +151,7 @@ internal fun UserShareViewAction(onClick: (() -> Unit)? = null) {
                 Modifier
             },
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
+        color = color,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
