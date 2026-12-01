@@ -89,12 +89,12 @@ class RelayHealthTest {
         assertNull(warning(actions = emptyList()).offeredRepair())
     }
 
-    /** The check's answer replaces the shown health, and the state only reports checking while it waits. */
+    /** The check's answer, as MDK then reads it, replaces the shown health, and checking ends with it. */
     @Test
     fun checkShowsItsAnswer() =
         runTest {
             val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
-            val state = AccountRelayHealthState(ACCOUNT, read = { health() }, inboxCheck = { answer })
+            val state = AccountRelayHealthState(ACCOUNT, read = { answer }, inboxCheck = { answer })
             state.check()
             assertSame(answer, state.health)
             assertFalse(state.checking)
@@ -181,7 +181,9 @@ class RelayHealthTest {
         runTest {
             val stale = CompletableDeferred<AccountRelayHealthFfi>()
             val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
-            val state = AccountRelayHealthState(ACCOUNT, read = { stale.await() }, inboxCheck = { answer })
+            var reads = 0
+            val read = suspend { if (reads++ == 0) stale.await() else answer }
+            val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { answer })
             val reading = launch { state.refresh() }
             runCurrent()
 
@@ -190,6 +192,32 @@ class RelayHealthTest {
             reading.join()
 
             assertSame(answer, state.health)
+        }
+
+    /** A relay that connects while a check runs shows connected, though the check answered before the dropped read. */
+    @Test
+    fun connectionSeenDuringACheckOutlivesTheCheckAnswer() =
+        runTest {
+            val connected = health(rows = listOf(healthRow(liveness = RelayStatusFfi.CONNECTED)))
+            val inFlight = CompletableDeferred<AccountRelayHealthFfi>()
+            var reads = 0
+            val read = suspend { if (reads++ == 0) inFlight.await() else connected }
+            val offlineAnswer = health(rows = listOf(healthRow(liveness = RelayStatusFfi.OFFLINE)))
+            val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { offlineAnswer })
+            val reading = launch { state.refresh() }
+            runCurrent()
+
+            state.check()
+            inFlight.complete(connected)
+            reading.join()
+
+            assertEquals(
+                RelayStatusFfi.CONNECTED,
+                state.health
+                    ?.rows
+                    ?.single()
+                    ?.liveness,
+            )
         }
 
     /** A check Relays did not start re-reads until MDK stops reporting it, since a same-verdict end sends no event. */

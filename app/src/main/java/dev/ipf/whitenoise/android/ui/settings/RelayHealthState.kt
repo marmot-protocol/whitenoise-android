@@ -94,7 +94,8 @@ internal class AccountRelayHealthState(
 
     /**
      * Checks the inbox relays once. A check MDK is already running is not a failure: its answer arrives as a change
-     * event, and the rows say they are checking meanwhile.
+     * event, and the rows say they are checking meanwhile. A successful answer is read again, because it drops any
+     * read already in flight, and that read may carry a connection that changed while the check ran.
      */
     suspend fun check() {
         if (checking) return
@@ -105,6 +106,7 @@ internal class AccountRelayHealthState(
                 .onSuccess {
                     answer++
                     health = it
+                    refresh()
                 }.onFailure { error ->
                     checkFailed = error !is MarmotKitException.RelayCheckRunning
                     refresh()
