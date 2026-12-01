@@ -27,6 +27,7 @@ internal const val PUSH_WAKE_BACKOFF_MS = 30_000L
 private const val PUSH_WAKE_MAX_BACKOFF_MS = 240_000L
 internal const val KEY_PENDING_CLEARS = "pending_clears"
 internal const val KEY_PENDING_DISABLES = "pending_native_push_disables"
+internal const val KEY_PENDING_RESTORES = "pending_native_push_restores"
 private const val NO_PENDING_PUSH_WAKE_CATCH_UP = 0L
 private const val LEGACY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION = 1L
 
@@ -433,6 +434,32 @@ class PushTokenStore(
                 runCatching { preferences.edit().putStringSet(KEY_PENDING_DISABLES, current).commit() }
             }
             cleared
+        }
+    }
+
+    /** Returns accounts whose failed delivery-change rollback must still turn native push off. */
+    fun pendingRestores(): Set<String> = preferences.getStringSet(KEY_PENDING_RESTORES, emptySet())?.toSet() ?: emptySet()
+
+    /** Returns every account that must turn native push off before it may register again. */
+    fun pendingNativePushOff(): Set<String> = pendingDisables() + pendingRestores()
+
+    /** Durably queues a rollback to native push off that could not reach the account's worker. */
+    @SuppressLint("ApplySharedPref")
+    fun recordPendingRestore(account: String): Boolean {
+        if (account.isBlank()) return false
+        return synchronized(LOCK) {
+            preferences.edit().putStringSet(KEY_PENDING_RESTORES, pendingRestores() + account).commit()
+        }
+    }
+
+    /** Drops [account]'s rollback obligation once its native push is off. */
+    @SuppressLint("ApplySharedPref")
+    fun clearPendingRestore(account: String): Boolean {
+        if (account.isBlank()) return false
+        return synchronized(LOCK) {
+            val current = pendingRestores()
+            account !in current ||
+                preferences.edit().putStringSet(KEY_PENDING_RESTORES, current - account).commit()
         }
     }
 

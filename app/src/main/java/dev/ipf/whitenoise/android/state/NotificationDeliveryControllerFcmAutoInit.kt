@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 /** Stops at the first account with native push on, and a failed read only counts when no account needs it. */
 internal suspend fun NotificationDeliveryController.nativePushDemand(accountRefs: List<String>): NativePushDemand {
-    val pendingDisables = withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingDisables() }
+    val pendingDisables = withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }
     val unreadAccounts = mutableListOf<String>()
     for (account in accountRefs) {
         val settings =

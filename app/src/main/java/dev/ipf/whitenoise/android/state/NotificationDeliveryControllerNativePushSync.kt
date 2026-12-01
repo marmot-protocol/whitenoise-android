@@ -201,8 +201,8 @@ private suspend fun NotificationDeliveryController.syncPushForAccount(
         runCatchingCancellable { host.marmotIo { notificationSettings(account) } }.getOrNull()
             ?: return false
     if (account == activeAccountRef) localNotificationSettings = settings
-    // Skip accounts with a queued sign-out disable so a stale enabled flag can't re-register them.
-    if (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingDisables() }) return true
+    // Skip accounts with a queued disable or rollback so a stale enabled flag can't re-register them.
+    if (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }) return true
     if (!settings.nativePushEnabled) return true
     val fingerprint =
         PushFingerprint(

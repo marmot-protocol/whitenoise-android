@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
+import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -85,6 +86,57 @@ class UnresponsiveAccountWorkerDeliveryTest {
                 fixture.selectPush()
 
                 assertTrue("the next choice tries the account again", "upsertPushRegistration" in callsAfterTimeout)
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * When the stuck worker recovers after its registration timed out, the rollback the change skipped still
+     * turns the account's native push off before any registration sync can register it, and a newer Push choice
+     * replaces that queued rollback instead of being undone by it.
+     */
+    @Test
+    fun skippedRollbackLandsBeforeRegistrationAndANewerChoiceSupersedesIt() =
+        runBlocking {
+            val timedOutOnce = AtomicBoolean(false)
+            val upsertsAfterTimeout = Collections.synchronizedList(mutableListOf<String>())
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(account(STUCK), account(HEALTHY)),
+                    initialNotificationSettings = NotificationSettingsFfi(STUCK, "$STUCK-id", true, false),
+                    nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(context),
+                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+                    fcmTokenReader = { "token" },
+                    nativePushCapabilityResolver = { NativePushCapability.Available },
+                    onUpsertPushRegistration = { account ->
+                        if (account == STUCK) {
+                            if (timedOutOnce.compareAndSet(false, true)) {
+                                throw MarmotKitException.AccountWorkerResponseTimedOut()
+                            }
+                            upsertsAfterTimeout += account
+                        }
+                    },
+                )
+            try {
+                fixture.bootstrap()
+                val store = PushTokenStore.create(context)
+
+                assertEquals("the failed selection reports failure", false, fixture.selectPush())
+                fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
+
+                val stuckNative = fixture.notificationSettings(STUCK).nativePushEnabled
+                assertFalse("the rollback turned native push off", stuckNative)
+                assertEquals("nothing registered the rolled-back account", emptyList<String>(), upsertsAfterTimeout)
+                assertTrue("the queued rollback is done", store.pendingRestores().isEmpty())
+
+                assertEquals("a newer Push choice succeeds", true, fixture.selectPush())
+                fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
+
+                val stuckNativeAfterChoice = fixture.notificationSettings(STUCK).nativePushEnabled
+                assertTrue("the newer choice keeps native push on", stuckNativeAfterChoice)
+                assertEquals("the newer choice registered the account", listOf(STUCK), upsertsAfterTimeout.distinct())
             } finally {
                 fixture.close()
             }

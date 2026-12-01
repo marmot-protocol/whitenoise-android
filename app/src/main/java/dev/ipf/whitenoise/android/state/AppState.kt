@@ -5295,6 +5295,7 @@ class WhiteNoiseAppState private constructor(
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
                                 forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
+                                runCatching { pushTokenStore.clearPendingRestore(wipedRef) }
                                 // Native wipe invalidates registration while the push-sync mutex is held.
                                 notificationDelivery.perAccountSyncedFingerprints.remove(wipedRef)
                                 val lastSigner = accounts.none { it.label != wipedRef && it.isSignedInSigningAccount() }

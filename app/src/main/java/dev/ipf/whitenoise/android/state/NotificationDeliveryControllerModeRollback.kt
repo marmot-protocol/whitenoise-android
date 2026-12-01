@@ -6,7 +6,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Restores only mutations made by this transaction while no newer user choice owns delivery. */
+/**
+ * Restores only mutations made by this transaction while no newer user choice owns delivery. A restore to
+ * native push off that fails, including one skipped for a worker that already timed out, is queued with its
+ * registration clear, so the next registration sync turns the account off before it can register it.
+ */
 internal suspend fun NotificationDeliveryController.rollbackNativePushMode(
     owner: NotificationDeliveryModeOwner,
     previous: Map<String, NotificationSettingsFfi>,
@@ -15,7 +19,7 @@ internal suspend fun NotificationDeliveryController.rollbackNativePushMode(
         if (!ownsNotificationDeliveryMode(owner)) return@withLock
         previous.forEach { (account, settings) ->
             if (!ownsNotificationDeliveryMode(owner)) return@withLock
-            if (settings.nativePushEnabled && account in pushTokenStore.pendingDisables()) return@forEach
+            if (settings.nativePushEnabled && account in pushTokenStore.pendingNativePushOff()) return@forEach
             val restored =
                 runCatchingCancellable {
                     withContext(Dispatchers.IO) {
@@ -23,7 +27,11 @@ internal suspend fun NotificationDeliveryController.rollbackNativePushMode(
                             owner.runtime.marmot.setNativePushEnabled(account, settings.nativePushEnabled)
                         }
                     }
-                }.getOrNull() ?: return@forEach
+                }.getOrNull()
+            if (restored == null) {
+                if (!settings.nativePushEnabled) queueNativePushOffRestore(account)
+                return@forEach
+            }
             if (account == owner.activeAccountRef && ownsNotificationDeliveryMode(owner)) {
                 localNotificationSettings = restored
             }
@@ -33,6 +41,15 @@ internal suspend fun NotificationDeliveryController.rollbackNativePushMode(
                 clearPushRegistrationForNotificationDeliveryOwnerLocked(owner, account)
             }
         }
+    }
+}
+
+/** Queues [account]'s rollback to native push off and its registration clear for the next sync to replay. */
+private suspend fun NotificationDeliveryController.queueNativePushOffRestore(account: String) {
+    perAccountSyncedFingerprints.remove(account)
+    withContext(Dispatchers.IO) {
+        pushTokenStore.recordPendingRestore(account)
+        pushTokenStore.recordPendingClear(account)
     }
 }
 

@@ -34,13 +34,18 @@ internal suspend fun NotificationDeliveryController.drainPendingPushClears() {
     }
 }
 
-/** Retries sign-out push-disables that failed. On success the account leaves the pending set. */
+/**
+ * Retries failed sign-out disables and rollbacks to native push off. On success the account leaves both
+ * pending sets.
+ */
 internal suspend fun NotificationDeliveryController.drainPendingPushDisables() {
     val runtime = marmotRuntime ?: return
-    for (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingDisables() }) {
+    for (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }) {
         val settings =
             runCatchingCancellable {
-                withContext(marmotIoDispatcher) { runtime.marmot.setNativePushEnabled(account, false) }
+                withContext(marmotIoDispatcher) {
+                    accountWorkerCall(account) { runtime.marmot.setNativePushEnabled(account, false) }
+                }
             }.onFailure {
                 appStateDebug { "pending setNativePushEnabled(false) retry failed: ${it.readableMessage()}" }
             }.getOrNull()
@@ -48,7 +53,10 @@ internal suspend fun NotificationDeliveryController.drainPendingPushDisables() {
         if (settings?.nativePushEnabled == false) {
             perAccountSyncedFingerprints.remove(account)
             if (account == activeAccountRef) localNotificationSettings = settings
-            withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingDisable(account) }
+            withContext(pushWakeStorageDispatcher) {
+                pushTokenStore.clearPendingDisable(account)
+                pushTokenStore.clearPendingRestore(account)
+            }
             appStateDebug { "pending native-push disable drained account=${account.take(8)}" }
         }
     }
@@ -60,7 +68,10 @@ internal suspend fun NotificationDeliveryController.drainPendingPushDisables() {
  * fails keeps the account signed in but off Push, so auto-init must not wait for the sign-out to finish.
  */
 internal suspend fun NotificationDeliveryController.settleFcmAutoInitAfterSignOutNativeDisable(account: String) {
-    withContext(pushWakeStorageDispatcher) { runCatching { pushTokenStore.clearPendingDisable(account) } }
+    withContext(pushWakeStorageDispatcher) {
+        runCatching { pushTokenStore.clearPendingDisable(account) }
+        runCatching { pushTokenStore.clearPendingRestore(account) }
+    }
     val demand = disableFcmAutoInitWithoutLoadedNativeDemand()
     if (demand == NativePushDemand.Unknown || demand == null) recordPendingRegistrationSync()
 }
@@ -164,7 +175,10 @@ private suspend fun NotificationDeliveryController.setNativePushEnabledLocked(
             nativePushSyncMutex.withLock {
                 if (
                     enabled &&
-                    !withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingDisable(account) }
+                    !withContext(pushWakeStorageDispatcher) {
+                        // An explicit enable supersedes a queued sign-out disable or rollback.
+                        pushTokenStore.clearPendingDisable(account) && pushTokenStore.clearPendingRestore(account)
+                    }
                 ) {
                     return@runCatching false
                 }
