@@ -18,7 +18,7 @@ name: navigation-kept-clear
 - tapOn:
     id: kept-message.menu
 - assertVisible:
-    text: Go to Message
+    text: Go to message
 - assertVisible:
     text: Remove this message
 - assertVisible:

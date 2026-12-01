@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Privacy & Security with a device credential, the lock on (Auto-lock visible) and usage sharing granted. */
+/** Privacy & security with a device credential, the lock on (Auto-lock visible) and usage sharing granted. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h900dp-mdpi")

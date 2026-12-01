@@ -27,7 +27,7 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowNotificationManager
 
 /**
- * Verifies destructive notification channel cleanup on account Sign Out, Sign Out & Wipe, and
+ * Verifies destructive notification channel cleanup on account Sign out, Sign out & wipe, and
  * local conversation deletion.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -55,7 +55,7 @@ class NotificationChannelCleanupTest {
     }
 
     /**
-     * Multi-account Sign Out / Wipe deletes only the leaving account's profile and `:conv:`
+     * Multi-account Sign out / Wipe deletes only the leaving account's profile and `:conv:`
      * channels (dynamic, pinned, evicted-shortcut, vibration, and custom-category variants),
      * leaving no private nickname or title behind while preserving other accounts and globals.
      */
@@ -192,7 +192,7 @@ class NotificationChannelCleanupTest {
     }
 
     /**
-     * Last-account Sign Out / Wipe deletes unscoped legacy `:conv:` channels and channels owned by
+     * Last-account Sign out / Wipe deletes unscoped legacy `:conv:` channels and channels owned by
      * stale removed accounts, then startup retention clears the owner store while keeping global channels.
      */
     @Test

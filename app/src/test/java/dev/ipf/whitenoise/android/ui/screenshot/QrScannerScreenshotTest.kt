@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
@@ -77,7 +79,7 @@ class QrScannerScreenshotTest {
         capture(
             "qr_scanner_unavailable",
             granted = true,
-            error = "Camera is unavailable.",
+            error = ApplicationProvider.getApplicationContext<Context>().getString(R.string.camera_unavailable_detail),
         )
 
     /** Flash icon and its checked treatment use the prototype asset. */

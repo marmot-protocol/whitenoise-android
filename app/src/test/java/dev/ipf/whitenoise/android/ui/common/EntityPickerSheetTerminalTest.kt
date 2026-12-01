@@ -41,7 +41,7 @@ class EntityPickerSheetTerminalTest {
         rule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 WhiteNoiseEntityPickerSheet(
-                    title = "Included Chats",
+                    title = "Included chats",
                     items =
                         listOf(
                             WhiteNoisePickerItem("garden", "Garden planning"),

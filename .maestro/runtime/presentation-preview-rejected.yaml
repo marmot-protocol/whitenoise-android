@@ -10,6 +10,6 @@ name: presentation-preview-rejected
     text: Send
     enabled: true
 - assertVisible: Fixture caption
-- tapOn: Cancel Media Changes
+- tapOn: Cancel media changes
 - assertVisible:
     id: presentation.complete

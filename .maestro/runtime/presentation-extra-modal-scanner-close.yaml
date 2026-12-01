@@ -3,7 +3,7 @@ name: presentation-extra-modal-scanner-close
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Camera is unavailable.
+    text: Camera unavailable
 - assertVisible:
     text: Fixture camera binding failure
 - tapOn: Close

@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The folder editor mid-edit: name, description, Included Chats, rules with a keyword, and the Preview count. */
+/** The folder editor mid-edit: name, description, Included chats, rules with a keyword, and the Preview count. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h1100dp-mdpi")
@@ -60,7 +60,7 @@ class ChatFolderEditScreenScreenshotTest {
             unavailable = true,
         )
 
-    /** Large RTL text preserves field and Included Chats/People navigation layout. */
+    /** Large RTL text preserves field and Included chats/People navigation layout. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1100dp-mdpi")
     fun folderEditorRtlLarge() =

@@ -3,20 +3,20 @@ name: presentation-modal-key-feedback-save
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Couldn’t Save File
+    text: Couldn’t save file
 - assertVisible:
     text: Choose another location and try again\.
 - tapOn:
     text: OK
 - assertNotVisible:
-    text: Couldn’t Save File
+    text: Couldn’t save file
 - tapOn:
     text: Reopen key feedback
 - assertVisible:
-    text: Couldn’t Save File
+    text: Couldn’t save file
 - back
 - assertNotVisible:
-    text: Couldn’t Save File
+    text: Couldn’t save file
 - tapOn:
     text: Finish key feedback check
 - assertVisible:

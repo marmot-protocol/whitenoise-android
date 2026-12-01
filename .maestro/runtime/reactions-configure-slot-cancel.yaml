@@ -10,7 +10,7 @@ name: reactions-configure-slot-cancel
 - tapOn: Open emoji picker
 - assertVisible: "Search emoji"
 - assertVisible: "Smileys & People"
-- tapOn: Configure Reactions
+- tapOn: Configure reactions
 - assertVisible: Tap an emoji to replace it\.
 - tapOn: Reaction 1, .*Double tap to replace\.
 - assertVisible: "Search emoji"

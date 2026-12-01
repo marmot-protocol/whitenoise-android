@@ -6,7 +6,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
     commands:
     - runFlow:
         when:
-          visible: Help Improve White Noise
+          visible: Help improve White Noise
         commands:
         - tapOn: Close
     - runFlow:

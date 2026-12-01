@@ -161,7 +161,7 @@ class ChatFoldersContentTest {
         assertEquals(listOf("unread", "work"), editedIds)
     }
 
-    /** The actions menu of a custom folder offers Edit Folder, both moves and Delete. */
+    /** The actions menu of a custom folder offers Edit folder, both moves and Delete. */
     @Test
     fun customFolderActionsMenuExposesEditMovesAndDelete() {
         var editedId: String? = null

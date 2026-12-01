@@ -653,7 +653,6 @@
     <string name="notification_categories_loading">Cargando categorías de notificaciones…</string>
     <string name="toast_notification_scope_update_failed">No se pudo actualizar este ajuste de notificaciones</string>
     <string name="toast_notification_settings_unavailable">No se pudieron abrir los ajustes de notificaciones</string>
-    <string name="switch_account">Cambiar perfil</string>
     <string name="switching_to_account">Cambiando a %1$s</string>
     <string name="read_only">La llave privada está almacenada en un firmante externo</string>
     <string name="active">Activo</string>
@@ -672,7 +671,9 @@
     <string name="camera_access_required">Por favor, habilita el acceso a la cámara en los ajustes de tu dispositivo para escanear códigos QR.</string>
     <string name="allow_camera">Permitir cámara</string>
     <string name="camera_lifecycle_unavailable">Algo salió mal con el escáner. Por favor, inténtalo de nuevo.</string>
+    <string name="camera_unavailable_title">Cámara no disponible</string>
     <string name="camera_unavailable">Algo salió mal con el escáner. Por favor, inténtalo de nuevo.</string>
+    <string name="camera_unavailable_detail">No se pudo iniciar la cámara. Cierra otras apps que la estén usando e inténtalo de nuevo.</string>
     <string name="preview">Vista previa</string>
     <string name="no_active_account_period">No hay cuenta activa.</string>
     <string name="about">Acerca de</string>
@@ -777,7 +778,7 @@
     <string name="paste_from_clipboard">Pegar desde el portapapeles</string>
     <string name="paste_dictation_transcript">Pegar transcripción</string>
     <string name="live">En vivo</string>
-    <string name="relay_health">Relay Health</string>
+    <string name="relay_health">Estado de los relés</string>
     <string name="no_relay_snapshot_yet">Aún no hay instantánea de los relés.</string>
     <string name="total">totales</string>
     <string name="connected">Conectado</string>
@@ -967,10 +968,7 @@
     <string name="settings_read_aloud">Leer en voz alta</string>
     <string name="settings_privacy_security">Privacidad y seguridad</string>
     <string name="settings_data_usage">Datos y almacenamiento</string>
-    <string name="settings_developer_tools">Herramientas de desarrollo</string>
     <string name="settings_donate">Donar</string>
-    <string name="settings_add_profile">Añadir perfil</string>
-    <string name="settings_switch_profile">Cambiar de perfil</string>
     <string name="settings_open_share_connect_for">Abrir Compartir y conectar de %1$s</string>
     <string name="share_and_connect">Compartir y conectar</string>
     <string name="scan_to_connect">Escanea para conectar.</string>
@@ -1476,12 +1474,10 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Claves de invitación en los relés, con las que otras personas te añaden a grupos.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Puedes volver a entrar con la misma clave, pero los grupos, mensajes y medios anteriores desaparecen de este dispositivo. Necesitarás nuevas invitaciones para volver a los grupos.</string>
     <string name="sign_out_and_wipe_sheet_intro">Elimina esta cuenta de este dispositivo de forma permanente.</string>
-    <string name="sign_out_and_wipe_sheet_title">Cerrar sesión y borrar</string>
     <string name="sign_out_sheet_changes_body">Las notificaciones se detienen y se borran los datos temporales. Opcional: quitar de los relés tus claves de invitación publicadas.</string>
     <string name="sign_out_sheet_changes_heading">Qué cambia</string>
     <string name="sign_out_sheet_stays_body">Grupos, historial y borradores se conservan. La identidad queda en el llavero del dispositivo, así que puedes volver a entrar desde el selector de cuentas.</string>
     <string name="sign_out_sheet_stays_heading">Permanece en este dispositivo</string>
-    <string name="sign_out_sheet_title">Cerrar sesión</string>
     <string name="toast_signed_out_and_wiped">Cuenta borrada de este dispositivo</string>
     <string name="toast_couldnt_wipe_account">No se pudo borrar la cuenta</string>
     <string name="wipe">Borrar</string>
@@ -1665,7 +1661,6 @@
     <string name="app_self_update_install_failed">No se pudo abrir el instalador del sistema.</string>
     <string name="app_self_update_permission_title">Permitir instalaciones desde esta app</string>
     <string name="app_self_update_permission_message">Android necesita permiso para instalar actualizaciones verificadas de White Noise. Activa las instalaciones desde esta app, vuelve y toca Instalar.</string>
-    <string name="app_self_update_open_settings">Abrir ajustes</string>
     <string name="app_self_update_error_title">Error de actualización</string>
     <string name="app_self_update_size_unknown">tamaño desconocido</string>
     <string name="toast_zapstore_unavailable">No se pudo abrir Zapstore</string>
@@ -2376,18 +2371,12 @@
     </plurals>
     <string name="group_setup_title">Configurar grupo</string>
     <string name="group_create_action">Crear grupo</string>
-    <string name="group_add_photo">Añadir foto</string>
-    <string name="group_change_photo">Cambiar foto</string>
     <string name="group_preparing_photo">Preparando foto</string>
     <string name="group_photo_error">No se pudo usar esa foto. Elige otra imagen e inténtalo de nuevo.</string>
-    <string name="group_photo_photos">Elegir de Fotos</string>
-    <string name="group_photo_files">Elegir de Archivos</string>
-    <string name="group_photo_web">Buscar imagen en la web</string>
     <string name="group_photo_emoji">Crear a partir de emoji</string>
     <string name="group_create_solo">Crear sin otros miembros</string>
     <string name="group_continue">Continuar</string>
     <string name="group_selected_people">Personas seleccionadas</string>
-    <string name="group_remove_photo">Eliminar foto</string>
     <string name="group_photo_label">Foto del grupo</string>
     <string name="group_photo_reselect">Vuelve a elegir la foto tras restaurar este borrador, o elimínala para continuar.</string>
     <string name="group_review_people">Revisar personas seleccionadas</string>

@@ -7,9 +7,9 @@ name: nested-blocked-empty
 - assertVisible: "Settings"
 - scrollUntilVisible:
     element:
-      text: "Privacy & Security"
+      text: "Privacy & security"
     direction: DOWN
-- tapOn: "Privacy & Security"
+- tapOn: "Privacy & security"
 - scrollUntilVisible:
     element:
       text: "Blocked users"
@@ -20,7 +20,7 @@ name: nested-blocked-empty
 - assertVisible: "Blocked users"
 - assertVisible: "You haven’t blocked anyone."
 - back
-- assertVisible: "Privacy & Security"
+- assertVisible: "Privacy & security"
 - scrollUntilVisible:
     element:
       id: "privacy.device_protection.group"

@@ -10,7 +10,7 @@ name: reactions-configure-rotation
 - tapOn: Open emoji picker
 - assertVisible: "Search emoji"
 - assertVisible: "Smileys & People"
-- tapOn: Configure Reactions
+- tapOn: Configure reactions
 - assertVisible: Tap an emoji to replace it\.
 - setOrientation: LANDSCAPE_LEFT
 - assertVisible: Tap an emoji to replace it\.
@@ -27,5 +27,5 @@ name: reactions-configure-rotation
       - back
 - assertNotVisible: Tap an emoji to replace it\.
 - assertNotVisible: Search emoji
-- assertNotVisible: Configure Reactions
+- assertNotVisible: Configure reactions
 - runFlow: ../fixtures/assert-fixture-conversation.yaml

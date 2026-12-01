@@ -25,9 +25,9 @@ name: speech-reset-system
     id: settings.voice_language.group
 - scrollUntilVisible:
     element:
-      text: Read Aloud
+      text: Read aloud
     direction: DOWN
-- tapOn: Read Aloud
+- tapOn: Read aloud
 - assertVisible:
     id: speech.engine.group
 - assertVisible: System \(follow device setting\)

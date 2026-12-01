@@ -269,7 +269,7 @@ class NavigationControlAndroidTest {
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         rule.onNodeWithText(PRIVATE_DRAFT, substring = true).assertDoesNotExist()
         rule.runOnIdle { assertNotNull("the actual FAB must admit the measured container", handoff?.renderedBounds) }
-        rule.onNodeWithContentDescription("New Message").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("New message").assertIsDisplayed().performClick()
         assertEquals(1, fabClicks)
         rule.runOnIdle { assertNull("activation must retire the decoration immediately", handoff?.renderedBounds) }
         rule.runOnIdle { destination = ComposerFabEndpoint.Composer }

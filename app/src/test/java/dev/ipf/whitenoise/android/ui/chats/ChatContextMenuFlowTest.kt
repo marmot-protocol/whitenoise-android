@@ -235,7 +235,7 @@ class ChatContextMenuFlowTest {
             assertEquals(0, opens())
         }
 
-    /** The actual New Message replacement retains the source strip and returns to its preserved Chats list. */
+    /** The actual New message replacement retains the source strip and returns to its preserved Chats list. */
     @Test fun newMessageFlowRetainsPlaybackControls() =
         withScreen(playback = true) { opens, _, _ ->
             composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).performClick()

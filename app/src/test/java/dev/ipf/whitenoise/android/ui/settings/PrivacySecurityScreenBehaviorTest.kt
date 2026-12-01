@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Behaviour contract of Privacy & Security: switches write their preferences, lock rows follow device state. */
+/** Behaviour contract of Privacy & security: switches write their preferences, lock rows follow device state. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
 class PrivacySecurityScreenBehaviorTest {
@@ -73,13 +73,13 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("After 5 minutes").assertExists()
     }
 
-    /** The Diagnostics & Improvements row summarises the granted usage choice and opens the detail once per tap. */
+    /** The Diagnostics & improvements row summarises the granted usage choice and opens the detail once per tap. */
     @Test
     fun diagnosticsRowSummarisesAndOpens() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.GRANTED, "privacy-behaviour-granted")
         show(state, secure = false)
         composeRule.onNodeWithText("Usage").assertExists()
-        composeRule.onNodeWithText("Diagnostics & Improvements").performClick()
+        composeRule.onNodeWithText("Diagnostics & improvements").performClick()
         composeRule.runOnIdle {
             assertEquals(1, diagnosticsOpened)
             assertEquals(0, backCount)

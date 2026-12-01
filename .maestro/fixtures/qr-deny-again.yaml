@@ -5,7 +5,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - tapOn:
     id: com.android.permissioncontroller:id/permission_deny_and_dont_ask_again_button
 - assertVisible:
-    text: ^Scan QR Code$
+    text: ^Scan QR code$
 - assertVisible:
     text: ^Camera access needed$
 - assertVisible:

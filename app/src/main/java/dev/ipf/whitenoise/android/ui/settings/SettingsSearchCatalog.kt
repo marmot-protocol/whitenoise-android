@@ -423,7 +423,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
             SettingsSearchEntry(
                 "Developer.developer_mode",
                 R.string.developer_mode,
-                R.string.settings_developer_tools,
+                R.string.developer_tools,
                 SettingsDetail.Developer,
                 itemKey = "search.Developer.2",
                 rowKey = "developer_mode",
@@ -433,7 +433,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
             SettingsSearchEntry(
                 "Developer.key_packages",
                 R.string.key_packages,
-                R.string.settings_developer_tools,
+                R.string.developer_tools,
                 SettingsDetail.Developer,
                 itemKey = "search.Developer.7",
                 rowKey = "key_packages",
@@ -444,7 +444,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
             SettingsSearchEntry(
                 "Developer.quarantined_groups",
                 R.string.quarantined_groups,
-                R.string.settings_developer_tools,
+                R.string.developer_tools,
                 SettingsDetail.Developer,
                 itemKey = "search.Developer.8",
                 rowKey = "quarantined_groups",
@@ -455,7 +455,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
             SettingsSearchEntry(
                 "Developer.streaming_debug",
                 R.string.streaming_debug,
-                R.string.settings_developer_tools,
+                R.string.developer_tools,
                 SettingsDetail.Developer,
                 itemKey = "search.Developer.10",
                 rowKey = "streaming_debug",
@@ -466,7 +466,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
             SettingsSearchEntry(
                 "Developer.diagnostics",
                 R.string.diagnostics,
-                R.string.settings_developer_tools,
+                R.string.developer_tools,
                 SettingsDetail.Developer,
                 itemKey = "search.Developer.10",
                 rowKey = "diagnostics",
@@ -711,7 +711,7 @@ private fun settingsHubDestinationEntries(): List<SettingsSearchEntry> =
         hubEntry("home.Donate", R.string.settings_donate, R.string.settings_help_support, SettingsDetail.Donate),
         hubEntry(
             "home.DeveloperTools",
-            R.string.settings_developer_tools,
+            R.string.developer_tools,
             R.string.settings_help_support,
             SettingsDetail.Developer,
         ),

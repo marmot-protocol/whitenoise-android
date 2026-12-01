@@ -22,7 +22,7 @@
     <string name="explanation_organize_folder_sort_unread">Puts chats with unread messages first in this folder. Invitations and pinned chats still stay on top.</string>
     <string name="explanation_organize_folder_delete">Deletes this folder after you confirm. The chats in it are not deleted or moved; they stay in the rest of your chat list.</string>
     <string name="explanation_organize_folder_add_description">Reveals a field where you can write a short note about this folder. The note shows next to the chat count in the folders list in Settings.</string>
-    <string name="explanation_organize_folder_discard">Closes the editor and throws away the changes you have not saved. Choose Keep Editing to go back instead.</string>
+    <string name="explanation_organize_folder_discard">Closes the editor and throws away the changes you have not saved. Choose Keep editing to go back instead.</string>
 
     <string name="explanation_organize_filter_participants">Matches chats that include the people you choose. You can require any one of them, all of them, or exclude chats that contain them.</string>
     <string name="explanation_organize_filter_unread">Matches chats by whether they have unread messages. This includes chats you marked as unread by hand. You pick whether the folder shows read or unread chats.</string>

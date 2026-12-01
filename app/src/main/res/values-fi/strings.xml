@@ -861,7 +861,6 @@
     <string name="notification_categories_loading">Ladataan ilmoitusluokkia…</string>
     <string name="toast_notification_scope_update_failed">Tätä ilmoitusasetusta ei voitu päivittää</string>
     <string name="toast_notification_settings_unavailable">Ilmoitusasetuksia ei voitu avata</string>
-    <string name="switch_account">Vaihda tiliä</string>
     <string name="switching_to_account">Vaihdetaan tiliin %1$s</string>
     <string name="read_only">Vain luku</string>
     <string name="active">Aktiivinen</string>
@@ -880,7 +879,9 @@
     <string name="camera_access_required">QR-koodien skannaus vaatii pääsyn kameraan.</string>
     <string name="allow_camera">Salli kamera</string>
     <string name="camera_lifecycle_unavailable">Kameran elinkaari ei ole käytettävissä.</string>
+    <string name="camera_unavailable_title">Kamera ei käytettävissä</string>
     <string name="camera_unavailable">Kamera ei ole käytettävissä.</string>
+    <string name="camera_unavailable_detail">Kameraa ei voitu käynnistää. Sulje muut sitä käyttävät sovellukset ja yritä uudelleen.</string>
     <string name="preview">Esikatselu</string>
     <string name="no_active_account_period">Ei aktiivista tiliä.</string>
     <string name="about">Tietoja</string>
@@ -924,12 +925,10 @@
     <string name="status">Tila</string>
     <string name="sign_out">Kirjaudu ulos</string>
     <string name="sign_out_and_wipe">Kirjaudu ulos ja tyhjennä</string>
-    <string name="sign_out_sheet_title">Kirjaudu ulos</string>
     <string name="sign_out_sheet_stays_heading">Säilyy tällä laitteella</string>
     <string name="sign_out_sheet_stays_body">Ryhmät, historia ja luonnokset säilyvät. Identiteetti säilyy laitteen avainnipussa, joten voit kirjautua takaisin tilinvalitsimesta.</string>
     <string name="sign_out_sheet_changes_heading">Mikä muuttuu</string>
     <string name="sign_out_sheet_changes_body">Ilmoitukset loppuvat ja väliaikaiset tiedot tyhjennetään. Voit myös poistaa julkaistut kutsuavaimesi releistä.</string>
-    <string name="sign_out_and_wipe_sheet_title">Kirjaudu ulos ja tyhjennä</string>
     <string name="sign_out_and_wipe_sheet_intro">Poistaa tämän tilin pysyvästi tältä laitteelta.</string>
     <string name="sign_out_and_wipe_sheet_destroyed_heading">Mitä tuhotaan</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Viestit ja ryhmien salaustiedot.</string>
@@ -1294,10 +1293,7 @@
     <string name="settings_data_usage">Data ja tallennustila</string>
     <string name="settings_voice_language">Ääni ja kieli</string>
     <string name="settings_help_support">Ohjeet ja tuki</string>
-    <string name="settings_developer_tools">Kehittäjätyökalut</string>
     <string name="settings_donate">Lahjoita</string>
-    <string name="settings_add_profile">Lisää profiili</string>
-    <string name="settings_switch_profile">Vaihda profiilia</string>
     <string name="settings_open_share_connect_for">Avaa ”Jaa ja yhdistä” tilille %1$s</string>
     <string name="share_and_connect">Jaa ja yhdistä</string>
     <string name="scan_to_connect">Skannaa ja yhdistä.</string>
@@ -1894,7 +1890,6 @@
     <string name="app_self_update_install_failed">Järjestelmän asennusohjelmaa ei voitu avata.</string>
     <string name="app_self_update_permission_title">Salli asennukset tästä sovelluksesta</string>
     <string name="app_self_update_permission_message">Android tarvitsee luvan asentaa tarkistettuja päivityksiä White Noisesta. Salli asennukset tästä sovelluksesta, palaa sitten ja napauta Asenna.</string>
-    <string name="app_self_update_open_settings">Avaa asetukset</string>
     <string name="app_self_update_error_title">Päivitys epäonnistui</string>
     <string name="app_self_update_size_unknown">tuntematon koko</string>
     <string name="toast_zapstore_unavailable">Zapstorea ei voitu avata</string>
@@ -2469,18 +2464,12 @@
     </plurals>
     <string name="group_setup_title">Määritä ryhmä</string>
     <string name="group_create_action">Luo ryhmä</string>
-    <string name="group_add_photo">Lisää kuva</string>
-    <string name="group_change_photo">Vaihda kuva</string>
     <string name="group_preparing_photo">Valmistellaan kuvaa</string>
     <string name="group_photo_error">Kuvaa ei voitu käyttää. Valitse toinen kuva ja yritä uudelleen.</string>
-    <string name="group_photo_photos">Valitse Kuvista</string>
-    <string name="group_photo_files">Valitse Tiedostoista</string>
-    <string name="group_photo_web">Etsi kuva verkosta</string>
     <string name="group_photo_emoji">Luo emojista</string>
     <string name="group_create_solo">Luo ilman muita jäseniä</string>
     <string name="group_continue">Jatka</string>
     <string name="group_selected_people">Valitut henkilöt</string>
-    <string name="group_remove_photo">Poista kuva</string>
     <string name="group_photo_label">Ryhmän kuva</string>
     <string name="group_photo_reselect">Valitse kuva uudelleen luonnoksen palauttamisen jälkeen tai poista se jatkaaksesi.</string>
     <string name="group_review_people">Tarkista valitut henkilöt</string>

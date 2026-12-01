@@ -6,7 +6,7 @@ name: presentation-modal-image-picture-disabled
     id: profile.photo_actions
     enabled: false
 - assertNotVisible:
-    text: Find Image on Web
+    text: Find image on web
 - tapOn:
     text: Finish image action check
 - assertVisible:

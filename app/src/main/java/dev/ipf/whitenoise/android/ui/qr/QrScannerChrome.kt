@@ -213,7 +213,7 @@ internal fun ScannerErrorDialog(
     WhiteNoiseAlertDialog(
         modifier = Modifier.testTag("qr_scanner.error_dialog"),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.camera_unavailable)) },
+        title = { Text(stringResource(R.string.camera_unavailable_title)) },
         text = { Text(detail) },
         confirmButton = {
             TextButton(onClick = onRetry, modifier = Modifier.testTag("qr_scanner.retry")) {

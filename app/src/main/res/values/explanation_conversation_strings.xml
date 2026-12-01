@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Read Aloud bar explanations, shown when a transport button is held. -->
-    <string name="explanation_conversation_tts_previous_message">Moves Read Aloud to the start of the previous message. It does not change the message.</string>
-    <string name="explanation_conversation_tts_previous_sentence">Moves Read Aloud back to the start of the current sentence, or to the previous sentence if you are already at its start.</string>
+    <string name="explanation_conversation_tts_previous_message">Moves Read aloud to the start of the previous message. It does not change the message.</string>
+    <string name="explanation_conversation_tts_previous_sentence">Moves Read aloud back to the start of the current sentence, or to the previous sentence if you are already at its start.</string>
     <string name="explanation_conversation_tts_next_sentence">Skips to the next sentence in the message being read aloud.</string>
-    <string name="explanation_conversation_tts_next_message">Skips to the start of the next message. Read Aloud keeps going from there.</string>
+    <string name="explanation_conversation_tts_next_message">Skips to the start of the next message. Read aloud keeps going from there.</string>
     <string name="explanation_conversation_tts_resume_follow">Scrolls the chat back to the message being read aloud. It does not pause or restart the audio.</string>
 
     <!-- Dictation explanations, shown when a dictation control is held. -->

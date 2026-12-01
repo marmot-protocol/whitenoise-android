@@ -14,10 +14,10 @@ class SettingsDetailNavigationTest {
         assertNull(settingsDetailParent(SettingsDetail.Appearance))
     }
 
-    /** Key Packages returns to Developer Tools, a hub destination; About returns to Help, which returns home. */
+    /** Key packages returns to Developer tools, a hub destination; About returns to Help, which returns home. */
     @Test
     fun developerToolsAndHelpFormBackStacksDownToHome() {
-        // Key Packages → Developer Tools → home (null); About → Help → home (null).
+        // Key packages → Developer tools → home (null); About → Help → home (null).
         assertEquals(SettingsDetail.Developer, settingsDetailParent(SettingsDetail.KeyPackages))
         assertEquals(SettingsDetail.HelpSupport, settingsDetailParent(SettingsDetail.Developer))
         assertNull(settingsDetailParent(SettingsDetail.HelpSupport))
@@ -44,7 +44,7 @@ class SettingsDetailNavigationTest {
         assertEquals(SettingsDetail.Notifications, settingsDetailParent(SettingsDetail.NotificationDelivery))
     }
 
-    /** Diagnostics & Improvements returns to Privacy & Security, which returns home. */
+    /** Diagnostics & improvements returns to Privacy & security, which returns home. */
     @Test
     fun diagnosticsReturnsToPrivacySecurity() {
         assertEquals(SettingsDetail.DevicePrivacy, settingsDetailParent(SettingsDetail.DiagnosticsImprovements))

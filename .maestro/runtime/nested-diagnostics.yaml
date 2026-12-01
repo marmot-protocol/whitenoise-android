@@ -7,17 +7,17 @@ name: nested-diagnostics
 - assertVisible: "Settings"
 - scrollUntilVisible:
     element:
-      text: "Privacy & Security"
+      text: "Privacy & security"
     direction: DOWN
-- longPressOn: "Privacy & Security"
+- longPressOn: "Privacy & security"
 - assertVisible: "App lock, screen security, incognito keyboard, blocked users, default disappearing messages and diagnostics sharing."
 - back
-- tapOn: "Privacy & Security"
+- tapOn: "Privacy & security"
 - scrollUntilVisible:
     element:
-      text: "Diagnostics & Improvements"
+      text: "Diagnostics & improvements"
     direction: DOWN
-- tapOn: "Diagnostics & Improvements"
+- tapOn: "Diagnostics & improvements"
 - assertVisible:
     id: "diagnostics.choices.group"
 - scrollUntilVisible:
@@ -41,7 +41,7 @@ name: nested-diagnostics
     direction: DOWN
 - tapOn:
     id: "audit.files.open"
-- assertVisible: "Choose Audit Files"
+- assertVisible: "Choose audit files"
 - assertVisible: Export
 - tapOn: Cancel
 - back

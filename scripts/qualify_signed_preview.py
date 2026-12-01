@@ -120,9 +120,10 @@ class PreviewUi:
 
     def matches(self, text):
         """Match one label or a tuple of alternatives, rejecting labels whose Compose action ancestor is disabled."""
-        labels = text if isinstance(text, tuple) else (text,)
-        return [node for node in self.nodes
-                if (node.get('text') in labels or node.get('content-desc') in labels) and self.enabled(node)]
+        labels = {label.casefold() for label in (text if isinstance(text, tuple) else (text,))}
+        return [node for node in self.nodes if self.enabled(node) and any(
+            (node.get(attr) or '').casefold() in labels for attr in ('text', 'content-desc')
+        )]
 
     def enabled(self, node):
         """A visible text child does not override the enabled state of its containing action."""
@@ -135,7 +136,7 @@ class PreviewUi:
     def open_demo_setup(self):
         """Re-enter the baseline screen after its asynchronous saved-demo receipt has loaded."""
         for _ in range(6):
-            self.click('Developer Tools', scroll=True)
+            self.click('Developer tools', scroll=True)
             self.snapshot()
             if self.matches('Create demo conversation'):
                 self.click('Create demo conversation')
@@ -154,10 +155,10 @@ class PreviewUi:
         while time.monotonic() < deadline:
             self.snapshot()
             direct = self.matches(f'Open settings, {FIXTURE_NAME}')
-            selector = self.matches(f'Switch Profile, {FIXTURE_NAME}')
-            # The selector also has a Settings label, but no settings-home Back action or Profile Keys row.
+            selector = self.matches(f'Switch profile, {FIXTURE_NAME}')
+            # The selector also has a Settings label, but no settings-home Back action or Profile keys row.
             if self.matches('Settings') and self.matches('Back'):
-                if self.matches('Profile Keys'):
+                if self.matches('Profile keys'):
                     return
                 # Settings restores its viewport: return to the account rows before reading the public key.
                 if swipes < 8:
@@ -166,9 +167,9 @@ class PreviewUi:
                     adb('shell', 'input', 'swipe', str(width // 2), str(height // 3),
                         str(width // 2), str(height * 4 // 5), '400')
                     swipes += 1
-            elif self.matches('Switch Profile') and self.matches('Settings'):
+            elif self.matches('Switch profile') and self.matches('Settings'):
                 self.tap_node(self.matches('Settings')[0])
-            elif self.matches('Help Improve White Noise') and self.matches('Close'):
+            elif self.matches('Help improve White Noise') and self.matches('Close'):
                 self.tap_node(self.matches('Close')[0])
             elif direct:
                 self.tap_node(direct[0])
@@ -180,7 +181,7 @@ class PreviewUi:
     def open_completed_demo(self):
         """Observe the coordinator's explicit Ready action after account changes dismiss its original screen."""
         self.open_settings()
-        self.click('Developer Tools', scroll=True)
+        self.click('Developer tools', scroll=True)
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             self.snapshot()
@@ -209,7 +210,7 @@ class PreviewUi:
             if nodes:
                 self.tap_node(nodes[-1] if last else nodes[0])
                 return
-            if self.matches('Help Improve White Noise') and self.matches('Close'):
+            if self.matches('Help improve White Noise') and self.matches('Close'):
                 self.tap_node(self.matches('Close')[0])
             elif scroll and swipes < 8:
                 size = re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1]
@@ -222,7 +223,7 @@ class PreviewUi:
 
     def public_identity(self):
         """Read only the public profile key; never open, copy or export a private key."""
-        self.click('Profile Keys', scroll=True)
+        self.click('Profile keys', scroll=True)
         self.snapshot()
         keys = re.findall(r'npub1[023456789acdefghjklmnpqrstuvwxyz]{58}', self.xml)
         if len(set(keys)) != 1:
@@ -243,15 +244,15 @@ class PreviewUi:
                 (REPORTS / f'{phase}.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
                 self.focus_composer(phase)
                 return
-            # Account changes dismiss the original Developer Tools scope. Reopen its explicit Ready action,
+            # Account changes dismiss the original Developer tools scope. Reopen its explicit Ready action,
             # but never select a profile or a transient Johnny label while the coordinator owns setup.
-            original_chat_list = (self.matches('Chats') and self.matches(f'Switch Profile, {FIXTURE_NAME}')
+            original_chat_list = (self.matches('Chats') and self.matches(f'Switch profile, {FIXTURE_NAME}')
                                   and self.matches('Johnny Appleseed') and self.matches(HISTORY[1]))
             if phase == 'baseline' and original_chat_list and not composer:
                 self.open_completed_demo()
             elif phase != 'baseline' and self.matches('Johnny Appleseed') and not composer:
                 self.tap_node(self.matches('Johnny Appleseed')[0])
-            elif self.matches('Help Improve White Noise') and self.matches('Close'):
+            elif self.matches('Help improve White Noise') and self.matches('Close'):
                 self.tap_node(self.matches('Close')[0])
             time.sleep(2)
         raise RuntimeError(f'{phase}: retained demo history and composer did not become usable')

@@ -13,7 +13,7 @@ name: alerts-person-back
       text: Maestro Bob
     direction: DOWN
 - tapOn: Maestro Bob
-- assertVisible: User Profile
+- assertVisible: User profile
 - scrollUntilVisible:
     element:
       text: Notifications
@@ -25,7 +25,7 @@ name: alerts-person-back
 - assertVisible:
     text: Mute notifications from this person
 - back
-- assertVisible: User Profile
+- assertVisible: User profile
 - scrollUntilVisible:
     element:
       text: Maestro Bob

@@ -25,13 +25,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Exercises the inline Read More and the existing Show less action on the production bubble. */
+/** Exercises the inline Read more and the existing Show less action on the production bubble. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w400dp-h2400dp-mdpi")
 class MessageShowLessBehaviorTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Read More expands under either chat default; the same bubble can collapse and expand again. */
+    /** Read more expands under either chat default; the same bubble can collapse and expand again. */
     @Test
     fun readMoreExpandsInlineWhenAutomaticCollapseIsEnabled() = assertInlineRoundTrip(collapseByDefault = true)
 
@@ -41,7 +41,7 @@ class MessageShowLessBehaviorTest {
         assertInlineRoundTrip(collapseByDefault = false)
     }
 
-    /** Measures the rendered bubble to confirm that tapping Read More removes the preview height limit. */
+    /** Measures the rendered bubble to confirm that tapping Read more removes the preview height limit. */
     private fun assertInlineRoundTrip(collapseByDefault: Boolean) {
         val fixture =
             swipeTestSurface(ApplicationProvider.getApplicationContext(), reacted = false, mine = false, media = false)
@@ -87,7 +87,7 @@ class MessageShowLessBehaviorTest {
     }
 
     /**
-     * Read More shows the whole stored body when its Markdown tokens hit MDK's parse cap. The capped document covers
+     * Read more shows the whole stored body when its Markdown tokens hit MDK's parse cap. The capped document covers
      * only a prefix, so the expanded bubble falls back to the complete source instead of that prefix.
      */
     @Test
@@ -122,7 +122,7 @@ class MessageShowLessBehaviorTest {
     /** Finds the real footer action while ignoring the zero-size measurement copy. */
     private fun visibleReadMore() =
         composeRule.onNode(
-            hasText("Read More", ignoreCase = true) and
+            hasText("Read more", ignoreCase = true) and
                 SemanticsMatcher("visible footer action") { it.boundsInRoot.width > 0f },
         )
 

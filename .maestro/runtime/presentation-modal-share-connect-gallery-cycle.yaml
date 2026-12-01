@@ -13,12 +13,12 @@ name: presentation-modal-share-connect-gallery-cycle
 - assertVisible:
     id: share_connect.share
     enabled: false
-- assertNotVisible: Save to Gallery
+- assertNotVisible: Save to gallery
 - tapOn: Complete controlled gallery save
 - assertVisible:
     id: share_connect.share
     enabled: true
-- assertNotVisible: Save to Gallery
+- assertNotVisible: Save to gallery
 - tapOn: Share profile
 - assertVisible:
     id: share_connect.save_to_gallery

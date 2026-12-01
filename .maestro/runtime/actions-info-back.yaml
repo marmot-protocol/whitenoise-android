@@ -9,8 +9,8 @@ name: actions-info-back
     text: "Generated fixture message"
 - assertVisible: "Info"
 - tapOn: "Info"
-- assertVisible: "Message Details"
+- assertVisible: "Message details"
 - assertVisible: "Message ID"
 - back
-- assertNotVisible: "Message Details"
+- assertNotVisible: "Message details"
 - runFlow: ../fixtures/assert-fixture-conversation.yaml

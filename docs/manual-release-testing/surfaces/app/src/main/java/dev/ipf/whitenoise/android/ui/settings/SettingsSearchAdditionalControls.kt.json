@@ -540,9 +540,9 @@
         ]
       },
       {
-        "surface": "setting:settings_add_profile",
+        "surface": "setting:add_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
-        "anchor": "R.string.settings_add_profile",
+        "anchor": "R.string.add_profile",
         "test_ids": [
           "SET-042",
           "SET-043",
@@ -560,9 +560,9 @@
         ]
       },
       {
-        "surface": "setting:settings_developer_tools",
+        "surface": "setting:developer_tools",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
-        "anchor": "R.string.settings_developer_tools",
+        "anchor": "R.string.developer_tools",
         "test_ids": [
           "SET-042",
           "SET-043",
@@ -600,9 +600,9 @@
         ]
       },
       {
-        "surface": "setting:settings_switch_profile",
+        "surface": "setting:switch_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
-        "anchor": "R.string.settings_switch_profile",
+        "anchor": "R.string.switch_profile",
         "test_ids": [
           "SET-042",
           "SET-043",

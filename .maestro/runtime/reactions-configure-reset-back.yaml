@@ -10,7 +10,7 @@ name: reactions-configure-reset-back
 - tapOn: Open emoji picker
 - assertVisible: "Search emoji"
 - assertVisible: "Smileys & People"
-- tapOn: Configure Reactions
+- tapOn: Configure reactions
 - assertVisible: Tap an emoji to replace it\.
 - tapOn: Reset
 - back

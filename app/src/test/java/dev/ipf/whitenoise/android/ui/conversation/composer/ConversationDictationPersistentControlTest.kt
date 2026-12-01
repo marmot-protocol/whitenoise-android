@@ -326,7 +326,7 @@ class ConversationDictationPersistentControlTest {
             render(fixture)
             assertEquals("Draft dictated", fixture.draft.text)
             composeRule.onNodeWithContentDescription(transcriptPasteLabel).assertDoesNotExist()
-            composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
             composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertDoesNotExist()
             assertTrue(sent.isEmpty())
@@ -344,7 +344,7 @@ class ConversationDictationPersistentControlTest {
         render(fixture)
         assertEquals("Updated dictated", fixture.draft.text)
         composeRule.onNodeWithContentDescription(transcriptPasteLabel).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertDoesNotExist()
         assertTrue(fixture.controller.state is ConversationDictationState.Idle)
     }
@@ -359,7 +359,7 @@ class ConversationDictationPersistentControlTest {
         fixture.edit(TextFieldValue(""))
         fixture.controller.onAppForegrounded()
         render(fixture)
-        composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertDoesNotExist()
         assertEquals("", fixture.draft.text)
@@ -472,7 +472,7 @@ class ConversationDictationPersistentControlTest {
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status),
         )
         composeRule.onNodeWithContentDescription(transcriptPasteLabel).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(transcriptPasteLabel).performClick()
         composeRule.onNodeWithText("Incomplete dictation").assertDoesNotExist()
@@ -507,7 +507,7 @@ class ConversationDictationPersistentControlTest {
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status),
         )
         composeRule.onNodeWithContentDescription(transcriptPasteLabel).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(transcriptPasteLabel).performClick()
         composeRule.onNodeWithText("Incomplete dictation").assertDoesNotExist()
@@ -579,7 +579,7 @@ class ConversationDictationPersistentControlTest {
                     cause = ConversationDictationFailure.Unknown,
                 ),
         )
-        composeRule.onNodeWithContentDescription("Retry Send").performClick()
+        composeRule.onNodeWithContentDescription("Retry send").performClick()
         composeRule.onAllNodesWithText("Incomplete dictation").assertCountEquals(0)
         composeRule.onNodeWithContentDescription(transcriptPasteLabel).assertDoesNotExist()
     }
@@ -620,7 +620,7 @@ class ConversationDictationPersistentControlTest {
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
             fixture.edit(TextFieldValue("Edited"))
             render(fixture)
-            composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
             composeRule.onNodeWithTag("dictation-partial-send-dialog").assertDoesNotExist()
             assertEquals("Edited", fixture.draft.text)
         }
@@ -648,17 +648,17 @@ class ConversationDictationPersistentControlTest {
             runCurrent()
             fixture.edit(TextFieldValue("Edited saved text"))
             render(fixture)
-            composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
             composeRule.runOnIdle {
                 readUnavailable = true
                 fixture.controller.retry()
             }
-            composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
             composeRule.runOnIdle {
                 readUnavailable = false
                 fixture.controller.onAppForegrounded()
             }
-            composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
             assertEquals(1, sends)

@@ -293,7 +293,7 @@ private fun GroupSetupPhoto(
             ) {
                 Text(
                     stringResource(
-                        if (draft.imageDraft == null) R.string.group_add_photo else R.string.group_change_photo,
+                        if (draft.imageDraft == null) R.string.add_photo else R.string.change_photo,
                     ),
                 )
             }

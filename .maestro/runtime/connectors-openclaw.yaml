@@ -7,9 +7,9 @@ name: connectors-openclaw
 - assertVisible: "Settings"
 - scrollUntilVisible:
     element:
-      text: "AI Agents"
+      text: "AI agents"
     direction: DOWN
-- tapOn: "AI Agents"
+- tapOn: "AI agents"
 - tapOn:
     id: "ai_agents.connector.openclaw"
 - assertVisible:

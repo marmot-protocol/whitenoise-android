@@ -653,7 +653,6 @@
     <string name="notification_categories_loading">Carregando categorias de notificações…</string>
     <string name="toast_notification_scope_update_failed">Não foi possível atualizar esta configuração de notificação</string>
     <string name="toast_notification_settings_unavailable">Não foi possível abrir as configurações de notificações</string>
-    <string name="switch_account">Trocar perfil</string>
     <string name="switching_to_account">Mudando para %1$s</string>
     <string name="read_only">A chave privada está armazenada em um assinador externo</string>
     <string name="active">Ativo</string>
@@ -672,7 +671,9 @@
     <string name="camera_access_required">Por favor, habilite o acesso à câmera nas configurações do seu dispositivo para escanear códigos QR.</string>
     <string name="allow_camera">Permitir câmera</string>
     <string name="camera_lifecycle_unavailable">Algo deu errado com o scanner. Por favor, tente novamente.</string>
+    <string name="camera_unavailable_title">Câmera indisponível</string>
     <string name="camera_unavailable">Algo deu errado com o scanner. Por favor, tente novamente.</string>
+    <string name="camera_unavailable_detail">Não foi possível iniciar a câmera. Feche outros apps que a estejam usando e tente novamente.</string>
     <string name="preview">Visualização</string>
     <string name="no_active_account_period">Nenhuma conta ativa.</string>
     <string name="about">Sobre</string>
@@ -777,7 +778,7 @@
     <string name="paste_from_clipboard">Colar da área de transferência</string>
     <string name="paste_dictation_transcript">Colar transcrição</string>
     <string name="live">Ao vivo</string>
-    <string name="relay_health">Relay Health</string>
+    <string name="relay_health">Estado dos relays</string>
     <string name="no_relay_snapshot_yet">Nenhum instantâneo de retransmissão ainda.</string>
     <string name="total">Total</string>
     <string name="connected">Conectado</string>
@@ -967,10 +968,7 @@
     <string name="settings_read_aloud">Ler em voz alta</string>
     <string name="settings_privacy_security">Privacidade e segurança</string>
     <string name="settings_data_usage">Dados e armazenamento</string>
-    <string name="settings_developer_tools">Ferramentas de desenvolvedor</string>
     <string name="settings_donate">Doar</string>
-    <string name="settings_add_profile">Adicionar perfil</string>
-    <string name="settings_switch_profile">Trocar de perfil</string>
     <string name="settings_open_share_connect_for">Abrir Compartilhar e conectar de %1$s</string>
     <string name="share_and_connect">Compartilhar e conectar</string>
     <string name="scan_to_connect">Digitalize para conectar.</string>
@@ -1476,12 +1474,10 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Chaves de convite nos relays que permitem a outras pessoas adicionar você a grupos.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Você pode entrar de novo com a mesma chave, mas grupos, mensagens e mídia anteriores somem deste dispositivo. Voltar aos grupos exige novos convites.</string>
     <string name="sign_out_and_wipe_sheet_intro">Remove permanentemente esta conta deste dispositivo.</string>
-    <string name="sign_out_and_wipe_sheet_title">Sair &amp; apagar</string>
     <string name="sign_out_sheet_changes_body">As notificações param e os dados temporários são apagados. Opcionalmente, remova dos relays suas chaves de convite publicadas.</string>
     <string name="sign_out_sheet_changes_heading">O que muda</string>
     <string name="sign_out_sheet_stays_body">Grupos, histórico e rascunhos permanecem. A identidade fica no chaveiro do dispositivo, então você pode entrar de novo pelo seletor de contas.</string>
     <string name="sign_out_sheet_stays_heading">Permanece neste dispositivo</string>
-    <string name="sign_out_sheet_title">Sair</string>
     <string name="toast_signed_out_and_wiped">Conta apagada deste dispositivo</string>
     <string name="toast_couldnt_wipe_account">Não foi possível apagar a conta</string>
     <string name="wipe">Apagar</string>
@@ -1665,7 +1661,6 @@
     <string name="app_self_update_install_failed">Não foi possível abrir o instalador do sistema.</string>
     <string name="app_self_update_permission_title">Permitir instalações desta app</string>
     <string name="app_self_update_permission_message">O Android precisa de permissão para instalar atualizações verificadas do White Noise. Ative instalações desta app, volte e toque em Instalar.</string>
-    <string name="app_self_update_open_settings">Abrir definições</string>
     <string name="app_self_update_error_title">Falha na atualização</string>
     <string name="app_self_update_size_unknown">tamanho desconhecido</string>
     <string name="toast_zapstore_unavailable">Não foi possível abrir o Zapstore</string>
@@ -2376,18 +2371,12 @@
     </plurals>
     <string name="group_setup_title">Configurar grupo</string>
     <string name="group_create_action">Criar grupo</string>
-    <string name="group_add_photo">Adicionar foto</string>
-    <string name="group_change_photo">Alterar foto</string>
     <string name="group_preparing_photo">A preparar foto</string>
     <string name="group_photo_error">Não foi possível usar esta foto. Escolha outra imagem e tente novamente.</string>
-    <string name="group_photo_photos">Escolher nas Fotos</string>
-    <string name="group_photo_files">Escolher nos Ficheiros</string>
-    <string name="group_photo_web">Procurar imagem na Web</string>
     <string name="group_photo_emoji">Criar a partir de emoji</string>
     <string name="group_create_solo">Criar sem outros membros</string>
     <string name="group_continue">Continuar</string>
     <string name="group_selected_people">Pessoas selecionadas</string>
-    <string name="group_remove_photo">Remover foto</string>
     <string name="group_photo_label">Foto do grupo</string>
     <string name="group_photo_reselect">Escolha novamente a foto após restaurar este rascunho ou remova-a para continuar.</string>
     <string name="group_review_people">Rever pessoas selecionadas</string>

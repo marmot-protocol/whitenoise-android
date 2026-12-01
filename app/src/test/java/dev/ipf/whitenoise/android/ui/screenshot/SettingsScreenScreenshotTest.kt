@@ -95,7 +95,7 @@ class SettingsScreenScreenshotTest {
         capture("settings_screen_rtl_large_font")
     }
 
-    /** AI Agents uses the shared sparkle icon in its actual Settings row. */
+    /** AI agents uses the shared sparkle icon in its actual Settings row. */
     @Test
     fun settingsScreenAiAgentsDark() {
         render(darkTheme = true)
@@ -122,8 +122,8 @@ class SettingsScreenScreenshotTest {
 
     /** Scroll to the production row so the below-fold icon is part of every captured viewport. */
     private fun captureAgentRow(name: String) {
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("AI Agents"))
-        composeRule.onNodeWithText("AI Agents").assertIsDisplayed()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("AI agents"))
+        composeRule.onNodeWithText("AI agents").assertIsDisplayed()
         capture(name)
     }
 

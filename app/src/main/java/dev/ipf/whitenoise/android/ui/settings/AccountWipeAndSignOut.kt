@@ -339,7 +339,7 @@ internal fun SignOutSheet(
         onDismissRequest = { terminal.close(onDismiss) },
         sheetState = sheetState,
     ) {
-        WhiteNoiseSheetHeader(stringResource(R.string.sign_out_sheet_title))
+        WhiteNoiseSheetHeader(stringResource(R.string.sign_out))
         Column(
             Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
@@ -387,7 +387,7 @@ internal fun SignOutSheet(
 }
 
 /**
- * Destructive "Sign Out & Wipe" sheet (#348). Lists exactly what gets destroyed
+ * Destructive "Sign out & wipe" sheet (#348). Lists exactly what gets destroyed
  * and that signing back in starts fresh, then hands off to a type-to-confirm
  * dialog via [onConfirm]. Only shown when the engine FFI exists
  * ([WIPE_ENGINE_FFI_AVAILABLE]); the copy describes the full teardown the engine
@@ -406,7 +406,7 @@ private fun SignOutAndWipeSheet(
         sheetState = sheetState,
     ) {
         Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
-            WhiteNoiseSheetHeader(stringResource(R.string.sign_out_and_wipe_sheet_title))
+            WhiteNoiseSheetHeader(stringResource(R.string.sign_out_and_wipe))
             Column(
                 Modifier.padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),

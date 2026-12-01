@@ -2760,6 +2760,14 @@
         ]
       },
       {
+        "surface": "string:switch_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSwitcher.kt",
+        "anchor": "R.string.switch_profile",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
         "surface": "Per-member group notification mute preference",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MemberMutePreferences.kt",
         "anchor": "class MemberMutePreferences",
@@ -12715,9 +12723,9 @@
         ]
       },
       {
-        "surface": "string:app_self_update_open_settings",
+        "surface": "string:open_settings",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
-        "anchor": "R.string.app_self_update_open_settings",
+        "anchor": "R.string.open_settings",
         "test_ids": [
           "SYS-008",
           "SYS-009",
@@ -13901,36 +13909,36 @@
         ]
       },
       {
-        "surface": "setting:group_photo_files",
+        "surface": "setting:choose_files",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupPhotoMenu.kt",
-        "anchor": "R.string.group_photo_files",
+        "anchor": "R.string.choose_files",
         "test_ids": [
           "NCH-002",
           "ACC-017"
         ]
       },
       {
-        "surface": "setting:group_photo_photos",
+        "surface": "setting:choose_photos",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupPhotoMenu.kt",
-        "anchor": "R.string.group_photo_photos",
+        "anchor": "R.string.choose_photos",
         "test_ids": [
           "NCH-002",
           "ACC-017"
         ]
       },
       {
-        "surface": "setting:group_photo_web",
+        "surface": "setting:find_web_image",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupPhotoMenu.kt",
-        "anchor": "R.string.group_photo_web",
+        "anchor": "R.string.find_web_image",
         "test_ids": [
           "NCH-002",
           "ACC-017"
         ]
       },
       {
-        "surface": "setting:group_remove_photo",
+        "surface": "setting:remove_photo",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupPhotoMenu.kt",
-        "anchor": "R.string.group_remove_photo",
+        "anchor": "R.string.remove_photo",
         "test_ids": [
           "NCH-002",
           "ACC-017"
@@ -14185,18 +14193,18 @@
         ]
       },
       {
-        "surface": "setting:group_add_photo",
+        "surface": "setting:add_photo",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupContent.kt",
-        "anchor": "R.string.group_add_photo",
+        "anchor": "R.string.add_photo",
         "test_ids": [
           "NCH-002",
           "ACC-017"
         ]
       },
       {
-        "surface": "setting:group_change_photo",
+        "surface": "setting:change_photo",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupContent.kt",
-        "anchor": "R.string.group_change_photo",
+        "anchor": "R.string.change_photo",
         "test_ids": [
           "NCH-002",
           "ACC-017"
@@ -19139,9 +19147,9 @@
         ]
       },
       {
-        "surface": "R.string.settings_add_profile",
+        "surface": "R.string.add_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/WelcomeScreen.kt",
-        "anchor": "R.string.settings_add_profile",
+        "anchor": "R.string.add_profile",
         "test_ids": [
           "ONB-001",
           "ONB-004",
@@ -20035,9 +20043,9 @@
         ]
       },
       {
-        "surface": "string:camera_unavailable",
+        "surface": "string:camera_unavailable_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
-        "anchor": "R.string.camera_unavailable",
+        "anchor": "R.string.camera_unavailable_title",
         "test_ids": [
           "ACC-003",
           "ONB-005",
@@ -20618,14 +20626,6 @@
         ]
       },
       {
-        "surface": "string:sign_out_and_wipe_sheet_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
-        "anchor": "R.string.sign_out_and_wipe_sheet_title",
-        "test_ids": [
-          "SET-001"
-        ]
-      },
-      {
         "surface": "string:sign_out_delete_key_packages_help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
         "anchor": "R.string.sign_out_delete_key_packages_help",
@@ -20669,14 +20669,6 @@
         "surface": "string:sign_out_sheet_stays_heading",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
         "anchor": "R.string.sign_out_sheet_stays_heading",
-        "test_ids": [
-          "SET-001"
-        ]
-      },
-      {
-        "surface": "string:sign_out_sheet_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
-        "anchor": "R.string.sign_out_sheet_title",
         "test_ids": [
           "SET-001"
         ]
@@ -22274,9 +22266,9 @@
         ]
       },
       {
-        "surface": "string:settings_developer_tools",
+        "surface": "string:developer_tools",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DeveloperScreen.kt",
-        "anchor": "R.string.settings_developer_tools",
+        "anchor": "R.string.developer_tools",
         "test_ids": [
           "SET-020"
         ]
@@ -25129,9 +25121,9 @@
         ]
       },
       {
-        "surface": "string:settings_add_profile",
+        "surface": "string:add_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-        "anchor": "R.string.settings_add_profile",
+        "anchor": "R.string.add_profile",
         "test_ids": [
           "SET-001",
           "NAV-007"
@@ -25146,9 +25138,9 @@
         ]
       },
       {
-        "surface": "string:settings_developer_tools",
+        "surface": "string:developer_tools",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-        "anchor": "R.string.settings_developer_tools",
+        "anchor": "R.string.developer_tools",
         "test_ids": [
           "SET-001"
         ]
@@ -25194,9 +25186,9 @@
         ]
       },
       {
-        "surface": "string:settings_switch_profile",
+        "surface": "string:switch_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-        "anchor": "R.string.settings_switch_profile",
+        "anchor": "R.string.switch_profile",
         "test_ids": [
           "SET-001",
           "NAV-004",

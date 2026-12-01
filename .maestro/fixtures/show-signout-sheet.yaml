@@ -1,11 +1,11 @@
 appId: dev.ipf.whitenoise.android.maestrolab
 ---
-# The Settings entry opens the disclosure; its final Sign Out button is never tapped.
+# The Settings entry opens the disclosure; its final Sign out button is never tapped.
 - assertVisible: "Settings"
 - scrollUntilVisible:
     element:
-      text: "Sign Out"
+      text: "Sign out"
     direction: DOWN
-- tapOn: "Sign Out"
+- tapOn: "Sign out"
 - assertVisible: "Stays on this device"
 - assertVisible: "What changes"

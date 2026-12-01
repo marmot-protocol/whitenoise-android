@@ -44,7 +44,7 @@ name: developer-diagnostics-health
     id: "diagnostics-content"
 - tapOn:
     id: "diagnostics.actions"
-- tapOn: "Health & Performance"
+- tapOn: "Health & performance"
 - assertVisible:
     id: "diagnostics.health"
 - back

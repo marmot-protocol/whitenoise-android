@@ -9,12 +9,12 @@ name: folders-description-keep-editing
 - hideKeyboard
 - back
 - assertVisible: Discard changes[?]
-- tapOn: Keep Editing
+- tapOn: Keep editing
 - assertVisible:
     id: folder.description
     text: Maestro draft note
 - back
 - assertVisible: Discard changes[?]
-- tapOn: Discard Changes
+- tapOn: Discard changes
 - assertVisible:
     id: chat-folders-content

@@ -2,7 +2,7 @@
 <resources>
     <string name="sticker">Çıkartma</string>
     <string name="sticker_alt">Çıkartma: %1$s</string>
-    <string name="sticker_with_emoji">%1$s Çıkartma</string>
+    <string name="sticker_with_emoji">%1$s çıkartma</string>
     <string name="stickers_title">Çıkartmalar</string>
     <string name="sticker_load_hint">Çıkartmayı yükle</string>
     <string name="sticker_tap_to_load">Yüklemek için dokun</string>

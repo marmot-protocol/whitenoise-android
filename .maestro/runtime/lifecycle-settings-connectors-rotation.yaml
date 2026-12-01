@@ -4,7 +4,7 @@ name: lifecycle-settings-connectors-rotation
 - runFlow:
     file: ../fixtures/open-fixture-settings-destination.yaml
     env:
-      SETTINGS_DESTINATION: AI Agents
+      SETTINGS_DESTINATION: AI agents
 - assertVisible:
     id: ai_agents.connectors
 - setOrientation: LANDSCAPE_LEFT

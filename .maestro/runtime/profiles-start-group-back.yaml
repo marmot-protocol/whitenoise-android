@@ -13,7 +13,7 @@ name: profiles-start-group-back
       text: "Maestro Bob"
     direction: DOWN
 - tapOn: "Maestro Bob"
-- assertVisible: "User Profile"
+- assertVisible: "User profile"
 - scrollUntilVisible:
     element:
       text: "Start group"

@@ -354,7 +354,7 @@
     <string name="relay_number">Relay-Server %1$d</string>
     <string name="group_id">Gruppen-ID</string>
     <string name="relays">Netzwerk-Relays</string>
-    <string name="developer_tools">Entwicklerwerkzeuge</string>
+    <string name="developer_tools">Entwicklertools</string>
     <string name="members">Mitglieder:</string>
     <string name="add_member">Mitglieder hinzufügen</string>
     <string name="add_member_already_in_group">%1$s ist bereits in dieser Gruppe</string>
@@ -651,7 +651,6 @@
     <string name="notification_categories_loading">Benachrichtigungskategorien werden geladen…</string>
     <string name="toast_notification_scope_update_failed">Diese Benachrichtigungseinstellung konnte nicht aktualisiert werden</string>
     <string name="toast_notification_settings_unavailable">Benachrichtigungseinstellungen konnten nicht geöffnet werden</string>
-    <string name="switch_account">Profil wechseln</string>
     <string name="switching_to_account">Wechsel zu %1$s</string>
     <string name="read_only">Privater Schlüssel ist im externen Signer gespeichert</string>
     <string name="active">Aktiv</string>
@@ -670,7 +669,9 @@
     <string name="camera_access_required">Bitte aktivieren Sie den Kamerazugriff in Ihren Geräteeinstellungen, um QR-Codes zu scannen.</string>
     <string name="allow_camera">Kamera zulassen</string>
     <string name="camera_lifecycle_unavailable">Ein Fehler ist beim Scanner aufgetreten. Bitte versuchen Sie es erneut.</string>
+    <string name="camera_unavailable_title">Kamera nicht verfügbar</string>
     <string name="camera_unavailable">Ein Fehler ist beim Scanner aufgetreten. Bitte versuchen Sie es erneut.</string>
+    <string name="camera_unavailable_detail">Die Kamera konnte nicht gestartet werden. Schließen Sie andere Apps, die sie verwenden, und versuchen Sie es erneut.</string>
     <string name="preview">Vorschau</string>
     <string name="no_active_account_period">Kein aktives Konto.</string>
     <string name="about">Über</string>
@@ -965,10 +966,7 @@
     <string name="settings_read_aloud">Vorlesen</string>
     <string name="settings_privacy_security">Datenschutz &amp; Sicherheit</string>
     <string name="settings_data_usage">Daten &amp; Speicher</string>
-    <string name="settings_developer_tools">Entwicklertools</string>
     <string name="settings_donate">Spenden</string>
-    <string name="settings_add_profile">Profil hinzufügen</string>
-    <string name="settings_switch_profile">Profil wechseln</string>
     <string name="settings_open_share_connect_for">„Teilen &amp; Verbinden“ für %1$s öffnen</string>
     <string name="share_and_connect">Teilen &amp; Verbinden</string>
     <string name="scan_to_connect">Zum Verbinden scannen.</string>
@@ -1483,12 +1481,10 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Einladungsschlüssel auf Relays, über die andere dich zu Gruppen hinzufügen.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Du kannst dich mit demselben Schlüssel wieder anmelden, aber frühere Gruppen, Nachrichten und Medien sind von diesem Gerät weg. Zum Wiedereintritt in Gruppen brauchst du neue Einladungen.</string>
     <string name="sign_out_and_wipe_sheet_intro">Entfernt dieses Konto dauerhaft von diesem Gerät.</string>
-    <string name="sign_out_and_wipe_sheet_title">Abmelden &amp; löschen</string>
     <string name="sign_out_sheet_changes_body">Benachrichtigungen enden und temporäre Daten werden gelöscht. Optional: veröffentlichte Einladungsschlüssel von Relays entfernen.</string>
     <string name="sign_out_sheet_changes_heading">Was sich ändert</string>
     <string name="sign_out_sheet_stays_body">Gruppen, Verlauf und Entwürfe bleiben. Die Identität bleibt im Schlüsselbund des Geräts, du kannst dich also über die Kontoauswahl wieder anmelden.</string>
     <string name="sign_out_sheet_stays_heading">Bleibt auf diesem Gerät</string>
-    <string name="sign_out_sheet_title">Abmelden</string>
     <string name="toast_signed_out_and_wiped">Konto von diesem Gerät gelöscht</string>
     <string name="toast_couldnt_wipe_account">Konto konnte nicht gelöscht werden</string>
     <string name="wipe">Löschen</string>
@@ -1672,7 +1668,6 @@
     <string name="app_self_update_install_failed">Der Systeminstaller konnte nicht geöffnet werden.</string>
     <string name="app_self_update_permission_title">Installationen von dieser App erlauben</string>
     <string name="app_self_update_permission_message">Android benötigt die Berechtigung, verifizierte Updates von White Noise zu installieren. Aktiviere Installationen von dieser App, kehre zurück und tippe auf Installieren.</string>
-    <string name="app_self_update_open_settings">Einstellungen öffnen</string>
     <string name="app_self_update_error_title">Update fehlgeschlagen</string>
     <string name="app_self_update_size_unknown">unbekannte Größe</string>
     <string name="toast_zapstore_unavailable">Zapstore konnte nicht geöffnet werden</string>
@@ -2388,18 +2383,12 @@
     </plurals>
     <string name="group_setup_title">Gruppe einrichten</string>
     <string name="group_create_action">Gruppe erstellen</string>
-    <string name="group_add_photo">Foto hinzufügen</string>
-    <string name="group_change_photo">Foto ändern</string>
     <string name="group_preparing_photo">Foto wird vorbereitet</string>
     <string name="group_photo_error">Dieses Foto konnte nicht verwendet werden. Wähle ein anderes Bild und versuche es erneut.</string>
-    <string name="group_photo_photos">Aus Fotos wählen</string>
-    <string name="group_photo_files">Aus Dateien wählen</string>
-    <string name="group_photo_web">Bild im Web suchen</string>
     <string name="group_photo_emoji">Aus Emoji erstellen</string>
     <string name="group_create_solo">Ohne weitere Mitglieder erstellen</string>
     <string name="group_continue">Weiter</string>
     <string name="group_selected_people">Ausgewählte Personen</string>
-    <string name="group_remove_photo">Foto entfernen</string>
     <string name="group_photo_label">Gruppenfoto</string>
     <string name="group_photo_reselect">Wähle das Foto nach dem Wiederherstellen dieses Entwurfs erneut aus oder entferne es, um fortzufahren.</string>
     <string name="group_review_people">Ausgewählte Personen prüfen</string>

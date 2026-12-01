@@ -2,6 +2,6 @@ appId: dev.ipf.whitenoise.android.maestrolab
 ---
 - scrollUntilVisible:
     element:
-      text: Export Encrypted Private Key
+      text: Export encrypted private key
     direction: DOWN
-- tapOn: Export Encrypted Private Key
+- tapOn: Export encrypted private key

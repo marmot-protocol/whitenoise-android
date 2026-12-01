@@ -133,7 +133,7 @@ class SettingsHomeBehaviorTest {
         composeRule.runOnIdle { assertEquals(expected, opened) }
     }
 
-    /** Every home group stands alone without a heading, and AI Agents follows the preferences group. */
+    /** Every home group stands alone without a heading, and AI agents follows the preferences group. */
     @Test
     fun homeGroupsAreUnheadedAndAgentsFollowPreferences() {
         mount(profileCount = 1)
@@ -144,13 +144,13 @@ class SettingsHomeBehaviorTest {
             .onAllNodes(isHeading() and hasAnyAncestor(hasTestTag("settings.section.AppPreferences")))
             .assertCountEquals(0)
         composeRule.onNode(hasText("Preferences")).assertDoesNotExist()
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("AI Agents"))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("AI agents"))
         composeRule
-            .onNode(hasText("AI Agents") and hasAnyAncestor(hasTestTag("settings.section.Assist")))
+            .onNode(hasText("AI agents") and hasAnyAncestor(hasTestTag("settings.section.Assist")))
             .assertExists()
     }
 
-    /** The profile row opens Share & Connect; a single signed-in profile offers Add Profile, not switching. */
+    /** The profile row opens Share & connect; a single signed-in profile offers Add profile, not switching. */
     @Test
     fun profileRowOpensShareConnectAndOneProfileOffersAddProfile() {
         mount(profileCount = 1)
@@ -212,7 +212,7 @@ class SettingsHomeBehaviorTest {
     @Test
     fun signOutAppUpdatesAndBackFireOncePerTap() {
         mount(profileCount = 1)
-        scrollToAndClick("Sign Out")
+        scrollToAndClick("Sign out")
         scrollToAndClick("App updates")
         composeRule.onNodeWithText("Check for updates").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
@@ -228,7 +228,7 @@ class SettingsHomeBehaviorTest {
     fun withoutAnAccountTheHomeHasNoProfileHeaderOrSignOut() {
         mount(profileCount = 0, hasActiveAccount = false)
         composeRule.onNodeWithTag("settings.active_profile").assertDoesNotExist()
-        composeRule.onNodeWithText("Sign Out").assertDoesNotExist()
+        composeRule.onNodeWithText("Sign out").assertDoesNotExist()
         composeRule.onNodeWithText("Account").assertDoesNotExist()
     }
 
@@ -268,7 +268,7 @@ class SettingsHomeBehaviorTest {
         composeRule.onNodeWithTag("settings.app_updates").assertDoesNotExist()
     }
 
-    /** The active profile's short key copies the whole key, while the rest of the row still opens Share & Connect. */
+    /** The active profile's short key copies the whole key, while the rest of the row still opens Share & connect. */
     @Test
     fun activeProfileKeyCopiesWithoutOpeningShareConnect() {
         val npub = "npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzqujme"

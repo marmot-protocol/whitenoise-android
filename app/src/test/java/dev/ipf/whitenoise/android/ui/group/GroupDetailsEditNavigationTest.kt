@@ -762,7 +762,7 @@ class GroupDetailsEditNavigationTest {
         composeRule.onNodeWithTag(GROUP_RELAYS_MEMBER_TAG).performScrollTo().assertIsDisplayed()
     }
 
-    /** Developer Tools keeps only identifiers, so Group relays is the single place relays are listed. */
+    /** Developer tools keeps only identifiers, so Group relays is the single place relays are listed. */
     @Test
     fun developerToolsNoLongerListsRelays() {
         render(controller(group(relays = listOf(RELAY_A))))
@@ -1377,7 +1377,7 @@ private fun invokeDetachedReviewClick(action: () -> Boolean) {
 /** Reuses the same controller, group and account fixture for independently selected notification tests. */
 internal fun notificationControlsFixture(): GroupDetailsTestController = controller(group())
 
-/** Details with one shared document, so its Shared in Chat section renders. */
+/** Details with one shared document, so its Shared in chat section renders. */
 private fun sharedDocumentIdentity() = GroupDetailsIdentityFixture(marmotRuntime = documentHistoryRuntime())
 
 /** Keep the real Documents route mounted over one indexed document; every other native read fails. */

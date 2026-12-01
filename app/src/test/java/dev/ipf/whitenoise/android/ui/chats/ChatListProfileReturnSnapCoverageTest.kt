@@ -116,7 +116,7 @@ class ChatListProfileReturnSnapCoverageTest {
     }
 
     /**
-     * The list is not composed behind New Message, so its keyed scroll anchor keeps the head it
+     * The list is not composed behind New message, so its keyed scroll anchor keeps the head it
      * showed when the flow opened. Chats created there return against that head, not one read at
      * completion that may already include the new chat (#3529).
      */

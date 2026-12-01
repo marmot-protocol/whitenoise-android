@@ -689,7 +689,6 @@
     <string name="notification_categories_loading">Загрузка категорий уведомлений…</string>
     <string name="toast_notification_scope_update_failed">Не удалось обновить эту настройку уведомлений</string>
     <string name="toast_notification_settings_unavailable">Не удалось открыть настройки уведомлений</string>
-    <string name="switch_account">Сменить профиль</string>
     <string name="switching_to_account">Переключение на %1$s</string>
     <string name="read_only">Закрытый ключ хранится во внешнем приложении</string>
     <string name="active">Активный</string>
@@ -708,7 +707,9 @@
     <string name="camera_access_required">Пожалуйста, включите доступ к камере в настройках устройства для сканирования QR-кодов.</string>
     <string name="allow_camera">Разрешить камеру</string>
     <string name="camera_lifecycle_unavailable">Произошла ошибка сканера. Пожалуйста, попробуйте снова.</string>
+    <string name="camera_unavailable_title">Камера недоступна</string>
     <string name="camera_unavailable">Произошла ошибка сканера. Пожалуйста, попробуйте снова.</string>
+    <string name="camera_unavailable_detail">Не удалось запустить камеру. Закройте другие приложения, которые её используют, и попробуйте снова.</string>
     <string name="preview">Предварительный просмотр</string>
     <string name="no_active_account_period">Нет активного аккаунта.</string>
     <string name="about">Описание</string>
@@ -813,7 +814,7 @@
     <string name="paste_from_clipboard">Вставить из буфера обмена</string>
     <string name="paste_dictation_transcript">Вставить расшифровку</string>
     <string name="live">Прямой эфир</string>
-    <string name="relay_health">Relay Health</string>
+    <string name="relay_health">Состояние реле</string>
     <string name="no_relay_snapshot_yet">Снимка реле пока нет.</string>
     <string name="total">Итого</string>
     <string name="connected">Подключено</string>
@@ -1005,10 +1006,7 @@
     <string name="settings_read_aloud">Читать вслух</string>
     <string name="settings_privacy_security">Конфиденциальность и безопасность</string>
     <string name="settings_data_usage">Данные и хранилище</string>
-    <string name="settings_developer_tools">Инструменты разработчика</string>
     <string name="settings_donate">Пожертвовать</string>
-    <string name="settings_add_profile">Добавить профиль</string>
-    <string name="settings_switch_profile">Сменить профиль</string>
     <string name="settings_open_share_connect_for">Откройте «Поделиться и подключиться» для %1$s</string>
     <string name="share_and_connect">Делитесь и подключайтесь</string>
     <string name="scan_to_connect">Сканируйте для подключения.</string>
@@ -1541,12 +1539,10 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Ключи приглашений на реле, позволяющие другим добавлять вас в группы.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Вы сможете снова войти с тем же ключом, но прежние группы, сообщения и медиа исчезнут с устройства. Для возвращения в группы нужны новые приглашения.</string>
     <string name="sign_out_and_wipe_sheet_intro">Безвозвратно удаляет этот аккаунт с устройства.</string>
-    <string name="sign_out_and_wipe_sheet_title">Выйти &amp; стереть</string>
     <string name="sign_out_sheet_changes_body">Уведомления прекращаются, временные данные очищаются. По желанию удалите с реле опубликованные ключи приглашений.</string>
     <string name="sign_out_sheet_changes_heading">Что изменится</string>
     <string name="sign_out_sheet_stays_body">Группы, история и черновики сохраняются. Личность остаётся в связке ключей устройства, так что можно снова войти через список аккаунтов.</string>
     <string name="sign_out_sheet_stays_heading">Остаётся на этом устройстве</string>
-    <string name="sign_out_sheet_title">Выйти</string>
     <string name="toast_signed_out_and_wiped">Аккаунт стёрт с этого устройства</string>
     <string name="toast_couldnt_wipe_account">Не удалось стереть аккаунт</string>
     <string name="wipe">Стереть</string>
@@ -1744,7 +1740,6 @@
     <string name="app_self_update_install_failed">Не удалось открыть системный установщик.</string>
     <string name="app_self_update_permission_title">Разрешить установку из этого приложения</string>
     <string name="app_self_update_permission_message">Android нужно разрешение на установку проверенных обновлений White Noise. Включите установку из этого приложения, вернитесь и нажмите «Установить».</string>
-    <string name="app_self_update_open_settings">Открыть настройки</string>
     <string name="app_self_update_error_title">Ошибка обновления</string>
     <string name="app_self_update_size_unknown">неизвестный размер</string>
     <string name="toast_zapstore_unavailable">Не удалось открыть Zapstore</string>
@@ -2376,7 +2371,7 @@
     <string name="developer_not_published">Пакет ключей не опубликован. Опубликуйте его, чтобы получать приглашения в группы.</string>
     <string name="developer_seen_on">Видел на</string>
     <string name="developer_delete_package">Удалить пакет ключей</string>
-    <string name="developer_retained">Сохранен локальный Material</string>
+    <string name="developer_retained">Сохранённый локальный ключевой материал</string>
     <string name="developer_retained_help">Хранится локально для существующих приглашений; не публикуется на реле.</string>
     <string name="developer_no_retained">Нет неопубликованных локальных material.</string>
     <string name="developer_refresh_packages">Обновить пакеты ключей</string>
@@ -2429,7 +2424,7 @@
     <string name="quick_account_switching">Быстрое переключение аккаунтов</string>
     <string name="quick_account_switching_detail">Показывает другие аккаунты рядом с аватаром. Нажмите на один, чтобы переключиться.</string>
     <string name="add_profile">Добавить профиль</string>
-    <string name="switch_profile">Переключить профиль</string>
+    <string name="switch_profile">Сменить профиль</string>
     <string name="folder_new_title">Новая папка</string>
     <string name="folder_move_up">Двигаться вверх</string>
     <string name="folder_move_down">Вниз</string>
@@ -2459,18 +2454,12 @@
     </plurals>
     <string name="group_setup_title">Настроить группу</string>
     <string name="group_create_action">Создать группу</string>
-    <string name="group_add_photo">Добавить фото</string>
-    <string name="group_change_photo">Изменить фото</string>
     <string name="group_preparing_photo">Подготовка фотографии</string>
     <string name="group_photo_error">Не удалось использовать это фото. Выберите другое изображение и повторите попытку.</string>
-    <string name="group_photo_photos">Выберите из фотографий</string>
-    <string name="group_photo_files">Выберите из файлов</string>
-    <string name="group_photo_web">Найти изображение в Интернете</string>
     <string name="group_photo_emoji">Создать из эмодзи</string>
     <string name="group_create_solo">Создать без других участников</string>
     <string name="group_continue">Продолжить</string>
     <string name="group_selected_people">Избранные люди</string>
-    <string name="group_remove_photo">Удалить фото</string>
     <string name="group_photo_label">Групповое фото</string>
     <string name="group_photo_reselect">Выберите фото повторно после восстановления черновика или удалите его, чтобы продолжить.</string>
     <string name="group_review_people">Просмотреть выбранных людей</string>

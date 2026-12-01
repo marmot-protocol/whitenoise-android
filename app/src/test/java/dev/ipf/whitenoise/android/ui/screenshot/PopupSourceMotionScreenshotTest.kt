@@ -125,7 +125,7 @@ class PopupSourceMotionScreenshotTest {
                             CompositionLocalProvider(LocalRippleConfiguration provides null) {
                                 TtsAutoReadGroupActionRow(
                                     context = rowContext,
-                                    title = "Read Aloud",
+                                    title = "Read aloud",
                                     provenanceLabel = "Use global default",
                                     onClick = { shown = true },
                                     sourceOwner = "read-aloud",
@@ -154,7 +154,7 @@ class PopupSourceMotionScreenshotTest {
                                             .Size(it.size.width.toFloat(), it.size.height.toFloat()),
                                     )
                             },
-                        title = { Text("Read Aloud") },
+                        title = { Text("Read aloud") },
                         text = {
                             TtsAutoReadPickerContent(
                                 globalDefaultEnabled = false,
@@ -301,7 +301,7 @@ class PopupSourceMotionScreenshotTest {
                         row("read-aloud") { rowContext ->
                             TtsAutoReadGroupActionRow(
                                 context = rowContext,
-                                title = "Read Aloud",
+                                title = "Read aloud",
                                 provenanceLabel = "Use global default",
                                 onClick = { shown = true },
                                 sourceOwner = "read-aloud",
@@ -315,7 +315,7 @@ class PopupSourceMotionScreenshotTest {
                     WhiteNoiseAlertDialog(
                         source = activation,
                         onDismissRequest = { shown = false },
-                        title = { Text("Read Aloud") },
+                        title = { Text("Read aloud") },
                         confirmButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
                     )
                 }

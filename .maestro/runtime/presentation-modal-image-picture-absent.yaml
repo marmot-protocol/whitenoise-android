@@ -9,17 +9,17 @@ name: presentation-modal-image-picture-absent
 - assertVisible:
     text: Choose files
 - assertVisible:
-    text: Find Image on Web
+    text: Find image on web
 - assertNotVisible:
-    text: Remove Photo
+    text: Remove photo
 - back
 - assertNotVisible:
-    text: Find Image on Web
+    text: Find image on web
 - tapOn:
     id: profile.photo_actions
 - assertVisible:
-    text: Find Image on Web
+    text: Find image on web
 - tapOn:
-    text: Find Image on Web
+    text: Find image on web
 - assertVisible:
     id: presentation.complete

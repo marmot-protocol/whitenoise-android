@@ -8,7 +8,7 @@ name: lifecycle-settings-profile-keys-rotation
 - tapOn: "Account"
 - assertVisible:
     id: "settings.account.group"
-- tapOn: Profile Keys
+- tapOn: Profile keys
 - assertVisible: Show private key
 - assertVisible: Private key hidden
 - setOrientation: LANDSCAPE_LEFT

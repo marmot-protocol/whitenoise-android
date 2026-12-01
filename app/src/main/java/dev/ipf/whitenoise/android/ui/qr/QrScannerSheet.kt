@@ -79,7 +79,7 @@ internal fun QrScannerDialog(
         active = false
         torch.bind(null)
     }
-    val cameraUnavailable = stringResource(R.string.camera_unavailable)
+    val cameraUnavailable = stringResource(R.string.camera_unavailable_detail)
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             permissionGranted = granted
@@ -177,7 +177,7 @@ private fun CameraQrScanner(
     val context = LocalContext.current
     val lifecycleOwner = context.lifecycleOwner()
     val cameraLifecycleUnavailable = stringResource(R.string.camera_lifecycle_unavailable)
-    val cameraUnavailable = stringResource(R.string.camera_unavailable)
+    val cameraUnavailable = stringResource(R.string.camera_unavailable_detail)
 
     if (lifecycleOwner == null) {
         // Emit the error as a post-composition effect, not a side effect during

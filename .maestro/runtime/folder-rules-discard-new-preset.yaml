@@ -4,7 +4,7 @@ name: folder-rules-discard-new-preset
 - runFlow: ../fixtures/open-fixture-read-folder-preset.yaml
 - back
 - assertVisible: Discard changes?
-- tapOn: Discard Changes
+- tapOn: Discard changes
 - assertVisible:
     id: chat-folders-content
 - assertNotVisible: Maestro rules folder

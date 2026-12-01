@@ -636,7 +636,6 @@
     <string name="notification_categories_loading">正在載入通知類別…</string>
     <string name="toast_notification_scope_update_failed">無法更新此通知設定</string>
     <string name="toast_notification_settings_unavailable">無法開啟通知設定</string>
-    <string name="switch_account">切換帳號</string>
     <string name="switching_to_account">正在切換到%1$s</string>
     <string name="read_only">私鑰儲存在外部簽署器中</string>
     <string name="active">活躍</string>
@@ -655,7 +654,9 @@
     <string name="camera_access_required">請在裝置設定中開啟相機權限，以掃描 QR 碼。</string>
     <string name="allow_camera">允許拍照</string>
     <string name="camera_lifecycle_unavailable">掃描器發生問題。請再試一次。</string>
+    <string name="camera_unavailable_title">相機無法使用</string>
     <string name="camera_unavailable">掃描器發生問題。請再試一次。</string>
+    <string name="camera_unavailable_detail">無法啟動相機。請關閉正在使用相機的其他應用程式，然後再試一次。</string>
     <string name="preview">預覽</string>
     <string name="no_active_account_period">沒有使用中的帳號。</string>
     <string name="about">關於</string>
@@ -950,10 +951,7 @@
     <string name="settings_read_aloud">朗讀</string>
     <string name="settings_privacy_security">隱私與安全</string>
     <string name="settings_data_usage">資料與儲存空間</string>
-    <string name="settings_developer_tools">開發者工具</string>
     <string name="settings_donate">捐贈</string>
-    <string name="settings_add_profile">新增個人資料</string>
-    <string name="settings_switch_profile">切換個人資料</string>
     <string name="settings_open_share_connect_for">開啟 %1$s 的「分享與連線」</string>
     <string name="share_and_connect">分享與連線</string>
     <string name="scan_to_connect">掃描即可連線。</string>
@@ -1459,12 +1457,10 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">中繼上讓他人把你加入群組的邀請金鑰。</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">你可以用同一把金鑰重新登入，但過往群組、訊息和媒體將從此裝置消失。重新加入群組需要新的邀請。</string>
     <string name="sign_out_and_wipe_sheet_intro">永久從此裝置移除該帳戶。</string>
-    <string name="sign_out_and_wipe_sheet_title">登出並清除</string>
     <string name="sign_out_sheet_changes_body">通知會停止，暫存資料會被清除。你也可以選擇從中繼移除已發布的邀請金鑰。</string>
     <string name="sign_out_sheet_changes_heading">將發生的變化</string>
     <string name="sign_out_sheet_stays_body">群組、歷史紀錄和草稿會保留。身分仍在裝置鑰匙圈中，因此可從帳戶選擇器重新登入。</string>
     <string name="sign_out_sheet_stays_heading">保留在本裝置上</string>
-    <string name="sign_out_sheet_title">登出</string>
     <string name="toast_signed_out_and_wiped">帳戶已從本裝置清除</string>
     <string name="toast_couldnt_wipe_account">無法清除帳戶</string>
     <string name="wipe">清除</string>
@@ -1641,7 +1637,6 @@
     <string name="app_self_update_install_failed">無法開啟系統安裝程式。</string>
     <string name="app_self_update_permission_title">允許透過此應用程式安裝</string>
     <string name="app_self_update_permission_message">Android 需要權限才能安裝來自 White Noise 的已驗證更新。請啟用透過此應用程式安裝，然後返回並點按「安裝」。</string>
-    <string name="app_self_update_open_settings">開啟設定</string>
     <string name="app_self_update_error_title">更新失敗</string>
     <string name="app_self_update_size_unknown">未知大小</string>
     <string name="toast_zapstore_unavailable">無法開啟 Zapstore</string>
@@ -2330,18 +2325,12 @@
     </plurals>
     <string name="group_setup_title">設定組</string>
     <string name="group_create_action">建立組</string>
-    <string name="group_add_photo">新增圖片</string>
-    <string name="group_change_photo">更改照片</string>
     <string name="group_preparing_photo">正在準備照片</string>
     <string name="group_photo_error">無法使用照片。 選擇另一個影象並再次嘗試 。</string>
-    <string name="group_photo_photos">從照片中選擇</string>
-    <string name="group_photo_files">從檔案選擇</string>
-    <string name="group_photo_web">在網路上查詢影象</string>
     <string name="group_photo_emoji">用表情建立</string>
     <string name="group_create_solo">建立無其它成員</string>
     <string name="group_continue">繼續</string>
     <string name="group_selected_people">選定人員</string>
-    <string name="group_remove_photo">刪除照片</string>
     <string name="group_photo_label">組合照片</string>
     <string name="group_photo_reselect">還原草稿後，請重新選擇照片，或移除照片以繼續。</string>
     <string name="group_review_people">檢視已選人員</string>

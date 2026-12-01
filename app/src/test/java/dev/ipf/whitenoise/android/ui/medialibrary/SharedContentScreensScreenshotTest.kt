@@ -76,7 +76,7 @@ class SharedContentScreensScreenshotTest {
     @Test
     fun emptyChatOmitsSharedSection() {
         renderCategories(emptyTiles(), history = emptySet())
-        composeRule.onNodeWithText("Shared in Chat").assertDoesNotExist()
+        composeRule.onNodeWithText("Shared in chat").assertDoesNotExist()
         SharedContentCategory.entries.forEach { category ->
             composeRule.onNodeWithTag("shared.category.${category.name}").assertDoesNotExist()
         }
@@ -86,7 +86,7 @@ class SharedContentScreensScreenshotTest {
     @Test
     fun indexedHistoryListsOnlyCategoriesItHolds() {
         renderCategories(emptyTiles(), history = setOf(AttachmentCategoryFfi.AUDIO))
-        composeRule.onNodeWithText("Shared in Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
         composeRule.onNodeWithTag("shared.category.Voice").assertIsDisplayed()
         listOf("Media", "Documents", "Links").forEach { category ->
             composeRule.onNodeWithTag("shared.category.$category").assertDoesNotExist()
@@ -103,7 +103,7 @@ class SharedContentScreensScreenshotTest {
             rtl = true,
             fontScale = 2f,
         )
-        composeRule.onNodeWithText("Shared in Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
         composeRule.onNodeWithTag("shared.category.Media").assertIsDisplayed()
         listOf("Documents", "Voice", "Links").forEach { category ->
             composeRule.onNodeWithTag("shared.category.$category").assertDoesNotExist()

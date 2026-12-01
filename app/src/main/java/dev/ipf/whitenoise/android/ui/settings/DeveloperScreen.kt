@@ -50,9 +50,9 @@ internal fun developerBuildFacts(staging: Boolean): DeveloperBuildFacts {
 }
 
 /**
- * Developer Tools: the warning, the switch that owns developer mode, Key Packages as a recovery destination,
+ * Developer tools: the warning, the switch that owns developer mode, Key packages as a recovery destination,
  * the debugging surfaces the switch reveals, and the build this app was made from. Telemetry and audit logs
- * stay in Privacy & Security — they are privacy controls, not developer tools.
+ * stay in Privacy & security — they are privacy controls, not developer tools.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -117,7 +117,7 @@ internal fun DeveloperScreen(
 }
 
 /**
- * The list itself. Debugging appears only while developer mode is on; Key Packages never depends on it.
+ * The list itself. Debugging appears only while developer mode is on; Key packages never depends on it.
  * [onSeedConversationFixture] is null outside debuggable builds, and its row is then absent.
  */
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
@@ -150,7 +150,7 @@ internal fun DeveloperContent(
         if (demoHasSavedSetup) R.string.review_demo_resume_confirm_body else R.string.review_demo_confirm_body
     val demoConfirmAction =
         if (demoHasSavedSetup) R.string.review_demo_resume_confirm_action else R.string.review_demo_confirm_action
-    SettingsScaffold(title = stringResource(R.string.settings_developer_tools), onBack = onBack) {
+    SettingsScaffold(title = stringResource(R.string.developer_tools), onBack = onBack) {
         SettingsList {
             item(key = "search.Developer.1") {
                 SettingsCallout(

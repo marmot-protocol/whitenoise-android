@@ -110,10 +110,10 @@ class PollMessageActionsTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         composeRule
             .onNodeWithTag(messageBubbleRowTestTag(item.record.messageIdHex))
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
-        // Open the full set first so a hidden Forward or Read Aloud row would be found.
+        // Open the full set first so a hidden Forward or Read aloud row would be found.
         val info = composeRule.messageAction("Info")
         composeRule.onNodeWithText("Forward").assertDoesNotExist()
-        composeRule.onNodeWithText("Read Aloud").assertDoesNotExist()
+        composeRule.onNodeWithText("Read aloud").assertDoesNotExist()
         info.performClick()
         composeRule.onNodeWithTag(MESSAGE_DETAILS_TAG).assertExists()
         composeRule.onNodeWithText("private-envelope", substring = true).assertDoesNotExist()

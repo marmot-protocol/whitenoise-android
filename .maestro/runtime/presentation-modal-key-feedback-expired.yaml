@@ -5,7 +5,7 @@ name: presentation-modal-key-feedback-expired
 - assertVisible:
     text: Export expired
 - assertVisible:
-    text: Return to Profile Keys and start the export again\. No key data was written\.
+    text: Return to Profile keys and start the export again\. No key data was written\.
 - tapOn:
     text: Close
 - assertNotVisible:
