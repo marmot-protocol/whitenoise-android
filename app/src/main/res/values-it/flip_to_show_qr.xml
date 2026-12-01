@@ -3,5 +3,5 @@
     <string name="flip_to_show_qr_setting">Capovolgi per mostrare il codice QR</string>
     <string name="flip_to_show_qr_detail">In Conversazioni, inclina la parte superiore del telefono lontano da te per mostrare il tuo codice QR</string>
     <string name="flip_to_show_qr_unavailable">Non disponibile su questo telefono</string>
-    <string name="explanation_gestures_flip_to_show_qr">Tieni il telefono in verticale in Conversazioni, poi inclina il bordo superiore lontano da te finché lo schermo non è rivolto verso l’altra persona. Mantienilo così per un attimo e si apre il codice QR del tuo profilo. Indietro torna a Conversazioni. Funziona solo con Conversazioni aperta su un telefono sbloccato, e i dati di movimento restano su questo dispositivo.</string>
+    <string name="explanation_gestures_flip_to_show_qr">Tieni il telefono in verticale in Conversazioni, poi inclina il bordo superiore lontano da te finché lo schermo non è rivolto verso l’altra persona. Mantienilo così per un attimo e si apre il codice QR del tuo profilo. Indietro torna a Conversazioni. Funziona solo con la schermata Conversazioni aperta su un telefono sbloccato, e i dati di movimento restano su questo dispositivo.</string>
 </resources>

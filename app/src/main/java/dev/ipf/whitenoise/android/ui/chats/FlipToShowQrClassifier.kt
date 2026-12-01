@@ -2,12 +2,14 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.sqrt
 
 /**
  * Initial limits for the forward flip, in device coordinates. They are starting values for physical calibration:
  * pitch 0° is upright portrait, 90° face up and 180° inverted portrait with the screen facing away from the holder.
  */
+@Suppress("MagicNumber") // Default limits are documented here for physical calibration.
 internal data class FlipToShowQrThresholds(
     /** Upright portrait: from leaning slightly forward to tilted well back towards the holder. */
     val uprightMinDegrees: Float = -35f,
@@ -52,7 +54,10 @@ internal class FlipToShowQrClassifier(
     private var turnedDegrees = 0f
     private var turnStartNanos = NO_TIME
     private var holdStartNanos = NO_TIME
-    private var holdAnchorDegrees = 0f
+    private var holdX = 0f
+    private var holdY = 0f
+    private var holdZ = 0f
+    private val holdMinDot = cos(Math.toRadians(limits.holdWobbleDegrees.toDouble())).toFloat()
 
     /** Clears the candidate. The next gesture must start from upright again. */
     fun reset() {
@@ -77,7 +82,7 @@ internal class FlipToShowQrClassifier(
         if (gap < 0L || gap > limits.maxSampleGapMillis * NANOS_PER_MILLI) disarmUnlessFired()
 
         val gravity = sqrt(x * x + y * y + z * z)
-        if (gravity < limits.minGravity || gravity > limits.maxGravity) {
+        if (gravity !in limits.minGravity..limits.maxGravity) {
             disarmUnlessFired()
             return false
         }
@@ -104,7 +109,7 @@ internal class FlipToShowQrClassifier(
                         phase = Phase.Turning
                         turnStartNanos = previousUprightNanos ?: timestampNanos
                         turnedDegrees = pitch
-                        return advanceTurn(timestampNanos)
+                        return advanceTurn(timestampNanos, x / gravity, y / gravity, z / gravity)
                     }
                     phase = Phase.Disarmed
                 }
@@ -119,14 +124,19 @@ internal class FlipToShowQrClassifier(
                     phase = if (upright) Phase.Upright else Phase.Disarmed
                     return false
                 }
-                return advanceTurn(timestampNanos)
+                return advanceTurn(timestampNanos, x / gravity, y / gravity, z / gravity)
             }
         }
         return false
     }
 
     /** Moves a forward candidate between turning and holding, and fires once the hold completes. */
-    private fun advanceTurn(timestampNanos: Long): Boolean {
+    private fun advanceTurn(
+        timestampNanos: Long,
+        x: Float,
+        y: Float,
+        z: Float,
+    ): Boolean {
         val invertedMin = INVERTED_DEGREES - limits.invertedToleranceDegrees
         val invertedMax = INVERTED_DEGREES + limits.invertedToleranceDegrees
         val late = timestampNanos - turnStartNanos > limits.maxTurnMillis * NANOS_PER_MILLI
@@ -134,10 +144,14 @@ internal class FlipToShowQrClassifier(
             phase != Phase.Holding && late -> phase = Phase.Disarmed
             turnedDegrees > invertedMax -> phase = Phase.Disarmed
             turnedDegrees >= invertedMin -> {
-                if (phase != Phase.Holding || abs(turnedDegrees - holdAnchorDegrees) > limits.holdWobbleDegrees) {
+                // The angle between the unit gravity vectors includes sideways motion.
+                val holdDot = x * holdX + y * holdY + z * holdZ
+                if (phase != Phase.Holding || holdDot < holdMinDot) {
                     phase = Phase.Holding
                     holdStartNanos = timestampNanos
-                    holdAnchorDegrees = turnedDegrees
+                    holdX = x
+                    holdY = y
+                    holdZ = z
                 }
                 if (timestampNanos - holdStartNanos >= limits.dwellMillis * NANOS_PER_MILLI) {
                     phase = Phase.Fired

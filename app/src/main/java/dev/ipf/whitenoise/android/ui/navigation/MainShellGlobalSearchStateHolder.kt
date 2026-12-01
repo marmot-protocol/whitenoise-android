@@ -52,6 +52,7 @@ private val ConversationSearchReturnSaver =
 
 internal data class MainShellGlobalSearchStateHolder(
     val scopedState: GlobalSearchState,
+    val isOpen: () -> Boolean,
     val update: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
     val viewport: GlobalSearchViewport,
     val conversationReturn: ConversationSearchReturn?,
@@ -99,6 +100,7 @@ internal fun rememberMainShellGlobalSearchState(
     }
     return MainShellGlobalSearchStateHolder(
         scopedState = scopedGlobalSearchState,
+        isOpen = { globalSearchState.isOpen },
         viewport = viewport,
         recents = recents,
         conversationReturn = ownedReturn,

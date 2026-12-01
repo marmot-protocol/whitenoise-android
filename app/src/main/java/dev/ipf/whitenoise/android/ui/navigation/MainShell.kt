@@ -296,7 +296,6 @@ internal fun MainShell(
     // composition (issue #1897).
     var selectedChatListFolderId by remember { mutableStateOf<String?>(null) }
     // Global chat-list search survives conversation navigation and rotation
-    // (issue #1941). Saveable codec only — no protocol or preference storage.
     val globalSearch =
         rememberMainShellGlobalSearchState(
             accountRef = appState.activeAccountRef,
@@ -1799,6 +1798,7 @@ internal fun MainShell(
                                     },
                                     globalSearchState = scopedGlobalSearchState,
                                     onGlobalSearchStateChange = globalSearch.update,
+                                    isSearchOpen = globalSearch.isOpen,
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,
                                     unreadOnlyFilter = unreadFilter.value,

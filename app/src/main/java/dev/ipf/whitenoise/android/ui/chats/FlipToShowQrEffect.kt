@@ -24,7 +24,7 @@ private const val FLIP_SAMPLING_PERIOD_MICROS = 40_000
 internal fun Context.hasFlipToShowQrSensor(): Boolean =
     (getSystemService(Context.SENSOR_SERVICE) as? SensorManager)?.getDefaultSensor(Sensor.TYPE_GRAVITY) != null
 
-/** Chats entry point: the opt-in, an open profile sheet and the account/runtime owner gate the listener. */
+/** Chats entry point for the opt-in and account/runtime ownership checks. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun FlipToShowQrEffect(
@@ -73,17 +73,16 @@ internal fun FlipToShowQrListener(
             object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
                     // Shell state and focus can change before recomposition replaces this listener.
-                    if (!window.isWindowFocused ||
-                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                        !currentActive() ||
-                        registeredOwner != currentOwner()
-                    ) {
+                    val foreground =
+                        window.isWindowFocused &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                            keyguard?.isKeyguardLocked != true
+                    if (!foreground || !currentActive() || registeredOwner != currentOwner()) {
                         classifier.reset()
                         return
                     }
                     val values = event.values
-                    if (!classifier.onSample(event.timestamp, values[0], values[1], values[2])) return
-                    if (keyguard?.isKeyguardLocked != true) currentOnFlip?.invoke()
+                    if (classifier.onSample(event.timestamp, values[0], values[1], values[2])) currentOnFlip?.invoke()
                 }
 
                 override fun onAccuracyChanged(

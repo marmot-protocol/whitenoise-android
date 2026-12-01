@@ -98,6 +98,15 @@ class FlipToShowQrClassifierTest {
         assertTrue("slowing", slowing.fireTimes().isEmpty())
     }
 
+    @Test fun rollingWhileInvertedOnlyFiresAfterSettling() {
+        val trace = Trace().hold(20f, 300).turn(20f, 180f, 400).rollTurn(0f, 20f, 180f, 200)
+        assertTrue(trace.fireTimes().isEmpty())
+
+        val lastRollSample = trace.endMillis
+        trace.hold(180f, 400, roll = 20f)
+        assertTrue(trace.fireTimes().single() - lastRollSample in 160L..240L)
+    }
+
     @Test fun theTurnDeadlineAppliesToTheFirstInvertedSample() {
         fun reachInvertedAfter(millis: Long) =
             Trace()

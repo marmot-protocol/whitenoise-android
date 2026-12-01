@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.SwipeAction
@@ -128,7 +130,7 @@ class GestureSettingsScreenTest {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(toggleTag))
         rule.onNodeWithTag(toggleTag).assertIsNotEnabled().assertIsOff()
         rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_flip_unavailable.png")
-        rule.onNodeWithTag(toggleTag).performClick()
+        rule.onNodeWithTag(toggleTag).performTouchInput { click() }
         assertEquals(0, changes)
     }
 

@@ -3,5 +3,5 @@
     <string name="flip_to_show_qr_setting">Virar para mostrar o código QR</string>
     <string name="flip_to_show_qr_detail">Em Conversas, incline o topo do telefone para longe de você para mostrar seu código QR</string>
     <string name="flip_to_show_qr_unavailable">Indisponível neste telefone</string>
-    <string name="explanation_gestures_flip_to_show_qr">Segure o telefone na vertical em Conversas e incline a borda superior para longe de você até a tela ficar voltada para a outra pessoa. Mantenha assim por um instante e o código QR do seu perfil abre. Voltar retorna para Conversas. Só funciona com Conversas aberta em um telefone desbloqueado, e os dados de movimento ficam neste dispositivo.</string>
+    <string name="explanation_gestures_flip_to_show_qr">Segure o telefone na vertical em Conversas e incline a borda superior para longe de você até a tela ficar voltada para a outra pessoa. Mantenha assim por um instante e o código QR do seu perfil abre. Voltar retorna para Conversas. Só funciona com a tela Conversas aberta em um telefone desbloqueado, e os dados de movimento ficam neste dispositivo.</string>
 </resources>
