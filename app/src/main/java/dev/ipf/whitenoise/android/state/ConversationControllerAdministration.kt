@@ -136,17 +136,31 @@ internal suspend fun ConversationController.publishInitialAdminInviteResult(
     }
 }
 
-/** A partial invite reports the skipped people after applying the committed roster. */
-internal fun ConversationController.presentInviteAccepted(skipped: AppText?) {
+/**
+ * Reports MDK's acceptance of the invite commit, never the recipients' delivery. A partial invite still reports the
+ * skipped people first, keeping a queued or unconfirmed commit visible beside them.
+ */
+internal fun ConversationController.presentInviteAccepted(
+    skipped: AppText?,
+    acceptance: InviteAcceptance,
+) {
     val account = conversationAccountRef ?: return
-    val title = if (skipped == null) R.string.toast_invite_sent else R.string.toast_some_members_not_added
-    appState.presentConversationTransient(
-        account,
-        group.groupIdHex,
-        title,
-        skipped,
-        kind = if (skipped == null) TransientNoticeKind.Confirmation else TransientNoticeKind.Partial,
-    )
+    if (skipped == null) {
+        appState.presentConversationTransient(
+            account,
+            group.groupIdHex,
+            acceptance.singleInviteTitle(),
+            kind = acceptance.noticeKind(),
+        )
+    } else {
+        appState.presentConversationTransient(
+            account,
+            group.groupIdHex,
+            R.string.toast_some_members_not_added,
+            acceptance.withSkippedDetail(skipped),
+            kind = TransientNoticeKind.Partial,
+        )
+    }
 }
 
 /** These typed key, routing, lookup and admission rejections happen before the native membership commit. */

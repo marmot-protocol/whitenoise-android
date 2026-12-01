@@ -1447,6 +1447,7 @@ internal fun GroupDetailsScreen(
                 }
             }
         }
+        val inviteDeliveries = if (isDm) null else rememberGroupInviteDeliveries(appState, controller)
         val memberRow: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit =
             { index, member, count, roster ->
                 GroupMemberRosterRow(
@@ -1461,26 +1462,11 @@ internal fun GroupDetailsScreen(
                             activeMutation?.target == member.memberIdHex,
                     nativeGroup = roster.token,
                     suppressChrome = roster.suppressChrome,
+                    inviteDeliveries = inviteDeliveries,
                 )
             }
-        val pendingInviteRow: @Composable (String) -> Unit = { invite ->
-            val inviteNpub = appState.npubForDisplay(invite)
-            PendingGroupInviteRow(
-                title = appState.displayName(invite),
-                subtitle =
-                    stringResource(
-                        R.string.invite_pending,
-                        IdentityFormatter.short(inviteNpub),
-                    ),
-                avatarSeed = invite,
-                avatarUrl = appState.contactAvatarSource(invite),
-                onClick =
-                    if (inviteNpub.isBlank()) {
-                        {}
-                    } else {
-                        { clipboard.copy(inviteNpub) }
-                    },
-            )
+        val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
+            GroupPendingInviteRow(appState, invite) { clipboard.copy(it) }
         }
         val memberContent: @Composable () -> Unit = {
             if (!isDm) {
@@ -1527,7 +1513,7 @@ internal fun GroupDetailsScreen(
                                 }
                             }
                         }
-                        controller.pendingInviteMemberRefs.forEach { pendingInviteRow(it) }
+                        groupPendingInvites(controller, inviteDeliveries).forEach { pendingInviteRow(it) }
                     }
                 }
             }
@@ -1559,7 +1545,7 @@ internal fun GroupDetailsScreen(
                         ) { index ->
                             memberRow(index, visibleMembers[index], visibleMembers.size, roster)
                         }
-                        items(controller.pendingInviteMemberRefs) { pendingInviteRow(it) }
+                        items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
                     }
                 }
             }
