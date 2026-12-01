@@ -896,6 +896,8 @@ class SettingsPageMorphHostTest {
         val page = SettingsPageMorph()
         var inputs = 0
         page.captureInputs = { inputs }
+        // No host collector here: the page is at rest on these inputs from the first draw.
+        page.restingCaptureInputs = inputs
         val time = mutableStateOf(1f)
         val source = Rect(16f, 100f, 344f, 300f)
         val group = Any()
