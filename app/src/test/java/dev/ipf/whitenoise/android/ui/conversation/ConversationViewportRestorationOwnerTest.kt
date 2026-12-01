@@ -42,6 +42,41 @@ class ConversationViewportRestorationOwnerTest {
         }
     }
 
+    /** Only an unread entry asks for the reading start; a tail entry still follows the newest edge. */
+    @Test
+    fun unreadEntryPlansItsReadingStartButTailEntryDoesNot() {
+        assertTrue(requireNotNull(conversationViewportEntryPosition(rows(5), "message-1", 1)).readingStart)
+        assertFalse(requireNotNull(conversationViewportEntryPosition(rows(5), null, 1)).readingStart)
+    }
+
+    /**
+     * A first unread message taller than the viewport, such as a long body shown expanded, opens at its beginning:
+     * the write scrolls through its overhang instead of leaving the newest edge against the composer.
+     */
+    @Test
+    fun tallUnreadEntryOpensAtItsBeginningAndOwnsTheReadingStart() =
+        runTest {
+            val fixture = Fixture()
+            val position = requireNotNull(conversationViewportEntryPosition(rows(10), "message-4", 2))
+            val geometry = LandingGeometry(viewportEnd = 500, rowHeight = 800)
+            assertTrue(fixture.owner.commitInitialPosition(position, { measured() }, {}, geometry.probe()))
+            assertTrue(fixture.owner.completeInitialPosition(position, structure(), 720))
+            assertEquals(listOf(7 to 300), fixture.writer.writes)
+            assertEquals(ConversationScrollMode.ReadingHistory("message-4", 300), fixture.coordinator.mode)
+            assertEquals(500 to 800, fixture.owner.readingStartGeometry())
+        }
+
+    /** A short first unread message also meets the top, so the newer unread messages follow it below. */
+    @Test
+    fun shortUnreadEntryOpensWithItsBeginningAtTheTop() =
+        runTest {
+            val fixture = Fixture()
+            val position = requireNotNull(conversationViewportEntryPosition(rows(10), "message-4", 2))
+            val geometry = LandingGeometry(viewportEnd = 500, rowHeight = 80)
+            assertTrue(fixture.owner.commitInitialPosition(position, { measured() }, {}, geometry.probe()))
+            assertEquals(listOf(7 to -420), fixture.writer.writes)
+        }
+
     @Test
     fun savedMessageIdentityWinsOverItemIdentityAndSurvivesHeaderInsertion() {
         val restore = ConversationScrollSnapshot(100, 73, "item-1", "message-3")
@@ -84,7 +119,7 @@ class ConversationViewportRestorationOwnerTest {
     fun unreadHistoryWaitsForStableLayoutThenSettlesTheLogicalAnchor() =
         runTest {
             val fixture = Fixture()
-            val position = requireNotNull(conversationViewportEntryPosition(rows(5), "message-1", 1))
+            val position = newestEdgeEntry("message-1")
             var frames = 0
             assertTrue(fixture.owner.commitInitialPosition(position, { measured() }, { frames++ }))
             assertEquals(2, frames)
@@ -112,7 +147,7 @@ class ConversationViewportRestorationOwnerTest {
         runTest {
             for (unread in listOf(null, "message-1")) {
                 val fixture = Fixture()
-                val position = requireNotNull(conversationViewportEntryPosition(rows(5), unread, 1))
+                val position = newestEdgeEntry(unread)
                 val committed =
                     fixture.owner.commitInitialPosition(position, { ConversationInitialAnchorLayout(0, null) }, {})
                 assertFalse(committed)
@@ -125,7 +160,7 @@ class ConversationViewportRestorationOwnerTest {
         runTest {
             val fixture = Fixture()
             val pausedFrame = CompletableDeferred<Unit>()
-            val position = requireNotNull(conversationViewportEntryPosition(rows(5), "message-1", 1))
+            val position = newestEdgeEntry("message-1")
             var committed = false
             val job =
                 launch {
@@ -143,7 +178,7 @@ class ConversationViewportRestorationOwnerTest {
     fun cancellationDuringLayoutCannotCommitAReveal() =
         runTest {
             val fixture = Fixture()
-            val position = requireNotNull(conversationViewportEntryPosition(rows(5), "message-1", 1))
+            val position = newestEdgeEntry("message-1")
             val frame = CompletableDeferred<Unit>()
             var revealed = false
             val job =
@@ -176,7 +211,7 @@ class ConversationViewportRestorationOwnerTest {
     fun disposalDuringHistoryLayoutCannotPerformTheSecondInitialWrite() =
         runTest {
             val fixture = Fixture()
-            val position = requireNotNull(conversationViewportEntryPosition(rows(5), "message-1", 1))
+            val position = newestEdgeEntry("message-1")
             assertFalse(fixture.owner.commitInitialPosition(position, { measured() }, { fixture.owner.dispose() }))
             assertEquals(listOf(4 to 0), fixture.writer.writes)
         }
@@ -705,6 +740,15 @@ class ConversationViewportRestorationOwnerTest {
     }
 
     private fun rows(count: Int) = List(count) { "item-$it" to "message-$it" }
+
+    /**
+     * The entry position the unread entry falls back to when its row stays unmeasurable: the row reached by its
+     * newest edge under the stable-layout history commit. A tail entry is unchanged by the copy.
+     */
+    private fun newestEdgeEntry(unread: String?): ConversationViewportInitialPosition {
+        val entry = requireNotNull(conversationViewportEntryPosition(rows(5), unread, 1))
+        return entry.copy(readingStart = false)
+    }
 
     private fun structure() = ConversationTimelineStructure(rows(5), 0)
 

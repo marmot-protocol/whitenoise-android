@@ -1958,6 +1958,9 @@ internal fun ConversationScreen(
             cachedItemHeightPx = navigationState.timelineItemHeightsPx[targetMessageId],
         )
 
+    /** True when the row at [index] begins at the top of the clear reading viewport. */
+    fun isTopAligned(index: Int) = isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
+
     val unreadMentionJump =
         rememberConversationUnreadMentionJump(
             appState = appState,
@@ -4361,16 +4364,9 @@ internal fun ConversationScreen(
                                                                 resolveUnreadIndex = {
                                                                     pendingMessageId?.let(::currentTimelineListIndex)
                                                                 },
-                                                                isUnreadTopAligned = {
-                                                                    val targetIndex =
-                                                                        pendingMessageId
-                                                                            ?.let(::currentTimelineListIndex)
-                                                                    targetIndex != null &&
-                                                                        isConversationItemTopAligned(
-                                                                            listState,
-                                                                            targetIndex,
-                                                                            timelineViewport = timelineViewport,
-                                                                        )
+                                                                isUnreadTopAligned = ::isTopAligned,
+                                                                readUnreadLayout = { index ->
+                                                                    mentionJumpLayout(pendingMessageId.orEmpty(), index)
                                                                 },
                                                                 prepareTail = {
                                                                     loadConversationTimelineToNewest(
