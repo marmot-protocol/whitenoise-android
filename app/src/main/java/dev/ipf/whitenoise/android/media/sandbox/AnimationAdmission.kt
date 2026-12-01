@@ -7,10 +7,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
+/** What inline playback sees of admission, so a busy worker is never mistaken for a failed decode. */
+internal interface InlineAnimationAdmission {
+    /** Bumps whenever a lease, waiter or group demand changes, including confirmed death of a closed worker. */
+    val availabilityGeneration: StateFlow<Long>
+
+    /** Counts inline refusals and inline startups retired by higher-priority demand. */
+    val inlineDeferrals: Long
+
+    /** Whether an inline request would be admitted now. */
+    fun inlineOpen(): Boolean
+}
+
 /** One physical worker; interactive > group thumbnail > opportunistic inline playback. */
 internal class AnimationAdmission(
     private val nanoTime: () -> Long = System::nanoTime,
-) {
+) : InlineAnimationAdmission {
     internal enum class Purpose { Interactive, GroupThumbnail, Inline }
 
     private val permit = Semaphore(1, true)
@@ -19,9 +31,17 @@ internal class AnimationAdmission(
     private var current: Lease? = null
     private val pendingGroups = ArrayDeque<GroupDemand>()
     private val availability = MutableStateFlow(0L)
+    private var deferrals = 0L
 
-    /** Bumps whenever a lease, waiter or group demand changes, so a refused inline caller can try again. */
-    val availabilityGeneration: StateFlow<Long> = availability.asStateFlow()
+    override val availabilityGeneration: StateFlow<Long> = availability.asStateFlow()
+
+    override val inlineDeferrals: Long get() = synchronized(lock) { deferrals }
+
+    override fun inlineOpen(): Boolean =
+        synchronized(lock) { interactiveWaiters == 0 && pendingGroups.isEmpty() && permit.availablePermits() > 0 }
+
+    /** Higher-priority demand displacing an inline lease defers that row, callers hold the lock. */
+    private fun displaceInline(): Lease? = current?.takeIf { it.purpose == Purpose.Inline }?.also { deferrals++ }
 
     /** A mounted source owner's FIFO demand survives finite IO waits and coroutine parking. */
     inner class GroupDemand internal constructor() : java.io.Closeable {
@@ -40,7 +60,7 @@ internal class AnimationAdmission(
                     queued = true
                     pendingGroups.addLast(this)
                     changed()
-                    current?.takeIf { it.purpose == Purpose.Inline }
+                    displaceInline()
                 }
             retire?.retire()
         }
@@ -124,6 +144,7 @@ internal class AnimationAdmission(
         if (decorative) {
             return synchronized(lock) {
                 if (interactiveWaiters != 0 || pendingGroups.isNotEmpty() || !permit.tryAcquire()) {
+                    deferrals++
                     null
                 } else {
                     Lease(Purpose.Inline, deadlineNanos).also { current = it }
@@ -133,7 +154,7 @@ internal class AnimationAdmission(
         val retire =
             synchronized(lock) {
                 interactiveWaiters++
-                current?.takeIf { it.purpose != Purpose.Interactive }
+                displaceInline() ?: current?.takeIf { it.purpose != Purpose.Interactive }
             }
         return try {
             retire?.retire()

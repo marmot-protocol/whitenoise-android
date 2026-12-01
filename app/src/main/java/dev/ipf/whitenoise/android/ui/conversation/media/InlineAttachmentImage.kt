@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
+import dev.ipf.whitenoise.android.media.sandbox.InlineAnimationAdmission
 import dev.ipf.whitenoise.android.media.sandbox.processAnimationAdmission
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isConversationReadVisible
@@ -29,7 +30,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -38,10 +38,13 @@ import kotlinx.coroutines.sync.withPermit
 private val inlineAnimationSlot = Semaphore(1)
 
 /**
- * A row refused while another owner's closed worker still holds admission retries after that admission changes;
- * the bound keeps a source the worker cannot start from retrying on every unrelated change.
+ * Admitted starts that may fail before a row keeps its still. Busy refusals never count, so a row outlasts any
+ * sequence of higher-priority owners; the bound keeps a source the worker cannot start from retrying forever.
  */
 private const val INLINE_ANIMATION_ATTEMPTS = 3
+
+/** How one slot-held attempt ended. */
+private enum class InlineAttempt { Stopped, Deferred, Failed }
 
 /** Timeline cards never need the full viewer's 1080-pixel animation output. */
 internal const val INLINE_ANIMATION_MAX_EDGE_PX = 512
@@ -99,7 +102,7 @@ internal fun inlineAnimationEligible(
 /**
  * Keeps the borrowed still visible while queued or refused. A grant lasts until this row loses eligibility;
  * FIFO waiters then take over. The isolated worker independently retains admission until confirmed death, so a
- * row refused while a closed viewer's worker is still retiring tries again once admission changes.
+ * row waits outside the slot until inline admission is open, and a refusal by busier owners only waits again.
  * Cancelling a decode or replacing the row closes even a result returned late by a non-cooperative source.
  */
 @Composable
@@ -116,7 +119,7 @@ internal fun InlineAttachmentImage(
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
     decode: suspend (ByteArray) -> Drawable? = ::decodeInlineAttachmentAnimation,
-    admissionChanges: StateFlow<Long> = processAnimationAdmission.availabilityGeneration,
+    admission: InlineAnimationAdmission = processAnimationAdmission,
 ) {
     if (!still.animationDeferred || source == null) {
         Image(still.toImageBitmap(), contentDescription, modifier, contentScale = contentScale)
@@ -139,34 +142,43 @@ internal fun InlineAttachmentImage(
     val latestRead by rememberUpdatedState(source.readLocalBytes)
     LaunchedEffect(drawableState) {
         if (!eligible) return@LaunchedEffect
-        repeat(INLINE_ANIMATION_ATTEMPTS) { attempt ->
-            // Read before the attempt, so a release between refusal and waiting still wakes this row.
-            val generation = admissionChanges.value
-            val refused =
+        var failures = 0
+        while (true) {
+            // Waiting outside the slot lets other rows try while this one keeps its still.
+            admission.availabilityGeneration.first { admission.inlineOpen() }
+            val generation = admission.availabilityGeneration.value
+            val outcome =
                 inlineAnimationSlot.withPermit {
+                    val deferrals = admission.inlineDeferrals
                     var owned: Drawable? = null
                     try {
-                        val bytes = latestRead() ?: return@withPermit false
+                        val bytes = latestRead() ?: return@withPermit InlineAttempt.Stopped
                         currentCoroutineContext().ensureActive()
                         owned = decode(bytes)
                         currentCoroutineContext().ensureActive()
                         // staleness-exempt: row/eligibility owns this state; cancellation fences publication.
                         drawableState.value = owned
                         if (owned != null) awaitCancellation()
-                        true
+                        if (admission.inlineDeferrals != deferrals) InlineAttempt.Deferred else InlineAttempt.Failed
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
                         // Local bytes may have been evicted or the worker may fail; the admitted still remains usable.
-                        false
+                        InlineAttempt.Stopped
                     } finally {
                         drawableState.value = null
                         (owned as? java.io.Closeable)?.close()
                     }
                 }
-            if (!refused || attempt == INLINE_ANIMATION_ATTEMPTS - 1) return@LaunchedEffect
-            // Waiting outside the slot lets other rows try while this one keeps its still.
-            admissionChanges.first { it != generation }
+            when (outcome) {
+                InlineAttempt.Stopped -> return@LaunchedEffect
+                InlineAttempt.Deferred -> Unit
+                InlineAttempt.Failed -> {
+                    if (++failures == INLINE_ANIMATION_ATTEMPTS) return@LaunchedEffect
+                    // A failed start retries only after admission changes, never in a tight loop.
+                    admission.availabilityGeneration.first { it != generation }
+                }
+            }
         }
     }
     val visibilityModifier =
