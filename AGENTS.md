@@ -93,8 +93,8 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
   [pr-follow-up-review](.agents/skills/pr-follow-up-review/SKILL.md) covers only
   the commits since it and carries earlier findings until they are resolved.
 - A review of someone else's PR with findings ends with a prompt the author can
-  give their own agent to prevent each finding from recurring, through a rule,
-  test or check, not only a fix for that PR.
+  give their own agent. For each finding a rule, test or check could have
+  prevented, it asks for that guard, not only a fix for that PR.
 - Answer findings on your own PR with [review-feedback](.agents/skills/review-feedback/SKILL.md).
 
 ## Code structure

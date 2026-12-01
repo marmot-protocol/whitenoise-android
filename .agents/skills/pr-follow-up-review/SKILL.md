@@ -9,13 +9,17 @@ AGENTS.md says not to review code another review already covered. A follow-up
 covers the commits since the last review and keeps earlier findings visible
 until they are resolved.
 
-1. Find the latest review and the commit it covered, from its metadata table
-   or GitHub's `commit_id`. Record `<last reviewed>..<head>`.
+1. Find the latest review that covers commits: its author is not the PR's
+   author, its body is not empty, and it names the commits it covered, as the
+   metadata table does. GitHub lists every thread reply as an empty
+   `COMMENTED` review, so a review's `commit_id` alone proves nothing. Take
+   `<last reviewed>..<head>` from that review. If no review qualifies, run
+   pr-review on the full diff.
 2. If a force push removed that commit, compare the old and new series with
    `git range-diff` and review only what changed. If nothing can be compared,
    review the full diff and say why.
 3. List the earlier findings from every reviewer, both inline and in review
-   bodies. Give each one a status at this head:
+   bodies, including reviews that cover no commits, such as bots. Give each one a status at this head:
    - **Fixed:** cite the commit and the line or test that fixes it.
    - **Still open:** carry it forward unchanged.
    - **Declined:** link the author's reason, then accept it or explain the
