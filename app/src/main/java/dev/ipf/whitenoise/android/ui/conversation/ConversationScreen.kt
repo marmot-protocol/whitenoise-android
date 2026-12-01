@@ -4445,8 +4445,7 @@ internal fun ConversationScreen(
                                                 },
                                             )
                                         }
-                                        // Jump-to-mention chip: tap visits the oldest unread
-                                        // mention and marks it read, so the count steps down.
+                                        // Jump-to-mention chip: tap visits the oldest unread mention and marks it read, so the count steps down.
                                         // The chip keeps its last count while it shrinks away instead of showing 0.
                                         val shownMentionCount = remember { IntArray(1) }
                                         if (unreadMentionCount > 0) shownMentionCount[0] = unreadMentionCount
@@ -4461,6 +4460,7 @@ internal fun ConversationScreen(
                                                 nearBottom = nearBottom,
                                                 hasMoreAfterTimeline = controller.hasMoreAfterTimeline,
                                                 scrollCoordinator = scrollCoordinator,
+                                                restingOnPlacedNewest = viewportRestorationOwner.restsOnPlacedNewest(renderedTimeline),
                                             )
                                         ConversationNavigationControl(visible = !selectionMode && showNewestJump) {
                                             ConversationJumpToNewestButton(

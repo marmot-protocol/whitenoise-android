@@ -165,6 +165,10 @@ class ConversationJumpToNewestIntentCoverageTest {
                 )
             assertTrue(conversationJumpToNewestVisible(false, false, reading))
             assertFalse(conversationJumpToNewestVisible(true, false, reading))
+            // The app placed the reader at the start of the newest message; nobody scrolled, so nothing to offer yet.
+            assertFalse(conversationJumpToNewestVisible(false, false, reading, restingOnPlacedNewest = true))
+            // A window still missing its newest page offers the control even then.
+            assertTrue(conversationJumpToNewestVisible(false, true, reading, restingOnPlacedNewest = true))
 
             // A send from history is already taking the reader to the newest page and edge.
             val writer = BlockingWriter()
@@ -199,7 +203,8 @@ class ConversationJumpToNewestIntentCoverageTest {
         assertTrue(
             screen.contains(
                 "val showNewestJump = conversationJumpToNewestVisible( nearBottom = nearBottom, " +
-                    "hasMoreAfterTimeline = controller.hasMoreAfterTimeline, scrollCoordinator = scrollCoordinator, )",
+                    "hasMoreAfterTimeline = controller.hasMoreAfterTimeline, scrollCoordinator = scrollCoordinator, " +
+                    "restingOnPlacedNewest = viewportRestorationOwner.restsOnPlacedNewest(renderedTimeline), )",
             ),
         )
         assertTrue(screen.contains("visible = !selectionMode && showNewestJump"))

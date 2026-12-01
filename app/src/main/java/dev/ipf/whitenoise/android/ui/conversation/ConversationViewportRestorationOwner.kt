@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.concurrent.CancellationException
@@ -161,6 +162,15 @@ internal class ConversationViewportRestorationOwner(
                 revealed.placement,
                 coordinator.intentToken.revision,
             )
+    }
+
+    /**
+     * True while a landing the app made, such as the beginning of a long incoming message, still owns the viewport and
+     * rests on the newest message. Nobody scrolled away from the newest message, so Jump to newest has nothing to offer.
+     */
+    fun restsOnPlacedNewest(renderedTimeline: List<TimelineMessage>): Boolean {
+        val placedMessageId = readingStart?.takeIf { it.isCurrent(coordinator) }?.targetMessageId ?: return false
+        return renderedTimeline.lastOrNull()?.record?.messageIdHex == placedMessageId
     }
 
     /** Fresh geometry of the landing's target while it still owns the viewport, null once nothing does. */
