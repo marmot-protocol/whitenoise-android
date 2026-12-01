@@ -580,6 +580,8 @@ internal fun ConversationScreen(
         remember(controller, listState) {
             ConversationPostInitialReanchorGate()
         }
+    val viewportRestorationOwner =
+        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
     val bottomChromeHeightObserver =
         remember(chat.id) {
             ConversationBottomChromeHeightObserver()
@@ -2509,8 +2511,6 @@ internal fun ConversationScreen(
         )
     }
     foregroundRestoreEffects()
-    val viewportRestorationOwner =
-        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
 
     /** Binds viewport restoration to its owner and the transcript geometry. */
     @Composable
