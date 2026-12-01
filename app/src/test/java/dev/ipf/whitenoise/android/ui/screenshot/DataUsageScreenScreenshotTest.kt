@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,6 +20,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.DataUsageScreen
+import dev.ipf.whitenoise.android.ui.settings.ERASE_ALL_APP_DATA_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -56,13 +58,14 @@ class DataUsageScreenScreenshotTest {
     }
 
     @Test
-    fun dataUsagePreviewLight() = capture("data_usage_preview_light", darkTheme = false, preview = true)
+    fun dataUsagePreviewLight() = capture("data_usage_preview_light", darkTheme = false, scrollToTag = PREVIEW_TAG)
 
     @Test
-    fun dataUsagePreviewDark() = capture("data_usage_preview_dark", darkTheme = true, preview = true)
+    fun dataUsagePreviewDark() = capture("data_usage_preview_dark", darkTheme = true, scrollToTag = PREVIEW_TAG)
 
     @Test
-    fun dataUsagePreviewAmoled() = capture("data_usage_preview_amoled", darkTheme = true, amoled = true, preview = true)
+    fun dataUsagePreviewAmoled() =
+        capture("data_usage_preview_amoled", darkTheme = true, amoled = true, scrollToTag = PREVIEW_TAG)
 
     @Test
     fun dataUsagePreviewRtlLargeFont() =
@@ -71,8 +74,20 @@ class DataUsageScreenScreenshotTest {
             darkTheme = false,
             fontScale = 2f,
             layoutDirection = LayoutDirection.Rtl,
-            preview = true,
+            scrollToTag = PREVIEW_TAG,
         )
+
+    /** The final Data & storage group in light theme. */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+    fun eraseAllAppDataRowLight() =
+        capture("erase_all_app_data_row_light", darkTheme = false, scrollToTag = ERASE_ALL_APP_DATA_TAG)
+
+    /** The final Data & storage group on AMOLED black. */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+    fun eraseAllAppDataRowAmoled() =
+        capture("erase_all_app_data_row_amoled", darkTheme = true, amoled = true, scrollToTag = ERASE_ALL_APP_DATA_TAG)
 
     /** Videos' network dialog at the defaults: Wi-Fi on with a filled row, the other networks off. */
     @Test
@@ -108,7 +123,7 @@ class DataUsageScreenScreenshotTest {
         amoled: Boolean = false,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-        preview: Boolean = false,
+        scrollToTag: String? = null,
         networkDialog: Boolean = false,
     ) {
         val appState = testAppState(name)
@@ -120,10 +135,11 @@ class DataUsageScreenScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        if (preview) {
+        if (scrollToTag != null) {
             composeRule
                 .onNodeWithTag("settings.list")
-                .performScrollToNode(hasTestTag("data_usage.public_jpeg_previews"))
+                .performScrollToNode(hasTestTag(scrollToTag))
+            composeRule.onNodeWithTag(scrollToTag).assertIsDisplayed()
         }
         if (networkDialog) {
             composeRule.onNodeWithText(context.getString(R.string.download_videos)).performClick()
@@ -166,5 +182,6 @@ class DataUsageScreenScreenshotTest {
 
     private companion object {
         const val ACCOUNT_REF = "account-a"
+        const val PREVIEW_TAG = "data_usage.public_jpeg_previews"
     }
 }

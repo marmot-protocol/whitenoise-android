@@ -54,7 +54,9 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
+import dev.ipf.whitenoise.android.ui.common.SearchCollapse
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -453,7 +455,6 @@ private fun SettingsHomeScreen(
     var addIdentityContour by remember { mutableStateOf<SettingsContour?>(null) }
     var showAddIdentity by remember { mutableStateOf(false) }
     var showSignOut by remember { mutableStateOf(false) }
-    val eraseAll = remember { EraseAllAppDataUiState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val activeAccount = appState.activeAccount
@@ -525,10 +526,6 @@ private fun SettingsHomeScreen(
         onSwitchProfile = { whenIdle { showAccountSelector = true } },
         onOpenDetail = { detail -> whenIdle { onOpenDetail(detail) } },
         onSignOut = { whenIdle { showSignOut = true } },
-        eraseEnabled = appState.canStartEraseAllAppData,
-        onEraseAllAppData = {
-            if (appState.canStartEraseAllAppData) eraseAll.open()
-        },
         viewport = viewport,
         onViewportChange = onViewportChange,
         onAppUpdateAction = {
@@ -544,7 +541,6 @@ private fun SettingsHomeScreen(
         },
     )
 
-    EraseAllAppDataFlow(eraseAll, rememberEraseAllAppDataStart(appState))
     if (appState.signOutInProgress) {
         SignOutProgressDialog()
         return
@@ -617,8 +613,6 @@ internal fun SettingsHomeContent(
     onOpenDetail: (SettingsDetail) -> Unit,
     onAppUpdateAction: () -> Unit,
     onSignOut: () -> Unit = {},
-    eraseEnabled: Boolean = true,
-    onEraseAllAppData: () -> Unit = {},
     viewport: SettingsHomeViewport = SettingsHomeViewport.Top,
     onViewportChange: (SettingsHomeViewport) -> Unit = {},
     searchOpen: Boolean = false,
@@ -693,7 +687,7 @@ internal fun SettingsHomeContent(
                                 state.groups.firstOrNull { it.section == section }?.let { group ->
                                     SettingsHubSection(group, onOpenDetail)
                                 }
-                            SettingsHomeSection.SignOut -> SignOutGroup(onSignOut, eraseEnabled, onEraseAllAppData)
+                            SettingsHomeSection.SignOut -> SignOutGroup(onSignOut)
                             SettingsHomeSection.Version -> SettingsVersionFooter(versionName)
                         }
                     }
@@ -702,6 +696,23 @@ internal fun SettingsHomeContent(
         }
     }
 }
+
+/** Build only the existing title slot; the Settings toolbar continues owning its layout. */
+private fun settingsHomeSearchTitle(
+    searchOpen: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    searchCollapse: SearchCollapse,
+): (@Composable () -> Unit)? =
+    if (searchOpen) {
+        {
+            CompositionLocalProvider(LocalSearchCollapse provides searchCollapse) {
+                SettingsSearchField(query, onQueryChange)
+            }
+        }
+    } else {
+        null
+    }
 
 @Composable
 @Suppress("FunctionNaming")

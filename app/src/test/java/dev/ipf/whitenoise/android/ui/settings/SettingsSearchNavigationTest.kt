@@ -77,11 +77,12 @@ class SettingsSearchNavigationTest {
         composeRule.onNodeWithTag("settings.search.result.Appearance.font_size").assertIsDisplayed()
     }
 
-    @Test fun eraseSearchRevealsTheSettingsHomeRowWithoutOpeningConfirmation() {
+    @Test fun eraseSearchRevealsTheDataAndStorageRowWithoutOpeningConfirmation() {
         mount(withAccount = true)
         search("erase all app data")
-        composeRule.onNodeWithTag("settings.search.result.Home.erase_all_app_data").performClick()
+        composeRule.onNodeWithTag("settings.search.result.Data.erase_all_app_data").performClick()
 
+        composeRule.onNodeWithText(context.getString(R.string.data_usage_title)).assertIsDisplayed()
         composeRule.onNodeWithTag(ERASE_ALL_APP_DATA_TAG).assertIsDisplayed()
         val explanation = context.getString(R.string.erase_all_app_data_sheet_intro)
         composeRule.onNodeWithText(explanation).assertDoesNotExist()

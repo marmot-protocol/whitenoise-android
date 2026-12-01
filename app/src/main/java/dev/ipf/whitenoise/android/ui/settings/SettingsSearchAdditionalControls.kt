@@ -376,11 +376,11 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         )
         control("Home.sign_out", R.string.sign_out, R.string.account, null, "SignOut", account = true)
         control(
-            "Home.erase_all_app_data",
+            "Data.erase_all_app_data",
             R.string.erase_all_app_data,
-            R.string.account,
-            null,
-            "SignOut",
+            R.string.data_usage_title,
+            SettingsDetail.Data,
+            "search.DataUsage.11",
             "erase_all_app_data",
             R.string.erase_all_app_data_detail,
             account = true,

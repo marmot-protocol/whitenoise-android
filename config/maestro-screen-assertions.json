@@ -4571,7 +4571,7 @@
           "selector": {
             "text": "Permanently removes White Noise's data from this device, for every account on it."
           },
-          "scope": "Explanation sheet opened from Settings home and closed with Back; no confirmation, wipe or data clear runs.",
+          "scope": "Explanation sheet opened from Data & storage and closed with Back; no confirmation, wipe or data clear runs.",
           "entry_assertion": {
             "text": "Permanently removes White Noise's data from this device, for every account on it."
           },

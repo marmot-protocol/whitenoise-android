@@ -8,17 +8,10 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/**
- * Sign out as the last group: a destructive link that opens the production sign-out sheet, then Erase all app data
- * (#3661), which removes every account on this device.
- */
+/** Sign out as the last group: a destructive link that opens the production sign-out sheet. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun SignOutGroup(
-    onSignOut: () -> Unit,
-    eraseEnabled: Boolean,
-    onEraseAllAppData: () -> Unit,
-) {
+internal fun SignOutGroup(onSignOut: () -> Unit) {
     SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Section)) {
         row("sign_out") { context ->
             SettingsLink(
@@ -35,9 +28,6 @@ internal fun SignOutGroup(
                     )
                 },
             )
-        }
-        row("erase_all_app_data") { context ->
-            EraseAllAppDataAction(context = context, enabled = eraseEnabled, onClick = onEraseAllAppData)
         }
     }
 }

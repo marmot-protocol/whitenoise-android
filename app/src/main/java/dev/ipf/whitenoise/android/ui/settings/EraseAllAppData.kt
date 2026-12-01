@@ -58,7 +58,7 @@ internal class EraseAllAppDataUiState {
     }
 }
 
-/** The Settings row under Sign Out that starts Erase all app data, styled like Sign Out & Wipe. */
+/** The destructive Data & storage row that starts Erase all app data. */
 @Composable
 internal fun EraseAllAppDataAction(
     context: SettingsRowContext,
