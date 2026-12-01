@@ -64,7 +64,7 @@
       {
         "surface": "Erase resumes after process death at onboarding",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
-        "anchor": "false -> finishOrReport(appState)",
+        "anchor": "resumeEraseAllAppData(appState)",
         "test_ids": [
           "SET-094"
         ]
