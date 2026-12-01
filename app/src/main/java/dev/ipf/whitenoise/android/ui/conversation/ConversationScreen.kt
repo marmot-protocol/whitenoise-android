@@ -367,9 +367,8 @@ internal fun ConversationScreen(
     // False when the chat list is alongside the conversation, where system Back must not close the visible
     // conversation. Its own inner Back steps and the header arrow still apply (#3685).
     systemBackClosesConversation: Boolean = true,
-    // When opened from a chat-list message-body search hit (issue #290), the
-    // matched message id to scroll to and briefly highlight once the timeline
-    // has paged it in. Null for every normal open path.
+    // When opened from a chat-list message-body search hit (issue #290), the matched message id to scroll to and
+    // briefly highlight once the timeline has paged it in. Null for every normal open path.
     focusMessageId: String? = null,
     // True only when focusMessageId came from a search result, which lands with the search rules (#1945).
     focusFromSearch: Boolean = false,
@@ -1435,6 +1434,7 @@ internal fun ConversationScreen(
 
     /** Reveals the optimistic row using controller state published before the acceptance callback. */
     fun revealSentMessage() {
+        navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
         val visibilityAttempts = controller.claimVisibleHostAttempts()
         val revealJob =
             scope.launch {
@@ -3106,7 +3106,7 @@ internal fun ConversationScreen(
                     chat.id,
                     controller.title(groupTitleCopy),
                 )
-            navigationState.searchOpen = true
+            navigationState.openSearchSession(scrollCoordinator.bookmark(currentScrollAnchor()), controller.timeline)
         }
     val headerShortcuts = appState.headerShortcutPreferences.shortcuts
     // Mute and Read aloud write through the active account, so like chat details they stay hidden while a

@@ -67,6 +67,16 @@ internal class ConversationNavigationState(
         targetNavigation.cancel()
     }
 
+    /**
+     * A send reveals the newest messages: ends the current navigation like a reader scroll and also stops the search
+     * job, so a search return or jump with a page already loading cannot land after the reveal and move the window
+     * away from the sent message (#4224).
+     */
+    fun cancelForSend() {
+        searchJob?.cancel()
+        cancelForReaderScroll()
+    }
+
     /** Cancels navigation work whose lifetime is owned by this remembered route state. */
     fun cancelJobs() {
         searchJob?.cancel()

@@ -352,6 +352,8 @@ internal class ReturnFixture(
     private val distinctGroupsPerRow: Boolean = false,
     /** Runs before the nth timeline open answers; a test suspends here to keep that conversation preparing. */
     private val beforeTimelineOpen: suspend (Int) -> Unit = {},
+    /** Runs on the native IO thread before each chat-row read answers; a test blocks here to keep a lookup reading. */
+    private val beforeChatListRow: (groupIdHex: String) -> Unit = {},
 ) {
     val unreadSnapshotReads = AtomicInteger()
     val avatarReads = AtomicInteger()
@@ -458,7 +460,11 @@ internal class ReturnFixture(
                         ),
                     )
                 "groupDetails" -> groupDetails(args?.getOrNull(1) as? String)
-                "chatListRow" -> rows.first { it.groupIdHex == args?.getOrNull(1) }
+                "chatListRow" -> {
+                    val groupIdHex = args?.getOrNull(1) as String
+                    beforeChatListRow(groupIdHex)
+                    rows.first { it.groupIdHex == groupIdHex }
+                }
                 "readAvatarAssets" -> {
                     avatarReads.incrementAndGet()
                     @Suppress("UNCHECKED_CAST")

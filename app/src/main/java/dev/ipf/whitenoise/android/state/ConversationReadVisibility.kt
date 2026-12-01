@@ -12,6 +12,7 @@ internal fun WhiteNoiseAppState.isConversationReadVisible(
     val visibility = conversationReadVisibility.value
     return visibility.inForeground &&
         !appLock.screenVisible &&
+        !visibility.readsHeld &&
         visibility.activeConversationAccountRef == accountRef &&
         visibility.activeConversationGroupIdHex?.equals(groupIdHex, ignoreCase = true) == true
 }

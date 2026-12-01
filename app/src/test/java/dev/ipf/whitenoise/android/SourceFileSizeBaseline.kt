@@ -8,7 +8,7 @@ package dev.ipf.whitenoise.android
  */
 internal val sourceFileSizeBaseline: Map<String, Int> =
     mapOf(
-        "dev/ipf/whitenoise/android/MainActivity.kt" to 864,
+        "dev/ipf/whitenoise/android/MainActivity.kt" to 861,
         "dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt" to 857,
         "dev/ipf/whitenoise/android/audio/AndroidConversationDictationPlatform.kt" to 672,
         "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1193,
@@ -40,7 +40,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/state/ChatFolderPreferences.kt" to 742,
         "dev/ipf/whitenoise/android/state/ChatsController.kt" to 2151,
         "dev/ipf/whitenoise/android/state/ChatsControllerOptimisticPreview.kt" to 643,
-        "dev/ipf/whitenoise/android/state/ConversationController.kt" to 3459,
+        "dev/ipf/whitenoise/android/state/ConversationController.kt" to 3418,
         "dev/ipf/whitenoise/android/state/ConversationControllerMedia.kt" to 662,
         "dev/ipf/whitenoise/android/state/ConversationControllerProjection.kt" to 619,
         "dev/ipf/whitenoise/android/state/DraftStore.kt" to 752,
@@ -48,7 +48,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt" to 736,
         "dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt" to 2068,
         "dev/ipf/whitenoise/android/ui/MarkdownSpeakableText.kt" to 726,
-        "dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt" to 823,
+        "dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt" to 816,
         "dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt" to 2713,
         "dev/ipf/whitenoise/android/ui/chats/GlobalSearchState.kt" to 608,
         "dev/ipf/whitenoise/android/ui/chats/newchat/NewChatFlow.kt" to 758,
