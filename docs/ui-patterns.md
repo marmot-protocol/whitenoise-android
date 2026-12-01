@@ -253,7 +253,9 @@ and dates and times use the shared date and time picker dialogs. The location
 picker is a full-screen task that sends with its own button.
 
 Feature code builds dialogs on `WhiteNoiseAlertDialog`, `ConfirmDialog` or
-`PlaybackDialog`. The `DIALOG` rule in `UiBypassRatchetTest` counts the
+`PlaybackDialog`. A dialog with a custom body puts it on `WhiteNoiseDialogSurface`
+inside `AnimatedBasicAlertDialog`: `AuditUploadConsentDialog` and the unused
+`TtsCustomRateDialog`. The `DIALOG` rule in `UiBypassRatchetTest` counts the
 remaining raw `Dialog(` calls and lets the count only fall. They are the
 full-window exceptions named above (device-link steps, consent and devices,
 the compromise alert, picture crop, Nickname & notes, signing out, Pair again)
@@ -292,7 +294,8 @@ for a round glyph in a wider slot
 or `FloatingControlDisc` for a floating control. The clip belongs in the
 click's own modifier chain. Never put a click modifier inside a shaped
 `Surface`'s modifier or before a round clip. Never wrap a round child in a
-clickable box, and never stretch an `IconButton` into a capsule.
+clickable box unless the child draws the matching `shapedPressFeedback`, and
+never stretch an `IconButton` into a capsule.
 `indication = null` is allowed only when the control receiving the clicks draws
 feedback for the same interaction source. `ShapedTouchFeedbackCoverageTest`
 enforces this and counts the audited exceptions.
