@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.ui.navigation
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -301,8 +304,17 @@ class ShellIntentReplayContractTest {
     /** True while the message's chat link to [IN_APP_GROUP] is composed. */
     private fun inAppLinkShown(): Boolean = composeRule.onAllNodes(inAppLink).fetchSemanticsNodes().isNotEmpty()
 
-    /** The message's chat link, named by its chat's title once the chat list has it, else by its URL. */
-    private val inAppLink = hasText(IN_APP_TITLE) or hasText(IN_APP_LINK)
+    /**
+     * The message's chat link, named by its chat's title once the chat list has it, else by its URL. The chat list
+     * stays composed behind the open conversation and shows the same title, so its rows are excluded.
+     */
+    private val inAppLink =
+        (hasText(IN_APP_TITLE) or hasText(IN_APP_LINK)) and
+            SemanticsMatcher("outside chat-list rows") { node ->
+                generateSequence(node) { it.parent }.none {
+                    it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("chat.row.") == true
+                }
+            }
 
     /** A one-paragraph message whose only content is the chat link [url]. */
     private fun chatLinkDocument(url: String) =

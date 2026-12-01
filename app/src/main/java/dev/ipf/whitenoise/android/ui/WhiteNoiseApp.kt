@@ -45,8 +45,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
-import dev.ipf.whitenoise.android.core.ChatLink
-import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
@@ -414,23 +412,7 @@ internal fun WhiteNoiseApp(
     val chatLinkReadsHeld = chatLinkPending || chatLinkChoice?.routeGeneration == routeGeneration
     val inAppLinkHandler =
         remember(appState) {
-            InAppLinkHandler(
-                open = open@{ link ->
-                    if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@open
-                    val chatLink = ChatLink.parse(link)
-                    if (chatLink == ChatLinkParse.NotChatLink) {
-                        appState.presentProfilePayload(link)
-                        return@open
-                    }
-                    inAppChatLinks.launch(resolve = { resolveChatLinkOutcome(chatLink, appState) }) { outcome ->
-                        // The app may have locked while the accounts holding the chat were read.
-                        if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@launch
-                        showChatLinkOutcome(outcome)
-                        (outcome as? ChatLinkOutcome.Open)?.let { currentOnChatLinkResolved(null, it.target) }
-                    }
-                },
-                chatTitle = { groupIdHex -> appState.activeAccountRef?.let { appState.chatTitle(it, groupIdHex) } },
-            )
+            rootInAppLinkHandler(appState, inAppChatLinks, showChatLinkOutcome) { currentOnChatLinkResolved(null, it) }
         }
     InboundLinkEffect(
         inboundProfilePayload,

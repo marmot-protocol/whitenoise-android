@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkDestination
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.core.resolveChatLinkDestination
@@ -32,6 +33,35 @@ internal class InAppLinkHandler(
 )
 
 internal val LocalInAppLinkHandler = staticCompositionLocalOf<InAppLinkHandler?> { null }
+
+/**
+ * The root's handler for links tapped inside the app (#3658). A chat link resolves through [lookups], so a newer tap or
+ * route wins (#4186), and [showOutcome] shows its chooser or notice; an opened chat routes through [onOpen]. Nothing
+ * opens while the app is locked, and an outcome that arrives after it locked is dropped.
+ */
+internal fun rootInAppLinkHandler(
+    appState: WhiteNoiseAppState,
+    lookups: InAppChatLinkLookups,
+    showOutcome: (ChatLinkOutcome) -> Unit,
+    onOpen: (NotificationTarget) -> Unit,
+): InAppLinkHandler =
+    InAppLinkHandler(
+        open = open@{ link ->
+            if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@open
+            val chatLink = ChatLink.parse(link)
+            if (chatLink == ChatLinkParse.NotChatLink) {
+                appState.presentProfilePayload(link)
+                return@open
+            }
+            lookups.launch(resolve = { resolveChatLinkOutcome(chatLink, appState) }) { outcome ->
+                // The app may have locked while the accounts holding the chat were read.
+                if (appState.appLock.screenVisible || appState.appLock.evaluationPending) return@launch
+                showOutcome(outcome)
+                (outcome as? ChatLinkOutcome.Open)?.let { onOpen(it.target) }
+            }
+        },
+        chatTitle = { groupIdHex -> appState.activeAccountRef?.let { appState.chatTitle(it, groupIdHex) } },
+    )
 
 /**
  * A chat link held by more than one signed-in account, none of them active, waiting for the user to pick one.

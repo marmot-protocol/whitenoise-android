@@ -352,11 +352,6 @@ internal class ConversationMessageNavigator(
             }
     }
 
-    /** Opens in-conversation search and remembers the reading position its close returns to. */
-    fun openSearch() {
-        navigationState.openSearchSession(scrollCoordinator.bookmark(currentScrollAnchor()), controller.timeline)
-    }
-
     /**
      * Closes in-conversation search, clears its query and pinned match, and returns the reader to where search
      * opened. A repeated close of the same session keeps that pending return.
