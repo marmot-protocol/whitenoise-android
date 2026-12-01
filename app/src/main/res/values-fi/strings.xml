@@ -428,8 +428,8 @@
     <string name="add_member">Lisää jäseniä</string>
     <string name="add_member_already_in_group">%1$s on jo tässä ryhmässä</string>
     <string name="large_group_invite_warning_title">Suuri ryhmä</string>
-    <string name="large_group_invite_warning_message">Ryhmissä, joissa on vähintään 150 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti.</string>
-    <string name="large_group_invite_confirm_message">Ryhmissä, joissa on vähintään 150 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti. Voit silti jatkaa.</string>
+    <string name="large_group_invite_warning_message">Ryhmissä, joissa on vähintään 1000 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti.</string>
+    <string name="large_group_invite_confirm_message">Ryhmissä, joissa on vähintään 1000 jäsentä, uudet kutsut eivät välttämättä toimitu luotettavasti. Voit silti jatkaa.</string>
     <string name="mention_picker_title">Mainitse jäsen</string>
     <string name="mention_picker_member">Mainitse %1$s</string>
     <string name="mentioned_you">Sinut mainittiin</string>
