@@ -165,12 +165,12 @@ class ConversationJumpToNewestRouteCoverageTest {
             .isNotEmpty()
     }
 
-    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithContentDescriptionSubstring(
-        label: String,
-    ) = onAllNodes(
-        androidx.compose.ui.test.hasContentDescription(label, substring = true),
-        useUnmergedTree = true,
-    ).fetchSemanticsNodes(atLeastOneRootRequired = false)
+    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithContentDescriptionSubstring(label: String) =
+        onAllNodes(
+            androidx.compose.ui.test
+                .hasContentDescription(label, substring = true),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes(atLeastOneRootRequired = false)
 
     /** Types [text] into the composer and presses Send, then waits for the scripted publisher to accept it. */
     private fun sendDraft(
@@ -195,8 +195,7 @@ class ConversationJumpToNewestRouteCoverageTest {
     private fun sentRecord(
         id: String,
         text: String,
-    ): TimelineMessageRecordFfi =
-        timelineRecord(id, 150uL, text).copy(direction = "sent")
+    ): TimelineMessageRecordFfi = timelineRecord(id, 150uL, text).copy(direction = "sent")
 
     /** Mounts the live route with motion on and settles it at its live tail. */
     private fun mountAtLiveTail(): Context {

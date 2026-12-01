@@ -166,7 +166,7 @@ internal class ConversationViewportRestorationOwner(
 
     /**
      * True while a landing the app made, such as the beginning of a long incoming message, still owns the viewport and
-     * rests on the newest message. Nobody scrolled away from the newest message, so Jump to newest has nothing to offer.
+     * rests on the newest message. Nobody scrolled away from it, so Jump to newest has nothing to offer.
      */
     fun restsOnPlacedNewest(renderedTimeline: List<TimelineMessage>): Boolean {
         val placedMessageId = readingStart?.takeIf { it.isCurrent(coordinator) }?.targetMessageId ?: return false

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,7 +19,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -107,7 +107,7 @@ class ReactionPillGestureTest {
         val tallies = listOf("👍", "🔥", "😂", "🎉", "😮", "😢").map { ReactionTally(it, 1, mine = it == "😢") }
         renderFlow(tallies)
 
-        composeRule.onAllNodesWithTag(REACTION_PILL_TEST_TAG, substring = true).fetchSemanticsNodes().let {
+        composeRule.onAllNodes(anyPill).fetchSemanticsNodes().let {
             assertEquals(MAX_VISIBLE_REACTIONS + 1, it.size)
         }
         (0 until MAX_VISIBLE_REACTIONS).forEach { pill(it).performTouchInput { click() } }
@@ -144,7 +144,7 @@ class ReactionPillGestureTest {
             }
         }
 
-        composeRule.onAllNodesWithTag(REACTION_PILL_TEST_TAG, substring = true).fetchSemanticsNodes().let {
+        composeRule.onAllNodes(anyPill).fetchSemanticsNodes().let {
             assertEquals(0, it.size)
         }
     }
@@ -154,7 +154,11 @@ class ReactionPillGestureTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 Column {
-                    MessageReactionSummary(listOf(ReactionTally("👍", 1, mine = true)), false, onClick = { details += it })
+                    MessageReactionSummary(
+                        listOf(ReactionTally("👍", 1, mine = true)),
+                        false,
+                        onClick = { details += it },
+                    )
                 }
             }
         }
@@ -211,10 +215,15 @@ class ReactionPillGestureTest {
         tallies: List<ReactionTally>,
         canReact: Boolean,
     ) {
-        ReactionPillFlow(tallies, { details += it }, onReact = { holds++ }.takeIf { canReact })
+        ReactionPillFlow(tallies, { details += it }, onReact = { holds += 1 }.takeIf { canReact })
     }
 
     private fun pill(index: Int) = composeRule.onNodeWithTag("$REACTION_PILL_TEST_TAG:$index")
+
+    private val anyPill =
+        SemanticsMatcher("any reaction pill") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(REACTION_PILL_TEST_TAG) == true
+        }
 
     private fun actionLabel(
         key: SemanticsPropertyKey<AccessibilityAction<() -> Boolean>>,
