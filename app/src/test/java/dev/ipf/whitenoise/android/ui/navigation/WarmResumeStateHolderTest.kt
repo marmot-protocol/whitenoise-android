@@ -223,7 +223,9 @@ class WarmResumeStateHolderTest {
         val request = shareRequest("persisted-direct")
         val holder = MainShellStateHolder(appState(), savedState)
         holder.acceptInboundShareRequest(request)
-        assertSame("only the intent can restore a share without a token", request, holder.unsavedShareRoute)
+        assertEquals("only the intent can restore a share without a token", request.requestId, holder.unsavedShareRoute)
+        holder.acceptInboundShareRequest(request.copy(payload = SharePayload("failed", emptyList(), "text/plain")))
+        assertEquals("an updated import keeps the same route", request.requestId, holder.unsavedShareRoute)
 
         assertTrue(holder.markInboundSharePersisted(request.requestId))
         assertNull("a saved token restores the share, not the launch intent", holder.unsavedShareRoute)
@@ -252,7 +254,7 @@ class WarmResumeStateHolderTest {
 
         assertSame(request, holder.visibleShareRequest)
         assertNull(holder.pendingShareRequestId)
-        assertSame("only the intent can restore an unpersisted picker", request, holder.unsavedShareRoute)
+        assertEquals("only the intent can restore an unpersisted picker", request.requestId, holder.unsavedShareRoute)
         holder.release()
     }
 

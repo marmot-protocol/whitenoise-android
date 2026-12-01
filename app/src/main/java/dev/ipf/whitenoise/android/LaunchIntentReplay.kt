@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android
 import android.content.Intent
 import android.os.Bundle
 import androidx.savedstate.SavedStateRegistry
-import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 
 /**
@@ -67,6 +66,9 @@ internal class LaunchIntentReplay(
     }
 }
 
-/** The unresolved share whose encrypted restore token is not saved yet; only its launch intent can restore it. */
-internal val MainShellStateHolder.unsavedShareRoute: ShareRequest?
-    get() = visibleShareRequest?.takeIf { it.requestId != pendingShareRequestId }
+/**
+ * The id of the unresolved share whose encrypted restore token is not saved yet; only its launch intent can restore it.
+ * The id stays stable while the import updates the request, for example with a storage error.
+ */
+internal val MainShellStateHolder.unsavedShareRoute: String?
+    get() = visibleShareRequest?.requestId?.takeIf { it != pendingShareRequestId }
