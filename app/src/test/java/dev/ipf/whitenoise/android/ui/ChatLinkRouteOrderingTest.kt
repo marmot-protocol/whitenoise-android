@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -7,9 +11,12 @@ import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.ProfileIntentData
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
+import dev.ipf.whitenoise.android.restoredLaunchIntent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -17,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -155,6 +163,24 @@ class ChatLinkRouteOrderingTest {
         assertEquals(OTHER_CHAT_LINK, ProfileIntentData(null, restoring = true, OTHER_CHAT_LINK).payload)
         assertEquals(CHAT_LINK, ProfileIntentData(CHAT_LINK, restoring = false, OTHER_CHAT_LINK).payload)
         assertEquals(PROFILE_LINK, ProfileIntentData(PROFILE_LINK, restoring = true).payload)
+    }
+
+    /**
+     * After process death Android restores the task's original launch intent, here an older profile link. A saved
+     * pending chat link replaces it, so the recreated Activity routes the newer link. A first launch, or a recreation
+     * with nothing pending, keeps the intent it was given (#4186).
+     */
+    @Test
+    fun aSavedPendingChatLinkReplacesAnOlderRestoredLaunchIntent() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val launch = Intent(Intent.ACTION_VIEW, Uri.parse(PROFILE_LINK), context, MainActivity::class.java)
+
+        val restored = restoredLaunchIntent(context, launch, OTHER_CHAT_LINK, Bundle())
+
+        assertEquals(OTHER_CHAT_LINK, restored?.dataString)
+        assertEquals(Intent.ACTION_VIEW, restored?.action)
+        assertSame(launch, restoredLaunchIntent(context, launch, OTHER_CHAT_LINK, savedState = null))
+        assertSame(launch, restoredLaunchIntent(context, launch, pendingChatLink = null, Bundle()))
     }
 
     /** A newer inbound route closes the account chooser that was offered under an older one. */

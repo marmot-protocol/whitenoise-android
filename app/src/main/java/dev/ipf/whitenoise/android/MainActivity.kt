@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity() {
         registerAmberSignerLauncher()
         profileLinks.attach(savedStateRegistry)
         consumeIntent(
-            intent = intent,
+            intent = restoredLaunchIntent(this, intent, notificationInboundState.pendingChatLink, savedInstanceState),
             retainPendingShareOnRecreation = savedInstanceState != null,
         )
         pinTapGate.replayWhenDecided(lifecycleScope, ::consumeIntent)
@@ -283,10 +283,8 @@ class MainActivity : AppCompatActivity() {
                         onNotificationTargetHandled = ::handleNotificationTarget,
                         inboundShareRequest = inboundShareRequest,
                         onShareRequestHandled = ::handleShareRequest,
-                        onChatLinkResolved = { handled, target ->
-                            if (handled != null && intent?.dataString == handled) {
-                                setIntent(Intent(this@MainActivity, MainActivity::class.java))
-                            }
+                        // consumeIntent already cleared the link's intent, so only its destination is left to route.
+                        onChatLinkResolved = { _, target ->
                             if (target != null) applyInboundRouting(target, null, null, warmResumeLifecycleClass)
                         },
                         inboundAppUpdateTap = inboundAppUpdateTap,

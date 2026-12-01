@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,3 +89,20 @@ internal class ProfileIntentData(
         hasShare: Boolean,
     ): Boolean = hasNotification || hasShare || isPersonalInvite || isChatLink
 }
+
+/**
+ * The intent an Activity routes on create: when it is recreated ([savedState] is non-null) with a saved
+ * [pendingChatLink] that still waits to settle, that link as a fresh delivery, else the [stored] intent. After process
+ * death Android hands back the task's launch intent, which may be an older link or notification tap that would
+ * otherwise replace the newer chat link (#4186).
+ */
+internal fun restoredLaunchIntent(
+    context: Context,
+    stored: Intent?,
+    pendingChatLink: String?,
+    savedState: Bundle?,
+): Intent? =
+    pendingChatLink
+        ?.takeIf { savedState != null }
+        ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it), context, MainActivity::class.java) }
+        ?: stored
