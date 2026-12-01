@@ -179,7 +179,7 @@ class ConversationUnreadJumpScreenshotTest {
     }
 
     /**
-     * A short unread row below the viewport reaches the top on the first tap too, instead of stopping by its newest
+     * A short unread row above the viewport reaches the top on the first tap too, instead of stopping by its newest
      * edge at the bottom and being mistaken for a clamped target that skips straight to the tail.
      */
     @Test
@@ -188,8 +188,11 @@ class ConversationUnreadJumpScreenshotTest {
             mountUnreadJump(
                 unreadHeight = 72.dp,
                 unreadLabel = "First unread message",
-                initialFirstVisibleItemIndex = 9,
+                initialFirstVisibleItemIndex = 1,
+                messageCount = 14,
             )
+        // Nine newer rows keep the unread row a full viewport above the reader, so the tap measures it off screen.
+        composeRule.onNodeWithTag(UNREAD_TAG).assertDoesNotExist()
 
         composeRule.onNodeWithTag(BUTTON_TAG).performClick()
         composeRule.waitForIdle()
@@ -230,9 +233,10 @@ class ConversationUnreadJumpScreenshotTest {
         unreadHeight: Dp,
         unreadLabel: String,
         initialFirstVisibleItemIndex: Int,
+        messageCount: Int = 10,
     ): () -> ConversationScrollCoordinator {
         lateinit var coordinator: ConversationScrollCoordinator
-        val messages = (1..10).map { "Message $it" }
+        val messages = (1..messageCount).map { "Message $it" }
         val unreadTimelineIndex = 4
         // Reversed emission: [newest row][messages, newest first][older header].
         val trailingRowCount = 1

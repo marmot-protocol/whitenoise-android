@@ -14,7 +14,7 @@
       {
         "surface": "Unread entry lands the first unread message's beginning and falls back to its newest edge only when the row stays unmeasurable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNotificationLanding.kt",
-        "anchor": "position = position.copy(readingStart = false)",
+        "anchor": "position = entryPosition()?.copy(readingStart = false)",
         "test_ids": [
           "CON-080"
         ]

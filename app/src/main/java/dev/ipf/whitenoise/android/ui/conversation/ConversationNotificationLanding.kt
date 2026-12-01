@@ -316,14 +316,15 @@ internal class ConversationEntryPositioning(
                 loadUntilMessageAvailable = controller::loadConversationEntryUnreadMessageAvailable,
             )
         if (!owner.isActive) return
-        val rendered = renderedTimeline()
-        val structure = controller.conversationTimelineStructure()
-        var position =
+        var rendered = renderedTimeline()
+        var structure = controller.conversationTimelineStructure()
+        fun entryPosition() =
             conversationViewportEntryPosition(
                 rendered.map { it.id to it.record.messageIdHex },
                 unreadId,
                 controller.conversationTrailingRowCount(rendered.size),
-            ) ?: return
+            )
+        var position = entryPosition() ?: return
         if (hasSentMessageAfterUnreadBoundary(rendered, unreadId)) callbacks.retireUnreadDivider()
         if (position.readingStart) {
             when (commitReadingStart(position) { true }) {
@@ -336,7 +337,12 @@ internal class ConversationEntryPositioning(
                     return
                 }
                 NotificationLandingOutcome.ABANDONED -> return
-                NotificationLandingOutcome.FALLBACK -> position = position.copy(readingStart = false)
+                NotificationLandingOutcome.FALLBACK -> {
+                    // The settle may have retried across live updates; resolve the row against the current timeline.
+                    rendered = renderedTimeline()
+                    structure = controller.conversationTimelineStructure()
+                    position = entryPosition()?.copy(readingStart = false) ?: return
+                }
             }
         }
         while (!owner.commitInitialPosition(position, { viewport.initialAnchorLayout(position.index) })) {
