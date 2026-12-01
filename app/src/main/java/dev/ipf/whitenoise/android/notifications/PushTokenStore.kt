@@ -27,7 +27,6 @@ internal const val PUSH_WAKE_BACKOFF_MS = 30_000L
 private const val PUSH_WAKE_MAX_BACKOFF_MS = 240_000L
 internal const val KEY_PENDING_CLEARS = "pending_clears"
 internal const val KEY_PENDING_DISABLES = "pending_native_push_disables"
-internal const val KEY_PENDING_RESTORES = "pending_native_push_restores"
 private const val NO_PENDING_PUSH_WAKE_CATCH_UP = 0L
 private const val LEGACY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION = 1L
 
@@ -53,7 +52,7 @@ internal data class PushWakeAttemptClaim(
  * store is safe to call from any thread. See #167.
  */
 class PushTokenStore(
-    private val preferences: SharedPreferences,
+    internal val preferences: SharedPreferences,
     private val recoveryStatus: () -> PushStorageRecovery = { PushStorageRecovery.Ready },
     private val retryImport: () -> Unit = {},
     private val proveKey: () -> Unit = {},
@@ -437,39 +436,13 @@ class PushTokenStore(
         }
     }
 
-    /** Returns accounts whose failed delivery-change rollback must still turn native push off. */
-    fun pendingRestores(): Set<String> = preferences.getStringSet(KEY_PENDING_RESTORES, emptySet())?.toSet() ?: emptySet()
-
-    /** Returns every account that must turn native push off before it may register again. */
-    fun pendingNativePushOff(): Set<String> = pendingDisables() + pendingRestores()
-
-    /** Durably queues a rollback to native push off that could not reach the account's worker. */
-    @SuppressLint("ApplySharedPref")
-    fun recordPendingRestore(account: String): Boolean {
-        if (account.isBlank()) return false
-        return synchronized(LOCK) {
-            preferences.edit().putStringSet(KEY_PENDING_RESTORES, pendingRestores() + account).commit()
-        }
-    }
-
-    /** Drops [account]'s rollback obligation once its native push is off. */
-    @SuppressLint("ApplySharedPref")
-    fun clearPendingRestore(account: String): Boolean {
-        if (account.isBlank()) return false
-        return synchronized(LOCK) {
-            val current = pendingRestores()
-            account !in current ||
-                preferences.edit().putStringSet(KEY_PENDING_RESTORES, current - account).commit()
-        }
-    }
-
     @Suppress("DEPRECATION")
     companion object {
         // Process-wide, NOT per-instance: callers construct fresh stores over
         // the same prefs file (onNewToken does PushTokenStore.create(...) on a
         // Firebase background thread while sign-out uses another instance), so
         // an instance lock would serialize nothing across them. See #167.
-        private val LOCK = Any()
+        internal val LOCK = Any()
         private const val KEYSTORE_ALIAS = "whitenoise.push.tokens.keystore.key"
 
         @Volatile

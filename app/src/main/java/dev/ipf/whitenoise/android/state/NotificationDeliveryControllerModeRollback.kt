@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.NotificationSettingsFfi
+import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
+import dev.ipf.whitenoise.android.notifications.recordPendingRestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
@@ -44,13 +46,14 @@ internal suspend fun NotificationDeliveryController.rollbackNativePushMode(
     }
 }
 
-/** Queues [account]'s rollback to native push off and its registration clear for the next sync to replay. */
+/**
+ * Queues [account]'s rollback to native push off and its registration clear for the next sync to replay. When
+ * even the retried write fails, the obligation still holds in memory and blocks registration for this process.
+ */
 private suspend fun NotificationDeliveryController.queueNativePushOffRestore(account: String) {
     perAccountSyncedFingerprints.remove(account)
-    withContext(Dispatchers.IO) {
-        pushTokenStore.recordPendingRestore(account)
-        pushTokenStore.recordPendingClear(account)
-    }
+    val queued = withContext(Dispatchers.IO) { pushTokenStore.recordPendingRestore(account) }
+    if (!queued) appStateDebug { "native push rollback could not be stored durably" }
 }
 
 /** Restores the prior global preference while the same account/runtime/intent still owns settlement. */
