@@ -58,6 +58,15 @@
         "test_ids": [
           "GRP-044"
         ]
+      },
+      {
+        "surface": "Group linked-device activation from MDK readiness",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAccountDevices.kt",
+        "anchor": "accountDevicesActivation(account, groupId).activation",
+        "test_ids": [
+          "GRP-044",
+          "INT-010"
+        ]
       }
     ]
   },
