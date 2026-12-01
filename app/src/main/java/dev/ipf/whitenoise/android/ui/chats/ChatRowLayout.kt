@@ -144,7 +144,7 @@ internal fun ChatRowLayout(
  * two-line search snippet grow past it on its measured height rather than an inherited baseline.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 private fun ChatRowTextLayout(
     title: @Composable () -> Unit,
