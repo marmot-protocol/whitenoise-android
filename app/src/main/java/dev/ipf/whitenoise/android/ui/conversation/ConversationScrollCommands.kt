@@ -34,7 +34,7 @@ internal suspend fun ConversationScrollCoordinator.jumpToNewest(
 internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
     pendingUnreadMessageId: String?,
     resolveUnreadIndex: () -> Int?,
-    isUnreadTopAligned: () -> Boolean,
+    isUnreadTopAligned: (Int) -> Boolean,
     readUnreadLayout: (Int) -> ConversationMentionJumpLayout,
     awaitLayout: suspend () -> Unit = { withFrameNanos { } },
     prepareTail: suspend () -> Boolean = { true },
@@ -63,7 +63,7 @@ internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
 
     val targetMessageId = pendingUnreadMessageId ?: return jumpToTail()
     val initialTargetIndex = resolveUnreadIndex() ?: return jumpToTail()
-    if (isUnreadTopAligned()) return jumpToTail()
+    if (isUnreadTopAligned(initialTargetIndex)) return jumpToTail()
 
     var targetResolved = false
     val completed =
@@ -86,8 +86,9 @@ internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
                 ) != null
         }
     if (!completed) return ConversationJumpToNewestOutcome.Cancelled
-    if (!targetResolved || resolveUnreadIndex() == null) return jumpToTail()
-    return if (isUnreadTopAligned()) {
+    val placedIndex = resolveUnreadIndex()
+    if (!targetResolved || placedIndex == null) return jumpToTail()
+    return if (isUnreadTopAligned(placedIndex)) {
         ConversationJumpToNewestOutcome.UnreadStart
     } else {
         // A completed but clamped first-stage scroll is not cancellation. The

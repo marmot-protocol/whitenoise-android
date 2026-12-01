@@ -208,6 +208,9 @@ class ConversationUnreadJumpScreenshotTest {
         composeRule.runOnIdle {
             assertEquals(ConversationScrollMode.ReadingHistory(UNREAD_ID, 0), coordinator().mode)
         }
+        composeRule
+            .onNodeWithTag(ROOT_TAG)
+            .captureRoboImage("src/test/snapshots/conversation_unread_jump_short_first_stage_dark.png")
 
         composeRule.onNodeWithTag(BUTTON_TAG).performClick()
         composeRule.waitForIdle()
@@ -320,9 +323,7 @@ class ConversationUnreadJumpScreenshotTest {
                                                 resolveUnreadIndex = {
                                                     if (targetId == UNREAD_ID) unreadListIndex else null
                                                 },
-                                                isUnreadTopAligned = {
-                                                    isConversationItemTopAligned(listState, unreadListIndex)
-                                                },
+                                                isUnreadTopAligned = { isConversationItemTopAligned(listState, it) },
                                                 readUnreadLayout = { viewport.readingStartLayout(it) },
                                                 resolveTailIndex = { tailListIndex },
                                             )

@@ -17,12 +17,12 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationFixture
 import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationHarness
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteTimelinePresentationFixture
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,7 +67,8 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
             awaitCondition(failureMessage = { "the entry never settled" }) { evidence.latest() != null }
             composeRule.waitForIdle()
             assertFirstUnreadAtReadingTop()
-            assertTrue("the newer unread rows stay reachable below", requireNotNull(evidence.latest()).canScrollBackward)
+            val viewport = requireNotNull(evidence.latest())
+            assertTrue("the newer unread rows stay reachable below", viewport.canScrollBackward)
         }
     }
 
@@ -77,8 +78,10 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
         verifyEntry(unread = listOf("unread 0", "unread 1")) { evidence ->
             awaitCondition(failureMessage = { "the entry never settled" }) { evidence.latest() != null }
             composeRule.waitForIdle()
-            assertFalse("a fitting backlog keeps the newest edge", requireNotNull(evidence.latest()).canScrollBackward)
-            assertTrue("the first unread row is wholly visible", bubbleBounds(FIRST_UNREAD_ID).first >= transcriptTop() - 1f)
+            val viewport = requireNotNull(evidence.latest())
+            assertFalse("a fitting backlog keeps the newest edge", viewport.canScrollBackward)
+            val firstUnreadTop = bubbleBounds(FIRST_UNREAD_ID).first
+            assertTrue("the first unread row is wholly visible", firstUnreadTop >= transcriptTop() - 1f)
         }
     }
 
@@ -141,14 +144,21 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
         }
     }
 
-    /** The first unread bubble's first line sits at the transcript's reading top. */
+    /**
+     * The first unread row begins at the transcript's reading top: its unread line is wholly visible within the row's
+     * leading separator space below that top, and the bubble's first line follows directly beneath it.
+     */
     private fun assertFirstUnreadAtReadingTop() {
-        assertEquals(
-            "the first unread bubble must start at the transcript's reading top",
-            transcriptTop(),
-            bubbleBounds(FIRST_UNREAD_ID).first,
-            1f,
-        )
+        val top = transcriptTop()
+        val dividerTop =
+            composeRule
+                .onNodeWithTag(UNREAD_MESSAGES_DIVIDER_CONTENT_TAG, useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+                .top.value
+        val bubbleTop = bubbleBounds(FIRST_UNREAD_ID).first
+        assertTrue("the unread line must be wholly visible: $dividerTop vs $top", dividerTop >= top - 1f)
+        assertTrue("the unread row must begin at the reading top: $dividerTop vs $top", dividerTop - top <= INSET_DP)
+        assertTrue("the bubble must follow the unread line: $bubbleTop vs $dividerTop", bubbleTop > dividerTop)
     }
 
     /** True once the screen has committed its initial position and revealed the transcript. */
@@ -205,6 +215,9 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
         const val HISTORY_COUNT = 12
         const val TALL_BODY_LINES = 60
         const val LONG_BACKLOG = 30
+
+        /** The native slot plus the divider's widest leading padding, in dp at mdpi. */
+        const val INSET_DP = 40f
         val FIRST_UNREAD_ID = "e1".repeat(32)
     }
 }

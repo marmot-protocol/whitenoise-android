@@ -274,7 +274,7 @@ class ConversationNotificationLandingTest {
         harness.awaitAnchored()
         assertEquals(listOf(MessageAvailability.MISSING), harness.unavailable)
         assertTrue(harness.landedBacklogs.isEmpty())
-        assertEquals(ConversationScrollMode.ReadingHistory(OLDEST_UNREAD, 0), harness.coordinator.mode)
+        harness.assertLandedAtTop(OLDEST_UNREAD)
     }
 
     /** A target that cannot be reached right now is retryable, never claimed gone, and the entry still reveals. */
@@ -284,7 +284,7 @@ class ConversationNotificationLandingTest {
         harness.mount()
         harness.awaitAnchored()
         assertEquals(listOf(MessageAvailability.RETRYABLE), harness.unavailable)
-        assertEquals(ConversationScrollMode.ReadingHistory(OLDEST_UNREAD, 0), harness.coordinator.mode)
+        harness.assertLandedAtTop(OLDEST_UNREAD)
     }
 
     /** A group system row, such as an admin change, keeps the ordinary entry and shows no feedback. */
@@ -295,7 +295,7 @@ class ConversationNotificationLandingTest {
         harness.awaitAnchored()
         assertTrue(harness.unavailable.isEmpty())
         assertTrue(harness.landedBacklogs.isEmpty())
-        assertEquals(ConversationScrollMode.ReadingHistory(OLDEST_UNREAD, 0), harness.coordinator.mode)
+        harness.assertLandedAtTop(OLDEST_UNREAD)
     }
 
     /**

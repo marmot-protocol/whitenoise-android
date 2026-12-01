@@ -1506,14 +1506,9 @@ class ConversationScrollCoordinatorTest {
                     resolveTailIndex = { 88 },
                 )
 
+            val firstStage = listOf(ScrollWrite.Snap(30, 0), ScrollWrite.Animate(40, SHORT_UNREAD_READING_START))
             assertEquals(ConversationJumpToNewestOutcome.UnreadStart, firstOutcome)
-            assertEquals(
-                listOf(
-                    ScrollWrite.Snap(30, 0),
-                    ScrollWrite.Animate(40, SHORT_UNREAD_READING_START),
-                ),
-                writer.writes,
-            )
+            assertEquals(firstStage, writer.writes)
             assertEquals(ConversationScrollMode.ReadingHistory("unread", 0), coordinator.mode)
             assertEquals(0, prepareTailCalls)
             val followedNewArrival =
@@ -1539,19 +1534,12 @@ class ConversationScrollCoordinatorTest {
                 )
 
             assertEquals(ConversationJumpToNewestOutcome.Tail, secondOutcome)
-            assertEquals(
-                listOf(
-                    ScrollWrite.Snap(30, 0),
-                    ScrollWrite.Animate(40, SHORT_UNREAD_READING_START),
-                    ScrollWrite.Snap(88, 0),
-                ),
-                writer.writes,
-            )
+            assertEquals(firstStage + ScrollWrite.Snap(88, 0), writer.writes)
             assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
             assertEquals(1, prepareTailCalls)
         }
 
-    /** A row taller than the viewport overhangs by its height less the viewport, so its beginning still meets the top. */
+    /** A tall row is scrolled by its overhang past the viewport, so its beginning still meets the top. */
     @Test
     fun jumpToUnreadOrNewest_placesATallUnreadRowAtItsBeginning() =
         runTest {
@@ -1573,7 +1561,10 @@ class ConversationScrollCoordinatorTest {
                 )
 
             assertEquals(ConversationJumpToNewestOutcome.UnreadStart, outcome)
-            assertEquals(listOf(ScrollWrite.Snap(30, 0), ScrollWrite.Animate(40, 800 - UNREAD_VIEWPORT_END)), writer.writes)
+            assertEquals(
+                listOf(ScrollWrite.Snap(30, 0), ScrollWrite.Animate(40, 800 - UNREAD_VIEWPORT_END)),
+                writer.writes,
+            )
         }
 
     /** An unread row that never becomes measurable cannot be top-aligned, so the same tap reaches the tail. */

@@ -1958,6 +1958,10 @@ internal fun ConversationScreen(
             cachedItemHeightPx = navigationState.timelineItemHeightsPx[targetMessageId],
         )
 
+    /** True when the row at [index] begins at the top of the clear reading viewport. */
+    fun isTimelineItemTopAligned(index: Int): Boolean =
+        isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
+
     val unreadMentionJump =
         rememberConversationUnreadMentionJump(
             appState = appState,
@@ -4361,12 +4365,10 @@ internal fun ConversationScreen(
                                                                 resolveUnreadIndex = {
                                                                     pendingMessageId?.let(::currentTimelineListIndex)
                                                                 },
-                                                                isUnreadTopAligned = {
-                                                                    pendingMessageId?.let(::currentTimelineListIndex)?.let { index ->
-                                                                        isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
-                                                                    } == true
+                                                                isUnreadTopAligned = ::isTimelineItemTopAligned,
+                                                                readUnreadLayout = { index ->
+                                                                    mentionJumpLayout(pendingMessageId.orEmpty(), index)
                                                                 },
-                                                                readUnreadLayout = { index -> mentionJumpLayout(pendingMessageId.orEmpty(), index) },
                                                                 prepareTail = {
                                                                     loadConversationTimelineToNewest(
                                                                         hasMoreAfter = {
