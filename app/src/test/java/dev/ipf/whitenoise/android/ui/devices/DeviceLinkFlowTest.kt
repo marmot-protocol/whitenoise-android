@@ -6,6 +6,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -155,6 +156,30 @@ class DeviceLinkFlowTest {
         }
         compose.onAllNodesWithContentDescription("1 of", substring = true).fetchSemanticsNodes().let {
             assertEquals(1, it.size)
+        }
+    }
+
+    /**
+     * The code reads four over three from left to right in a right-to-left language too, so it matches a device in
+     * any other language line by line.
+     */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2000dp-mdpi")
+    fun theCodeReadsLeftToRightFourOverThreeInRtl() {
+        compose.setContent { WhiteNoiseTheme { DeviceLinkCode(CODE) } }
+
+        val bounds =
+            CODE.mapIndexed { index, emoji ->
+                val position = index + 1
+                val spoken = context.getString(R.string.link_device_emoji_position, position, CODE.size, emoji.description)
+                compose.onNodeWithContentDescription(spoken).getBoundsInRoot()
+            }
+        val upper = bounds.take(4)
+        val lower = bounds.drop(4)
+        assertTrue(upper.all { it.top == upper[0].top })
+        assertTrue(lower.all { it.top == lower[0].top && it.top >= upper[0].bottom })
+        listOf(upper, lower).forEach { row ->
+            row.zipWithNext().forEach { (left, right) -> assertTrue(left.right <= right.left) }
         }
     }
 
