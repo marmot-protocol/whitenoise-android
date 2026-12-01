@@ -35,6 +35,7 @@ class AgentRunningBarLayoutTest {
         controller?.onCleared()
     }
 
+    /** On the real conversation route the Review row sits above the composer, inside the bottom chrome. */
     @Test
     fun needsYouRowSitsAboveTheComposer() {
         val appState = harness.appState("Codex")

@@ -40,12 +40,6 @@ internal fun composerStopTurns(
         ?.filter { it.state.isOpen }
         .orEmpty()
 
-/** The turn the composer's Stop interrupts: the most recent of [composerStopTurns]. */
-internal fun composerStopTurn(
-    items: List<AgentItem>,
-    canSendControls: Boolean,
-): AgentItem? = composerStopTurns(items, canSendControls).firstOrNull()
-
 /**
  * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
  * since a turn's row stays where its first event landed and the window may show older history. The window's copy of

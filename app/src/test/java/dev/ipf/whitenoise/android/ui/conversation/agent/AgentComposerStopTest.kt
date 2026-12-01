@@ -7,7 +7,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceComposerPhase
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerShowsStop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,7 +51,7 @@ class AgentComposerStopTest {
     }
 
     @Test
-    fun severalOpenTurnsTargetTheMostRecent() {
+    fun severalOpenTurnsListTheMostRecentFirst() {
         val items =
             listOf(
                 turn("t1", CODEX, AgentItemState.Running),
@@ -60,7 +59,7 @@ class AgentComposerStopTest {
                 turn("t2", CLAUDE, AgentItemState.Running),
                 tool("x2", CLAUDE),
             )
-        assertEquals("t2", composerStopTurn(items, canSendControls = true)?.rowId)
+        assertEquals(listOf("t2", "t1"), composerStopTurns(items, canSendControls = true).map { it.rowId })
     }
 
     @Test
@@ -71,13 +70,13 @@ class AgentComposerStopTest {
                 turn("t2", CODEX, AgentItemState.Running),
                 turn("t3", CODEX.uppercase(), AgentItemState.Done),
             )
-        assertEquals("t1", composerStopTurn(items, canSendControls = true)?.rowId)
-        assertNull(composerStopTurn(items.drop(1), canSendControls = true))
+        assertEquals(listOf("t1"), composerStopTurns(items, canSendControls = true).map { it.rowId })
+        assertTrue(composerStopTurns(items.drop(1), canSendControls = true).isEmpty())
     }
 
     @Test
     fun openToolCallsAreNotTurns() {
-        assertNull(composerStopTurn(listOf(tool("x1", CODEX)), canSendControls = true))
+        assertTrue(composerStopTurns(listOf(tool("x1", CODEX)), canSendControls = true).isEmpty())
     }
 
     @Suppress("LongParameterList")
@@ -89,7 +88,7 @@ class AgentComposerStopTest {
         editing: String? = null,
         voice: VoiceComposerPhase = VoiceComposerPhase.Idle,
     ): Boolean =
-        composerStopTurn(items, canSendControls) != null &&
+        composerStopTurns(items, canSendControls).singleOrNull() != null &&
             composerShowsStop(text, attachments, editing, voice)
 
     @Test
@@ -107,21 +106,21 @@ class AgentComposerStopTest {
         val window = listOf(turn("t1", CLAUDE, AgentItemState.Done))
         assertEquals(window + outside, mergeAgentTurns(window, listOf(outside)))
         assertEquals(window, mergeAgentTurns(window, emptyList()))
-        assertEquals(outside, composerStopTurn(mergeAgentTurns(window, listOf(outside)), true))
+        assertEquals(listOf(outside), composerStopTurns(mergeAgentTurns(window, listOf(outside)), true))
     }
 
     @Test
     fun anOlderClosedWindowTurnDoesNotHideTheLatestOpenOne() {
         val history = listOf(turn("old", CODEX, AgentItemState.Done))
         val latest = turn("new", CODEX, AgentItemState.Running)
-        assertEquals(latest, composerStopTurn(mergeAgentTurns(history, listOf(latest)), true))
+        assertEquals(listOf(latest), composerStopTurns(mergeAgentTurns(history, listOf(latest)), true))
     }
 
     @Test
-    fun theMostRecentOpenTurnAcrossAgentsWins() {
+    fun theMostRecentOpenTurnAcrossAgentsComesFirst() {
         val older = turn("a", CLAUDE, AgentItemState.Running)
         val newer = turn("b", CODEX, AgentItemState.Running)
-        assertEquals(newer, composerStopTurn(mergeAgentTurns(emptyList(), listOf(older, newer)), true))
+        assertEquals(listOf(newer, older), composerStopTurns(mergeAgentTurns(emptyList(), listOf(older, newer)), true))
     }
 
     private fun turn(

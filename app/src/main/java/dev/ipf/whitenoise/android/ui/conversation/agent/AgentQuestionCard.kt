@@ -59,10 +59,14 @@ internal fun AgentQuestionCard(
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
     var selected by remember(item.rowId) { mutableStateOf(mapOf<String, Set<String>>()) }
-    // A later version may add questions; each keeps its own field for as long as the row lives.
-    val typing = remember(item.rowId) { HashMap<String, TextFieldState>() }
-    question.questions.forEach { typing.getOrPut(it.id, ::TextFieldState) }
-    val typed = question.questions.associate { it.id to typing.getValue(it.id).text.toString() }
+    // A later version may add questions; each keeps its own field for as long as the row lives. A field starts
+    // over when its question turns secret or ordinary, so a masked answer never lands in a plain one that every
+    // member reads.
+    val typing = remember(item.rowId) { HashMap<String, Pair<Boolean, TextFieldState>>() }
+    question.questions.forEach { asked ->
+        if (typing[asked.id]?.first != asked.secret) typing[asked.id] = asked.secret to TextFieldState()
+    }
+    val typed = question.questions.associate { it.id to typing.getValue(it.id).second.text.toString() }
     val anySecret = question.questions.any { it.secret }
     val secretBlocked = anySecret && !actions.secretAnswers
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
@@ -78,7 +82,7 @@ internal fun AgentQuestionCard(
             AgentAskedQuestion(
                 asked = asked,
                 prominent = question.questions.size == 1,
-                answer = AgentAskedAnswer(selected[asked.id].orEmpty(), typing.getValue(asked.id)),
+                answer = AgentAskedAnswer(selected[asked.id].orEmpty(), typing.getValue(asked.id).second),
                 controls =
                     AgentAskedControls(
                         enabled = answerable && actions.canSend,
@@ -102,7 +106,8 @@ internal fun AgentQuestionCard(
                     onClick = {
                         answers?.let {
                             val request = AgentRequest.Questions(it, words = words(question, it), secret = anySecret)
-                            secretRefused = !sendQuestionAnswers(question, request, actions, typing)
+                            val fields = typing.mapValues { (_, field) -> field.second }
+                            secretRefused = !sendQuestionAnswers(question, request, actions, fields)
                         }
                     },
                 )

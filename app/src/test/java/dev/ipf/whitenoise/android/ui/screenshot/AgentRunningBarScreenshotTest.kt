@@ -73,13 +73,16 @@ class AgentRunningBarScreenshotTest {
         assertEquals(1, reviews)
     }
 
+    /** The single-request Review row in the dark theme. */
     @Test fun needsYouDark() = show("agent_needs_you_dark.png", dark = true) { bar(needsYou(1)) }
 
+    /** The Review row on AMOLED black, right to left, at double font scale. */
     @Test
     fun needsYouAmoledLargeRtl() {
         show("agent_needs_you_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) { bar(needsYou(1)) }
     }
 
+    /** Several waiting requests show a count instead of one agent and item. */
     @Test fun needsYouManyLight() = show("agent_needs_you_many_light.png") { bar(needsYou(3)) }
 
     /** Several agents working each get a named row. */
@@ -89,8 +92,10 @@ class AgentRunningBarScreenshotTest {
         composeRule.onAllNodesWithTag(AGENT_WORKING_TAG).assertCountEquals(2)
     }
 
+    /** The named working rows in the dark theme. */
     @Test fun workingRowsDark() = show("agent_working_rows_dark.png", dark = true) { bar(null, working()) }
 
+    /** The named working rows on AMOLED black, right to left, at double font scale. */
     @Test
     fun workingRowsAmoledLargeRtl() =
         show("agent_working_rows_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
@@ -153,6 +158,7 @@ class AgentRunningBarScreenshotTest {
             )
     }
 
+    /** The masked secret answer field in the dark theme. */
     @Test
     fun secretAllowedDark() = show("agent_question_secret_allowed_dark.png", dark = true) { secret(allowed = true) }
 
@@ -160,18 +166,21 @@ class AgentRunningBarScreenshotTest {
     @Test
     fun secretBlockedLight() = show("agent_question_secret_blocked_light.png") { secret(allowed = false) }
 
+    /** The terminal-only secret note on AMOLED black, right to left, at double font scale. */
     @Test
     fun secretBlockedAmoledLargeRtl() =
         show("agent_question_secret_blocked_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
             secret(allowed = false)
         }
 
+    /** The bar's content with [needs] and [working] rows. */
     @androidx.compose.runtime.Composable
     private fun bar(
         needs: AgentNeedsYou?,
         working: List<AgentWorkingTurn> = emptyList(),
     ) = AgentRunningBarContent(needs, working)
 
+    /** A Review row for [count] waiting requests that counts taps on Review. */
     private fun needsYou(count: Int) =
         AgentNeedsYou(
             count = count,
@@ -180,6 +189,7 @@ class AgentRunningBarScreenshotTest {
             onReview = { reviews++ },
         )
 
+    /** Two working agents, each with its own Stop that records what it sends. */
     private fun working() =
         listOf("Codex" to "c0de", "Claude" to "c1a0").map { (name, key) ->
             AgentWorkingTurn(
@@ -189,6 +199,10 @@ class AgentRunningBarScreenshotTest {
             )
         }
 
+    /**
+     * A secret question card: [allowed] is the roster as drawn, [rosterAllows] the roster as the answer leaves, and
+     * [admits] MDK's admission.
+     */
     @androidx.compose.runtime.Composable
     private fun secret(
         allowed: Boolean,
@@ -231,6 +245,7 @@ class AgentRunningBarScreenshotTest {
         )
     }
 
+    /** A waiting item from [agent] with [body]. */
     private fun item(
         rowId: String,
         body: AgentItemBody,
@@ -248,6 +263,7 @@ class AgentRunningBarScreenshotTest {
         body = body,
     )
 
+    /** Draws [content] in the chosen theme and direction, records it as [name], and checks nothing was sent. */
     private fun show(
         name: String,
         dark: Boolean = false,
@@ -260,6 +276,7 @@ class AgentRunningBarScreenshotTest {
         assertEquals(0, sent.size)
     }
 
+    /** Sets [content] in a 360 dp tagged surface with the chosen theme and direction. */
     private fun setContent(
         dark: Boolean,
         amoled: Boolean,

@@ -17,6 +17,7 @@ import org.junit.Test
 
 /** What the running bar surfaces, and that a secret answer is never echoed into history text. */
 class AgentRunningBarTest {
+    /** Only waiting approvals and questions count, in timeline order. */
     @Test
     fun waitingItemsKeepOnlyWaitingApprovalsAndQuestionsInOrder() {
         val items =
@@ -29,6 +30,7 @@ class AgentRunningBarTest {
         assertEquals(listOf("a1", "q1"), agentWaitingItems(items).map { it.rowId })
     }
 
+    /** Each agent offers only its latest open turn, newest first, and none without send rights. */
     @Test
     fun severalAgentsEachKeepTheirOpenTurnNewestFirst() {
         val items =
@@ -43,6 +45,7 @@ class AgentRunningBarTest {
         assertEquals(listOf("t2", "t1"), composerStopTurns(both, canSendControls = true).map { it.rowId })
     }
 
+    /** The plain answer summary leaves out secret answers and answers to unknown questions. */
     @Test
     fun answerSummaryNeverRepeatsASecretOrUnknownAnswer() {
         val plain = question("p", secret = false)
@@ -57,6 +60,7 @@ class AgentRunningBarTest {
         assertEquals("", agentAnswerSummary(listOf(secret), answers.drop(1)))
     }
 
+    /** The session's approve and prompt rights decide which requests wait for the viewer. */
     @Test
     fun waitingForViewerHonoursTheAgentsRights() {
         val items =
@@ -72,13 +76,47 @@ class AgentRunningBarTest {
 
         val approveOnly = AgentSessionRights(AgentRightHolders.Members(listOf("other")), AgentRightHolders.Everyone)
         val nobody = AgentSessionRights(AgentRightHolders.Members(emptyList()), AgentRightHolders.Members(emptyList()))
-        assertEquals(listOf("a1", "q1"), agentWaitingForViewer(items, listOf(session(null)), "me").map { it.rowId })
-        assertEquals(listOf("a1"), agentWaitingForViewer(items, listOf(session(approveOnly)), "me").map { it.rowId })
-        assertEquals(emptyList<AgentItem>(), agentWaitingForViewer(items, listOf(session(nobody)), "ME"))
+
+        fun waiting(
+            sessions: List<AgentItem>,
+            viewer: String = "me",
+        ) = agentWaitingForViewer(items, sessions, viewer) { true }.map { it.rowId }
+
+        assertEquals(listOf("a1", "q1"), waiting(listOf(session(null))))
+        assertEquals(listOf("a1"), waiting(listOf(session(approveOnly))))
+        assertEquals(emptyList<String>(), waiting(listOf(session(nobody)), viewer = "ME"))
         // No session read (none published, or the read failed) states no rights, so nothing waits for the viewer.
-        assertEquals(emptyList<AgentItem>(), agentWaitingForViewer(items, emptyList(), "me"))
+        assertEquals(emptyList<String>(), waiting(emptyList()))
     }
 
+    /**
+     * Review skips questions the card would refuse here: secret ones the roster refuses and ones answered by message.
+     */
+    @Test
+    fun waitingForViewerSkipsQuestionsTheCardCannotAnswer() {
+        val secret = AgentItemBody.Question(false, listOf(question("s", secret = true)), null)
+        val byMessage = AgentItemBody.Question(true, listOf(question("m", secret = false)), null)
+        val plain = AgentItemBody.Question(false, listOf(question("p", secret = false)), null)
+        val items =
+            listOf(
+                item("q-secret", AgentItemState.Waiting, secret),
+                item("q-message", AgentItemState.Waiting, byMessage),
+                item("q-plain", AgentItemState.Waiting, plain),
+            )
+        val session = item("s1", AgentItemState.Running, AgentItemBody.Session(settings = emptyList(), rights = null))
+        val asked = mutableListOf<String>()
+        val refused =
+            agentWaitingForViewer(items, listOf(session), "me") { agent ->
+                asked += agent
+                false
+            }
+        assertEquals("the oldest answerable request is first", listOf("q-plain"), refused.map { it.rowId })
+        assertEquals("the asking agent is the one checked", listOf("c0de"), asked)
+        val allowed = agentWaitingForViewer(items, listOf(session), "me") { true }
+        assertEquals(listOf("q-secret", "q-plain"), allowed.map { it.rowId })
+    }
+
+    /** Secret answers need a verified roster of exactly the viewer and the asking agent. */
     @Test
     fun secretAnswersNeedTheAskingAgentAndExactlyTwoMembers() {
         val me = AppGroupMemberRecordFfi("me", null, true)
@@ -90,6 +128,7 @@ class AgentRunningBarTest {
         assertFalse(secretAnswersAllowed(true, listOf(me, agent, other), "c0de"))
     }
 
+    /** A secret answer checks the roster when it is sent and reports MDK's admission. */
     @Test
     fun secretCheckedSendReadsTheRosterAsTheAnswerLeaves() {
         val body = AgentItemBody.Question(false, listOf(question("q", secret = true)), null)
@@ -131,6 +170,7 @@ class AgentRunningBarTest {
         assertEquals(3, asked.size)
     }
 
+    /** A question [id] with one option, secret when [secret] is set. */
     private fun question(
         id: String,
         secret: Boolean,
@@ -144,6 +184,7 @@ class AgentRunningBarTest {
         secret = secret,
     )
 
+    /** An item from [agent] in [state] with [body]. */
     private fun item(
         rowId: String,
         state: AgentItemState,

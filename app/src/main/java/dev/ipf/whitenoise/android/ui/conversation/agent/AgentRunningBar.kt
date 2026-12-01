@@ -74,28 +74,41 @@ internal fun rememberAgentWaitingItems(
             }
     }
     val viewer = controller.conversationAccountIdHex
+    // A member change can make a secret question answerable here or not, so the roster is a key too.
+    val members = controller.members
+    val membersVerified = controller.membersVerified
     // The read's sessions come last, so they win over loaded rows; a failed read leaves only sessions seen in the chat.
-    return remember(waiting, sessions, loadedSessions) {
-        sessions?.let { agentWaitingForViewer(waiting, loadedSessions + it, viewer) }.orEmpty()
+    return remember(waiting, sessions, loadedSessions, members, membersVerified) {
+        sessions
+            ?.let { read ->
+                agentWaitingForViewer(waiting, loadedSessions + read, viewer) { agent ->
+                    secretAnswersAllowed(membersVerified, members, agent)
+                }
+            }.orEmpty()
     }
 }
 
 /**
- * The waiting [items] whose agent's latest session in [sessions] lets [viewerPubkeyHex] approve or answer them. An
- * agent without a session read here (none published, or the read failed) has not stated rights, so its items stay out.
+ * The waiting [items] the viewer can answer from their cards: the agent's latest session in [sessions] lets
+ * [viewerPubkeyHex] approve or answer, and a question takes an answer here, so neither one answered by chat message nor
+ * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. An agent without a session read
+ * here (none published, or the read failed) has not stated rights, so its items stay out.
  */
 internal fun agentWaitingForViewer(
     items: List<AgentItem>,
     sessions: List<AgentItem>,
     viewerPubkeyHex: String?,
+    secretAnswers: (agentPubkeyHex: String) -> Boolean,
 ): List<AgentItem> =
     agentWaitingItems(items).filter { item ->
         val session = sessions.lastOrNull { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
         val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
-        if (item.body is AgentItemBody.Approval) {
-            rights.allowsApprove(viewerPubkeyHex)
-        } else {
-            rights.allowsPrompt(viewerPubkeyHex)
+        when (val body = item.body) {
+            is AgentItemBody.Question ->
+                rights.allowsPrompt(viewerPubkeyHex) &&
+                    !body.answerViaMessage &&
+                    (body.questions.none { it.secret } || secretAnswers(item.agentPubkeyHex))
+            else -> rights.allowsApprove(viewerPubkeyHex)
         }
     }
 
