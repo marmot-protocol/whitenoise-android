@@ -24,6 +24,7 @@ internal fun File.motionOwnerSource(): String {
                     "ChatListDragSelection.kt",
                     "ChatListNavigation.kt",
                     "ChatListUnreadFilter.kt",
+                    "ChatListWindowPaging.kt",
                 )
             "ConversationMediaDraft.kt" -> listOf("ConversationMediaDraftPhotos.kt")
             "SettingsScreen.kt" -> listOf("SettingsAppUpdates.kt")

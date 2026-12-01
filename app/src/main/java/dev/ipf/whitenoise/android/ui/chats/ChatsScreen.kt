@@ -82,13 +82,8 @@ import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
-import dev.ipf.whitenoise.android.state.loadEarlierChats
-import dev.ipf.whitenoise.android.state.loadMoreChats
-import dev.ipf.whitenoise.android.state.loadMoreFolderChats
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.reportVisibleChat
-import dev.ipf.whitenoise.android.state.reportVisibleFolderChat
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
@@ -113,7 +108,6 @@ import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFoldersScreen
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -1168,19 +1162,7 @@ internal fun ChatsScreen(
         inputs = chatDragInputs,
         programmaticViewportGenerationState = programmaticViewportGenerationState,
     )
-    // Hysteresis for the jump-to-top button: show once the user is ≥ 5 rows
-    // deep, hide only after they climb back to ≤ 2. The 3–4 dead band keeps a
-    // quick scroll wiggle near the threshold from toggling the button (issue
-    // #413). The previous decision keeps the band sticky.
-    // Derived from the viewport, so it resets with the viewport rather than carrying the previous
-    // account's depth into a list that now starts at the top.
-    var jumpToTopVisible by remember(viewportOwner) { mutableStateOf(false) }
-    // Observe scroll-index changes in an effect so the whole screen does not
-    // subscribe to every LazyColumn index update during a fling.
     val chatListWindowView = if (showArchived) ChatListViewFfi.ARCHIVED else ChatListViewFfi.CHATS
-    val currentVisibleItems by rememberUpdatedState(visibleItems)
-    val currentVisibleChatIds by rememberUpdatedState(visibleChatIds)
-    val currentSearchActive by rememberUpdatedState(searchActive)
     LaunchedEffect(
         controller,
         appState.activeAccountRef,
@@ -1191,78 +1173,32 @@ internal fun ChatsScreen(
         if (advancedFolder) controller.returnSmartFolderWindowsToTop()
     }
     val hasEarlierChats = !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView)
-    LaunchedEffect(chatListState, controller, chatListWindowView, hasEarlierChats) {
-        snapshotFlow { chatListState.firstVisibleItemIndex }
-            .distinctUntilChanged()
-            .collect { firstVisibleIndex ->
-                jumpToTopVisible =
-                    shouldShowChatListJumpToTop(
-                        firstVisibleIndex = firstVisibleIndex,
-                        hasMoreBefore = hasEarlierChats,
-                        wasVisible = jumpToTopVisible,
-                        showIndex = CHAT_LIST_JUMP_TO_TOP_SHOW_INDEX,
-                        hideIndex = CHAT_LIST_JUMP_TO_TOP_HIDE_INDEX,
-                    )
-            }
-    }
-    // MarmotKit 0.10.0 serves the list as a bounded window (50 rows initially, 200 retained).
-    // Page in either direction near a retained edge, and report the settled visible row so later
-    // replacements keep it in place instead of resetting to the top.
-    LaunchedEffect(chatListState, controller, chatListWindowView, hasEarlierChats) {
-        snapshotFlow {
-            val firstVisibleIndex =
-                chatListState.layoutInfo.visibleItemsInfo
-                    .firstOrNull()
-                    ?.index
-                    ?: -1
-            firstVisibleIndex to currentSearchActive
-        }.distinctUntilChanged()
-            .collect { (firstVisibleIndex, searching) ->
-                if (
-                    shouldPageChatListBackward(
-                        firstVisibleIndex = firstVisibleIndex,
-                        hasMoreBefore = hasEarlierChats,
-                        searchActive = searching,
-                        prefetchRows = CHAT_LIST_WINDOW_PREFETCH_ROWS,
-                    )
-                ) {
-                    controller.loadEarlierChats(chatListWindowView)
-                }
-            }
-    }
-    // A rule folder pages its own native windows, so chats beyond the plain windows load as the reader nears the end.
-    val folderWindowed = selectedFolderId != null && !unreadOnly && controller.hasFolderWindows()
-    LaunchedEffect(chatListState, controller, folderWindowed) {
-        if (!folderWindowed) return@LaunchedEffect
-        launch { collectChatListForwardPaging(listState = chatListState) { controller.loadMoreFolderChats() } }
-        collectChatListVisibleAnchor(
-            listState = chatListState,
-            searchActive = { currentSearchActive },
-            chatRowKey = { key -> (key as? String)?.takeIf(currentVisibleChatIds::contains) },
-        ) { rowId ->
-            currentVisibleItems.firstOrNull { it.id == rowId }?.group?.let { group ->
-                controller.reportVisibleFolderChat(group.groupIdHex)
-            }
-        }
-    }
-    LaunchedEffect(chatListState, controller, chatListWindowView, advancedFolder, unreadOnly, folderWindowed) {
-        if (advancedFolder || unreadOnly || folderWindowed) return@LaunchedEffect
-        collectChatListForwardPaging(listState = chatListState) {
-            controller.loadMoreChats(chatListWindowView)
-        }
-    }
-    LaunchedEffect(chatListState, controller, chatListWindowView, advancedFolder, unreadOnly, folderWindowed) {
-        if (advancedFolder || unreadOnly || folderWindowed) return@LaunchedEffect
-        collectChatListVisibleAnchor(
-            listState = chatListState,
-            searchActive = { currentSearchActive },
-            chatRowKey = { key -> (key as? String)?.takeIf(currentVisibleChatIds::contains) },
-        ) { rowId ->
-            currentVisibleItems.firstOrNull { it.id == rowId }?.group?.groupIdHex?.let { groupIdHex ->
-                controller.reportVisibleChat(groupIdHex, chatListWindowView)
-            }
-        }
-    }
+    val jumpToTopVisible by
+        rememberChatListJumpToTopVisible(
+            chatListState = chatListState,
+            controller = controller,
+            viewportOwner = viewportOwner,
+            chatListWindowView = chatListWindowView,
+            hasEarlierChats = hasEarlierChats,
+        )
+    chatListBackwardPagingEffect(
+        chatListState = chatListState,
+        controller = controller,
+        chatListWindowView = chatListWindowView,
+        hasEarlierChats = hasEarlierChats,
+        searchActive = searchActive,
+    )
+    chatListForwardPagingEffects(
+        chatListState = chatListState,
+        controller = controller,
+        chatListWindowView = chatListWindowView,
+        selectedFolderId = selectedFolderId,
+        advancedFolder = advancedFolder,
+        unreadOnly = unreadOnly,
+        visibleItems = visibleItems,
+        visibleChatIds = visibleChatIds,
+        searchActive = searchActive,
+    )
     val resumeBaseline = rememberChatListResumeBaseline()
     // Keep a new chat-list head flush at the top when live activity reorders keyed items (issues #541 / #1313 /
     // #1651). LazyColumn otherwise pins the previous head by key, leaving the promoted row above or clipped by the
@@ -2562,15 +2498,3 @@ internal fun ChatsScreen(
         onAccepted = ::clearSelection,
     )
 }
-
-// Chat-list jump-to-top FAB thresholds (issue #413). The button shows once the
-// first visible row index reaches SHOW, and only hides again once it falls back
-// to HIDE — the 3–4 dead band gives hysteresis so a quick scroll wiggle near
-// the threshold doesn't flicker the button. SNAP bounds the tap animation: from
-// deeper than SNAP rows down we hard-jump to SNAP first, then animate the final
-// stretch, so a tap from hundreds of rows deep isn't a multi-second crawl.
-private const val CHAT_LIST_JUMP_TO_TOP_SHOW_INDEX = 5
-
-private const val CHAT_LIST_JUMP_TO_TOP_HIDE_INDEX = 2
-
-private const val CHAT_LIST_JUMP_TO_TOP_SNAP_INDEX = 10
