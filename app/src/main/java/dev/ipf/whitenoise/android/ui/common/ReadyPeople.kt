@@ -51,6 +51,16 @@ internal class ReadyPeople(
     /** Whether [accountIdHex] is a ready follow; null and non-canonical references are never matched. */
     fun contains(accountIdHex: String?): Boolean = accountIdHex != null && accountIdHex in accountIdsHex
 
+    /** This snapshot without the people [keep] rejects. */
+    fun retaining(keep: (String) -> Boolean): ReadyPeople {
+        val ids = accountIdsHex.filterTo(HashSet(), keep)
+        return when (ids.size) {
+            accountIdsHex.size -> this
+            0 -> None
+            else -> ReadyPeople(ids)
+        }
+    }
+
     override fun equals(other: Any?): Boolean = other is ReadyPeople && other.accountIdsHex == accountIdsHex
 
     override fun hashCode(): Int = accountIdsHex.hashCode()
@@ -107,6 +117,15 @@ internal class ReadyPeopleSource(
         applied = ticket.order
         people = ReadyPeople.of(readyIds, ownAccountIdHex)
     }
+
+    /**
+     * Keeps the last answer after a failed read but drops anyone [follows], read at the current relationship revision,
+     * shows this account no longer follows, so an unfollowed person never keeps the label until the next good read.
+     */
+    fun dropUnfollowed(follows: FollowedPeople) {
+        val revision = relationshipRevision()
+        people = people.retaining { follows.followingOrNull(accountRef, revision, it) != false }
+    }
 }
 
 internal val LocalReadyPeople = compositionLocalOf { ReadyPeople.None }
@@ -129,8 +148,8 @@ internal fun peopleRelationshipsFor(appState: WhiteNoiseAppState): Array<Provide
 /**
  * Reads the active account's ready follows from MDK's cached availability rows, network-free, whenever the account
  * or runtime changes, the app returns to the foreground, this app follows or unfollows someone, or a reread of the
- * account's [follows] finds a different list. A failed read keeps the same account's last answer; another account
- * starts from [ReadyPeople.None].
+ * account's [follows] finds a different list. A failed read keeps the same account's last answer for the people it
+ * still follows; another account starts from [ReadyPeople.None].
  */
 @Composable
 @Suppress("TooGenericExceptionCaught") // A failed read keeps the last answer rather than clearing it.
@@ -160,6 +179,7 @@ internal fun rememberReadyPeopleSource(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
+                    source.dropUnfollowed(currentFollows)
                     return@collect
                 }
             source.publish(ticket, readyIds)
