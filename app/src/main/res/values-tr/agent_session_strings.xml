@@ -68,4 +68,16 @@
     <string name="agent_overview_commands">Komutlar</string>
     <string name="agent_overview_activity">Etkinlik</string>
     <string name="agent_session_title_as_group_name">Grup adı olarak kullan</string>
+    <string name="agent_composer_shortcut">Ajan</string>
+    <string name="explanation_composer_agent">Bu sohbetteki ajanı ve ne yaptığını gösterir. Ajanın modelini ve diğer oturum ayarlarını değiştirmek ya da ayrıntılarını açmak için dokun.</string>
+    <string name="agent_selector_ready">Hazır</string>
+    <string name="agent_selector_description_ready">%1$s, hazır. Ajan seçenekleri</string>
+    <string name="agent_selector_description_working">%1$s, çalışıyor. Ajan seçenekleri</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s, seni bekliyor. Ajan seçenekleri</string>
+    <string name="agent_selector_description_waiting">%1$s, yanıt bekliyor. Ajan seçenekleri</string>
+    <string name="agent_selector_details">Ajan ayrıntıları</string>
+    <string name="agent_selector_loading">Yükleniyor…</string>
+    <string name="agent_selector_description_unknown">%1$s. Ajan seçenekleri</string>
+    <string name="composer_agent_commands">Ajan komutları</string>
+    <string name="agent_command_insert">Komutu ekle</string>
 </resources>

@@ -952,15 +952,11 @@
     <string name="toast_group_updated">Группа обновлена</string>
     <string name="toast_couldnt_update_group">Не удалось обновить группу</string>
     <string name="toast_group_image_uploaded_cleanup_failed">Новое изображение загружено, но удалить прежнее изображение группы не удалось. Повторите попытку, чтобы завершить обновление.</string>
-    <string name="toast_invite_sent">Приглашение отправлено</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Приглашение отправлено, но не удалось добавить администратора</string>
     <string name="toast_couldnt_add_members">Не удалось добавить участников. Попробуйте снова.</string>
     <string name="toast_some_members_not_added">Некоторые участники не были добавлены</string>
     <string name="group_members_not_added_count">Не добавлено участников (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Не удалось добавить %1$s. Этот участник уже в группе, либо его ключ подписи конфликтует с ключом существующего участника.</string>
-    <string name="toast_invites_sent_to_groups">Приглашения отправлены в выбранные группы</string>
-    <string name="toast_invites_sent_to_groups_partial">Приглашения отправлены в некоторые группы; часть не удалась</string>
-    <string name="toast_invites_sent_to_groups_waited">Приглашения отправлены в некоторые группы; остальные ждут повторной попытки</string>
     <string name="toast_member_removed">Участник удален</string>
     <string name="toast_couldnt_remove_member">Не удалось удалить участника. Попробуйте снова.</string>
     <string name="toast_group_roster_changed">Состав группы изменился. Проверьте группу и попробуйте снова.</string>

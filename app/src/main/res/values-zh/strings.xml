@@ -899,15 +899,11 @@
     <string name="toast_group_updated">群组已更新</string>
     <string name="toast_couldnt_update_group">无法更新群组</string>
     <string name="toast_group_image_uploaded_cleanup_failed">新图片已上传，但无法清除旧的群组图片。请重试以完成更新。</string>
-    <string name="toast_invite_sent">邀请已发送</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">邀请已发送，但无法添加管理员</string>
     <string name="toast_couldnt_add_members">添加成员失败。请重试。</string>
     <string name="toast_some_members_not_added">部分联系人未添加</string>
     <string name="group_members_not_added_count">未添加的联系人（%1$d 位）</string>
     <string name="toast_couldnt_add_member_duplicate_detail">无法添加 %1$s。对方已是成员，或其签名密钥与现有成员冲突。</string>
-    <string name="toast_invites_sent_to_groups">邀请已发送到所选群组</string>
-    <string name="toast_invites_sent_to_groups_partial">邀请已发送到部分群组；有些失败了</string>
-    <string name="toast_invites_sent_to_groups_waited">邀请已发送到部分群组；其余群组等待你重试</string>
     <string name="toast_member_removed">会员已删除</string>
     <string name="toast_couldnt_remove_member">移除成员失败。请重试。</string>
     <string name="toast_group_roster_changed">群组成员已更改。请检查群组并重试。</string>

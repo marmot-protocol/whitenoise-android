@@ -1,0 +1,42 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Durable media retry clears only its captured composer caption generation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
+        "anchor": "fun captureCaptionSettlement(",
+        "test_ids": [
+          "MSG-021",
+          "MED-009"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
+        "surface": "Both composer surfaces publish only direct user text edits through their shared text owner",
+        "anchor": "fun updateValueFromUser(value: TextFieldValue)",
+        "test_ids": [
+          "CON-033"
+        ]
+      },
+      {
+        "surface": "Only an admitted current text flight animates accepted composer collapse",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
+        "anchor": "fun animateAcceptedCollapse(",
+        "test_ids": [
+          "CON-036"
+        ]
+      },
+      {
+        "surface": "Actual composer text edits remain distinct from unchanged presentation across draft hydration and remount",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
+        "anchor": "fun updateValueFromUser(",
+        "test_ids": [
+          "DIC-011"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

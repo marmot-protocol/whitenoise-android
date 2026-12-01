@@ -9,7 +9,8 @@
         "anchor": "fun GroupMemberRosterRow(",
         "test_ids": [
           "GRP-001",
-          "GRP-049"
+          "GRP-049",
+          "GRP-051"
         ]
       },
       {
@@ -38,6 +39,14 @@
         "anchor": "R.string.you",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "Member row role with the inviter's invitation status below it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)",
+        "test_ids": [
+          "GRP-051"
         ]
       }
     ]

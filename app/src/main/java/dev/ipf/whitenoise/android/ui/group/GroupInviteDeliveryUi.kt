@@ -1,0 +1,202 @@
+package dev.ipf.whitenoise.android.ui.group
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
+import dev.ipf.whitenoise.android.state.InviteDeliveryNote
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.inviteDeliveryNote
+import dev.ipf.whitenoise.android.state.ownsGroupRecoveryRead
+import dev.ipf.whitenoise.android.state.queuedInviteesWithoutRow
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.toRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val INVITE_DELIVERY_SUBSCRIPTION_RETRY_MS = 2_000L
+private const val INVITE_DELIVERY_RECONCILE_MS = 30_000L
+
+/**
+ * Binds this account's invitation records for the open group to the composition: read on entry and each resume,
+ * re-read on this group's delivery events, roster changes and every 30 seconds while started, and released on
+ * account, group or runtime change.
+ * Direct messages never call it. While the controller's account is not the active one or is being torn down, it
+ * returns nothing and opens nothing, even when this composition lingers through an animated account switch.
+ */
+@Composable
+internal fun rememberGroupInviteDeliveries(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): GroupInviteDeliveries? {
+    val accountRef = controller.conversationAccountRef
+    val groupIdHex = controller.group.groupIdHex
+    val runtimeGeneration = appState.runtimeGeneration
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val holder =
+        // The closures capture appState and controller, so a replaced controller must not keep the displaced one's.
+        remember(appState, controller, accountRef, groupIdHex, runtimeGeneration) {
+            accountRef?.let { account ->
+                GroupInviteDeliveries(
+                    accountRef = account,
+                    groupIdHex = groupIdHex,
+                    readDeliveries = {
+                        appState.marmotIo { inviteDeliveries(account, groupIdHex) }.map { it.toRecord() }
+                    },
+                    rosterIds = { controller.members.map { it.memberIdHex } },
+                    owns = {
+                        appState.activeAccountRef == account &&
+                            controller.ownsGroupRecoveryRead(account, groupIdHex, runtimeGeneration)
+                    },
+                )
+            }
+        }
+    // Fenced during composition as well as before publication, so a filled holder never renders for a stale account.
+    val owned = holder?.takeIf { it.owns() }
+    LaunchedEffect(owned, lifecycle) {
+        val owner = owned ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // MDK may drop a change event and an event-triggered read may fail with no later event to retry it, so a
+            // slow local re-read bounds how long a status can stay stale. It stops with this scope and the ownership.
+            launch { owner.reconcile(INVITE_DELIVERY_RECONCILE_MS) }
+            // A new subscription opens only while this account, group and runtime still own the screen.
+            while (owner.owns()) {
+                // Kept inside the IO context: a cancellation after subscribeEvents returns but before that context
+                // returns would otherwise drop the native handle unreleased (#3718).
+                var subscription: EventsSubscription? = null
+                try {
+                    runCatchingCancellable { appState.marmotIo { subscription = subscribeEvents() } }
+                    val live = subscription
+                    if (live == null) {
+                        owner.refresh()
+                    } else {
+                        owner.observe({ withContext(Dispatchers.IO) { live.next() } }) { event ->
+                            event is MarmotEventFfi.InviteDeliveryChanged &&
+                                event.accountLabel == owner.accountRef &&
+                                event.delivery.groupIdHex.equals(owner.groupIdHex, ignoreCase = true)
+                        }
+                    }
+                } finally {
+                    subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
+                }
+                // A closed stream or a transient subscription failure must not leave the Members screen stale.
+                delay(INVITE_DELIVERY_SUBSCRIPTION_RETRY_MS)
+            }
+        }
+    }
+    // An actual roster change can settle or withdraw an invitation, so the records are read again beside it. The
+    // authoritative roster is the key: an optimistic removal changes nothing in MDK until it settles.
+    val rosterIds = controller.members.mapTo(HashSet()) { it.memberIdHex.lowercase() }
+    LaunchedEffect(owned, rosterIds) { owned?.refresh() }
+    return owned
+}
+
+/** One row below the roster: an invitation still in flight here, or one MDK holds Waiting for someone off it. */
+internal data class GroupPendingInvite(
+    val memberRef: String,
+    val queued: Boolean,
+)
+
+/**
+ * In-flight invitations first, then Waiting invitees no row already shows. Both are checked against the authoritative
+ * roster: a member whose removal is pending remains in that roster. Someone removed after the records were read
+ * gets no queued row until the next read.
+ */
+internal fun groupPendingInvites(
+    controller: ConversationController,
+    deliveries: GroupInviteDeliveries?,
+): List<GroupPendingInvite> {
+    val pending = controller.pendingInviteMemberRefs
+    val roster = controller.members.map { it.memberIdHex }
+    val queued =
+        deliveries
+            ?.let { queuedInviteesWithoutRow(it.deliveries, roster + it.rosterAtRead, pending) }
+            .orEmpty()
+    return pending.map { GroupPendingInvite(it, queued = false) } + queued.map { GroupPendingInvite(it, queued = true) }
+}
+
+/**
+ * The pending row for [invite]. An invitation in flight here copies its key on tap. A Waiting invitee's row is passive
+ * and shows only its state on the wrapping status line, never their key.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun GroupPendingInviteRow(
+    appState: WhiteNoiseAppState,
+    invite: GroupPendingInvite,
+    onCopy: (String) -> Unit,
+) {
+    if (invite.queued) {
+        PendingGroupInviteRow(
+            title = appState.displayName(invite.memberRef),
+            subtitle = null,
+            avatarSeed = invite.memberRef,
+            avatarUrl = appState.contactAvatarSource(invite.memberRef),
+            onClick = null,
+            status = invitationStatusLine(InviteDeliveryNote.Queued),
+        )
+        return
+    }
+    val inviteNpub = appState.npubForDisplay(invite.memberRef)
+    PendingGroupInviteRow(
+        title = appState.displayName(invite.memberRef),
+        subtitle = stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub)),
+        avatarSeed = invite.memberRef,
+        avatarUrl = appState.contactAvatarSource(invite.memberRef),
+        onClick = if (inviteNpub.isBlank()) null else ({ onCopy(inviteNpub) }),
+    )
+}
+
+/**
+ * A member row's secondary line below the role: this account's invitation state for them, or null when it has none
+ * to add. Unlike the one-line subtitle it wraps, so long translations stay whole at large font sizes.
+ */
+internal fun memberInvitationLine(
+    deliveries: GroupInviteDeliveries?,
+    memberIdHex: String,
+    mutationPending: Boolean,
+): (@Composable () -> Unit)? {
+    val note = deliveries?.let { inviteDeliveryNote(it.deliveries, memberIdHex, mutationPending) } ?: return null
+    return invitationStatusLine(note)
+}
+
+/** The wrapping secondary-text line naming [note], shared by member rows and Waiting invitee rows. */
+internal fun invitationStatusLine(note: InviteDeliveryNote): @Composable () -> Unit =
+    {
+        Text(
+            inviteDeliveryLabel(note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+@Composable
+internal fun inviteDeliveryLabel(note: InviteDeliveryNote): String =
+    when (note) {
+        InviteDeliveryNote.Queued -> stringResource(R.string.toast_invitation_queued)
+        InviteDeliveryNote.Sending -> stringResource(R.string.toast_invitation_sending)
+        InviteDeliveryNote.Delayed -> stringResource(R.string.group_member_invitation_delayed)
+        InviteDeliveryNote.Undeliverable -> stringResource(R.string.group_member_invitation_undeliverable)
+        is InviteDeliveryNote.PartlyStored ->
+            pluralStringResource(
+                R.plurals.group_member_invitation_partly_stored,
+                note.devices,
+                note.stored,
+                note.devices,
+            )
+    }

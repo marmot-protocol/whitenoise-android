@@ -1200,15 +1200,11 @@
     <string name="toast_group_updated">Ryhmä päivitetty</string>
     <string name="toast_couldnt_update_group">Ryhmää ei voitu päivittää</string>
     <string name="toast_group_image_uploaded_cleanup_failed">Uusi kuva lähetettiin, mutta vanhaa ryhmäkuvaa ei voitu poistaa. Viimeistele päivitys yrittämällä uudelleen.</string>
-    <string name="toast_invite_sent">Kutsu lähetetty</string>
     <string name="toast_invite_sent_but_couldnt_add_admin">Kutsu lähetetty, mutta ylläpitäjää ei voitu lisätä</string>
     <string name="toast_couldnt_add_members">Jäseniä ei voitu lisätä</string>
     <string name="toast_some_members_not_added">Joitakin henkilöitä ei lisätty</string>
     <string name="group_members_not_added_count">Lisäämättä jääneet henkilöt (%1$d)</string>
     <string name="toast_couldnt_add_member_duplicate_detail">Käyttäjää %1$s ei voitu lisätä. Hän on jo jäsen, tai hänen allekirjoitusavaimensa on ristiriidassa nykyisen jäsenen avaimen kanssa.</string>
-    <string name="toast_invites_sent_to_groups">Kutsut lähetetty valittuihin ryhmiin</string>
-    <string name="toast_invites_sent_to_groups_partial">Kutsut lähetetty joihinkin ryhmiin, osa epäonnistui</string>
-    <string name="toast_invites_sent_to_groups_waited">Kutsut lähetetty joihinkin ryhmiin, muut odottavat uutta yritystä</string>
     <string name="toast_member_removed">Jäsen poistettu</string>
     <string name="toast_couldnt_remove_member">Jäsentä ei voitu poistaa</string>
     <string name="toast_group_roster_changed">Ryhmän jäsenyys muuttui. Tarkista ryhmä ja yritä uudelleen.</string>
