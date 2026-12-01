@@ -17,7 +17,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.forwardTargetMembersP
 
 /**
  * One share or forward destination; a DM's stored peer picture animates like any other profile picture. The row is
- * one checkbox target that exports its selected state, like the other multi-select pickers.
+ * one checkbox target that exports its selected state, like the other multi-select pickers; holding it changes nothing.
  */
 @Composable
 internal fun ShareTargetRow(
@@ -69,6 +69,8 @@ internal fun ShareTargetRow(
         avatarDomain = avatar.pictureDomain,
         selectionState = selected,
         onClick = { onToggle(groupId) },
+        // A hold must not turn into a tap on release, as on the chat list in selection mode.
+        onLongClick = {},
         trailing = { SelectionIndicator(selected = selected) },
     )
 }
