@@ -34,6 +34,9 @@ internal enum class ComposerShortcut(
     Sticker("sticker"),
     JumpTop("jump_top"),
     JumpBottom("jump_bottom"),
+
+    /** Agent slash commands (#4463); offered only in chats where an agent's session lists commands. */
+    Commands("commands"),
 }
 
 /** Draft navigation shortcuts; they appear only while a long draft is scrolled away from their edge. */

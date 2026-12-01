@@ -10,6 +10,7 @@
     <string name="explanation_composer_paste">Kopyaladığın şeyi mesaja yapıştırır.</string>
     <string name="explanation_composer_dictation">Söylediklerini Android konuşma tanıma ile yazıya döker. White Noise çevrimdışı tanıma ister, ancak cihazın yine de çevrimiçi bir hizmet kullanabilir.</string>
     <string name="explanation_composer_translate">Çeviri modunu açar veya kapatır. Açıkken Gönder, Gönderilecek satırında gösterilen çeviriyi gönderir ve bir çeviri hazır olana kadar hiçbir şey gönderilmez.</string>
+    <string name="explanation_composer_agent_commands">Bu sohbetteki yapay zekâ ajanlarının sunduğu komutları listeler. Mesajına onunla başlamak için birini seç; grupta ajan da anılır, böylece komutu okur. Yalnızca ajan olan sohbetlerde görünür.</string>
     <string name="explanation_composer_voice_note">Sesli mesaj kaydetmek için basılı tut.</string>
     <string name="explanation_composer_camera">Fotoğraf çekip ya da video kaydedip eklemen için kamerayı açar. Android ilk seferde kamera erişimi, ilk kayıtta da mikrofon erişimi ister.</string>
     <string name="explanation_composer_gallery">Android fotoğraf seçiciyi açar. White Noise yalnızca seçtiğin fotoğraf ve videoları alır.</string>

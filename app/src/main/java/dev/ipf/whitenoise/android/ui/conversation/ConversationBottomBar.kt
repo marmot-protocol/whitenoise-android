@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
@@ -319,6 +320,7 @@ internal fun ConversationBottomBar(
                                 onCustomizeToolbar = onCustomizeComposer,
                                 mentionCandidates = mentionCandidates,
                                 mentionPickerEnabled = mentionPickerEnabled,
+                                agentCommands = rememberAgentCommandSets(controller),
                                 autoFocusOnEnter = autoFocusOnEnter,
                                 autoFocusOnDraftRestore = autoFocusOnDraftRestore,
                                 autoFocusConsumedState = autoFocusConsumedState,

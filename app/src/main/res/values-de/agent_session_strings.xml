@@ -78,4 +78,6 @@
     <string name="agent_selector_details">Agent-Details</string>
     <string name="agent_selector_loading">Wird geladen…</string>
     <string name="agent_selector_description_unknown">%1$s. Agent-Optionen</string>
+    <string name="composer_agent_commands">Agent-Befehle</string>
+    <string name="agent_command_insert">Befehl einfügen</string>
 </resources>
