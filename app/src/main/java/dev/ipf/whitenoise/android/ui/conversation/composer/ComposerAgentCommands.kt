@@ -60,8 +60,8 @@ internal data class ComposerAgentCommandList(
 }
 
 /**
- * The list for [field]: matches for a leading `/word` the caret is in, or every command while the shortcut holds the
- * list open over this exact text. Null without commands, with a selection, or when nothing matches.
+ * The list for [field]: every command when opened by the shortcut, or matches for a leading `/word` the caret is in.
+ * A pick replaces an active slash prefix in either mode. Null without commands, with a selection, or without matches.
  */
 internal fun composerAgentCommandList(
     commands: List<AgentCommandSet>,
@@ -73,8 +73,8 @@ internal fun composerAgentCommandList(
     val grouped = commands.size > 1
     val list =
         when {
+            openedOver == field.text -> ComposerAgentCommandList(commands, query != null, grouped)
             query != null -> ComposerAgentCommandList(AgentCommandComposer.filter(query, commands), true, grouped)
-            openedOver != null && openedOver == field.text -> ComposerAgentCommandList(commands, false, grouped)
             else -> null
         }
     return list?.takeIf { it.matches.isNotEmpty() }

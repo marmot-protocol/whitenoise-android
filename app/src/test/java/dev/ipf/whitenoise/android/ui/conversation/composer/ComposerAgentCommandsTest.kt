@@ -77,6 +77,23 @@ class ComposerAgentCommandsTest {
         assertNull(composerAgentCommandList(listOf(claude), typed("tidy up"), state.openedOver))
     }
 
+    /** The shortcut opens every command over an unmatched prefix, which a pick replaces. */
+    @Test
+    fun shortcutOpensEveryCommandOverAnUnmatchedPrefix() {
+        val commands = listOf(claude)
+        val field = typed("/zz")
+        val state = ComposerAgentCommandState()
+        assertNull(composerAgentCommandList(commands, field, state.openedOver))
+
+        state.onShortcut(field) { error("Opening the list should preserve the draft") }
+        val list = checkNotNull(composerAgentCommandList(commands, field, state.openedOver))
+        assertEquals(commands, list.matches)
+        assertEquals(typed("/compact "), list.pick(field.text, claude, compact, emptyList()))
+
+        state.onShortcut(field) { error("Closing the list should preserve the draft") }
+        assertNull(composerAgentCommandList(commands, field, state.openedOver))
+    }
+
     /** A group pick mentions the picked agent the same way the mention picker does. */
     @Test
     fun groupPickMentionsThatAgentLikeTheMentionPicker() {
@@ -95,22 +112,28 @@ class ComposerAgentCommandsTest {
         assertEquals(emptySet<ComposerShortcut>(), composerAgentCommandShortcuts(listOf(claude), editing = true))
     }
 
-    /** The shortcut is off by default and survives settings saved by older and newer versions. */
+    /** The shortcut is off by default and survives saved settings and their migration. */
     @Test
     fun shortcutIsOffByDefaultAndSurvivesSavedSettings() {
         assertFalse(ComposerShortcut.Commands in ComposerToolbarSettings().shortcuts)
         assertTrue(ComposerShortcut.Commands in ComposerShortcut.entries)
         val older =
             ComposerToolbarSettings.decode("""{"version":4,"shortcuts":["more","emoji"],"rightShortcuts":[]}""")
-        assertFalse(ComposerShortcut.Commands in older.shortcuts)
+        assertEquals(listOf(ComposerShortcut.Agent, ComposerShortcut.More, ComposerShortcut.Emoji), older.shortcuts)
+        val olderWithCommands =
+            ComposerToolbarSettings.decode("""{"version":4,"shortcuts":["more","commands"],"rightShortcuts":[]}""")
+        assertEquals(
+            listOf(ComposerShortcut.Agent, ComposerShortcut.More, ComposerShortcut.Commands),
+            olderWithCommands.shortcuts,
+        )
         val chosen = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Commands))
         assertEquals(chosen.shortcuts, ComposerToolbarSettings.decode(chosen.encode()).shortcuts)
-        // A record from a newer build with an unknown shortcut still decodes the rest.
-        val newer =
+        // An unknown shortcut in a supported record leaves the known shortcuts intact.
+        val withUnknown =
             ComposerToolbarSettings.decode(
-                """{"version":4,"shortcuts":["more","future"],"rightShortcuts":["future"]}""",
+                """{"version":5,"shortcuts":["more","future","commands"],"rightShortcuts":["future"]}""",
             )
-        assertEquals(listOf(ComposerShortcut.More), newer.shortcuts)
+        assertEquals(chosen.shortcuts, withUnknown.shortcuts)
     }
 
     /** Asserts that a command list is open. */

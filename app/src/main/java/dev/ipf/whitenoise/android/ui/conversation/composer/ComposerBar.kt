@@ -22,9 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -144,38 +142,6 @@ internal fun rememberComposerEditorLineHeight(): Dp {
         with(density) { (layout.getLineTop(1) - layout.getLineTop(0)).toDp() }
     }
 }
-
-/**
- * Whether the composer bottom cluster (reply preview, edit banner, mention
- * picker, input row, and inline emoji pane) should apply
- * [imePadding]. Suppressed while the emoji pane owns the bottom region so the
- * keyboard/emoji swap does not double-count insets (#808, #895, #1109). The
- * search keyboard rises over the pane's lower part, which grows by the search
- * row to keep the field above it (#1222, #3613).
- */
-internal fun composerBottomClusterAppliesImePadding(showEmojiPane: Boolean): Boolean = !showEmojiPane
-
-internal fun composerBottomClusterModifier(
-    showEmojiPane: Boolean,
-    base: Modifier = Modifier,
-): Modifier {
-    val withNav = base.navigationBarsPadding()
-    return if (composerBottomClusterAppliesImePadding(showEmojiPane)) {
-        withNav.imePadding()
-    } else {
-        withNav
-    }
-}
-
-/**
- * Starting a reply grows the bottom input cluster by inserting the preview card.
- * Re-anchor only on the null -> non-null edge; recompositions while the same
- * reply is active must not keep stealing scroll while the user types (#1109).
- */
-internal fun shouldReanchorBottomInputForReplyTargetChange(
-    hadReplyTarget: Boolean,
-    hasReplyTarget: Boolean,
-): Boolean = hasReplyTarget && !hadReplyTarget
 
 // Last measured keyboard pane height per window shape, shared across composer
 // instances for the life of the process. The keyboard's height belongs to the
@@ -299,6 +265,8 @@ internal fun ComposerBar(
     hasPendingAttachments: Boolean = false,
     // Stop for the chat's working agent, shown in Send's place while there is nothing to send.
     agentStop: ComposerStopAction? = null,
+    // The chat's agent selector, shown in the Agent toolbar slot when the chat has an agent.
+    agentSelector: ComposerAgentSlot? = null,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
     // Injectable only for deterministic pre-IME Back behavior tests; production
@@ -1284,6 +1252,7 @@ internal fun ComposerBar(
                         commandList.grouped,
                         { set, command ->
                             val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
+                            agentCommandState.openedOver = null
                             applyComposerFieldValue(commandList.pick(textFieldValue.text, set, command, mentions))
                             runCatching { composerFocus.requestFocus() }
                             composerEmojiPickerOpen = false
@@ -1398,6 +1367,7 @@ internal fun ComposerBar(
                         ) +
                         (if (startAppOwnedDictation != null) setOf(ComposerShortcut.Dictation) else emptySet()) +
                         (if (translation != null) setOf(ComposerShortcut.Translate) else emptySet()) +
+                        (if (agentSelector != null) setOf(ComposerShortcut.Agent) else emptySet()) +
                         composerAgentCommandShortcuts(agentCommands, editing = editingMessageId != null) +
                         (
                             if (voiceRecordingController != null && editingMessageId == null) {
@@ -1509,6 +1479,7 @@ internal fun ComposerBar(
                         onVoiceBounds = { if (!isRecordingVoice) voiceSlotBounds = it },
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
+                        agent = agentSelector,
                     )
                 // Keeps Send's space reserved while the microphone occupies a configured slot.
                 val primaryTrailingActionWidth =

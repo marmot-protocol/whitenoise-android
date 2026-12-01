@@ -67,6 +67,16 @@
     <string name="agent_overview_commands">指令</string>
     <string name="agent_overview_activity">活動</string>
     <string name="agent_session_title_as_group_name">用作群組名稱</string>
+    <string name="agent_composer_shortcut">代理</string>
+    <string name="explanation_composer_agent">顯示此聊天中的代理及其正在做的事。點按可變更代理的模型和其他工作階段設定，或開啟其詳細資料。</string>
+    <string name="agent_selector_ready">就緒</string>
+    <string name="agent_selector_description_ready">%1$s，就緒。代理選項</string>
+    <string name="agent_selector_description_working">%1$s，工作中。代理選項</string>
+    <string name="agent_selector_description_waiting_for_you">%1$s，等待你。代理選項</string>
+    <string name="agent_selector_description_waiting">%1$s，等待回覆。代理選項</string>
+    <string name="agent_selector_details">代理詳細資料</string>
+    <string name="agent_selector_loading">載入中…</string>
+    <string name="agent_selector_description_unknown">%1$s。代理選項</string>
     <string name="composer_agent_commands">代理命令</string>
     <string name="agent_command_insert">插入命令</string>
 </resources>

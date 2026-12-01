@@ -28,7 +28,9 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
+import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
@@ -89,6 +91,8 @@ internal fun ConversationBottomBar(
     onUnblockBlockedDm: () -> Unit = {},
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    // The chat's agents, which the composer's agent selector lists; null leaves the selector out.
+    agentActivity: ConversationAgentActivity? = null,
     messageTextCopy: MessageTextCopy,
     onBack: () -> Unit,
     initialDraft: TextFieldValue,
@@ -285,6 +289,7 @@ internal fun ConversationBottomBar(
                                 attachmentContent = attachmentContent,
                                 hasPendingAttachments = hasPendingAttachments,
                                 agentStop = rememberComposerStopAction(controller, appState),
+                                agentSelector = rememberAgentComposerSelector(appState, controller, agentActivity),
                                 attachmentsPreparing = attachmentsPreparing,
                                 onSendAttachments = onSendAttachments,
                                 editingMessageId = controller.editingMessageId,

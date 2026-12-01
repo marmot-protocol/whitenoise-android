@@ -23,3 +23,7 @@ check and still needs one. In that pull request these are commits fb769fefe3
 rewritten), and the final sync: People you follow, linked chat sync, wipe when
 unlinked, `agent_session_title_as_group_name`, the group-change sync warnings
 and `group_change_question_more_people`.
+
+The composer agent button and its menu (`agent_composer_shortcut`,
+`explanation_composer_agent` and the `agent_selector_*` strings) were also
+drafted without a native check.
