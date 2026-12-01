@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-078"
         ]
+      },
+      {
+        "surface": "R.string.giphy_media_preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+        "anchor": "R.string.giphy_media_preview",
+        "test_ids": [
+          "MED-078"
+        ]
       }
     ]
   },

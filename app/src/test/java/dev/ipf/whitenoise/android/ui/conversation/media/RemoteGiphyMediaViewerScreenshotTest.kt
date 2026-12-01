@@ -18,7 +18,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -71,9 +70,11 @@ class RemoteGiphyMediaViewerScreenshotTest {
             state.scale = 1f
             state.offset = Offset.Zero
         }
-        composeRule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).performSemanticsAction(SemanticsActions.CustomActions) {
-            it.first { action -> action.label == "Zoom in" }.action()
-        }
+        val zoomIn =
+            composeRule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+                .first { it.label == "Zoom in" }
+        composeRule.runOnIdle { assertTrue(zoomIn.action()) }
         composeRule.runOnIdle { assertTrue("zoom action zooms in: ${state.scale}", state.scale > 1f) }
     }
 
