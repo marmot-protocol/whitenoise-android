@@ -1213,8 +1213,20 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
       "symbol": "ConversationSyncDetailsSheet",
-      "bindings": [],
-      "remaining": "Details opens only for a group whose recovery parked or whose history may be incomplete, which a single-emulator fixture cannot produce. GRP-052 covers opening the sheet from the sync line and its recovery card."
+      "bindings": [
+        {
+          "case": "presentation-modal-syncdetails-stalled",
+          "selector": {
+            "text": "This chat stopped syncing\\. Messages you send will wait until it catches up\\."
+          },
+          "scope": "Actual sync details sheet with a supplied stalled indicator and parked recovery card closes through its header; no native recovery, retry or opening from the conversation sync line.",
+          "entry_assertion": {
+            "text": "Details"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "Opening the sheet from the conversation sync line needs a parked group, which a single-emulator fixture cannot produce. GRP-052 covers that path."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TtsTransportBar.kt",

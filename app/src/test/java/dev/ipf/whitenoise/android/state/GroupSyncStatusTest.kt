@@ -203,7 +203,8 @@ class GroupSyncStatusTest {
             backgroundScope.launch { status.runReads(ALICE, generation = 1) { recovery() } }
             runCurrent()
             assertNull(indicator())
-            assertFalse(status.factsFor(ALICE)?.stalledAt.orEmpty().containsKey(GROUP))
+            val stalled = status.factsFor(ALICE)?.stalledAt.orEmpty()
+            assertFalse(GROUP in stalled)
         }
 
     /** The presentation clock moves at the debounce deadline, so catching up appears without another event. */
