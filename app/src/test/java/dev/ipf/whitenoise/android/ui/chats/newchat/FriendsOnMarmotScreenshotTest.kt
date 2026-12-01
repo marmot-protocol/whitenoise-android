@@ -98,8 +98,7 @@ class FriendsOnMarmotScreenshotTest {
     fun newMessageReadyAmoled() = captureEntry("friends_on_marmot_new_message_ready_amoled", Theme.Amoled, ready = true)
 
     @Test
-    fun newMessageReadyLargeRtl() =
-        captureEntry("friends_on_marmot_new_message_ready_large_rtl", Theme.LargeRtl, ready = true)
+    fun newMessageReadyLargeRtl() = captureEntry("friends_on_marmot_new_message_ready_large_rtl", Theme.LargeRtl, ready = true)
 
     private enum class Theme { Light, Amoled, LargeRtl }
 

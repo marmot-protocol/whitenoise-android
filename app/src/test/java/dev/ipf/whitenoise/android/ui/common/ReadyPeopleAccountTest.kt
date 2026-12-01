@@ -73,7 +73,10 @@ class ReadyPeopleAccountTest {
         // Alice's read is held at the runtime while the app switches to Bob, whose own read is held too.
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.reads(ALICE) == 1 }
         composeRule.runOnIdle { setActiveAccount(state, BOB) }
-        composeRule.waitUntil(TIMEOUT_MILLIS) { native.reads(BOB) == 1 }
+        // Robolectric runs the snapshot apply that triggers recomposition only when the main looper idles.
+        composeRule.waitForIdle()
+        composeRule.waitUntil("the source follows Bob", TIMEOUT_MILLIS) { source?.accountRef == BOB }
+        composeRule.waitUntil("Bob's read starts", TIMEOUT_MILLIS) { native.reads(BOB) == 1 }
         native.release(ALICE)
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.finished(ALICE) == 1 }
         composeRule.waitForIdle()
