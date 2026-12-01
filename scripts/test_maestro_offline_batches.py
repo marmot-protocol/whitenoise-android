@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import signal
 import sys
 import time
@@ -184,6 +185,8 @@ class OfflineBatchTest(unittest.TestCase):
                     if arguments[3] == 'install' or arguments[3:6] == ['shell', 'pm', 'clear']:
                         return subprocess.CompletedProcess(arguments, 0, 'Success\n', '')
                     if arguments[3:6] == ['shell', 'su', '0']:
+                        self.assertEqual(shlex.split(' '.join(arguments[4:])),
+                                         ['su', '0', 'sh', '-c', batches.SEED_RUNTIME])
                         # A failed seed exits 0 without its marker when the shell swallows the error.
                         return subprocess.CompletedProcess(arguments, 0, 'seeded\n' if seeded else '', '')
                     if arguments[0] == 'maestro':
@@ -196,7 +199,7 @@ class OfflineBatchTest(unittest.TestCase):
 
                 with patch.dict(os.environ, GITHUB_ACTIONS='true'), patch.object(batches.subprocess, 'run', command):
                     batches.execute(root)
-                seed = ['adb', '-s', 'emulator-5554', 'shell', 'su', '0', 'sh', '-c', batches.SEED_RUNTIME]
+                seed = next(call for call in calls if call[3:6] == ['shell', 'su', '0'])
                 # The fresh onboarding batch runs unseeded; the first updated batch must be seeded after its reset.
                 self.assertNotIn(seed, calls[:calls.index(seed) - 1])
                 self.assertEqual(calls[calls.index(seed) - 1][3:6], ['shell', 'pm', 'clear'])

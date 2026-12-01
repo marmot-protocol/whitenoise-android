@@ -10,3 +10,8 @@ name: presentation-surface-onboarding-first-run-chats
 - assertVisible: Share your contact
 - assertVisible: Say hi to the White Noise team
 - assertVisible: Sign in with an existing account
+- tapOn: Change name
+- assertVisible: Save
+- tapOn: Cancel
+- assertNotVisible: Save
+- assertVisible: Hi, Apricot Heron!

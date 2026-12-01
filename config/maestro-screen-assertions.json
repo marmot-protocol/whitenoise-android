@@ -2781,8 +2781,22 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
       "symbol": "FirstRunRenameDialog",
-      "bindings": [],
-      "remaining": "Open Change name on the first-run page and verify that Save stays off and Done does nothing for the suggested name, Cancel keeps the suggestion unpublished, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Save"
+          },
+          "scope": "Change name opens the dialog with Save visible. Cancel dismisses it and the original greeting remains visible.",
+          "entry_assertion": {
+            "text": "Save"
+          },
+          "opened_by": {
+            "text": "Change name"
+          }
+        }
+      ],
+      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -149,7 +150,8 @@ def execute(reports):
                 row['reset_verified'] = reset.returncode == 0 and reset.stdout.strip() == 'Success'
                 if row['reset_verified'] and batch['install'] == 'updated':
                     # Clearing data looks like a fresh install; an empty runtime folder keeps updated journeys on Welcome.
-                    seed = subprocess.run(ADB + ['shell', 'su', '0', 'sh', '-c', SEED_RUNTIME],
+                    # ADB joins the shell arguments before the remote shell parses them.
+                    seed = subprocess.run(ADB + ['shell', 'su', '0', 'sh', '-c', shlex.quote(SEED_RUNTIME)],
                                           timeout=min(30, remaining), capture_output=True, text=True, check=False)
                     row['reset_verified'] = seed.returncode == 0 and seed.stdout.strip() == 'seeded'
             except subprocess.TimeoutExpired:
