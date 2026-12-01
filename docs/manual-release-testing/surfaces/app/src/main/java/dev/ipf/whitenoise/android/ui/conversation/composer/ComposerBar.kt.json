@@ -165,9 +165,9 @@
         ]
       },
       {
-        "surface": "Keyboard animation frames reach the composer through derived heights",
+        "surface": "Live input-pane heights reach the composer during measurement",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "val renderedEmojiPaneHeight by remember(currentImePaneHeight)",
+        "anchor": "val liveMaximumComposerHeight =",
         "test_ids": [
           "CON-010",
           "CON-013"

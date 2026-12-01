@@ -354,7 +354,7 @@ class EmojiPickerScreenshotTest {
                     LocalHiddenBuiltinEmojiSets provides BuiltinEmojiSet.entries.toSet(),
                 ) {
                     ComposerEmojiPickerPane(
-                        height = height,
+                        height = { height },
                         alpha = 1f,
                         recentEmojis = RecentEmojiPreferences.load(context),
                         onEmojiUsed = {},
