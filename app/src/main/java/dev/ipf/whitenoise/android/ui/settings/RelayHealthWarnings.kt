@@ -81,7 +81,7 @@ internal fun LazyListScope.relayHealthSection(
         val key = warning.tag()
         item(key = key) {
             val copy = warning.kind.copy()
-            val names = warning.relays.joinToString { relayName(it) }
+            val names = relayNames(warning.relays, view.health)
             val title = stringResource(copy.titleRes)
             SettingsCallout(
                 text = if (copy.namesRelays) stringResource(copy.detailRes, names) else stringResource(copy.detailRes),
@@ -118,7 +118,7 @@ internal fun LazyListScope.relayHealthSection(
                         title = stringResource(R.string.relay_health_remove_inbox),
                         onClick = { view.onRemoveInbox(warning.relays) },
                         modifier = Modifier.testTag("${warning.tag()}.repair"),
-                        subtitle = warning.relays.joinToString { relayName(it) },
+                        subtitle = relayNames(warning.relays, view.health),
                         explanation = stringResource(R.string.explanation_relays_health_repair),
                         enabled = !busy && listsLoaded,
                         leading = { SettingsLeadingIcon(R.drawable.ic_remove) },

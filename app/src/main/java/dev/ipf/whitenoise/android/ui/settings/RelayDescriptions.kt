@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.whitenoise.android.R
 
@@ -66,3 +67,19 @@ internal fun List<AccountRelay>.sharedNames(): Set<String> =
         .eachCount()
         .filterValues { it > 1 }
         .keys
+
+/**
+ * [urls] as the rows name them, for removal copy. A name that another relay in [health] or [urls] shares, such as
+ * ws:// and wss:// for the same host, gives way to the full address so the removal says exactly which entry goes.
+ */
+internal fun relayNames(
+    urls: List<String>,
+    health: AccountRelayHealthFfi?,
+): String {
+    val names =
+        (urls + health?.rows?.map { it.url }.orEmpty())
+            .distinct()
+            .map { AccountRelay(it, emptySet()) }
+            .sharedNames()
+    return urls.joinToString { url -> relayName(url).takeUnless { it.lowercase() in names } ?: url }
+}

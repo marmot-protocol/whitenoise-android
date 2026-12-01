@@ -110,19 +110,42 @@ class RelayHealthTest {
     @Test
     fun recheckMarksThePreviousResult() {
         val rechecking =
-            healthRow(state = RelayHealthStateFfi.HEALTHY, checkedAtUnix = CHECKED_AT, checking = true)
+            healthRow(
+                state = RelayHealthStateFfi.FAILING,
+                fault = RelayHealthFaultFfi.PAYMENT_REQUIRED,
+                checkedAtUnix = CHECKED_AT,
+                checking = true,
+            )
         assertEquals(
             listOf(
                 RelayStatusText(R.string.relay_health_checking),
-                RelayStatusText(R.string.relay_health_inbox_verified, previous = true),
-                RelayStatusText(R.string.relay_health_checked_at, checkedAt = CHECKED_AT),
+                RelayStatusText(R.string.relay_health_inbox_refused, previous = true),
+                RelayStatusText(R.string.relay_health_fault_payment, previous = true),
+                RelayStatusText(R.string.relay_health_checked_at, previous = true, checkedAt = CHECKED_AT),
             ),
             rechecking.deliveryLines(),
+        )
+        assertEquals(
+            listOf(
+                RelayStatusText(R.string.relay_health_checking),
+                RelayStatusText(R.string.relay_health_delivery_not_allowed),
+            ),
+            healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, checking = true).deliveryLines(),
         )
         assertEquals(
             listOf(RelayStatusText(R.string.relay_health_checking)),
             healthRow(checking = true).deliveryLines(),
         )
+    }
+
+    /** Removal copy names relays as the rows do, unless another relay shares the name; then the full address. */
+    @Test
+    fun removalNamesSpellOutRelaysThatShareAName() {
+        val rows = listOf(healthRow(url = "ws://relay.example.com"), healthRow(url = "wss://b.example.com"))
+        val health = health(rows = rows)
+        assertEquals("b.example.com", relayNames(listOf("wss://b.example.com"), health))
+        assertEquals("wss://relay.example.com", relayNames(listOf("wss://relay.example.com"), health))
+        assertEquals("relay.example.com", relayNames(listOf("wss://relay.example.com"), null))
     }
 
     /**

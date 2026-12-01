@@ -216,7 +216,7 @@ internal fun RelaysScreen(
         // A relay also in the profile list stays there; only its inbox entry goes.
         ConfirmDialog(
             title = stringResource(R.string.relay_health_remove_title),
-            message = stringResource(R.string.relay_health_remove_detail, urls.joinToString { relayName(it) }),
+            message = stringResource(R.string.relay_health_remove_detail, relayNames(urls, relayHealth?.health)),
             confirmLabel = stringResource(R.string.remove),
             destructive = true,
             onConfirm = {

@@ -141,11 +141,13 @@ internal fun RelayHealthRowFfi.deliveryLines(): List<RelayStatusText> {
             else -> verdictRes(state)
         }
     val reason = fault?.takeIf { state != RelayHealthStateFfi.NOT_ALLOWED }?.reasonRes()
+    // Device policy is not a check result, so only what an earlier check found is marked while a new one runs.
+    val previous = checking && state != RelayHealthStateFfi.NOT_ALLOWED
     val result =
         listOfNotNull(
-            verdict?.let { RelayStatusText(it, previous = checking) },
-            reason?.let { RelayStatusText(it) },
-            checkedAtUnix?.let { RelayStatusText(R.string.relay_health_checked_at, checkedAt = it) },
+            verdict?.let { RelayStatusText(it, previous = previous) },
+            reason?.let { RelayStatusText(it, previous = previous) },
+            checkedAtUnix?.let { RelayStatusText(R.string.relay_health_checked_at, previous, checkedAt = it) },
         )
     return when {
         checking -> listOf(RelayStatusText(R.string.relay_health_checking)) + result
