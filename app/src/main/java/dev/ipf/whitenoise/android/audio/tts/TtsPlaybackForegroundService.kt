@@ -48,7 +48,9 @@ internal class TtsPlaybackMediaSessionCallback(
     private val host: TtsPlaybackSessionHost,
 ) : MediaSession.Callback() {
     private val controller = host.controller
-    private val sessionId = controller.state.value.sessionId
+
+    /** The playback session this callback operates, fixed when it is created. */
+    internal val sessionId = controller.state.value.sessionId
 
     /** Platform callbacks may arrive after a new queue has replaced their session. */
     private fun ownsSession(): Boolean =
@@ -116,6 +118,7 @@ class TtsPlaybackForegroundService : Service() {
     private var playbackOwner: TtsPlaybackSessionHost? = null
     private var playbackSessionId: Long? = null
     private var observedController: TtsController? = null
+    private var callbackSessionId: Long? = null
     private var latestStartId: Int = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -208,12 +211,11 @@ class TtsPlaybackForegroundService : Service() {
         mediaSession?.let {
             // A new valid service start can retain the platform session while
             // replacing the generation-bound callback that operates it.
-            it.setCallback(TtsPlaybackMediaSessionCallback(host))
+            bindCallback(host)
             return
         }
         mediaSession =
             MediaSession(this, SESSION_TAG).apply {
-                setCallback(TtsPlaybackMediaSessionCallback(host))
                 setMetadata(
                     MediaMetadata
                         .Builder()
@@ -227,6 +229,14 @@ class TtsPlaybackForegroundService : Service() {
                 )
                 isActive = true
             }
+        bindCallback(host)
+    }
+
+    /** Points the platform transport at [host]'s current playback session. */
+    private fun bindCallback(host: TtsPlaybackSessionHost) {
+        val callback = TtsPlaybackMediaSessionCallback(host)
+        mediaSession?.setCallback(callback)
+        callbackSessionId = callback.sessionId
     }
 
     /** Mirrors active playback state to the foreground notification and stops on terminal state. */
@@ -237,7 +247,7 @@ class TtsPlaybackForegroundService : Service() {
         observeJob =
             serviceScope.launch {
                 host.controller.state
-                    .map(TtsPlaybackSessionModel::from)
+                    .map { state -> state.sessionId to TtsPlaybackSessionModel.from(state) }
                     // Speaking is republished for every word: the progress
                     // fraction and the highlighted passage both change. The
                     // surface here shows none of that, only play/pause, so
@@ -246,7 +256,7 @@ class TtsPlaybackForegroundService : Service() {
                     // allocating four actions, five PendingIntents and four
                     // Icons for an identical result.
                     .distinctUntilChanged()
-                    .takeWhile { model ->
+                    .takeWhile { (_, model) ->
                         if (!model.isActive) {
                             // Terminal: completion, explicit stop, or error —
                             // the queue is already cleared, so tear everything
@@ -255,7 +265,11 @@ class TtsPlaybackForegroundService : Service() {
                             stopForegroundIfStopped(latestStartId)
                         }
                         model.isActive
-                    }.collect { model ->
+                    }.collect { (sessionId, model) ->
+                        // A replacement queue can reach this observer before its own service start
+                        // does. Its controls are advertised only once the callback operates it, so a
+                        // Stop pressed in between ends the new session rather than being dropped.
+                        if (sessionId != callbackSessionId) bindCallback(host)
                         publishPlaybackState(model)
                         startForeground(NOTIFICATION_ID, buildNotification(model))
                     }

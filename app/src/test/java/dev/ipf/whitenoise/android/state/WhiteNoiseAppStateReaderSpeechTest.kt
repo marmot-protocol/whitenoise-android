@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -130,6 +131,25 @@ class WhiteNoiseAppStateReaderSpeechTest {
         assertTrue(rejectedSubmissions > 0)
         assertFalse(appState.ownsTtsAutoReadSession("group-a"))
     }
+
+    /** A replacement the engine refuses after it ended an auto-read session leaves no conversation owning auto-read. */
+    @Test
+    fun refusedReplacementClearsTheAutoReadSessionItEnded() =
+        runBlocking {
+            val appState = testAppState()
+            val engine = FakeSessionEngine()
+            appState.ttsController.attachEngine(engine)
+            val entries = listOf(TtsSpeakableEntry("s", "Sender", "Private speech."))
+            assertTrue(appState.speakAloudAutoRead("group-a", entries, Locale.US))
+            assertTrue(appState.ownsTtsAutoReadSession("group-a"))
+            engine.languageStatus = TextToSpeech.LANG_MISSING_DATA
+
+            assertFalse(appState.speakAloudPrepared(entries, Locale.US))
+
+            assertTrue(appState.ttsController.state.value is TtsState.Idle)
+            assertFalse(appState.ownsTtsAutoReadSession("group-a"))
+            assertFalse(appState.ownsCurrentAccountSpeech())
+        }
 
     /** A reader revoked before preparation leaves an existing manual queue and its ownership untouched. */
     @Test
@@ -416,7 +436,7 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 val originalRequest = requireNotNull(appState.ttsPlaybackTrust.pending)
                 originalRequest.respond(true)
                 assertTrue(accepted.await())
-                assertTrue(original.utterances > 0)
+                awaitUtterance(original)
                 assertTrue(appState.confirmTtsPlaybackTrust { true })
                 assertNull(appState.ttsPlaybackTrust.pending)
 
@@ -426,10 +446,15 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertTrue(appState.ttsController.state.value is TtsState.Idle)
                 originalRequest.respond(true)
+                val queueBeforeRefusal = appState.ttsController.playbackCallbackGeneration()
                 val pending = async(start = CoroutineStart.UNDISPATCHED) { startSpeech() }
                 assertEquals(0, replacement.utterances)
                 requireNotNull(appState.ttsPlaybackTrust.pending).respond(false)
                 assertFalse(pending.await())
+                // A sentence handed off on another thread may not have reached the fake yet, so the refusal is also
+                // checked where text would enter: no queue was started for the replacement.
+                assertEquals(queueBeforeRefusal, appState.ttsController.playbackCallbackGeneration())
+                assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertEquals(0, replacement.utterances)
 
                 attach(replacement, verified = true)
@@ -471,11 +496,15 @@ class WhiteNoiseAppStateReaderSpeechTest {
                 attach(original, verified = true)
                 assertTrue(appState.speakAloudAutoRead("group-1", entries, Locale.US))
                 assertTrue(appState.ownsTtsAutoReadSession("group-1"))
-                assertTrue(original.utterances > 0)
+                awaitUtterance(original)
 
                 attach(replacement, verified = false)
+                val queueAfterSwap = appState.ttsController.playbackCallbackGeneration()
                 shadowOf(android.os.Looper.getMainLooper()).idle()
 
+                // Checked where text would enter as well as at the fake, which a deferred hand-off may not reach yet.
+                assertEquals(queueAfterSwap, appState.ttsController.playbackCallbackGeneration())
+                assertTrue(appState.ttsController.queuedMessagesSnapshot().isEmpty())
                 assertEquals(0, replacement.utterances)
                 assertNull(appState.ttsPlaybackTrust.pending)
                 assertFalse(appState.ownsTtsAutoReadSession("group-1"))
@@ -488,9 +517,17 @@ class WhiteNoiseAppStateReaderSpeechTest {
             }
         }
 
+    /** Waits for [tts] to receive a sentence, which each engine's hand-off worker submits off the caller's thread. */
+    private fun awaitUtterance(tts: ConsentRecordingTts) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(UTTERANCE_TIMEOUT_SECONDS)
+        while (tts.utterances == 0 && System.nanoTime() < deadline) Thread.sleep(POLL_MILLIS)
+        assertTrue(tts.utterances > 0)
+    }
+
     private class ConsentRecordingTts(
         context: Context,
     ) : TextToSpeech(context, {}) {
+        @Volatile
         var utterances = 0
             private set
         var stops = 0
@@ -654,3 +691,6 @@ class WhiteNoiseAppStateReaderSpeechTest {
         ) = Unit
     }
 }
+
+private const val UTTERANCE_TIMEOUT_SECONDS = 5L
+private const val POLL_MILLIS = 5L

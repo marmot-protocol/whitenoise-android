@@ -1,14 +1,20 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedRenderedHit
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class TtsAsyncPreparationTest {
     /** Rejects invalid rendered coordinates rather than speaking a guessed fallback sentence. */
@@ -226,5 +232,182 @@ class TtsAsyncPreparationTest {
 
             assertTrue(harness.spokenTexts().first().contains("Then stop"))
             assertFalse(harness.spokenTexts().first().contains("foo"))
+        }
+
+    /** A prepared start applies its language once, on the preparation dispatcher, never on the caller's thread. */
+    @Test
+    fun preparedStartAppliesItsLanguageOnceOffTheCaller() =
+        runTest {
+            val harness = SessionHarness(this)
+            val caller = Thread.currentThread()
+
+            assertTrue(harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true })
+
+            assertEquals(1, harness.engine.languageThreads.size)
+            assertNotSame(caller, harness.engine.languageThreads.single())
+        }
+
+    /**
+     * While a new start's language change waits on the engine, as it does behind a slow voice check on the playback
+     * connection, the caller's thread stays free and a stop goes through at once. The superseded start never speaks.
+     */
+    @Test
+    fun slowLanguagePreflightNeverHoldsTheCallerOrTheControllerLock() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.speakConversation("old")
+            val caller = Thread.currentThread()
+            val hold = harness.engine.holdNextLanguageChange()
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            assertNotSame("language change on the caller", caller, harness.engine.languageThreads.last())
+            val stopper = Executors.newSingleThreadExecutor()
+            try {
+                stopper.submit(harness.controller::stop).get(1, TimeUnit.SECONDS)
+            } finally {
+                stopper.shutdownNow()
+            }
+            hold.release.countDown()
+
+            assertFalse(start.await())
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertEquals(1, harness.spokenTexts().size)
+        }
+
+    /**
+     * Headphones that disconnect while a start from Idle applies its language cancel that start: its audio focus and
+     * route listener are given back at once, and it never speaks once the language change returns.
+     */
+    @Test
+    fun headphoneDisconnectDuringLanguagePreflightCancelsTheStart() =
+        runTest {
+            val harness = SessionHarness(this)
+            val hold = harness.engine.holdNextLanguageChange()
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            assertEquals(1, harness.noisyRoutes.listeners)
+            harness.noisyRoutes.disconnect()
+            assertEquals(harness.focus.acquires, harness.focus.releases)
+            assertEquals(0, harness.noisyRoutes.listeners)
+            hold.release.countDown()
+
+            assertFalse(start.await())
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertTrue(harness.spokenTexts().isEmpty())
+        }
+
+    /** A stop while a start from Idle applies its language gives back the focus that start claimed. */
+    @Test
+    fun stopDuringLanguagePreflightFromIdleGivesBackItsFocus() =
+        runTest {
+            val harness = SessionHarness(this)
+            val hold = harness.engine.holdNextLanguageChange()
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            harness.controller.stop()
+            hold.release.countDown()
+
+            assertFalse(start.await())
+            assertEquals(harness.focus.acquires, harness.focus.releases)
+            assertEquals(0, harness.noisyRoutes.listeners)
+            assertTrue(harness.spokenTexts().isEmpty())
+        }
+
+    /**
+     * A new start ends the playing message before its language is applied, so nothing is audible while the engine
+     * changes language, and shows a placeholder session so Stop stays available. A headphone disconnect before the
+     * start commits cancels it, ending the placeholder and releasing its focus and listener.
+     */
+    @Test
+    fun newStartStopsThePlayingMessageAndADisconnectCancelsIt() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.speakConversation("old")
+            val hold = harness.engine.holdNextLanguageChange()
+            val callsBefore = harness.engine.calls.size
+
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+            assertTrue("a placeholder keeps Stop available", harness.controller.state.value is TtsState.Preparing)
+            val calls = harness.engine.calls.drop(callsBefore)
+            assertTrue("the start stopped the playing message", "stop" in calls)
+            assertTrue("stopped before the language change", calls.indexOf("stop") < calls.indexOf("language"))
+            assertEquals("the pending start keeps its listener", 1, harness.noisyRoutes.listeners)
+            harness.noisyRoutes.disconnect()
+            hold.release.countDown()
+
+            assertFalse(start.await())
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertEquals(1, harness.spokenTexts().size)
+            assertEquals(0, harness.noisyRoutes.listeners)
+        }
+
+    /**
+     * A start whose caller is cancelled while its language change waits for silence never changes the engine's
+     * language, even though no stop or newer start invalidated it.
+     */
+    @Test
+    fun cancelledStartNeverChangesTheLanguage() =
+        runTest {
+            val harness = SessionHarness(this)
+            val hold = harness.engine.holdNextSilenceWait()
+            val start = async { harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) { true } }
+            runCurrent()
+            assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+
+            start.cancel()
+            hold.release.countDown()
+            start.join()
+
+            assertTrue("no language change reached the engine", "language" !in harness.engine.calls)
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertEquals(0, harness.noisyRoutes.listeners)
+        }
+
+    /** A new start the engine refuses leaves nothing playing, and reports the refusal instead of resuming. */
+    @Test
+    fun refusedStartLeavesNothingPlaying() =
+        runTest {
+            val harness = SessionHarness(this)
+            harness.speakConversation("old")
+            harness.engine.languageStatus = TextToSpeech.LANG_MISSING_DATA
+
+            assertFalse(harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true })
+
+            assertTrue(harness.controller.state.value is TtsState.Idle)
+            assertEquals(TtsStartFailure.UnsupportedLanguage, harness.controller.lastStartFailure)
+            assertEquals(1, harness.spokenTexts().size)
+            assertEquals(0, harness.noisyRoutes.listeners)
+        }
+
+    /**
+     * A prepared start shows its session before it applies its language and keeps that session until it speaks, so
+     * the media-session Stop bound when it is shown works throughout the language check.
+     */
+    @Test
+    fun preparedStartShowsItsSessionBeforeTheLanguageChange() =
+        runTest {
+            val harness = SessionHarness(this)
+            var shown: Long? = null
+            var languageChangesWhenShown = -1
+
+            assertTrue(
+                harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) {
+                    shown = harness.controller.state.value.sessionId
+                    languageChangesWhenShown = harness.engine.languageThreads.size
+                    true
+                },
+            )
+
+            assertEquals(0, languageChangesWhenShown)
+            assertTrue(harness.controller.state.value is TtsState.Speaking)
+            assertEquals(shown, harness.controller.state.value.sessionId)
         }
 }

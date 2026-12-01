@@ -14,7 +14,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1193,
         "dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt" to 788,
         "dev/ipf/whitenoise/android/audio/VoiceRecordingController.kt" to 604,
-        "dev/ipf/whitenoise/android/audio/tts/TtsController.kt" to 1033,
+        "dev/ipf/whitenoise/android/audio/tts/TtsController.kt" to 1029,
         "dev/ipf/whitenoise/android/audio/tts/TtsPlaybackQueue.kt" to 1199,
         "dev/ipf/whitenoise/android/core/AvatarImageLoader.kt" to 808,
         "dev/ipf/whitenoise/android/core/IdentityFormatter.kt" to 622,
