@@ -128,11 +128,10 @@ internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
 
 /**
  * Clears everything Android keeps for White Noise once every account is gone, and returns whether Android accepted.
- * Android stops the process when it does, so the next launch opens at onboarding. The flag is written first so a
- * process that dies before the clear finishes it on the next launch; a refused clear drops the flag again.
+ * The existing finishing mark lets the next launch retry if the process dies before the clear. A refused clear
+ * drops the mark because the user is directed to Android Settings to finish.
  */
 internal fun WhiteNoiseAppState.finishErasingDevice(clear: (Context) -> Boolean = ::clearAndroidAppData): Boolean {
-    markEraseAllFinishing()
     val cleared = runCatching { clear(appContext) }.getOrDefault(false)
     if (!cleared) forgetEraseAllFinishing()
     return cleared

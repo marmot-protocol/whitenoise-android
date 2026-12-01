@@ -43,11 +43,11 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-internal const val ERASE_ALL_APP_DATA_TAG = "privacy.erase_all_app_data"
-internal const val ERASE_ALL_APP_DATA_CONTINUE_TAG = "privacy.erase_all_app_data.continue"
-internal const val ERASE_ALL_APP_DATA_CONFIRM_TAG = "privacy.erase_all_app_data.confirm"
+internal const val ERASE_ALL_APP_DATA_TAG = "settings.erase_all_app_data"
+internal const val ERASE_ALL_APP_DATA_CONTINUE_TAG = "settings.erase_all_app_data.continue"
+internal const val ERASE_ALL_APP_DATA_CONFIRM_TAG = "settings.erase_all_app_data.confirm"
 
-/** Which step of Erase all app data (#3661) the Privacy screen shows: the explanation sheet or the typed check. */
+/** Which step of Erase all app data (#3661) Settings shows: the explanation sheet or the typed check. */
 internal class EraseAllAppDataUiState {
     var sheet by mutableStateOf(false)
     var confirm by mutableStateOf(false)
@@ -58,7 +58,7 @@ internal class EraseAllAppDataUiState {
     }
 }
 
-/** The Privacy row that starts Erase all app data, styled like Sign Out & Wipe on the account screen. */
+/** The Settings row under Sign Out that starts Erase all app data, styled like Sign Out & Wipe. */
 @Composable
 internal fun EraseAllAppDataAction(
     context: SettingsRowContext,
@@ -162,18 +162,20 @@ internal fun launchEraseAllAppData(
     mark: () -> Boolean = { appState.markEraseAllFinishing() },
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
+    val hadPendingMark = appState.eraseAllFinishing
     // Marked before the first wipe: a process that dies once the last account is gone finishes the clear at the
     // next launch, and a launch that still finds an account drops the mark. Without the mark nothing starts.
-    if (!mark()) {
+    if (!hadPendingMark && !mark()) {
         appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
         return
     }
     val erase = appState.eraseAllAppData
+    val previousOutcome = erase.outcome
     erase.outcome = null
     erase.running = true
     appState.wipeInProgress = true
     appState.launchMutation {
-        var keepMark = false
+        var keepMark = hadPendingMark
         runAccountWipeMutation(
             onUnconfirmed = { error ->
                 Log.w("EraseAllAppData", "Erase outcome could not be confirmed: ${error.javaClass.simpleName}")
@@ -188,10 +190,16 @@ internal fun launchEraseAllAppData(
             },
         ) {
             val outcome = eraseEveryAccount()
-            keepMark = outcome != null && outcome.accountsRemain != true
+            // A retry that cannot read the initial list leaves the prior finishing decision and report intact.
+            keepMark = outcome?.let { it.accountsRemain != true } ?: hadPendingMark
             when {
-                outcome == null -> appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
-                outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> finishOrReport(appState, finish)
+                outcome == null -> {
+                    erase.outcome = previousOutcome
+                    appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
+                }
+                outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> {
+                    resumeEraseAllAppData(appState, finish)
+                }
                 else -> erase.outcome = outcome
             }
         }

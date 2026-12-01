@@ -740,7 +740,7 @@
       "manual_ids": [
         "SET-094"
       ],
-      "assertions": "Erase all app data in Privacy & Security opens its explanation sheet; Back closes it without erasing, and the fixture conversation remains.",
+      "assertions": "Erase all app data under Sign Out on Settings home opens its explanation sheet; Back closes it without erasing, and the fixture conversation remains.",
       "postcondition": "none"
     },
     "nested-diagnostics-log-confirm-cancel": {

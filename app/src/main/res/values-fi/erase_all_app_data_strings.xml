@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="erase_all_app_data_section">Tämä laite</string>
     <string name="erase_all_app_data">Tyhjennä kaikki sovelluksen tiedot</string>
     <string name="erase_all_app_data_detail">Poistaa kaikki tilit, keskustelut, avaimet ja asetukset tältä laitteelta.</string>
     <string name="erase_all_app_data_sheet_intro">Poistaa White Noisen tiedot pysyvästi tältä laitteelta kaikkien sen tilien osalta.</string>

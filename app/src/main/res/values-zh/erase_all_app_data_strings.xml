@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="erase_all_app_data_section">此设备</string>
     <string name="erase_all_app_data">清除所有应用数据</string>
     <string name="erase_all_app_data_detail">从此设备移除所有账号、聊天、密钥和设置。</string>
     <string name="erase_all_app_data_sheet_intro">从此设备永久移除 White Noise 的数据，涵盖其中的每个账号。</string>

@@ -335,6 +335,32 @@ class EraseAllAppDataTest {
     }
 
     @Test
+    fun anUnreadableRetryKeepsThePendingMarkAndPriorReport() {
+        accountListFailsAfterEveryWipe = true
+        val state = appState()
+        val clears = state.eraseAll()
+        val previousReport = state.eraseAllAppData.outcome
+        accountListFails = true
+
+        state.eraseAll(clears)
+
+        assertTrue(state.eraseAllFinishing)
+        assertEquals(previousReport, state.eraseAllAppData.outcome)
+        assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
+        assertTrue(clears.isEmpty())
+        accountListFails = false
+        accountListFailsAfterEveryWipe = false
+        state.eraseAllAppData.outcome = null
+        runBlocking {
+            resumeEraseAllAppData(state) {
+                clears += Unit
+                true
+            }
+        }
+        assertEquals(1, clears.size)
+    }
+
+    @Test
     fun aRetryErasesTheAccountThatWasKept() {
         localCleanupFails += FIRST
         val state = appState()
@@ -465,23 +491,25 @@ class EraseAllAppDataTest {
 
         val accepted =
             clearAndroidAppData(context) {
+                assertTrue(shadowOf(notifications).allNotifications.isEmpty())
+                assertTrue(notifications.notificationChannels.isEmpty())
+                assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
                 storageCleared = true
                 true
             }
 
         assertTrue(accepted)
         assertTrue(storageCleared)
-        assertTrue(shadowOf(notifications).allNotifications.isEmpty())
-        assertTrue(notifications.notificationChannels.isEmpty())
-        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
     }
 
     @Test
     fun theFinishingMarkIsKeptOnlyWhileAndroidMayStillClear() {
         val state = appState()
 
+        assertTrue(state.markEraseAllFinishing())
         assertFalse(state.finishErasingDevice { false })
         assertFalse(state.eraseAllFinishing)
+        assertTrue(state.markEraseAllFinishing())
         assertTrue(state.finishErasingDevice { true })
         assertTrue(state.eraseAllFinishing)
         state.forgetEraseAllFinishing()

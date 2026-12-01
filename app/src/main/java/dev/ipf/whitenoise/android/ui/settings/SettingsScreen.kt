@@ -453,6 +453,7 @@ private fun SettingsHomeScreen(
     var addIdentityContour by remember { mutableStateOf<SettingsContour?>(null) }
     var showAddIdentity by remember { mutableStateOf(false) }
     var showSignOut by remember { mutableStateOf(false) }
+    val eraseAll = remember { EraseAllAppDataUiState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val activeAccount = appState.activeAccount
@@ -524,6 +525,10 @@ private fun SettingsHomeScreen(
         onSwitchProfile = { whenIdle { showAccountSelector = true } },
         onOpenDetail = { detail -> whenIdle { onOpenDetail(detail) } },
         onSignOut = { whenIdle { showSignOut = true } },
+        eraseEnabled = !appState.wipeInProgress && !appState.signOutInProgress,
+        onEraseAllAppData = {
+            if (!appState.wipeInProgress && !appState.signOutInProgress) eraseAll.open()
+        },
         viewport = viewport,
         onViewportChange = onViewportChange,
         onAppUpdateAction = {
@@ -539,6 +544,7 @@ private fun SettingsHomeScreen(
         },
     )
 
+    EraseAllAppDataFlow(eraseAll, rememberEraseAllAppDataStart(appState))
     if (appState.signOutInProgress) {
         SignOutProgressDialog()
         return
@@ -611,6 +617,8 @@ internal fun SettingsHomeContent(
     onOpenDetail: (SettingsDetail) -> Unit,
     onAppUpdateAction: () -> Unit,
     onSignOut: () -> Unit = {},
+    eraseEnabled: Boolean = true,
+    onEraseAllAppData: () -> Unit = {},
     viewport: SettingsHomeViewport = SettingsHomeViewport.Top,
     onViewportChange: (SettingsHomeViewport) -> Unit = {},
     searchOpen: Boolean = false,
@@ -685,7 +693,7 @@ internal fun SettingsHomeContent(
                                 state.groups.firstOrNull { it.section == section }?.let { group ->
                                     SettingsHubSection(group, onOpenDetail)
                                 }
-                            SettingsHomeSection.SignOut -> SignOutGroup(onSignOut)
+                            SettingsHomeSection.SignOut -> SignOutGroup(onSignOut, eraseEnabled, onEraseAllAppData)
                             SettingsHomeSection.Version -> SettingsVersionFooter(versionName)
                         }
                     }

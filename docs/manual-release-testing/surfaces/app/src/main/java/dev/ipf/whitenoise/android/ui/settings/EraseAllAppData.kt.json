@@ -54,15 +54,15 @@
         ]
       },
       {
-        "surface": "button:privacy.erase_all_app_data.continue",
+        "surface": "button:settings.erase_all_app_data.continue",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
-        "anchor": "ERASE_ALL_APP_DATA_CONTINUE_TAG = \"privacy.erase_all_app_data.continue\"",
+        "anchor": "ERASE_ALL_APP_DATA_CONTINUE_TAG = \"settings.erase_all_app_data.continue\"",
         "test_ids": [
           "SET-094"
         ]
       },
       {
-        "surface": "button:privacy.erase_all_app_data.confirm; typed ERASE confirmation",
+        "surface": "button:settings.erase_all_app_data.confirm; typed ERASE confirmation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
         "anchor": "confirmTag = ERASE_ALL_APP_DATA_CONFIRM_TAG",
         "test_ids": [

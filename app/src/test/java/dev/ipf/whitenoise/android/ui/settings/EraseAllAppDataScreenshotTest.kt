@@ -17,12 +17,12 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.RelayFailureFfi
-import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.wipeReport
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,8 +31,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Erase all app data (#3661): the Privacy row, the sheet that lists what goes, the typed confirmation, and the two
- * outcome sheets, in light, AMOLED and large RTL text.
+ * Erase all app data (#3661): the Settings home row, explanation sheet, typed confirmation, and both outcome sheets
+ * in light, AMOLED and large RTL text.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,7 +41,7 @@ class EraseAllAppDataScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** The destructive row closes Privacy & Security in its own section. */
+    /** The destructive row follows Sign Out on Settings home. */
     @Test
     fun rowLight() = captureRow("light", Look.Light)
 
@@ -113,13 +113,27 @@ class EraseAllAppDataScreenshotTest {
         name: String,
         look: Look,
     ) {
-        val state =
-            privacyAppState(
-                decision = UsageDiagnosticsDecisionFfi.GRANTED,
-                preferencesName = "erase-all-screenshot-$name",
-            )
         show(look) {
-            DevicePrivacyScreen(appState = state, onBack = {}, credentialAvailableOverride = true)
+            SettingsHomeContent(
+                state = settingsHomeState(hasActiveAccount = true, selfUpdateEnabled = false),
+                account = SettingsHomeAccount("Alice", "npub1alice…9x2k", "alice-account-id", pictureUrl = null),
+                profileCount = 1,
+                appUpdateInfo =
+                    AppUpdateInfo(
+                        installedVersion = "2026.11.17",
+                        latestVersion = null,
+                        checkedAtMillis = null,
+                        dismissedVersion = null,
+                        releasesBehind = null,
+                    ),
+                versionName = "2026.11.17",
+                onBack = {},
+                onOpenShareConnect = {},
+                onAddProfile = {},
+                onSwitchProfile = {},
+                onOpenDetail = {},
+                onAppUpdateAction = {},
+            )
         }
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(ERASE_ALL_APP_DATA_TAG))
         composeRule.waitForIdle()

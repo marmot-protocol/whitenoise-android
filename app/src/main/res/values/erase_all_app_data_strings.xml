@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Erase all app data on this device (Privacy & Security). -->
-    <string name="erase_all_app_data_section">This device</string>
+    <!-- Erase all app data on this device (Settings). -->
     <string name="erase_all_app_data">Erase all app data</string>
     <string name="erase_all_app_data_detail">Remove every account, chat, key and setting from this device.</string>
     <string name="erase_all_app_data_sheet_intro">Permanently removes White Noise\'s data from this device, for every account on it.</string>

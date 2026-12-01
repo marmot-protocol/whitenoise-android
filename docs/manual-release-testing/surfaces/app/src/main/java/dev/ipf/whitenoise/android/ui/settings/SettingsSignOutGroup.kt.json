@@ -30,6 +30,14 @@
           "SET-001",
           "ONB-009"
         ]
+      },
+      {
+        "surface": "setting:erase_all_app_data",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSignOutGroup.kt",
+        "anchor": "row(\"erase_all_app_data\")",
+        "test_ids": [
+          "SET-094"
+        ]
       }
     ]
   },

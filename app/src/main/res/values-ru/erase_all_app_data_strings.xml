@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="erase_all_app_data_section">Это устройство</string>
     <string name="erase_all_app_data">Стереть все данные приложения</string>
     <string name="erase_all_app_data_detail">Удаляет все аккаунты, чаты, ключи и настройки с этого устройства.</string>
     <string name="erase_all_app_data_sheet_intro">Безвозвратно удаляет данные White Noise с этого устройства для всех аккаунтов на нём.</string>

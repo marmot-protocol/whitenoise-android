@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="erase_all_app_data_section">Este dispositivo</string>
     <string name="erase_all_app_data">Borrar todos los datos de la app</string>
     <string name="erase_all_app_data_detail">Elimina todas las cuentas, chats, claves y ajustes de este dispositivo.</string>
     <string name="erase_all_app_data_sheet_intro">Elimina de forma permanente los datos de White Noise de este dispositivo, para todas las cuentas que contiene.</string>

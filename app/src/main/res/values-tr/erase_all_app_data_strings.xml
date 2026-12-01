@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="erase_all_app_data_section">Bu cihaz</string>
     <string name="erase_all_app_data">Tüm uygulama verilerini sil</string>
     <string name="erase_all_app_data_detail">Bu cihazdaki tüm hesapları, sohbetleri, anahtarları ve ayarları kaldırır.</string>
     <string name="erase_all_app_data_sheet_intro">White Noise verilerini, içindeki her hesap için bu cihazdan kalıcı olarak kaldırır.</string>
