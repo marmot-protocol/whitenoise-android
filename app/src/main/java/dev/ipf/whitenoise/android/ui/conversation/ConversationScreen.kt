@@ -3351,14 +3351,7 @@ internal fun ConversationScreen(
                         selectionActionAvailability =
                             batchSelectionUi.actionAvailability.let { availability ->
                                 if (batchDeleteInFlight) {
-                                    BatchSelectionActionAvailability(
-                                        canCopy = false,
-                                        canForward = false,
-                                        canSave = false,
-                                        canReply = false,
-                                        canInfo = false,
-                                        canDelete = false,
-                                    )
+                                    BatchSelectionActionAvailability.None
                                 } else {
                                     availability.copy(
                                         canSave = availability.canSave && !batchAttachmentSaveInFlight,
