@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
     private val launchReplay =
         LaunchIntentReplay({ notificationInboundState.routeGeneration }) {
             listOf(inboundNotificationTarget, pendingPinTapState.held, appState.signInAlerts.devicesRequest) +
-                listOf(appUpdateTaps.pending.takeIf { it != 0 }, notificationProfileTileRoute.pending.takeIf { it })
+                listOf(appUpdateTaps.route, notificationProfileTileRoute.pending.takeIf { it }, mainShellStateHolder.unsavedShareRoute)
         }
 
     /** Pending launcher capabilities belong to this task's retained owner, never saved instance state. */

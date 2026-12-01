@@ -9,10 +9,11 @@ import androidx.savedstate.SavedStateRegistry
  * back the task's launch intent, not the one the Activity last held, and the retained state that kept a pending route
  * is gone. The launch intent is therefore routed again only when the route it started was still pending, and no newer
  * route had been accepted, when the Activity saved its state. A handled or superseded launch intent is never routed
- * again; links, choosers, invitations and shares that were still pending are restored from their own saved state.
+ * again; links, choosers, invitations and shares with a saved restore token are restored from their own saved state.
  *
  * [routeGeneration] advances for every accepted route. [pendingRoutes] lists what an inbound intent can leave pending
- * (a notification tap, a held pin tap, a Devices request, an update tap, a profile chooser), each null once settled.
+ * (a notification tap, a held pin tap, a Devices request, an update tap, a profile chooser, a share not yet saved),
+ * each null once settled.
  */
 internal class LaunchIntentReplay(
     private val routeGeneration: () -> Long,

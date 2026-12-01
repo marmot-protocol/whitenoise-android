@@ -120,6 +120,10 @@ internal class MainShellStateHolder(
     val pendingShareRequestId: String?
         get() = savedPendingShareRequestId
 
+    /** The unresolved share whose encrypted restore token is not saved yet; only its intent can restore it (#4509). */
+    val unsavedShareRoute: ShareRequest?
+        get() = visibleShareRequest?.takeIf { it.requestId != savedPendingShareRequestId }
+
     /** True while either an in-memory request or its encrypted restore token remains unresolved. */
     val hasPendingShareRoute: Boolean
         get() =

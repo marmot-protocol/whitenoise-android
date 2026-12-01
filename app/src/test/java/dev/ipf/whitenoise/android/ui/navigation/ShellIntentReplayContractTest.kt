@@ -215,6 +215,33 @@ class ShellIntentReplayContractTest {
     }
 
     /**
+     * A share that launched the task and whose encrypted restore token was not saved yet, here because the host cannot
+     * persist its payload, is restored from the launch intent after process death. Once acknowledged, a later process
+     * death does not parse it again (#4509).
+     */
+    @Test
+    fun aLaunchShareWithoutASavedRestoreTokenIsRestoredOnceAfterProcessDeath() {
+        val share =
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .setAction(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, SHARED_TEXT)
+        withLaunchedActivity(share) { activity, _ ->
+            assertNotNull("the launch share is parsed", activity.get().pendingInboundShareRequestForTest)
+
+            val restored = restoreAfterProcessDeath(activity, share)
+            repeat(SETTLE_ROUNDS) { settle() }
+            val request = requireNotNull(restored.get().pendingInboundShareRequestForTest) { "the share was lost" }
+            assertEquals(SHARED_TEXT, request.payload.text)
+            restored.get().acknowledgeInboundShareForTest(request.requestId)
+
+            val again = restoreAfterProcessDeath(restored, share)
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertNull("the acknowledged share is not parsed again", again.get().pendingInboundShareRequestForTest)
+        }
+    }
+
+    /**
      * A notification tap that launched the task and was handled long ago is not routed again after process death,
      * although Android hands its intent back to the restored Activity (#4509).
      */
