@@ -118,6 +118,9 @@ internal class TtsStartPreflights(
         return true
     }
 
+    /** Ends [preflight]'s claim, as when its caller can no longer show it, unless something else took over. */
+    fun drop(preflight: LanguagePreflight) = abandon(preflight)
+
     /** Ends [preflight]'s claim through [endStart], unless a newer start, a stop or a silence took over. */
     private fun abandon(preflight: LanguagePreflight) {
         if (!holds(preflight)) return

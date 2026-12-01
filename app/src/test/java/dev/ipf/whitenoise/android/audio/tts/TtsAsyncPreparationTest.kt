@@ -369,4 +369,28 @@ class TtsAsyncPreparationTest {
             assertEquals(1, harness.spokenTexts().size)
             assertEquals(0, harness.noisyRoutes.listeners)
         }
+
+    /**
+     * A prepared start shows its session before it applies its language and keeps that session until it speaks, so
+     * the media-session Stop bound when it is shown works throughout the language check.
+     */
+    @Test
+    fun preparedStartShowsItsSessionBeforeTheLanguageChange() =
+        runTest {
+            val harness = SessionHarness(this)
+            var shown: Long? = null
+            var languageChangesWhenShown = -1
+
+            assertTrue(
+                harness.controller.speakAsync(listOf(harness.entry("m1")), Locale.US) {
+                    shown = harness.controller.state.value.sessionId
+                    languageChangesWhenShown = harness.engine.languageThreads.size
+                    true
+                },
+            )
+
+            assertEquals(0, languageChangesWhenShown)
+            assertTrue(harness.controller.state.value is TtsState.Speaking)
+            assertEquals(shown, harness.controller.state.value.sessionId)
+        }
 }

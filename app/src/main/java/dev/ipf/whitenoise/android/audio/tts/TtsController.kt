@@ -369,32 +369,34 @@ class TtsController internal constructor(
                 } else {
                     null
                 }
-            }
-        // The language is applied off this lock and the caller's thread; only a claim that still holds gets a ticket.
+            } ?: return false
+        // The claim's placeholder is this start's session from here on, so the foreground service and its media
+        // session Stop bind to it before the language check rather than after. The language is then applied off
+        // this lock and the caller's thread, and only a claim that still holds gets a ticket.
         val ticket =
-            preflight?.let { claim ->
+            if (onPreparing()) {
                 preflights.ticket(
-                    claim,
+                    preflight,
                     locale,
-                    stillOwned = { isCurrent() && engine === claim.engine },
+                    stillOwned = { isCurrent() && engine === preflight.engine },
                     onUnsupported = { lastStartFailure = TtsStartFailure.UnsupportedLanguage },
                 ) { effective ->
-                    activeFocusMode = claim.focusMode
+                    activeFocusMode = preflight.focusMode
                     queueLocale = effective
-                    queue.beginTextPreparation()
                 }
-            } ?: return false
-        try {
-            return if (!onPreparing()) {
-                false
             } else {
-                completePreparation(ticket, entries, startSentenceIndex, startRenderedHit, isCurrent)
+                synchronized(this) { preflights.drop(preflight) }
+                null
             }
-        } finally {
-            synchronized(this) {
-                if (preparationRequests.isCurrent(ticket.generation) && state.value is TtsState.Preparing) stop()
+        return ticket?.let { held ->
+            try {
+                completePreparation(held, entries, startSentenceIndex, startRenderedHit, isCurrent)
+            } finally {
+                synchronized(this) {
+                    if (preparationRequests.isCurrent(held.generation) && state.value is TtsState.Preparing) stop()
+                }
             }
-        }
+        } ?: false
     }
 
     /**
@@ -467,8 +469,9 @@ class TtsController internal constructor(
      */
     private fun claimLanguagePreflight(entries: List<TtsSpeakableEntry>): LanguagePreflight? =
         validatedEngine(entries)?.let { activeEngine ->
-            // An earlier start still applying its language is superseded before focus is requested again.
-            cancelPendingStart()
+            // An earlier start still applying its language or preparing its text is superseded before focus is
+            // requested again, so a refused request cannot leave it running without its headphone listener.
+            if (state.value is TtsState.Preparing) stop()
             val focus = TtsStartFocus(requestedFocusMode(), activeFocusMode, state.value is TtsState.Speaking)
             if (acquireAudioFocus(focus.requestedMode)) {
                 preflights.claim(activeEngine, focus.requestedMode).also { queue.beginTextPreparation() }
@@ -839,7 +842,10 @@ class TtsController internal constructor(
     // the queue, and speech starts again on resume().
     private fun canNavigate(): Boolean {
         val current = state.value
-        return current is TtsState.Speaking || current is TtsState.Paused || current is TtsState.Preparing
+        // A start's empty placeholder has nothing to navigate; a session parked for a seek still does.
+        return current is TtsState.Speaking ||
+            current is TtsState.Paused ||
+            (current is TtsState.Preparing && current.retained is TtsState.Speaking)
     }
 
     /** Mixes only when peer media is active; otherwise read-aloud uses its ordinary focus contract. */
