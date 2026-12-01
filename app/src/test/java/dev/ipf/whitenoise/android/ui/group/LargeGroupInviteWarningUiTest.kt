@@ -47,7 +47,7 @@ class LargeGroupInviteWarningUiTest {
     @Test
     fun warningTracksSelectionAndAuthoritativeRosterChanges() {
         var rosterReady by mutableStateOf(false)
-        var existing by mutableStateOf(149)
+        var existing by mutableStateOf(999)
         var selected by mutableStateOf(emptyList<String>())
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -71,7 +71,7 @@ class LargeGroupInviteWarningUiTest {
         val semantics = composeRule.onNodeWithTag(LARGE_GROUP_INVITE_WARNING_TAG).fetchSemanticsNode().config
         assertEquals(LiveRegionMode.Polite, semantics[SemanticsProperties.LiveRegion])
         assertTrue(semantics[SemanticsProperties.Text].isNotEmpty())
-        composeRule.runOnIdle { existing = 148 }
+        composeRule.runOnIdle { existing = 998 }
         composeRule.onNodeWithTag(LARGE_GROUP_INVITE_WARNING_TAG).assertDoesNotExist()
     }
 
@@ -275,7 +275,7 @@ class LargeGroupInviteWarningUiTest {
                 val projection =
                     largeGroupInviteProjection(
                         rosterReady = true,
-                        authoritativeMemberIds = memberIds(149),
+                        authoritativeMemberIds = memberIds(999),
                         activeAccountIdHex = "member-0",
                         pendingInviteMemberIds = emptyList(),
                         stagedRecipientIds = selection.map { it.accountIdHex },
@@ -337,7 +337,7 @@ class LargeGroupInviteWarningUiTest {
 
     private companion object {
         const val LARGE_GROUP_WARNING =
-            "In groups of 150 or more members, additional invitations might not be delivered reliably. " +
+            "In groups of 1000 or more members, additional invitations might not be delivered reliably. " +
                 "You can still continue."
         const val SECOND_DIALOG_TAG = "large-group-invite-confirmation"
     }

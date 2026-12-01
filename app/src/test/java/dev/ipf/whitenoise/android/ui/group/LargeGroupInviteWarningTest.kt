@@ -10,13 +10,13 @@ class LargeGroupInviteWarningTest {
     /** Covers the boundary cases required by the issue without relying on UI state. */
     @Test
     fun thresholdCasesUseTheAuthoritativeRosterAndStagedRecipients() {
-        assertEquals(150, LARGE_GROUP_INVITE_WARNING_THRESHOLD)
+        assertEquals(1000, LARGE_GROUP_INVITE_WARNING_THRESHOLD)
         assertFalse(projection(existing = 50, selected = listOf("new-a")).shouldWarn)
-        assertFalse(projection(existing = 148, selected = listOf("new-a")).shouldWarn)
-        assertTrue(projection(existing = 149, selected = listOf("new-a")).shouldWarn)
-        assertTrue(projection(existing = 149, selected = listOf("new-a", "new-b")).shouldWarn)
-        assertTrue(projection(existing = 150).shouldWarn)
-        assertTrue(projection(existing = 150, selected = listOf("new-a")).shouldWarn)
+        assertFalse(projection(existing = 998, selected = listOf("new-a")).shouldWarn)
+        assertTrue(projection(existing = 999, selected = listOf("new-a")).shouldWarn)
+        assertTrue(projection(existing = 999, selected = listOf("new-a", "new-b")).shouldWarn)
+        assertTrue(projection(existing = 1000).shouldWarn)
+        assertTrue(projection(existing = 1000, selected = listOf("new-a")).shouldWarn)
     }
 
     /** Proves normalization prevents existing, pending, and repeated staged identities from being counted twice. */
@@ -25,13 +25,13 @@ class LargeGroupInviteWarningTest {
         val result =
             largeGroupInviteProjection(
                 rosterReady = true,
-                authoritativeMemberIds = memberIds(148) + "EXISTING",
+                authoritativeMemberIds = memberIds(998) + "EXISTING",
                 activeAccountIdHex = "MEMBER-0",
                 pendingInviteMemberIds = listOf("pending", "PENDING", "existing"),
                 stagedRecipientIds = listOf("new-a", "NEW-A", "pending", "existing"),
             )
 
-        assertEquals(151, result?.memberCount)
+        assertEquals(1001, result?.memberCount)
         assertTrue(result?.shouldWarn == true)
     }
 
@@ -41,13 +41,13 @@ class LargeGroupInviteWarningTest {
         val result =
             largeGroupInviteProjection(
                 rosterReady = true,
-                authoritativeMemberIds = memberIds(148),
+                authoritativeMemberIds = memberIds(998),
                 activeAccountIdHex = "self",
                 pendingInviteMemberIds = emptyList(),
                 stagedRecipientIds = listOf("new-a"),
             )
 
-        assertEquals(150, result?.memberCount)
+        assertEquals(1000, result?.memberCount)
         assertTrue(result?.shouldWarn == true)
     }
 
@@ -57,7 +57,7 @@ class LargeGroupInviteWarningTest {
         assertNull(
             largeGroupInviteProjection(
                 rosterReady = false,
-                authoritativeMemberIds = memberIds(150),
+                authoritativeMemberIds = memberIds(1000),
                 activeAccountIdHex = "member-0",
                 pendingInviteMemberIds = listOf("pending"),
                 stagedRecipientIds = listOf("new-a"),
