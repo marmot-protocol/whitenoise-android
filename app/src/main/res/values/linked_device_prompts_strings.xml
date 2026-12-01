@@ -7,6 +7,7 @@
     <string name="linked_chat_sync_update_detail">Older chats can’t add linked devices until every member updates to a version of White Noise that supports them.</string>
     <string name="linked_chat_sync_admin_title">A chat admin allows it</string>
     <string name="linked_chat_sync_admin_detail">Once everyone updates, chat admins see a prompt to allow linked devices, so members’ linked devices can join the chat.</string>
+    <string name="linked_chat_sync_admin_needed">Linked devices are off in this chat. A chat admin can allow them.</string>
     <string name="linked_chat_sync_new_title">New chats allow linked devices</string>
     <string name="linked_chat_sync_new_detail">New chats you start with updated contacts take your linked devices from the start when Add to all my chats is on.</string>
     <string name="linked_chats_adding_keep_open">Keep White Noise open while your chats sync.</string>

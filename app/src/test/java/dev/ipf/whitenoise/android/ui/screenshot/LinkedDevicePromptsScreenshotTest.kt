@@ -161,13 +161,15 @@ class LinkedDevicePromptsScreenshotTest {
     fun chatSyncInfoWithClosedChatsLight() {
         showSheet(Look(), closedChats = AFFECTED_CHATS.size, affectedChats = AFFECTED_CHATS)
         compose.onNodeWithText("Chats not syncing").assertExists()
-        compose.onNodeWithText("3 chats on this device can’t add linked devices yet.").assertExists()
+        compose.onNodeWithText("4 chats on this device can’t add linked devices yet.").assertExists()
         compose.onNodeWithText("Family").assertExists()
         compose.onNodeWithText("Linked devices can't join yet because someone in this chat uses an app that needs an update.").assertExists()
         compose.onNodeWithText("Weekend plans").assertExists()
         compose.onNodeWithText("No relays are configured for this chat.").assertExists()
         compose.onNodeWithText("Book club").assertExists()
         compose.onNodeWithText("Linked devices can't join yet because an account has too many devices in this chat.").assertExists()
+        compose.onNodeWithText("Garden club").assertExists()
+        compose.onNodeWithText("Linked devices are off in this chat. A chat admin can allow them.").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_closed_light.png")
     }
 
@@ -265,7 +267,7 @@ class LinkedDevicePromptsScreenshotTest {
     }
 
     private companion object {
-        val CHAT_TITLES = mapOf("family" to "Family", "weekend" to "Weekend plans", "books" to "Book club")
+        val CHAT_TITLES = mapOf("family" to "Family", "weekend" to "Weekend plans", "books" to "Book club", "garden" to "Garden club")
         val AFFECTED_CHATS =
             listOf(
                 ChatClosedToLinkedDevicesFfi(
@@ -282,6 +284,11 @@ class LinkedDevicePromptsScreenshotTest {
                     "books",
                     ChatClosedToLinkedDevicesReasonFfi.DEVICE_LIMIT_REACHED,
                     AccountDevicesActivationFfi.ALREADY_ENABLED,
+                ),
+                ChatClosedToLinkedDevicesFfi(
+                    "garden",
+                    ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF,
+                    AccountDevicesActivationFfi.NOT_ADMIN,
                 ),
             )
     }

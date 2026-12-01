@@ -7,6 +7,7 @@
     <string name="linked_chat_sync_update_detail">В старые чаты нельзя добавить связанные устройства, пока все участники не обновят White Noise до версии с их поддержкой.</string>
     <string name="linked_chat_sync_admin_title">Администратор чата разрешает их</string>
     <string name="linked_chat_sync_admin_detail">Когда все обновятся, администраторы чата увидят предложение разрешить связанные устройства, чтобы связанные устройства участников могли войти в чат.</string>
+    <string name="linked_chat_sync_admin_needed">Связанные устройства отключены в этом чате. Администратор чата может разрешить их.</string>
     <string name="linked_chat_sync_new_title">Новые чаты разрешают связанные устройства</string>
     <string name="linked_chat_sync_new_detail">Новые чаты с обновлёнными контактами сразу включают ваши связанные устройства, если включено «Добавить во все мои чаты».</string>
     <string name="linked_chats_adding_keep_open">Не закрывайте White Noise, пока чаты синхронизируются.</string>

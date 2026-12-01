@@ -14,10 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesReasonFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.accountDevicesActivationReason
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Lists every affected chat by group ID, including chats with the same display title. */
@@ -56,11 +56,5 @@ private fun ChatClosedToLinkedDevicesFfi.reasonText(): Int =
         ChatClosedToLinkedDevicesReasonFfi.CHAT_RELAYS -> R.string.group_relays_empty
         ChatClosedToLinkedDevicesReasonFfi.DEVICE_LIMIT_REACHED -> R.string.group_account_devices_limit
         ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF ->
-            when (activation) {
-                AccountDevicesActivationFfi.ELIGIBLE, AccountDevicesActivationFfi.NOT_ADMIN -> R.string.linked_chat_sync_admin_title
-                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE -> R.string.group_account_devices_members_need_update
-                AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT -> R.string.group_account_devices_need_replacement
-                AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED -> R.string.group_account_devices_limit
-                AccountDevicesActivationFfi.LEGACY_GROUP, AccountDevicesActivationFfi.ALREADY_ENABLED -> R.string.group_account_devices_legacy
-            }
+            accountDevicesActivationReason(activation) ?: R.string.linked_chat_sync_admin_needed
     }

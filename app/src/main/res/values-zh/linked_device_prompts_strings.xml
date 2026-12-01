@@ -7,6 +7,7 @@
     <string name="linked_chat_sync_update_detail">在每位成员都更新到支持已关联设备的 White Noise 版本之前，旧聊天无法添加已关联设备。</string>
     <string name="linked_chat_sync_admin_title">由聊天管理员允许</string>
     <string name="linked_chat_sync_admin_detail">所有人更新后，聊天管理员会看到允许已关联设备的提示，这样成员的已关联设备就能加入聊天。</string>
+    <string name="linked_chat_sync_admin_needed">此聊天尚未允许关联设备。聊天管理员可以允许它们加入。</string>
     <string name="linked_chat_sync_new_title">新聊天允许已关联设备</string>
     <string name="linked_chat_sync_new_detail">开启“添加到我的所有聊天”后，你与已更新的联系人发起的新聊天会从一开始就包含你的已关联设备。</string>
     <string name="linked_chats_adding_keep_open">聊天同步期间请保持 White Noise 打开。</string>
