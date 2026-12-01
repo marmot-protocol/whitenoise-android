@@ -3032,7 +3032,8 @@
     <string name="first_run_welcome_title">Добро пожаловать в White Noise</string>
     <string name="first_run_edit_profile">Настроить профиль</string>
     <string name="first_run_share_profile">Поделиться профилем</string>
-    <string name="first_run_account_created">Мы создали для вас аккаунт, так что можно начинать сразу. Другие видят вас как %1$s, пока вы не измените имя.</string>
+    <string name="first_run_account_created">Мы всё настроили, так что можно начинать сразу. Другие видят вас как %1$s, пока вы не измените имя.</string>
+    <string name="first_run_account_ready_title">Ваш аккаунт готов</string>
     <string name="first_run_account_named">Вы вошли как %1$s. Найдите собеседника или пригласите друга.</string>
     <string name="first_run_account_ready">Найдите собеседника или пригласите друга.</string>
     <string name="first_run_account_failed">Не удалось создать аккаунт. Повторите попытку или войдите в уже существующий аккаунт.</string>

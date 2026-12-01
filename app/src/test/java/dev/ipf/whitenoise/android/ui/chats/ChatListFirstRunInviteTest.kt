@@ -14,7 +14,9 @@ import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.topBarTestAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,7 +37,32 @@ class ChatListFirstRunInviteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun welcomeRunsQueuedActionInviteSearchAndOtherRows() {
+    fun welcomeRunsAQueuedActionOnlyOnceTheCreatedAccountOpens() {
+        val appState = topBarTestAppState(composeRule.activity.applicationContext, "first-run", "ab".repeat(32))
+        val opened = mutableListOf<WelcomeAction>()
+        // A row tapped on first launch before the account existed waits for the account setup created.
+        appState.firstRunChats.queue(WelcomeAction.Learn.name)
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                EmptyChats(appState = appState, onCreate = {}, onWelcome = { opened.add(it) })
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(emptyList<WelcomeAction>(), opened)
+            assertEquals(WelcomeAction.Learn.name, appState.firstRunChats.pendingAction)
+        }
+
+        runBlocking { appState.firstRunChats.recordCreated("first-run", "Apricot Heron") }
+        composeRule.runOnIdle {
+            assertEquals(listOf(WelcomeAction.Learn), opened)
+            assertNull(appState.firstRunChats.pendingAction)
+        }
+        composeRule.onNodeWithText("Your account is ready").assertExists()
+        composeRule.onNodeWithText("Apricot Heron", substring = true).assertExists()
+    }
+
+    @Test
+    fun welcomeRowsInviteOpenAndSearchFocusesOnce() {
         val activity = composeRule.activity
         val sharePackage = "test.invite.target"
         shadowOf(activity.packageManager).addResolveInfoForIntent(
@@ -54,8 +81,6 @@ class ChatListFirstRunInviteTest {
         val opened = mutableListOf<WelcomeAction>()
         var searches = 0
         var launch: NewMessageFlowLaunch? = null
-        // A row tapped on first launch before the account existed runs once when Chats opens.
-        appState.firstRunChats.queue(WelcomeAction.Learn.name)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 EmptyChats(
@@ -65,10 +90,6 @@ class ChatListFirstRunInviteTest {
                     onLaunch = { launch = it },
                 )
             }
-        }
-        composeRule.runOnIdle {
-            assertEquals(listOf(WelcomeAction.Learn), opened)
-            assertNull(appState.firstRunChats.pendingAction)
         }
 
         composeRule.onNodeWithText(activity.getString(R.string.new_message_invite_friend)).performClick()
@@ -82,24 +103,20 @@ class ChatListFirstRunInviteTest {
         assertEquals(activity.getString(R.string.invite_message), send.getStringExtra(Intent.EXTRA_TEXT))
         assertNotNull(send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
 
-        composeRule.onNodeWithText(activity.getString(R.string.first_run_share_profile)).performClick()
-        composeRule.onNodeWithText(activity.getString(R.string.first_run_edit_profile)).performClick()
-        composeRule.onNodeWithText(activity.getString(R.string.first_run_connect_agent)).performClick()
+        listOf(R.string.first_run_share_profile, R.string.first_run_edit_profile, R.string.first_run_connect_agent)
+            .forEach { composeRule.onNodeWithText(activity.getString(it)).performClick() }
         composeRule.runOnIdle {
-            val expected =
-                listOf(
-                    WelcomeAction.Learn,
-                    WelcomeAction.ShareProfile,
-                    WelcomeAction.EditProfile,
-                    WelcomeAction.ConnectAgent,
-                )
-            assertEquals(expected, opened)
+            val rows = listOf(WelcomeAction.ShareProfile, WelcomeAction.EditProfile, WelcomeAction.ConnectAgent)
+            assertEquals(rows, opened)
         }
 
         composeRule.onNodeWithTag("welcome.search").performClick()
         composeRule.runOnIdle {
             assertEquals(1, searches)
-            assertTrue(launch?.focusSearch == true)
+            val focus = requireNotNull(launch).searchFocus
+            assertTrue(focus.take())
+            // The rebuilt search field after Back or scrolling does not take focus again.
+            assertFalse(focus.take())
         }
     }
 }

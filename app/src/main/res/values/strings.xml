@@ -3126,7 +3126,8 @@
     <string name="first_run_welcome_title">Welcome to White Noise</string>
     <string name="first_run_edit_profile">Customize your profile</string>
     <string name="first_run_share_profile">Share your profile</string>
-    <string name="first_run_account_created">We created your account, so you can start right away. Others see you as %1$s until you change it.</string>
+    <string name="first_run_account_created">We set it up for you, so you can start right away. Others see you as %1$s until you change it.</string>
+    <string name="first_run_account_ready_title">Your account is ready</string>
     <string name="first_run_account_named">You’re signed in as %1$s. Find someone to talk to, or invite a friend.</string>
     <string name="first_run_account_ready">Find someone to talk to, or invite a friend.</string>
     <string name="first_run_account_failed">Couldn’t create your account. Try again, or sign in to an account you already have.</string>

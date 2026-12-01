@@ -3,8 +3,13 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,12 +100,35 @@ class FirstRunChatsTest {
             assertFalse(first.failed)
             assertEquals("first-run", first.createdAccount)
             assertEquals("first-run", FirstRunChats(preferences).createdAccount)
+            assertEquals("Apricot Heron", FirstRunChats(preferences).createdName)
             assertEquals("ShareProfile", first.takePendingAction())
             assertNull(first.takePendingAction())
             assertFalse(first.connect { error("First-run entry already ended") })
             val after = FirstRunChats(preferences)
             after.prepare(freshInstall = true) { error("Expected completed entry to stick") }
             assertNull(after.nickname)
+        }
+
+    @Test
+    fun aSupersededCreationOffersRetryButCancellingSetupDoesNot() =
+        runTest {
+            val first = FirstRunChats(preferences)
+            first.prepare(freshInstall = true) { "Apricot Heron" }
+            // A newer account selection supersedes creation with a cancellation while setup itself keeps running.
+            first.queue("EditProfile")
+            assertFalse(first.connect { throw CancellationException("Identity creation superseded") })
+            assertTrue(first.failed)
+            assertFalse(first.connecting)
+            assertNull(first.pendingAction)
+
+            val second = FirstRunChats(preferences)
+            second.prepare(freshInstall = false) { error("Expected the saved name") }
+            val attempt = launch { second.connect { awaitCancellation() } }
+            runCurrent()
+            assertTrue(second.connecting)
+            attempt.cancelAndJoin()
+            assertFalse(second.failed)
+            assertFalse(second.connecting)
         }
 
     @Test

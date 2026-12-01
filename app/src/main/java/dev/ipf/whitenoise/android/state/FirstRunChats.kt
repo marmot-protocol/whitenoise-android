@@ -7,7 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private const val STARTED = "first_run_chats_started"
@@ -28,6 +31,10 @@ internal class FirstRunChats(
 
     /** The account first-run setup created on this install, so its empty Chats can say the app created it. */
     var createdAccount by mutableStateOf(preferences.getString(CREATED, null))
+        private set
+
+    /** The name [createdAccount] was published with, shown until its profile is cached. */
+    var createdName by mutableStateOf(preferences.getString(CREATED_NAME, null))
         private set
 
     /** A welcome action tapped before the account existed; Chats runs it once, after the account opens. */
@@ -93,6 +100,18 @@ internal class FirstRunChats(
     /** Returns the queued action once and forgets it. */
     fun takePendingAction(): String? = pendingAction.also { pendingAction = null }
 
+    /** Records [account] as the one first-run setup created, published as [name], before Chats opens. */
+    suspend fun recordCreated(
+        account: String,
+        name: String,
+    ) {
+        withContext(Dispatchers.IO) {
+            preferences.edit().putString(CREATED, account).putString(CREATED_NAME, name).commit()
+        }
+        createdAccount = account
+        createdName = name
+    }
+
     /** A deliberate sign-in supersedes a setup attempt that has not created its identity. */
     fun enteringSignIn() {
         preferences.edit().remove(STARTED).apply()
@@ -129,13 +148,13 @@ internal class FirstRunChats(
             withContext(Dispatchers.IO) {
                 check(preferences.edit().putBoolean(STARTED, true).commit()) { "Could not save first-run setup" }
             }
-            val account = create(name).label
-            preferences.edit().putString(CREATED, account).apply()
-            createdAccount = account
+            recordCreated(create(name).label, name)
             complete()
             true
         } catch (failure: Exception) {
-            rethrowIfCancellation(failure)
+            // Creation throws a cancellation when a newer selection supersedes it; only this job's own cancellation
+            // propagates, so a superseded attempt still offers Retry.
+            if (failure is CancellationException) currentCoroutineContext().ensureActive()
             pendingAction = null
             failed = true
             false
@@ -148,5 +167,6 @@ internal class FirstRunChats(
         const val NICKNAME = "first_run_chats_nickname"
         const val COMPLETE = "first_run_chats_complete"
         const val CREATED = "first_run_chats_created_account"
+        const val CREATED_NAME = "first_run_chats_created_name"
     }
 }

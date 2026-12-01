@@ -5,7 +5,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -30,7 +29,7 @@ class FirstRunChatsScreenshotTest {
     @Test
     fun light() {
         renderChats("first_run_chats_light", failed = false)
-        composeRule.onNodeWithText("We created your account", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("We set it up for you", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Finishing setup…").assertDoesNotExist()
         composeRule.onNodeWithTag("welcome.search").assertIsEnabled()
         composeRule.onNodeWithText("Customize your profile").assertIsEnabled()
@@ -40,15 +39,16 @@ class FirstRunChatsScreenshotTest {
 
     @Test fun amoled() = renderChats("first_run_chats_amoled", failed = false, amoled = true)
 
-    @Test fun rtlLargeText() = renderChats("first_run_chats_rtl_200", failed = true, amoled = true, rtl = true)
+    @Test fun rtlLargeText() = renderChats("first_run_chats_rtl_200", failed = false, amoled = true, rtl = true)
 
     @Test
     fun retryKeepsSignInAvailable() {
         renderChats("first_run_chats_retry", failed = true)
         composeRule.onNodeWithText("Couldn’t create your account", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Retry").assertIsEnabled()
-        composeRule.onNodeWithTag("welcome.search").assertIsNotEnabled()
-        composeRule.onNodeWithText("Share your profile").assertIsNotEnabled()
+        // Only the actions that work without an account remain.
+        composeRule.onNodeWithTag("welcome.search").assertDoesNotExist()
+        composeRule.onNodeWithText("Share your profile").assertDoesNotExist()
         composeRule.onNodeWithText("Sign in or restore").assertIsEnabled()
     }
 
@@ -68,7 +68,8 @@ class FirstRunChatsScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithText("Welcome to White Noise").assertIsDisplayed()
+        val title = if (failed) "Welcome to White Noise" else "Your account is ready"
+        composeRule.onNodeWithText(title).assertIsDisplayed()
         if (!failed) composeRule.onNodeWithText("Apricot Heron", substring = true).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }

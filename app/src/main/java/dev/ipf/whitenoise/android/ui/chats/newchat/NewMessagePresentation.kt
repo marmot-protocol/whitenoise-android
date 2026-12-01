@@ -81,8 +81,14 @@ internal data class NewMessageActions(
     val friends: () -> Unit = {},
 )
 
-/** True when New Message opens from a search field, so its own search field takes focus as it appears. */
-internal val LocalNewMessageFocusSearch = staticCompositionLocalOf { false }
+/** Set when New Message opens from a search field; its own search field takes focus the first time it appears. */
+internal class NewMessageSearchFocus(
+    private var pending: Boolean,
+) {
+    fun take(): Boolean = pending.also { pending = false }
+}
+
+internal val LocalNewMessageFocusSearch = staticCompositionLocalOf<NewMessageSearchFocus?> { null }
 
 /** Prototype discovery hierarchy driven exclusively by the caller's current native result state. */
 @Composable
@@ -129,7 +135,7 @@ internal fun NewMessageContent(
                     focusRequester = searchFocus,
                     enabled = !busy,
                 )
-                if (focusSearch) LaunchedEffect(searchFocus) { searchFocus.requestFocus() }
+                LaunchedEffect(focusSearch) { if (focusSearch?.take() == true) searchFocus.requestFocus() }
             }
             if (query.isBlank()) {
                 item { NewMessageActionGroup(actions, connectQrEnabled, busy, inviteShareInProgress, friendsEntry) }

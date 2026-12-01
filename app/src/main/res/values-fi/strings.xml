@@ -3014,7 +3014,8 @@
     <string name="first_run_welcome_title">Tervetuloa White Noiseen</string>
     <string name="first_run_edit_profile">Muokkaa profiiliasi</string>
     <string name="first_run_share_profile">Jaa profiilisi</string>
-    <string name="first_run_account_created">Loimme sinulle tilin, joten voit aloittaa heti. Muut näkevät sinut nimellä %1$s, kunnes vaihdat sen.</string>
+    <string name="first_run_account_created">Loimme tilin puolestasi, joten voit aloittaa heti. Muut näkevät sinut nimellä %1$s, kunnes vaihdat sen.</string>
+    <string name="first_run_account_ready_title">Tilisi on valmis</string>
     <string name="first_run_account_named">Olet kirjautunut nimellä %1$s. Etsi joku, jonka kanssa keskustella, tai kutsu ystävä.</string>
     <string name="first_run_account_ready">Etsi joku, jonka kanssa keskustella, tai kutsu ystävä.</string>
     <string name="first_run_account_failed">Tilin luominen epäonnistui. Yritä uudelleen tai kirjaudu tilille, joka sinulla jo on.</string>

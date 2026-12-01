@@ -2878,10 +2878,11 @@
     <string name="first_run_welcome_title">歡迎使用 White Noise</string>
     <string name="first_run_edit_profile">自訂個人檔案</string>
     <string name="first_run_share_profile">分享你的個人檔案</string>
-    <string name="first_run_account_created">我們已為你建立帳戶，你現在就可以開始。在你修改之前，其他人看到的名稱是 %1$s。</string>
+    <string name="first_run_account_created">我們已為你設定好，你現在就可以開始。在你修改之前，其他人看到的名稱是 %1$s。</string>
+    <string name="first_run_account_ready_title">你的帳戶已就緒</string>
     <string name="first_run_account_named">你已以 %1$s 的身分登入。找個人聊天，或邀請朋友。</string>
     <string name="first_run_account_ready">找個人聊天，或邀請朋友。</string>
     <string name="first_run_account_failed">無法建立帳戶。請重試，或登入你已有的帳戶。</string>
     <string name="first_run_search_people">依名稱或 npub 尋找使用者</string>
-    <string name="first_run_connect_agent">連接你的智慧體</string>
+    <string name="first_run_connect_agent">連接你的代理</string>
 </resources>

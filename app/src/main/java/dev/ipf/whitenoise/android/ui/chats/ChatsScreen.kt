@@ -1579,7 +1579,7 @@ internal fun ChatsScreen(
     if (showNewChatFlow) {
         CompositionLocalProvider(
             LocalShellPlaybackHost provides LocalShellPlaybackHost.current.takeIf { showPlaybackTransport },
-            LocalNewMessageFocusSearch provides (newChatFlowLaunch?.focusSearch == true),
+            LocalNewMessageFocusSearch provides newChatFlowLaunch?.searchFocus,
         ) {
             dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog(
                 origin = newChatFlowLaunch?.origin,

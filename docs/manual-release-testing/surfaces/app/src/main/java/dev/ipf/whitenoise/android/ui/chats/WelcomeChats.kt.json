@@ -31,6 +31,15 @@
         ]
       },
       {
+        "surface": "R.string.first_run_account_ready_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
+        "anchor": "R.string.first_run_account_ready_title",
+        "test_ids": [
+          "CHL-001",
+          "ONB-032"
+        ]
+      },
+      {
         "surface": "R.string.first_run_account_created",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/WelcomeChats.kt",
         "anchor": "R.string.first_run_account_created",

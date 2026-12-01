@@ -9,14 +9,14 @@ name: First-run welcome, sign in, and return
     permissions:
       all: deny
 - extendedWaitUntil:
-    visible: "Welcome to White Noise"
+    visible: "Your account is ready"
     timeout: 30000
 - tapOn:
     text: "Sign in or restore"
     enabled: true
 - assertVisible: "Private key"
 - back
-- assertVisible: "Welcome to White Noise"
+- assertVisible: "Your account is ready"
 - assertVisible: "Sign in or restore"
 - assertNotVisible: "Private key"
 - takeScreenshot: first-run-chats-returned

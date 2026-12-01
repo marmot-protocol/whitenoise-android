@@ -2943,7 +2943,8 @@
     <string name="first_run_welcome_title">Willkommen bei White Noise</string>
     <string name="first_run_edit_profile">Profil anpassen</string>
     <string name="first_run_share_profile">Profil teilen</string>
-    <string name="first_run_account_created">Wir haben dein Konto erstellt, damit du sofort loslegen kannst. Andere sehen dich als %1$s, bis du es änderst.</string>
+    <string name="first_run_account_created">Wir haben es für dich eingerichtet, damit du sofort loslegen kannst. Andere sehen dich als %1$s, bis du den Namen änderst.</string>
+    <string name="first_run_account_ready_title">Dein Konto ist bereit</string>
     <string name="first_run_account_named">Du bist als %1$s angemeldet. Finde jemanden zum Schreiben oder lade einen Freund ein.</string>
     <string name="first_run_account_ready">Finde jemanden zum Schreiben oder lade einen Freund ein.</string>
     <string name="first_run_account_failed">Dein Konto konnte nicht erstellt werden. Versuche es erneut oder melde dich bei einem bestehenden Konto an.</string>

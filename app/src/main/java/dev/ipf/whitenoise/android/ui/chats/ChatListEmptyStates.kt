@@ -113,14 +113,7 @@ private fun WelcomeChatsWithInvite(
     val currentCanShareInvite by rememberUpdatedState(canShareInvite)
     var shareJob by remember(accountRef, runtimeGeneration) { mutableStateOf<Job?>(null) }
 
-    fun isCurrent(): Boolean =
-        accountRef != null &&
-            appState.activeAccountRef == accountRef &&
-            appState.runtimeGeneration == runtimeGeneration &&
-            !appState.appLock.screenVisible &&
-            !appState.signOutInProgress &&
-            !appState.wipeInProgress &&
-            currentCanShareInvite()
+    fun isCurrent(): Boolean = welcomeIsCurrent(appState, accountRef, runtimeGeneration) && currentCanShareInvite()
 
     LaunchedEffect(canShareInvite()) {
         if (!currentCanShareInvite()) shareJob?.cancel()
@@ -142,17 +135,50 @@ private fun WelcomeChatsWithInvite(
         }
     }
 
-    LaunchedEffect(Unit) {
-        appState.firstRunChats.takePendingAction()?.let { name ->
-            WelcomeAction.entries.firstOrNull { it.name == name }?.let { run(it, null) }
-        }
+    val created = accountRef != null && appState.firstRunChats.createdAccount == accountRef
+    // A tap queued while the account was being created waits until Chats is current and uncovered.
+    LaunchedEffect(created, runtimeGeneration, canShareInvite(), appState.appLock.screenVisible) {
+        if (created && isCurrent()) replayQueuedWelcome(appState, ::run)
     }
     WelcomeChats(
-        name = appState.activeAccount?.let { appState.accountDisplayNameCached(it.accountIdHex) },
+        name = welcomeName(appState, created),
         scrollState = scrollState,
-        created = accountRef != null && appState.firstRunChats.createdAccount == accountRef,
+        created = created,
         onAction = ::run,
     )
+}
+
+/** True while [accountRef] is still the active, unlocked account of [runtimeGeneration] and is not being removed. */
+private fun welcomeIsCurrent(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): Boolean =
+    accountRef != null &&
+        appState.activeAccountRef == accountRef &&
+        appState.runtimeGeneration == runtimeGeneration &&
+        !appState.appLock.screenVisible &&
+        !appState.signOutInProgress &&
+        !appState.wipeInProgress
+
+/** Runs the welcome action tapped on first launch before the created account opened, once. */
+private fun replayQueuedWelcome(
+    appState: WhiteNoiseAppState,
+    run: (WelcomeAction, Rect?) -> Unit,
+) {
+    val name = appState.firstRunChats.takePendingAction() ?: return
+    WelcomeAction.entries.firstOrNull { it.name == name }?.let { run(it, null) }
+}
+
+/** The profile name others see; before the created account's profile is cached, the name setup published. */
+private fun welcomeName(
+    appState: WhiteNoiseAppState,
+    created: Boolean,
+): String? {
+    val id = appState.activeAccount?.accountIdHex ?: return null
+    return appState.contactDisplayNameCachedOrNull(id)
+        ?: appState.firstRunChats.createdName.takeIf { created }
+        ?: appState.accountDisplayNameCached(id)
 }
 
 /**
