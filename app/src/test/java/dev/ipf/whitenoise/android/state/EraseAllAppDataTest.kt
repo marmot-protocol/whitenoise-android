@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.resumeEraseAllAppData
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +33,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
@@ -59,7 +61,7 @@ class EraseAllAppDataTest {
     private fun account(label: String) =
         AccountSummaryFfi(
             label = label,
-            accountIdHex = label.hashCode().toUInt().toString(16).padStart(64, '0'),
+            accountIdHex = String.format(Locale.ROOT, "%064x", label.hashCode().toUInt().toLong()),
             localSigning = true,
             externalSigning = false,
             // A saved, signed-out account keeps its keys and is erased like the rest.
@@ -163,7 +165,15 @@ class EraseAllAppDataTest {
 
     /** Starts the erase as the confirmed flow does and waits for it, recording each Android clear it asks for. */
     private fun WhiteNoiseAppState.eraseAll(clears: MutableList<Unit> = mutableListOf()): MutableList<Unit> {
-        launchEraseAllAppData(this, finish = { finishErasingDevice { clears += Unit; true } })
+        launchEraseAllAppData(
+            this,
+            finish = {
+                finishErasingDevice {
+                    clears += Unit
+                    true
+                }
+            },
+        )
         awaitMain { !wipeInProgress }
         return clears
     }
@@ -250,8 +260,34 @@ class EraseAllAppDataTest {
         accountListFailsAfterEveryWipe = false
         state.eraseAllAppData.outcome = null
         assertEquals(AppPhase.Onboarding, state.phase)
-        runBlocking { resumeEraseAllAppData(state) { clears += Unit; true } }
+        runBlocking {
+            resumeEraseAllAppData(state) {
+                clears += Unit
+                true
+            }
+        }
         assertEquals("a confirmed empty list finishes the erase", 1, clears.size)
+    }
+
+    @Test
+    fun anAccountCommandWaitsUntilTheResumedEraseHasCleared() {
+        accountListFailsAfterEveryWipe = true
+        val state = appState()
+        state.eraseAll()
+        accountListFailsAfterEveryWipe = false
+        state.eraseAllAppData.outcome = null
+        var signupRanBeforeClear: Boolean? = null
+
+        runBlocking {
+            resumeEraseAllAppData(state) {
+                // A signup queued now must not create its account before Android's data is cleared.
+                val waiting = runBlocking { withTimeoutOrNull(200) { state.withAccountLifetime { true } } }
+                signupRanBeforeClear = waiting ?: false
+                true
+            }
+        }
+
+        assertEquals(false, signupRanBeforeClear)
     }
 
     @Test

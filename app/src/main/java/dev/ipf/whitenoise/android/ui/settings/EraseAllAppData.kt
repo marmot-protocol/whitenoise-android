@@ -208,12 +208,15 @@ internal suspend fun resumeEraseAllAppData(
 ) {
     if (!appState.eraseAllFinishing) return
     when (appState.phase) {
+        // Held from the read to the clear, so a signup or sign-in cannot add an account between them.
         AppPhase.Onboarding ->
-            when (appState.accountsLeftAfterErase()) {
-                false -> finishOrReport(appState, finish)
-                true -> appState.forgetEraseAllFinishing()
-                // An unreadable list decides nothing; a later launch reads it again.
-                null -> Unit
+            appState.withAccountLifetime {
+                when (appState.accountsLeftAfterErase()) {
+                    false -> finishOrReport(appState, finish)
+                    true -> appState.forgetEraseAllFinishing()
+                    // An unreadable list decides nothing; a later launch reads it again.
+                    null -> Unit
+                }
             }
         AppPhase.Ready -> appState.forgetEraseAllFinishing()
         else -> Unit
