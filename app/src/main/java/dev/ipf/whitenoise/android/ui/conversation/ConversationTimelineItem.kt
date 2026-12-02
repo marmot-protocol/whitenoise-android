@@ -64,7 +64,6 @@ internal fun ConversationTimelineItem(
     val focusManager = rows.focusManager
     val keyboardController = rows.keyboardController
     val messageNavigator = rows.messageNavigator
-    val composerGate = rows.composerGate
     var acceptedSendRevealedTranscript by rows.acceptedSendRevealedTranscriptState
     val bodyExpansionPosition = rows.bodyExpansionPosition
     val collapseLongMessages = rows.collapseLongMessages
@@ -237,9 +236,9 @@ internal fun ConversationTimelineItem(
             },
             onQuickReactionsSave = { actions.saveQuickReactions(it) },
             onReplyPreviewClick = { messageNavigator.navigateToReplyTarget(it) },
-            composerGate = composerGate,
+            composerGate = rows.composerGate,
             onWave =
-                if (composerGate == ComposerGate.COMPOSER && canWave()) {
+                if (rows.composerGate == ComposerGate.COMPOSER && canWave()) {
                     wave@{ accountIdHex, onAccepted ->
                         if (!canWave()) {
                             return@wave
