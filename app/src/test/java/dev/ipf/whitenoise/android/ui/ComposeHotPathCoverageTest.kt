@@ -108,11 +108,22 @@ class ComposeHotPathCoverageTest {
         val conversation =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
                 .functionBody("ConversationScreen")
+        val composerVisibility =
+            source("conversation/ConversationComposerPresentation.kt")
+                .readText()
+                .substringAfter("fun ConversationSurfaceState.hasVisibleComposer(", "")
+                .substringBefore("\n/**")
 
         assertFalse(
             "ConversationScreen must only pass the cache state through",
             Regex("""\bmediaCacheRevision\s+by\b|\bmediaCacheRevisionState\s*\.\s*value\b""")
                 .containsMatchIn(conversation),
+        )
+        assertTrue(
+            "The shell's composer visibility must follow the same derived selection flag as the screen",
+            "presentationState.hasSelectedMessages" in conversation &&
+                "!hasSelectedMessages" in composerVisibility &&
+                "selectedMessages" !in composerVisibility,
         )
         assertTrue(
             "kept thumbnails must observe the cache in their own overlay",
