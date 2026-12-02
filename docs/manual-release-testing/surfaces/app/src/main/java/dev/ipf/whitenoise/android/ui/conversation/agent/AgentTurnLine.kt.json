@@ -9,7 +9,8 @@
         "anchor": "fun AgentSessionDivider(",
         "test_ids": [
           "CON-060",
-          "CON-059"
+          "CON-059",
+          "CON-094"
         ]
       },
       {

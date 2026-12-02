@@ -144,7 +144,9 @@ internal fun AgentSessionDivider(
     val session = item.body as? AgentItemBody.Session
     val model = session?.settings?.firstOrNull { it.id == "model" }?.value
     val started = stringResource(R.string.agent_session_started, agentName)
-    val label = model?.let { "$started · ${stringResource(R.string.agent_session_model, it)}" } ?: started
+    val label =
+        listOfNotNull(started, model?.let { stringResource(R.string.agent_session_model, it) }, session?.label)
+            .joinToString(" · ")
     Box(modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related), contentAlignment = Alignment.Center) {
         Text(
             text = label,

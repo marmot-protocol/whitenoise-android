@@ -25,6 +25,11 @@ internal data class AgentItemActions(
     val status: AgentRequestStatus = AgentRequestStatus.Idle,
     val onSend: (AgentRequest) -> Unit = {},
     val sessionControls: Boolean = false,
+    /**
+     * Display only: names of the members an approval waits for when the agent lists them and not the viewer. Empty
+     * means the agent lists nobody; null means no note.
+     */
+    val approvalHolders: List<String>? = null,
     /** True only in a chat of the viewer and the agent alone, the one place a secret answer may be typed (D-041). */
     val secretAnswers: Boolean = false,
     /**

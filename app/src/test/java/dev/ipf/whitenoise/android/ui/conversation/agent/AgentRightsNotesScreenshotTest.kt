@@ -1,0 +1,165 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.agent.AgentApprovalChoice
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The display-only rights notes: an approval's waiting note and the agent menu's label and prompt note. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w360dp-h800dp-xhdpi")
+class AgentRightsNotesScreenshotTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    /** The approval keeps its choices and says whom it waits for. */
+    @Test
+    fun approvalWaitingLight() = recordApproval(dark = false, LayoutDirection.Ltr, 1f, "light")
+
+    /** The same card in the AMOLED theme. */
+    @Test
+    fun approvalWaitingDark() = recordApproval(dark = true, LayoutDirection.Ltr, 1f, "dark")
+
+    /** The note wraps in right-to-left at a large font. */
+    @Test
+    fun approvalWaitingRtlLarge() = recordApproval(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
+
+    /** An approval no member may answer says so. */
+    @Test
+    fun approvalNobodyLight() {
+        setThemed(dark = false, LayoutDirection.Ltr, 1f) {
+            AgentApprovalCard(
+                item = approval(),
+                actions = AgentItemActions("Codex", enabled = true, approvalHolders = emptyList()),
+                modifier = Modifier.padding(12.dp).testTag(TAG),
+            )
+        }
+        composeRule.onNodeWithText("No one here can approve").assertExists()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_approval_waiting_for_nobody.png")
+    }
+
+    /** The menu header shows the owner's label and the prompt note. */
+    @Test
+    fun menuHeaderLight() = recordMenu(dark = false, LayoutDirection.Ltr, 1f, "light")
+
+    /** The menu header in the AMOLED theme. */
+    @Test
+    fun menuHeaderDark() = recordMenu(dark = true, LayoutDirection.Ltr, 1f, "dark")
+
+    /** The menu header in right-to-left at a large font. */
+    @Test
+    fun menuHeaderRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
+
+    private fun recordApproval(
+        dark: Boolean,
+        direction: LayoutDirection,
+        fontScale: Float,
+        name: String,
+    ) {
+        setThemed(dark, direction, fontScale) {
+            AgentApprovalCard(
+                item = approval(),
+                actions = AgentItemActions("Codex", enabled = true, approvalHolders = listOf("Alice", "Bob")),
+                modifier = Modifier.padding(12.dp).testTag(TAG),
+            )
+        }
+        composeRule.onNodeWithText("Waiting for Alice and Bob").assertExists()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_approval_waiting_for_$name.png")
+    }
+
+    private fun recordMenu(
+        dark: Boolean,
+        direction: LayoutDirection,
+        fontScale: Float,
+        name: String,
+    ) {
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = "a1".repeat(32),
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.OpenAi,
+                settings = emptyList(),
+                session = "session-1",
+                label = "laptop",
+                promptHolders = listOf("Alice", "Bob"),
+            )
+        setThemed(dark, direction, fontScale) {
+            Box(Modifier.padding(16.dp).testTag(TAG)) {
+                AgentSelectorMenuContent(listOf(entry), { _, _ -> }, onDetails = {})
+            }
+        }
+        composeRule.onNodeWithText("laptop").assertExists()
+        composeRule.onNodeWithText("Only Alice and Bob can prompt Codex").assertExists()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_rights_notes_$name.png")
+    }
+
+    private fun approval() =
+        AgentItem(
+            rowId = "approval-1",
+            agentPubkeyHex = "a1".repeat(32),
+            version = 1,
+            state = AgentItemState.Waiting,
+            title = "Run the build",
+            text = "./gradlew assembleDebug",
+            itemId = "approval-1",
+            session = "session-1",
+            turn = null,
+            body =
+                AgentItemBody.Approval(
+                    choices =
+                        listOf(
+                            AgentApprovalChoice("allow", "Allow", true),
+                            AgentApprovalChoice("deny", "Deny", false),
+                        ),
+                    answeredChoiceId = null,
+                ),
+        )
+
+    private fun setThemed(
+        dark: Boolean,
+        direction: LayoutDirection,
+        fontScale: Float,
+        content: @Composable () -> Unit,
+    ) {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column(Modifier.width(360.dp)) { content() }
+                    }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "rights-notes"
+    }
+}
