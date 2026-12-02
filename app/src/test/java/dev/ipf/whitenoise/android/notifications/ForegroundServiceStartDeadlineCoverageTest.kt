@@ -263,10 +263,11 @@ class ForegroundServiceStartDeadlineCoverageTest {
             Regex("""if\s*\(\s*stopForegroundIfStopped\(startId\)\s*\)\s*host\?\.let\s*\{\s*stopSessionIfCurrent\(""")
                 .containsMatchIn(rejectedBranch),
         )
-        val promoteCalls = Regex("""\bpromoteForeground\s*\(""").findAll(source).count()
-        assertEquals("promoteForeground must be declared once and called only from onStartCommand", 2, promoteCalls)
+        // Any reference counts, so a callable reference (::promoteForeground) cannot slip past.
+        val promoteReferences = Regex("""\bpromoteForeground\b""").findAll(source).count()
+        assertEquals("promoteForeground must be declared once and used only from onStartCommand", 2, promoteReferences)
         val observe = source.functionBody("observe")
-        assertFalse("observed state must never re-promote", "promoteForeground(" in observe)
+        assertFalse("observed state must never re-promote", "promoteForeground" in observe)
         assertTrue("observed state must repost the notification", "updateNotification(" in observe)
         assertTrue(
             "updateNotification must post through NotificationManager.notify",

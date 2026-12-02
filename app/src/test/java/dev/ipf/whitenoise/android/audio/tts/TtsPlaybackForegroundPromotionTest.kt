@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.session.MediaSession
 import android.os.Looper
 import dev.ipf.whitenoise.android.notifications.QueuedStartShadowService
 import org.junit.After
@@ -37,7 +38,7 @@ class TtsPlaybackForegroundPromotionTest {
         TtsPlaybackForegroundService.hostResolver = defaultResolver
     }
 
-    /** A start promotes with the declared mediaPlayback type rather than the untyped legacy overload. */
+    /** A start promotes as typed mediaPlayback, and that first notification already carries the media session. */
     @Test
     fun startPromotesAsTypedMediaPlayback() {
         val harness = installHost()
@@ -48,6 +49,8 @@ class TtsPlaybackForegroundPromotionTest {
             listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK),
             shadow.publishedNotifications.map { it.serviceType },
         )
+        val promoted = shadow.publishedNotifications.single().notification
+        assertNotNull(promoted.extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java))
         service.destroy()
     }
 

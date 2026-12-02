@@ -138,9 +138,15 @@ class TtsPlaybackForegroundService : Service() {
         val host = hostResolver(this)
         val startState = host?.controller?.state?.value
         val model = TtsPlaybackSessionModel.from(startState ?: TtsState.Idle())
-        // Every start enters through startForegroundService(), so promote before
+        // Create the media session first, so the promotion notification already
+        // carries its token. Android posts a foreground notification asynchronously,
+        // so a tokenless one could otherwise land after the observer's first notify.
+        if (host != null && model.isActive) ensureSession(host)
+        // Playback starts enter through startForegroundService(), so promote before
         // any early stop to satisfy Android's foreground-service deadline even
         // when the host is unavailable or the session ended during startup.
+        // Notification actions arrive through startService() while already
+        // foreground, where promoting again carries no new deadline.
         if (!promoteForeground(model)) {
             // Without a foreground notification the private speech has no visible
             // stop control, so end it — the same policy AppReadAloud applies when
