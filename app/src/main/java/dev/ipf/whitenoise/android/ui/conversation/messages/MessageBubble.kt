@@ -631,30 +631,18 @@ internal fun MessageBubble(
     val ttsSentenceLayoutReporter = ttsPresentation.ttsSentenceLayoutReporter
     val effectiveTtsReadAloudProgress = ttsPresentation.effectiveTtsReadAloudProgress
     val ttsBodyExpanded = ttsPresentation.ttsBodyExpanded
-    val forwardNowSeconds = (System.currentTimeMillis() / 1000L).toULong()
     val forwardEligibility =
-        remember(
-            record,
+        rememberMessageBubbleForwardEligibility(
+            item,
             editState,
             deleted,
             invalidated,
             persistedFailure,
-            mediaReferences,
-            item.status,
-            isActionMenuOpen,
-            forwardNowSeconds,
-        ) {
-            messageBubbleForwardEligibility(
-                item = item,
-                editState = editState,
-                deleted = deleted,
-                invalidated = invalidated,
-                persistedFailure = persistedFailure,
-                attachments = messageAttachments,
-                controller = controller,
-                nowSeconds = forwardNowSeconds,
-            )
-        }
+            messageAttachments,
+            controller,
+            appState,
+            isActionMenuOpen || surfaces.forwardSheetOpen,
+        )
     val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
     // Text is self-contained; a media snapshot still needs its live source.
     val openForwardPayload =

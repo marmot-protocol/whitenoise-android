@@ -61,7 +61,7 @@ internal class ChatListActions(
         val visibleItems: List<ChatListItem>,
         val visibleChatIds: Set<String>,
         val chatListState: LazyListState,
-        val viewportGeneration: Long,
+        val viewportGeneration: () -> Long,
         val pinnedIndex: (ChatListItem) -> Int?,
         val clearSelection: () -> Unit,
     )
@@ -170,7 +170,7 @@ internal class ChatListActions(
                         chatId = item.id,
                         transactionId = nextHeadDemotionTransactionId,
                         viewportAnchor = chatListState.chatListViewportAnchor(visibleChatIds),
-                        viewportGeneration = viewportGeneration,
+                        viewportGeneration = viewportGeneration(),
                     )
                 } else {
                     null
@@ -181,7 +181,7 @@ internal class ChatListActions(
                 pendingHeadDemotion = null
             }
             // Captured at the gesture: a pin that commits after a folder/query/account change follows nothing.
-            val followScope = pinFollow.currentScope.takeIf { nextPinned }
+            val followScope = pinFollow.currentScope?.invoke().takeIf { nextPinned }
             clearSelection()
             appState.launchMutation {
                 val current = if (resolvedOwner != null) item else controller.resolveChatListActionItem(item.id, owner)

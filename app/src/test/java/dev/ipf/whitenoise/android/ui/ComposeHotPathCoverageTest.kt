@@ -64,6 +64,26 @@ class ComposeHotPathCoverageTest {
         assertTrue("dictation reads the field only after a tap", click >= 0 && action.indexOf("draft()") > click)
     }
 
+    /** Keep live viewport observations in the action and motion scopes that need them. */
+    @Test
+    fun chatDragAndPlacementSamplesStayInTheirOwners() {
+        val chats = source("chats/ChatsScreen.kt").readText()
+        val headMotion = source("chats/ChatListHeadReorderMotion.kt").readText()
+        val placement = source("chats/ChatListRowMotionDuration.kt").readText()
+        assertTrue(
+            "the screen forwards the viewport clock without reading it",
+            "val viewportGeneration = { gestureGeneration.longValue + programmaticViewportGeneration }" in chats,
+        )
+        assertTrue(
+            "anchor validation samples the live clock",
+            "demotion.viewportGeneration == viewportGeneration()" in headMotion,
+        )
+        assertTrue(
+            "a new target samples the placement predicate without observing subsequent scroll changes",
+            "Snapshot.withoutReadObservation(headPromotionEligible)" in placement,
+        )
+    }
+
     /** Emoji search runs outside composition and off the main thread. */
     @Test
     fun emojiSearchRunsOutsideCompositionAndOffTheMainThread() {
