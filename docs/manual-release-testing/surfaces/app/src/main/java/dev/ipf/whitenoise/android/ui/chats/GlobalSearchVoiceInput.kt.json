@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchVoiceInput.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "System voice search opens the platform recognizer and reports when it is unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchVoiceInput.kt",
+        "anchor": "internal fun launchGlobalSearchVoiceInput(",
+        "test_ids": [
+          "FIND-010"
+        ]
+      },
+      {
+        "surface": "Voice search accepts only the trimmed first transcript of a successful result",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchVoiceInput.kt",
+        "anchor": "internal fun globalSearchVoiceTranscript(",
+        "test_ids": [
+          "FIND-010"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
