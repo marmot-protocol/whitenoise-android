@@ -78,7 +78,8 @@ internal fun FlipToShowQrEffect(
                     appState = appState,
                     onBack = dismiss,
                     isCurrent = {
-                        showQr && appState.activeAccountRef == account && appState.runtimeGeneration == runtime && eligible()
+                        val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == runtime
+                        showQr && sameOwner && eligible()
                     },
                 )
             }
@@ -121,7 +122,8 @@ internal fun FlipToShowQrListener(
             object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent) {
                     // Shell state and focus can change before recomposition replaces this listener.
-                    val focused = window.isWindowFocused || (currentOtherAppWindow?.invoke() ?: view.hasFocusedAppWindow())
+                    val focused =
+                        window.isWindowFocused || (currentOtherAppWindow?.invoke() ?: view.hasFocusedAppWindow())
                     val foreground =
                         focused &&
                             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&

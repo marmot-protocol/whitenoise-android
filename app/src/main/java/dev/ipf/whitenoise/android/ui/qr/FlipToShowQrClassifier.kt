@@ -159,8 +159,8 @@ internal class FlipToShowQrClassifier(
                     holdY = y
                     holdZ = z
                 }
-                val dwellMillis =
-                    if (abs(holdPitch - INVERTED_DEGREES) <= limits.invertedToleranceDegrees) limits.dwellMillis else limits.angledDwellMillis
+                val nearInverted = abs(holdPitch - INVERTED_DEGREES) <= limits.invertedToleranceDegrees
+                val dwellMillis = if (nearInverted) limits.dwellMillis else limits.angledDwellMillis
                 if (timestampNanos - holdStartNanos >= dwellMillis * NANOS_PER_MILLI) {
                     phase = Phase.Fired
                     return true

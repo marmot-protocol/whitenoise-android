@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -12,7 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -37,7 +38,7 @@ import kotlin.math.sin
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h800dp-mdpi")
 class FlipToShowQrNavigationTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private var timestampMillis = 1_000L
 
@@ -76,9 +77,7 @@ class FlipToShowQrNavigationTest {
             flip(sensors, gravity)
             rule.onAllNodesWithTag("share_connect.screen").assertCountEquals(1)
             verifyAndDismissQr(context)
-            rule
-                .onNode(hasContentDescription(context.getString(R.string.back)) and hasAnyAncestor(hasTestTag("new_message.screen")))
-                .performClick()
+            tapBackWithin(context, "new_message.screen")
 
             rule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.Gestures)) }
             shell.settle()
@@ -119,9 +118,15 @@ class FlipToShowQrNavigationTest {
 
     private fun verifyAndDismissQr(context: Context) {
         rule.onNodeWithTag("share_connect.qr_surface").assertIsDisplayed()
-        rule
-            .onNode(hasContentDescription(context.getString(R.string.back)) and hasAnyAncestor(hasTestTag("share_connect.screen")))
-            .performClick()
+        tapBackWithin(context, "share_connect.screen")
         rule.onNodeWithTag("share_connect.screen").assertDoesNotExist()
+    }
+
+    private fun tapBackWithin(
+        context: Context,
+        screenTag: String,
+    ) {
+        val back = hasContentDescription(context.getString(R.string.back))
+        rule.onNode(back and hasAnyAncestor(hasTestTag(screenTag))).performClick()
     }
 }
