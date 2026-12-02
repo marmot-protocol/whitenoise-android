@@ -5,9 +5,9 @@
     <string name="linked_chat_sync_how">Birden çok cihazda sohbetler nasıl çalışır</string>
     <string name="linked_chat_sync_update_title">Herkesin uygulamayı güncellemesi gerekir</string>
     <string name="linked_chat_sync_update_detail">Eski sohbetlere, tüm üyeler bunu destekleyen bir White Noise sürümüne güncelleyene kadar bağlı cihaz eklenemez.</string>
-    <string name="linked_chat_sync_admin_title">Bir sohbet yöneticisi izin verir</string>
-    <string name="linked_chat_sync_admin_detail">Herkes güncelledikten sonra sohbet yöneticileri bağlı cihazlara izin verme önerisi görür, böylece üyelerin bağlı cihazları sohbete katılabilir.</string>
-    <string name="linked_chat_sync_admin_needed">Bu sohbette bağlı cihazlar kapalı. Bir sohbet yöneticisi bunlara izin verebilir.</string>
+    <string name="linked_chat_sync_admin_title">Bağlı cihazlar otomatik olarak etkinleşir</string>
+    <string name="linked_chat_sync_admin_detail">Herkes hazır olduğunda bağlı cihazlar otomatik olarak etkinleşir. Bir yönetici bunları hemen de etkinleştirebilir.</string>
+    <string name="linked_chat_sync_admin_needed">Bu sohbet hazır olduğunda bağlı cihazlar etkinleştirilecek.</string>
     <string name="linked_chat_sync_new_title">Yeni sohbetler bağlı cihazlara izin verir</string>
     <string name="linked_chat_sync_new_detail">Güncel kişilerle başlattığın yeni sohbetler, Tüm sohbetlerime ekle açıksa bağlı cihazlarını baştan dahil eder.</string>
     <string name="linked_chats_adding_keep_open">Sohbetlerin eşitlenirken White Noise’u açık tut.</string>
@@ -30,4 +30,10 @@
         <item quantity="one">%1$d sohbet diğer cihazında kaldı.</item>
         <item quantity="other">%1$d sohbet diğer cihazında kaldı.</item>
     </plurals>
+    <string name="linked_chat_sync_automatic_title">Otomatik olarak açılıyor</string>
+    <string name="linked_chat_sync_waiting_title">Üyeler bekleniyor</string>
+    <string name="linked_chat_sync_limit_title">Cihaz sınırına ulaşıldı</string>
+    <string name="linked_chat_sync_blocked_title">Eşitlenemiyor</string>
+    <string name="linked_chat_sync_automatic_detail">Tüm üyeler hazır. Bağlı cihazlar otomatik olarak etkinleştirilecek.</string>
+    <string name="linked_chat_sync_no_closed_chats">Eşitlenmeyi bekleyen sohbet yok.</string>
 </resources>

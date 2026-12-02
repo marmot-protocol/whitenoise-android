@@ -5,9 +5,9 @@
     <string name="linked_chat_sync_how">多裝置聊天如何運作</string>
     <string name="linked_chat_sync_update_title">所有人都需要更新應用程式</string>
     <string name="linked_chat_sync_update_detail">在每位成員都更新到支援已連結裝置的 White Noise 版本之前，舊聊天無法加入已連結裝置。</string>
-    <string name="linked_chat_sync_admin_title">由聊天管理員允許</string>
-    <string name="linked_chat_sync_admin_detail">所有人更新後，聊天管理員會看到允許已連結裝置的提示，讓成員的已連結裝置可以加入聊天。</string>
-    <string name="linked_chat_sync_admin_needed">此聊天尚未開放已連結的裝置。聊天管理員可以開放。</string>
+    <string name="linked_chat_sync_admin_title">已連結裝置將自動啟用</string>
+    <string name="linked_chat_sync_admin_detail">所有成員準備就緒後，已連結裝置將自動啟用。管理員也可以立即啟用。</string>
+    <string name="linked_chat_sync_admin_needed">此聊天準備就緒後將啟用已連結裝置。</string>
     <string name="linked_chat_sync_new_title">新聊天允許已連結裝置</string>
     <string name="linked_chat_sync_new_detail">開啟「加入我的所有聊天」後，你與已更新的聯絡人開始的新聊天會從一開始就包含你的已連結裝置。</string>
     <string name="linked_chats_adding_keep_open">聊天同步期間請保持 White Noise 開啟。</string>
@@ -27,4 +27,10 @@
     <plurals name="linked_chats_missing_closed">
         <item quantity="other">有 %1$d 個聊天留在了你的另一台裝置上。</item>
     </plurals>
+    <string name="linked_chat_sync_automatic_title">將自動啟用</string>
+    <string name="linked_chat_sync_waiting_title">正在等待成員</string>
+    <string name="linked_chat_sync_limit_title">已達裝置上限</string>
+    <string name="linked_chat_sync_blocked_title">無法同步</string>
+    <string name="linked_chat_sync_automatic_detail">所有成員均已就緒。已連結裝置將自動啟用。</string>
+    <string name="linked_chat_sync_no_closed_chats">沒有等待同步的聊天。</string>
 </resources>

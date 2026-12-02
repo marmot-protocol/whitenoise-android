@@ -5,9 +5,9 @@
     <string name="linked_chat_sync_how">So funktionieren Chats auf mehreren Geräten</string>
     <string name="linked_chat_sync_update_title">Alle brauchen eine aktuelle App</string>
     <string name="linked_chat_sync_update_detail">Ältere Chats können erst verknüpfte Geräte aufnehmen, wenn alle Mitglieder auf eine White-Noise-Version aktualisiert haben, die das unterstützt.</string>
-    <string name="linked_chat_sync_admin_title">Ein Chat-Admin lässt es zu</string>
-    <string name="linked_chat_sync_admin_detail">Sobald alle aktualisiert haben, sehen Chat-Admins einen Hinweis, verknüpfte Geräte zuzulassen, damit die verknüpften Geräte der Mitglieder dem Chat beitreten können.</string>
-    <string name="linked_chat_sync_admin_needed">Verknüpfte Geräte sind in diesem Chat deaktiviert. Ein Chat-Admin kann sie zulassen.</string>
+    <string name="linked_chat_sync_admin_title">Verknüpfte Geräte werden automatisch aktiviert</string>
+    <string name="linked_chat_sync_admin_detail">Sobald alle bereit sind, werden verknüpfte Geräte automatisch aktiviert. Ein Admin kann sie auch sofort aktivieren.</string>
+    <string name="linked_chat_sync_admin_needed">Verknüpfte Geräte werden aktiviert, sobald dieser Chat bereit ist.</string>
     <string name="linked_chat_sync_new_title">Neue Chats lassen verknüpfte Geräte zu</string>
     <string name="linked_chat_sync_new_detail">Neue Chats mit aktualisierten Kontakten nehmen deine verknüpften Geräte von Anfang an auf, wenn „Zu allen meinen Chats hinzufügen“ aktiviert ist.</string>
     <string name="linked_chats_adding_keep_open">Lass White Noise geöffnet, während deine Chats synchronisiert werden.</string>
@@ -30,4 +30,10 @@
         <item quantity="one">%1$d Chat ist auf deinem anderen Gerät geblieben.</item>
         <item quantity="other">%1$d Chats sind auf deinem anderen Gerät geblieben.</item>
     </plurals>
+    <string name="linked_chat_sync_automatic_title">Wird automatisch aktiviert</string>
+    <string name="linked_chat_sync_waiting_title">Wartet auf Mitglieder</string>
+    <string name="linked_chat_sync_limit_title">Gerätelimit erreicht</string>
+    <string name="linked_chat_sync_blocked_title">Synchronisierung nicht möglich</string>
+    <string name="linked_chat_sync_automatic_detail">Alle Mitglieder sind bereit. Verknüpfte Geräte werden automatisch aktiviert.</string>
+    <string name="linked_chat_sync_no_closed_chats">Keine Chats warten auf die Synchronisierung.</string>
 </resources>

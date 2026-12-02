@@ -1,0 +1,48 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChatsRoute.kt",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "LinkedDevicesClosedChatsRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChatsRoute.kt",
+        "anchor": "fun LinkedDevicesClosedChatsRoute(",
+        "test_ids": ["SET-091"]
+      },
+      {
+        "surface": "LinkedDevicesClosedChatsPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChatsRoute.kt",
+        "anchor": "fun LinkedDevicesClosedChatsPage(",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "ClosedChatStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChatsRoute.kt",
+        "anchor": "fun ClosedChatStatus(",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "Localized closed-chat titles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChatsRoute.kt",
+        "anchor": "rememberGroupTitleCopy()",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "Allow linked devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChatsRoute.kt",
+        "anchor": "R.string.group_account_devices_enable",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
+    ]
+  },
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8"
+}

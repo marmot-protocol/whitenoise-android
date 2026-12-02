@@ -57,17 +57,8 @@ internal suspend fun ConversationController.enableAccountDevices(): Boolean =
         lastMutationError = null
         val account = conversationAccountRef ?: return@withMutationLockResult false
         runCatchingCancellable {
-            appState.withGroupCommitLock(account, group.groupIdHex) {
-                appState.runGroupChange(
-                    account,
-                    group.groupIdHex,
-                    actionLabel = R.string.group_account_devices_enable,
-                ) {
-                    appState.marmotIo { enableAccountDevices(account, group.groupIdHex) }
-                }
-            }
+            appState.enableGroupAccountDevices(account, group.groupIdHex, conversationRuntimeGeneration)
             refreshManagementState()
-            LinkedDeviceNotices.shared(appState.appContext).chatsOpened()
             true
         }.onFailure {
             recordMutationFailure(
@@ -78,6 +69,21 @@ internal suspend fun ConversationController.enableAccountDevices(): Boolean =
             )
         }.getOrDefault(false)
     }
+
+/** Uses the same admission and native eligibility checks from chat details and the Devices status page. */
+internal suspend fun WhiteNoiseAppState.enableGroupAccountDevices(
+    account: String,
+    groupId: String,
+    runtime: Int,
+) {
+    withGroupCommitLock(account, groupId) {
+        runGroupChange(account, groupId, actionLabel = R.string.group_account_devices_enable) {
+            check(activeAccountRef == account && runtimeGeneration == runtime)
+            marmotIo { enableAccountDevices(account, groupId) }
+        }
+    }
+    LinkedDeviceNotices.shared(appContext).chatsOpened()
+}
 
 /**
  * The detail for a failed enable: MDK's own reason when it refused the activation, otherwise the generic retry

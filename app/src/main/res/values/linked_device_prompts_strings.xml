@@ -5,9 +5,9 @@
     <string name="linked_chat_sync_how">How multi-device chats work</string>
     <string name="linked_chat_sync_update_title">Everyone needs an updated app</string>
     <string name="linked_chat_sync_update_detail">Older chats can’t add linked devices until every member updates to a version of White Noise that supports them.</string>
-    <string name="linked_chat_sync_admin_title">A chat admin allows it</string>
-    <string name="linked_chat_sync_admin_detail">Once everyone updates, chat admins see a prompt to allow linked devices, so members’ linked devices can join the chat.</string>
-    <string name="linked_chat_sync_admin_needed">Linked devices are off in this chat. A chat admin can allow them.</string>
+    <string name="linked_chat_sync_admin_title">Linked devices turn on automatically</string>
+    <string name="linked_chat_sync_admin_detail">Once everyone is ready, linked devices turn on automatically. An admin can also turn them on right away.</string>
+    <string name="linked_chat_sync_admin_needed">Linked devices will turn on once this chat is ready.</string>
     <string name="linked_chat_sync_new_title">New chats allow linked devices</string>
     <string name="linked_chat_sync_new_detail">New chats you start with updated contacts take your linked devices from the start when Add to all my chats is on.</string>
     <string name="linked_chats_adding_keep_open">Keep White Noise open while your chats sync.</string>
@@ -30,4 +30,10 @@
         <item quantity="one">%1$d chat stayed on your other device.</item>
         <item quantity="other">%1$d chats stayed on your other device.</item>
     </plurals>
+    <string name="linked_chat_sync_automatic_title">Turning on automatically</string>
+    <string name="linked_chat_sync_waiting_title">Waiting for members</string>
+    <string name="linked_chat_sync_limit_title">Device limit reached</string>
+    <string name="linked_chat_sync_blocked_title">Can’t sync</string>
+    <string name="linked_chat_sync_automatic_detail">All members are ready. Linked devices will turn on automatically.</string>
+    <string name="linked_chat_sync_no_closed_chats">No chats are waiting to sync.</string>
 </resources>

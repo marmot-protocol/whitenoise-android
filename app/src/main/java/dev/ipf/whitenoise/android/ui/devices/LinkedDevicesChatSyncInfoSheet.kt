@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
@@ -37,28 +36,24 @@ internal const val LINKED_CHAT_SYNC_INFO_TAG = "linked_devices.chat_sync_info"
 /**
  * Explains, without protocol words, why older chats may be missing on a linked device and how a chat starts taking
  * linked devices. [closedChats] is MDK's count of this device's chats that cannot add linked devices yet, which is
- * said first when there are any. Opened from the chat list's linked-device notices and from Devices.
+ * said first when there are any. Opened from the chat list's linked-device notices.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LinkedDevicesChatSyncInfoSheet(
     closedChats: Int,
     onDismiss: () -> Unit,
-    affectedChats: List<ChatClosedToLinkedDevicesFfi> = emptyList(),
-    chatTitle: (String) -> String? = { null },
 ) {
     WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(LINKED_CHAT_SYNC_INFO_TAG)) {
-        LinkedDevicesChatSyncInfo(closedChats, onDismiss, affectedChats, chatTitle)
+        LinkedDevicesChatSyncInfo(closedChats, onDismiss)
     }
 }
 
-/** Shows the count and any known affected chats above the general explanation of how chats sync. */
+/** Shows the count above the general explanation of how chats sync. */
 @Composable
 internal fun ColumnScope.LinkedDevicesChatSyncInfo(
     closedChats: Int,
     onDismiss: () -> Unit,
-    affectedChats: List<ChatClosedToLinkedDevicesFfi> = emptyList(),
-    chatTitle: (String) -> String? = { null },
 ) {
     val title = if (closedChats > 0) R.string.linked_chat_sync_title_not_syncing else R.string.linked_chat_sync_title
     WhiteNoiseSheetHeader(stringResource(title), onClose = onDismiss)
@@ -88,7 +83,6 @@ internal fun ColumnScope.LinkedDevicesChatSyncInfo(
                 }
             }
         }
-        closedChatReasons(affectedChats, chatTitle)
         item(key = "how-it-works") {
             Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section)) {
                 Text(

@@ -5,9 +5,9 @@
     <string name="linked_chat_sync_how">Fonctionnement des discussions sur plusieurs appareils</string>
     <string name="linked_chat_sync_update_title">Tout le monde doit avoir une app à jour</string>
     <string name="linked_chat_sync_update_detail">Les anciennes discussions ne peuvent pas ajouter d’appareils associés tant que chaque membre n’a pas installé une version de White Noise qui les prend en charge.</string>
-    <string name="linked_chat_sync_admin_title">Un administrateur de la discussion l’autorise</string>
-    <string name="linked_chat_sync_admin_detail">Une fois que tout le monde a mis à jour, les administrateurs voient une invitation à autoriser les appareils associés, pour que les appareils associés des membres puissent rejoindre la discussion.</string>
-    <string name="linked_chat_sync_admin_needed">Les appareils associés sont désactivés dans cette discussion. Un administrateur de la discussion peut les autoriser.</string>
+    <string name="linked_chat_sync_admin_title">Les appareils liés sont autorisés automatiquement</string>
+    <string name="linked_chat_sync_admin_detail">Quand tout le monde est prêt, les appareils liés sont autorisés automatiquement. Un admin peut aussi les autoriser immédiatement.</string>
+    <string name="linked_chat_sync_admin_needed">Les appareils liés seront autorisés quand cette discussion sera prête.</string>
     <string name="linked_chat_sync_new_title">Les nouvelles discussions autorisent les appareils associés</string>
     <string name="linked_chat_sync_new_detail">Les nouvelles discussions que vous lancez avec des contacts à jour incluent vos appareils associés dès le départ si Ajouter à toutes mes discussions est activé.</string>
     <string name="linked_chats_adding_keep_open">Gardez White Noise ouvert pendant la synchronisation de vos discussions.</string>
@@ -31,4 +31,10 @@
         <item quantity="many">%1$d discussions sont restées sur votre autre appareil.</item>
         <item quantity="other">%1$d discussions sont restées sur votre autre appareil.</item>
     </plurals>
+    <string name="linked_chat_sync_automatic_title">Activation automatique</string>
+    <string name="linked_chat_sync_waiting_title">En attente des membres</string>
+    <string name="linked_chat_sync_limit_title">Limite d’appareils atteinte</string>
+    <string name="linked_chat_sync_blocked_title">Synchronisation impossible</string>
+    <string name="linked_chat_sync_automatic_detail">Tous les membres sont prêts. Les appareils liés seront autorisés automatiquement.</string>
+    <string name="linked_chat_sync_no_closed_chats">Aucune discussion en attente de synchronisation.</string>
 </resources>
