@@ -219,7 +219,7 @@ internal class SignUpController(
 }
 
 /** The submitted form as public profile metadata; blank fields stay unset. */
-private fun SignUpProfileDraft.profileMetadata(picture: String?) =
+internal fun SignUpProfileDraft.profileMetadata(picture: String?) =
     UserProfileMetadataFfi(
         name = name.trim().ifBlank { null },
         displayName = name.trim().ifBlank { null },

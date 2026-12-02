@@ -45,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.core.PersonalInviteLink
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
@@ -90,7 +91,8 @@ import dev.ipf.whitenoise.android.ui.navigation.WarmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import dev.ipf.whitenoise.android.ui.navigation.shouldComposeProtectedMainShell
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
-import dev.ipf.whitenoise.android.ui.onboarding.OnboardingScreen
+import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
+import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
 import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
@@ -186,6 +188,7 @@ internal fun WhiteNoiseApp(
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val cancelPersonalInvite = personalInviteCancellation(inboundProfilePayload, onProfilePayloadHandled)
+    val fromPersonalInvite = inboundProfilePayload?.let(PersonalInviteLink::isInviteUrl) == true
     val profileEntryTicket = remember(inboundProfilePayload) { appState.diagnostics.observations.ticket() }
     val notificationEntryTicket = remember(inboundNotificationRequestId) { appState.diagnostics.observations.ticket() }
     val shareEntryTicket = remember(inboundShareRequest) { appState.diagnostics.observations.ticket() }
@@ -557,15 +560,7 @@ internal fun WhiteNoiseApp(
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
                             WarmResumeUsefulSurface {
-                                dev.ipf.whitenoise.android.ui.onboarding.SignUpScreen(
-                                    controller = checkNotNull(appState.profileSignUpForPresentation),
-                                    hasActiveNetwork = appState::hasActiveNetwork,
-                                    randomName = appState::randomProfilePseudonym,
-                                    onBack = {
-                                        cancelPersonalInvite()
-                                        appState.dismissProfileSignUp()
-                                    },
-                                )
+                                ForegroundProfileSignUp(appState, cancelPersonalInvite)
                             }
                         } else {
                             when (val phase = appState.phase) {
@@ -584,7 +579,7 @@ internal fun WhiteNoiseApp(
                                         surface = WarmResumeRenderedSurface.Onboarding,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            OnboardingScreen(appState, onSetupCancelled = cancelPersonalInvite)
+                                            OnboardingRoute(appState, fromPersonalInvite, cancelPersonalInvite)
                                         }
                                     }
                                 AppPhase.Ready -> {

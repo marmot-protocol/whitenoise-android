@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
@@ -81,6 +82,7 @@ import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
+import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageFocusSearch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -94,6 +96,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberScrollEdgeFadeMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
+import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackTransportBar
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
 import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
@@ -185,7 +188,7 @@ internal fun ChatsScreen(
     },
     onGroupCreateFlowSuperseded: () -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
-    onFirstRunHelp: ((Boolean) -> Unit)? = null,
+    onWelcome: ((WelcomeAction) -> Unit)? = null,
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
     onFlipToShowQr: (() -> Unit)? = null, // #4413: opt-in forward flip opens the active profile QR.
@@ -814,8 +817,7 @@ internal fun ChatsScreen(
         onPresentProfile(npub, visibleHead)
     }
 
-    // Taken while the list is still on screen, since it may already include the new chat
-    // by the time the flow completes (#3529).
+    // Capture the visible list before the new chat appears (#3529).
     var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
         mutableStateOf<NewMessageFlowLaunch?>(null)
     }
@@ -1157,19 +1159,14 @@ internal fun ChatsScreen(
 
     if (showNewChatFlow) {
         CompositionLocalProvider(
-            dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost provides
-                dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current
-                    .takeIf { showPlaybackTransport },
+            LocalShellPlaybackHost provides LocalShellPlaybackHost.current.takeIf { showPlaybackTransport },
+            LocalNewMessageFocusSearch provides newChatFlowLaunch?.searchFocus,
         ) {
             dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog(
                 origin = newChatFlowLaunch?.origin,
                 penMotion = newChatFlowLaunch?.pen,
                 ownerKey = appState.activeAccountRef to appState.runtimeGeneration,
-                properties =
-                    androidx.compose.ui.window.DialogProperties(
-                        usePlatformDefaultWidth = false,
-                        decorFitsSystemWindows = false,
-                    ),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
                 onDismissRequest = {
                     showNewChatFlow = false
                     newChatFlowLaunch = null
@@ -1951,12 +1948,14 @@ internal fun ChatsScreen(
                 },
             ) {
                 val unreadOwnerAvailable =
-                    appState.activeAccountRef != null &&
-                        !appState.signOutInProgress &&
-                        !appState.wipeInProgress
+                    appState.activeAccountRef != null && !appState.signOutInProgress && !appState.wipeInProgress
                 val unreadActionsAvailable = !searchOpen && !selectionMode && unreadOwnerAvailable
                 val otherScope = searchOpen || searchActive || showArchived || unreadOnly || selectedFolderId != null
-                val firstRunHelp = onFirstRunHelp.takeIf { controller.showsFirstRun(sourceList.isEmpty(), otherScope) }
+                val welcome = onWelcome.takeIf { controller.showsFirstRun(sourceList.isEmpty(), otherScope) }
+                val canRunWelcome = {
+                    !otherScope && chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
+                }
+                FirstRunTapEffect(appState, onWelcome, canRunWelcome, openNewMessageFlow) { newChatFlowLaunch = it }
                 key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen) {
                     val listEmpty = visibleItems.isEmpty()
                     val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
@@ -2122,11 +2121,9 @@ internal fun ChatsScreen(
                                     appState,
                                     onCreate = openNewMessageFlow,
                                     scrollState = emptyPageScroll,
-                                    onFirstRunHelp = firstRunHelp,
-                                    canShareInvite = {
-                                        chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
-                                    },
-                                ) { newChatFlowLaunch = NewMessageFlowLaunch(it) }
+                                    onWelcome = welcome?.let(accountSheets::welcomeActions),
+                                    canShareInvite = canRunWelcome,
+                                ) { newChatFlowLaunch = it }
                             visibleItems.isEmpty() && identifierResolution != IdentifierResolution.None ->
                                 controller.error
                                     ?.takeIf { loadFailurePlacement == LoadFailurePlacement.Inline }

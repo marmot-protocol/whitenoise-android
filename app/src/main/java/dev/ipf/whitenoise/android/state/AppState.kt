@@ -411,6 +411,7 @@ class WhiteNoiseAppState private constructor(
     internal val emojiSetLibrary = EmojiSetLibrary()
     internal val preferences =
         preferencesOverride ?: appContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+    internal val firstRunChats = FirstRunChats(preferences, appContext.takeIf { startPlatformServices })
     internal val contactPictureStore =
         ContactPictureStore(preferences, appContext.noBackupFilesDir.resolve("contact-pictures"))
             .also {
@@ -3661,8 +3662,7 @@ class WhiteNoiseAppState private constructor(
             startBootstrapRuntime()
             val refreshedAccounts = startupPerformance.stage(PerformancePhase.ACCOUNT_REFRESH, ::refreshAccountSnapshot)
             restoreStartupLocalState(refreshedAccounts)
-            // Resolve interrupted editor commits against MDK before any draft
-            // is reopened, and reclaim encrypted sources with no live session.
+            // Repair interrupted MDK commits and reclaim orphaned sources before drafts reopen.
             startupPerformance.stage(PerformancePhase.DRAFT_RECONCILIATION) {
                 messageDraftRepository.reconcileEditorState(editorSourceStore).onFailure {
                     appStateDebug(it) { "photo editor reconciliation deferred: ${it.readableMessage()}" }
@@ -3680,10 +3680,10 @@ class WhiteNoiseAppState private constructor(
                 completeStartupWithoutAccount()
             } else {
                 val target = targetAccount.label
+                firstRunChats.complete(target)
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
-                        // The callback is the local-ready boundary. The shell mounts before
-                        // profile/notification/push warmup and the cross-account unread fold.
+                        // Mount the shell on local activation, before profile, push, notification and unread warmup.
                         setActiveAccount(
                             label = target,
                             deferUnreadRefresh = true,
@@ -3720,6 +3720,7 @@ class WhiteNoiseAppState private constructor(
                 return@withAccountLifetime
             }
             activeAccountRef = null
+            firstRunChats.prepareWithoutAccount(this)
             preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
             notificationDelivery.localNotificationSettings = null
             pendingStartupUnreadRefresh = null
@@ -3775,13 +3776,6 @@ class WhiteNoiseAppState private constructor(
             throw error
         }
     }
-
-    private fun bootstrapFailureOutcome(error: Throwable): HostPerformanceOutcomeFfi =
-        when (error) {
-            is TimeoutCancellationException -> HostPerformanceOutcomeFfi.TIMEOUT
-            is CancellationException -> HostPerformanceOutcomeFfi.CANCELLED
-            else -> HostPerformanceOutcomeFfi.FAILURE
-        }
 
     private suspend fun openBootstrapRuntimeLocked(): AppMarmotRuntime =
         bootstrapRuntime.open(
@@ -3876,7 +3870,7 @@ class WhiteNoiseAppState private constructor(
     private suspend fun resumeCompletedBootstrap(): Boolean {
         if (!bootstrapCompleted) return false
         schedulePendingLocalGroupDeleteCleanup()
-        if (accounts.isNotEmpty() && activeAccountRef != null) phase = AppPhase.Ready
+        if (accounts.isNotEmpty() && activeAccountRef != null && firstRunChats.nickname == null) phase = AppPhase.Ready
         val receiverReady = awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())
         appStateDebug { "bootstrap resumed; notification receiver active=$receiverReady" }
         if (accounts.isEmpty()) phase = AppPhase.Onboarding
@@ -4004,9 +3998,13 @@ class WhiteNoiseAppState private constructor(
     /** Creates and contains a native identity before publishing it as the active Android account. */
     suspend fun createIdentity() = profileSignUp.createIdentityWithoutProfile()
 
-    /** Activates a newly created identity and invalidates older account-list reads atomically. */
+    /** Publishes the suggested first-run name as a new identity, then opens its Chats. */
+    internal fun startFirstRunSetup() = firstRunChats.connect(this, profileSignUp) { phase = AppPhase.Ready }
+
+    /** Activates a new identity atomically; only [firstRun] setup keeps install-only entry until Chats opens. */
     private suspend fun activateCreatedIdentity(
         summary: AccountSummaryFfi,
+        firstRun: Boolean,
         mayPublish: () -> Boolean,
     ) = accountSession.publishCreatedIdentity(summary.label) {
         if (!mayPublish()) throw CancellationException("Creating runtime was replaced")
@@ -4018,6 +4016,7 @@ class WhiteNoiseAppState private constructor(
             accounts = accountSummariesWithCreatedIdentity(accounts, summary)
         }
         activeAccountRef = summary.label
+        if (!firstRun) firstRunChats.complete()
         preferences.edit().putString(ACTIVE_ACCOUNT_KEY, summary.label).apply()
         notificationDelivery.localNotificationSettings = null
         reloadMediaAutoDownloadMatrix()
@@ -4596,6 +4595,7 @@ class WhiteNoiseAppState private constructor(
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
+            firstRunChats.complete(label)
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
             reloadMediaAutoDownloadMatrix()
@@ -5524,8 +5524,7 @@ class WhiteNoiseAppState private constructor(
             // Stop the local sink before a revoke/save, including a failed native update.
             DictationDiagnostics.setEnabled(false)
             DmCreationDiagnostics.setEnabled(false)
-            // setAuditLogSettings applies the switch to every live session in place via a recorder hot-swap
-            // (enable → live recorder, disable → flush + close); no session reopen or runtime restart.
+            // The recorder hot-swaps across live sessions without a runtime restart.
             updateAuditLogSettingsSerialized(
                 mutex = auditLogSettingsMutex,
                 cachedSettings = { auditLogSettings },

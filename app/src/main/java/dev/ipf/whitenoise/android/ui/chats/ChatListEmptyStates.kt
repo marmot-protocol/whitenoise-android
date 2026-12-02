@@ -1,15 +1,8 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,12 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.activeAccountInvite
@@ -33,14 +23,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isJoiningChats
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
-import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.devices.linkChatProgressText
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -81,37 +65,41 @@ internal fun ChatsController.showsFirstRun(
 internal fun EmptyChats(
     appState: WhiteNoiseAppState,
     onCreate: () -> Unit,
-    onFirstRunHelp: ((Boolean) -> Unit)? = null,
+    onWelcome: ((WelcomeAction) -> Unit)? = null,
     canShareInvite: () -> Boolean = { true },
     scrollState: ScrollState = rememberScrollState(),
-    onCreateOrigin: (Rect?) -> Unit = {},
+    onLaunch: (NewMessageFlowLaunch) -> Unit = {},
 ) {
     val links = appState.deviceLinkRequests
     val snapshot = appState.activeAccountRef?.let { links.snapshots[it] }
     val progress = snapshot?.chatProgress?.firstOrNull { it.onNewDevice && it.isJoiningChats() }
     val awaiting = rememberAwaitingChatCount(appState.activeAccountRef?.let { links.linkedAwaitingCount[it] })
     val arriving = progress != null || awaiting
-    if (onFirstRunHelp != null && !arriving) {
-        FirstRunEmptyChatsWithInvite(appState, onCreate, onCreateOrigin, onFirstRunHelp, canShareInvite, scrollState)
+    if (onWelcome != null && !arriving) {
+        val search = { origin: Rect? ->
+            launchWelcomeSearch(origin, onLaunch, onCreate)
+        }
+        WelcomeChatsWithInvite(appState, onWelcome, search, canShareInvite, scrollState)
     } else {
         EmptyChats(
             onCreate,
             progress = progress,
             arriving = arriving,
             scrollState = scrollState,
-            onCreateOrigin = onCreateOrigin,
+            onCreateOrigin = { onLaunch(NewMessageFlowLaunch(it)) },
         )
     }
 }
 
-/** Keep the chooser scoped to the current account and uncovered Chats surface while the QR is staged. */
+/**
+ * Names the profile in view and keeps its invite chooser scoped to that account and an uncovered Chats surface.
+ */
 @Suppress("FunctionNaming")
 @Composable
-private fun FirstRunEmptyChatsWithInvite(
+private fun WelcomeChatsWithInvite(
     appState: WhiteNoiseAppState,
-    onCreate: () -> Unit,
-    onCreateOrigin: (Rect?) -> Unit,
-    onHelp: (Boolean) -> Unit,
+    onWelcome: (WelcomeAction) -> Unit,
+    onSearch: (Rect?) -> Unit,
     canShareInvite: () -> Boolean,
     scrollState: ScrollState,
 ) {
@@ -123,87 +111,103 @@ private fun FirstRunEmptyChatsWithInvite(
     val currentCanShareInvite by rememberUpdatedState(canShareInvite)
     var shareJob by remember(accountRef, runtimeGeneration) { mutableStateOf<Job?>(null) }
 
-    fun isCurrent(): Boolean =
-        accountRef != null &&
-            appState.activeAccountRef == accountRef &&
-            appState.runtimeGeneration == runtimeGeneration &&
-            !appState.appLock.screenVisible &&
-            !appState.signOutInProgress &&
-            !appState.wipeInProgress &&
-            currentCanShareInvite()
+    /** True while the same account, runtime and share permission that composed this welcome still apply. */
+    fun isCurrent(): Boolean = welcomeIsCurrent(appState, accountRef, runtimeGeneration) && currentCanShareInvite()
 
     LaunchedEffect(canShareInvite()) {
         if (!currentCanShareInvite()) shareJob?.cancel()
     }
 
-    FirstRunEmptyChats(
-        onCreate = {
-            shareJob?.cancel()
-            onCreate()
-        },
-        onCreateOrigin = onCreateOrigin,
-        scrollState = scrollState,
-        onHelp = {
-            shareJob?.cancel()
-            onHelp(it)
-        },
-        onInvite = {
-            if (shareJob?.isActive != true && isCurrent()) {
+    /** Runs a welcome action; Invite shares at most once at a time and only while the welcome is current. */
+    fun run(
+        action: WelcomeAction,
+        origin: Rect?,
+    ) {
+        if (action != WelcomeAction.Invite) shareJob?.cancel()
+        when {
+            action == WelcomeAction.Search -> onSearch(origin)
+            action != WelcomeAction.Invite -> onWelcome(action)
+            shareJob?.isActive != true && isCurrent() ->
                 shareJob =
                     scope.launch {
                         appState.shareAppInvite(context, invite, "EMPTY_CHATS_INVITE_SHARE", ::isCurrent)
                     }
-            }
-        },
+        }
+    }
+
+    val created = accountRef != null && appState.firstRunChats.createdAccount == accountRef
+    WelcomeChats(
+        name = welcomeName(appState, created),
+        scrollState = scrollState,
+        created = created,
+        onAction = ::run,
     )
 }
 
-/** A new profile's first empty Chats view leads with an invite and keeps the measured New chat entry. */
+/** True while [accountRef] is still the active, unlocked account of [runtimeGeneration] and is not being removed. */
+private fun welcomeIsCurrent(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): Boolean =
+    accountRef != null &&
+        appState.activeAccountRef == accountRef &&
+        appState.runtimeGeneration == runtimeGeneration &&
+        !appState.appLock.screenVisible &&
+        !appState.signOutInProgress &&
+        !appState.wipeInProgress
+
+/** Runs the tap that created the account once its Chats is visible, even if a conversation has arrived. */
 @Suppress("FunctionNaming")
 @Composable
-internal fun FirstRunEmptyChats(
+internal fun FirstRunTapEffect(
+    appState: WhiteNoiseAppState,
+    onWelcome: ((WelcomeAction) -> Unit)?,
+    canReplay: () -> Boolean,
     onCreate: () -> Unit,
-    onCreateOrigin: (Rect?) -> Unit = {},
-    onHelp: (Boolean) -> Unit,
-    onInvite: () -> Unit,
-    scrollState: ScrollState = rememberScrollState(),
+    onLaunch: (NewMessageFlowLaunch) -> Unit,
 ) {
-    val (origin, create) =
-        rememberMeasuredControlClick {
-            onCreateOrigin(it)
-            onCreate()
-        }
-    Column(
-        modifier = Modifier.fillMaxWidth().whiteNoiseVerticalScroll(scrollState),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        WhiteNoiseCallout(
-            modifier =
-                Modifier
-                    .widthIn(max = WhiteNoiseSizes.StatePageMaxWidth)
-                    .padding(
-                        start = WhiteNoiseSpacing.CompactScreenMargin,
-                        top = WhiteNoiseSpacing.Related,
-                        end = WhiteNoiseSpacing.CompactScreenMargin,
-                        // Keep the final action above the Chats pencil in short windows.
-                        bottom = 72.dp,
-                    ),
-            title = stringResource(R.string.first_run_chats_title),
-            text = stringResource(R.string.first_run_chats_detail),
-            leading = {},
-        ) {
-            WhiteNoiseButton(onClick = onInvite, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.new_message_invite_friend))
-            }
-            WhiteNoiseOutlinedButton(onClick = create, modifier = Modifier.fillMaxWidth().then(origin)) {
-                Text(stringResource(R.string.first_run_new_chat))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-                TextButton(onClick = { onHelp(true) }) { Text(stringResource(R.string.chat_with_support)) }
-                TextButton(onClick = { onHelp(false) }) { Text(stringResource(R.string.learn_white_noise)) }
+    if (onWelcome == null) return
+    val accountRef = appState.activeAccountRef
+    val runtimeGeneration = appState.runtimeGeneration
+    val firstRun = appState.firstRunChats
+
+    fun ready(): Boolean =
+        accountRef == firstRun.createdAccount &&
+            (firstRun.pendingAction != null || firstRun.pendingProfile != null) &&
+            welcomeIsCurrent(appState, accountRef, runtimeGeneration) &&
+            canReplay()
+    LaunchedEffect(appState, accountRef, runtimeGeneration, ready()) {
+        if (ready()) {
+            firstRun.takePendingProfile()?.let(appState::presentNostrProfile)
+            val name = firstRun.takePendingAction()
+            when (val action = WelcomeAction.entries.firstOrNull { it.name == name }) {
+                WelcomeAction.Search -> launchWelcomeSearch(null, onLaunch, onCreate)
+                null -> Unit
+                else -> onWelcome(action)
             }
         }
     }
+}
+
+private fun launchWelcomeSearch(
+    origin: Rect?,
+    onLaunch: (NewMessageFlowLaunch) -> Unit,
+    onCreate: () -> Unit,
+) {
+    onLaunch(NewMessageFlowLaunch(origin, focusSearch = true))
+    onCreate()
+}
+
+/** The profile name others see; before the created account's profile is cached, the name setup published. */
+private fun welcomeName(
+    appState: WhiteNoiseAppState,
+    created: Boolean,
+): String? {
+    val id = appState.activeAccount?.accountIdHex ?: return null
+    return appState.contactDisplayNameCachedOrNull(id)
+        ?: appState.firstRunChats.createdName.takeIf { created }
+        ?: appState.accountDisplayNameCached(id)
 }
 
 /**

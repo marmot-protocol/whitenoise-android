@@ -21,9 +21,15 @@ name: signup-rotation
     element:
       id: "onboarding.sign_up.name"
     direction: DOWN
-- tapOn:
+- longPressOn:
     id: "onboarding.sign_up.name"
-- eraseText
+- runFlow:
+    when:
+      notVisible: "(?i)select all"
+    commands:
+      - tapOn: "More options"
+- tapOn: "(?i)select all"
+- eraseText: 1
 - inputText: "Maestro Offline Draft"
 - hideKeyboard
 - scrollUntilVisible:

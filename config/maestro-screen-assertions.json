@@ -2765,6 +2765,40 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunChatsScreen",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Sign in with an existing account"
+          },
+          "scope": "The first-run page for a prepared name greets it and shows Change name, Find people, Share your contact, Say hi to the White Noise team and Sign in with an existing account."
+        }
+      ],
+      "remaining": "Verify that showing the page and Sign in create nothing, that Share, the team, a saved name and a pasted or scanned contact create one account and open their destination, and exercise Retry after a failed creation."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunRenameDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Save"
+          },
+          "scope": "Change name opens the dialog with Save visible. Cancel dismisses it and the original greeting remains visible.",
+          "entry_assertion": {
+            "text": "Save"
+          },
+          "opened_by": {
+            "text": "Change name"
+          }
+        }
+      ],
+      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
       "symbol": "RetainedProfilesSheet",
       "bindings": [

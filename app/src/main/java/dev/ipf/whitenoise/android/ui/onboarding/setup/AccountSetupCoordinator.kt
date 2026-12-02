@@ -209,7 +209,8 @@ internal class AccountSetupCoordinator(
     suspend fun later() {
         close()
         app.refreshAccounts()
-        onPhaseChange(if (app.activeAccountRef == null) AppPhase.Onboarding else AppPhase.Ready)
+        val returnToOnboarding = app.activeAccountRef == null || app.firstRunChats.nickname != null
+        onPhaseChange(if (returnToOnboarding) AppPhase.Onboarding else AppPhase.Ready)
     }
 
     /** Invalidates callbacks before draining the old native reader and command. */

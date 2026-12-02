@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 
 /**
  * Hosts the Add Profile entry and secure Sign In. The caller retains [signingInState] while showing pairing.
+ * With [signInBackDismisses], Back from Sign In closes the entry instead of returning to its welcome page.
  */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
@@ -32,6 +33,7 @@ internal fun AddAccountSheetContent(
     amberSignInStage: Int? = null,
     onBack: () -> Unit = {},
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
+    signInBackDismisses: Boolean = false,
     signingInState: MutableState<Boolean> =
         remember {
             val action = inFlightAction
@@ -60,7 +62,7 @@ internal fun AddAccountSheetContent(
                     field.replaceText("")
                     onIdentityChange("")
                     onErrorChange(null)
-                    signingIn = false
+                    if (signInBackDismisses) onBack() else signingIn = false
                 }
             },
             onSignIn = onImport,

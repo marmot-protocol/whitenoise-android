@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.maestro
 
 import androidx.compose.runtime.Composable
+import dev.ipf.whitenoise.android.ui.onboarding.FirstRunChatsScreen
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingScreen
 import dev.ipf.whitenoise.android.ui.profile.AddIdentitySheet
 import dev.ipf.whitenoise.android.ui.profile.ProfileQrSheet
@@ -20,6 +21,8 @@ internal fun MaestroEntryPresentation(fixture: MaestroPresentationFixture) {
                 review = null,
                 onDismiss = { fixture.finish("dismiss") },
             )
+        fixture.scenario == "surface-onboarding-first-run-chats" ->
+            FirstRunChatsScreen(fixture.appState, "Apricot Heron")
         fixture.scenario.startsWith("surface-onboarding-") ->
             OnboardingScreen(fixture.appState, hasActiveNetwork = { false })
         fixture.scenario.startsWith("surface-addprofile-") ->

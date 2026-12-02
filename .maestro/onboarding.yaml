@@ -1,5 +1,5 @@
 appId: dev.ipf.whitenoise.android.dev
-name: Welcome, sign in, and return
+name: First-run welcome, sign in, and return
 ---
 # The offline runner verifies a fresh data reset before starting this driver.
 - stopApp
@@ -8,19 +8,15 @@ name: Welcome, sign in, and return
     clearState: false
     permissions:
       all: deny
-# Back closes this known optional sheet and records declined sharing choices.
-- runFlow:
-    when:
-      visible: "Help improve White Noise"
-    commands:
-      - back
-- assertVisible: "Sign up"
-- assertVisible: "Sign in"
-- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Share your contact"
+    timeout: 30000
+- tapOn:
+    text: "Sign in with an existing account"
+    enabled: true
 - assertVisible: "Private key"
-- assertNotVisible: "Sign up"
 - back
-- assertVisible: "Sign up"
-- assertVisible: "Sign in"
+- assertVisible: "Share your contact"
+- assertVisible: "Sign in with an existing account"
 - assertNotVisible: "Private key"
-- takeScreenshot: welcome-returned
+- takeScreenshot: first-run-chats-returned

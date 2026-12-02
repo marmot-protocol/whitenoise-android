@@ -1,31 +1,36 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.net.Uri
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.FirstRunChats
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.conversation.topBarTestAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,8 +47,124 @@ class ChatListFirstRunInviteTest {
 
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    /** A queued action waits for ownership before it can run on Chats. */
     @Test
-    fun firstRunInviteSharesDownloadCardAndNewChatRetainsMeasuredOrigin() {
+    fun welcomeRunsAQueuedActionOnlyOnceTheCreatedAccountOpens() {
+        val appState = topBarTestAppState(composeRule.activity.applicationContext, "first-run", "ab".repeat(32))
+        val opened = mutableListOf<WelcomeAction>()
+        // A row tapped on first launch before the account existed waits for the account setup created.
+        appState.firstRunChats.queue(WelcomeAction.ShareProfile.name)
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                FirstRunTapEffect(appState, { opened.add(it) }, { true }, {}, {})
+                EmptyChats(appState = appState, onCreate = {}, onWelcome = { opened.add(it) })
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(emptyList<WelcomeAction>(), opened)
+            assertEquals(WelcomeAction.ShareProfile.name, appState.firstRunChats.pendingAction)
+        }
+
+        runBlocking { appState.firstRunChats.recordCreated("first-run", "Apricot Heron") }
+        composeRule.runOnIdle {
+            assertEquals(listOf(WelcomeAction.ShareProfile), opened)
+            assertNull(appState.firstRunChats.pendingAction)
+        }
+        composeRule.onNodeWithText("Your account is ready").assertExists()
+        composeRule.onNodeWithText("Apricot Heron", substring = true).assertExists()
+    }
+
+    /** A populated list still opens the saved contact when the restored account's Chats becomes available. */
+    @Test
+    fun coldStartOpensTheSavedContactEvenWhenAChatHasArrived() {
+        val context = composeRule.activity.applicationContext
+        val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+        val created = AccountSummaryFfi("first-run", "ab".repeat(32), true, false, false, true, false)
+        val contact = "npub1friend"
+        val contactHex = "cd".repeat(32)
+        val group = "ef".repeat(32)
+        val chatTitle = "An incoming conversation"
+        saveInterruptedSetup(preferences, created.label, contact)
+        val fixture =
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(created),
+                initialActiveAccountRef = null,
+                chatListRows = listOf(chatRow(group).copy(title = chatTitle)),
+                emitStartupNotification = false,
+                accountIdHexResolver = { reference -> contactHex.takeIf { reference == contact } },
+            )
+        try {
+            runBlocking { fixture.bootstrap() }
+            val app = fixture.appState
+            assertEquals(AppPhase.Ready, app.phase)
+            assertEquals(created.label, app.activeAccountRef)
+            assertEquals(contact, preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+            val profile = app.npub(contactHex)
+            val controller = ChatsController(app)
+            try {
+                assertEquals(group, controller.items.single().id)
+                app.attachChatsController(controller)
+                val chatsActive = mutableStateOf(false)
+                renderChats(app, controller) { chatsActive.value }
+                composeRule.onNodeWithText(chatTitle).assertIsDisplayed()
+                composeRule.runOnIdle {
+                    assertNull(app.pendingProfileNpub)
+                    assertEquals(contact, preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+                    chatsActive.value = true
+                }
+                composeRule.runOnIdle {
+                    assertEquals(profile, app.pendingProfileNpub)
+                    assertNull(app.firstRunChats.pendingProfile)
+                    assertNull(preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+                }
+            } finally {
+                app.attachChatsController(null)
+                controller.onCleared()
+            }
+        } finally {
+            fixture.close()
+        }
+    }
+
+    private fun renderChats(
+        app: WhiteNoiseAppState,
+        controller: ChatsController,
+        chatsActive: () -> Boolean,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                ChatsScreen(
+                    app,
+                    controller,
+                    onOpenSettings = {},
+                    onOpenGroup = { _, _, _, _ -> },
+                    onWelcome = {},
+                    chatsActive = chatsActive,
+                )
+            }
+        }
+    }
+
+    private fun saveInterruptedSetup(
+        preferences: SharedPreferences,
+        account: String,
+        contact: String,
+    ) {
+        assertTrue(
+            preferences
+                .edit()
+                .putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, account)
+                .putString(FirstRunChats.NICKNAME, "Cedar Wren")
+                .putString(FirstRunChats.CREATED, account)
+                .putString(FirstRunChats.CREATED_NAME, "Cedar Wren")
+                .putString(FirstRunChats.PENDING_PROFILE, contact)
+                .commit(),
+        )
+    }
+
+    @Test
+    fun welcomeRowsInviteOpenAndSearchFocusesOnce() {
         val activity = composeRule.activity
         val sharePackage = "test.invite.target"
         shadowOf(activity.packageManager).addResolveInfoForIntent(
@@ -59,14 +180,16 @@ class ChatListFirstRunInviteTest {
             },
         )
         val appState = topBarTestAppState(activity.applicationContext, "first-run", "ab".repeat(32))
-        val newChat = mutableListOf<String>()
+        val opened = mutableListOf<WelcomeAction>()
+        var searches = 0
+        var launch: NewMessageFlowLaunch? = null
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 EmptyChats(
                     appState = appState,
-                    onCreate = { newChat.add("open") },
-                    onFirstRunHelp = {},
-                    onCreateOrigin = { if (it != null) newChat.add("origin") },
+                    onCreate = { searches++ },
+                    onWelcome = { opened.add(it) },
+                    onLaunch = { launch = it },
                 )
             }
         }
@@ -82,50 +205,20 @@ class ChatListFirstRunInviteTest {
         assertEquals(activity.getString(R.string.invite_message), send.getStringExtra(Intent.EXTRA_TEXT))
         assertNotNull(send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
 
-        composeRule.onNodeWithText(activity.getString(R.string.first_run_new_chat)).performClick()
-        composeRule.runOnIdle { assertEquals(listOf("origin", "open"), newChat) }
-    }
+        listOf(R.string.first_run_share_profile, R.string.first_run_edit_profile, R.string.first_run_connect_agent)
+            .forEach { composeRule.onNodeWithText(activity.getString(it)).performClick() }
+        composeRule.runOnIdle {
+            val rows = listOf(WelcomeAction.ShareProfile, WelcomeAction.EditProfile, WelcomeAction.ConnectAgent)
+            assertEquals(rows, opened)
+        }
 
-    @Test fun firstRunHelpLight() = captureFirstRunChats("light")
-
-    @Test fun firstRunHelpAmoled() = captureFirstRunChats("amoled", amoled = true)
-
-    @Test fun firstRunHelpLargeRtl() = captureFirstRunChats("rtl_large_font", largeRtl = true)
-
-    private fun captureFirstRunChats(
-        name: String,
-        amoled: Boolean = false,
-        largeRtl: Boolean = false,
-    ) {
-        val activity = composeRule.activity
-        val state = ChatRowPortFixtures.state(activity.applicationContext)
-        val boxedBoolean = Boolean::class.javaObjectType
-        state.javaClass
-            .getDeclaredMethod("updateConnectivitySignals", boxedBoolean, boxedBoolean, boxedBoolean)
-            .apply { isAccessible = true }
-            .invoke(state, true, true, true)
-        val controller = leftScopeController(state, emptyList())
-        try {
-            composeRule.setContent {
-                val density = LocalDensity.current
-                CompositionLocalProvider(
-                    LocalDensity provides if (largeRtl) Density(density.density, 2f) else density,
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    WhiteNoiseTheme(darkTheme = amoled, amoled = amoled) {
-                        ChatsScreen(state, controller, {}, { _, _, _, _ -> }, onFirstRunHelp = {})
-                    }
-                }
-            }
-            composeRule.onNodeWithText(activity.getString(R.string.first_run_chats_title)).assertIsDisplayed()
-            composeRule.onNodeWithTag("chats.switchProfile").assertIsDisplayed()
-            val searchLabel = activity.getString(R.string.chat_list_search_open)
-            composeRule.onNodeWithContentDescription(searchLabel).assertIsDisplayed()
-            composeRule.onNodeWithContentDescription(activity.getString(R.string.new_message)).assertIsDisplayed()
-            composeRule.onRoot().captureRoboImage("src/test/snapshots/empty_chats_first_run_help_$name.png")
-        } finally {
-            controller.onCleared()
-            state.mutationsScope.cancel()
+        composeRule.onNodeWithTag("welcome.search").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, searches)
+            val focus = requireNotNull(launch).searchFocus
+            assertTrue(focus.take())
+            // The rebuilt search field after Back or scrolling does not take focus again.
+            assertFalse(focus.take())
         }
     }
 }

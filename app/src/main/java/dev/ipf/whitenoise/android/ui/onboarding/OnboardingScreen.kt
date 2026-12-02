@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,59 @@ internal const val ONBOARDING_OFFLINE_NOTICE_TAG = "onboarding-offline-notice"
 // stretching full-bleed (per the `adaptive` skill's max-content-width guidance).
 internal val OnboardingMaxContentWidth = 520.dp
 
+/** Shows first-run Chats for a prepared nickname, or Welcome for a personal invite that has not started setup. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun OnboardingRoute(
+    appState: WhiteNoiseAppState,
+    openedFromPersonalInvite: Boolean,
+    onSetupCancelled: () -> Unit,
+) {
+    val firstRun = appState.firstRunChats
+    // Once shown, first-run Chats keeps its own pages, including a Sign In page opened from it.
+    var shownFirstRun by rememberSaveable { mutableStateOf(false) }
+    val nickname =
+        firstRunNicknameForEntry(
+            nickname = firstRun.nickname,
+            setupStarted = firstRun.started || shownFirstRun,
+            openedFromPersonalInvite = openedFromPersonalInvite,
+        )
+    if (nickname == null) {
+        OnboardingScreen(appState, onSetupCancelled = onSetupCancelled)
+    } else {
+        SideEffect { shownFirstRun = true }
+        FirstRunChatsScreen(appState, nickname)
+    }
+}
+
+/**
+ * First-run Chats opens whenever a nickname is prepared, since showing it creates nothing. A personal invite that has
+ * not started setup opens Welcome instead, which carries the invite through account setup or sign-in.
+ */
+internal fun firstRunNicknameForEntry(
+    nickname: String?,
+    setupStarted: Boolean,
+    openedFromPersonalInvite: Boolean,
+): String? = nickname.takeIf { setupStarted || !openedFromPersonalInvite }
+
+/** Shows the app-owned profile sign-up form; Back cancels setup and dismisses an unsubmitted form. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ForegroundProfileSignUp(
+    appState: WhiteNoiseAppState,
+    onSetupCancelled: () -> Unit,
+) {
+    SignUpScreen(
+        controller = checkNotNull(appState.profileSignUpForPresentation),
+        hasActiveNetwork = appState::hasActiveNetwork,
+        randomName = appState::randomProfilePseudonym,
+        onBack = {
+            onSetupCancelled()
+            appState.dismissProfileSignUp()
+        },
+    )
+}
+
 /** Owns sign-in actions and observes entry only when sharing permission already exists. */
 @Composable
 @Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod") // Owns the short-lived sign-in state machine.
@@ -43,6 +98,7 @@ internal fun OnboardingScreen(
     appState: WhiteNoiseAppState,
     hasActiveNetwork: () -> Boolean = appState::hasActiveNetwork,
     onSetupCancelled: () -> Unit = {},
+    onBackFromSignIn: (() -> Unit)? = null,
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.ONBOARDING)
@@ -52,7 +108,7 @@ internal fun OnboardingScreen(
     val identity = keyField.text.toString()
     var inFlightAction by remember { mutableStateOf(OnboardingAction.Idle) }
     var remoteSigner by remember { mutableStateOf<RemoteSignerEntry?>(null) }
-    val signingInState = remember { mutableStateOf(false) }
+    val signingInState = remember { mutableStateOf(onBackFromSignIn != null) }
     var importErrorRes by remember { mutableStateOf<Int?>(null) }
     var recoveryConsentVisible by remember { mutableStateOf(false) }
     // The key an acknowledged recovery already ran for, cleared as soon as the
@@ -179,7 +235,10 @@ internal fun OnboardingScreen(
         identity = identity,
         signInField = signInField,
         signingInState = signingInState,
-        onSignInCancelled = onSetupCancelled,
+        onSignInCancelled = {
+            onSetupCancelled()
+            onBackFromSignIn?.invoke()
+        },
         creatingIdentity = false,
         signingInBusy = inFlightAction == OnboardingAction.Importing,
         importErrorRes = importErrorRes,

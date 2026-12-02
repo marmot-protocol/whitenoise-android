@@ -10,21 +10,26 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpController
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpOwner
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
+import dev.ipf.whitenoise.android.ui.onboarding.profileMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
  * Binds the process-owned profile form to native account creation and publication.
  * Private account activation, privacy configuration and phase mutation stay owned by AppState.
  */
+@Suppress("TooManyFunctions") // These routes share one native identity qualification and lifetime owner.
 internal class AppProfileSignUp(
     private val appState: WhiteNoiseAppState,
-    private val activateCreatedIdentity: suspend (AccountSummaryFfi, () -> Boolean) -> Unit,
+    private val activateCreatedIdentity: suspend (AccountSummaryFfi, Boolean, () -> Boolean) -> Unit,
     private val configurePrivacyRuntime: suspend () -> Unit,
     private val warmProfile: (String) -> Unit,
     private val markReady: () -> Unit,
 ) {
     private val directIdentityQualification = IdentityPolicyQualification()
+    private val firstRunIdentityQualification = IdentityPolicyQualification()
     private val profileIdentityCoordinator = SignUpIdentityCoordinator()
 
     private data class CreatingRuntime(
@@ -66,13 +71,16 @@ internal class AppProfileSignUp(
         }
     }
 
-    private suspend fun qualifyOwnedIdentity(summary: AccountSummaryFfi) =
-        appState.withAccountLifetime {
-            if (!ownsCreatingRuntime(summary)) {
-                throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
-            }
-            appState.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
+    private suspend fun qualifyOwnedIdentity(
+        summary: AccountSummaryFfi,
+        firstRunNickname: String? = null,
+    ) = appState.withAccountLifetime {
+        if (!ownsCreatingRuntime(summary)) {
+            throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
         }
+        if (firstRunNickname != null) appState.firstRunChats.recordCreated(summary.label, firstRunNickname)
+        appState.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
+    }
 
     /** Accepted native receipt survives recreation; only this adapter can replace it. */
     var pending by mutableStateOf<SignUpController?>(null)
@@ -160,7 +168,7 @@ internal class AppProfileSignUp(
                         if (!appState.accountSession.handoff.isCurrent(requestedSelection)) {
                             throw kotlinx.coroutines.CancellationException("Identity creation superseded")
                         }
-                        activateCreatedIdentity(summary) { ownsCreatingRuntime(summary) }
+                        activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
                     },
                 )
             markReady()
@@ -175,6 +183,25 @@ internal class AppProfileSignUp(
 
     /** The account whose last setup wait expired; its next wait first resumes MDK's stalled setup. */
     private var stalledSetupAccount: String? = null
+
+    /** Uses the same native setup boundary as sign-up, without opening the profile form. */
+    suspend fun createFirstRunIdentity(nickname: String) {
+        val selection = appState.accountSession.handoff.capture()
+        val owner = SignUpOwner(appState.runtimeGeneration, null, selection)
+        val profile = SignUpProfileDraft(name = nickname, about = "").profileMetadata(picture = null)
+        val summary =
+            firstRunIdentityQualification.createQualifyAndAccept(
+                create = { createOwnedIdentity(owner, profile) },
+                qualify = { account -> qualifyOwnedIdentity(account, nickname) },
+                accept = { account ->
+                    if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
+                        throw CancellationException("Identity creation superseded")
+                    }
+                    activateCreatedIdentity(account, true) { ownsCreatingRuntime(account) }
+                },
+            )
+        launchIdentityPostCreateWarmup(summary)
+    }
 
     /** How long the profile stage waits for relay setup before offering Retry; tests shorten it. */
     internal var setupWaitTimeoutMillis = ACCOUNT_NETWORK_READY_TIMEOUT_MILLIS
@@ -225,7 +252,7 @@ internal class AppProfileSignUp(
                     appState.activeAccountRef == creationOwner.accountRef &&
                     appState.accountSession.handoff.isCurrent(creationOwner.selection)
             if (ownsSource && ownsCreatingRuntime(summary) && ownerAvailable()) {
-                activateCreatedIdentity(summary) { ownsCreatingRuntime(summary) }
+                activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
                 SignUpIdentityReconciliation(receiptHandled = true, activated = true)
             } else {
                 appState.refreshAccounts()

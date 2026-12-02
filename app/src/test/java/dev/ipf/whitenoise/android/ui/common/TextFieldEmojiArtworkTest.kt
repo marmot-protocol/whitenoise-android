@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -20,8 +21,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -90,6 +93,19 @@ class TextFieldEmojiArtworkTest {
         assertEquals(VerbatimTtsAnnotation("party"), spoken.getTtsAnnotations(5, 12).single().item)
         assertEquals("Work :party:", state.text.toString())
         assertArtworkVisible()
+    }
+
+    /** Android's text menu must be able to query the platform clipboard when selecting text. */
+    @Test
+    fun emojiFieldClipboardExposesThePlatformManager() {
+        composeRule.setContent {
+            val platform = LocalClipboard.current.nativeClipboardManager
+            CompositionLocalProvider(emojiFieldClipboard(enabled = true)) {
+                val wrapped = LocalClipboard.current
+                SideEffect { assertSame(platform, wrapped.nativeClipboardManager) }
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     @Test

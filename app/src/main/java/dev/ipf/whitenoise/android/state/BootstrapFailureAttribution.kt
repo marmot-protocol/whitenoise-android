@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 
 /** Stable native-start stages that may be included in privacy-safe support reports. */
 internal enum class BootstrapStage {
@@ -28,3 +30,11 @@ internal fun <T> Result<T>.getOrThrowAtStartupStage(stage: BootstrapStage): T =
             throw BootstrapStageFailure(stage, failure)
         },
     )
+
+/** Maps a bootstrap failure to its host performance outcome: timeout, cancellation or failure. */
+internal fun bootstrapFailureOutcome(error: Throwable): HostPerformanceOutcomeFfi =
+    when (error) {
+        is TimeoutCancellationException -> HostPerformanceOutcomeFfi.TIMEOUT
+        is CancellationException -> HostPerformanceOutcomeFfi.CANCELLED
+        else -> HostPerformanceOutcomeFfi.FAILURE
+    }

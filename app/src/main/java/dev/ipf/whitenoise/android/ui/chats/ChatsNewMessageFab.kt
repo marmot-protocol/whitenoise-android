@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageSearchFocus
 import dev.ipf.whitenoise.android.ui.common.ControlMorphSurface
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
@@ -73,10 +74,15 @@ internal fun chatsFabNeedsRelays(lists: AccountRelayListsFfi?): Boolean {
     return relayState == SupportRelayState.Missing
 }
 
+/** How New Message opens: its motion source, and whether its search field takes focus as it opens. */
 internal data class NewMessageFlowLaunch(
     val origin: Rect?,
     val pen: MeasuredPenDialogMotion? = null,
-)
+    val focusSearch: Boolean = false,
+) {
+    /** Focuses the search field once per launch, not again when the field is rebuilt after Back or scrolling. */
+    val searchFocus = NewMessageSearchFocus(focusSearch)
+}
 
 /**
  * The FAB opens New Message or receiving-relay recovery using their existing owners. Ctrl+N takes the same New

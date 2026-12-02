@@ -12,7 +12,6 @@
 # separate run, so a newly added capture fails while its golden is missing.
 
 *ScreenshotTest
-*.ChatListFirstRunInviteTest
 
 *.ConversationReverseDragSelectionTest.topEdgeHoldFromNewestRevealsOlderRowsAndExtendsSelection
 *.ConversationReverseDragSelectionTest.bottomEdgeHoldFromMiddleRevealsNewerRowsAndReversesAcrossAnchor

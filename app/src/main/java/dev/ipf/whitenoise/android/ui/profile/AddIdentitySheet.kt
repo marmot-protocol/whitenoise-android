@@ -37,6 +37,7 @@ internal fun AddIdentitySheet(
     appState: WhiteNoiseAppState,
     origin: Rect? = null,
     sourceContour: SettingsContour? = null,
+    startSigningIn: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     WindowSecureFlag()
@@ -64,7 +65,7 @@ internal fun AddIdentitySheet(
     var removalRef by remember(session, identity) { mutableStateOf<String?>(null) }
     val amberSignerAvailable = remember(appState) { appState.isAmberSignerInstalled() }
     var remoteSigner by remember(session) { mutableStateOf<RemoteSignerEntry?>(null) }
-    val signingInState = remember(session) { mutableStateOf(false) }
+    val signingInState = remember(session) { mutableStateOf(startSigningIn) }
     DisposableEffect(session) { onDispose { session.dispose() } }
     LaunchedEffect(
         appState.activeAccountRef,
@@ -166,6 +167,7 @@ internal fun AddIdentitySheet(
         }
         AddAccountSheetContent(
             signingInState = signingInState,
+            signInBackDismisses = startSigningIn,
             amberSignerAvailable = amberSignerAvailable,
             inFlightAction = session.action,
             identity =

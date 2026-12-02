@@ -306,6 +306,8 @@ class StalenessGuardCoverageTest {
                 "AppState.kt:retryPushStorageRecovery" to "single-flight push storage recovery command",
                 // Existing settings snapshot refresh is outside the audited stale-counter migration inventory.
                 "AppState.kt:refreshSecurityPrivacySettings" to "pre-existing settings snapshot path",
+                // Account generation and selection are rechecked under the lifetime before first-run publication.
+                "AppState.kt:completeStartupWithoutAccount" to "account-lifetime-owned startup route selection",
                 // Setter completions are authoritative engine commands; every accepted toggle must apply.
                 "NotificationDeliveryController.kt:setLocalNotificationsEnabled" to
                     "authoritative settings command result",

@@ -62,7 +62,7 @@ class AttachmentPolicyStartupOrderingTest {
         assertOrdered(qualify, "ownsCreatingRuntime(summary)", "enforceAppOwnedAttachmentAcquisitionPolicy")
         val direct = adapter.functionBody("createIdentityWithoutProfile")
         assertOrdered(direct, "createOwnedIdentity(", "qualifyOwnedIdentity(account)")
-        assertOrdered(direct, "qualifyOwnedIdentity(account)", "activateCreatedIdentity(summary)")
+        assertOrdered(direct, "qualifyOwnedIdentity(account)", "activateCreatedIdentity(summary, false)")
 
         val profileSignUp = source("AppProfileSignUp.kt").readText().functionBody("begin")
         assertTrue(profileSignUp.contains("createOwnedIdentity("))
