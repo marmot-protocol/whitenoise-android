@@ -199,7 +199,11 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         publishAcceptedSend()
         assertNewestClearsCapsule()
         composeRule.runOnIdle {
-            assertEquals("-1", list.layoutInfo.visibleItemsInfo.first { it.index == 0 }.key)
+            val newest =
+                list.layoutInfo.visibleItemsInfo
+                    .first { it.index == 0 }
+                    .key
+            assertEquals("-1", newest)
             assertEquals(0, list.firstVisibleItemScrollOffset)
         }
     }
@@ -253,7 +257,11 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         composeRule.mainClock.autoAdvance = true
         assertNewestClearsCapsule()
         composeRule.runOnIdle {
-            assertEquals("-1", list.layoutInfo.visibleItemsInfo.first { it.index == list.firstVisibleItemIndex }.key)
+            val first =
+                list.layoutInfo.visibleItemsInfo
+                    .first { it.index == list.firstVisibleItemIndex }
+                    .key
+            assertEquals("-1", first)
             assertTrue(scrollCoordinator.isFollowingTail)
         }
     }
@@ -289,7 +297,11 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         publishAcceptedSend()
         composeRule.runOnIdle {
             assertFalse(scrollCoordinator.isFollowingTail)
-            assertEquals("0", list.layoutInfo.visibleItemsInfo.first { it.index == list.firstVisibleItemIndex }.key)
+            val first =
+                list.layoutInfo.visibleItemsInfo
+                    .first { it.index == list.firstVisibleItemIndex }
+                    .key
+            assertEquals("0", first)
         }
     }
 
@@ -308,7 +320,10 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         composeRule.mainClock.advanceTimeByFrame()
     }
 
-    private fun captureTail(variant: String, largeRtl: Boolean = false) {
+    private fun captureTail(
+        variant: String,
+        largeRtl: Boolean = false,
+    ) {
         capsuleHeight.intValue = if (largeRtl) 88 else 48
         panelHeight.intValue = if (largeRtl) 220 else 0
         mount(largeRtl)

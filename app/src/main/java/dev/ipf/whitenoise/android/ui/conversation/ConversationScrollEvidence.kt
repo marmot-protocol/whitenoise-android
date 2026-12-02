@@ -1,12 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import dev.ipf.whitenoise.android.state.ConversationController
 
 /** One measured lazy-list item in a conversation viewport evidence snapshot. */
 internal data class ConversationVisibleItemEvidence(
@@ -34,46 +29,6 @@ internal data class ConversationViewportEvidence(
     val canScrollBackward: Boolean,
     val visibleItems: List<ConversationVisibleItemEvidence>,
 )
-
-/** Streams viewport evidence to the scroll evidence sink while one is attached. */
-@Composable
-@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
-internal fun ConversationTimelineViewport.ConversationViewportEvidenceEffect(
-    listState: LazyListState,
-    controller: ConversationController,
-    scrollEvidenceSink: ConversationScrollEvidenceSink?,
-    scrollCoordinator: ConversationScrollCoordinator,
-    currentScrollAnchor: () -> ConversationScrollAnchor,
-) {
-    val viewportCaptureRevision = scrollEvidenceSink?.viewportCaptureRevision?.value ?: 0L
-    val accountRef = controller.boundAccountRef
-    LaunchedEffect(listState, controller, scrollEvidenceSink, viewportCaptureRevision) {
-        val sink = scrollEvidenceSink ?: return@LaunchedEffect
-        snapshotFlow {
-            val layoutInfo = readingLayoutInfo()
-            ConversationViewportEvidence(
-                captureRevision = viewportCaptureRevision,
-                accountRef = accountRef,
-                mode = scrollCoordinator.mode,
-                anchor = currentScrollAnchor(),
-                viewportStartOffsetPx = layoutInfo.viewportStartOffset,
-                viewportEndOffsetPx = layoutInfo.viewportEndOffset,
-                viewportHeightPx = layoutInfo.viewportSize.height,
-                canScrollForward = listState.canScrollForward,
-                canScrollBackward = listState.canScrollBackward,
-                visibleItems =
-                    layoutInfo.visibleItemsInfo.map { visible ->
-                        ConversationVisibleItemEvidence(
-                            index = visible.index,
-                            key = visible.key.toString(),
-                            offsetPx = visible.offset,
-                            sizePx = visible.size,
-                        )
-                    },
-            )
-        }.collect(sink::onViewport)
-    }
-}
 
 /** A write requested through the conversation's sole lazy-list writer. */
 internal data class ConversationScrollWriteEvidence(

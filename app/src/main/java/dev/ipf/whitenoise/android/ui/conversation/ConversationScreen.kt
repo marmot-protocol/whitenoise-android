@@ -92,10 +92,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.ErrorPresentation
-import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
-import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
@@ -112,7 +110,6 @@ import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerforma
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
@@ -196,9 +193,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.locationGrantAllowsShari
 import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
-import dev.ipf.whitenoise.android.ui.group.MuteDurationHost
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
-import dev.ipf.whitenoise.android.ui.group.rememberConversationMuteControl
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
@@ -841,13 +836,39 @@ internal fun ConversationScreen(
     }
     readAloudFollow.speechBoundsEffect(timelineViewport)
 
-    timelineViewport.ConversationViewportEvidenceEffect(
-        listState = listState,
-        controller = controller,
-        scrollEvidenceSink = scrollEvidenceSink,
-        scrollCoordinator = scrollCoordinator,
-        currentScrollAnchor = ::currentScrollAnchor,
-    )
+    val viewportCaptureRevision = scrollEvidenceSink?.viewportCaptureRevision?.value ?: 0L
+
+    /** Streams viewport evidence to the scroll evidence sink while one is attached. */
+    @Composable
+    fun viewportEvidenceEffect() {
+        LaunchedEffect(listState, controller, scrollEvidenceSink, viewportCaptureRevision) {
+            val sink = scrollEvidenceSink ?: return@LaunchedEffect
+            snapshotFlow {
+                val layoutInfo = timelineViewport.readingLayoutInfo()
+                ConversationViewportEvidence(
+                    captureRevision = viewportCaptureRevision,
+                    accountRef = conversationAccountRef,
+                    mode = scrollCoordinator.mode,
+                    anchor = currentScrollAnchor(),
+                    viewportStartOffsetPx = layoutInfo.viewportStartOffset,
+                    viewportEndOffsetPx = layoutInfo.viewportEndOffset,
+                    viewportHeightPx = layoutInfo.viewportSize.height,
+                    canScrollForward = listState.canScrollForward,
+                    canScrollBackward = listState.canScrollBackward,
+                    visibleItems =
+                        layoutInfo.visibleItemsInfo.map { visible ->
+                            ConversationVisibleItemEvidence(
+                                index = visible.index,
+                                key = visible.key.toString(),
+                                offsetPx = visible.offset,
+                                sizePx = visible.size,
+                            )
+                        },
+                )
+            }.collect(sink::onViewport)
+        }
+    }
+    viewportEvidenceEffect()
 
     messageDragSelection.messageDragSelectionEffects(orderedTimelineIds, selectableTimelineIds)
     val invalidVisibleMessageIds =
@@ -2550,39 +2571,7 @@ internal fun ConversationScreen(
             navigationState.openSearchSession(scrollCoordinator.bookmark(currentScrollAnchor()), controller.timeline)
         }
     val headerShortcuts = appState.headerShortcutPreferences.shortcuts
-    // Mute and Read aloud write through the active account, so like chat details they stay hidden while a
-    // notification-routed open is still waiting for its account switch.
-    val headerSettingsOwner = controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)
-    // Read aloud mirrors the chat details auto-read choice and stays hidden without a usable speech engine.
-    val headerReadAloudOn =
-        if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts && appState.ttsHasUsableEngine) {
-            val autoRead by appState.ttsAutoReadPreferences.state.collectAsState()
-            controller.boundAccountRef?.let {
-                resolveConversationAutoRead(
-                    autoRead.globalDefaultEnabled,
-                    appState.ttsAutoReadPreferences.overrideFor(it, controller.group.groupIdHex),
-                )
-            }
-        } else {
-            null
-        }
-
-    // The account can switch between composition and the tap, so the write rechecks the owner.
-    fun toggleHeaderReadAloud(on: Boolean?) {
-        if (!controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)) return
-        appState.setConversationAutoReadOverride(
-            controller.group.groupIdHex,
-            if (on == true) TtsAutoReadOverride.OFF else TtsAutoReadOverride.ON,
-        )
-    }
-    // The mute state read runs only when the person put Mute/unmute in the header.
-    val headerMuteControl =
-        if (headerSettingsOwner && HeaderShortcut.MuteUnmute in headerShortcuts) {
-            rememberConversationMuteControl(appState, controller)
-        } else {
-            null
-        }
-    headerMuteControl?.let { MuteDurationHost(it) }
+    val headerAccountActions = rememberConversationHeaderAccountActions(appState, controller, headerShortcuts)
     // The composer and long-message reader share a draft, including while chat settings covers it.
     val draftAccountRef = controller.boundAccountRef
 
@@ -2826,7 +2815,7 @@ internal fun ConversationScreen(
 
                 override fun updateSearch(transform: SearchStateUpdate) = updateConversationSearch(transform)
 
-                override fun toggleReadAloud(on: Boolean?) = toggleHeaderReadAloud(on)
+                override fun toggleReadAloud(on: Boolean?) = toggleHeaderReadAloud(appState, controller, on)
 
                 override fun reviewAgentItem(messageId: String) = messageNavigator.scrollToSearchMatch(messageId)
             },
@@ -2936,9 +2925,9 @@ internal fun ConversationScreen(
             searchControls = searchControls,
             closeSearch = messageNavigator::closeSearch,
             shortcuts = headerShortcuts,
-            muteControl = headerMuteControl,
+            muteControl = headerAccountActions.muteControl,
             openSearch = openConversationSearch,
-            readAloudOn = headerReadAloudOn,
+            readAloudOn = headerAccountActions.readAloudOn,
             openMembersOnDetailsState = openMembersOnDetailsState,
             openAddMemberOnDetailsState = openAddMemberOnDetailsState,
             playbackTransport = playbackTransport,
