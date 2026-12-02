@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -140,7 +143,7 @@ class PersonRowReadyToChatTest {
         composeRule.setContent {
             WhiteNoiseTheme(fontScale = LARGEST_FONT_SCALE) {
                 Surface {
-                    Column(Modifier.width(288.dp)) {
+                    Column(Modifier.width(288.dp).verticalScroll(rememberScrollState())) {
                         listOf(true, false).forEach { ready ->
                             NameWithReadyToChat(
                                 ready,
@@ -148,7 +151,7 @@ class PersonRowReadyToChatTest {
                                 Modifier.testTag("profile-name-$ready"),
                                 centered = true,
                             ) {
-                                IdentityName(PROFILE_NAME, it, maxLines = Int.MAX_VALUE)
+                                IdentityName(LONG_NAME, it, maxLines = Int.MAX_VALUE)
                             }
                         }
                     }
@@ -156,9 +159,9 @@ class PersonRowReadyToChatTest {
             }
         }
 
-        val ready = composeRule.onNodeWithTag("profile-name-true").getBoundsInRoot()
-        val plain = composeRule.onNodeWithTag("profile-name-false").getBoundsInRoot()
-        val icon = composeRule.onNodeWithTag(READY_TO_CHAT_TEST_TAG, useUnmergedTree = true).getBoundsInRoot()
+        val ready = composeRule.onNodeWithTag("profile-name-true").getUnclippedBoundsInRoot()
+        val plain = composeRule.onNodeWithTag("profile-name-false").getUnclippedBoundsInRoot()
+        val icon = composeRule.onNodeWithTag(READY_TO_CHAT_TEST_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(plain.bottom - plain.top, ready.bottom - ready.top)
         assertTrue("The icon aligns with the first line", icon.top + icon.bottom < ready.top + ready.bottom)
     }
@@ -186,7 +189,6 @@ class PersonRowReadyToChatTest {
         val READY_HEX = "aa".repeat(32)
         val UNAVAILABLE_HEX = "bb".repeat(32)
         const val LONG_NAME = "Alexandria Montgomery-Featherstonehaugh of the Northern Reaches"
-        const val PROFILE_NAME = "Alexandria Montgomery"
         const val LARGEST_FONT_SCALE = 2f
     }
 }
