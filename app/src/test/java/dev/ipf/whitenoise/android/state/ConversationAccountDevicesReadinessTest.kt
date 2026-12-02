@@ -50,7 +50,7 @@ class ConversationAccountDevicesReadinessTest {
             val controller = ConversationController(state, group, members)
 
             assertEquals(readiness, controller.readAccountDevicesReadiness())
-            beforeReply = { state.runtimeGeneration++ }
+            beforeReply = { replaceConversationTestRuntimeOwner(state) }
             assertNull(controller.readAccountDevicesReadiness())
         }
 
@@ -62,4 +62,19 @@ class ConversationAccountDevicesReadinessTest {
             read()
         } as MarmotInterface
     }
+}
+
+/** Applies the existing runtime-replacement publication fence without wiping test data. */
+internal fun replaceConversationTestRuntimeOwner(appState: WhiteNoiseAppState) {
+    val state =
+        DestructiveAccountWipeRuntimeState(
+            activeAccountRef = appState.activeAccountRef,
+            activeConversationAccountRef = null,
+            activeConversationGroupIdHex = null,
+            runtimeGeneration = appState.runtimeGeneration + 1,
+        )
+    WhiteNoiseAppState::class.java
+        .getDeclaredMethod("applyDestructiveWipeRuntimeState", DestructiveAccountWipeRuntimeState::class.java)
+        .apply { isAccessible = true }
+        .invoke(appState, state)
 }

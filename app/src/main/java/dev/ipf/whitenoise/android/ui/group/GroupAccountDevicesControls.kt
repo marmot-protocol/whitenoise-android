@@ -136,9 +136,10 @@ internal fun SettingsGroupScope.groupAccountDevicesRows(
 internal fun rememberGroupAccountDeviceBlockers(
     readiness: AccountDevicesReadinessFfi?,
     isAdmin: Boolean,
-): Map<String, AccountDevicesBlockFfi> = remember(readiness, isAdmin) {
-    groupAccountDeviceBlockers(readiness, isAdmin)
-}
+): Map<String, AccountDevicesBlockFfi> =
+    remember(readiness, isAdmin) {
+        groupAccountDeviceBlockers(readiness, isAdmin)
+    }
 
 /** Indexes only the blocker accounts MDK gave this admin, so the lazy member rows can look up their reasons. */
 internal fun groupAccountDeviceBlockers(

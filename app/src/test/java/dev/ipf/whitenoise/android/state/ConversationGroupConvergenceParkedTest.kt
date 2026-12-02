@@ -220,7 +220,7 @@ class ConversationGroupConvergenceParkedTest {
             val appState = testAppState()
             val controller =
                 controller(appState, parked = {
-                    replaceRuntimeOwner(appState)
+                    replaceConversationTestRuntimeOwner(appState)
                     true
                 })
 
@@ -474,7 +474,7 @@ class ConversationGroupConvergenceParkedTest {
             try {
                 withTimeout(EVENT_TIMEOUT_MILLIS) { waiting.await() }
                 if (holdOpen) {
-                    replaceRuntimeOwner(app)
+                    replaceConversationTestRuntimeOwner(app)
                 } else {
                     controller.closeLiveSubscriptionsForAccountTeardown(ACCOUNT_REF)
                 }
@@ -593,21 +593,6 @@ class ConversationGroupConvergenceParkedTest {
             R.string.group_convergence_retry_failed,
             groupConvergenceRetryFailureMessage(IllegalStateException("engine"), true),
         )
-    }
-
-    /** Applies the existing runtime-replacement publication fence without wiping test data. */
-    private fun replaceRuntimeOwner(appState: WhiteNoiseAppState) {
-        val state =
-            DestructiveAccountWipeRuntimeState(
-                activeAccountRef = appState.activeAccountRef,
-                activeConversationAccountRef = null,
-                activeConversationGroupIdHex = null,
-                runtimeGeneration = appState.runtimeGeneration + 1,
-            )
-        WhiteNoiseAppState::class.java
-            .getDeclaredMethod("applyDestructiveWipeRuntimeState", DestructiveAccountWipeRuntimeState::class.java)
-            .apply { isAccessible = true }
-            .invoke(appState, state)
     }
 
     /** MDK's delivery answer naming one relay that refused a confirmed change for good. */
