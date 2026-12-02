@@ -36,7 +36,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
@@ -67,8 +66,6 @@ import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListBatchCommand
-import dev.ipf.whitenoise.android.state.ChatListBatchOutcome
-import dev.ipf.whitenoise.android.state.ChatListBatchResult
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.SwipeAction
@@ -241,99 +238,11 @@ internal fun ChatsScreen(
     DisposableEffect(batchScope) { onDispose { batchScope.set(false) } }
     // A confirmed explicit pin returns this list to its top once the pinned row is projected (#3555).
     val pinFollow = remember(batchScope) { ChatPinFollowOwner() }
-    var pendingStateBatch by remember(batchScope) { mutableStateOf<PendingChatListBatch?>(null) }
-    var directBatchResult by remember(batchScope) {
-        mutableStateOf<ChatListBatchResult?>(null)
-    }
-    var directBatchAttempt by remember(batchScope) { mutableIntStateOf(0) }
-    var directBatchChecking by remember(batchScope) { mutableStateOf(false) }
-    var directBatchRunning by remember(batchScope) { mutableStateOf(false) }
-
-    /** Capture the selected IDs and owner before any native action can change the visible filter. */
-    fun startStateBatch(command: ChatListBatchCommand) {
-        if (pendingStateBatch != null || controller.chatListBatchInProgress) return
-        if (completeSelection?.resolved == false) return
-        val owner = controller.captureChatListActionOwner { batchScope.get() } ?: return
-        if (!controller.chatListActionIsCurrent(owner)) return
-        directBatchResult = null
-        directBatchAttempt = 0
-        directBatchChecking = false
-        directBatchRunning = true
-        pendingStateBatch =
-            PendingChatListBatch(
-                selectedChatIds.toList(),
-                command,
-                owner,
-                followScope = pinFollow.currentScope.takeIf { command == ChatListBatchCommand.PIN },
-                completeScope = completeSelection?.takeIf { it.resolved }?.scope,
-            )
-    }
-    pendingStateBatch?.let { request ->
-        if (request.command == ChatListBatchCommand.EXCLUDE_FOLDER) {
-            ChatListBatchDialog(request, controller) { pendingStateBatch = null }
-        } else {
-            // This owner and immutable capture outlive selected rows leaving the active filter.
-            LaunchedEffect(request, directBatchAttempt) {
-                directBatchRunning = true
-                try {
-                    val previous = directBatchResult
-                    val attempt =
-                        if (directBatchChecking && previous != null) {
-                            controller.reconcileChatListBatch(previous, request.command, request.owner)
-                        } else {
-                            // A complete selection first drops chats that have since left its native view;
-                            // without that answer nothing starts, so stale unloaded IDs are never commanded.
-                            val completeScope = request.completeScope
-                            val ids =
-                                when {
-                                    previous != null -> previous.retryIds
-                                    completeScope == null -> request.ids
-                                    else ->
-                                        runCatchingCancellable {
-                                            resolveCompleteChatListIds {
-                                                controller.revalidateCompleteChatListIds(
-                                                    completeScope,
-                                                    request.ids,
-                                                    request.owner,
-                                                )
-                                            }
-                                        }.getOrNull()
-                                }
-                            ids?.let { controller.runChatListBatch(it, request.command, request.owner) }
-                        }
-                    if (controller.chatListActionSessionIsCurrent(request.owner)) {
-                        val result =
-                            if (attempt == null && previous == null) {
-                                ChatListBatchResult(
-                                    request.ids.associateWith {
-                                        ChatListBatchOutcome.NOT_STARTED
-                                    },
-                                )
-                            } else {
-                                (previous ?: ChatListBatchResult(emptyMap())).withAttempt(attempt)
-                            }
-                        directBatchResult = result
-                        pinFollow.issue(request.followScope, newlyConfirmedPins(request.command, previous, attempt))
-                        if (!result.needsRecovery) {
-                            directBatchResult = null
-                            pendingStateBatch = null
-                        } else if (previous == null) {
-                            appState.presentTransient(
-                                resources.getString(R.string.toast_couldnt_update_chat),
-                                kind = TransientNoticeKind.Information,
-                            )
-                        }
-                    } else {
-                        directBatchResult = null
-                        pendingStateBatch = null
-                    }
-                } finally {
-                    directBatchChecking = false
-                    directBatchRunning = false
-                }
-            }
+    val stateBatch =
+        remember(batchScope) {
+            ChatListStateBatch(controller, batchScope, pinFollow, selectedChatIds, completeSelectionState)
         }
-    }
+    stateBatch.BatchEffect(appState, resources)
     val selectionMode = selectedChatIds.isNotEmpty()
     val searchOpen = globalSearchState.isOpen
     val searchQuery = globalSearchState.query
@@ -1816,40 +1725,7 @@ internal fun ChatsScreen(
                         )
                     }
                 }
-                val recoveryRequest = pendingStateBatch
-                val recoveryResult = directBatchResult
-                if (
-                    recoveryRequest != null &&
-                    recoveryResult != null &&
-                    recoveryRequest.command != ChatListBatchCommand.EXCLUDE_FOLDER
-                ) {
-                    ChatListBatchRecoveryControls(
-                        command = recoveryRequest.command,
-                        result = recoveryResult,
-                        current = controller.chatListActionSessionIsCurrent(recoveryRequest.owner),
-                        running = directBatchRunning,
-                        onCheck = {
-                            if (!directBatchRunning && controller.chatListActionIsCurrent(recoveryRequest.owner)) {
-                                directBatchRunning = true
-                                directBatchChecking = true
-                                directBatchAttempt++
-                            }
-                        },
-                        onRetry = {
-                            if (!directBatchRunning && controller.chatListActionIsCurrent(recoveryRequest.owner)) {
-                                directBatchRunning = true
-                                directBatchChecking = false
-                                directBatchAttempt++
-                            }
-                        },
-                        onDismiss = {
-                            if (!directBatchRunning) {
-                                directBatchResult = null
-                                pendingStateBatch = null
-                            }
-                        },
-                    )
-                }
+                stateBatch.RecoveryControls()
             }
         },
         bottomBar = {
@@ -1883,7 +1759,7 @@ internal fun ChatsScreen(
                         archiveAction = bulkArchiveAction,
                         actionsEnabled =
                             !selectionResolving &&
-                                pendingStateBatch == null &&
+                                !stateBatch.hasPendingBatch &&
                                 !controller.chatListBatchInProgress &&
                                 (selectedVisibleItems.isNotEmpty() || resolvedCompleteSelection != null) &&
                                 selectedVisibleItems.none { it.group.groupIdHex in leavingAndDeleting },
@@ -1901,11 +1777,11 @@ internal fun ChatsScreen(
                         showMovePinnedUp = selectionActions.showMovePinned,
                         showMovePinnedDown = selectionActions.showMovePinned,
                         onSetMuted =
-                            { startStateBatch(if (it) ChatListBatchCommand.MUTE else ChatListBatchCommand.UNMUTE) },
+                            { stateBatch.start(if (it) ChatListBatchCommand.MUTE else ChatListBatchCommand.UNMUTE) },
                         onSetPinned =
-                            { startStateBatch(if (it) ChatListBatchCommand.PIN else ChatListBatchCommand.UNPIN) },
+                            { stateBatch.start(if (it) ChatListBatchCommand.PIN else ChatListBatchCommand.UNPIN) },
                         onArchive = {
-                            startStateBatch(
+                            stateBatch.start(
                                 if (bulkArchiveAction ==
                                     ChatListBulkArchiveAction.Archive
                                 ) {
@@ -1919,27 +1795,14 @@ internal fun ChatsScreen(
                             if (
                                 selectionActions.showAlternateArchive
                             ) {
-                                { startStateBatch(ChatListBatchCommand.RESTORE) }
+                                { stateBatch.start(ChatListBatchCommand.RESTORE) }
                             } else {
                                 null
                             },
                         onExcludeFromFolder =
                             selectedFolder?.takeIf { !selectionBeyondLoaded }?.let { folder ->
                                 {
-                                    val owner = controller.captureChatListActionOwner { batchScope.get() }
-                                    if (
-                                        owner != null &&
-                                        pendingStateBatch == null &&
-                                        controller.chatListActionIsCurrent(owner)
-                                    ) {
-                                        pendingStateBatch =
-                                            PendingChatListBatch(
-                                                selectedChatIds.toList(),
-                                                ChatListBatchCommand.EXCLUDE_FOLDER,
-                                                owner,
-                                                folder.id,
-                                            )
-                                    }
+                                    stateBatch.startFolderExclusion(folder.id)
                                 }
                             },
                         showDelete = !selectionBeyondLoaded,
@@ -1987,8 +1850,8 @@ internal fun ChatsScreen(
                         onAddToFolder = {
                             chatListActions.openFolderPicker(selectedVisibleItems)
                         },
-                        onMarkRead = { startStateBatch(ChatListBatchCommand.READ) },
-                        onMarkUnread = { startStateBatch(ChatListBatchCommand.UNREAD) },
+                        onMarkRead = { stateBatch.start(ChatListBatchCommand.READ) },
+                        onMarkUnread = { stateBatch.start(ChatListBatchCommand.UNREAD) },
                         onMovePinned = { delta -> chatListActions.movePinnedChats(selectedChatIds.toSet(), delta) },
                         onSelectAll = {
                             selectedChatIds.addAll(selectAllVisibleChats(visibleChatIds))
