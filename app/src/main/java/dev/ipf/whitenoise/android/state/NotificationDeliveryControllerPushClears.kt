@@ -41,12 +41,17 @@ internal suspend fun NotificationDeliveryController.drainPendingPushClears() {
 }
 
 /**
- * Retries failed sign-out disables and rollbacks to native push off for [accounts], by default every queued one.
- * On success the account leaves both pending sets.
+ * Retries failed sign-out disables and rollbacks to native push off. On success the account leaves both pending
+ * sets. With [rollbacksOnly] it retries only queued rollbacks and drops only that marker, so a queued sign-out
+ * disable keeps fencing its account from registration.
  */
-internal suspend fun NotificationDeliveryController.drainPendingPushDisables(accounts: Set<String>? = null) {
+internal suspend fun NotificationDeliveryController.drainPendingPushDisables(rollbacksOnly: Boolean = false) {
     val runtime = marmotRuntime ?: return
-    for (account in accounts ?: withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }) {
+    val accounts =
+        withContext(pushWakeStorageDispatcher) {
+            if (rollbacksOnly) pushTokenStore.pendingRestores() else pushTokenStore.pendingNativePushOff()
+        }
+    for (account in accounts) {
         val settings =
             runCatchingCancellable {
                 withContext(marmotIoDispatcher) {
@@ -60,7 +65,7 @@ internal suspend fun NotificationDeliveryController.drainPendingPushDisables(acc
             perAccountSyncedFingerprints.remove(account)
             if (account == activeAccountRef) localNotificationSettings = settings
             withContext(pushWakeStorageDispatcher) {
-                pushTokenStore.clearPendingDisable(account)
+                if (!rollbacksOnly) pushTokenStore.clearPendingDisable(account)
                 pushTokenStore.clearPendingRestore(account)
             }
             appStateDebug { "pending native-push disable drained account=${account.take(8)}" }

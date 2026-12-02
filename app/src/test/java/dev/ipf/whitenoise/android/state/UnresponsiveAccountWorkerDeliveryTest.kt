@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.pendingRestores
+import dev.ipf.whitenoise.android.notifications.recordPendingRestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -200,7 +201,7 @@ class UnresponsiveAccountWorkerDeliveryTest {
             }
         }
 
-    /** A Push choice leaves another account's pending sign-out disable queued, so that account stays unregistered. */
+    /** A Push choice that replays another account's rollback keeps its sign-out disable queued and it unregistered. */
     @Test
     fun pushChoiceKeepsAnotherAccountsSignOutDisableQueued() =
         runBlocking {
@@ -209,6 +210,7 @@ class UnresponsiveAccountWorkerDeliveryTest {
             try {
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
+                assertTrue(store.recordPendingRestore(HEALTHY))
                 assertTrue(store.recordPendingDisable(HEALTHY))
 
                 fixture.selectPush()

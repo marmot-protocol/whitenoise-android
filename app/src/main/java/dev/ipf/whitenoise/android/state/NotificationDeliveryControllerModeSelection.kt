@@ -4,7 +4,6 @@ import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
-import dev.ipf.whitenoise.android.notifications.pendingRestores
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -119,7 +118,7 @@ private suspend fun NotificationDeliveryController.selectFcmTransport(
         // sign-out disable stays queued and keeps fencing its account.
         nativePushSyncMutex.withLock {
             drainPendingPushClears()
-            drainPendingPushDisables(withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingRestores() })
+            drainPendingPushDisables(rollbacksOnly = true)
         }
         val token = fetchFcmTokenForOwner(owner) ?: return false
         val registered = enableNativeDeliveryForAccounts(owner, config, token, previous)
