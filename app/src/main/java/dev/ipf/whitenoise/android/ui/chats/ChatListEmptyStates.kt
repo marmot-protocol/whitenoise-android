@@ -77,8 +77,7 @@ internal fun EmptyChats(
     val arriving = progress != null || awaiting
     if (onWelcome != null && !arriving) {
         val search = { origin: Rect? ->
-            onLaunch(NewMessageFlowLaunch(origin, focusSearch = true))
-            onCreate()
+            launchWelcomeSearch(origin, onLaunch, onCreate)
         }
         WelcomeChatsWithInvite(appState, onWelcome, search, canShareInvite, scrollState)
     } else {
@@ -93,8 +92,7 @@ internal fun EmptyChats(
 }
 
 /**
- * Names the profile in view and keeps its invite chooser scoped to that account and an uncovered Chats surface. A
- * welcome action tapped on first launch before the account existed runs once here.
+ * Names the profile in view and keeps its invite chooser scoped to that account and an uncovered Chats surface.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -138,10 +136,6 @@ private fun WelcomeChatsWithInvite(
     }
 
     val created = accountRef != null && appState.firstRunChats.createdAccount == accountRef
-    // A tap queued while the account was being created waits until Chats is current and uncovered.
-    LaunchedEffect(created, runtimeGeneration, canShareInvite(), appState.appLock.screenVisible) {
-        if (created && isCurrent()) replayQueuedWelcome(appState, ::run)
-    }
     WelcomeChats(
         name = welcomeName(appState, created),
         scrollState = scrollState,
@@ -163,14 +157,46 @@ private fun welcomeIsCurrent(
         !appState.signOutInProgress &&
         !appState.wipeInProgress
 
-/** Runs the tap that created the account on first launch, once: a welcome action, or the contact it opened. */
-private fun replayQueuedWelcome(
+/** Runs the tap that created the account once its Chats is visible, even if a conversation has arrived. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun FirstRunTapEffect(
     appState: WhiteNoiseAppState,
-    run: (WelcomeAction, Rect?) -> Unit,
+    onWelcome: ((WelcomeAction) -> Unit)?,
+    canReplay: () -> Boolean,
+    onCreate: () -> Unit,
+    onLaunch: (NewMessageFlowLaunch) -> Unit,
 ) {
-    appState.firstRunChats.takePendingProfile()?.let(appState::presentNostrProfile)
-    val name = appState.firstRunChats.takePendingAction() ?: return
-    WelcomeAction.entries.firstOrNull { it.name == name }?.let { run(it, null) }
+    if (onWelcome == null) return
+    val accountRef = appState.activeAccountRef
+    val runtimeGeneration = appState.runtimeGeneration
+    val firstRun = appState.firstRunChats
+
+    fun ready(): Boolean =
+        accountRef == firstRun.createdAccount &&
+            (firstRun.pendingAction != null || firstRun.pendingProfile != null) &&
+            welcomeIsCurrent(appState, accountRef, runtimeGeneration) &&
+            canReplay()
+    LaunchedEffect(appState, accountRef, runtimeGeneration, ready()) {
+        if (ready()) {
+            firstRun.takePendingProfile()?.let(appState::presentNostrProfile)
+            val name = firstRun.takePendingAction()
+            when (val action = WelcomeAction.entries.firstOrNull { it.name == name }) {
+                WelcomeAction.Search -> launchWelcomeSearch(null, onLaunch, onCreate)
+                null -> Unit
+                else -> onWelcome(action)
+            }
+        }
+    }
+}
+
+private fun launchWelcomeSearch(
+    origin: Rect?,
+    onLaunch: (NewMessageFlowLaunch) -> Unit,
+    onCreate: () -> Unit,
+) {
+    onLaunch(NewMessageFlowLaunch(origin, focusSearch = true))
+    onCreate()
 }
 
 /** The profile name others see; before the created account's profile is cached, the name setup published. */

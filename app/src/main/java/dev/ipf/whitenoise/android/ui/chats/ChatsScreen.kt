@@ -2007,12 +2007,14 @@ internal fun ChatsScreen(
                 },
             ) {
                 val unreadOwnerAvailable =
-                    appState.activeAccountRef != null &&
-                        !appState.signOutInProgress &&
-                        !appState.wipeInProgress
+                    appState.activeAccountRef != null && !appState.signOutInProgress && !appState.wipeInProgress
                 val unreadActionsAvailable = !searchOpen && !selectionMode && unreadOwnerAvailable
                 val otherScope = searchOpen || searchActive || showArchived || unreadOnly || selectedFolderId != null
                 val welcome = onWelcome.takeIf { controller.showsFirstRun(sourceList.isEmpty(), otherScope) }
+                val canRunWelcome = {
+                    !otherScope && chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
+                }
+                FirstRunTapEffect(appState, onWelcome, canRunWelcome, openNewMessageFlow) { newChatFlowLaunch = it }
                 key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen) {
                     val listEmpty = visibleItems.isEmpty()
                     val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
@@ -2179,9 +2181,7 @@ internal fun ChatsScreen(
                                     onCreate = openNewMessageFlow,
                                     scrollState = emptyPageScroll,
                                     onWelcome = welcome?.let(accountSheets::welcomeActions),
-                                    canShareInvite = {
-                                        chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
-                                    },
+                                    canShareInvite = canRunWelcome,
                                 ) { newChatFlowLaunch = it }
                             visibleItems.isEmpty() && identifierResolution != IdentifierResolution.None ->
                                 controller.error

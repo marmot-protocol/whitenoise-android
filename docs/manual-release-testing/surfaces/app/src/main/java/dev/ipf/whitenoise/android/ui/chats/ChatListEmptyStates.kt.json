@@ -44,6 +44,14 @@
         ]
       },
       {
+        "surface": "FirstRunTapEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEmptyStates.kt",
+        "anchor": "fun FirstRunTapEffect(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
         "surface": "Linked devices: linkChatProgressText",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListEmptyStates.kt",
         "anchor": "linkChatProgressText",

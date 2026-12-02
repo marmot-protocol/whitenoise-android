@@ -2,11 +2,14 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,9 +18,11 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.conversation.topBarTestAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -42,53 +47,50 @@ class ChatListFirstRunInviteTest {
 
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    /** A queued action waits for ownership before it can run on Chats. */
     @Test
     fun welcomeRunsAQueuedActionOnlyOnceTheCreatedAccountOpens() {
         val appState = topBarTestAppState(composeRule.activity.applicationContext, "first-run", "ab".repeat(32))
         val opened = mutableListOf<WelcomeAction>()
         // A row tapped on first launch before the account existed waits for the account setup created.
-        appState.firstRunChats.queue(WelcomeAction.Learn.name)
+        appState.firstRunChats.queue(WelcomeAction.ShareProfile.name)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
+                FirstRunTapEffect(appState, { opened.add(it) }, { true }, {}, {})
                 EmptyChats(appState = appState, onCreate = {}, onWelcome = { opened.add(it) })
             }
         }
         composeRule.runOnIdle {
             assertEquals(emptyList<WelcomeAction>(), opened)
-            assertEquals(WelcomeAction.Learn.name, appState.firstRunChats.pendingAction)
+            assertEquals(WelcomeAction.ShareProfile.name, appState.firstRunChats.pendingAction)
         }
 
         runBlocking { appState.firstRunChats.recordCreated("first-run", "Apricot Heron") }
         composeRule.runOnIdle {
-            assertEquals(listOf(WelcomeAction.Learn), opened)
+            assertEquals(listOf(WelcomeAction.ShareProfile), opened)
             assertNull(appState.firstRunChats.pendingAction)
         }
         composeRule.onNodeWithText("Your account is ready").assertExists()
         composeRule.onNodeWithText("Apricot Heron", substring = true).assertExists()
     }
 
+    /** A populated list still opens the saved contact when the restored account's Chats becomes available. */
     @Test
-    fun coldStartOpensTheSavedContactWhenSetupWasInterruptedAfterActivation() {
+    fun coldStartOpensTheSavedContactEvenWhenAChatHasArrived() {
         val context = composeRule.activity.applicationContext
         val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
         val created = AccountSummaryFfi("first-run", "ab".repeat(32), true, false, false, true, false)
         val contact = "npub1friend"
         val contactHex = "cd".repeat(32)
-        assertTrue(
-            preferences
-                .edit()
-                .putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, created.label)
-                .putString(FirstRunChats.NICKNAME, "Cedar Wren")
-                .putString(FirstRunChats.CREATED, created.label)
-                .putString(FirstRunChats.CREATED_NAME, "Cedar Wren")
-                .putString(FirstRunChats.PENDING_PROFILE, contact)
-                .commit(),
-        )
+        val group = "ef".repeat(32)
+        val chatTitle = "An incoming conversation"
+        saveInterruptedSetup(preferences, created.label, contact)
         val fixture =
             NotificationBootstrapTestFixture(
                 context = context,
                 accounts = listOf(created),
                 initialActiveAccountRef = null,
+                chatListRows = listOf(chatRow(group).copy(title = chatTitle)),
                 emitStartupNotification = false,
                 accountIdHexResolver = { reference -> contactHex.takeIf { reference == contact } },
             )
@@ -99,19 +101,58 @@ class ChatListFirstRunInviteTest {
             assertEquals(created.label, app.activeAccountRef)
             assertEquals(contact, preferences.getString(FirstRunChats.PENDING_PROFILE, null))
             val profile = app.npub(contactHex)
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    EmptyChats(appState = app, onCreate = {}, onWelcome = {})
+            val controller = ChatsController(app)
+            try {
+                assertEquals(group, controller.items.single().id)
+                app.attachChatsController(controller)
+                val chatsActive = mutableStateOf(false)
+                composeRule.setContent {
+                    WhiteNoiseTheme(darkTheme = false) {
+                        ChatsScreen(
+                            app,
+                            controller,
+                            onOpenSettings = {},
+                            onOpenGroup = { _, _, _, _ -> },
+                            onWelcome = {},
+                            chatsActive = { chatsActive.value },
+                        )
+                    }
                 }
-            }
-            composeRule.runOnIdle {
-                assertEquals(profile, app.pendingProfileNpub)
-                assertNull(app.firstRunChats.pendingProfile)
-                assertNull(preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+                composeRule.onNodeWithText(chatTitle).assertIsDisplayed()
+                composeRule.runOnIdle {
+                    assertNull(app.pendingProfileNpub)
+                    assertEquals(contact, preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+                    chatsActive.value = true
+                }
+                composeRule.runOnIdle {
+                    assertEquals(profile, app.pendingProfileNpub)
+                    assertNull(app.firstRunChats.pendingProfile)
+                    assertNull(preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+                }
+            } finally {
+                app.attachChatsController(null)
+                controller.onCleared()
             }
         } finally {
             fixture.close()
         }
+    }
+
+    private fun saveInterruptedSetup(
+        preferences: SharedPreferences,
+        account: String,
+        contact: String,
+    ) {
+        assertTrue(
+            preferences
+                .edit()
+                .putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, account)
+                .putString(FirstRunChats.NICKNAME, "Cedar Wren")
+                .putString(FirstRunChats.CREATED, account)
+                .putString(FirstRunChats.CREATED_NAME, "Cedar Wren")
+                .putString(FirstRunChats.PENDING_PROFILE, contact)
+                .commit(),
+        )
     }
 
     @Test
