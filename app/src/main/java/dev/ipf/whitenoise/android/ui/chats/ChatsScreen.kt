@@ -164,6 +164,7 @@ internal fun ChatsScreen(
     // Shell-owned global search state survives conversation navigation (#1941).
     globalSearchState: GlobalSearchState = GlobalSearchState(),
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit = {},
+    isSearchOpen: () -> Boolean = { globalSearchState.isOpen },
     searchViewport: GlobalSearchViewport? = null,
     searchRecents: GlobalSearchRecents? = null,
     // Shell-owned so the filter survives conversation navigation (issue #1897).
@@ -187,6 +188,7 @@ internal fun ChatsScreen(
     onFirstRunHelp: ((Boolean) -> Unit)? = null,
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
+    onFlipToShowQr: (() -> Unit)? = null, // #4413: opt-in forward flip opens the active profile QR.
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
@@ -226,9 +228,7 @@ internal fun ChatsScreen(
         mutableStateOf<PendingChatDeparture?>(null)
     }
     val leavingAndDeleting =
-        remember(appState.activeAccountRef, appState.runtimeGeneration) {
-            mutableStateSetOf<String>()
-        }
+        remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateSetOf<String>() }
     var pendingAbandonment by remember(appState.activeAccountRef, appState.runtimeGeneration) {
         mutableStateOf<PendingChatAbandonment?>(null)
     }
@@ -293,9 +293,7 @@ internal fun ChatsScreen(
     // folders as rosters, unread state, and mute state change.
     val resolveFolderChatIds = searchFolderContext.resolveChatIds
     val selectedFolderChatIds =
-        remember(selectedFolder, resolveFolderChatIds) {
-            selectedFolder?.let { resolveFolderChatIds(it.id) }
-        }
+        remember(selectedFolder, resolveFolderChatIds) { selectedFolder?.let { resolveFolderChatIds(it.id) } }
     // An archived-only folder is a view switch as well as a filter: it swaps
     // the source list to archived chats (replacing the old Archived chip).
     val advancedFolder = selectedFolderRule?.smartFilter != null
@@ -1235,17 +1233,19 @@ internal fun ChatsScreen(
         return
     }
 
-    // Consent belongs to the unobstructed Chats list, after all account setup.
     fun otherSheetOpen(): Boolean =
         actionSheetChatId != null ||
             folderHandoff.pickerChatIds != null ||
             pendingBulkDelete != null ||
             pendingLeaveAndDelete != null ||
             accountSheets.isOpen
-    if (!showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen) {
-        diagnosticsPrompt()
-    }
 
+    fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
+    if (listUnobstructed()) diagnosticsPrompt() // Consent belongs to the unobstructed list after account setup.
+    FlipToShowQrEffect(appState, onFlipToShowQr) {
+        val noListAction = !folderManagerOpen && !folderHandoff.editorOpen && selectedChatIds.isEmpty()
+        noListAction && listUnobstructed() && pendingAbandonment == null && !isSearchOpen() && chatsActive()
+    }
     val returnedSearchSelection = rememberReturnedSearchSelection(searchViewport?.selection)
     globalSearchReturnFocusExpiryEffect(
         owner = searchViewport?.selection,

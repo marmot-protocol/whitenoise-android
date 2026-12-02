@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flip_to_show_qr_setting">Flip to show QR code</string>
+    <string name="flip_to_show_qr_detail">On Chats, tip the top of your phone away from you to show your QR code</string>
+    <string name="flip_to_show_qr_unavailable">Not available on this phone</string>
+    <string name="explanation_gestures_flip_to_show_qr">Hold your phone upright on Chats, then tip the top edge away from you until the screen faces the other person. Hold it there for a moment and your profile QR code opens. Back returns to Chats. It works only while Chats is open on an unlocked phone, and motion readings stay on this device.</string>
+</resources>

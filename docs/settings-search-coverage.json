@@ -505,6 +505,10 @@
           "represented_by": "Gestures.pull_unread"
         },
         {
+          "declaration": "\"flip_to_show_qr\"",
+          "represented_by": "Gestures.flip_to_show_qr"
+        },
+        {
           "declaration": "\"reset\"",
           "represented_by": "Gestures.reset"
         },

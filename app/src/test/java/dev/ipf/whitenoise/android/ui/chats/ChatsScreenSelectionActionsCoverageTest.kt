@@ -309,7 +309,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         val handoff =
             source.requiredSection(
                 start = "// Folder editor handoff:",
-                end = "\n\n    // Consent belongs to the unobstructed Chats list",
+                end = "\n\n    fun otherSheetOpen(): Boolean",
             )
 
         assertTrue("folder editor handoff must exist", handoffStart >= 0)
