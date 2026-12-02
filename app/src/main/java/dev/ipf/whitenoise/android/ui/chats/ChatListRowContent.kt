@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -240,13 +241,13 @@ internal fun LazyItemScope.ChatListRowContent(
                 },
             )
         }
+        if (!rememberChatContextMenuMounted(menuToken, actionSheetChatId == rowId)) return@Box
         Box(Modifier.matchParentSize().padding(horizontal = 8.dp)) {
-            val hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex)
             val muted = item.engineMuted()
             val pinnedIndex = actions.pinnedIndexOf(item)
             key(menuToken) {
                 ChatContextMenu(
-                    hasUnread = hasUnread,
+                    hasUnread = item.effectiveHasUnread(appState.activeAccount?.accountIdHex),
                     canMarkUnread = !item.removedFromGroup(appState.activeAccount?.accountIdHex),
                     archived = item.group.archived,
                     muted = muted,
@@ -324,4 +325,17 @@ internal fun LazyItemScope.ChatListRowContent(
             }
         }
     }
+}
+
+/** Skips unopened rows while retaining the opened menu's exit transition for the same token. */
+@Composable
+private fun rememberChatContextMenuMounted(
+    token: Any?,
+    expanded: Boolean,
+): Boolean {
+    var mounted by remember(token) { mutableStateOf(false) }
+    if (expanded && !mounted) {
+        SideEffect { mounted = true }
+    }
+    return expanded || mounted
 }

@@ -1714,7 +1714,7 @@ internal fun ChatsScreen(
                             else -> Unit
                         }
                         ChatListJumpToTopControl(
-                            visible = jumpToTopVisible && !selectionMode,
+                            visible = { jumpToTopVisible && !selectionMode },
                             modifier = Modifier.matchParentSize(),
                             onClick = {
                                 scope.launch {

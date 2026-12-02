@@ -199,16 +199,19 @@ class ComposeHotPathCoverageTest {
         val appBody =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt")
                 .functionBody("WhiteNoiseApp")
-        val imeHelper =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseAppDictationIme.kt")
-                .functionBody("rememberDictationImeVisible")
+        val imeSource = source("WhiteNoiseAppDictationIme.kt").readText()
+        val imeHelper = imeSource.functionBody("rememberDictationImeVisible")
+        val providerLaunch = imeSource.functionBody("dictationProviderActivityLaunchEffect")
         assertFalse(
             "WhiteNoiseApp must not read WindowInsets.ime.getBottom directly in its root body",
             "WindowInsets.ime.getBottom(" in appBody,
         )
         assertTrue(
-            "WhiteNoiseApp must collapse dictation IME visibility via rememberDictationImeVisible",
-            "rememberDictationImeVisible()" in appBody && "derivedStateOf" in imeHelper,
+            "Only the provider launch scope should observe the derived IME visibility",
+            "rememberDictationImeVisible()" !in appBody &&
+                "dictationProviderActivityLaunchEffect(" in appBody &&
+                "rememberDictationImeVisible()" in providerLaunch &&
+                "derivedStateOf" in imeHelper,
         )
 
         val folderPillsBody =
@@ -312,7 +315,7 @@ class ComposeHotPathCoverageTest {
                 "message action anchor" to
                     (
                         bubble to
-                            "val actionAnchorBoundsModifier = Modifier.onGloballyPositioned { coordinates -> " +
+                            "val actionAnchorBoundsModifier = Modifier.onPlaced { coordinates -> " +
                             "pressState.messageCoordinates[0] = coordinates } val "
                     ),
             )

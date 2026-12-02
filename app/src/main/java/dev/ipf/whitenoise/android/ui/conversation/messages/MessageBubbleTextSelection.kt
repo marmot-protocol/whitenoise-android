@@ -94,11 +94,13 @@ internal fun MessageBubbleTextSelectionEffects(
     textSelectionMode: Boolean,
     pressState: MessageBubblePressState,
     textLayouts: MessageBubbleTextLayouts,
-    messageTextSelectionState: SelectionState,
+    messageTextSelectionState: SelectionState?,
     onTextSelectionBoundsChange: (Rect?) -> Unit,
 ) {
     LaunchedEffect(textSelectionMode, pressState.longPressWindowPosition) {
-        if (!textSelectionMode || textLayouts.textSelectionSeeded) return@LaunchedEffect
+        if (!textSelectionMode || messageTextSelectionState == null || textLayouts.textSelectionSeeded) {
+            return@LaunchedEffect
+        }
         // Let every Markdown Text leaf report in this frame before calculating
         // the global selection offset across the SelectionContainer.
         withFrameNanos { }

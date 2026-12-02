@@ -434,8 +434,6 @@ internal fun ComposerBar(
     // draftKey so switching to a different chat re-hydrates the text field
     // from that chat's saved draft rather than carrying state across.
     var textFieldValue by textState.valueState
-    val text = textFieldValue.text
-    val composerEmoji = rememberComposerEmoji(text, installedEmoji, conversationEmojiForSend)
     val dictationState = dictationController?.state ?: ConversationDictationState.Idle
     val dictationOwnedByComposer =
         dictationAccountRef != null &&
@@ -823,7 +821,7 @@ internal fun ComposerBar(
     }
 
     /** Deletes the current selection or previous code point and repairs mention tokens before publishing. */
-    fun deleteFromComposer() {
+    fun deleteFromComposer(composerEmoji: ComposerEmoji) {
         val proposedValue = deleteComposerSelectionOrPreviousCodePoint(textFieldValue) ?: return
         val updatedValue = composerEmoji.repair(textFieldValue, proposedValue, mentionPickerEnabled)
         applyComposerFieldValue(updatedValue)
@@ -892,6 +890,8 @@ internal fun ComposerBar(
             .onSizeChanged { lastMeasuredHeight = it.height }
             .windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Horizontal)),
     ) {
+        val text = textFieldValue.text
+        val composerEmoji = rememberComposerEmoji(text, installedEmoji, conversationEmojiForSend)
         val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
         val appliesImePadding = composerBottomClusterAppliesImePadding(showEmojiPane = showEmojiPane)
         val bottomInset =
@@ -1919,7 +1919,7 @@ internal fun ComposerBar(
                         onEmojiPicked = { emoji ->
                             applyComposerFieldValue(insertEmojiAtSelection(textFieldValue, emoji))
                         },
-                        onBackspace = ::deleteFromComposer,
+                        onBackspace = { deleteFromComposer(composerEmoji) },
                         onSearchActiveChange = {
                             composerEmojiSearchActive = it
                             if (draftOverlays.isCurrent) onBottomInputChanged()

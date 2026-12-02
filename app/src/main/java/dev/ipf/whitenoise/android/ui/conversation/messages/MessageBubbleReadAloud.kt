@@ -51,7 +51,7 @@ internal class MessageBubbleReadAloud(
         val ttsProjectionResolver: TtsHighlightProjectionResolver?,
         val textLayouts: MessageBubbleTextLayouts,
         val pressState: MessageBubblePressState,
-        val messageTextSelectionState: SelectionState,
+        val messageTextSelectionState: SelectionState?,
         val ttsLinkTapCoordinator: TtsLinkTapCoordinator,
         val onTtsSentenceSeek: (TtsState) -> Unit,
     )
@@ -146,8 +146,8 @@ internal class MessageBubbleReadAloud(
     fun speakFromHere() {
         with(latest.value) {
             val layouts = textLayouts.selectableTextLayouts.snapshot()
-            val selectionActive = textSelectionMode && messageTextSelectionState.selectedTexts.isNotEmpty()
-            if (!selectionActive) {
+            val selectedTexts = messageTextSelectionState?.selectedTexts.orEmpty()
+            if (!textSelectionMode || selectedTexts.isEmpty()) {
                 startSpeakAloud(pressState.longPressTtsStart?.renderedHit, press = pressState.longPressTtsStart)
                 return
             }
@@ -158,7 +158,7 @@ internal class MessageBubbleReadAloud(
                 } else {
                     visibleOffsetFromSelection(
                         layouts = layouts,
-                        selectedTexts = messageTextSelectionState.selectedTexts,
+                        selectedTexts = selectedTexts,
                         preferredVisibleOffset = pressState.selectionSeedVisibleOffset,
                     )
                 }
@@ -168,7 +168,7 @@ internal class MessageBubbleReadAloud(
                 } else {
                     renderedTextHitFromSelection(
                         layouts = layouts,
-                        selectedTexts = messageTextSelectionState.selectedTexts,
+                        selectedTexts = selectedTexts,
                         preferredVisibleOffset = pressState.selectionSeedVisibleOffset,
                     )
                 }
