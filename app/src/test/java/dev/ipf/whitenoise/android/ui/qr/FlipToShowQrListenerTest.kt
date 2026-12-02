@@ -1,4 +1,4 @@
-package dev.ipf.whitenoise.android.ui.chats
+package dev.ipf.whitenoise.android.ui.qr
 
 import android.app.KeyguardManager
 import android.content.Context
@@ -30,7 +30,7 @@ import org.robolectric.shadows.ShadowSensor
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The Chats listener registers only while eligible, opens once per flip and rearms only from upright. */
+/** The app listener uses a foreground app window, opens once per flip and rearms only from upright. */
 @RunWith(RobolectricTestRunner::class)
 class FlipToShowQrListenerTest {
     @get:Rule val rule = createComposeRule()
@@ -38,10 +38,12 @@ class FlipToShowQrListenerTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val sensors = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val gravity: Sensor = ShadowSensor.newInstance(Sensor.TYPE_GRAVITY)
+    private val accelerometer: Sensor = ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER)
     private val host = TestHost()
     private var active by mutableStateOf(true)
     private var owner by mutableStateOf("alice")
     private var focused by mutableStateOf(true)
+    private var otherAppWindowFocused by mutableStateOf(false)
     private val window =
         object : WindowInfo {
             override val isWindowFocused: Boolean get() = focused
@@ -54,7 +56,12 @@ class FlipToShowQrListenerTest {
         host.registry.currentState = Lifecycle.State.RESUMED
         rule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides host, LocalWindowInfo provides window) {
-                FlipToShowQrListener(active = { active }, owner = { owner }, onFlip = { opens++ })
+                FlipToShowQrListener(
+                    active = { active },
+                    owner = { owner },
+                    onFlip = { opens++ },
+                    hasOtherFocusedAppWindow = { otherAppWindowFocused },
+                )
             }
         }
         rule.waitForIdle()
@@ -92,7 +99,7 @@ class FlipToShowQrListenerTest {
         rule.runOnIdle { host.registry.currentState = Lifecycle.State.STARTED }
         rule.waitForIdle()
         assertFalse(listening())
-        // Back to Chats while still inverted: the new registration ignores the held pose.
+        // Resume while still inverted: the new registration ignores the held pose.
         rule.runOnIdle { host.registry.currentState = Lifecycle.State.RESUMED }
         rule.waitForIdle()
         hold(180f, 800)
@@ -106,7 +113,7 @@ class FlipToShowQrListenerTest {
         tilt(20f, 180f, 480)
         val delivered =
             rule.runOnIdle {
-                active = false // The shell closes its Chats gate as soon as the switch starts.
+                active = false // The shell closes its gesture gate as soon as the switch starts.
                 repeat(10) { sendNow(180f) }
                 opens
             }
@@ -130,16 +137,24 @@ class FlipToShowQrListenerTest {
         assertEquals(1, opens)
     }
 
-    @Test fun aDialogSheetOrShadeOverChatsStopsListening() {
+    @Test fun aSystemDialogOrShadeDropsAnInterruptedFlip() {
         hold(20f, 300)
         tilt(20f, 160f, 400)
         rule.runOnIdle { focused = false }
         rule.waitForIdle()
-        assertFalse(listening())
         rule.runOnIdle { focused = true }
         rule.waitForIdle()
         hold(180f, 800)
         assertEquals("the flip interrupted by the overlay must not finish", 0, opens)
+        flip()
+        assertEquals(1, opens)
+    }
+
+    @Test fun aFocusedAppDialogCanOpenTheQr() {
+        rule.runOnIdle {
+            focused = false
+            otherAppWindowFocused = true
+        }
         flip()
         assertEquals(1, opens)
     }
@@ -168,7 +183,7 @@ class FlipToShowQrListenerTest {
         assertEquals(0, opens)
     }
 
-    @Test fun phonesWithoutAGravitySensorKeepOnlyTheManualRoute() {
+    @Test fun phonesWithNoSupportedMotionSensorKeepOnlyTheManualRoute() {
         rule.runOnIdle { active = false }
         rule.waitForIdle()
         shadowOf(sensors).removeSensor(gravity)
@@ -176,6 +191,21 @@ class FlipToShowQrListenerTest {
         rule.runOnIdle { active = true }
         rule.waitForIdle()
         assertFalse(listening())
+    }
+
+    @Test fun theAccelerometerOpensTheQrWhenGravityIsUnavailable() {
+        rule.runOnIdle { active = false }
+        rule.waitForIdle()
+        shadowOf(sensors).removeSensor(gravity)
+        shadowOf(sensors).addSensor(accelerometer)
+        assertTrue(context.hasFlipToShowQrSensor())
+        rule.runOnIdle { active = true }
+        rule.waitForIdle()
+        assertTrue(listening())
+        hold(20f, 400, sensor = accelerometer)
+        tilt(20f, 180f, 480, sensor = accelerometer)
+        hold(180f, 440, sensor = accelerometer)
+        assertEquals(1, opens)
     }
 
     private fun listening(): Boolean = shadowOf(sensors).listeners.isNotEmpty()
@@ -190,27 +220,35 @@ class FlipToShowQrListenerTest {
     private fun hold(
         pitch: Float,
         millis: Long,
-    ) = repeat((millis / STEP).toInt()) { send(pitch) }
+        sensor: Sensor = gravity,
+    ) = repeat((millis / STEP).toInt()) { send(pitch, sensor) }
 
     private fun tilt(
         from: Float,
         to: Float,
         millis: Long,
+        sensor: Sensor = gravity,
     ) {
         val steps = (millis / STEP).toInt()
-        for (i in 1..steps) send(from + (to - from) * i / steps)
+        for (i in 1..steps) send(from + (to - from) * i / steps, sensor)
     }
 
-    private fun send(pitch: Float) = rule.runOnIdle { sendNow(pitch) }
+    private fun send(
+        pitch: Float,
+        sensor: Sensor,
+    ) = rule.runOnIdle { sendNow(pitch, sensor) }
 
     /** Delivers one sample immediately, without letting Compose recompose first. */
-    private fun sendNow(pitch: Float) {
+    private fun sendNow(
+        pitch: Float,
+        sensor: Sensor = gravity,
+    ) {
         val radians = Math.toRadians(pitch.toDouble())
         val values = floatArrayOf(0f, (G * cos(radians)).toFloat(), (G * sin(radians)).toFloat())
         val event =
             SensorEventBuilder
                 .newBuilder()
-                .setSensor(gravity)
+                .setSensor(sensor)
                 .setValues(values)
                 .setTimestamp(nowMillis * 1_000_000L)
                 .build()

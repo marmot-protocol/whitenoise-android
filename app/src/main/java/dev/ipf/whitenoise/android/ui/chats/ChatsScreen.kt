@@ -181,7 +181,6 @@ internal fun ChatsScreen(
     onWelcome: ((WelcomeAction) -> Unit)? = null,
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
-    onFlipToShowQr: (() -> Unit)? = null, // #4413: opt-in forward flip opens the active profile QR.
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
@@ -1220,10 +1219,6 @@ internal fun ChatsScreen(
 
     fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
     if (listUnobstructed()) diagnosticsPrompt() // Consent belongs to the unobstructed list after account setup.
-    FlipToShowQrEffect(appState, onFlipToShowQr) {
-        val noListAction = !folderManagerOpen && !folderHandoff.editorOpen && selectedChatIds.isEmpty()
-        noListAction && listUnobstructed() && pendingAbandonment == null && !isSearchOpen() && chatsActive()
-    }
     val returnedSearchSelection = rememberReturnedSearchSelection(searchViewport?.selection)
     globalSearchReturnFocusExpiryEffect(
         owner = searchViewport?.selection,

@@ -89,6 +89,7 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceSta
 import dev.ipf.whitenoise.android.ui.devices.SignInDevicesRouteEffect
 import dev.ipf.whitenoise.android.ui.group.LocalChatDetailsSubScreens
 import dev.ipf.whitenoise.android.ui.icons.filled.Settings
+import dev.ipf.whitenoise.android.ui.qr.FlipToShowQrEffect
 import dev.ipf.whitenoise.android.ui.settings.DiagnosticsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsHomeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsHomeViewportEvent
@@ -1835,7 +1836,6 @@ internal fun MainShell(
                                     chatsActive = chatsActive,
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
-                                    onFlipToShowQr = { openSettingsAt(SettingsDetail.ShareConnect) },
                                     onOpenSettings = {
                                         firstRunHelpRoot = null
                                         pendingConversationOpen = null
@@ -2186,10 +2186,7 @@ internal fun MainShell(
                     }
                 },
             )
-
-            // Compose after every shell/profile/new-group surface. The full-screen
-            // Dialog owns pointer and accessibility focus while preserving the route
-            // underneath for an exact return after cancellation (issue #1721).
+            // The share dialog preserves the route and owns input above all shell surfaces (#1721).
             if (shouldPresentInboundShare(appState.phase, appState.appLock.screenVisible)) {
                 dev.ipf.whitenoise.android.ui.share.ShareImportStatus(
                     importing = inboundShareRequest != null && preparedShareRequest == null,
@@ -2210,6 +2207,9 @@ internal fun MainShell(
                         )
                     }
                 }
+            }
+            FlipToShowQrEffect(appState) {
+                quickAccountSwitchTransition == null && shellStateHolder.sectionState.settingsDetailName != SettingsDetail.ShareConnect.name
             }
         }
     }

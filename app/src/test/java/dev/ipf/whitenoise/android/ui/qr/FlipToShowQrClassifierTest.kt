@@ -1,4 +1,4 @@
-package dev.ipf.whitenoise.android.ui.chats
+package dev.ipf.whitenoise.android.ui.qr
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,6 +38,13 @@ class FlipToShowQrClassifierTest {
                     .turn(35f, 160f + random.nextFloat() * 35f, 350L + random.nextLong(500L), roll = 12f)
                     .holdCurrent(500, roll = 10f)
             assertEquals("seed $seed", 1, trace.fireTimes().size)
+        }
+    }
+
+    @Test fun sharingAtAnAngleStillOpensTheQr() {
+        for (heldPitch in listOf(140f, 220f)) {
+            val trace = Trace().hold(20f, 400).turn(20f, heldPitch, 650).hold(heldPitch, 500)
+            assertEquals("held at $heldPitch°", 1, trace.fireTimes().size)
         }
     }
 
@@ -138,6 +145,17 @@ class FlipToShowQrClassifierTest {
         assertTrue("slowing", slowing.fireTimes().isEmpty())
     }
 
+    @Test fun slowingNearTheSharingAngleDoesNotCountAsHolding() {
+        val trace =
+            Trace()
+                .hold(20f, 320)
+                .turn(20f, 140f, 600)
+                .turn(140f, 146f, 240)
+                .turn(146f, 270f, 720)
+                .hold(270f, 800)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
     @Test fun sidewaysTiltDoesNotHideAContinuingForwardTurn() {
         val trace =
             Trace()
@@ -163,7 +181,7 @@ class FlipToShowQrClassifierTest {
             Trace()
                 .hold(20f, 300)
                 .turn(20f, 60f, 160)
-                .turn(60f, 140f, millis)
+                .turn(60f, 130f, millis)
                 .hold(150f, 600)
         assertEquals("1,440 ms", 1, reachInvertedAfter(1_400).fireTimes().size)
         assertTrue("1,520 ms", reachInvertedAfter(1_480).fireTimes().isEmpty())

@@ -1,4 +1,4 @@
-package dev.ipf.whitenoise.android.ui.chats
+package dev.ipf.whitenoise.android.ui.qr
 
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -14,8 +14,10 @@ internal data class FlipToShowQrThresholds(
     /** Upright portrait: from leaning slightly forward to tilted well back towards the holder. */
     val uprightMinDegrees: Float = -35f,
     val uprightMaxDegrees: Float = 60f,
-    /** The held pose counts as inverted within this many degrees of 180°. */
+    /** Within this many degrees of inverted, use the standard hold. */
     val invertedToleranceDegrees: Float = 35f,
+    /** An angled sharing pose is also valid, with a longer hold to distinguish it from a passing turn. */
+    val angledInvertedToleranceDegrees: Float = 45f,
     /** Largest sideways gravity share (|x| / g) during the turn, about 44° of roll. */
     val maxTurnSidewaysRatio: Float = 0.7f,
     /** The upright and inverted poses both need to be within 30° of portrait. */
@@ -26,6 +28,7 @@ internal data class FlipToShowQrThresholds(
     val maxTurnMillis: Long = 1_500L,
     /** Time the inverted pose must be held still before the shortcut opens. */
     val dwellMillis: Long = 200L,
+    val angledDwellMillis: Long = 320L,
     /**
      * Net movement allowed during the dwell; more restarts it. A turn still faster than this per dwell (30°/s) has not
      * settled, so tipping on through inverted to lay the phone face down never counts.
@@ -138,8 +141,8 @@ internal class FlipToShowQrClassifier(
         y: Float,
         z: Float,
     ): Boolean {
-        val invertedMin = INVERTED_DEGREES - limits.invertedToleranceDegrees
-        val invertedMax = INVERTED_DEGREES + limits.invertedToleranceDegrees
+        val invertedMin = INVERTED_DEGREES - limits.angledInvertedToleranceDegrees
+        val invertedMax = INVERTED_DEGREES + limits.angledInvertedToleranceDegrees
         val late = timestampNanos - turnStartNanos > limits.maxTurnMillis * NANOS_PER_MILLI
         when {
             phase != Phase.Holding && late -> phase = Phase.Disarmed
@@ -156,7 +159,9 @@ internal class FlipToShowQrClassifier(
                     holdY = y
                     holdZ = z
                 }
-                if (timestampNanos - holdStartNanos >= limits.dwellMillis * NANOS_PER_MILLI) {
+                val dwellMillis =
+                    if (abs(holdPitch - INVERTED_DEGREES) <= limits.invertedToleranceDegrees) limits.dwellMillis else limits.angledDwellMillis
+                if (timestampNanos - holdStartNanos >= dwellMillis * NANOS_PER_MILLI) {
                     phase = Phase.Fired
                     return true
                 }
