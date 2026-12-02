@@ -6,7 +6,7 @@
       {
         "surface": "Installed offline voice checked before each sentence, off the main thread",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/AndroidTtsSpeechEngine.kt",
-        "anchor": "private class SerialHandOff",
+        "anchor": "private fun enqueue(",
         "test_ids": [
           "TTS-002"
         ]

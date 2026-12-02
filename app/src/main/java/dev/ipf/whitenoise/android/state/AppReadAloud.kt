@@ -59,6 +59,9 @@ internal interface AppReadAloudHost {
 internal class AppReadAloud(
     private val appContext: Context,
     internal val host: AppReadAloudHost,
+    internal val ttsVoicePreferences: TtsVoicePreferences = TtsVoicePreferences(appContext),
+    private val ttsEngineResolver: TtsEngineResolver =
+        TtsEngineResolver(appContext, selectedVoice = ttsVoicePreferences::selectedVoice),
 ) {
     internal val ttsRefreshMutex = Mutex()
     internal val ttsWarningPreferences = TtsWarningPreferences(appContext)
@@ -71,9 +74,6 @@ internal class AppReadAloud(
     internal suspend fun confirmTtsPlaybackTrust(current: () -> Boolean): Boolean = ttsPlaybackTrust.confirm(current)
 
     internal val ttsEnginePreferences = TtsEnginePreferences(appContext)
-    internal val ttsVoicePreferences = TtsVoicePreferences(appContext)
-    internal val ttsEngineResolver =
-        TtsEngineResolver(appContext, selectedVoice = ttsVoicePreferences::selectedVoice)
     internal val ttsRatePreferences = TtsRatePreferences(appContext)
     internal val ttsMediaMixPreferences = TtsMediaMixPreferences(appContext)
 
@@ -400,6 +400,7 @@ internal class AppReadAloud(
                     requireOfflineVoice = handle.voiceResolution.effectiveKey != null,
                     onConnectionUncertain = { retireFailedTtsConnection(handle) },
                     voiceCatalogue = handle.voiceCatalogue,
+                    connectionHealth = handle.connectionHealth,
                 ),
                 engineKey = handle.enginePackage,
             )
@@ -495,6 +496,7 @@ internal class AppReadAloud(
         }
     }
 
+    /** Discovers fresh connections, keeping a healthy same-package connection and its current speech. */
     suspend fun refreshTtsAvailability() =
         ttsRefreshMutex.withLock {
             val previousHandle = ttsResolution?.handle
@@ -526,14 +528,11 @@ internal class AppReadAloud(
                         }
                     }
 
-                // Same engine package resolved again: keep the ATTACHED
-                // handle, so an availability refresh (settings ON_RESUME,
-                // foreground) never swaps engines under in-flight speech.
-                // resolve() always mints a new handle, so identity alone
-                // can't provide this — the freshly resolved duplicate is
-                // released with the other unadopted candidates below.
                 val published =
-                    if (previousHandle != null && previousHandle.enginePackage == replacement.handle?.enginePackage) {
+                    if (previousHandle != null &&
+                        previousHandle.enginePackage == replacement.handle?.enginePackage &&
+                        !previousHandle.connectionHealth.stalled
+                    ) {
                         replacement.copy(handle = previousHandle)
                     } else {
                         replacement

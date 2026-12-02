@@ -4,6 +4,10 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
@@ -36,6 +40,7 @@ internal class AndroidTtsSpeechEngine(
     private val onConnectionUncertain: () -> Unit = {},
     private val voiceCatalogue: TtsVoiceCatalogue? = null,
     handOff: Executor = newHandOffWorker(),
+    private val connectionHealth: TtsConnectionHealth = TtsConnectionHealth(),
 ) : TtsSpeechEngine {
     private val retired = AtomicBoolean()
 
@@ -46,7 +51,7 @@ internal class AndroidTtsSpeechEngine(
     @Volatile
     private var speechRate: Float? = null
 
-    private val handOffs = SerialHandOff(handOff)
+    private val handOffs = TtsSerialHandOff(handOff)
 
     /** What the playback connection may still be saying, so a stop knows whether it has to reach the engine. */
     private val playback = PlaybackActivity()
@@ -64,6 +69,7 @@ internal class AndroidTtsSpeechEngine(
 
     /** Serializes language changes with each other. A stop and a hand-off's final step never wait for it. */
     private val languageChanges = ReentrantLock()
+    private val preparedLanguageChanges = Mutex()
 
     override var effectiveLocale: Locale? = null
         private set
@@ -88,6 +94,15 @@ internal class AndroidTtsSpeechEngine(
         isCurrent: () -> Boolean,
     ): Int = changeLanguage(locale, waitForSilence = true, isCurrent)
 
+    /** Waits for the preceding start without taking a thread, then applies this start on the I/O pool. */
+    override suspend fun prepareLanguage(
+        locale: Locale,
+        isCurrent: () -> Boolean,
+    ): Int =
+        preparedLanguageChanges.withLock {
+            withContext(Dispatchers.IO) { setLanguageWhenSilent(locale, isCurrent) }
+        }
+
     /** Runs one language change, serialized with others; see [setLanguage] and [setLanguageWhenSilent]. */
     private fun changeLanguage(
         locale: Locale,
@@ -101,7 +116,13 @@ internal class AndroidTtsSpeechEngine(
             try {
                 // No sentence starts from here, so playback falls silent. A stop silences it at once and wakes this.
                 if (waitForSilence) playback.awaitSilent(isCurrent)
-                if (isCurrent()) applyLanguage(locale).also { change = it }.status else TextToSpeech.ERROR
+                if (isCurrent()) {
+                    val applied = connectionHealth.languageChange.measure { applyLanguage(locale) }
+                    change = applied
+                    applied.status
+                } else {
+                    TextToSpeech.ERROR
+                }
             } finally {
                 handOffs.endVoiceChange {
                     change?.let(::publish)
@@ -278,10 +299,11 @@ internal class AndroidTtsSpeechEngine(
                     if (languageRefused) {
                         false
                     } else if (enforceOfflineVoice || selectedVoice() != null) {
-                        voiceCatalogue.stillListsOffline(
+                        stillListsOffline(
                             applied = voice,
                             awaitPlaybackSilent = { playback.awaitSilent(current) },
-                            playbackVoice = ::currentFrameworkVoice,
+                            playbackVoice = { connectionHealth.voiceRead.measure(::currentFrameworkVoice) },
+                            readCatalogue = { connectionHealth.voiceRead.measure { voiceCatalogue?.read() } },
                         )
                     } else {
                         true
@@ -341,12 +363,13 @@ private fun Collection<Voice>.withKey(key: TtsVoiceKey?): Voice? =
  * [awaitPlaybackSilent] reports that connection silent, so no earlier sentence is audible while the read holds it. Null
  * when the queue was stopped during that wait.
  */
-private fun TtsVoiceCatalogue?.stillListsOffline(
+private fun stillListsOffline(
     applied: Voice?,
     awaitPlaybackSilent: () -> Boolean,
     playbackVoice: () -> Voice?,
+    readCatalogue: () -> TtsVoiceRead?,
 ): Boolean? =
-    when (val read = this?.read() ?: TtsVoiceRead.EngineUnverified) {
+    when (val read = readCatalogue() ?: TtsVoiceRead.EngineUnverified) {
         is TtsVoiceRead.Listed -> read.voices.confirms(applied)
         TtsVoiceRead.EngineUnverified ->
             if (awaitPlaybackSilent()) playbackVoice()?.isInstalledOffline() == true else null
@@ -421,92 +444,6 @@ private class PlaybackActivity {
         lock.withLock {
             active.clear()
             changed.signalAll()
-        }
-}
-
-/**
- * Runs hand-offs in submission order on [executor]. [stop] drops every hand-off not yet handed over, and a refused
- * hand-off drops the rest of its queue, reporting only the refused sentence to [onRefused]. [gate] is held for a
- * hand-off's final queue check and speak call, for a stop and for a voice change, never for a voice lookup.
- */
-private class SerialHandOff(
-    private val executor: Executor,
-) {
-    private val gate = ReentrantLock()
-
-    /** Signalled when a language change is published or a stop drops waiting hand-offs. */
-    private val voiceSettled = gate.newCondition()
-
-    /** Guarded by [gate]. Whether a language change is between its start and its publication. */
-    private var voiceChanging = false
-    private val queue = AtomicLong()
-
-    /** Written only on [executor]'s thread. */
-    @Volatile
-    private var refusedQueue = -1L
-
-    @Volatile
-    var onRefused: ((String?, Int) -> Unit)? = null
-
-    /**
-     * Queues [handOff] behind earlier submissions; it is skipped if its queue was stopped or refused first. [handOff]
-     * gets a check that its queue is still current, to repeat just before it speaks, and returns null to drop quietly.
-     */
-    fun submit(
-        utteranceId: String,
-        handOff: (current: () -> Boolean) -> Int?,
-    ) {
-        val submittedIn = queue.get()
-        val current = { submittedIn == queue.get() }
-        executor.execute {
-            if (!current() || submittedIn == refusedQueue) return@execute
-            val status = handOff(current) ?: return@execute
-            if (status != TextToSpeech.SUCCESS) {
-                refusedQueue = submittedIn
-                // Reported outside the gate: the callback takes the controller's lock.
-                onRefused?.invoke(utteranceId, status)
-            }
-        }
-    }
-
-    /**
-     * Drops every hand-off not yet handed over, including one waiting for a language change, then runs [halt] once no
-     * speak call is in flight. It never waits for a language change itself.
-     */
-    fun stop(halt: () -> Unit) {
-        queue.incrementAndGet()
-        gate.withLock {
-            halt()
-            voiceSettled.signalAll()
-        }
-    }
-
-    /** Runs [block] while no hand-off is between its final queue check and its speak call. */
-    fun <T> exclusive(block: () -> T): T = gate.withLock(block)
-
-    /** Marks a language change as started, running [mark] under the gate, so hand-offs hold their final step. */
-    fun beginVoiceChange(mark: () -> Unit) =
-        gate.withLock {
-            voiceChanging = true
-            mark()
-        }
-
-    /** Publishes a language change with [publish] under the gate and lets waiting hand-offs continue. */
-    fun endVoiceChange(publish: () -> Unit) =
-        gate.withLock {
-            publish()
-            voiceChanging = false
-            voiceSettled.signalAll()
-        }
-
-    /** Runs [read] under the gate once no language change is under way; null if [current] reports a stop first. */
-    fun <T> whenVoiceSettled(
-        current: () -> Boolean,
-        read: () -> T,
-    ): T? =
-        gate.withLock {
-            while (voiceChanging && current()) voiceSettled.await()
-            if (current()) read() else null
         }
 }
 

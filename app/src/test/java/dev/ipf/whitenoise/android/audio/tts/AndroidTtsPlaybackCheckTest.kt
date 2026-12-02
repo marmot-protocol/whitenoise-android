@@ -11,8 +11,9 @@ import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -51,8 +52,7 @@ class AndroidTtsPlaybackCheckTest {
     }
 
     /**
-     * A stop during a check on the playback connection returns at once without reaching that silent connection, which
-     * the read holds, and the checked sentence never reaches the engine. This is the headphone-disconnect path.
+     * A stop on the silent connection drops queued work immediately while a playback check holds the connection.
      */
     @Test
     fun stopDuringAPlaybackCheckLeavesTheSilentConnectionAlone() {
@@ -63,6 +63,9 @@ class AndroidTtsPlaybackCheckTest {
             engine.recordRefusals()
             engine.speak("Private.", "u1")
             assertTrue(tts.lookupStarted.await(5, TimeUnit.SECONDS))
+            engine.speak("Queued first.", "u2")
+            engine.speak("Queued second.", "u3")
+            assertEquals(2, thread.queue.size)
 
             val stopper = Executors.newSingleThreadExecutor()
             try {
@@ -70,6 +73,7 @@ class AndroidTtsPlaybackCheckTest {
             } finally {
                 stopper.shutdownNow()
             }
+            assertTrue("Stop left work queued behind the held connection", thread.queue.isEmpty())
             lookup.countDown()
             thread.submit {}.get(5, TimeUnit.SECONDS)
 
@@ -319,8 +323,8 @@ class AndroidTtsPlaybackCheckTest {
         }
 
     /** Runs [block] with one hand-off thread a test can submit to, shut down afterwards. */
-    private fun onHandOffThread(block: (ExecutorService) -> Unit) {
-        val thread = Executors.newSingleThreadExecutor()
+    private fun onHandOffThread(block: (ThreadPoolExecutor) -> Unit) {
+        val thread = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue())
         try {
             block(thread)
         } finally {

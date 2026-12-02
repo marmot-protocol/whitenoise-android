@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -36,6 +37,11 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var voicesGate: CountDownLatch? = null
 
+    /** Whether a voice read was released by the fixture deadline instead of by the test. */
+    @Volatile
+    var voicesGateTimedOut = false
+        private set
+
     @Volatile
     var lookupFinished = false
         private set
@@ -68,6 +74,9 @@ internal class CountingVoiceTextToSpeech(
         this.listener = listener
         return TextToSpeech.SUCCESS
     }
+
+    /** Accepts the resolver's media attributes without a bound speech service. */
+    override fun setAudioAttributes(audioAttributes: AudioAttributes?): Int = TextToSpeech.SUCCESS
 
     /** Counts each binder-backed voice read and the thread making it, holding the instance like Android does. */
     override fun getVoice(): Voice =
@@ -102,7 +111,7 @@ internal class CountingVoiceTextToSpeech(
     override fun getVoices(): MutableSet<Voice> =
         synchronized(instanceLock) {
             voicesStarted.countDown()
-            voicesGate?.await(5, TimeUnit.SECONDS)
+            if (voicesGate?.await(5, TimeUnit.SECONDS) == false) voicesGateTimedOut = true
             mutableSetOf(activeVoice)
         }
 
