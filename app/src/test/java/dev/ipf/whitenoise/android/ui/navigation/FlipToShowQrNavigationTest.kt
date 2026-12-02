@@ -130,8 +130,9 @@ class FlipToShowQrNavigationTest {
             val pitchGravity = 9.81 * cos(wristRoll)
             for (pitch in pitches) {
                 val radians = Math.toRadians(pitch)
-                val vector =
-                    floatArrayOf(sideways, (pitchGravity * cos(radians)).toFloat(), (pitchGravity * sin(radians)).toFloat())
+                val vertical = (pitchGravity * cos(radians)).toFloat()
+                val forward = (pitchGravity * sin(radians)).toFloat()
+                val vector = floatArrayOf(sideways, vertical, forward)
                 val event =
                     SensorEventBuilder
                         .newBuilder()
