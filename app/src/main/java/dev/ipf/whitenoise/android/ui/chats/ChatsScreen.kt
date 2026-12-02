@@ -1,8 +1,5 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -394,25 +391,14 @@ internal fun ChatsScreen(
         }
     }
 
-    // System voice-input integration for the dictation button. The recognizer
-    // is invoked via the standard `ACTION_RECOGNIZE_SPEECH` intent; on a
-    // successful capture we paste the spoken text straight into the search
-    // field. No permissions to declare ourselves — the system dialog handles
-    // mic access on the user's behalf.
     val voiceSearchLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.StartActivityForResult(),
         ) { result ->
-            if (result.resultCode == android.app.Activity.RESULT_OK) {
-                val recognized =
-                    result.data
-                        ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
-                        ?.firstOrNull()
-                        ?.trim()
-                if (!recognized.isNullOrBlank()) {
-                    onGlobalSearchStateChange { state ->
-                        GlobalSearchTransitions.setQuery(state, recognized)
-                    }
+            val recognized = globalSearchVoiceTranscript(result)
+            if (recognized != null) {
+                onGlobalSearchStateChange { state ->
+                    GlobalSearchTransitions.setQuery(state, recognized)
                 }
             }
         }
@@ -1600,21 +1586,7 @@ internal fun ChatsScreen(
                         onSwitchAccount = switchAccount,
                         onSwitchToAccount = onQuickSwitchToAccount,
                         onMic = {
-                            val intent =
-                                android.content
-                                    .Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                    .putExtra(
-                                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                                    )
-                            // ActivityNotFoundException fires on devices without
-                            // any RecognizerIntent handler (rare on consumer
-                            // hardware; possible on AOSP forks or kiosk-mode
-                            // devices). Surface that as a toast instead of
-                            // swallowing — otherwise the mic tap is silent.
-                            try {
-                                voiceSearchLauncher.launch(intent)
-                            } catch (_: android.content.ActivityNotFoundException) {
+                            launchGlobalSearchVoiceInput(voiceSearchLauncher) {
                                 appState.present(R.string.chat_list_voice_unavailable)
                             }
                         },
