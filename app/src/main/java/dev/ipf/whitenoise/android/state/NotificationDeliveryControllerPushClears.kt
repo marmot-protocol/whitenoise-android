@@ -4,6 +4,8 @@ import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.clearPendingRestore
 import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
+import dev.ipf.whitenoise.android.notifications.pendingRestores
+import dev.ipf.whitenoise.android.notifications.recordPendingRestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -39,12 +41,12 @@ internal suspend fun NotificationDeliveryController.drainPendingPushClears() {
 }
 
 /**
- * Retries failed sign-out disables and rollbacks to native push off. On success the account leaves both
- * pending sets.
+ * Retries failed sign-out disables and rollbacks to native push off for [accounts], by default every queued one.
+ * On success the account leaves both pending sets.
  */
-internal suspend fun NotificationDeliveryController.drainPendingPushDisables() {
+internal suspend fun NotificationDeliveryController.drainPendingPushDisables(accounts: Set<String>? = null) {
     val runtime = marmotRuntime ?: return
-    for (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }) {
+    for (account in accounts ?: withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }) {
         val settings =
             runCatchingCancellable {
                 withContext(marmotIoDispatcher) {
@@ -177,6 +179,8 @@ private suspend fun NotificationDeliveryController.setNativePushEnabledLocked(
     runCatching {
         val settings =
             nativePushSyncMutex.withLock {
+                val queuedRollback =
+                    enabled && withContext(pushWakeStorageDispatcher) { account in pushTokenStore.pendingRestores() }
                 if (
                     enabled &&
                     !withContext(pushWakeStorageDispatcher) {
@@ -186,7 +190,13 @@ private suspend fun NotificationDeliveryController.setNativePushEnabledLocked(
                 ) {
                     return@runCatching false
                 }
-                host.marmotIo { setNativePushEnabled(account, enabled) }
+                runCatchingCancellable { host.marmotIo { setNativePushEnabled(account, enabled) } }
+                    .onFailure {
+                        // A failed enable leaves native push as the rollback found it, so the rollback stays owed.
+                        if (queuedRollback) {
+                            withContext(pushWakeStorageDispatcher) { pushTokenStore.recordPendingRestore(account) }
+                        }
+                    }.getOrThrow()
             }
         localNotificationSettings = settings
         if (settings.nativePushEnabled != enabled) return@runCatching false

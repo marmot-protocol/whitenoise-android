@@ -5,7 +5,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
-import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
+import dev.ipf.whitenoise.android.notifications.syncOutcomeBeforeRegistration
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -202,9 +202,9 @@ private suspend fun NotificationDeliveryController.syncPushForAccount(
         runCatchingCancellable { host.marmotIo { notificationSettings(account) } }.getOrNull()
             ?: return false
     if (account == activeAccountRef) localNotificationSettings = settings
-    // Skip accounts with a queued disable or rollback so a stale enabled flag can't re-register them.
-    if (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }) return true
-    if (!settings.nativePushEnabled) return true
+    withContext(pushWakeStorageDispatcher) {
+        pushTokenStore.syncOutcomeBeforeRegistration(account, settings.nativePushEnabled)
+    }?.let { return it }
     val fingerprint =
         PushFingerprint(
             platform = PushPlatformFfi.FCM,

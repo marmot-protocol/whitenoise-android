@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
+import dev.ipf.whitenoise.android.notifications.pendingRestores
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -108,17 +109,18 @@ private suspend fun NotificationDeliveryController.selectFcmTransport(
     val config = pushServerConfigProvider() ?: return false
     if (!nativePushCapability(config).isAvailable) return false
     if (explicit && !clearExplicitPendingDisable(owner)) return false
-    // A rollback and registration clear queued by an earlier choice land first, so neither can undo this one,
-    // for example a clear that would delete the registration this choice is about to make.
-    nativePushSyncMutex.withLock {
-        drainPendingPushClears()
-        drainPendingPushDisables()
-    }
     val previousPersistent = backgroundConnectionEnabled
     val previous = Collections.synchronizedMap(linkedMapOf<String, NotificationSettingsFfi>())
     val persistentStopAttempted = AtomicBoolean(false)
     return try {
         if (!withContext(pushWakeStorageDispatcher) { pushTokenStore.registrationAllowed() }) return false
+        // Queued registration clears and rollbacks from an earlier choice land first, so neither can undo this
+        // one, for example a clear that would delete the registration this choice is about to make. A pending
+        // sign-out disable stays queued and keeps fencing its account.
+        nativePushSyncMutex.withLock {
+            drainPendingPushClears()
+            drainPendingPushDisables(withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingRestores() })
+        }
         val token = fetchFcmTokenForOwner(owner) ?: return false
         val registered = enableNativeDeliveryForAccounts(owner, config, token, previous)
         if (!registered) {

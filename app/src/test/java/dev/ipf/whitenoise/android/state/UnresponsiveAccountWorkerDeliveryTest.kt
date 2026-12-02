@@ -200,6 +200,81 @@ class UnresponsiveAccountWorkerDeliveryTest {
             }
         }
 
+    /** A Push choice leaves another account's pending sign-out disable queued, so that account stays unregistered. */
+    @Test
+    fun pushChoiceKeepsAnotherAccountsSignOutDisableQueued() =
+        runBlocking {
+            val upserts = Collections.synchronizedList(mutableListOf<String>())
+            val fixture = recordingFixture(NotificationSettingsFfi(STUCK, "$STUCK-id", true, false), upserts)
+            try {
+                fixture.bootstrap()
+                val store = PushTokenStore.create(context)
+                assertTrue(store.recordPendingDisable(HEALTHY))
+
+                fixture.selectPush()
+
+                assertTrue("the sign-out disable is still queued", HEALTHY in store.pendingDisables())
+                assertFalse("the signed-out account was not registered", HEALTHY in upserts)
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /** Registration sync does not register an account over a clear that is still queued, and does once it lands. */
+    @Test
+    fun syncWaitsForAQueuedClearBeforeRegistering() =
+        runBlocking {
+            val calls = Collections.synchronizedList(mutableListOf<String>())
+            val failClear = AtomicBoolean(false)
+            val fixture =
+                recordingFixture(
+                    NotificationSettingsFfi(STUCK, "$STUCK-id", true, true),
+                    calls,
+                    onClear = { account ->
+                        if (account == STUCK) {
+                            if (failClear.getAndSet(false)) throw MarmotKitException.AccountWorkerResponseTimedOut()
+                            calls += "clear:$account"
+                        }
+                    },
+                )
+            try {
+                fixture.bootstrap()
+                val store = PushTokenStore.create(context)
+                assertTrue(store.recordPendingClear(STUCK))
+                failClear.set(true)
+                calls.clear()
+
+                fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
+                assertFalse("nothing registered over the queued clear", STUCK in calls)
+
+                fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
+                assertEquals("the clear lands, then the registration", listOf("clear:$STUCK", STUCK), calls)
+                assertFalse("no clear is left to run", STUCK in store.pendingClears())
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /** Two accounts with Push available, recording each upsert's account and any clear [onClear] records. */
+    private fun recordingFixture(
+        stuckSettings: NotificationSettingsFfi,
+        calls: MutableList<String>,
+        onClear: (String) -> Unit = {},
+    ) = NotificationBootstrapTestFixture(
+        context = context,
+        accounts = listOf(account(STUCK), account(HEALTHY)),
+        initialNotificationSettings = stuckSettings,
+        nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(context),
+        pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+        fcmTokenReader = { "token" },
+        nativePushCapabilityResolver = { NativePushCapability.Available },
+        onUpsertPushRegistration = { account -> calls += account },
+        onClearPushRegistration = { account ->
+            onClear(account)
+            PushRegistrationShareOutcomeFfi(PushRegistrationShareStatusFfi.COMPLETE, 0u, 0u, 0u, 0u)
+        },
+    )
+
     /**
      * Two accounts whose [STUCK] registration times out. Calls to its worker after that, while a delivery change is
      * open, land in [callsAfterTimeout]. The deferred retry after a change ends is bounded and runs once the choices

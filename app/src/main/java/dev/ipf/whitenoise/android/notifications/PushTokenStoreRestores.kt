@@ -15,6 +15,21 @@ internal fun PushTokenStore.pendingRestores(): Set<String> {
 internal fun PushTokenStore.pendingNativePushOff(): Set<String> = pendingDisables() + pendingRestores()
 
 /**
+ * Returns a registration sync's result for [account] when queued work or a disabled flag means it must not
+ * register now, or null to go on. A queued disable or rollback skips it, so a stale enabled flag can't
+ * re-register it. A queued clear would delete the registration once it drains, so it is retried after the clear.
+ */
+internal fun PushTokenStore.syncOutcomeBeforeRegistration(
+    account: String,
+    nativePushEnabled: Boolean,
+): Boolean? =
+    when {
+        account in pendingNativePushOff() || !nativePushEnabled -> true
+        account in pendingClears() -> false
+        else -> null
+    }
+
+/**
  * Durably queues a rollback to native push off that could not reach the account's worker, together with its
  * registration cleanup, in one commit so a restart never keeps one obligation without the other. A failed
  * commit is retried, since it may already have updated the in-memory view.
@@ -23,14 +38,13 @@ internal fun PushTokenStore.pendingNativePushOff(): Set<String> = pendingDisable
 internal fun PushTokenStore.recordPendingRestore(account: String): Boolean {
     if (account.isBlank()) return false
     return synchronized(PushTokenStore.LOCK) {
-        val restores = pendingRestores() + account
-        val clears = pendingClears() + account
         (1..RESTORE_QUEUE_COMMIT_ATTEMPTS).any {
+            // Unreadable storage counts as a failed write, so one account cannot abort the rest of a rollback.
             runCatching {
                 preferences
                     .edit()
-                    .putStringSet(KEY_PENDING_RESTORES, restores)
-                    .putStringSet(KEY_PENDING_CLEARS, clears)
+                    .putStringSet(KEY_PENDING_RESTORES, pendingRestores() + account)
+                    .putStringSet(KEY_PENDING_CLEARS, pendingClears() + account)
                     .commit()
             }.getOrDefault(false)
         }
@@ -43,7 +57,7 @@ internal fun PushTokenStore.clearPendingRestore(account: String): Boolean {
     if (account.isBlank()) return false
     return synchronized(PushTokenStore.LOCK) {
         // Recommit even an in-memory absence, since an earlier failed write may have removed it only in memory.
-        val current = pendingRestores()
+        val current = runCatching { pendingRestores() }.getOrElse { return@synchronized false }
         val cleared =
             runCatching {
                 preferences.edit().putStringSet(KEY_PENDING_RESTORES, current - account).commit()
