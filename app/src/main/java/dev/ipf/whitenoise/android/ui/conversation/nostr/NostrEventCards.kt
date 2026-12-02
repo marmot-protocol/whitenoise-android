@@ -149,7 +149,8 @@ private fun ResolvedNostrEventCard(
         contentColor = contentColor,
         onRetry = { resolver.retry(occurrence.reference, flow, occurrence.authoredReference) },
         onCopy = {
-            clipboard.copy("nostr:$authoredReference", "Nostr event")
+            val loaded = presentedState as? NostrEventCardState.Loaded
+            clipboard.copy(loaded?.card?.shareReference ?: nostrEventUri(authoredReference), "Nostr event")
         },
         onReadNote = { card -> onReadEvent(card, authoredReference, launchOrigin) },
         onPlayVideo = { card -> onPlayVideo(card, launchOrigin) },
