@@ -95,6 +95,10 @@ class ChatListProfileReturnSnapCoverageTest {
             openHolderKeys in chatsScreen && newChatFlowHolderKeys in chatsScreen,
         )
 
+        assertTrue(
+            "the list must run the return effect on its visible viewport",
+            "chatListState.conversationReturnHeadSnapEffect(" in chatsScreen,
+        )
         val returnEffect =
             chatsScreen.requiredSection(
                 start = "LaunchedEffect(conversationReturnHead,",
@@ -111,7 +115,7 @@ class ChatListProfileReturnSnapCoverageTest {
         )
         assertTrue(
             "a snap must reach the absolute top above the pinned block",
-            "chatListState.scrollToItem(0)" in returnEffect,
+            "listState.scrollToItem(0)" in returnEffect,
         )
     }
 

@@ -102,7 +102,6 @@ import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFoldersScreen
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold as Scaffold
@@ -1053,28 +1052,13 @@ internal fun ChatsScreen(
     // Keyed on `showArchived` so the tracked head resets alongside `chatListState` on a view swap.
     val activeHeadId = visibleItems.firstOrNull()?.id.takeIf { ordinaryActiveList }
     val activeReturnHead = chatListReturnHead(visibleItems).takeIf { ordinaryActiveList }
-    LaunchedEffect(conversationReturnHead, activeReturnHead, ordinaryActiveList) {
-        val headAtConversationOpen = conversationReturnHead ?: return@LaunchedEffect
-        snapshotFlow {
-            canDecideConversationReturnHeadSnap(
-                headAtConversationOpen = headAtConversationOpen,
-                currentHead = activeReturnHead,
-                isScrollInProgress = chatListState.isScrollInProgress,
-                isActiveList = ordinaryActiveList,
-            )
-        }.first { it }
-        if (
-            shouldSnapChatListOnConversationReturn(
-                headAtConversationOpen = headAtConversationOpen,
-                currentHead = activeReturnHead,
-                isActiveList = ordinaryActiveList,
-            )
-        ) {
-            programmaticViewportGeneration += 1L
-            chatListState.scrollToItem(0)
-        }
-        onConversationReturnHeadHandled()
-    }
+    chatListState.conversationReturnHeadSnapEffect(
+        conversationReturnHead = conversationReturnHead,
+        activeReturnHead = activeReturnHead,
+        ordinaryActiveList = ordinaryActiveList,
+        programmaticViewportGeneration = programmaticViewportGenerationState,
+        onConversationReturnHeadHandled = onConversationReturnHeadHandled,
+    )
     ChatListActiveHeadScrollEffect(
         listState = chatListState,
         activeHeadId = activeHeadId,
