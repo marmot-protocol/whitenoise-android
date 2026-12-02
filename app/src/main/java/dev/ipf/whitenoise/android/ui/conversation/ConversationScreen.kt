@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
@@ -127,8 +126,6 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
-import dev.ipf.whitenoise.android.ui.common.ErrorContent
-import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
@@ -233,38 +230,6 @@ private val InitialTimelineBackfillNoProgressError =
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
 private val MEMBERSHIP_FRAME_EVENT_TYPES = setOf("member_added", "member_removed")
-
-/** Renders the shared retryable conversation-load error surface. */
-@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
-@Composable
-private fun ConversationLoadErrorContent(
-    error: ErrorPresentation,
-    onRetry: () -> Unit,
-) {
-    ErrorContent(
-        title = stringResource(R.string.couldnt_load_conversation),
-        error = error,
-        onRetry = onRetry,
-    )
-}
-
-/** Inserts an inline load error only at the failing timeline edge. */
-private fun LazyListScope.conversationLoadErrorItem(
-    key: String,
-    error: ErrorPresentation?,
-    placement: LoadFailurePlacement,
-    errorEdge: ConversationLoadFailureEdge,
-    targetEdge: ConversationLoadFailureEdge,
-    onRetry: () -> Unit,
-) {
-    if (error == null || placement != LoadFailurePlacement.Inline || errorEdge != targetEdge) return
-    item(key = key) {
-        InlineErrorBanner(
-            error = error,
-            onRetry = onRetry,
-        )
-    }
-}
 
 /** Renders one account-owned conversation and coordinates its route-stable presentation. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
