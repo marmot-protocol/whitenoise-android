@@ -111,26 +111,21 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         // conversation can linger, so an hourly cadence keeps decrypted media
         // and stale tray cards from outliving the retention window by much
         // while staying far off any hot path.
-        private const val SWEEP_INTERVAL_MINUTES = 60L
-        private const val SWEEP_FLEX_MINUTES = 15L
+        private const val SWEEP_INTERVAL_HOURS = 1L
 
-        /**
-         * Schedules a bounded periodic window so the OS can batch a sweep with other work. Updates the existing
-         * unique request in place to preserve its enqueue time across app upgrades and restarts.
-         */
-        fun schedule(context: Context): Operation {
+        /** Reconciles a definitive signing-account snapshot without resetting an active job's cadence. */
+        internal fun reconcileSchedule(
+            context: Context,
+            hasEligibleAccount: Boolean,
+        ): Operation {
+            val manager = WorkManager.getInstance(context.applicationContext)
+            if (!hasEligibleAccount) return manager.cancelUniqueWork(UNIQUE_WORK_NAME)
             val request =
                 PeriodicWorkRequestBuilder<DisappearingMessageSweepWorker>(
-                    SWEEP_INTERVAL_MINUTES,
-                    TimeUnit.MINUTES,
-                    SWEEP_FLEX_MINUTES,
-                    TimeUnit.MINUTES,
+                    SWEEP_INTERVAL_HOURS,
+                    TimeUnit.HOURS,
                 ).build()
-            return WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-                UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                request,
-            )
+            return manager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
         }
     }
 }

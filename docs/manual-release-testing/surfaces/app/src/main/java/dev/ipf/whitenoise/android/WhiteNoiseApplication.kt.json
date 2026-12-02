@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "Retention sweep follows the loaded signing-account inventory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "suspend fun observeRetentionSweepAccounts(",
+        "test_ids": [
+          "GRP-017"
+        ]
+      },
+      {
         "surface": "Native library prewarm launched off the main thread when the runtime is first requested",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
         "anchor": "prewarmNativeLibrary(this@WhiteNoiseApplication)",

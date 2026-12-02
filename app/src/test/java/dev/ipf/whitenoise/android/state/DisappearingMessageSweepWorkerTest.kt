@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
@@ -14,6 +15,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -21,7 +23,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 private typealias SweepOverride = PerformDisappearingMessageSweep
@@ -41,19 +42,28 @@ class DisappearingMessageSweepWorkerTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(application)
     }
 
-    /** The scheduling window survives repeat admission without inserting a new periodic job. */
+    /** Scheduling follows signing-account admission and re-arms the job after the next sign-in. */
     @Test
-    fun periodicScheduleUpdatesInPlaceWithABoundedFlexWindow() {
+    fun periodicWorkCancelsWhenTheLastAccountSignsOutAndRearmsOnSignIn() {
         val manager = WorkManager.getInstance(appContext)
-        DisappearingMessageSweepWorker.schedule(appContext).result.get()
-        val original = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
 
-        DisappearingMessageSweepWorker.schedule(appContext).result.get()
-        val updated = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
-        val interval = checkNotNull(updated.periodicityInfo)
-        assertEquals(original.id, updated.id)
-        assertEquals(TimeUnit.HOURS.toMillis(1), interval.repeatIntervalMillis)
-        assertEquals(TimeUnit.MINUTES.toMillis(15), interval.flexIntervalMillis)
+        fun activeWork() =
+            manager
+                .getWorkInfosForUniqueWork("disappearing_message_sweep")
+                .get()
+                .filterNot { work -> work.state.isFinished }
+
+        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = false).result.get()
+        assertEquals(emptyList<WorkInfo>(), activeWork())
+
+        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
+        val beforeSignOut = activeWork().single()
+        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = false).result.get()
+        assertEquals(emptyList<WorkInfo>(), activeWork())
+
+        DisappearingMessageSweepWorker.reconcileSchedule(appContext, hasEligibleAccount = true).result.get()
+        val afterSignIn = activeWork().single()
+        assertNotEquals(beforeSignOut.id, afterSignIn.id)
     }
 
     /** A completed eligible sweep settles the WorkManager attempt successfully. */

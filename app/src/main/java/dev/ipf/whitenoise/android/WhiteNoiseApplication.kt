@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android
 
 import android.app.Application
 import android.util.Log
+import androidx.compose.runtime.snapshotFlow
 import androidx.work.Configuration
 import androidx.work.Operation
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
@@ -18,6 +19,7 @@ import dev.ipf.whitenoise.android.state.DisappearingMessageSweepWorker
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.hasSignedInAccount
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
@@ -28,7 +30,10 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -178,7 +183,6 @@ open class WhiteNoiseApplication :
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
             buildList {
-                add(DisappearingMessageSweepWorker.schedule(this@WhiteNoiseApplication))
                 add(HistoryBackupWorker.schedule(this@WhiteNoiseApplication))
                 AppUpdateWorker.schedule(this@WhiteNoiseApplication)?.let(::add)
             }
@@ -188,6 +192,7 @@ open class WhiteNoiseApplication :
             scope.launch {
                 try {
                     schedule().forEach { operation -> operation.result.get() }
+                    initializedAppState()?.let { observeRetentionSweepAccounts(it) }
                 } catch (cancellation: kotlin.coroutines.cancellation.CancellationException) {
                     backgroundWorkSchedulingGate.resetAfterFailure()
                     throw cancellation
@@ -202,4 +207,15 @@ open class WhiteNoiseApplication :
             }
         }
     }
+
+    /** An unknown inventory leaves the previous cleanup schedule in place until a native snapshot arrives. */
+    private suspend fun observeRetentionSweepAccounts(state: WhiteNoiseAppState) =
+        withContext(Dispatchers.IO) {
+            snapshotFlow { hasSignedInAccount(state.accounts).takeIf { state.accountListLoaded } }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { eligible ->
+                    DisappearingMessageSweepWorker.reconcileSchedule(this@WhiteNoiseApplication, eligible).result.get()
+                }
+        }
 }

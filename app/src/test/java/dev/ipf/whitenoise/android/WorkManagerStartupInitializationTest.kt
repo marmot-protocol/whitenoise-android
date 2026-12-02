@@ -107,7 +107,7 @@ class WorkManagerStartupInitializationTest {
 
         val workManager = WorkManager.getInstance(context)
         assertEquals(1, workManager.getWorkInfosForUniqueWork("history_backup").get().size)
-        assertEquals(1, workManager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().size)
+        assertEquals(0, workManager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().size)
         assertEquals(
             if (BuildConfig.SELF_UPDATE_ENABLED) 1 else 0,
             workManager.getWorkInfosForUniqueWork("darkmatter-zapstore-update-check").get().size,
