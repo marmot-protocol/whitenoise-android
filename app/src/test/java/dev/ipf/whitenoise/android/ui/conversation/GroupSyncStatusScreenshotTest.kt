@@ -51,7 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Chat list sync labels and conversation notices, captured on their own surfaces. */
+/** Chat list sync icons and conversation notices, captured on their own surfaces. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -108,13 +108,14 @@ class GroupSyncStatusScreenshotTest {
         }
         composeRule.mainClock.advanceTimeByFrame()
 
-        val healthy = composeRule.onNode(hasText(HEALTHY_CHAT) and hasClickAction())
-        val rowHeight = healthy.getUnclippedBoundsInRoot().height
+        val healthyBounds = composeRule.onNode(hasText(HEALTHY_CHAT) and hasClickAction()).getUnclippedBoundsInRoot()
+        val rowHeight = healthyBounds.bottom - healthyBounds.top
         ROWS.forEach { row ->
             val chat = hasText(row.title) and hasText(row.preview) and hasClickAction()
             val label = row.labelRes?.let(::text)
             val rowNode = composeRule.onNode(if (label == null) chat else chat and hasContentDescription(label))
-            assertEquals(rowHeight, rowNode.assertIsDisplayed().getUnclippedBoundsInRoot().height)
+            val rowBounds = rowNode.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals(rowHeight, rowBounds.bottom - rowBounds.top)
             if (label != null) {
                 val glyph = composeRule.onNodeWithContentDescription(label, useUnmergedTree = true)
                 val glyphBounds = glyph.assertIsDisplayed().getUnclippedBoundsInRoot()
