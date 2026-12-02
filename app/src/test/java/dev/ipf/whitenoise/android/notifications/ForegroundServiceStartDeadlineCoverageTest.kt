@@ -254,7 +254,7 @@ class ForegroundServiceStartDeadlineCoverageTest {
         val rejectedBranch =
             requireBranch(
                 body = onStart,
-                gate = Regex("""if\s*\(\s*!promoteForeground\("""),
+                gate = Regex("""if\s*\(\s*needsPromotion\(isActionStart\)\s*&&\s*!promoteForeground\("""),
                 missingMessage = "onStartCommand must handle a rejected promotion",
                 description = "rejected promotion branch in onStartCommand",
             )
@@ -272,6 +272,39 @@ class ForegroundServiceStartDeadlineCoverageTest {
         assertTrue(
             "updateNotification must post through NotificationManager.notify",
             Regex("""\.notify\(\s*NOTIFICATION_ID\b""").containsMatchIn(source.functionBody("updateNotification")),
+        )
+    }
+
+    /**
+     * Only a startService() notification action on an already-promoted TTS service skips promotion, and
+     * the promoted flag is set only by a successful promotion and cleared by an accepted stop (#4584).
+     */
+    @Test
+    fun ttsServiceSkipsPromotionOnlyForActionsOnAPromotedService() {
+        val source = appModuleSource(TTS_PATH).withoutComments()
+        val onStart = source.functionBody("onStartCommand")
+        val promote = source.functionBody("promoteForeground")
+        val promoteStart = source.indexOf(promote)
+        assertTrue(
+            "only an action start on an already-promoted service may skip promotion",
+            Regex(
+                """fun\s+needsPromotion\(isActionStart:\s*Boolean\):\s*Boolean\s*=""" +
+                    """\s*!\(\s*isActionStart\s*&&\s*promoted\s*\)""",
+            ).containsMatchIn(source),
+        )
+        assertTrue(
+            "isActionStart must mean a startService() notification action, never a startForegroundService() start",
+            Regex("""val\s+isActionStart\s*=\s*intent\?\.action\s*!=\s*null""").containsMatchIn(onStart),
+        )
+        val promotedTrue = Regex("""\bpromoted\s*=\s*true\b""").findAll(source).toList()
+        assertEquals("promoted may be set only after a successful promotion", 1, promotedTrue.size)
+        assertTrue(
+            "promoted = true must live inside promoteForeground",
+            promotedTrue.single().range.first in promoteStart until promoteStart + promote.length,
+        )
+        assertTrue(
+            "a service that actually stops must clear promoted",
+            Regex("""\bpromoted\s*=\s*false\b""").containsMatchIn(source.functionBody("stopForegroundIfStopped")),
         )
     }
 

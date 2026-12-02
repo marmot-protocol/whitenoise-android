@@ -77,6 +77,57 @@ class TtsPlaybackForegroundPromotionTest {
         service.destroy()
     }
 
+    /**
+     * A Pause action on a promoted service reposts Paused through NotificationManager without another
+     * promotion, so no promotion built from the pre-action Speaking state can land after it.
+     */
+    @Test
+    fun pauseActionOnPromotedServiceDoesNotRepromoteAndPostsPaused() {
+        val harness = installHost()
+        harness.speak()
+        val (lifecycle, shadow) = startService(startId = 1)
+        val service = lifecycle.get()
+
+        service.onStartCommand(
+            Intent(RuntimeEnvironment.getApplication(), service::class.java)
+                .setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            0,
+            2,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(harness.controller.state.value is TtsState.Paused)
+        assertEquals(1, shadow.publishedNotifications.size)
+        assertEquals("Play", requireNotNull(postedNotification()).actions[1].title.toString())
+        lifecycle.destroy()
+    }
+
+    /** An action start on a service that is not promoted still promotes, guarded, before handling the action. */
+    @Test
+    fun actionStartOnUnpromotedServicePromotesBeforeActing() {
+        val harness = installHost()
+        harness.speak()
+        val lifecycle = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
+        val service = lifecycle.get()
+        val shadow = shadowOf(service as Service) as QueuedStartShadowService
+
+        service.onStartCommand(
+            Intent(RuntimeEnvironment.getApplication(), service::class.java)
+                .setAction(TtsPlaybackForegroundService.ACTION_PAUSE),
+            0,
+            1,
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK),
+            shadow.publishedNotifications.map { it.serviceType },
+        )
+        assertTrue(harness.controller.state.value is TtsState.Paused)
+        assertEquals("Play", requireNotNull(postedNotification()).actions[1].title.toString())
+        lifecycle.destroy()
+    }
+
     /** A background-start rejection is contained, stops the private session and stops the service by startId. */
     @Test
     fun rejectedPromotionStopsTheSessionAndServiceWithoutCrashing() {

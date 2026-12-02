@@ -125,9 +125,15 @@ class TtsPlaybackForegroundService : Service() {
     private var callbackSessionId: Long? = null
     private var latestStartId: Int = 0
 
+    /** True only between a successful promotion and the stop or rejection that ends it. */
+    private var promoted = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /** Promotes the service before any early stop and threads [startId] into teardown. */
+    /**
+     * Promotes each start, except a notification action on an already-promoted service, before any
+     * early stop, and threads [startId] into teardown.
+     */
     @Suppress("ReturnCount")
     override fun onStartCommand(
         intent: Intent?,
@@ -138,16 +144,19 @@ class TtsPlaybackForegroundService : Service() {
         val host = hostResolver(this)
         val startState = host?.controller?.state?.value
         val model = TtsPlaybackSessionModel.from(startState ?: TtsState.Idle())
+        val isActionStart = intent?.action != null
         // Create the media session first, so the promotion notification already
         // carries its token. Android posts a foreground notification asynchronously,
         // so a tokenless one could otherwise land after the observer's first notify.
-        if (host != null && model.isActive) ensureSession(host)
+        if (host != null && (model.isActive || isActionStart)) ensureSession(host)
         // Playback starts enter through startForegroundService(), so promote before
         // any early stop to satisfy Android's foreground-service deadline even
         // when the host is unavailable or the session ended during startup.
-        // Notification actions arrive through startService() while already
-        // foreground, where promoting again carries no new deadline.
-        if (!promoteForeground(model)) {
+        // Notification actions arrive through startService() and carry no deadline,
+        // so an already-promoted service skips promotion for them — a promotion built
+        // from the pre-action state could land after the observer's notify and
+        // restore stale controls. An unpromoted service still promotes, guarded.
+        if (needsPromotion(isActionStart) && !promoteForeground(model)) {
             // Without a foreground notification the private speech has no visible
             // stop control, so end it — the same policy AppReadAloud applies when
             // the service cannot start at all. Only when this start actually stops
@@ -170,7 +179,6 @@ class TtsPlaybackForegroundService : Service() {
             playbackOwner = host
             playbackSessionId = host.controller.state.value.sessionId
         }
-        ensureSession(host)
         observe(host)
         intent?.action?.let { dispatchAction(host, it) }
         return START_NOT_STICKY
@@ -196,6 +204,9 @@ class TtsPlaybackForegroundService : Service() {
         super.onDestroy()
     }
 
+    /** Every start promotes except a startService() notification action on an already-promoted service. */
+    private fun needsPromotion(isActionStart: Boolean): Boolean = !(isActionStart && promoted)
+
     /** Stops [owner]'s playback only while [sessionId] is still its active session, under the queue lock. */
     private fun stopSessionIfCurrent(
         owner: TtsPlaybackSessionHost,
@@ -213,7 +224,7 @@ class TtsPlaybackForegroundService : Service() {
      * Promotes as a typed `mediaPlayback` foreground service, returning false when the platform
      * rejects it: a background start throws ForegroundServiceStartNotAllowedException (an
      * IllegalStateException) and a missing grant throws SecurityException. Either one would crash
-     * Main if it escaped onStartCommand.
+     * Main if it escaped onStartCommand. Records the outcome in [promoted].
      */
     private fun promoteForeground(model: TtsPlaybackSessionModel): Boolean {
         // Built outside the try so only the platform's promotion rejections are contained.
@@ -225,12 +236,15 @@ class TtsPlaybackForegroundService : Service() {
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
+            promoted = true
             true
         } catch (rejected: IllegalStateException) {
             logRejectedPromotion(rejected)
+            promoted = false
             false
         } catch (rejected: SecurityException) {
             logRejectedPromotion(rejected)
+            promoted = false
             false
         }
     }
@@ -335,6 +349,7 @@ class TtsPlaybackForegroundService : Service() {
     private fun stopForegroundIfStopped(startId: Int): Boolean {
         if (stopSelfResult(startId)) {
             stopForeground(STOP_FOREGROUND_REMOVE)
+            promoted = false
             return true
         }
         return false
