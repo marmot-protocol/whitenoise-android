@@ -67,16 +67,15 @@ internal enum class OfflineTranslatorRoute { ZAPSTORE, GITHUB_RELEASE }
 internal fun offlineTranslatorRoute(
     supportedAbis: Array<String> = Build.SUPPORTED_ABIS,
     zapstore: ReviewedStoreRelease = offlineTranslatorZapstoreRelease,
-) =
-    if (
-        zapstore.abi in supportedAbis &&
-        zapstore.signer == OFFLINE_TRANSLATOR_SIGNER &&
-        OfflineTranslatorVersion.parseSupported(zapstore.versionName) != null
-    ) {
-        OfflineTranslatorRoute.ZAPSTORE
-    } else {
-        OfflineTranslatorRoute.GITHUB_RELEASE
-    }
+) = if (
+    zapstore.abi in supportedAbis &&
+    zapstore.signer == OFFLINE_TRANSLATOR_SIGNER &&
+    OfflineTranslatorVersion.parseSupported(zapstore.versionName) != null
+) {
+    OfflineTranslatorRoute.ZAPSTORE
+} else {
+    OfflineTranslatorRoute.GITHUB_RELEASE
+}
 
 /** Whether a launchable engine is installed, whatever its version; the manifest declares its package visible. */
 internal fun offlineTranslatorInstalled(context: Context): Boolean =
