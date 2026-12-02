@@ -180,6 +180,16 @@ class FlipToShowQrClassifierTest {
         assertTrue(trace.fireTimes().isEmpty())
     }
 
+    @Test fun passingThroughTheShallowerSharingPoseDoesNotCountAsHolding() {
+        val trace =
+            Trace()
+                .hold(55f, 320)
+                .turn(55f, 116f, 400)
+                .turn(116f, 126f, 500)
+                .turn(126f, 270f, 800)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
     @Test fun sidewaysTiltDoesNotHideAContinuingForwardTurn() {
         val trace =
             Trace()

@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.qr
 
 import android.view.Surface
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+
+internal val LocalProfileQrPopupRotation = compositionLocalOf { 0 }
 
 /** Hold the last direction near horizontal, where gravity does not indicate who is reading the screen. */
 internal data class FlipToShowQrOrientation(
@@ -41,13 +44,15 @@ internal data class FlipToShowQrOrientation(
     }
 
     private companion object {
-        const val READABLE_VERTICAL_RATIO = 0.3f
+        // A 75° reading pitch with 40° of wrist roll still has about 0.2 g along the phone's vertical axis.
+        const val READABLE_VERTICAL_RATIO = 0.19f
     }
 }
 
 /** Transform the whole window content inside the physical system insets, including its touch targets. */
-internal fun Modifier.orientFlipToShowQr(rotation: Int): Modifier =
-    layout { measurable, constraints ->
+internal fun Modifier.orientFlipToShowQr(rotation: Int): Modifier {
+    if (rotation == 0) return this
+    return layout { measurable, constraints ->
         val sideways = rotation == QUARTER_TURN || rotation == FULL_TURN - QUARTER_TURN
         val contentConstraints =
             if (sideways) {
@@ -69,6 +74,7 @@ internal fun Modifier.orientFlipToShowQr(rotation: Int): Modifier =
             content.placeWithLayer(x, y) { rotationZ = rotation.toFloat() }
         }
     }
+}
 
 private const val QUARTER_TURN = 90
 private const val HALF_TURN = 180

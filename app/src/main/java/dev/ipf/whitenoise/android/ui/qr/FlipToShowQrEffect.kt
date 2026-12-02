@@ -140,7 +140,10 @@ internal fun FlipToShowQrDialog(
                 .orientFlipToShowQr(rotation)
         },
     ) {
-        CompositionLocalProvider(LocalManualProfileQrScreens provides null) {
+        CompositionLocalProvider(
+            LocalManualProfileQrScreens provides null,
+            LocalProfileQrPopupRotation provides rotation,
+        ) {
             ShareConnectScreen(appState = appState, onBack = onDismiss, isCurrent = isCurrent)
         }
     }

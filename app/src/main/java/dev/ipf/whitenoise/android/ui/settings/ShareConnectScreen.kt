@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,10 +70,12 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.profile.ProfileQrGallerySave
+import dev.ipf.whitenoise.android.ui.qr.LocalProfileQrPopupRotation
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
+import dev.ipf.whitenoise.android.ui.qr.orientFlipToShowQr
 import dev.ipf.whitenoise.android.ui.qr.rememberProfileQrScreenActive
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CoroutineStart
@@ -337,10 +340,7 @@ private fun ShareConnectShareAction(
     val cardLabel = stringResource(R.string.share_profile_picture)
     val galleryLabel = stringResource(R.string.share_connect_save_to_gallery)
     val exporting = pictureShareInProgress || gallerySaveInProgress
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    // An export that starts while the menu is open closes it, and the menu must not reopen when the export ends.
-    LaunchedEffect(exporting) { if (exporting) menuExpanded = false }
+    var menuExpanded by rememberShareConnectMenuExpanded(exporting)
 
     Box {
         SettingsSearchRowReveal("share_profile", modifier = Modifier) {
@@ -376,6 +376,7 @@ private fun ShareConnectShareAction(
         WhiteNoiseDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
+            modifier = Modifier.orientFlipToShowQr(LocalProfileQrPopupRotation.current),
             items =
                 listOf(
                     WhiteNoiseMenuItem(
@@ -421,6 +422,13 @@ private fun ShareConnectShareAction(
                 ),
         )
     }
+}
+
+@Composable
+private fun rememberShareConnectMenuExpanded(exporting: Boolean): MutableState<Boolean> {
+    val expanded = remember { mutableStateOf(false) }
+    LaunchedEffect(exporting) { if (exporting) expanded.value = false }
+    return expanded
 }
 
 /** Avatar, name, address, copy capsule, QR card and caption, centered in a scrolling column. */

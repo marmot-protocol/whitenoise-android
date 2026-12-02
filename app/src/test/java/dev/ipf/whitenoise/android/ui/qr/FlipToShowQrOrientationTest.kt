@@ -11,8 +11,8 @@ class FlipToShowQrOrientationTest {
         val sharing = FlipToShowQrOrientation(inverted = true, displayRotation = Surface.ROTATION_0)
         assertTrue(sharing.update(0.1f, Surface.ROTATION_0).inverted)
 
-        val reading = sharing.update(0.4f, Surface.ROTATION_0)
-        assertFalse(reading.update(-0.2f, Surface.ROTATION_0).inverted)
+        val reading = sharing.update(0.2f, Surface.ROTATION_0)
+        assertFalse(reading.update(-0.1f, Surface.ROTATION_0).inverted)
         assertTrue(reading.update(-0.4f, Surface.ROTATION_0).inverted)
     }
 

@@ -70,17 +70,20 @@ class FlipToShowQrNavigationTest {
             },
         ) { _, holder ->
             rule.onNodeWithTag("welcome.search").assertIsDisplayed()
-            sendPitches(sensors, gravity, List(8) { 65.0 } + List(10) { 71.0 + it * 6 } + List(7) { 125.0 })
+            val forwardPitches = List(8) { 70.0 } + List(10) { 71.0 + it * 6 } + List(7) { 125.0 }
+            sendPitches(sensors, gravity, forwardPitches, roll = 36.0)
             assertQrFacing(context, inverted = true)
-            sendPitches(sensors, gravity, listOf(108.0, 94.0, 89.0, 87.0))
+            sendPitches(sensors, gravity, listOf(108.0, 94.0, 89.0, 87.0), roll = 36.0)
             assertQrFacing(context, inverted = true)
-            sendPitches(sensors, gravity, listOf(72.0, 55.0, 40.0))
+            sendPitches(sensors, gravity, listOf(75.0, 72.0, 70.0), roll = 36.0)
             assertQrFacing(context, inverted = false)
             tapBackWithin(context, "share_connect.screen")
             rule.onNodeWithTag("share_connect.screen").assertDoesNotExist()
             rule.onNodeWithTag("welcome.search").assertIsDisplayed()
 
             rule.onNodeWithTag("welcome.search").performClick()
+            flip(sensors, gravity)
+            verifyAndDismissQr(context)
             rule.onNodeWithText(context.getString(R.string.new_message_connect_qr)).performClick()
             rule.onNodeWithTag("share_connect.qr_surface").assertIsDisplayed()
             flip(sensors, gravity)
@@ -100,6 +103,9 @@ class FlipToShowQrNavigationTest {
             rule.onNodeWithTag("share_connect.qr_surface").assertIsDisplayed()
             flip(sensors, gravity)
             rule.onAllNodesWithTag("share_connect.screen").assertCountEquals(1)
+            verifyAndDismissQr(context)
+            flip(sensors, gravity)
+            assertInvertedShareMenu(context)
         }
     }
 
@@ -116,11 +122,16 @@ class FlipToShowQrNavigationTest {
         sensors: SensorManager,
         gravity: Sensor,
         pitches: List<Double>,
+        roll: Double = 0.0,
     ) {
         rule.runOnIdle {
+            val wristRoll = Math.toRadians(roll)
+            val sideways = (9.81 * sin(wristRoll)).toFloat()
+            val pitchGravity = 9.81 * cos(wristRoll)
             for (pitch in pitches) {
                 val radians = Math.toRadians(pitch)
-                val vector = floatArrayOf(0f, (9.81 * cos(radians)).toFloat(), (9.81 * sin(radians)).toFloat())
+                val vector =
+                    floatArrayOf(sideways, (pitchGravity * cos(radians)).toFloat(), (pitchGravity * sin(radians)).toFloat())
                 val event =
                     SensorEventBuilder
                         .newBuilder()
@@ -168,6 +179,23 @@ class FlipToShowQrNavigationTest {
         } else {
             assertTrue(header.center.y < username.center.y && username.center.y < qr.center.y)
         }
+    }
+
+    private fun assertInvertedShareMenu(context: Context) {
+        rule.onNodeWithTag("share_connect.share").performTouchInput { click() }
+        val url =
+            rule
+                .onNodeWithText(context.getString(R.string.share_profile_url))
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val picture =
+            rule
+                .onNodeWithText(context.getString(R.string.share_profile_picture))
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        assertTrue(picture.center.y < url.center.y)
     }
 
     private fun tapBackWithin(

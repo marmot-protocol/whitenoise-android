@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "ProvideProfileQrTracking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/FlipToShowQrEffect.kt",
+        "anchor": "fun ProvideProfileQrTracking(",
+        "test_ids": [
+          "CHL-045"
+        ]
+      },
+      {
         "surface": "FlipToShowQrEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/FlipToShowQrEffect.kt",
         "anchor": "fun FlipToShowQrEffect(",

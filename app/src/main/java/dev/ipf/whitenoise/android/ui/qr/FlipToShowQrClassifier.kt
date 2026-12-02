@@ -29,7 +29,7 @@ internal data class FlipToShowQrThresholds(
     val dwellMillis: Long = 160L,
     /** Allow hand jitter within the dwell, but require less movement between its endpoints. */
     val holdWobbleDegrees: Float = 9f,
-    val settledDriftDegrees: Float = 3.8f,
+    val settledDriftDegrees: Float = 3f,
     /** A longer gap between samples clears a candidate because the motion between them is unknown. */
     val maxSampleGapMillis: Long = 300L,
     /** Readings outside this magnitude are not gravity (sensor fault or free fall) and clear the candidate. */
