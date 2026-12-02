@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentThread.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentSubagentThreadHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentThread.kt",
+        "anchor": "fun AgentSubagentThreadHeader(",
+        "test_ids": [
+          "CON-090"
+        ]
+      },
+      {
+        "surface": "AgentSubagentThreadNote",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentThread.kt",
+        "anchor": "fun AgentSubagentThreadNote(",
+        "test_ids": [
+          "CON-090"
+        ]
+      },
+      {
+        "surface": "R.string.agent_subagents_thread_note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentThread.kt",
+        "anchor": "R.string.agent_subagents_thread_note",
+        "test_ids": [
+          "CON-090"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

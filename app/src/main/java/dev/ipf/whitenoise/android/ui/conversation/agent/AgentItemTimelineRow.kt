@@ -136,7 +136,7 @@ internal fun AgentItemContent(
         AgentItemLayout.Session -> AgentSessionContent(item, actions, modifier)
         AgentItemLayout.ApprovalCard -> AgentApprovalCard(item, actions, modifier)
         AgentItemLayout.QuestionCard -> AgentQuestionCard(item, actions, modifier)
-        AgentItemLayout.Activity -> AgentActivityLine(item, modifier)
+        AgentItemLayout.Activity -> AgentActivityLine(item, modifier, actions)
     }
 }
 
