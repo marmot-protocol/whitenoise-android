@@ -130,7 +130,7 @@ internal fun ConversationController.localExpiryRow(
             !message.fromOtherOwnDevice &&
                 isDisappearingSendTimeExpiryDeferred(
                     record = record,
-                    lastReadMessageId = lastReadMessageId,
+                    lastReadMessageId = expiryReadMessageId,
                     lastReadTimelineAt = persistedLastReadTimelineAt,
                     messageOrder = messageOrder,
                 ),

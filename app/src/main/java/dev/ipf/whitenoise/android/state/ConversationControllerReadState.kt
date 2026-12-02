@@ -22,6 +22,7 @@ internal suspend fun ConversationController.initializeReadState(account: String)
  * Successful rows fold monotonically; after failures, only the latest remaining request restores display state.
  * A latest failure clears request dedupe for retry, and cancellation is rethrown. A null success acknowledges
  * this row instance until a new native row arrives. Already-confirmed reads do not restart retention deadlines.
+ * Send-time deferral follows the confirmed cursor, never the optimistic one set while the native call is pending.
  */
 internal suspend fun ConversationController.submitVisibleReadUpTo(
     account: String,
@@ -29,7 +30,8 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
 ) {
     val consumeManualReminder = shouldConsumeManualUnreadReminder(account)
     if (trimmed == lastSubmittedReadMessageId && !consumeManualReminder) return
-    val readWasAlreadyConfirmed = trimmed == latestChatListRow?.lastReadMessageIdHex
+    // The expiry cursor, not the native row: a native echo of a read whose call was cancelled is not yet anchored.
+    val readWasAlreadyConfirmed = trimmed == expiryReadMessageId
     val requestId = ++nextReadRequestId
     lastReadRequestId = requestId
     pendingReadRequestIds += requestId
@@ -63,6 +65,8 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
         val anchoredAtSeconds = (clockMillis() / 1_000L).toULong()
         anchorReadExpiryUpTo(trimmed, anchoredAtSeconds)
     }
+    // Only now are the newly read rows anchored, so deferral may end for them.
+    if (lastReadRequestId == requestId) expiryReadMessageId = lastReadMessageId
     runCatchingCancellable {
         appState.dismissConversationNotifications(account, group.groupIdHex)
     }.onFailure {

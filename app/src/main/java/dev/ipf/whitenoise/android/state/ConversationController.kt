@@ -1003,6 +1003,12 @@ class ConversationController(
     // authoritative deadline.
     internal val readAnchoredAtSeconds = mutableMapOf<String, ULong>()
 
+    // Read cursor that ends send-time deferral. Unlike the optimistic
+    // lastReadMessageId it advances only after mark-read returns and its
+    // rows are anchored, so a pending or failed read never exposes a newly
+    // read row to its send-time deadline.
+    internal var expiryReadMessageId: String? = initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
+
     val title: String
         get() = title()
 
