@@ -232,14 +232,8 @@ class MainActivity : AppCompatActivity() {
             }).also(AndroidFramePerformanceReporter::start)
     }
 
-    private fun syncSystemBarsAndHostReadiness(
-        darkTheme: Boolean,
-        notificationPending: Boolean,
-    ) {
+    private fun syncHostReadiness(notificationPending: Boolean) {
         if (!notificationPending) foregroundConversationDismissal.onNotificationRouteHandled()
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !darkTheme
-        controller.isAppearanceLightNavigationBars = !darkTheme
         if (!fontsHostReadyRecorded) {
             fontsHostReadyRecorded = true
             appState.recordHostPerformanceSince(HostPerformanceOperationFfi.FONTS_INIT, activityCreatedAtElapsedMs)
@@ -255,16 +249,19 @@ class MainActivity : AppCompatActivity() {
             val systemDarkTheme = isSystemInDarkTheme()
             val darkTheme = state.themeMode.resolveDarkTheme(systemDarkTheme)
             val bubbleTheme = BubbleTheme.resolve(state.themeMode, systemDarkTheme)
-            // The in-app theme can override the system theme (e.g. AMOLED while
-            // the system is light), so the pre-Compose fallback and system-bar
-            // icons must follow the resolved app theme. Left on the edge-to-edge
-            // default, dark icons land on a black background and disappear.
+            // Apply the in-app theme before drawing Compose to keep the window and icons legible.
             DisposableEffect(state.themeMode, systemDarkTheme) {
                 window.applyPreComposeWindowBackground(state.themeMode, systemDarkTheme)
                 onDispose { }
             }
+            DisposableEffect(darkTheme) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+                onDispose { }
+            }
             val notificationPending = inboundRouteOwnsForeground()
-            SideEffect { syncSystemBarsAndHostReadiness(darkTheme, notificationPending) }
+            SideEffect { syncHostReadiness(notificationPending) }
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,

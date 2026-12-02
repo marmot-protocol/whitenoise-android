@@ -45,7 +45,7 @@ internal class AppLockController(
         private set
     var lockDelay by mutableStateOf(AppLockDelay.fromPreference(preferences.getString(APP_LOCK_DELAY_KEY, null)))
         private set
-    var credentialAvailable by mutableStateOf(isAppLockCredentialAvailable(context))
+    var credentialAvailable by mutableStateOf(required && isAppLockCredentialAvailable(context))
         private set
     var screenVisible by mutableStateOf(false)
         private set
@@ -120,9 +120,15 @@ internal class AppLockController(
         persistSetting { putString(APP_LOCK_DELAY_KEY, delay.preferenceValue) }
     }
 
-    fun requestUnlock() {
+    /** Refreshes the device credential only when a lock decision actually needs it. */
+    private fun refreshRequiredCredential(): Boolean {
+        if (!required) return false
         refreshCredentialAvailability()
-        if (!required || !credentialAvailable) return
+        return credentialAvailable
+    }
+
+    fun requestUnlock() {
+        if (!refreshRequiredCredential()) return
         showScreen()
         if (sessions.begin()) unlockError = null
     }
@@ -163,9 +169,7 @@ internal class AppLockController(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
-        refreshCredentialAvailability()
-        // Skip timestamp work when app lock is disabled or the device credential is unavailable.
-        if (!required || !credentialAvailable) return
+        if (!refreshRequiredCredential()) return
         val promptActive = sessions.activeSessionId != null
         if (promptActive) showScreen()
         if (promptActive || sessions.consumeForegroundReturn(nowElapsedRealtime)) return
@@ -185,7 +189,7 @@ internal class AppLockController(
         foregroundEvaluated = false
         sessions.clearForegroundReturn()
         notificationBackgroundedAt = null
-        refreshCredentialAvailability()
+        if (required) refreshCredentialAvailability()
         if (
             !shouldRefreshAppLockDelayBaselineOnBackground(
                 requireUnlock = required,

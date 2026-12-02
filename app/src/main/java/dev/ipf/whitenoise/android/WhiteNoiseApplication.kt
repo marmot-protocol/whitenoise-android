@@ -153,7 +153,10 @@ open class WhiteNoiseApplication :
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
             }
         }
-        applicationScope.launch { PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication) }
+        // The scheduler reaches WorkManager only for a durable, non-exhausted wake marker.
+        applicationScope.launch(Dispatchers.IO) {
+            PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication)
+        }
     }
 
     /** Handles Android's supported visibility/pressure signals without bootstrapping a cold runtime. */
