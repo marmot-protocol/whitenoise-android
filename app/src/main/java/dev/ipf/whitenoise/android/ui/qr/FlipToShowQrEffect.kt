@@ -9,12 +9,15 @@ import android.hardware.SensorManager
 import android.view.View
 import android.view.inspector.WindowInspector
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -29,6 +32,8 @@ import dev.ipf.whitenoise.android.ui.settings.ShareConnectScreen
 
 /** About 25 Hz: enough steps to follow a fast flip without using game-rate sampling. */
 private const val FLIP_SAMPLING_PERIOD_MICROS = 40_000
+
+internal val LocalManualProfileQrScreens = staticCompositionLocalOf<MutableIntState?> { null }
 
 internal fun Context.hasFlipToShowQrSensor(): Boolean {
     val sensors = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
@@ -68,13 +73,15 @@ internal fun FlipToShowQrEffect(
             onDismissRequest = dismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            ShareConnectScreen(
-                appState = appState,
-                onBack = dismiss,
-                isCurrent = {
-                    showQr && appState.activeAccountRef == account && appState.runtimeGeneration == runtime && eligible()
-                },
-            )
+            CompositionLocalProvider(LocalManualProfileQrScreens provides null) {
+                ShareConnectScreen(
+                    appState = appState,
+                    onBack = dismiss,
+                    isCurrent = {
+                        showQr && appState.activeAccountRef == account && appState.runtimeGeneration == runtime && eligible()
+                    },
+                )
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -1568,6 +1569,7 @@ internal fun MainShell(
             navAccountStable
     val visibleGroup = selectedChat?.group?.groupIdHex.takeIf { dictationComposerRoute.composerVisible }
     val voiceCapsule = persistentVoiceRecorder(appState, visibleGroup, navAccountStable)
+    val manualQrScreens = remember { mutableIntStateOf(0) }
     MainShellNoticeLayout(
         notice = appState.transientNotice,
         dictationController = appState.conversationDictation,
@@ -1589,6 +1591,7 @@ internal fun MainShell(
         },
         persistentTopContentConsumesStatusBars = forwardOperationVisible || playbackInShell || voiceCapsule != null,
         playbackHost = shellPlaybackHost,
+        manualQrScreens = manualQrScreens,
         handoffOwner = appState.activeAccountRef to appState.runtimeGeneration,
         handoffDestination =
             when {
@@ -1799,7 +1802,6 @@ internal fun MainShell(
                                     },
                                     globalSearchState = scopedGlobalSearchState,
                                     onGlobalSearchStateChange = globalSearch.update,
-                                    isSearchOpen = globalSearch.isOpen,
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,
                                     unreadOnlyFilter = unreadFilter.value,
@@ -2208,9 +2210,7 @@ internal fun MainShell(
                     }
                 }
             }
-            FlipToShowQrEffect(appState) {
-                quickAccountSwitchTransition == null && shellStateHolder.sectionState.settingsDetailName != SettingsDetail.ShareConnect.name
-            }
+            FlipToShowQrEffect(appState) { quickAccountSwitchTransition == null && manualQrScreens.intValue == 0 }
         }
     }
 }

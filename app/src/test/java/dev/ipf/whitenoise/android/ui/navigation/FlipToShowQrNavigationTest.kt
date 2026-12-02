@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -33,7 +34,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "en-w360dp-h800dp-mdpi")
 class FlipToShowQrNavigationTest {
     @get:Rule val rule = createComposeRule()
 
@@ -67,6 +68,16 @@ class FlipToShowQrNavigationTest {
             flip(sensors, gravity)
             verifyAndDismissQr(context)
             rule.onNodeWithTag("welcome.search").assertIsDisplayed()
+
+            rule.onNodeWithTag("welcome.search").performClick()
+            rule.onNodeWithText(context.getString(R.string.new_message_connect_qr)).performClick()
+            rule.onNodeWithTag("share_connect.qr_surface").assertIsDisplayed()
+            flip(sensors, gravity)
+            rule.onAllNodesWithTag("share_connect.screen").assertCountEquals(1)
+            verifyAndDismissQr(context)
+            rule
+                .onNode(hasContentDescription(context.getString(R.string.back)) and hasAnyAncestor(hasTestTag("new_message.screen")))
+                .performClick()
 
             rule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.Gestures)) }
             shell.settle()

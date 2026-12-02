@@ -70,6 +70,7 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.profile.ProfileQrGallerySave
+import dev.ipf.whitenoise.android.ui.qr.LocalManualProfileQrScreens
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
@@ -104,6 +105,12 @@ internal fun ShareConnectScreen(
     },
 ) {
     val account = appState.activeAccount ?: return
+    LocalManualProfileQrScreens.current?.let { screens ->
+        DisposableEffect(screens) {
+            screens.intValue++
+            onDispose { screens.intValue-- }
+        }
+    }
     val accountIdHex = account.accountIdHex
     val runtime = appState.runtimeGeneration
     var routeActive by remember(accountIdHex, runtime) { mutableStateOf(true) }
