@@ -36,17 +36,6 @@
         ]
       },
       {
-        "surface": "ConversationLoadErrorContent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "fun ConversationLoadErrorContent(",
-        "test_ids": [
-          "CON-001",
-          "NTF-009",
-          "FIND-013",
-          "FIND-014"
-        ]
-      },
-      {
         "surface": "ConversationScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "fun ConversationScreen(",

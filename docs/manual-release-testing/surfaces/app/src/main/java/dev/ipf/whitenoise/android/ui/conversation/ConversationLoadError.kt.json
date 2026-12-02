@@ -1,0 +1,19 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLoadError.kt",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationLoadErrorContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLoadError.kt",
+        "anchor": "fun ConversationLoadErrorContent(",
+        "test_ids": [
+          "CON-001",
+          "NTF-009",
+          "FIND-013",
+          "FIND-014"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
