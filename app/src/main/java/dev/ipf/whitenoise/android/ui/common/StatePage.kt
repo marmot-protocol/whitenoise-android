@@ -96,15 +96,15 @@ internal fun StatePage(
 /**
  * Full-screen progress (app and startup loaders): the same centred parts as [StatePage] without its scroll
  * container, so it costs nothing on cold start and stays safe inside a lazy list item measured with unbounded
- * height. Progress pages hold only an [icon], the indicator and a short [progressLabel], so they never need to
+ * height. Progress pages hold optional [branding], the indicator and a short [progressLabel], so they never need to
  * scroll.
  */
 @Composable
 internal fun StateProgressPage(
     modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
     progressLabel: String? = null,
     progressLabelModifier: Modifier = Modifier,
+    branding: @Composable ColumnScope.() -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize().padding(WhiteNoiseSpacing.CompactScreenMargin),
@@ -112,10 +112,10 @@ internal fun StateProgressPage(
     ) {
         StateContent(
             modifier = Modifier.widthIn(max = WhiteNoiseSizes.StatePageMaxWidth).fillMaxWidth(),
-            icon = icon,
             progress = true,
             progressLabel = progressLabel,
             progressLabelModifier = progressLabelModifier,
+            extra = branding,
         )
     }
 }
