@@ -12,7 +12,7 @@ name: search-library-empty-account-switch
 - assertVisible: Switch profile
 - tapOn: Maestro Carol
 - assertVisible: Switch profile, Maestro Carol
-- assertVisible: Start your first conversation
+- assertVisible: Welcome to White Noise
 - assertNotVisible: Maestro group
 - runFlow:
     file: ../fixtures/open-empty-library.yaml
@@ -21,7 +21,7 @@ name: search-library-empty-account-switch
 - back
 - assertNotVisible:
     id: global.library
-- assertVisible: Start your first conversation
+- assertVisible: Welcome to White Noise
 - tapOn: Switch profile, Maestro Carol
 - assertVisible: Switch profile
 - tapOn: Maestro Alice
