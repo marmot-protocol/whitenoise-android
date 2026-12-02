@@ -135,6 +135,7 @@ class MessageMultiSelectCoverageTest {
     /** Batch selection draws a leading gutter and tints behind the bubble content instead of over it. */
     @Test
     fun bubbleSelectionUsesLeadingGutterWithTintBehindContent() {
+        val actionMenu = source("messages/MessageBubbleActionMenu.kt")
         val source = source("messages/MessageBubble.kt")
 
         assertTrue(source.contains("selectionMode: Boolean"))
@@ -146,15 +147,16 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("messageBubbleSelectionGutterWidth"))
         assertTrue(source.contains("if (mine) Spacer(Modifier.weight(1f))"))
         assertTrue(!source.contains(".matchParentSize()"))
-        assertTrue(source.contains("canSelect = !actionsReadOnly && batchSelectable"))
+        assertTrue(actionMenu.contains("canSelect = !actionsReadOnly && batchSelectable"))
     }
 
     /** Every action-menu entry point is gated on selection mode and resets the long-press anchor before opening. */
     @Test
     fun selectionModeBlocksEveryMessageActionMenuEntryPoint() {
+        val actionMenu = source("messages/MessageBubbleActionMenu.kt").replace(Regex("\\s+"), " ")
         val source = source("messages/MessageBubble.kt").replace(Regex("\\s+"), " ")
 
-        assertTrue(source.contains("expanded = isActionMenuOpen && !selectionMode && !textSelectionMode"))
+        assertTrue(actionMenu.contains("expanded = isActionMenuOpen && !selectionMode && !textSelectionMode"))
         assertTrue(
             source.contains(
                 "remember( textSelectionMode, selectionMode, displayedBody, " +

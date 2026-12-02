@@ -250,11 +250,13 @@ class TranslationSettingsWarningTest {
             assertTrue(preferences.providerNoticeAccepted())
             assertEquals(1, translated)
         }
-        val bubble =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
-        val menuTranslate = bubble.substringAfter("onTranslate = {").substringBefore("},\n")
+        val actionMenu =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+            )
+        val menuTranslate = actionMenu.substringAfter("onTranslate = {").substringBefore("},\n")
         assertTrue(menuTranslate, "providerNoticeAccepted() == true" in menuTranslate)
-        assertTrue(menuTranslate, "translationNoticeOpen = true" in menuTranslate)
+        assertTrue(menuTranslate, "translationNoticeOpen.value = true" in menuTranslate)
         preferences.close()
     }
 

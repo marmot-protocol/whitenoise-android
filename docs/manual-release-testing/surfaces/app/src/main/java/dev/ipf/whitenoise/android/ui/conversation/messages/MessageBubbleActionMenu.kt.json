@@ -1,0 +1,65 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MessageBubbleActionMenu",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+        "anchor": "fun MessageBubbleActionMenu(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-040"
+        ]
+      },
+      {
+        "surface": "MessageBubbleFocusedPreview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+        "anchor": "fun MessageBubbleFocusedPreview(",
+        "test_ids": [
+          "MSG-004",
+          "MED-009"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.media_attachment",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+        "anchor": "R.string.media_attachment",
+        "test_ids": [
+          "MSG-004",
+          "MED-009"
+        ]
+      },
+      {
+        "surface": "R.string.send_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+        "anchor": "R.string.send_failed",
+        "test_ids": [
+          "MSG-004",
+          "CON-006"
+        ]
+      },
+      {
+        "surface": "R.string.sending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+        "anchor": "R.string.sending",
+        "test_ids": [
+          "MSG-004",
+          "CON-005"
+        ]
+      },
+      {
+        "surface": "R.string.sent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+        "anchor": "R.string.sent",
+        "test_ids": [
+          "MSG-004",
+          "CON-005"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

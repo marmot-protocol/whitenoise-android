@@ -112,16 +112,25 @@ class ReplyQuoteContrastScreenshotTest {
         val body =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
                 .functionBody("MessageBubble")
+        val focusedPreview =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+            ).functionBody("MessageBubbleFocusedPreview")
         assertTrue(body.contains("messageReplyQuoteColors("))
         assertTrue(body.contains("val replyFillColor = replyQuoteColors.container"))
         assertTrue(body.contains("val replySecondaryColor = replyQuoteColors.secondary"))
         assertTrue(body.contains("customBubbleColorActive = customBubbleColorActive"))
         assertTrue(body.contains("outgoingReply = mine && bubbleTheme != BubbleTheme.Amoled"))
-        assertEquals(2, Regex("containerColor = replyFillColor\\.").findAll(body).count())
+        // The focused preview receives the bubble's own quote colors.
+        assertTrue(body.contains("replyQuoteColors = replyQuoteColors"))
+        assertTrue(focusedPreview.contains("val replyFillColor = replyQuoteColors.container"))
+        assertTrue(focusedPreview.contains("val replySecondaryColor = replyQuoteColors.secondary"))
+        assertEquals(1, Regex("containerColor = replyFillColor\\.").findAll(body).count())
+        assertEquals(1, Regex("containerColor = replyFillColor\\.").findAll(focusedPreview).count())
         assertTrue(body.contains("containerColor = replyFillColor.takeIf { insideBubble }"))
-        assertTrue(body.contains("containerColor = replyFillColor.takeUnless { hasMedia }"))
+        assertTrue(focusedPreview.contains("containerColor = replyFillColor.takeUnless { hasMedia }"))
         assertTrue(body.contains("warningColor = replyQuoteColors.warning.takeIf { insideBubble }"))
-        assertTrue(body.contains("warningColor = replyQuoteColors.warning.takeUnless { hasMedia }"))
+        assertTrue(focusedPreview.contains("warningColor = replyQuoteColors.warning.takeUnless { hasMedia }"))
     }
 
     /** Captures actual production frames and cards, then samples their painted parent and child fills. */
