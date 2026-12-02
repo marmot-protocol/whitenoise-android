@@ -74,7 +74,11 @@ internal fun AgentSubagentThreadHeader(
             onSend = requests::send,
         )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.Section).testTag(AGENT_SUBAGENT_HEADER_TAG),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = WhiteNoiseSpacing.Section)
+                .testTag(AGENT_SUBAGENT_HEADER_TAG),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {

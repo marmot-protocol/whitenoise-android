@@ -19,13 +19,13 @@ import dev.ipf.whitenoise.android.state.isUsableAgentItem
 
 /** The subagent half of the running bar: its summary and which waiting requests it took over from the Review row. */
 @Immutable
-internal data class SubagentBar(
+internal data class AgentSubagentBar(
     val state: SubagentBarState?,
     /** Row ids of waiting requests that sit in a subagent thread; the bar opens their thread instead. */
     val waitingRowIds: Set<String>,
 ) {
     companion object {
-        val None = SubagentBar(null, emptySet())
+        val None = AgentSubagentBar(null, emptySet())
     }
 }
 
@@ -37,12 +37,12 @@ internal data class SubagentBar(
 internal fun rememberSubagentBar(
     controller: ConversationController,
     waiting: List<AgentItem>,
-): SubagentBar {
+): AgentSubagentBar {
     val timeline = controller.timeline
     val tasks = remember(timeline) { timeline.subagentTasks() }
     val waitingTasks = remember(timeline, waiting) { timeline.subagentWaiting(waiting) }
     return remember(tasks, waitingTasks) {
-        SubagentBar(
+        AgentSubagentBar(
             subagentBarState(tasks, waitingTasks.map { it.second }),
             waitingTasks.mapTo(HashSet()) { it.first },
         )

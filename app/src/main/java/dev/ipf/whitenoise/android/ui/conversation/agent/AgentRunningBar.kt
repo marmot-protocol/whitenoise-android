@@ -170,7 +170,7 @@ internal fun AgentRunningBar(
     appState: WhiteNoiseAppState,
     onReview: (String) -> Unit,
     modifier: Modifier = Modifier,
-    subagents: SubagentBar = SubagentBar.None,
+    subagents: AgentSubagentBar = AgentSubagentBar.None,
     onOpenThread: (String) -> Unit = {},
 ) {
     val named = working.size > 1
@@ -314,7 +314,7 @@ private fun AgentNeedsYouRow(
                 label = reviewLabel,
                 primary = true,
                 enabled = true,
-                modifier = if (description == null) Modifier else Modifier.semantics { contentDescription = description },
+                modifier = description?.let { Modifier.semantics { contentDescription = it } } ?: Modifier,
                 onClick = onReview,
             )
         }

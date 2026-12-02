@@ -59,8 +59,9 @@ class AgentSubagentScreenshotTest {
 
     /** The bar in the dark theme. */
     @Test
-    fun barNeedsYouDark() =
+    fun barNeedsYouDark() {
         show("agent_subagents_bar_dark.png", dark = true) { bar(SubagentBarState(3, 2, "t1", null)) }
+    }
 
     /** One running subagent names itself, on AMOLED, RTL, large font. */
     @Test
@@ -102,8 +103,9 @@ class AgentSubagentScreenshotTest {
         }
 
     @Composable
-    private fun bar(state: SubagentBarState) =
+    private fun bar(state: SubagentBarState) {
         AgentRunningBarContent(needsYou = null, working = emptyList(), subagents = state, onOpenSubagent = { opened++ })
+    }
 
     @Composable
     private fun row(

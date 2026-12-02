@@ -33,8 +33,8 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivit
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberSubagentBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberSubagentBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState

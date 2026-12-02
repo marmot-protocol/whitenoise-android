@@ -26,12 +26,16 @@ internal fun subagentBarState(
 ): SubagentBarState? {
     val open = tasks.filter { it.isOpenSubagentTask() }
     val waiting = waitingTaskIds.distinct()
+    val running = (open.map { it.rowId } + waiting).distinct().size
     val openTaskId = waiting.firstOrNull() ?: open.firstOrNull()?.rowId ?: return null
     return SubagentBarState(
-        running = (open.map { it.rowId } + waiting).distinct().size,
+        running = running,
         needsYou = waiting.size,
         openTaskId = openTaskId,
         singleDescription =
-            open.singleOrNull()?.let { (it.body as? AgentItemBody.Task)?.description?.takeIf(String::isNotBlank) },
+            open
+                .singleOrNull()
+                ?.takeIf { running == 1 }
+                ?.let { (it.body as? AgentItemBody.Task)?.description?.takeIf(String::isNotBlank) },
     )
 }
