@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">Ваши связанные устройства</string>
+    <string name="group_linked_devices_block_update">На одном из устройств нужно обновить приложение.</string>
+    <string name="group_linked_devices_block_rejoin">Одному из устройств нужно снова присоединиться к этому чату.</string>
+    <string name="group_linked_devices_block_limit">У этого аккаунта слишком много связанных устройств в этом чате.</string>
+</resources>

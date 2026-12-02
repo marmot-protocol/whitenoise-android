@@ -66,6 +66,66 @@
         "test_ids": [
           "GRP-044"
         ]
+      },
+      {
+        "surface": "rememberGroupAccountDevicesConfirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+        "anchor": "fun rememberGroupAccountDevicesConfirmation(",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "rememberGroupAccountDeviceBlockers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+        "anchor": "fun rememberGroupAccountDeviceBlockers(",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "AccountDeviceBlockerLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+        "anchor": "fun AccountDeviceBlockerLine(",
+        "test_ids": [
+          "GRP-044"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Own linked-device readiness",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+        "anchor": "R.string.group_linked_devices_own_blocker",
+        "test_ids": [
+          "GRP-044"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.group_linked_devices_block_update",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+        "anchor": "R.string.group_linked_devices_block_update",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.group_linked_devices_block_rejoin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+        "anchor": "R.string.group_linked_devices_block_rejoin",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "R.string.group_linked_devices_block_limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",
+        "anchor": "R.string.group_linked_devices_block_limit",
+        "test_ids": [
+          "GRP-044"
+        ]
       }
     ]
   },

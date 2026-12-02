@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesBlockFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.whitenoise.android.ui.group.GroupAccountDevicesConfirmDialog
 import dev.ipf.whitenoise.android.ui.group.groupAccountDevicesRows
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -49,6 +51,24 @@ class GroupAccountDevicesScreenshotTest {
         rows(name, AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, dark = true, amoled = true, rtl = true)
     }
 
+    /** The account's own blocker wraps with the group status in AMOLED and large RTL text. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h700dp-mdpi")
+    fun ownBlockerAmoledRtlLargeFont() {
+        show(dark = true, amoled = true, rtl = true) {
+            SettingsGroup {
+                val readiness =
+                    AccountDevicesReadinessFfi(
+                        AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                        AccountDevicesBlockFfi.NEEDS_UPDATE,
+                        emptyList(),
+                    )
+                groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {})
+            }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_own_blocker_amoled_rtl.png")
+    }
+
     /** The confirmation that says the change cannot be undone. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h700dp-mdpi")
@@ -65,7 +85,8 @@ class GroupAccountDevicesScreenshotTest {
         amoled: Boolean = false,
         rtl: Boolean = false,
     ) {
-        show(dark, amoled, rtl) { SettingsGroup { groupAccountDevicesRows(activation, enabled = true) {} } }
+        val readiness = AccountDevicesReadinessFfi(activation, null, emptyList())
+        show(dark, amoled, rtl) { SettingsGroup { groupAccountDevicesRows(readiness, enabled = true) {} } }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 

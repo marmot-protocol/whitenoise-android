@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">Bağlı cihazların</string>
+    <string name="group_linked_devices_block_update">Bir cihazda uygulamanın güncellenmesi gerekiyor.</string>
+    <string name="group_linked_devices_block_rejoin">Bir cihazın bu sohbete yeniden katılması gerekiyor.</string>
+    <string name="group_linked_devices_block_limit">Bu hesabın bu sohbette çok fazla bağlı cihazı var.</string>
+</resources>

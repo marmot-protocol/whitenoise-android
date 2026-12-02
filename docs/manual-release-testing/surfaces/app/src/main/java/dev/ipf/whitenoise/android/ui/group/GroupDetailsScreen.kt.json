@@ -732,6 +732,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "Read Group Info linked-device readiness",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt",
+        "anchor": "observeGroupAccountDevicesReadiness(controller)",
+        "test_ids": [
+          "GRP-044"
+        ]
       }
     ]
   },
