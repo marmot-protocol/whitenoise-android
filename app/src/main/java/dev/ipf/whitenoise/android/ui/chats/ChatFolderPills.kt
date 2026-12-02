@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -205,9 +206,8 @@ internal fun ChatFolderPill(
     WhiteNoiseFilterChip(
         selected = selected,
         onClick = onClick,
-        label = { FolderPillLabel(label, labelMaxWidth) },
+        label = { FolderPillLabel(label, labelMaxWidth, visibleCount) },
         modifier = Modifier.testTag(tag),
-        trailingIcon = visibleCount?.let { count -> { Text(count, style = MaterialTheme.typography.labelSmall) } },
         contentDescription = description,
         onLongClick = onLongClick,
         longClickLabel = if (onLongClick == null) null else stringResource(R.string.edit),
@@ -215,21 +215,28 @@ internal fun ChatFolderPill(
 }
 
 /**
- * Keeps destination filter labels in one bounded line while semantics expose their complete name. Custom emoji in the
- * name draw as artwork, like Unicode emoji do.
+ * Aligns the smaller count with the folder name's text baseline. Bounded labels can ellipsize while semantics
+ * expose the complete name.
  */
 @Composable
 @Suppress("FunctionNaming")
 private fun FolderPillLabel(
     label: String,
     maxWidth: Dp?,
+    count: String?,
 ) {
-    EmojiLabel(
-        label,
-        modifier = if (maxWidth == null) Modifier else Modifier.widthIn(max = maxWidth),
-        maxLines = if (maxWidth == null) Int.MAX_VALUE else 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    val width = if (maxWidth == null) Modifier else Modifier.widthIn(max = maxWidth)
+    Row(horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+        EmojiLabel(
+            label,
+            modifier = Modifier.alignByBaseline().then(width),
+            maxLines = if (maxWidth == null) Int.MAX_VALUE else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (count != null) {
+            Text(count, Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }
 
 /** Announces the complete folder label and eligible count even when the visible label is ellipsized. */
