@@ -180,7 +180,8 @@ class LinkedDevicePromptsScreenshotTest {
             .onNodeWithText("Linked devices can't join yet because an account has too many devices in this chat.")
             .assertExists()
         compose.onNodeWithText("Garden club").assertExists()
-        compose.onNodeWithText("All members are ready. Linked devices will turn on automatically.", substring = true)
+        compose
+            .onNodeWithText("All members are ready. Linked devices will turn on automatically.", substring = true)
             .assertExists()
         compose.onNodeWithText("Allow linked devices").assertDoesNotExist()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_closed_light.png")
