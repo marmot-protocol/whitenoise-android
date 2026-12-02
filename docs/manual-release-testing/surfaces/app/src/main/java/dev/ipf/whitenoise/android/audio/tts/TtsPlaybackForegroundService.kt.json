@@ -45,6 +45,14 @@
         "test_ids": [
           "TTS-001"
         ]
+      },
+      {
+        "surface": "TTS foreground service promotes as typed mediaPlayback and reposts playback state via NotificationManager",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/tts/TtsPlaybackForegroundService.kt",
+        "anchor": "ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
+        "test_ids": [
+          "TTS-001"
+        ]
       }
     ]
   },

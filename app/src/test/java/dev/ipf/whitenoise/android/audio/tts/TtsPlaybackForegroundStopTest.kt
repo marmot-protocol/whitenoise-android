@@ -38,7 +38,7 @@ class TtsPlaybackForegroundStopTest {
         missingHostService.onStartCommand(Intent(context, missingHostService::class.java), 0, 4)
         val missingShadow = shadowOf(missingHostService as Service) as QueuedStartShadowService
         assertEquals(1, missingShadow.publishedNotifications.size)
-        assertEquals(listOf("startForeground:0", "stopSelfResult:4:true", "stopForeground:true"), missingShadow.events)
+        assertEquals(listOf("startForeground:2", "stopSelfResult:4:true", "stopForeground:true"), missingShadow.events)
         assertNull(missingShadow.lastForegroundNotification)
         assertTrue(missingShadow.isForegroundStopped)
         assertTrue(missingShadow.notificationShouldRemoved)
@@ -88,7 +88,7 @@ class TtsPlaybackForegroundStopTest {
         service.onStartCommand(Intent(context, service::class.java), 0, 1)
 
         assertEquals(1, shadow.publishedNotifications.size)
-        assertEquals(listOf("startForeground:0", "stopSelfResult:1:false"), shadow.events)
+        assertEquals(listOf("startForeground:2", "stopSelfResult:1:false"), shadow.events)
         assertTrue(shadow.stopForegroundCalls.isEmpty())
         assertFalse(shadow.isForegroundStopped)
         assertFalse(shadow.isStoppedBySelf)

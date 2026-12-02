@@ -7,11 +7,15 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.IBinder
+import android.util.Log
+import androidx.core.app.ServiceCompat
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -132,17 +136,19 @@ class TtsPlaybackForegroundService : Service() {
     ): Int {
         latestStartId = startId
         val host = hostResolver(this)
-        val model =
-            host
-                ?.controller
-                ?.state
-                ?.value
-                ?.let(TtsPlaybackSessionModel::from)
-                ?: TtsPlaybackSessionModel.from(TtsState.Idle())
+        val startState = host?.controller?.state?.value
+        val model = TtsPlaybackSessionModel.from(startState ?: TtsState.Idle())
         // Every start enters through startForegroundService(), so promote before
         // any early stop to satisfy Android's foreground-service deadline even
         // when the host is unavailable or the session ended during startup.
-        startForeground(NOTIFICATION_ID, buildNotification(model))
+        if (!promoteForeground(model)) {
+            // Without a foreground notification the private speech has no visible
+            // stop control, so end it — the same policy AppReadAloud applies when
+            // the service cannot start at all — and stop by startId as usual.
+            host?.let { stopSessionIfCurrent(it, startState?.sessionId) }
+            stopForegroundIfStopped(startId)
+            return START_NOT_STICKY
+        }
         if (host == null) {
             stopForegroundIfStopped(startId)
             return START_NOT_STICKY
@@ -174,22 +180,60 @@ class TtsPlaybackForegroundService : Service() {
     override fun onDestroy() {
         observeJob?.cancel()
         serviceScope.cancel()
-        playbackOwner
-            ?.let { owner ->
-                synchronized(owner.controller) {
-                    if (owner.controller.state.value.sessionId == playbackSessionId &&
-                        TtsPlaybackSessionModel.from(owner.controller.state.value).isActive
-                    ) {
-                        owner.stopSession()
-                    }
-                }
-            }
+        playbackOwner?.let { stopSessionIfCurrent(it, playbackSessionId) }
         playbackOwner = null
         playbackSessionId = null
         observedController = null
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
+    }
+
+    /** Stops [owner]'s playback only while [sessionId] is still its active session, under the queue lock. */
+    private fun stopSessionIfCurrent(
+        owner: TtsPlaybackSessionHost,
+        sessionId: Long?,
+    ) {
+        synchronized(owner.controller) {
+            val state = owner.controller.state.value
+            if (state.sessionId == sessionId && TtsPlaybackSessionModel.from(state).isActive) {
+                owner.stopSession()
+            }
+        }
+    }
+
+    /**
+     * Promotes as a typed `mediaPlayback` foreground service, returning false when the platform
+     * rejects it: a background start throws ForegroundServiceStartNotAllowedException (an
+     * IllegalStateException) and a missing grant throws SecurityException. Either one would crash
+     * Main if it escaped onStartCommand.
+     */
+    private fun promoteForeground(model: TtsPlaybackSessionModel): Boolean {
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                buildNotification(model),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } catch (rejected: IllegalStateException) {
+            logRejectedPromotion(rejected)
+            return false
+        } catch (rejected: SecurityException) {
+            logRejectedPromotion(rejected)
+            return false
+        }
+        return true
+    }
+
+    /** Debug-only trace of a contained promotion rejection, so release logcat stays quiet. */
+    private fun logRejectedPromotion(error: RuntimeException) {
+        if (BuildConfig.DEBUG) Log.w(LOG_TAG, "read-aloud foreground promotion rejected", error)
+    }
+
+    /** Reposts the already-promoted notification for [model] without re-entering startForeground. */
+    private fun updateNotification(model: TtsPlaybackSessionModel) {
+        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(model))
     }
 
     /** Routes notification intents through the same sentence-level host as MediaSession. */
@@ -271,7 +315,9 @@ class TtsPlaybackForegroundService : Service() {
                         // Stop pressed in between ends the new session rather than being dropped.
                         if (sessionId != callbackSessionId) bindCallback(host)
                         publishPlaybackState(model)
-                        startForeground(NOTIFICATION_ID, buildNotification(model))
+                        // Promotion happens once per service start, so a state change only
+                        // reposts — re-entering startForeground from the background can throw.
+                        updateNotification(model)
                     }
             }
     }
@@ -401,8 +447,9 @@ class TtsPlaybackForegroundService : Service() {
 
     companion object {
         private const val SESSION_TAG = "whitenoise-read-aloud"
+        private const val LOG_TAG = "TtsPlaybackService"
         private const val CHANNEL_ID = "read_aloud_playback"
-        private const val NOTIFICATION_ID = 0x77A1
+        internal const val NOTIFICATION_ID = 0x77A1
         internal const val ACTION_PLAY = "dev.ipf.whitenoise.android.tts.PLAY"
         internal const val ACTION_PAUSE = "dev.ipf.whitenoise.android.tts.PAUSE"
         internal const val ACTION_STOP = "dev.ipf.whitenoise.android.tts.STOP"

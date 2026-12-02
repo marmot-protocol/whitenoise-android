@@ -15,14 +15,18 @@ class QueuedStartShadowService : ShadowService() {
     val stopSelfResultCalls = mutableListOf<Int>()
     val stopForegroundCalls = mutableListOf<Boolean>()
     val events = mutableListOf<String>()
+
+    /** When set, every foreground promotion throws it, simulating a platform rejection. */
+    var foregroundStartFailure: RuntimeException? = null
     private var recordingTypedStart = false
 
-    /** Records untyped foreground promotions before any later STOP_FOREGROUND_REMOVE clears them. */
+    /** Records untyped foreground promotions, or throws [foregroundStartFailure], before any removal clears them. */
     @Implementation
     public override fun startForeground(
         id: Int,
         notification: Notification,
     ) {
+        foregroundStartFailure?.let { throw it }
         super.startForeground(id, notification)
         if (!recordingTypedStart) {
             publishedNotifications += PublishedForegroundNotification(id, notification, 0)
@@ -30,13 +34,14 @@ class QueuedStartShadowService : ShadowService() {
         }
     }
 
-    /** Records typed foreground promotions without double-counting Robolectric's untyped delegation. */
+    /** Records typed promotions, or throws [foregroundStartFailure], without double-counting untyped delegation. */
     @Implementation(minSdk = Build.VERSION_CODES.Q)
     public override fun startForeground(
         id: Int,
         notification: Notification,
         foregroundServiceType: Int,
     ) {
+        foregroundStartFailure?.let { throw it }
         recordingTypedStart = true
         try {
             super.startForeground(id, notification, foregroundServiceType)

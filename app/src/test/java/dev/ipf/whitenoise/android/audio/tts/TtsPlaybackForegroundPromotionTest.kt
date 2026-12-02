@@ -1,0 +1,138 @@
+package dev.ipf.whitenoise.android.audio.tts
+
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Looper
+import dev.ipf.whitenoise.android.notifications.QueuedStartShadowService
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Read-aloud promotes once per start as a typed `mediaPlayback` foreground service, mirrors later
+ * playback state through NotificationManager, and contains a platform-rejected promotion (#4584).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], shadows = [QueuedStartShadowService::class])
+class TtsPlaybackForegroundPromotionTest {
+    /** Restores the production host resolver so each case starts isolated. */
+    @After
+    fun restoreResolver() {
+        TtsPlaybackForegroundService.hostResolver = defaultResolver
+    }
+
+    /** A start promotes with the declared mediaPlayback type rather than the untyped legacy overload. */
+    @Test
+    fun startPromotesAsTypedMediaPlayback() {
+        val harness = installHost()
+        harness.speak()
+        val (service, shadow) = startService(startId = 1)
+
+        assertEquals(
+            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK),
+            shadow.publishedNotifications.map { it.serviceType },
+        )
+        service.destroy()
+    }
+
+    /** Pause and resume emissions repost through NotificationManager without re-entering startForeground. */
+    @Test
+    fun playbackStateChangesUpdateTheNotificationWithoutRepromoting() {
+        val harness = installHost()
+        harness.speak()
+        val (service, shadow) = startService(startId = 1)
+
+        harness.controller.pause()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, shadow.publishedNotifications.size)
+        val paused = requireNotNull(postedNotification())
+        assertEquals(0, paused.flags and Notification.FLAG_ONGOING_EVENT)
+        assertEquals("Play", paused.actions[1].title.toString())
+
+        harness.controller.resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, shadow.publishedNotifications.size)
+        assertEquals("Pause", requireNotNull(postedNotification()).actions[1].title.toString())
+        service.destroy()
+    }
+
+    /** A background-start rejection is contained, stops the private session and stops the service by startId. */
+    @Test
+    fun rejectedPromotionStopsTheSessionAndServiceWithoutCrashing() {
+        assertRejectedPromotionIsContained(ForegroundServiceStartNotAllowedException("background start"))
+    }
+
+    /** A missing foreground-service grant is contained the same way as a background-start rejection. */
+    @Test
+    fun securityExceptionDuringPromotionStopsTheSessionAndServiceWithoutCrashing() {
+        assertRejectedPromotionIsContained(SecurityException("missing mediaPlayback grant"))
+    }
+
+    /** Starts with [failure] thrown by promotion and asserts no crash, a stopped session and a startId stop. */
+    private fun assertRejectedPromotionIsContained(failure: RuntimeException) {
+        val harness = installHost()
+        harness.speak()
+        val lifecycle = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
+        val service = lifecycle.get()
+        val shadow = shadowOf(service as Service) as QueuedStartShadowService
+        shadow.foregroundStartFailure = failure
+
+        val result = service.onStartCommand(Intent(RuntimeEnvironment.getApplication(), service::class.java), 0, 3)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(Service.START_NOT_STICKY, result)
+        assertTrue(shadow.publishedNotifications.isEmpty())
+        assertEquals(1, harness.stops)
+        assertTrue(harness.controller.state.value is TtsState.Idle)
+        assertEquals(listOf(3), shadow.stopSelfResultCalls)
+        assertTrue(shadow.isStoppedBySelf)
+        assertNull(postedNotification())
+        lifecycle.destroy()
+        assertEquals(1, harness.stops)
+    }
+
+    /** Installs a fresh harness as the service host. */
+    private fun installHost(): TtsPlaybackForegroundServiceTest.ServiceHarness {
+        val harness = TtsPlaybackForegroundServiceTest.ServiceHarness()
+        TtsPlaybackForegroundService.hostResolver = { harness.host }
+        return harness
+    }
+
+    /** Creates and starts the service with [startId], idling Main so the observer mirrors current state. */
+    private fun startService(
+        startId: Int,
+    ): Pair<org.robolectric.android.controller.ServiceController<TtsPlaybackForegroundService>, QueuedStartShadowService> {
+        val lifecycle = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
+        val service = lifecycle.get()
+        service.onStartCommand(Intent(RuntimeEnvironment.getApplication(), service::class.java), 0, startId)
+        shadowOf(Looper.getMainLooper()).idle()
+        val shadow = shadowOf(service as Service) as QueuedStartShadowService
+        assertNotNull(shadow.lastForegroundNotification)
+        return lifecycle to shadow
+    }
+
+    /** The read-aloud notification currently posted under the service's id, if any. */
+    private fun postedNotification(): Notification? =
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java))
+            .getNotification(TtsPlaybackForegroundService.NOTIFICATION_ID)
+
+    private companion object {
+        // Captured before any test overrides it, so teardown restores the production resolver.
+        val defaultResolver = TtsPlaybackForegroundService.hostResolver
+    }
+}
