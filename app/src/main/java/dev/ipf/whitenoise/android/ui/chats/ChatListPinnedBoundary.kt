@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.ipf.whitenoise.android.state.ChatListItem
 
 internal const val CHAT_LIST_PINNED_BOUNDARY_KEY = Long.MIN_VALUE
 internal const val CHAT_LIST_PINNED_BOUNDARY_TAG = "chat-list-pinned-boundary-divider"
@@ -18,6 +19,29 @@ private const val CHAT_LIST_PINNED_BOUNDARY_CONTENT_TYPE = "pinned-boundary"
 
 /** Below every row's target z-index, so an opaque row crossing the boundary covers the line. */
 private const val CHAT_LIST_PINNED_BOUNDARY_Z_INDEX = -Float.MAX_VALUE
+
+/**
+ * Orders the loaded active pins for the row menu. The engine clears pins on archive, and
+ * moves still use its complete pinned order (#3709).
+ */
+internal fun chatListPinnedOrder(items: List<ChatListItem>): List<String> =
+    items
+        .filter { it.pinned() }
+        .sortedBy { it.pinnedPosition()?.toLong() ?: Long.MAX_VALUE }
+        .map { it.projection?.groupIdHex ?: it.group.groupIdHex }
+
+/** Finds a pinned row's position in the loaded menu order, ignoring group ID case. */
+internal fun chatListPinnedIndex(
+    pinnedOrderedIds: List<String>,
+    item: ChatListItem,
+): Int? =
+    item
+        .takeIf { it.pinned() }
+        ?.let { pinnedItem ->
+            pinnedOrderedIds.indexOfFirst {
+                it.equals(pinnedItem.group.groupIdHex, ignoreCase = true)
+            }
+        }?.takeIf { it >= 0 }
 
 internal fun pinnedBoundaryIndex(
     pinnedStates: List<Boolean>,
