@@ -96,8 +96,6 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
-import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
-import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.HeaderShortcut
@@ -118,7 +116,6 @@ import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
-import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
@@ -233,7 +230,6 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -2015,24 +2011,7 @@ internal fun ConversationScreen(
 
         // Count stops independently so reaching the edge is recorded even while prefetch is suspended.
         LaunchedEffect(listState, controller) {
-            val edgeStops = PagingEdgeStopTracker()
-            snapshotFlow {
-                val visible = listState.layoutInfo.visibleItemsInfo
-                val oldestAnchoredIndex = visible.lastOrNull { conversationAnchorMessageId(it.key) != null }?.index
-                oldestAnchoredIndex to listState.isScrollInProgress
-            }.collect { (oldestVisibleIndex, scrolling) ->
-                val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
-                if (liveRenderedSize == 0) return@collect
-                val edgeListIndex =
-                    conversationTimelineListIndex(
-                        timelineIndex = 0,
-                        timelineSize = liveRenderedSize,
-                        trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize),
-                    )
-                if (edgeStops.observe(oldestVisibleIndex ?: -1, edgeListIndex, controller.hasMoreBefore, scrolling)) {
-                    markPagingEvent(ConversationPagingTraceSection.EDGE_STOP)
-                }
-            }
+            collectPagingEdgeStops(listState, controller)
         }
         LaunchedEffect(listState, controller) {
             collectOlderPagingRequests(listState, controller, seededTailState.initialTimelineAnchored)
@@ -2041,33 +2020,7 @@ internal fun ConversationScreen(
         // window away from the newest edge. Page forward again as the reader reaches
         // that edge so chronological scrolling never ends at a stale window tail.
         LaunchedEffect(listState, controller) {
-            snapshotFlow {
-                val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
-                val liveTrailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize)
-                val liveNewestEdgeIndex =
-                    conversationTimelineTailListIndex(liveRenderedSize, liveTrailingRowCount)
-                        // An edit-only page has no message-backed tail yet; retain
-                        // forward paging from the rows below the newest edge.
-                        ?: liveTrailingRowCount
-                shouldPrefetchNewer(
-                    anchored = initialTimelineAnchored,
-                    hasMoreAfter = controller.hasMoreAfterTimeline,
-                    pageInFlight = controller.isLoadingPage,
-                    // A send leaves the viewport on this edge, so a forward page the engine could not
-                    // answer must not be re-issued on every layout pass (#2764). Any page that
-                    // advances, including a live-window update, releases the block.
-                    newerPrefetchBlocked = controller.automaticNewerPagingBlocked,
-                    newestVisibleIndex =
-                        timelineViewport
-                            .readingLayoutInfo()
-                            .visibleItemsInfo
-                            .firstOrNull()
-                            ?.index ?: Int.MAX_VALUE,
-                    newestEdgeIndex = liveNewestEdgeIndex,
-                )
-            }.distinctUntilChanged()
-                .filter { it }
-                .collect { controller.loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) }
+            collectNewerPagingRequests(timelineViewport, controller, seededTailState.initialTimelineAnchored)
         }
     }
     searchBackAndPagingEffects()
