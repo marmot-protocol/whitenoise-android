@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
@@ -103,7 +104,15 @@ class TtsEngineSelectionTest {
             try {
                 val jobReady = CompletableDeferred<Job>()
                 val tts = TrackingTextToSpeech(org.robolectric.RuntimeEnvironment.getApplication())
-                val resolution = discoveryResolution(TtsEngineHandle(tts, "com.google.android.tts", EngineTrust.Unknown))
+                // Run shutdown inline so joining the resolver also waits for the shutdown counted below.
+                val handle =
+                    TtsEngineHandle(
+                        tts,
+                        "com.google.android.tts",
+                        EngineTrust.Unknown,
+                        shutdownOn = Executor(Runnable::run),
+                    )
+                val resolution = discoveryResolution(handle)
                 val job =
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         resolveTtsOnDispatcher(dispatcher) {
