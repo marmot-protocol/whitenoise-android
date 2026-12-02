@@ -1348,11 +1348,9 @@ internal fun WhiteNoiseAppState.takeStartupReceiptSubscription(marmot: MarmotInt
     }
 
 internal suspend fun WhiteNoiseAppState.runNotificationListenerLoop(marmot: MarmotInterface) {
-    // Restart the subscription on any failure (or clean end-of-stream)
-    // with exponential backoff, so a transient relay/binding error
-    // doesn't permanently silence notifications. Backoff resets after
-    // each received update; cancellation propagates and stops the loop.
-    // See #56.
+    // Restart the subscription on any failure (or clean end-of-stream) with exponential backoff, so a transient
+    // relay/binding error doesn't permanently silence notifications. Backoff resets after each received update,
+    // cancellation propagates and stops the loop. See #56.
     var backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
     var receiptLoop: Job? = null
     while (currentCoroutineContext().isActive) {

@@ -40,7 +40,7 @@ internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
     cleanup: UnlinkedAccountCleanup? = null,
 ) {
     val name = accounts.firstOrNull { it.label == accountRef }?.accountIdHex?.let(::unlinkedAccountName)
-    if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name)) return
+    if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name, cleanup)) return
     // With the setting off the user keeps the account, so turning it on later leaves it. With it on, the user kept
     // the account earlier or its copy is gone.
     if (!wipeWhenUnlinked) keepUnlinkedAccount(accountRef)

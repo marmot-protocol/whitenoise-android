@@ -81,8 +81,7 @@ internal fun DiagnosticsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
 ) {
-    // Claim back so it returns to Settings rather than falling through
-    // to the Activity and closing the app.
+    // Claim back so it returns to Settings rather than falling through to the Activity and closing the app.
     BackHandler { onBack() }
     var health by remember { mutableStateOf<RelayHealthFfi?>(null) }
     var entries by remember { mutableStateOf<List<DiagnosticLogEntry>>(emptyList()) }

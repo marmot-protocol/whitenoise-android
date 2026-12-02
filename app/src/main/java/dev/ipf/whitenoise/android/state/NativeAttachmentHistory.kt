@@ -153,7 +153,9 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentPages(
     var cursor: AttachmentHistoryCursor? = null
     try {
         while (true) {
+            // Taken out of cursor before the read, so a read cancelled here never leaves it to close twice.
             val previousCursor = cursor
+            cursor = null
             val read =
                 try {
                     marmotIoOwned(::closePageRead) {
@@ -167,7 +169,6 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentPages(
                 } finally {
                     previousCursor?.close()
                 }
-            cursor = null
             when (read) {
                 is AttachmentPageReadFfi.Page -> {
                     val page = read.page

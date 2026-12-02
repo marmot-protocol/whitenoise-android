@@ -25,7 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A history scan cancelled while a native history result is on its way back from the MDK dispatcher still closes
- * that result (#3718): the baseline version, a page's version and cursor, and the final comparison version.
+ * that result (#3718): the baseline version, a page's version and cursor, a later page, and the final comparison
+ * version. No handle is closed twice.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -54,9 +55,12 @@ class NativeAttachmentHistoryOwnershipTest {
         }
 
     /** The native call whose result is returned just as the scan is cancelled. */
-    private enum class Step { BASELINE, PAGE, COMPARISON }
+    private enum class Step { BASELINE, PAGE, LATER_PAGE, COMPARISON }
 
-    /** Answers one scan (baseline version, one final page, comparison version) and cancels [caller] at [cancelAt]. */
+    /**
+     * Answers one scan (baseline version, one or two pages, comparison version) and cancels [caller] at [cancelAt].
+     * Only [Step.LATER_PAGE] gets a second page, so its cursor from the first page is in flight when it cancels.
+     */
     private class ScriptedHistory(
         private val cancelAt: Step,
     ) {
@@ -64,6 +68,7 @@ class NativeAttachmentHistoryOwnershipTest {
         val opened = AtomicInteger(0)
         val closed = AtomicInteger(0)
         private var versions = 0
+        private var pages = 0
 
         /** The native boundary: only the two history reads are expected. */
         fun boundary(): MarmotInterface =
@@ -77,10 +82,13 @@ class NativeAttachmentHistoryOwnershipTest {
                         versions += 1
                         version().also { cancelIf(if (versions == 1) Step.BASELINE else Step.COMPARISON) }
                     }
-                    "attachmentHistoryPage" ->
+                    "attachmentHistoryPage" -> {
+                        pages += 1
+                        val more = cancelAt == Step.LATER_PAGE && pages == 1
                         AttachmentPageReadFfi
-                            .Page(AttachmentPageFfi(emptyList(), version(), cursor(), hasMore = false))
-                            .also { cancelIf(Step.PAGE) }
+                            .Page(AttachmentPageFfi(emptyList(), version(), cursor(), hasMore = more))
+                            .also { cancelIf(if (pages == 1) Step.PAGE else Step.LATER_PAGE) }
+                    }
                     else -> error("Unexpected native method: ${method.name}")
                 }
             } as MarmotInterface
