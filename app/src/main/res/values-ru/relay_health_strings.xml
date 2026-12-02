@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Приглашения больше не будут отправляться на %1$s. Реле, которое есть и в списке «Куда я публикую», останется там.</string>
     <string name="explanation_relays_health_repair">Изменяет ваш список входящих, чтобы устранить это предупреждение. Ничего не публикуется, пока вы не подтвердите.</string>
     <string name="explanation_relays_health_check">Запрашивает ваши приглашения у каждого реле из списка входящих, как это сделал бы отправитель, и показывает, какие ответили. Ничего не меняет.</string>
-    <string name="explanation_relays_health_status">Подключено ли это устройство к реле и, для реле входящих, ответило ли оно на последнюю проверку.</string>
+    <string name="relay_health_delivery">Доставка приглашений</string>
+    <string name="relay_health_connection">Подключение</string>
+    <string name="relay_health_connection_unknown">Неизвестно</string>
+    <string name="relay_health_delivery_not_inbox">Нет в вашем списке входящих</string>
+    <string name="relay_health_delivery_not_allowed">Не доходит до вас на этом устройстве</string>
+    <string name="relay_health_add_backup_inbox">Добавить запасное реле входящих</string>
+    <string name="relay_health_previous_result">Предыдущий результат: %1$s</string>
+    <string name="explanation_relays_health_connection">Подключено ли это устройство к реле прямо сейчас. К реле, которое устройство отклоняет, оно не подключается, и причина объясняет почему.</string>
+    <string name="explanation_relays_health_delivery">Доставило ли реле ваши приглашения при последней проверке входящих, почему нет и когда. Подключённое реле всё равно может их отклонять.</string>
 </resources>

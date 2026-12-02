@@ -89,6 +89,14 @@
         "test_ids": [
           "NTF-063"
         ]
+      },
+      {
+        "surface": "Restore a pending notification delivered to the running Activity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "notificationInboundState.pendingNotificationTap",
+        "test_ids": [
+          "NTF-064"
+        ]
       }
     ]
   },

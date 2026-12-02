@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Kutsuja ei enää lähetetä releeseen %1$s. Jos rele on myös listallasi ”Missä julkaisen”, se säilyy siellä.</string>
     <string name="explanation_relays_health_repair">Muuttaa saapuvien viestien relelistaasi tämän varoituksen korjaamiseksi. Mitään ei julkaista ennen kuin vahvistat.</string>
     <string name="explanation_relays_health_check">Pyytää jokaiselta saapuvien viestien listasi releeltä kutsujasi samalla tavalla kuin sinulle kutsun lähettävä tekisi, ja näyttää, mitkä vastasivat. Se ei muuta mitään.</string>
-    <string name="explanation_relays_health_status">Onko tämä laite yhteydessä releeseen ja, saapuvien viestien releen kohdalla, vastasiko se viimeisimpään tarkistukseen.</string>
+    <string name="relay_health_delivery">Kutsujen välitys</string>
+    <string name="relay_health_connection">Yhteys</string>
+    <string name="relay_health_connection_unknown">Tuntematon</string>
+    <string name="relay_health_delivery_not_inbox">Ei saapuvien viestien listallasi</string>
+    <string name="relay_health_delivery_not_allowed">Ei tavoita sinua tällä laitteella</string>
+    <string name="relay_health_add_backup_inbox">Lisää varalle saapuvien viestien rele</string>
+    <string name="relay_health_previous_result">Edellinen tulos: %1$s</string>
+    <string name="explanation_relays_health_connection">Onko tämä laite juuri nyt yhteydessä releeseen. Laite ei koskaan yhdistä releeseen, jonka se torjuu, ja syy kerrotaan.</string>
+    <string name="explanation_relays_health_delivery">Välittikö rele kutsusi viimeisimmässä saapuvien viestien tarkistuksessa, miksi ei ja milloin. Yhdistetty rele voi silti kieltäytyä niistä.</string>
 </resources>

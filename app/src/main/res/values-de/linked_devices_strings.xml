@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">Die Geräte konnten sich nicht gegenseitig verifizieren, daher sind die Emoji nicht vertrauenswürdig. Es wurde nichts verknüpft.</string>
     <string name="link_device_ended_timed_out">Zeitüberschreitung bei der Verknüpfung. Es wurde nichts verknüpft.</string>
     <string name="link_device_ended_answered_elsewhere">Ein anderes deiner Geräte bearbeitet diese Anfrage.</string>
-    <string name="link_device_ended_cannot_link">Die App auf diesem Gerät kann noch nicht verknüpft werden. Aktualisiere sie und versuche es erneut.</string>
+    <string name="link_device_ended_cannot_link">Die Geräte konnten nicht verknüpft werden. Weitere Informationen findest du auf dem anderen Gerät.</string>
     <string name="link_device_ended_rejected">Diese Anmeldung wurde auf einem deiner Geräte abgelehnt.</string>
     <string name="link_device_ended_link_failed">Beide Geräte haben bestätigt, aber die Verknüpfung wurde nicht abgeschlossen. Das Gerät wird möglicherweise noch aufgeführt, bis die Bereinigung abgeschlossen ist.</string>
     <string name="link_device_action_failed">Dieser Verknüpfungsschritt konnte nicht abgeschlossen werden</string>

@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Einladungen werden nicht mehr an %1$s gesendet. Ein Relay, das auch in deiner Liste „Wo ich poste“ steht, bleibt dort.</string>
     <string name="explanation_relays_health_repair">Ändert deine Posteingangsliste, um diese Warnung zu beheben. Nichts wird veröffentlicht, bevor du bestätigst.</string>
     <string name="explanation_relays_health_check">Fragt jedes Relay in deiner Posteingangsliste nach deinen Einladungen, so wie es jemand tun würde, der dir eine sendet, und zeigt, welche geantwortet haben. Es ändert nichts.</string>
-    <string name="explanation_relays_health_status">Ob dieses Gerät mit dem Relay verbunden ist und, bei einem Posteingangs-Relay, ob es auf die letzte Posteingangsprüfung geantwortet hat.</string>
+    <string name="relay_health_delivery">Zustellung von Einladungen</string>
+    <string name="relay_health_connection">Verbindung</string>
+    <string name="relay_health_connection_unknown">Unbekannt</string>
+    <string name="relay_health_delivery_not_inbox">Nicht in deiner Posteingangsliste</string>
+    <string name="relay_health_delivery_not_allowed">Erreicht dich auf diesem Gerät nicht</string>
+    <string name="relay_health_add_backup_inbox">Ersatz-Posteingangs-Relay hinzufügen</string>
+    <string name="relay_health_previous_result">Vorheriges Ergebnis: %1$s</string>
+    <string name="explanation_relays_health_connection">Ob dieses Gerät gerade mit dem Relay verbunden ist. Mit einem Relay, das dieses Gerät ablehnt, verbindet es sich nie; der Grund steht dabei.</string>
+    <string name="explanation_relays_health_delivery">Ob das Relay deine Einladungen bei der letzten Posteingangsprüfung zugestellt hat, warum nicht und wann. Ein verbundenes Relay kann sie trotzdem ablehnen.</string>
 </resources>

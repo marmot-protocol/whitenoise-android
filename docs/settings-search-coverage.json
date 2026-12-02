@@ -101,7 +101,11 @@
           "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
         },
         {
-          "declaration": "\"status\"",
+          "declaration": "\"connection\"",
+          "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+        },
+        {
+          "declaration": "\"delivery\"",
           "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
         }
       ]
@@ -109,7 +113,7 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt": {
       "controls": [
         {
-          "declaration": "\"repair\"",
+          "declaration": "\"repair.${warning.kind.name}\"",
           "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
         }
       ]

@@ -71,7 +71,7 @@
     <string name="link_device_ended_verification_failed">裝置無法相互驗證，因此表情符號不可信。未連結任何裝置。</string>
     <string name="link_device_ended_timed_out">連結逾時。未連結任何裝置。</string>
     <string name="link_device_ended_answered_elsewhere">你的另一部裝置正在處理此要求。</string>
-    <string name="link_device_ended_cannot_link">該裝置上的應用程式暫時無法連結。請更新後再試一次。</string>
+    <string name="link_device_ended_cannot_link">無法連結裝置。請在另一部裝置上查看詳細資訊。</string>
     <string name="link_device_ended_rejected">此登入已在你的某部裝置上遭拒絕。</string>
     <string name="link_device_ended_link_failed">兩部裝置均已確認，但連結未完成。在清理完成前，該裝置可能仍會顯示在清單中。</string>
     <string name="link_device_action_failed">無法完成該連結步驟</string>

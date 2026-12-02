@@ -701,7 +701,7 @@
     <string name="relay_list_published">Yayınlandı</string>
     <string name="relay_list_missing">Eksik</string>
     <string name="relay_list_status_unavailable">Durum kullanılamıyor</string>
-    <string name="relay_list_refresh">Durumu yenile</string>
+    <string name="relay_list_refresh">Yayımlanan listeleri yenile</string>
     <string name="relay_list_refreshing">Yenileniyor…</string>
     <string name="relay_list_publish">Eksik listeleri yayınlayın</string>
     <string name="relay_list_publishing">Yayınlanıyor…</string>

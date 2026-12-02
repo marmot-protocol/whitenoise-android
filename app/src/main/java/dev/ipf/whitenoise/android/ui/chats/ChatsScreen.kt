@@ -61,8 +61,6 @@ import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
-import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.localeInvariantFold
@@ -110,7 +108,6 @@ import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatFoldersScreen
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -351,11 +348,6 @@ internal fun ChatsScreen(
     // Async message-body results retain their exact query/account/list key.
     // A superseding key therefore hides stale matches synchronously, before
     // the replacement effect gets its first post-composition frame (#2202).
-    // Resolution state for a pasted Nostr identifier in the search field (#344).
-    // An npub resolves synchronously; a NIP-05 address resolves over the network
-    // (loading → resolved/failed). Plain-text queries stay [None] and the list
-    // filters exactly as before.
-    var identifierResolution by remember { mutableStateOf<IdentifierResolution>(IdentifierResolution.None) }
     val folderStoreStateSource = appState.chatFolderPreferences.state.collectAsState()
     val folderStoreState by folderStoreStateSource
     val unreadFilter =
@@ -742,47 +734,7 @@ internal fun ChatsScreen(
             scopeFailed = browsingAttachments && scopeFailed,
             onRetryScope = completeScopeState.retry,
         )
-    // Resolve a pasted Nostr identifier in the search field (#344). An npub is
-    // validated (and normalized) via the FFI key parser — no network. A NIP-05
-    // address shows a loading state, then a `/.well-known/nostr.json` lookup
-    // resolves it to a pubkey. Each keystroke re-keys this effect, cancelling
-    // any in-flight lookup, and a plain-text query resets to None so the list
-    // filters as before. The resolve result drives ChatListIdentifierResult.
-    LaunchedEffect(trimmedQuery) {
-        when (val id = ChatListIdentifierSearch.classify(trimmedQuery)) {
-            null -> identifierResolution = IdentifierResolution.None
-            is ChatListIdentifierSearch.Identifier.Npub -> {
-                // accountIdHex validates the bech32 key (rejecting a checksum
-                // failure that the cheap format check in ProfileLink lets
-                // through); a non-null result means the npub is real.
-                val hex = appState.accountIdHex(id.npub)
-                identifierResolution =
-                    if (hex != null) {
-                        IdentifierResolution.Resolved(id.npub, hex)
-                    } else {
-                        IdentifierResolution.Failed(R.string.chat_list_search_invalid_npub)
-                    }
-            }
-            is ChatListIdentifierSearch.Identifier.Nip05 -> {
-                identifierResolution = IdentifierResolution.Resolving
-                // Small debounce so a half-typed address (e.g. mid-domain)
-                // doesn't fire a lookup on every keystroke; the effect re-keys
-                // and cancels the prior attempt as the user keeps typing.
-                delay(CHAT_LIST_SEARCH_DEBOUNCE_MS)
-                val hex = Nip05Resolver.resolve(id.identifier)
-                val npub = presentableIdentifierNpub(hex, appState::npubForDisplay)
-                identifierResolution =
-                    if (npub != null && hex != null) {
-                        IdentifierResolution.Resolved(npub, hex)
-                    } else {
-                        IdentifierResolution.Failed(
-                            R.string.chat_list_search_nip05_not_found,
-                            id.identifier,
-                        )
-                    }
-            }
-        }
-    }
+    val identifierResolution by rememberChatListIdentifierResolution(trimmedQuery, appState)
     // The quick switcher can retain this frame across an account flip, so the viewport is keyed to
     // the account, runtime and list that produced it. Within one account the owner is unchanged,
     // so opening a conversation and coming back still restores where the reader was.

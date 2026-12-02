@@ -26,6 +26,14 @@
         "test_ids": [
           "CON-032"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt",
+        "surface": "Unread mention count from the entry seed, then the loaded rows after the read anchor",
+        "anchor": "fun rememberConversationUnreadMentions(",
+        "test_ids": [
+          "CON-028"
+        ]
       }
     ]
   }

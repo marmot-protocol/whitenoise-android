@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
+import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -72,7 +74,7 @@ internal fun RelayHealthFaultFfi.reasonRes(): Int =
         RelayHealthFaultFfi.UNEXPLAINED -> R.string.relay_health_fault_unexplained
     }
 
-/** Check inbox relays, with its progress, its failure, or when the last check answered. */
+/** Check inbox relays, with its progress and the previous answer, its failure, or when the last check answered. */
 internal fun SettingsGroupScope.relayHealthCheckRow(
     view: RelayHealthView,
     busy: Boolean,
@@ -82,6 +84,8 @@ internal fun SettingsGroupScope.relayHealthCheckRow(
             view.health.rows
                 .mapNotNull { it.checkedAtUnix }
                 .maxOrNull()
+        val checking = stringResource(R.string.relay_health_checking)
+        val answered = lastChecked?.let { stringResource(R.string.relay_health_checked_at, checkedAt(it)) }
         SettingsAction(
             context = context,
             title = stringResource(R.string.relay_health_check),
@@ -90,9 +94,10 @@ internal fun SettingsGroupScope.relayHealthCheckRow(
             explanation = stringResource(R.string.explanation_relays_health_check),
             subtitle =
                 when {
-                    view.checking -> stringResource(R.string.relay_health_checking)
+                    view.checking && answered != null -> checking + "\n" + previousResult(answered)
+                    view.checking -> checking
                     view.checkFailed -> stringResource(R.string.relay_health_check_failed)
-                    lastChecked != null -> stringResource(R.string.relay_health_checked_at, checkedAt(lastChecked))
+                    answered != null -> answered
                     else -> stringResource(R.string.relay_health_check_help)
                 },
             enabled = !busy && !view.checking,
@@ -110,25 +115,90 @@ internal fun SettingsGroupScope.relayHealthCheckRow(
     }
 }
 
-/** A relay page's status: connection and inbox verdict, why MDK judged it so, and when it last checked. */
-internal fun SettingsGroupScope.relayHealthStatusRow(health: RelayHealthRowFfi) {
-    row("status") { context ->
-        val lines =
-            buildList {
-                health.statusLines().forEach { add(stringResource(it)) }
-                health.fault?.let { add(stringResource(it.reasonRes())) }
-                health.checkedAtUnix?.let { add(stringResource(R.string.relay_health_checked_at, checkedAt(it))) }
-            }
+/**
+ * The connection row: for a relay this device refuses, that policy and its reason; otherwise the connection state
+ * MDK reports, or Unknown.
+ */
+internal fun RelayHealthRowFfi.connectionLines(): List<RelayStatusText> =
+    if (state == RelayHealthStateFfi.NOT_ALLOWED) {
+        val policy =
+            if (fault == RelayHealthFaultFfi.RETIRED) R.string.relay_health_retired else R.string.relay_health_not_used
+        listOfNotNull(RelayStatusText(policy), fault?.let { RelayStatusText(it.reasonRes()) })
+    } else {
+        listOf(RelayStatusText(livenessRes(liveness) ?: R.string.relay_health_connection_unknown))
+    }
+
+/**
+ * The invitation delivery row, separate from the connection: whether the last inbox check found the relay delivers
+ * the account's invitations, why not, and when it asked. While a check runs, what it found before is marked as the
+ * previous result. A relay outside the inbox list is not checked, and one this device refuses never delivers here.
+ */
+internal fun RelayHealthRowFfi.deliveryLines(): List<RelayStatusText> {
+    if (RelayRoleFfi.INBOX !in roles) return listOf(RelayStatusText(R.string.relay_health_delivery_not_inbox))
+    val verdict =
+        when (state) {
+            RelayHealthStateFfi.NOT_ALLOWED -> R.string.relay_health_delivery_not_allowed
+            else -> verdictRes(state)
+        }
+    val reason = fault?.takeIf { state != RelayHealthStateFfi.NOT_ALLOWED }?.reasonRes()
+    // Device policy is not a check result, so only what an earlier check found is marked while a new one runs.
+    val previous = checking && state != RelayHealthStateFfi.NOT_ALLOWED
+    val result =
+        listOfNotNull(
+            verdict?.let { RelayStatusText(it, previous = previous) },
+            reason?.let { RelayStatusText(it, previous = previous) },
+            checkedAtUnix?.let { RelayStatusText(R.string.relay_health_checked_at, previous, checkedAt = it) },
+        )
+    return when {
+        checking -> listOf(RelayStatusText(R.string.relay_health_checking)) + result
+        result.isEmpty() -> listOf(RelayStatusText(R.string.relay_health_not_checked))
+        else -> result
+    }
+}
+
+/** One line of a relay's status: a string, optionally with a check time, optionally marked as the previous result. */
+internal data class RelayStatusText(
+    @param:StringRes val res: Int,
+    val previous: Boolean = false,
+    val checkedAt: ULong? = null,
+)
+
+/** A relay page's status as two rows, so a relay that connects but refuses invitations reads as exactly that. */
+internal fun SettingsGroupScope.relayHealthStatusRows(health: RelayHealthRowFfi) {
+    row("connection") { context ->
         SettingsValue(
             context = context,
-            title = stringResource(R.string.status),
-            value = lines.ifEmpty { listOf(stringResource(R.string.relay_health_not_checked)) }.joinToString("\n"),
-            modifier = Modifier.testTag("relay.details.status"),
-            explanation = stringResource(R.string.explanation_relays_health_status),
-            leading = { SettingsLeadingIcon(R.drawable.ic_verified_filled) },
+            title = stringResource(R.string.relay_health_connection),
+            value = statusText(health.connectionLines()),
+            modifier = Modifier.testTag("relay.details.connection"),
+            explanation = stringResource(R.string.explanation_relays_health_connection),
+            leading = { SettingsLeadingIcon(R.drawable.ic_cable) },
+        )
+    }
+    row("delivery") { context ->
+        SettingsValue(
+            context = context,
+            title = stringResource(R.string.relay_health_delivery),
+            value = statusText(health.deliveryLines()),
+            modifier = Modifier.testTag("relay.details.delivery"),
+            explanation = stringResource(R.string.explanation_relays_health_delivery),
+            leading = { SettingsLeadingIcon(R.drawable.ic_inbox) },
         )
     }
 }
+
+/** The status lines as text, one per line. */
+@Composable
+private fun statusText(lines: List<RelayStatusText>): String =
+    lines
+        .map { line ->
+            val text = line.checkedAt?.let { stringResource(line.res, checkedAt(it)) } ?: stringResource(line.res)
+            if (line.previous) previousResult(text) else text
+        }.joinToString("\n")
+
+/** [text] marked as what an earlier check found, shown while a new one runs. */
+@Composable
+internal fun previousResult(text: String): String = stringResource(R.string.relay_health_previous_result, text)
 
 /** When a check answered, as a local medium date and short time. */
 internal fun checkedAt(epochSeconds: ULong): String =

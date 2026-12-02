@@ -739,7 +739,7 @@
     <string name="relay_list_published">Опубликовано</string>
     <string name="relay_list_missing">Отсутствует</string>
     <string name="relay_list_status_unavailable">Статус недоступен</string>
-    <string name="relay_list_refresh">Обновить статус</string>
+    <string name="relay_list_refresh">Обновить опубликованные списки</string>
     <string name="relay_list_refreshing">Обновление…</string>
     <string name="relay_list_publish">Публикуйте недостающие списки</string>
     <string name="relay_list_publishing">Публикация…</string>
