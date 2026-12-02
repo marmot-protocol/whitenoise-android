@@ -8,9 +8,17 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
+
+/** An append retains the previous newest row and ends with a new optimistic send. */
+internal fun List<TimelineMessage>.previousTailForPendingAppend(previousNewestId: String): TimelineMessage? {
+    val latest = lastOrNull() ?: return null
+    if (!latest.isPendingSend || latest.presentationId == previousNewestId) return null
+    return findLast { it.presentationId == previousNewestId }
+}
 
 /** Pins a new optimistic row before the next measure can retain the previous newest key. */
 @Composable

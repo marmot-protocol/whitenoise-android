@@ -61,10 +61,11 @@ internal class ConversationFloatingTailPadding(
         viewportHeightPx: Int,
         composerOverlap: Dp,
         density: Density,
-    ): Dp = with(density) {
-        val remaining = viewportHeightPx - (composerOverlap + CONVERSATION_TIMELINE_TAIL_GAP + 48.dp).roundToPx()
-        minOf(clearance.roundToPx(), remaining.coerceAtLeast(0)).toDp().also { measured = it }
-    }
+    ): Dp =
+        with(density) {
+            val remaining = viewportHeightPx - (composerOverlap + CONVERSATION_TIMELINE_TAIL_GAP + 48.dp).roundToPx()
+            minOf(clearance.roundToPx(), remaining.coerceAtLeast(0)).toDp().also { measured = it }
+        }
 }
 
 /** A retained outgoing route keeps the padding of its last current composition. */

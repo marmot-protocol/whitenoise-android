@@ -158,6 +158,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     @Config(qualifiers = "en-w360dp-h780dp-450dpi")
     fun floatingPaddingPreservesTheSendProjectionAtFractionalDensity() {
         capsuleHeight.intValue = 51
+        viewport.enabled = true
         mount()
         composeRule.runOnIdle {
             assertEquals(392, list.layoutInfo.beforeContentPadding)

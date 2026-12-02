@@ -2068,10 +2068,8 @@ internal fun ConversationScreen(
     val conversationMotionEnabled = surfaceMotionEnabled && motionOwnerCurrent && motionTranscriptVisible
     val previousTailBeforeAcceptedSend =
         navigationState.lastFollowedLatestId
-            ?.takeIf { previous ->
-                previous != latestTimelineItemId && renderedTimeline.lastOrNull()?.isPendingSend == true &&
-                    motionOwnerCurrent && motionTranscriptVisible && initialTimelineAnchored && !controller.hasMoreAfterTimeline
-            }?.let { previous -> renderedTimeline.findLast { it.presentationId == previous } }
+            ?.takeIf { motionOwnerCurrent && motionTranscriptVisible && initialTimelineAnchored && !controller.hasMoreAfterTimeline }
+            ?.let(renderedTimeline::previousTailForPendingAppend)
     val reactionViewport = remember(timelineViewport) { { timelineViewport.readingBoundsInWindow ?: Rect.Zero } }
     val sendMotionEnabled = conversationMotionEnabled && timelineUnderlayEnabled && scrollCoordinator.isFollowingTail
     val tailEntrance =
