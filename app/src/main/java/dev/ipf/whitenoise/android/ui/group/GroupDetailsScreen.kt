@@ -95,20 +95,14 @@ import dev.ipf.whitenoise.android.state.enableAccountDevices
 import dev.ipf.whitenoise.android.state.enableGroupDisbanding
 import dev.ipf.whitenoise.android.state.exportConversationTranscriptFile
 import dev.ipf.whitenoise.android.state.folderMemberIds
-import dev.ipf.whitenoise.android.state.inviteMembers
 import dev.ipf.whitenoise.android.state.inviteProfileToGroups
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
-import dev.ipf.whitenoise.android.state.removeMember
-import dev.ipf.whitenoise.android.state.setConversationVibrationPattern
-import dev.ipf.whitenoise.android.state.stepDownAsAdmin
-import dev.ipf.whitenoise.android.state.transferAdmin
 import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.updateMessageRetention
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
-import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
@@ -140,8 +134,6 @@ import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileGroupPickerState
-import dev.ipf.whitenoise.android.ui.settings.ChatBubbleColorsScreen
-import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditScreen
 import dev.ipf.whitenoise.android.ui.settings.DiagnosticRow
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -307,20 +299,24 @@ internal fun GroupDetailsScreen(
             return@PreparedGroupAvatarContent
         }
         val subScreens = rememberChatDetailsSubScreens(controller) // On the shell's route stack inside the shell.
-        var showEditGroup by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showEditGroupState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var showEditGroup by showEditGroupState
         val showGroupInfo = subScreens.current == ChatDetailsDestination.GroupInfo
         val showNotificationSettings = subScreens.current == ChatDetailsDestination.NotificationSettings
-        var showVibrationPatternDialog by remember { mutableStateOf(false) }
+        val showVibrationPatternDialogState = remember { mutableStateOf(false) }
         var showDmAddToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var mediaLibraryCategory by remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
         val showBubbleColors = subScreens.current == ChatDetailsDestination.BubbleColors
-        var showFolderCreate by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showFolderCreateState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var showFolderCreate by showFolderCreateState
         var addingDmPeerToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         // A requested picker stays closed until the roster is authoritative. This
         // avoids excluding candidates against a stale or empty member snapshot.
-        var showAddMember by rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) {
-            mutableStateOf(false)
-        }
+        val showAddMemberState =
+            rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) {
+                mutableStateOf(false)
+            }
+        var showAddMember by showAddMemberState
         // Saved with the staged selection so an open invite review survives recreation alongside it.
         val addReviewOpen =
             rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) { mutableStateOf(false) }
@@ -345,11 +341,14 @@ internal fun GroupDetailsScreen(
                 addSelection.none { it.accountIdHex.equals(admin, ignoreCase = true) }
             }
         }
-        var addMemberAutoOpened by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(autoOpenAddMember) }
+        val addMemberAutoOpenedState =
+            rememberSaveable(controller.group.groupIdHex) { mutableStateOf(autoOpenAddMember) }
+        var addMemberAutoOpened by addMemberAutoOpenedState
         // Sole-admin "Transfer admin first" picker. Surfaced from the blocked
         // leave path and the Admins prompt so a trapped sole admin can hand the
         // role to another member (issue #417).
-        var showTransferAdmin by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showTransferAdminState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        var showTransferAdmin by showTransferAdminState
         var disbandConfirmOpen by remember(controller, appState.activeAccountRef, appState.runtimeGeneration) {
             mutableStateOf(false)
         }
@@ -360,7 +359,8 @@ internal fun GroupDetailsScreen(
         // of a sole-admin Leave (3+ members) — picking transfers admin then leaves,
         // rather than the standalone transfer-only action. Holds the group name for
         // the leave call/toast.
-        var transferThenLeaveName by remember(controller.group.groupIdHex) { mutableStateOf<String?>(null) }
+        val transferThenLeaveNameState = remember(controller.group.groupIdHex) { mutableStateOf<String?>(null) }
+        var transferThenLeaveName by transferThenLeaveNameState
         // Follow remote admin changes while the details screen stays open.
         GroupManagementSnapshotRefreshEffect(controller)
         var mlsState by remember(controller.group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
@@ -369,9 +369,11 @@ internal fun GroupDetailsScreen(
         var pushDebugLoading by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         // Scoped to the visible group; the controller mutation continues on appState
         // if the user switches conversations, but this sheet stops tracking it.
-        var activeMutation by remember(controller, appState.activeAccountRef) {
-            mutableStateOf<ActiveGroupMutation?>(null)
-        }
+        val activeMutationState =
+            remember(controller, appState.activeAccountRef) {
+                mutableStateOf<ActiveGroupMutation?>(null)
+            }
+        var activeMutation by activeMutationState
         // Tap-time archive direction, recorded before the mutation coroutine is
         // dispatched so the menu's progress label can never read the pre-intent
         // presented state and show the opposite direction.
@@ -552,14 +554,7 @@ internal fun GroupDetailsScreen(
         /** All child routes share one measured container transform and dispose their old controls immediately. */
         @Composable
         fun detailsRoute(content: @Composable () -> Unit) {
-            CompositionLocalProvider(
-                LocalSettingsCardMorph provides detailsMorph,
-                dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport provides detailsViewport.first,
-            ) {
-                dev.ipf.whitenoise.android.ui.common
-                    .WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)
-                Box(Modifier.fillMaxSize().then(detailsMotion)) { content() }
-            }
+            GroupDetailsRoute(detailsMorph, detailsViewport.first, detailsMotion, appState, content)
         }
         if (showDmAddToGroups && dmPeerAccountIdHex != null) {
             detailsRoute {
@@ -826,470 +821,68 @@ internal fun GroupDetailsScreen(
             return@PreparedGroupAvatarContent
         }
 
-        if (showBubbleColors) {
-            BackHandler { subScreens.close() }
-            detailsRoute {
-                ChatBubbleColorsScreen(
-                    appState = appState,
-                    onBack = subScreens::close,
-                    groupIdHex = controller.group.groupIdHex,
-                    destination = "bubble-colors",
-                )
-            }
-            return@PreparedGroupAvatarContent
-        }
-
-        MuteDurationHost(muteControl)
-
-        if (showNotificationSettings) {
-            BackHandler { subScreens.close() }
-            detailsRoute {
-                ConversationNotificationSettingsScreen(
-                    appState = appState,
-                    groupIdHex = controller.group.groupIdHex,
-                    conversationTitle = conversationTitle,
-                    conversationAvatarUrl = controller.avatarUrl,
-                    isDm = isDm,
-                    isMuted = muteControl.muted,
-                    muteCommandPending = muteControl.pending,
-                    muteExpiryMillis = muteControl.mutedUntilMs,
-                    notifyForMode = muteControl.restoreMode,
-                    vibrationPattern = conversationVibrationPattern,
-                    onBack = subScreens::close,
-                    onToggleMute = { turnOn ->
-                        if (turnOn) muteControl.requestMute() else muteControl.unmute()
-                    },
-                    onChooseVibrationPattern = { showVibrationPatternDialog = true },
-                )
-            }
-            if (showVibrationPatternDialog) {
-                VibrationPatternDialog(
-                    currentPattern = conversationVibrationPattern,
-                    onDismiss = { showVibrationPatternDialog = false },
-                    onSelect = { pattern ->
-                        showVibrationPatternDialog = false
-                        appState.setConversationVibrationPattern(
-                            groupIdHex = controller.group.groupIdHex,
-                            isDm = isDm,
-                            conversationTitle = conversationTitle,
-                            pattern = pattern,
-                        )
-                    },
-                )
-            }
-            return@PreparedGroupAvatarContent
-        }
-
-        BackHandler { onBack() }
-
-        if (showEditGroup) {
-            detailsRoute {
-                GroupEditScreen(appState = appState, controller = controller, onBack = { showEditGroup = false })
-            }
-            return@PreparedGroupAvatarContent
-        }
-
-        val folderAccountRef = appState.activeAccountRef
-        if (showFolderCreate && folderAccountRef != null) {
-            detailsRoute {
-                ChatFolderEditScreen(
-                    appState = appState,
-                    accountRef = folderAccountRef,
-                    folderId = null,
-                    onClose = { showFolderCreate = false },
-                    initialManualChatIds = setOf(controller.group.groupIdHex.lowercase(Locale.ROOT)),
-                )
-            }
-            return@PreparedGroupAvatarContent
-        }
-
-        if (showAddMember && canAdministerMembers) {
-            val adding = activeMutation?.action == GroupMutationAction.InviteMember
-            val inviteProjection =
-                largeGroupInviteProjection(
-                    rosterReady = rosterReady,
-                    authoritativeMemberIds = controller.members.map { it.memberIdHex },
-                    activeAccountIdHex = activeAccountIdHex,
-                    pendingInviteMemberIds = controller.pendingInviteMemberRefs,
-                    stagedRecipientIds = addSelection.map { it.accountIdHex },
-                )
-
-            /** Submits the currently staged, normalized recipients and closes the picker only after native success. */
-            fun submitSelectedInvites(
-                selected: List<RecipientSearch.Candidate> = addSelection.toList(),
-                selectedAdmins: Set<String> = addAdminSelection.toSet(),
-            ) {
-                if (!canAdministerMembers || !rosterReady) return
-                val refs = selected.map { it.accountIdHex }
-                val admins = refs.filter { id -> selectedAdmins.any { it.equals(id, ignoreCase = true) } }
-                runGroupMutation(
-                    action = GroupMutationAction.InviteMember,
-                    mutation = { controller.inviteMembers(refs, initialAdminRefs = admins) },
-                )
-            }
-
-            val reviewAvatar = rememberConversationGroupAvatar(appState, controller)
-            detailsRoute {
-                ContactPickerScreen(
-                    reviewGroup =
-                        MemberReviewGroup(
-                            controller.group.groupIdHex,
-                            conversationTitle,
-                            reviewAvatar.pictureUrl,
-                            reviewAvatar.image,
-                            groupAnimation = reviewAvatar.groupAnimation,
-                        ),
-                    appState = appState,
-                    title = stringResource(R.string.add_member),
-                    selected = addSelection,
-                    reviewOpen = addReviewOpen,
-                    onBack = {
-                        // When auto-opened from the empty-group CTA, Back returns to the
-                        // conversation (via the details onBack) rather than exposing the
-                        // details body the user never intended to see.
-                        if (!adding) {
-                            addReviewOpen.value = false
-                            addSelection.clear()
-                            addAdminSelection.clear()
-                            if (addMemberAutoOpened) onBack() else showAddMember = false
-                        }
-                    },
-                    onConfirm = { submitSelectedInvites() },
-                    reviewDescription =
-                        if (inviteProjection?.shouldWarn == true) {
-                            stringResource(R.string.large_group_invite_confirm_message)
-                        } else {
-                            null
-                        },
-                    confirmIcon = ImageVector.vectorResource(R.drawable.ic_check),
-                    initialAdminIds = addAdminSelection.toSet(),
-                    onInitialAdminChange = { member, admin ->
-                        if (!adding && canAdministerMembers) {
-                            addAdminSelection.removeAll { it.equals(member.accountIdHex, ignoreCase = true) }
-                            val selected =
-                                addSelection.any {
-                                    it.accountIdHex.equals(member.accountIdHex, ignoreCase = true)
-                                }
-                            if (admin && selected) {
-                                addAdminSelection.add(member.accountIdHex)
-                            }
-                        }
-                    },
-                    confirmLabel = stringResource(R.string.add_member),
-                    // The picker opens optimistically from the seed, but the commit
-                    // needs the authoritative roster: hold the confirm busy until it
-                    // lands instead of letting a tap hit the controller's gate silently.
-                    busy = adding || controller.mutationInFlight || !rosterReady,
-                    autoSelectResolvedIdentifier = true,
-                    excludeAccountIdHexes =
-                        (
-                            controller.presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs
-                        ).toSet(),
-                    footer = {
-                        if (inviteProjection?.shouldWarn == true) {
-                            LargeGroupInviteWarningBanner()
-                        }
-                    },
-                )
-            }
-            return@PreparedGroupAvatarContent
-        }
-
-        if (showGroupInfo) {
-            BackHandler { subScreens.close() }
-            detailsRoute {
-                GroupInfoScreen(
-                    groupIdHex = controller.group.groupIdHex,
-                    nostrGroupIdHex = controller.group.nostrGroupIdHex,
-                    onBack = subScreens::close,
-                )
-            }
-            return@PreparedGroupAvatarContent
-        }
-
-        if (showTransferAdmin) {
-            TransferAdminSheet(
+        val sheetInputs =
+            GroupDetailsSheetInputs(
+                appState = appState,
                 controller = controller,
-                appState = appState,
-                busy = activeMutation != null || controller.mutationInFlight,
-                onPick = { member ->
-                    showTransferAdmin = false
-                    val leaveName = transferThenLeaveName
-                    transferThenLeaveName = null
-                    pendingConfirm =
-                        if (leaveName != null) {
-                            DetailsConfirm.LeaveSoleAdminTransfer(leaveName, member)
-                        } else {
-                            DetailsConfirm.TransferAdmin(member)
-                        }
-                },
-                onDismiss = {
-                    showTransferAdmin = false
-                    transferThenLeaveName = null
+                subScreens = subScreens,
+                muteControl = muteControl,
+                conversationTitle = conversationTitle,
+                isDm = isDm,
+                conversationVibrationPattern = conversationVibrationPattern,
+                showBubbleColors = showBubbleColors,
+                showNotificationSettings = showNotificationSettings,
+                showGroupInfo = showGroupInfo,
+                showVibrationPatternDialogState = showVibrationPatternDialogState,
+                showEditGroupState = showEditGroupState,
+                showFolderCreateState = showFolderCreateState,
+                activeMutationState = activeMutationState,
+                onBack = onBack,
+                onLeft = onLeft,
+                detailsMorph = detailsMorph,
+                detailsViewport = detailsViewport.first,
+                detailsMotion = detailsMotion,
+                addMember =
+                    GroupDetailsAddMemberInputs(
+                        canAdministerMembers = canAdministerMembers,
+                        rosterReady = rosterReady,
+                        activeAccountIdHex = activeAccountIdHex,
+                        showAddMemberState = showAddMemberState,
+                        addMemberAutoOpenedState = addMemberAutoOpenedState,
+                        addReviewOpen = addReviewOpen,
+                        addSelection = addSelection,
+                        addAdminSelection = addAdminSelection,
+                    ),
+                review =
+                    GroupDetailsReviewInputs(
+                        showTransferAdminState = showTransferAdminState,
+                        transferThenLeaveNameState = transferThenLeaveNameState,
+                        pendingReview = pendingReview,
+                        reviewRuntime = reviewRuntime,
+                        actingMemberHex = actingMemberHex,
+                        reviewIdentity = reviewIdentity,
+                        mutationsBlocked = mutationsBlocked,
+                        mutationOwnerCurrent = mutationOwnerCurrent,
+                        abandonment = abandonment,
+                    ),
+            )
+        // The sheets and dialogs call the screen's own operations through one forwarder to the latest functions.
+        val sheetActions =
+            rememberLatestGroupDetailsActions(
+                object : GroupDetailsActions {
+                    override fun runMutation(
+                        action: GroupMutationAction,
+                        mutation: suspend () -> Boolean,
+                        target: String?,
+                        onSuccess: () -> Unit,
+                        onAccepted: () -> Unit,
+                    ) = runGroupMutation(action, mutation, target, onSuccess, onAccepted)
+
+                    override fun reviewAbandonment() = requestAbandonment()
                 },
             )
-        }
-
-        pendingConfirm?.let { confirm ->
-            val memberIds = controller.members.map { it.memberIdHex.lowercase(Locale.ROOT) }.toSet()
-            val adminIds =
-                controller.group.admins
-                    .map { it.lowercase(Locale.ROOT) }
-                    .toSet()
-            val reviewTicket = pendingReview.ticket
-            val reviewedRoster = remember(reviewTicket) { memberIds to adminIds }
-            val administration =
-                confirm is DetailsConfirm.RemoveMember ||
-                    confirm is DetailsConfirm.TransferAdmin ||
-                    confirm is DetailsConfirm.StepDownAdmin ||
-                    confirm == DetailsConfirm.StepDownSoleAdmin ||
-                    confirm is DetailsConfirm.LeaveSoleAdminTransfer
-            val departureHandover = confirm is DetailsConfirm.LeaveSoleAdminTransfer
-            val currentReview =
-                controller.boundAccountRef == appState.activeAccountRef &&
-                    reviewRuntime == appState.runtimeGeneration &&
-                    reviewedRoster == (memberIds to adminIds) &&
-                    controller.isSelfMember &&
-                    (!administration || controller.canClaimAdministrationReview(allowDmDeparture = departureHandover))
-            LaunchedEffect(currentReview, reviewTicket) {
-                if (!currentReview && pendingReview.ticket === reviewTicket) pendingConfirm = null
-            }
-
-            /** Claims the pending review only while its ticket, account, runtime and roster still match. */
-            fun claimReview(): Boolean {
-                val liveMembers = controller.members.map { it.memberIdHex.lowercase(Locale.ROOT) }.toSet()
-                val liveAdmins =
-                    controller.group.admins
-                        .map { it.lowercase(Locale.ROOT) }
-                        .toSet()
-                val claimed =
-                    when {
-                        pendingReview.ticket !== reviewTicket || pendingConfirm == null -> false
-                        controller.boundAccountRef != appState.activeAccountRef -> false
-                        reviewRuntime != appState.runtimeGeneration -> false
-                        reviewedRoster != (liveMembers to liveAdmins) || !controller.isSelfMember -> false
-                        administration &&
-                            !controller.canClaimAdministrationReview(allowDmDeparture = departureHandover) -> false
-                        activeMutation != null || controller.mutationInFlight -> false
-                        appState.signOutInProgress || appState.wipeInProgress -> false
-                        else -> {
-                            pendingConfirm = null
-                            true
-                        }
-                    }
-                if (!claimed && pendingReview.ticket === reviewTicket) pendingConfirm = null
-                return claimed
-            }
-
-            val kind =
-                when (confirm) {
-                    is DetailsConfirm.RemoveMember -> GroupDetailsConfirmationKind.RemoveMember
-                    is DetailsConfirm.TransferAdmin -> GroupDetailsConfirmationKind.TransferAdmin
-                    is DetailsConfirm.StepDownAdmin -> GroupDetailsConfirmationKind.StepDown
-                    DetailsConfirm.StepDownSoleAdmin -> GroupDetailsConfirmationKind.StepDownSoleAdmin
-                    is DetailsConfirm.Leave -> GroupDetailsConfirmationKind.Leave
-                    is DetailsConfirm.LeaveSoleMember -> GroupDetailsConfirmationKind.LeaveSoleMember
-                    is DetailsConfirm.LeaveSoleAdmin -> GroupDetailsConfirmationKind.BlockedLeave
-                    is DetailsConfirm.LeaveSoleAdminTransfer -> GroupDetailsConfirmationKind.TransferThenLeave
-                }
-            val recipientHex =
-                when (confirm) {
-                    is DetailsConfirm.RemoveMember -> confirm.member.memberIdHex
-                    is DetailsConfirm.TransferAdmin -> confirm.member.memberIdHex
-                    is DetailsConfirm.LeaveSoleAdminTransfer -> confirm.newAdmin.memberIdHex
-                    else -> null
-                }
-            val memberHex = groupActionMemberHex(kind, actingMemberHex, recipientHex)
-            val identity: (@Composable () -> Unit)? =
-                if (memberHex == null) null else ({ reviewIdentity(memberHex) })
-            when (confirm) {
-                is DetailsConfirm.RemoveMember ->
-                    GroupDetailsConfirmation(
-                        ownerKey = reviewTicket,
-                        identity = identity,
-                        confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                        model =
-                            GroupDetailsConfirmationState.RemoveMember(
-                                memberName = controller.memberDisplayName(confirm.member),
-                                onConfirm = confirmAction@{
-                                    if (!claimReview()) return@confirmAction
-                                    runGroupMutation(
-                                        action = GroupMutationAction.RemoveMember,
-                                        mutation = { controller.removeMember(confirm.member) },
-                                        target = confirm.member.memberIdHex,
-                                    )
-                                },
-                            ),
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-                is DetailsConfirm.TransferAdmin ->
-                    GroupDetailsConfirmation(
-                        ownerKey = reviewTicket,
-                        identity = identity,
-                        confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                        model =
-                            GroupDetailsConfirmationState.TransferAdmin(
-                                memberName = controller.memberDisplayName(confirm.member),
-                                onConfirm = confirmAction@{
-                                    if (!claimReview()) return@confirmAction
-                                    runGroupMutation(
-                                        action = GroupMutationAction.TransferAdmin,
-                                        mutation = { controller.transferAdmin(confirm.member) },
-                                        target = confirm.member.memberIdHex,
-                                    )
-                                },
-                            ),
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-                is DetailsConfirm.StepDownAdmin ->
-                    GroupDetailsConfirmation(
-                        ownerKey = reviewTicket,
-                        identity = identity,
-                        confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                        model =
-                            GroupDetailsConfirmationState.StepDown(
-                                onConfirm = confirmAction@{
-                                    if (!claimReview()) return@confirmAction
-                                    runGroupMutation(
-                                        action = GroupMutationAction.SelfDemoteAdmin,
-                                        mutation = { controller.stepDownAsAdmin() },
-                                        target = confirm.member.memberIdHex,
-                                    )
-                                },
-                            ),
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-                DetailsConfirm.StepDownSoleAdmin ->
-                    GroupDetailsConfirmation(
-                        ownerKey = reviewTicket,
-                        identity = identity,
-                        confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                        model =
-                            GroupDetailsConfirmationState.StepDownSoleAdmin(
-                                onConfirm = confirmAction@{
-                                    if (!claimReview()) return@confirmAction
-                                    showTransferAdmin = true
-                                },
-                            ),
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-                is DetailsConfirm.Leave ->
-                    GroupDetailsConfirmation(
-                        ownerKey = reviewTicket,
-                        identity = identity,
-                        confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                        model =
-                            GroupDetailsConfirmationState.Leave(
-                                groupName = confirm.groupName,
-                                onConfirm = confirmAction@{
-                                    if (!claimReview()) return@confirmAction
-                                    // Process-lifetime scope so a swipe-dismiss mid-leave doesn't
-                                    // kill the toast/refresh; onDismiss + onLeft are safe Compose
-                                    // state writes from Main.immediate.
-                                    runGroupMutation(
-                                        action = GroupMutationAction.Leave,
-                                        mutation = { controller.leaveGroup(displayName = confirm.groupName) },
-                                        onSuccess = {
-                                            onLeft()
-                                        },
-                                    )
-                                },
-                            ),
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-                // A sole member dissolves the group instead of choosing an impossible successor.
-                is DetailsConfirm.LeaveSoleMember ->
-                    GroupDetailsConfirmation(
-                        ownerKey = reviewTicket,
-                        identity = identity,
-                        confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                        model =
-                            GroupDetailsConfirmationState.LeaveSoleMember(
-                                groupName = confirm.groupName,
-                                onConfirm = confirmAction@{
-                                    if (!claimReview()) return@confirmAction
-                                    runGroupMutation(
-                                        action = GroupMutationAction.Leave,
-                                        mutation = { controller.leaveGroup(displayName = confirm.groupName) },
-                                        onSuccess = {
-                                            onLeft()
-                                        },
-                                    )
-                                },
-                            ),
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-                is DetailsConfirm.LeaveSoleAdmin ->
-                    // Fallback for the (unexpected) no-transfer-candidate case. The normal sole-admin Leave
-                    // routes to LeaveSoleAdminTransfer or the picker in leave mode (#1131). With no eligible
-                    // successor, local abandonment is the way out of this gate (#3310).
-                    GroupSoleAdminLeaveDialog(
-                        groupName = confirm.groupName,
-                        isDm = isDm,
-                        identity = identity,
-                        onAbandon = abandonAction@{
-                            if (!claimReview()) return@abandonAction
-                            requestAbandonment()
-                        },
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-                is DetailsConfirm.LeaveSoleAdminTransfer ->
-                    GroupDetailsConfirmation(
-                        ownerKey = reviewTicket,
-                        identity = identity,
-                        confirmEnabled = memberHex != null && currentReview && !mutationsBlocked,
-                        model =
-                            GroupDetailsConfirmationState.TransferThenLeave(
-                                memberName = controller.memberDisplayName(confirm.newAdmin),
-                                onConfirm = confirmAction@{
-                                    if (!claimReview()) return@confirmAction
-                                    runGroupMutation(
-                                        action = GroupMutationAction.Leave,
-                                        mutation = {
-                                            controller.transferAdmin(confirm.newAdmin) &&
-                                                controller.leaveGroup(displayName = confirm.groupName)
-                                        },
-                                        onSuccess = { onLeft() },
-                                    )
-                                },
-                            ),
-                        onDismiss = { if (pendingReview.ticket === reviewTicket) pendingConfirm = null },
-                    )
-            }
-        }
-
-        abandonment.target?.let { target ->
-            GroupAbandonmentReviewDialog(
-                targets = listOf(target),
-                status =
-                    when {
-                        activeMutation?.action == GroupMutationAction.Reset -> GroupAbandonmentStatus.Running
-                        abandonment.attempted && controller.lastMutationError != null -> GroupAbandonmentStatus.Failed
-                        else -> GroupAbandonmentStatus.Review
-                    },
-                onConfirm = {
-                    val actingAccount = abandonmentAccount(controller.boundAccountRef, appState.activeAccountRef)
-                    if (!abandonment.targets(actingAccount, controller.group.groupIdHex)) {
-                        abandonment.dismiss()
-                    } else if (activeMutation == null && !controller.mutationInFlight) {
-                        runGroupMutation(
-                            action = GroupMutationAction.Reset,
-                            mutation = { controller.forgetGroupLocal() },
-                            onAccepted = { abandonment.attempted = true },
-                            onSuccess = {
-                                abandonment.dismiss()
-                                onLeft()
-                            },
-                        )
-                    }
-                },
-                onDismiss = abandonment::dismiss,
-                appState = appState,
-                // The screen's error banner sits behind this modal, so the failed review carries its Copy action.
-                error = controller.lastMutationError.takeIf { abandonment.attempted },
-                confirmEnabled = mutationOwnerCurrent,
-            )
-        }
+        if (GroupDetailsSheets(sheetInputs, sheetActions)) return@PreparedGroupAvatarContent
+        val folderAccountRef = appState.activeAccountRef
         // #3310: the escape path after a Leave that did not finish, under the error banner wherever it shows.
         val leaveBlockedNotice: @Composable (Modifier) -> Unit = { modifier ->
             if (controller.showsBlockedLeave) {
@@ -2383,7 +1976,7 @@ private fun GroupMutationErrorBanner(
     )
 }
 
-private sealed class DetailsConfirm {
+internal sealed class DetailsConfirm {
     data class RemoveMember(
         val member: AppGroupMemberRecordFfi,
     ) : DetailsConfirm()
@@ -2436,7 +2029,7 @@ private sealed class DetailsConfirm {
 }
 
 /** Each opening, including equal singleton actions, gets a fresh one-use presentation identity. */
-private class DetailsReviewSlot {
+internal class DetailsReviewSlot {
     private var value by mutableStateOf<DetailsConfirm?>(null)
     var ticket: Any by mutableStateOf(Any())
         private set
@@ -2455,11 +2048,3 @@ private class DetailsReviewSlot {
         value = next
     }
 }
-
-/** Re-read each authority fence when claiming an administration confirmation. */
-private fun ConversationController.canClaimAdministrationReview(allowDmDeparture: Boolean = false): Boolean =
-    when {
-        !isSelfAdmin || (isDm && !allowDmDeparture) -> false
-        group.pendingConfirmation || group.disbanding || group.disbanded -> false
-        else -> memberAdministrationPresentable(memberRosterState, seededSelfMember)
-    }

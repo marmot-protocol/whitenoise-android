@@ -15,7 +15,10 @@ class ConversationHeaderShortcutCoverageTest {
     private val topBar = appModuleSource("$UI/conversation/ConversationTopBar.kt")
     private val headerShortcuts = appModuleSource("$UI/conversation/ConversationHeaderShortcuts.kt")
     private val accountActions = appModuleSource("$UI/conversation/ConversationHeaderAccountActions.kt")
-    private val details = appModuleSource("$UI/group/GroupDetailsScreen.kt")
+
+    // The details screen composes its child routes and dialogs, including the mute duration host, from its sheets.
+    private val details =
+        appModuleSource("$UI/group/GroupDetailsScreen.kt") + appModuleSource("$UI/group/GroupDetailsSheets.kt")
     private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
 
     /** Header and details mount the same mute control and duration host; only Chat Info hosts the timer editor. */
