@@ -54,7 +54,7 @@ class MediaReplyDraftTest {
     fun rollbackIntoBlankPreviousDraftExplicitlyRemovesNewlyStagedAttachments() {
         val original = revision()
         val stagedRevision = revision()
-        val blankPrevious = content("   ", replyTo = null, attachments = emptyList())
+        val blankPrevious = content("   ")
         val stagedIds = mutableListOf<String>()
         var rollbackInputs: List<MessageDraftAttachmentInputFfi>? = null
         val engine =
