@@ -25,7 +25,7 @@ import java.time.ZoneId
 
 /** Keeps cache revision observation inside the overlay, and only while there are cards to refresh. */
 @Composable
-@Suppress("LongParameterList")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ConversationKeptMessagesOverlay(
     keptMessagesController: KeptMessagesController,
     accountRef: String,

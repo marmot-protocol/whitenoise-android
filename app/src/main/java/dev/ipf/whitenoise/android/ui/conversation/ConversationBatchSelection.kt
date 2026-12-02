@@ -83,6 +83,7 @@ internal fun rememberBatchMessageSelected(
 
 /** Dismisses an open picker if nothing remains forwardable, keeping its original payloads otherwise. */
 @Composable
+@Suppress("FunctionNaming")
 internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
     val payloads = batch.ui.forwardPayloads
     LaunchedEffect(payloads.isEmpty()) {
@@ -92,6 +93,7 @@ internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
 
 /** Reads the current selection in the confirmation's scope while the dialog is open. */
 @Composable
+@Suppress("FunctionNaming")
 internal fun ConversationBatchDeleteConfirmation(
     uiState: State<ConversationBatchSelectionUiState>,
     deleteInFlight: Boolean,

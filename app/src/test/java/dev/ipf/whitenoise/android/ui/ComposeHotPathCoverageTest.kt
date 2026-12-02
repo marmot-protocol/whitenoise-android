@@ -102,7 +102,7 @@ class ComposeHotPathCoverageTest {
         )
     }
 
-    /** Media cache changes reach the selected-message and kept-card owners without reading the revision in the screen. */
+    /** Cache revisions reach the selection and kept-card owners outside the screen scope. */
     @Test
     fun conversationPassesMediaCacheStateToScopedOwners() {
         val conversation =
@@ -114,8 +114,14 @@ class ComposeHotPathCoverageTest {
             Regex("""\bmediaCacheRevision\s+by\b|\bmediaCacheRevisionState\s*\.\s*value\b""")
                 .containsMatchIn(conversation),
         )
-        assertTrue("kept thumbnails must observe the cache in their own overlay", "ConversationKeptMessagesOverlay(" in conversation)
-        assertTrue("batch selection must refresh cache eligibility outside composition", "observeBatchSelectionCache(" in conversation)
+        assertTrue(
+            "kept thumbnails must observe the cache in their own overlay",
+            "ConversationKeptMessagesOverlay(" in conversation,
+        )
+        assertTrue(
+            "batch selection must refresh cache eligibility outside composition",
+            "observeBatchSelectionCache(" in conversation,
+        )
         assertTrue(
             "lazy row reuse must use the bubble shape",
             "rememberConversationTimelineContentTypes(renderedTimeline, controller)" in conversation &&

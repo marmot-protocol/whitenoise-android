@@ -3529,7 +3529,10 @@ internal fun ConversationScreen(
                                         },
                                     )
                                     if (controller.conversationGroupRecoveryRowVisible()) {
-                                        item(key = "group-recovery", contentType = ConversationTimelineContentType.GroupRecovery) {
+                                        item(
+                                            key = "group-recovery",
+                                            contentType = ConversationTimelineContentType.GroupRecovery,
+                                        ) {
                                             ConversationGroupRecoveryCard(controller, appState)
                                         }
                                     }
