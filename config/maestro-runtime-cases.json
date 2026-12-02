@@ -795,6 +795,16 @@
       "assertions": "Observe a loaded quoted article and same-direction drag from multiple regions of the AMOLED transcript.",
       "postcondition": "none"
     },
+    "reader-dictation-send-viewport": {
+      "suite": "reader",
+      "fixture": "reader-post-send",
+      "manual_ids": [
+        "MSG-002",
+        "MSG-042"
+      ],
+      "assertions": "Capture the conversation while a dictated message sends from the floating control. Confirm native peer receipt.",
+      "postcondition": "send"
+    },
     "reader-post-send-viewport": {
       "suite": "reader",
       "fixture": "reader-post-send",

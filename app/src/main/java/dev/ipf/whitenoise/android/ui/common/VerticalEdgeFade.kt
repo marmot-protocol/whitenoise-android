@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 
 // Foundation scroll containers permit 30dp of sideways shadow overflow. Keep it while masking.
 private val SCROLL_SHADOW_OUTSET = 30.dp
@@ -129,6 +130,7 @@ internal fun Modifier.verticalEdgeFade(
     bottomInset: () -> Dp = { 0.dp },
     maxBandFraction: Float = 1f,
     stableRenderTarget: Boolean = false,
+    traceTranscript: Boolean = false,
 ): Modifier =
     this
         .graphicsLayer {
@@ -149,6 +151,12 @@ internal fun Modifier.verticalEdgeFade(
                     bottomInsetPx = bottomInset().toPx(),
                     maxBandFraction = maxBandFraction,
                 )
+            if (traceTranscript) {
+                ChatViewportProbe.record("mask") {
+                    "size=$size top=${topFade().toPx()} bottom=${bottomFade().toPx()} " +
+                        "stops=${stops?.map { it.first }}"
+                }
+            }
             val brush = stops?.let { Brush.verticalGradient(colorStops = it.toTypedArray()) }
             onDrawWithContent {
                 drawContent()

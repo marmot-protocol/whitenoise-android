@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
 import android.os.SystemClock
 import androidx.compose.runtime.Stable
@@ -128,7 +129,12 @@ internal class ConversationDictationController internal constructor(
         onSendBlocked: () -> Unit = {},
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
     ) : this(
-        platform = AndroidConversationDictationPlatform(context.applicationContext),
+        platform =
+            viewportFixturePlatform.takeIf {
+                context.packageName == "dev.ipf.whitenoise.android.maestrolab" &&
+                    context.applicationInfo.flags and ApplicationInfo.FLAG_TEST_ONLY != 0
+            }
+                ?: AndroidConversationDictationPlatform(context.applicationContext),
         microphoneRecoveryAllowed = microphoneRecoveryAllowed,
         readDraft = readDraft,
         writeDraft = writeDraft,
@@ -1158,6 +1164,9 @@ internal class ConversationDictationController internal constructor(
         }
 
     internal companion object {
+        /** Only populated by the disposable viewport replay's instrumentation. */
+        internal var viewportFixturePlatform: ConversationDictationPlatform? = null
+
         const val MAX_PARKED_RECOVERIES = 4
         const val PREFERENCES_NAME = CONVERSATION_DICTATION_PREFERENCES_NAME
         const val DISCLOSURE_ACCEPTED_KEY = "composer_dictation_external_provider_disclosed_v2"

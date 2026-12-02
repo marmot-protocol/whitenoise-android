@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -197,6 +199,16 @@ internal fun <T> ConversationRouteAnimatedContent(
                                 transition.isRunning ||
                                     transition.currentState != transition.targetState ||
                                     conversationVisibility.value < 1f
+                            if (transition.targetState != null && ChatViewportProbe.active()) {
+                                event.changes.forEach { change ->
+                                    if (change.pressed != change.previousPressed) {
+                                        ChatViewportProbe.record("touch", always = true) {
+                                            "pressed=${change.pressed} position=${change.position} " +
+                                                "routeBlocked=${containerMorph && unsettled}"
+                                        }
+                                    }
+                                }
+                            }
                             if (containerMorph && unsettled) {
                                 event.changes.forEach { it.consume() }
                             }
@@ -232,6 +244,15 @@ internal fun <T> ConversationRouteAnimatedContent(
                         .fillMaxSize()
                         .zIndex(if (contentKey(route) == targetKey) 2f else 1f)
                         .drawWithContent {
+                            if (route != null && contentKey(route) == targetKey) {
+                                ChatViewportProbe.record("route") {
+                                    Snapshot.withoutReadObservation {
+                                        "host=$hostBounds size=$size native=$nativePresentation morph=$containerMorph " +
+                                            "body=${nativeBody.bounds} header=${nativeBody.header} " +
+                                            "progress=${conversationVisibility.value}"
+                                    }
+                                }
+                            }
                             if (!nativePresentation) {
                                 drawContent()
                             } else {

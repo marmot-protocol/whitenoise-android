@@ -153,6 +153,7 @@ class MaestroRuntimeHostTest {
                     ),
                 )
             var state: WhiteNoiseAppState? = null
+            var clearViewportRecognizer: (() -> Unit)? = null
             var activity: MaestroActivityOwner? = null
             var originalActivity: MainActivity? = null
             var peerLabel: String? = null
@@ -252,6 +253,12 @@ class MaestroRuntimeHostTest {
                         check(toolbarSaved.await()) { "Synthetic composer toolbar did not save" }
                     }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
+                    if (InstrumentationRegistry.getArguments().getString("viewportDictation") == "true") {
+                        check(fixture == "reader-post-send")
+                        withContext(Dispatchers.Main.immediate) {
+                            clearViewportRecognizer = installMaestroViewportRecognizer(context, app)
+                        }
+                    }
                     app.bootstrap()
                     externalContact?.captureProfiles(native, relays)
                     check(app.phase == AppPhase.Ready) { "Generated app bootstrap did not reach Ready: ${app.phase}" }
@@ -447,6 +454,7 @@ class MaestroRuntimeHostTest {
                         ).toString(),
                 )
             } finally {
+                withContext(NonCancellable + Dispatchers.Main) { clearViewportRecognizer?.invoke() }
                 val clipboardClosed =
                     runCatching {
                         withContext(NonCancellable + Dispatchers.Main) {

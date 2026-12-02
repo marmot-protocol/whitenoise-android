@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import selectors
 import subprocess
 import tempfile
 import time
@@ -39,6 +40,7 @@ CASE_RESERVE_SECONDS = 660
 UI_TIMEOUTS = {'polls-question-boundary': 240, 'folder-rules-replace-saved-confirm': 180}
 CAMPAIGN_SECONDS = MAX_CASES_PER_SHARD * CASE_RESERVE_SECONDS
 CASES = json.loads((ROOT / 'config/maestro-runtime-cases.json').read_text())['cases']
+VIEWPORT_CASES = {'reader-article-viewport', 'reader-post-send-viewport', 'reader-dictation-send-viewport'}
 
 
 def receipt(text, generation, flag):
@@ -68,6 +70,54 @@ def command(arguments, **kwargs):
     return subprocess.run(arguments, check=True, timeout=30, capture_output=True, text=True, **kwargs).stdout
 
 
+def run_viewport_ui(name, directory, generation, adb):
+    """Keep the rendered transition, including frames drawn while Maestro's tap is settling."""
+    app_pid = command(adb + ['shell', 'pidof', PACKAGE]).strip()
+    if not re.fullmatch(r'[1-9][0-9]*', app_pid):
+        raise ValueError('Expected one viewport fixture process')
+    remote = f'/data/local/tmp/wn-viewport-{generation}.mp4'
+    with (directory / 'screenrecord.txt').open('w') as log:
+        recorder = subprocess.Popen(
+            adb + ['shell', f'echo $$; exec screenrecord --time-limit 120 --size 720x1600 {remote}'],
+            stdout=subprocess.PIPE, stderr=log, text=True,
+        )
+        pid = None
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(recorder.stdout, selectors.EVENT_READ)
+                if selector.select(timeout=10):
+                    handle = recorder.stdout.readline().strip()
+                    if re.fullmatch(r'[1-9][0-9]*', handle):
+                        pid = handle
+            if pid is None:
+                raise ValueError('Could not start the disposable screen recorder')
+            return run_ui(name, directory)
+        finally:
+            try:
+                if recorder.poll() is None and pid is not None:
+                    try:
+                        command(adb + ['shell', 'kill', '-2', pid])
+                    except subprocess.CalledProcessError as error:
+                        if 'No such process' not in error.stderr:
+                            raise
+                if recorder.poll() is None and pid is None:
+                    recorder.terminate()
+                recorder.wait(timeout=10)
+                if pid is not None:
+                    command(adb + ['pull', remote, str(directory / 'viewport-motion.mp4')])
+            finally:
+                if recorder.poll() is None:
+                    recorder.kill()
+                    recorder.wait(timeout=5)
+                recorder.stdout.close()
+                command(adb + ['shell', 'rm', '-f', remote])
+                geometry = command(adb + ['logcat', '-d', f'--pid={app_pid}', '-v', 'monotonic',
+                                          'WNViewportReplay:I', '*:S'])
+                (directory / 'viewport-geometry.txt').write_text(geometry)
+                if 'WNViewportReplay' not in geometry:
+                    raise ValueError('Viewport geometry was not captured')
+
+
 def uses_fixture_credential(case):
     """App Lock and raw private-key access both exercise a real disposable Android PIN."""
     return case['postcondition'].startswith(('app-lock-credential-', 'private-key-copy-'))
@@ -80,7 +130,7 @@ def run_case(name, reports):
     directory.mkdir()
     if name == 'reader-post-send-viewport':
         return run_motion_fixture(name, directory, generation, duration_scale=5)
-    if name == 'reader-article-viewport' or CASES[name].get('presentation') == 'surface-animated-avatar':
+    if name in VIEWPORT_CASES or CASES[name].get('presentation') == 'surface-animated-avatar':
         return run_motion_fixture(name, directory, generation)
     if not uses_fixture_credential(CASES[name]):
         return run_fixture(name, directory, generation)
@@ -216,6 +266,11 @@ def run_fixture(name, directory, generation):
     permission = 'android.permission.POST_NOTIFICATIONS'
     command(adb + ['shell', 'pm', 'revoke', PACKAGE, permission])
     command(adb + ['shell', 'pm', 'clear-permission-flags', PACKAGE, permission, 'user-set', 'user-fixed'])
+    viewport_arguments = []
+    if name == 'reader-dictation-send-viewport':
+        command(adb + ['shell', 'pm', 'grant', PACKAGE, permission])
+        command(adb + ['shell', 'pm', 'grant', PACKAGE, 'android.permission.RECORD_AUDIO'])
+        viewport_arguments = ['-e', 'viewportDictation', 'true']
     if CASES[name]['postcondition'] == 'camera-denied':
         camera = 'android.permission.CAMERA'
         command(adb + ['shell', 'pm', 'revoke', PACKAGE, camera])
@@ -230,6 +285,7 @@ def run_fixture(name, directory, generation):
                                          '-e', 'class', HOST, '-e', 'fixtureGeneration', generation,
                                          '-e', 'postcondition', CASES[name]['postcondition'],
                                          '-e', 'fixtureScenario', fixture,
+                                         *viewport_arguments,
                                          *presentation_arguments(CASES[name]),
                                          f'{PACKAGE}.test/{RUNNER}'], stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -254,7 +310,10 @@ def run_fixture(name, directory, generation):
                         raise TimeoutError('Fixture setup deadline exceeded')
                     time.sleep(1)
             (directory / 'ready.json').write_text(json.dumps(ready, indent=2) + '\n')
-            result = run_ui(name, directory)
+            if name in VIEWPORT_CASES:
+                result = run_viewport_ui(name, directory, generation, adb)
+            else:
+                result = run_ui(name, directory)
             if result.returncode != 0:
                 raise ValueError(f'Maestro exit {result.returncode}')
             record['seconds'] = ui_result(directory / 'junit.xml', name)

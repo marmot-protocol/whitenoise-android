@@ -150,7 +150,12 @@ internal fun Modifier.transcriptEdgeFade(
             val spec = TranscriptEdgeFadeSpec(listState, with(density) { fadeHeight.toPx() }, 0f, masking)
             SideEffect { owner.publish(spec) }
         }
-        return scrollEdgeFade(listState, reverseLayout = true, fadeHeight = fadeHeight)
+        return scrollEdgeFade(
+            listState,
+            reverseLayout = true,
+            fadeHeight = fadeHeight,
+            traceTranscript = true,
+        )
     }
     geometry?.let { owner ->
         val spec =
@@ -166,5 +171,6 @@ internal fun Modifier.transcriptEdgeFade(
     return verticalEdgeFade(
         topFade = { if (listState.transcriptTopFadeActive()) topFade else 0.dp },
         bottomFade = { composerOverlap },
+        traceTranscript = true,
     )
 }
