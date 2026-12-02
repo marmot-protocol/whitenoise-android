@@ -37,7 +37,8 @@ SUITES = ('navigation', 'settings', 'conversation', 'preferences', 'advanced', '
 MAX_CASES_PER_SHARD = 4
 CASE_RESERVE_SECONDS = 660
 # Measured overruns only: two save-and-reopen cycles plus two Advanced reveals take about 140 s.
-UI_TIMEOUTS = {'polls-question-boundary': 240, 'folder-rules-replace-saved-confirm': 180}
+UI_TIMEOUTS = {'polls-question-boundary': 240, 'folder-rules-replace-saved-confirm': 180,
+               'reader-dictation-send-viewport': 240}
 CAMPAIGN_SECONDS = MAX_CASES_PER_SHARD * CASE_RESERVE_SECONDS
 CASES = json.loads((ROOT / 'config/maestro-runtime-cases.json').read_text())['cases']
 VIEWPORT_CASES = {'reader-article-viewport', 'reader-post-send-viewport', 'reader-dictation-send-viewport'}
@@ -78,7 +79,7 @@ def run_viewport_ui(name, directory, generation, adb):
     remote = f'/data/local/tmp/wn-viewport-{generation}.mp4'
     with (directory / 'screenrecord.txt').open('w') as log:
         recorder = subprocess.Popen(
-            adb + ['shell', f'echo $$; exec screenrecord --time-limit 120 --size 540x1200 --bit-rate 1500000 {remote}'],
+            adb + ['shell', f'echo $$; exec screenrecord --time-limit 180 --size 540x1200 --bit-rate 1500000 {remote}'],
             stdout=subprocess.PIPE, stderr=log, text=True,
         )
         pid = None

@@ -2,21 +2,23 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: reader-dictation-send-viewport
 ---
 - runFlow: ../fixtures/runtime-ready.yaml
-- tapOn: "^Maestro dictation origin$"
+- tapOn:
+    text: "^Maestro dictation origin$"
+    waitToSettleTimeoutMs: 100
 - tapOn:
     id: "composer\\.shortcut\\.dictation"
+    waitToSettleTimeoutMs: 100
 - assertVisible:
     id: app-dictation-control
 - back
-- tapOn: "^Maestro group$"
+- tapOn:
+    text: "^Maestro group$"
+    waitToSettleTimeoutMs: 100
 - assertVisible:
     id: app-dictation-control
-- runFlow:
-    when:
-      visible: "Jump to newest.*"
-    commands:
-      - tapOn: "Jump to newest.*"
-- tapOn: "Message"
+- tapOn:
+    text: "Message"
+    waitToSettleTimeoutMs: 100
 - inputText: "Maestro verified send"
 - tapOn:
     id: viewport-replay-ordinary-send
