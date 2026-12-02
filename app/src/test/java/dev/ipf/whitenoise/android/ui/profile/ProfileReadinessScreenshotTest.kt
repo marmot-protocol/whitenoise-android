@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ErrorCollector
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -38,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class ProfileReadinessScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
+    @get:Rule val screenshotErrors = ErrorCollector()
 
     /** Every profile state keeps the editor action; optional fields never receive warning styling. */
     @Test fun readinessMatrix() {
@@ -93,7 +95,7 @@ class ProfileReadinessScreenshotTest {
         style: String,
     ) {
         if (name == "partial") {
-            composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_readiness_collapsed_$style.png")
+            capture("collapsed_$style")
             composeRule.onNodeWithText("Bio · Optional").assertDoesNotExist()
         }
         if (readiness.fields.isNotEmpty()) {
@@ -102,9 +104,16 @@ class ProfileReadinessScreenshotTest {
             composeRule.onNodeWithText("Lightning address · $lightningStatus").assertExists()
             composeRule.onNodeWithText("NIP-05 address · $lightningStatus").assertExists()
         }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_readiness_${name}_$style.png")
+        capture("${name}_$style")
         if (readiness.fields.isNotEmpty()) {
             toggleChecklist()
+        }
+    }
+
+    /** Compare every state and appearance before reporting screenshot mismatches. */
+    private fun capture(name: String) {
+        screenshotErrors.checkSucceeds {
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_readiness_$name.png")
         }
     }
 

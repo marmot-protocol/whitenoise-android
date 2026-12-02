@@ -58,6 +58,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ErrorCollector
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -71,6 +72,7 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 class PopupSourceMotionScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
+    @get:Rule val screenshotErrors = ErrorCollector()
     private val captureFrames = System.getenv("ANIMATION_CAPTURE_FRAMES") == "1"
     private var denseDirectory: File? = null
     private var denseFrame = 0
@@ -262,9 +264,11 @@ class PopupSourceMotionScreenshotTest {
             assertEquals(cycle + 1, dismissals)
             assertEquals(0, selections)
             composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).assertExists()
-            composeRule
-                .onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG)
-                .captureRoboImage("src/test/snapshots/popup_source_cycle_${cycle}_return_settled.png")
+            screenshotErrors.checkSucceeds {
+                composeRule
+                    .onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG)
+                    .captureRoboImage("src/test/snapshots/popup_source_cycle_${cycle}_return_settled.png")
+            }
         }
         composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).performClick()
         composeRule.mainClock.advanceTimeByFrame()
@@ -349,11 +353,14 @@ class PopupSourceMotionScreenshotTest {
             (it.layoutParams as? WindowManager.LayoutParams)?.type == WindowManager.LayoutParams.TYPE_APPLICATION
         }
 
+    /** Compare every transition frame before reporting screenshot mismatches. */
     private fun capture(
         cycle: Int,
         phase: String,
     ) {
-        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/popup_source_cycle_${cycle}_$phase.png")
+        screenshotErrors.checkSucceeds {
+            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/popup_source_cycle_${cycle}_$phase.png")
+        }
     }
 
     /** Robolectric needs the real WindowManager resize traversal after MATCH_PARENT admission. */
