@@ -1,10 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 
 /**
@@ -80,3 +88,50 @@ internal fun rememberMessageBubbleTextSelection(
         )
     }
 }
+
+/** Seeds the selection after text layout and clears its bounds when selection ends. */
+@Suppress("FunctionNaming")
+@Composable
+@NonRestartableComposable
+internal fun MessageBubbleTextSelectionEffects(
+    textSelectionMode: Boolean,
+    pressState: MessageBubblePressState,
+    textLayouts: MessageBubbleTextLayouts,
+    messageTextSelectionState: SelectionState,
+    onTextSelectionBoundsChange: (Rect?) -> Unit,
+) {
+    LaunchedEffect(textSelectionMode, pressState.longPressWindowPosition) {
+        if (!textSelectionMode || textLayouts.textSelectionSeeded) return@LaunchedEffect
+        // Let every Markdown Text leaf report in this frame before calculating
+        // the global selection offset across the SelectionContainer.
+        withFrameNanos { }
+        val renderedLayouts = textLayouts.selectableTextLayouts.snapshot()
+        textSelectionSeedRange(renderedLayouts, pressState.longPressWindowPosition)?.let { range ->
+            messageTextSelectionState.select(range)
+            textLayouts.textSelectionSeeded = true
+        }
+    }
+    LaunchedEffect(textSelectionMode) {
+        if (!textSelectionMode) {
+            textLayouts.textSelectionSeeded = false
+            textLayouts.textSelectionBoundsInWindow = null
+            onTextSelectionBoundsChange(null)
+        }
+    }
+}
+
+/** Reports window bounds for the selected message's overlay. */
+internal fun Modifier.messageTextSelectionBounds(
+    textSelectionMode: Boolean,
+    textLayouts: MessageBubbleTextLayouts,
+    onTextSelectionBoundsChange: (Rect?) -> Unit,
+): Modifier =
+    if (textSelectionMode) {
+        onGloballyPositioned {
+            val bounds = it.boundsInWindow()
+            textLayouts.textSelectionBoundsInWindow = bounds
+            onTextSelectionBoundsChange(bounds)
+        }
+    } else {
+        this
+    }
