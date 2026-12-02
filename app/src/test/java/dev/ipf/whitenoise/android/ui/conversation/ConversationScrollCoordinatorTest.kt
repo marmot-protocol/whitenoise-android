@@ -27,6 +27,53 @@ private const val SHORT_UNREAD_READING_START = SHORT_UNREAD_HEIGHT - UNREAD_VIEW
 @Suppress("LargeClass") // Scroll state-machine invariants share one command/writer harness.
 class ConversationScrollCoordinatorTest {
     @Test
+    fun nextMeasureRequestDuringAnAcceptedSendKeepsItsSettleOwner() =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator = ConversationScrollCoordinator(writer)
+            val layoutReady = CompletableDeferred<Unit>()
+            val reveal =
+                async {
+                    coordinator.revealSentAtLiveTail(
+                        resolveTailIndex = { 0 },
+                        awaitFrame = { layoutReady.await() },
+                    )
+                }
+            runCurrent()
+            assertEquals(ConversationScrollMode.ProgrammaticJump(null, ConversationScrollReason.Send), coordinator.mode)
+
+            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            assertEquals(listOf(0), writer.nextMeasureRequests)
+            assertFalse(reveal.isCompleted)
+
+            layoutReady.complete(Unit)
+            assertTrue(reveal.await())
+            assertEquals(listOf(ScrollWrite.Snap(0, 0)), writer.writes)
+        }
+
+    @Test
+    fun nextMeasureRequestSupersedesAPassiveCorrection() =
+        runTest {
+            val writer = RecordingScrollWriter()
+            val coordinator = ConversationScrollCoordinator(writer)
+            val correction =
+                async {
+                    coordinator.followTailIfAllowed(
+                        resolveTailIndex = { 2 },
+                        reason = ConversationScrollReason.ViewportChange,
+                        awaitFrame = { CompletableDeferred<Unit>().await() },
+                    )
+                }
+            runCurrent()
+            assertTrue(coordinator.isFollowingTailThroughPassiveCorrection)
+
+            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            assertFalse(correction.await())
+            assertEquals(listOf(0), writer.nextMeasureRequests)
+            assertTrue(writer.writes.isEmpty())
+        }
+
+    @Test
     fun unmeasuredPublicationKeepsGateAndSafeAnchorUntilMeasurement() {
         val coordinator = ConversationScrollCoordinator(RecordingScrollWriter())
         val restore =
@@ -2738,7 +2785,12 @@ class ConversationScrollCoordinatorTest {
 
     private class RecordingScrollWriter : ConversationScrollWriter {
         val writes = mutableListOf<ScrollWrite>()
+        val nextMeasureRequests = mutableListOf<Int>()
         override var firstVisibleItemIndex = 0
+
+        override fun requestTailOnNextMeasure(index: Int) {
+            nextMeasureRequests += index
+        }
 
         override suspend fun scrollToItem(
             index: Int,

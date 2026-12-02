@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
@@ -93,10 +92,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.ErrorPresentation
-import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
-import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
@@ -113,7 +110,6 @@ import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerforma
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
@@ -127,8 +123,6 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
-import dev.ipf.whitenoise.android.ui.common.ErrorContent
-import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
@@ -199,9 +193,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.locationGrantAllowsShari
 import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
-import dev.ipf.whitenoise.android.ui.group.MuteDurationHost
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
-import dev.ipf.whitenoise.android.ui.group.rememberConversationMuteControl
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteBodyMotion
@@ -233,38 +225,6 @@ private val InitialTimelineBackfillNoProgressError =
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
 private val MEMBERSHIP_FRAME_EVENT_TYPES = setOf("member_added", "member_removed")
-
-/** Renders the shared retryable conversation-load error surface. */
-@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
-@Composable
-private fun ConversationLoadErrorContent(
-    error: ErrorPresentation,
-    onRetry: () -> Unit,
-) {
-    ErrorContent(
-        title = stringResource(R.string.couldnt_load_conversation),
-        error = error,
-        onRetry = onRetry,
-    )
-}
-
-/** Inserts an inline load error only at the failing timeline edge. */
-private fun LazyListScope.conversationLoadErrorItem(
-    key: String,
-    error: ErrorPresentation?,
-    placement: LoadFailurePlacement,
-    errorEdge: ConversationLoadFailureEdge,
-    targetEdge: ConversationLoadFailureEdge,
-    onRetry: () -> Unit,
-) {
-    if (error == null || placement != LoadFailurePlacement.Inline || errorEdge != targetEdge) return
-    item(key = key) {
-        InlineErrorBanner(
-            error = error,
-            onRetry = onRetry,
-        )
-    }
-}
 
 /** Renders one account-owned conversation and coordinates its route-stable presentation. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -2611,39 +2571,7 @@ internal fun ConversationScreen(
             navigationState.openSearchSession(scrollCoordinator.bookmark(currentScrollAnchor()), controller.timeline)
         }
     val headerShortcuts = appState.headerShortcutPreferences.shortcuts
-    // Mute and Read aloud write through the active account, so like chat details they stay hidden while a
-    // notification-routed open is still waiting for its account switch.
-    val headerSettingsOwner = controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)
-    // Read aloud mirrors the chat details auto-read choice and stays hidden without a usable speech engine.
-    val headerReadAloudOn =
-        if (headerSettingsOwner && HeaderShortcut.ReadAloud in headerShortcuts && appState.ttsHasUsableEngine) {
-            val autoRead by appState.ttsAutoReadPreferences.state.collectAsState()
-            controller.boundAccountRef?.let {
-                resolveConversationAutoRead(
-                    autoRead.globalDefaultEnabled,
-                    appState.ttsAutoReadPreferences.overrideFor(it, controller.group.groupIdHex),
-                )
-            }
-        } else {
-            null
-        }
-
-    // The account can switch between composition and the tap, so the write rechecks the owner.
-    fun toggleHeaderReadAloud(on: Boolean?) {
-        if (!controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)) return
-        appState.setConversationAutoReadOverride(
-            controller.group.groupIdHex,
-            if (on == true) TtsAutoReadOverride.OFF else TtsAutoReadOverride.ON,
-        )
-    }
-    // The mute state read runs only when the person put Mute/unmute in the header.
-    val headerMuteControl =
-        if (headerSettingsOwner && HeaderShortcut.MuteUnmute in headerShortcuts) {
-            rememberConversationMuteControl(appState, controller)
-        } else {
-            null
-        }
-    headerMuteControl?.let { MuteDurationHost(it) }
+    val headerAccountActions = rememberConversationHeaderAccountActions(appState, controller, headerShortcuts)
     // The composer and long-message reader share a draft, including while chat settings covers it.
     val draftAccountRef = controller.boundAccountRef
 
@@ -2887,7 +2815,7 @@ internal fun ConversationScreen(
 
                 override fun updateSearch(transform: SearchStateUpdate) = updateConversationSearch(transform)
 
-                override fun toggleReadAloud(on: Boolean?) = toggleHeaderReadAloud(on)
+                override fun toggleReadAloud(on: Boolean?) = toggleHeaderReadAloud(appState, controller, on)
 
                 override fun reviewAgentItem(messageId: String) = messageNavigator.scrollToSearchMatch(messageId)
             },
@@ -2997,9 +2925,9 @@ internal fun ConversationScreen(
             searchControls = searchControls,
             closeSearch = messageNavigator::closeSearch,
             shortcuts = headerShortcuts,
-            muteControl = headerMuteControl,
+            muteControl = headerAccountActions.muteControl,
             openSearch = openConversationSearch,
-            readAloudOn = headerReadAloudOn,
+            readAloudOn = headerAccountActions.readAloudOn,
             openMembersOnDetailsState = openMembersOnDetailsState,
             openAddMemberOnDetailsState = openAddMemberOnDetailsState,
             playbackTransport = playbackTransport,
@@ -3069,6 +2997,7 @@ internal fun ConversationScreen(
                 val overlayPadding by remember(timelineViewport, density, timelineUnderlayEnabled) {
                     derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
                 }
+                val floatingTailPadding = rememberConversationFloatingTailPadding()
                 ConversationTransientNoticeLayout(
                     notice = appState.transientNotice,
                     accountRef = conversationAccountRef,
@@ -3193,6 +3122,23 @@ internal fun ConversationScreen(
                             ) {
                                 val composedTranscriptRows =
                                     ConversationTranscriptDrawProbe.composedRows(renderedTimeline)
+                                RequestAcceptedSendTailOnFirstMeasure(
+                                    coordinator = scrollCoordinator,
+                                    timeline = renderedTimeline,
+                                    routeCanPresentSend =
+                                        motionOwnerCurrent &&
+                                            motionTranscriptVisible &&
+                                            initialTimelineAnchored &&
+                                            !controller.hasMoreAfterTimeline,
+                                    tailIndex = currentTailIndex,
+                                    replacesPlacedReadingStart = { previousTail ->
+                                        viewportRestorationOwner.canReplacePlacedReadingStart(
+                                            previousTail.record.messageIdHex,
+                                            atPreviousNewestEdge =
+                                                timelineViewport.restsAtPreviousNewest(previousTail.presentationId),
+                                        )
+                                    },
+                                )
                                 LazyColumn(
                                     state = listState,
                                     modifier =
@@ -3203,6 +3149,7 @@ internal fun ConversationScreen(
                                                 CONVERSATION_TIMELINE_TAIL_GAP,
                                                 overlayPadding,
                                                 timelinePublication,
+                                                floatingTailPadding,
                                             ).trackWhiteNoiseHeader(listState)
                                             .padding(horizontal = 12.dp)
                                             // Paint reads the reveal gate after this frame's measure, so
@@ -3249,8 +3196,8 @@ internal fun ConversationScreen(
                                     // Keeping spacing out of a lazy sentinel leaves the real last
                                     // row as the stable tail anchor.
                                     contentPadding =
-                                        remember(overlayPadding) {
-                                            conversationTimelineContentPadding(overlayPadding)
+                                        remember(overlayPadding, floatingTailPadding) {
+                                            conversationTimelineContentPadding(overlayPadding, floatingTailPadding)
                                         },
                                 ) {
                                     // The list is reversed, so the first item emitted

@@ -1,0 +1,39 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSentMessageReveal.kt",
+  "legacy_sha256": "cff5075c988a1eff64cd56424391d3740498735eea8bf900a5d6c2d5f8c4ca7f",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RequestAcceptedSendTailOnFirstMeasure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSentMessageReveal.kt",
+        "anchor": "fun RequestAcceptedSendTailOnFirstMeasure(",
+        "test_ids": [
+          "DIC-002"
+        ]
+      },
+      {
+        "surface": "revealSentAtLiveTail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSentMessageReveal.kt",
+        "anchor": "fun ConversationScrollCoordinator.revealSentAtLiveTail(",
+        "test_ids": [
+          "CON-002",
+          "CON-005",
+          "CON-006",
+          "CON-013",
+          "DIC-002"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "A send from old history restores the live window before resolving the optimistic tail row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSentMessageReveal.kt",
+        "anchor": "fun ConversationScrollCoordinator.revealSentAtLiveTail(",
+        "test_ids": [
+          "CON-005"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -144,6 +144,14 @@ internal class ConversationTimelineViewport(
     val isAtNaturalTail: Boolean
         get() = !listState.canScrollBackward
 
+    /** A delayed append can already have retained the old newest key, keeping its native offset. */
+    fun restsAtPreviousNewest(previousNewestKey: String): Boolean {
+        if (isAtNaturalTail) return true
+        val firstIndex = listState.firstVisibleItemIndex
+        val firstRow = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstIndex }
+        return listState.firstVisibleItemScrollOffset == 0 && firstRow?.key == previousNewestKey
+    }
+
     /** Stores actual list coordinates; this never modifies or substitutes the native list's physical bounds. */
     fun onPaintViewportMeasured(coordinates: LayoutCoordinates) {
         val position = coordinates.positionInWindow()
@@ -252,11 +260,16 @@ internal fun Modifier.measureConversationTimelinePadding(
     basePadding: Dp,
     foregroundOverlap: Dp,
     timelinePublication: List<TimelineMessage>,
+    floatingTailPadding: ConversationFloatingTailPadding? = null,
 ): Modifier =
     layout { measurable, constraints ->
+        val tailClearance = floatingTailPadding?.measure(constraints.maxHeight, foregroundOverlap, this) ?: 0.dp
         val placeable =
             traceConversationUiSection(ConversationUiTrace.TRANSCRIPT_MEASURE) { measurable.measure(constraints) }
-        viewport.onPaddingMeasured(basePadding.roundToPx(), foregroundOverlap.roundToPx())
+        // Match the native list's rounding of the combined padding before separating the composer overlap.
+        val totalPaddingPx = (basePadding + foregroundOverlap + tailClearance).roundToPx()
+        val overlapPx = foregroundOverlap.roundToPx()
+        viewport.onPaddingMeasured(totalPaddingPx - overlapPx, overlapPx)
         viewport.onTimelineMeasured(timelinePublication)
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     }
