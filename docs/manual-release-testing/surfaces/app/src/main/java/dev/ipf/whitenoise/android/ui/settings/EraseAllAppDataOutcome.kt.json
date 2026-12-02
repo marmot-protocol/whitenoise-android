@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "fun EraseAllAppDataChrome(",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "fun EraseAllKeptAccountsSheet(",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "fun EraseAllCleanupSheet(",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -32,7 +32,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "fun EraseAllOutcomeContent(",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -40,7 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "fun ErasedAccountReport(",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       }
     ],
@@ -50,7 +50,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "ERASE_ALL_APP_DATA_RETRY_TAG = \"erase_all_app_data.retry\"",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -58,7 +58,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "ERASE_ALL_APP_DATA_FINISH_TAG = \"erase_all_app_data.finish\"",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -66,7 +66,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "resumeEraseAllAppData(appState, onlyWhenIdle = true)",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -74,7 +74,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.close",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -82,7 +82,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.erase_all_app_data_account_kept",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -90,7 +90,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.erase_all_app_data_finish",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -98,7 +98,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.erase_all_app_data_issues_body",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -106,7 +106,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.erase_all_app_data_issues_title",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -114,7 +114,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.erase_all_app_data_kept_body",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -122,7 +122,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.erase_all_app_data_unconfirmed_title",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -130,7 +130,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.retry",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -138,7 +138,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.toast_wipe_outcome_unconfirmed",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       },
       {
@@ -146,7 +146,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "R.string.wipe_report_other_devices_not_reached",
         "test_ids": [
-          "SET-094"
+          "SET-096"
         ]
       }
     ]
