@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionKind
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageActionKinds
@@ -89,16 +90,26 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("var showBatchDeleteConfirm by batchDeleteStates.showConfirm"))
     }
 
+    /** Selected actions remain remembered and consumers read the derived state where they use it. */
     @Test
     fun batchSelectionDerivationsStayRemembered() {
-        val source = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
+        val source = source("ConversationBatchSelection.kt").functionBody("rememberConversationBatchSelectionUiState")
+        val keys =
+            Regex("""return\s+remember\(([^)]*)\)""")
+                .find(source)
+                ?.groupValues
+                ?.get(1)
+                .orEmpty()
 
         assertTrue(
-            source.contains(
-                "return remember(selections, appState.profileRevisionForCompose, composerGate) { " +
-                    "val actionItems = selections.map { selection -> " +
-                    "selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId)) }",
-            ),
+            "The remembered UI state follows selected rows, profile names, and the composer gate",
+            listOf("orderedSelections", "profileRevisionForCompose", "composerGate").all { it in keys },
+        )
+        assertTrue(
+            "Selection consumers derive labels and actions only when their state is read",
+            "derivedStateOf(structuralEqualityPolicy())" in source &&
+                "orderedSelections.value" in source &&
+                "appState.displayName(selection.action.senderId)" in source,
         )
         assertTrue(
             source.contains(

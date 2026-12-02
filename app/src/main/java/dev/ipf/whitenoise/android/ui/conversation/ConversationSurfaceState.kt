@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.structuralEqualityPolicy
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.decodeGlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.encodeGlobalSearchState
@@ -30,6 +33,9 @@ internal class ConversationSurfaceState(
     val searchState = mutableStateOf(searchInitially)
     val initialTimelineBackfillNoProgress = mutableStateOf(false)
     val selectedMessages = mutableStateMapOf<String, BatchMessageSelection>()
+
+    /** Selection mode changes only when the first item is selected or the last item is cleared. */
+    val hasSelectedMessages by derivedStateOf(structuralEqualityPolicy()) { selectedMessages.isNotEmpty() }
 }
 
 /**
