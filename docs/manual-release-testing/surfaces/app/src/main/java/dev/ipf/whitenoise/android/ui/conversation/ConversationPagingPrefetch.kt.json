@@ -27,6 +27,22 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "An oldest-edge stop is traced once per stop even while paging is suspended",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationPagingPrefetch.kt",
+        "anchor": "internal suspend fun collectPagingEdgeStops(",
+        "test_ids": [
+          "CON-003"
+        ]
+      },
+      {
+        "surface": "An unread jump can resume automatic paging toward the newest messages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationPagingPrefetch.kt",
+        "anchor": "internal suspend fun collectNewerPagingRequests(",
+        "test_ids": [
+          "CON-003"
+        ]
       }
     ]
   },
