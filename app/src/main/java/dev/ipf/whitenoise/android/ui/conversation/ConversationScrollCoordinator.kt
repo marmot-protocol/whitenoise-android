@@ -343,11 +343,18 @@ internal class ConversationScrollCoordinator(
         }
     }
 
-    /** Presents an accepted send on its first measure while the reader already follows the tail. */
-    fun requestAcceptedSendTailOnNextMeasure(index: Int) {
-        if (isFollowingTailThroughPassiveCorrection && !foregroundRestorePending && !userGestureInProgress) {
-            writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
+    /** Presents an accepted send before stable-key anchoring can keep a previously placed newest row. */
+    fun requestAcceptedSendTailOnNextMeasure(
+        index: Int,
+        replacesPlacedNewest: Boolean,
+    ) {
+        if (foregroundRestorePending || userGestureInProgress) return
+        if (replacesPlacedNewest && mode is ConversationScrollMode.ReadingHistory) {
+            // An unread landing can be at the newest edge while retaining reading-start ownership.
+            // Retire that intent before the append's structure effect can put the old row back.
+            setSettledMode(ConversationScrollMode.FollowingTail)
         }
+        if (isFollowingTailThroughPassiveCorrection) writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
     }
 
     /**

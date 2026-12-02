@@ -78,6 +78,8 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     private val list = LazyListState()
     private val viewport = ConversationTimelineViewport(list)
     private val scrollCoordinator = ConversationScrollCoordinator(LazyListConversationScrollWriter(list))
+    private val viewportRestorationOwner =
+        ConversationViewportRestorationOwner(scrollCoordinator, ConversationPostInitialReanchorGate())
     private var capsuleTaps = 0
 
     @Test
@@ -189,12 +191,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         mount()
         assertNewestClearsCapsule()
 
-        composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread {
-            sendRevision.intValue = 1
-            Snapshot.sendApplyNotifications()
-        }
-        composeRule.mainClock.advanceTimeByFrame()
+        publishAcceptedSend()
         assertNewestClearsCapsule()
         composeRule.runOnIdle {
             assertEquals(-1, list.layoutInfo.visibleItemsInfo.first { it.index == 0 }.key)
@@ -203,10 +200,63 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     }
 
     @Test
+    fun acceptedDictationReplacesAPreviousNewestReadingLanding() {
+        capsuleHeight.intValue = 48
+        panelHeight.intValue = 220
+        mount()
+        val previous = ConversationScrollAnchor(listIndex = 0, pixelOffset = 0, itemId = "0", messageId = "0")
+        composeRule.runOnIdle {
+            scrollCoordinator.settleReadingAt(previous)
+            viewportRestorationOwner.adoptIncomingReadingStart(
+                ConversationIncomingAppendOutcome.RevealedReadingStart(
+                    anchor = previous,
+                    probe = ConversationReadingStartProbe({ 0 }, { viewport.readingStartLayout(it) }),
+                    placement = ConversationReadingStartPlacement(0, 0),
+                ),
+            )
+            assertFalse(scrollCoordinator.isFollowingTail)
+            assertTrue(viewportRestorationOwner.restsOnPlacedMessage("0"))
+            assertEquals(0, list.firstVisibleItemIndex)
+        }
+
+        publishAcceptedSend()
+        assertNewestClearsCapsule()
+        composeRule.runOnIdle {
+            assertTrue(scrollCoordinator.isFollowingTail)
+            assertFalse(viewportRestorationOwner.restsOnPlacedMessage("0"))
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
+    fun pendingAppendDoesNotTakeOverAReaderOwnedHistoryPosition() {
+        capsuleHeight.intValue = 48
+        mount()
+        composeRule.runOnIdle {
+            scrollCoordinator.settleReadingAt(ConversationScrollAnchor(0, 0, "0", "0"))
+        }
+
+        publishAcceptedSend()
+        composeRule.runOnIdle {
+            assertFalse(scrollCoordinator.isFollowingTail)
+            assertEquals(0, list.layoutInfo.visibleItemsInfo.first { it.index == list.firstVisibleItemIndex }.key)
+        }
+    }
+
+    @Test
     fun newestRowWithFloatingDictationLight() = captureTail("light")
 
     @Test
     fun newestRowWithFloatingDictationAmoledLargeRtl() = captureTail("amoled_large_rtl", largeRtl = true)
+
+    private fun publishAcceptedSend() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            sendRevision.intValue = 1
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+    }
 
     private fun captureTail(variant: String, largeRtl: Boolean = false) {
         capsuleHeight.intValue = if (largeRtl) 88 else 48
@@ -335,6 +385,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
             newestId = latest.toString(),
             eligibleAppend = revision > 0,
             tailIndex = 0,
+            replacesPlacedNewest = { viewportRestorationOwner.restsOnPlacedMessage("0") },
         )
         LazyColumn(
             state = list,

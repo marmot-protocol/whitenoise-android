@@ -20,6 +20,7 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
     newestId: String?,
     eligibleAppend: Boolean,
     tailIndex: Int,
+    replacesPlacedNewest: () -> Boolean,
 ) {
     val observed = remember(coordinator) { mutableStateOf(newestId) }
     val floatingDictation = LocalFloatingDictationClearance.current > 0.dp
@@ -27,7 +28,7 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
         val changed = newestId != observed.value
         observed.value = newestId
         if (changed && eligibleAppend && floatingDictation) {
-            coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex)
+            coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex, replacesPlacedNewest())
         }
     }
 }
