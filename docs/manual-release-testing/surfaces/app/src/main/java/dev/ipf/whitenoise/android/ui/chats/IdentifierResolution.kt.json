@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberChatListIdentifierResolution",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
+        "anchor": "fun rememberChatListIdentifierResolution(",
+        "test_ids": [
+          "FIND-005"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.chat_list_search_invalid_npub",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
+        "anchor": "R.string.chat_list_search_invalid_npub",
+        "test_ids": [
+          "FIND-005"
+        ]
+      },
+      {
+        "surface": "R.string.chat_list_search_nip05_not_found",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/IdentifierResolution.kt",
+        "anchor": "R.string.chat_list_search_nip05_not_found",
+        "test_ids": [
+          "FIND-005"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
