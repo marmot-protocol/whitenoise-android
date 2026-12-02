@@ -106,18 +106,7 @@ class ChatListFirstRunInviteTest {
                 assertEquals(group, controller.items.single().id)
                 app.attachChatsController(controller)
                 val chatsActive = mutableStateOf(false)
-                composeRule.setContent {
-                    WhiteNoiseTheme(darkTheme = false) {
-                        ChatsScreen(
-                            app,
-                            controller,
-                            onOpenSettings = {},
-                            onOpenGroup = { _, _, _, _ -> },
-                            onWelcome = {},
-                            chatsActive = { chatsActive.value },
-                        )
-                    }
-                }
+                renderChats(app, controller) { chatsActive.value }
                 composeRule.onNodeWithText(chatTitle).assertIsDisplayed()
                 composeRule.runOnIdle {
                     assertNull(app.pendingProfileNpub)
@@ -135,6 +124,25 @@ class ChatListFirstRunInviteTest {
             }
         } finally {
             fixture.close()
+        }
+    }
+
+    private fun renderChats(
+        app: WhiteNoiseAppState,
+        controller: ChatsController,
+        chatsActive: () -> Boolean,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                ChatsScreen(
+                    app,
+                    controller,
+                    onOpenSettings = {},
+                    onOpenGroup = { _, _, _, _ -> },
+                    onWelcome = {},
+                    chatsActive = chatsActive,
+                )
+            }
         }
     }
 
