@@ -50,6 +50,7 @@ private const val FOLDER_HEADER_SCROLLED_THRESHOLD = 0.01f
 private val FOLDER_MANAGER_ICON_SIZE = 18.dp
 private const val FOLDER_PILL_MAX_VISIBLE_COUNT = 99
 private const val ALL_CHATS_ITEM_KEY = "scope:all"
+
 // Material adds a gap at the empty trailing slot after the combined name and count label.
 private val COUNTED_FOLDER_PILL_PADDING = PaddingValues(start = FilterChipDefaults.HorizontalSpacing)
 
