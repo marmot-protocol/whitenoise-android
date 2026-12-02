@@ -110,9 +110,10 @@ pull request changes, compared with its base:
   never grow. As in detekt's `LongMethod`, the parameter list, blank lines and
   comments do not count; local functions count toward the function that holds
   them. A function is compared with the base function of the same enclosing
-  type, receiver and name, in the same file (or its renamed version) or in any
-  other file the change touches, so a function moved to a topic file, or a
-  member moved there as an extension on the same type, is still checked.
+  type, receiver and name, in the same file (or its renamed version) or in
+  another changed file it was moved out of, so a function moved to a topic
+  file, or a member moved there as an extension on the same type, is still
+  checked.
   Overloads are told apart by parameter types; when no overload matches
   exactly, the largest one of that name is used.
 

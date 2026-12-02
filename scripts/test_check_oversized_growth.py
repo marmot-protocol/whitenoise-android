@@ -181,6 +181,17 @@ class GrowthTest(unittest.TestCase):
         adopted = [('A.kt', 'A.kt', a, shrunk), ('B.kt', 'B.kt', b, a)]
         self.assertEqual(len(change_growth(adopted)), 1)
 
+    def test_a_same_named_function_that_stays_in_another_file_is_not_a_baseline(self):
+        def rows(param: str, statements: int) -> str:
+            return long_function('renderRows', statements).replace('renderRows()', f'renderRows(rows: {param})')
+
+        other = rows('Collection<Row>', FUNCTION_BUDGET + 10)
+        widened = [
+            ('A.kt', 'A.kt', rows('List<Row>', FUNCTION_BUDGET + 30), rows('Collection<Row>', FUNCTION_BUDGET + 30)),
+            ('B.kt', 'B.kt', other, other + '\nval touched = 1\n'),
+        ]
+        self.assertEqual(change_growth(widened), [])
+
     def test_a_forwarding_shim_does_not_hide_growth_of_the_implementation(self):
         base = long_function('put', FUNCTION_BUDGET + 5).replace('put()', 'put(key: String)')
         implementation = long_function('put', FUNCTION_BUDGET + 6).replace('put()', 'put(key: String, ttl: Int)')
