@@ -33,10 +33,11 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineViewport.kt",
-        "surface": "Measured viewport tracks actual base padding without a synthetic reserve",
-        "anchor": "viewport.onPaddingMeasured(basePadding.roundToPx()",
+        "surface": "Measured viewport accounts for the native tail clearance, preserving the composer's reading and input interval",
+        "anchor": "viewport.onPaddingMeasured((basePadding + tailClearance).roundToPx()",
         "test_ids": [
-          "CON-032"
+          "CON-032",
+          "DIC-002"
         ]
       },
       {
