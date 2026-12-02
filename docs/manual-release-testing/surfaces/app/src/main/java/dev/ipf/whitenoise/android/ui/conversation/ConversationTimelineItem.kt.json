@@ -1,0 +1,53 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineItem.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationTimelineItem",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineItem.kt",
+        "anchor": "fun ConversationTimelineItem(",
+        "test_ids": [
+          "MSG-001",
+          "MSG-040",
+          "CON-029"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Wave sends a mention without changing the composer draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineItem.kt",
+        "anchor": "onWave =",
+        "test_ids": [
+          "CON-019"
+        ]
+      },
+      {
+        "surface": "R.string.send_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineItem.kt",
+        "anchor": "R.string.send_failed",
+        "test_ids": [
+          "MED-008"
+        ]
+      },
+      {
+        "surface": "Media source uses the current clear reading viewport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineItem.kt",
+        "anchor": "readingViewport = { timelineViewport.readingBoundsInWindow }",
+        "test_ids": [
+          "MED-044"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineItem.kt",
+        "surface": "Reopened message menu suppresses an unfinished keyboard return",
+        "anchor": "restoreInFlight = menuIme.backdropBottom != null",
+        "test_ids": [
+          "MSG-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
