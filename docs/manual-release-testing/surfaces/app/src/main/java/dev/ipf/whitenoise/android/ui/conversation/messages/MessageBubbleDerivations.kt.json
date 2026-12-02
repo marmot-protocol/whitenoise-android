@@ -23,6 +23,14 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleDerivations.kt",
+        "surface": "Lifetime and disposal of a message's deferred Markdown link taps",
+        "anchor": "internal fun rememberMessageBubbleTtsLinkTapCoordinator(",
+        "test_ids": [
+          "TTS-001"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleDerivations.kt",
         "surface": "Deferred link activation while read-aloud owns the conversation",
         "anchor": "internal fun messageBubbleTtsLinkTapCoordinator(",
         "test_ids": [

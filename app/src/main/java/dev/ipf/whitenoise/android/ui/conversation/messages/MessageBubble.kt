@@ -691,12 +691,7 @@ internal fun MessageBubble(
     val bubbleColumnAlignsByBottom = reactionHostPresent && (reserveSenderAvatarSlot || !selectionMode)
     val messageShareScope = rememberCoroutineScope()
     val ttsLinkTapCoordinator =
-        remember(record.messageIdHex, messageShareScope, appState, controller.group.groupIdHex) {
-            messageBubbleTtsLinkTapCoordinator(messageShareScope, appState, controller)
-        }
-    DisposableEffect(ttsLinkTapCoordinator) {
-        onDispose { ttsLinkTapCoordinator.cancelPendingActivation() }
-    }
+        rememberMessageBubbleTtsLinkTapCoordinator(record.messageIdHex, messageShareScope, appState, controller)
     val deferMarkdownLinkActivation =
         remember(ttsLinkTapCoordinator) {
             { action: () -> Unit -> ttsLinkTapCoordinator.activate(action) }
