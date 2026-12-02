@@ -389,8 +389,7 @@ private fun PollOptionRow(
                 .semantics {
                     this.selected = selected
                     if (pendingDescription != null) stateDescription = pendingDescription
-                }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
