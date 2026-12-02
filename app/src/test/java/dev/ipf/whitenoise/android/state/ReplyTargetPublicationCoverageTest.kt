@@ -121,6 +121,7 @@ class ReplyTargetPublicationCoverageTest {
                 "sendTaggedSticker",
                 "sendTextWithCustomEmoji",
                 "stageMediaReply",
+                "submitTaggedSticker",
             )
 
         /**
@@ -140,9 +141,9 @@ class ReplyTargetPublicationCoverageTest {
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
                 "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
-                "sendTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
                 "sendTextWithCustomEmoji <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "stageMediaReply <- state/MediaReplyDraft.kt#prepareQueuedMediaReply",
+                "submitTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
             )
         val CALL = Regex("""(?<!\w)(${REPLY_CALLS.joinToString("|")})\s*\(""")
         val DECLARATION_TAIL = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w<>?,*. ]+\.)?$""")
