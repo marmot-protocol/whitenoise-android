@@ -54,6 +54,7 @@ internal class FlipToShowQrClassifier(
     private var turnedDegrees = 0f
     private var turnStartNanos = NO_TIME
     private var holdStartNanos = NO_TIME
+    private var holdPitch = 0f
     private var holdX = 0f
     private var holdY = 0f
     private var holdZ = 0f
@@ -144,11 +145,13 @@ internal class FlipToShowQrClassifier(
             phase != Phase.Holding && late -> phase = Phase.Disarmed
             turnedDegrees > invertedMax -> phase = Phase.Disarmed
             turnedDegrees >= invertedMin -> {
-                // The angle between the unit gravity vectors includes sideways motion.
+                // Gravity vectors capture sideways motion. Track pitch as well because roll reduces its vector change.
                 val holdDot = x * holdX + y * holdY + z * holdZ
-                if (phase != Phase.Holding || holdDot < holdMinDot) {
+                val pitchMoved = abs(turnedDegrees - holdPitch) > limits.holdWobbleDegrees
+                if (phase != Phase.Holding || pitchMoved || holdDot < holdMinDot) {
                     phase = Phase.Holding
                     holdStartNanos = timestampNanos
+                    holdPitch = turnedDegrees
                     holdX = x
                     holdY = y
                     holdZ = z

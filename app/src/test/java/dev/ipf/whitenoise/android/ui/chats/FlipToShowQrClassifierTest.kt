@@ -98,6 +98,17 @@ class FlipToShowQrClassifierTest {
         assertTrue("slowing", slowing.fireTimes().isEmpty())
     }
 
+    @Test fun sidewaysTiltDoesNotHideAContinuingForwardTurn() {
+        val trace =
+            Trace()
+                .hold(20f, 300, roll = 23f)
+                .turn(20f, 178f, 400, roll = 23f)
+                // Continue through inverted at 32°/s, even though the gravity vector moves only 5.9° over the dwell.
+                .turn(178f, 184.4f, 200, roll = 23f)
+                .turn(184.4f, 270f, 2_680, roll = 23f)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
     @Test fun rollingWhileInvertedOnlyFiresAfterSettling() {
         val trace = Trace().hold(20f, 300).turn(20f, 180f, 400).rollTurn(0f, 20f, 180f, 200)
         assertTrue(trace.fireTimes().isEmpty())
