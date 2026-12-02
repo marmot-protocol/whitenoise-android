@@ -9,23 +9,15 @@ import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.PollProjectionFfi
-import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardEligibility
-import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
-import dev.ipf.whitenoise.android.core.TimelineReplyDisplay
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.ReceivedEmoji
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.PollCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
@@ -34,49 +26,13 @@ import dev.ipf.whitenoise.android.ui.conversation.replies.senderTitleForReply
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
 
 /**
- * What one composition of the bubble rendered, which the action menu's focused copy redraws and its spoken
- * description reads: the body, media, sticker or poll, the reply quote, the footer and the bubble colors.
- */
-internal class MessageBubbleFocusedContent(
-    val bubblePresentation: BubblePresentation,
-    val bubbleContentColor: Color,
-    val replyQuoteColors: ReplyQuoteColors,
-    val customBubbleColorActive: Boolean,
-    val showSenderName: Boolean,
-    val mentionedSelf: Boolean,
-    val mentionedYouLabel: String,
-    val replyPreview: TimelineReplyDisplay?,
-    val replyReceivedEmoji: ReceivedEmoji,
-    val bodyTextToRender: String?,
-    val displayedMarkdownDocument: MarkdownDocumentFfi?,
-    val completedTranscript: String?,
-    val bodyOrWarningInsideBubble: Boolean,
-    val invalidationWarning: String?,
-    val outerInvalidationWarning: String?,
-    val hasMedia: Boolean,
-    val mediaPendingName: String?,
-    val stickerRef: StickerRefFfi?,
-    val visiblePoll: PollProjectionFfi?,
-    val remoteGiphyMedia: RemoteGiphyMedia?,
-    val fileFooterInCard: Boolean,
-    val showOutgoingStatus: Boolean,
-    val footerLabel: String?,
-    val timestampColor: Color,
-    val pollTimestampColor: Color,
-    /** The layer the bubble's media draws into while the menu is open; null while it is closed. */
-    val focusedMessageLayer: GraphicsLayer?,
-    /** True without media; with media, once [focusedMessageLayer] holds a drawing. */
-    val previewReady: Boolean,
-)
-
-/**
  * The bubble's action menu with the focused copy of the message it previews. Non-restartable, so every value
  * it reads belongs to the bubble's own recomposition scope, as when the menu was composed inline.
  */
 @Composable
 @NonRestartableComposable
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
-internal fun MessageBubbleActionMenu(
+internal fun MessageBubbleActionMenuHost(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     surfaces: MessageBubbleSurfaceState,

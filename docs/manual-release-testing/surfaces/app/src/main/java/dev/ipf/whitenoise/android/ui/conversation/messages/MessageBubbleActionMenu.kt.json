@@ -4,9 +4,9 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "MessageBubbleActionMenu",
+        "surface": "MessageBubbleActionMenuHost",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
-        "anchor": "fun MessageBubbleActionMenu(",
+        "anchor": "fun MessageBubbleActionMenuHost(",
         "test_ids": [
           "MSG-004",
           "MSG-040"
