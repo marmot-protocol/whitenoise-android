@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,10 +10,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.AndroidClipboard
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.nativeClipboardManager
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import kotlinx.coroutines.CancellationException
@@ -36,9 +39,15 @@ internal fun emojiFieldClipboard(enabled: Boolean): ProvidedValue<Clipboard> {
     return LocalClipboard provides fieldClipboard
 }
 
+// Compose's Android text menu checks the platform clipboard type before opening.
+@SuppressLint("VisibleForTests")
 private class EmojiFieldClipboard(
     private val clipboard: Clipboard,
-) : Clipboard by clipboard {
+) : AndroidClipboard {
+    override val clipboardManager: ClipboardManager get() = clipboard.nativeClipboardManager
+
+    override suspend fun getClipEntry(): ClipEntry? = clipboard.getClipEntry()
+
     override suspend fun setClipEntry(clipEntry: ClipEntry?) {
         val data = clipEntry?.clipData
         val visual =
