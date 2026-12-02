@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-091"
         ]
+      },
+      {
+        "surface": "Localized closed-chat titles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoRow.kt",
+        "anchor": "rememberGroupTitleCopy()",
+        "test_ids": [
+          "SET-091"
+        ]
       }
     ]
   }

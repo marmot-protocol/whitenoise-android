@@ -16,8 +16,8 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.notificationGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.chats.rememberSearchChats
+import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -77,7 +77,7 @@ private fun rememberClosedChatTitles(
 ): Map<String, String> {
     val controller = appState.chatsController?.takeIf { it.boundAccountRef == account } ?: return emptyMap()
     val chats = rememberSearchChats(controller, ids)
-    val copy = notificationGroupTitleCopy(appState.appContext)
+    val copy = rememberGroupTitleCopy()
     return chats.filter { it.group.groupIdHex in ids }.associate { chat ->
         chat.group.groupIdHex to chatListItemDisplayTitle(chat, appState, copy)
     }
