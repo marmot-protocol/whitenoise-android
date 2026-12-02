@@ -197,14 +197,14 @@ internal class ConversationMediaDraftState(
     /** Serializes draft insertion so native attachment order matches the composer shelf. */
     private suspend fun prepareMissingAttachmentsNow() {
         val owner = documentOwnerFence.current() ?: return
+        // Saved picker and native-restored grants may still work; restore their native ownership before staging.
+        if (restoredDraftRevision == null) return
         val removalFence = documentRemovalFence
         val trackedSlotIds =
             backedPhotos.keys + preparedPhotos.keys + preparingSlotIds + nonEditableDescriptions.keys
         currentSlots.forEach { slot ->
             if (slot.id !in trackedSlotIds) preparePhoto(slot)
         }
-        // Saved document grants may still work; restore their native ownership before staging.
-        if (restoredDraftRevision == null) return
         currentDocumentUris.forEach { uri ->
             val documentId = documentAttachmentId(owner.accountRef, uri)
             if (

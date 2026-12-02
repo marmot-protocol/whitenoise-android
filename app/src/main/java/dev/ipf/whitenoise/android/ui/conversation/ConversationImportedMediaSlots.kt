@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
+import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 
 /** Restores imported ordering while preserving edited occurrence identities and ordinary picker positions. */
 internal fun restoreImportedMediaSlots(
@@ -16,10 +17,15 @@ internal fun restoreImportedMediaSlots(
     restored: List<Uri>,
     maxItems: Int,
     owns: (Uri) -> Boolean,
+    createSlot: (Uri) -> PendingMediaSlot = ::newPendingMediaSlot,
 ): List<PendingMediaSlot> {
     val retained = current.filter { !owns(it.uri) || it.uri in restored }
-    val added = restored.filterNot { uri -> retained.any { it.uri == uri } }
-    val appended = appendPendingMediaSlots(retained, added, maxItems)
+    val retainedIds = retained.mapTo(HashSet(), PendingMediaSlot::id)
+    val added =
+        restored.filterNot { uri ->
+            retained.any { it.uri == uri } || createSlot(uri).id in retainedIds
+        }
+    val appended = appendPendingMediaSlots(retained, added, maxItems, createSlot)
     val importedInOrder = appended.filter { owns(it.uri) }.sortedBy { restored.indexOf(it.uri) }.iterator()
     return appended.map { slot -> if (owns(slot.uri)) importedInOrder.next() else slot }
 }
@@ -30,15 +36,28 @@ internal fun restoreImportedComposerAttachments(
     currentDocuments: List<Uri>,
     staging: ShareStreamStaging,
     owns: (Uri) -> Boolean,
+    identity: ImportedShareIdentity? = null,
 ): RestoredConversationAttachments {
     val allRestored = (staging.mediaUris + staging.documentUris).toSet()
     val existingMedia = currentMedia.filter { owns(it.uri) && it.uri in allRestored }.map { it.uri }
     val existingDocuments = currentDocuments.filter { owns(it) && it in allRestored }
     val media = (staging.mediaUris.filterNot { it in existingDocuments } + existingMedia).distinct()
     val documents = (staging.documentUris.filterNot { it in existingMedia } + existingDocuments).distinct()
+    val createSlot = identity?.let { owner -> owner::mediaSlot } ?: ::newPendingMediaSlot
+    val retainedDocuments = currentDocuments.filterNot(owns)
+    val nativeDocumentIds =
+        if (identity == null) {
+            emptySet()
+        } else {
+            retainedDocuments.mapNotNullTo(HashSet()) { identity.documentDraftIds[it.toString()] }
+        }
+    val addedDocuments =
+        documents.filterNot { uri ->
+            identity?.documentAttachmentId(uri)?.let { it in nativeDocumentIds } == true
+        }
     return RestoredConversationAttachments(
-        restoreImportedMediaSlots(currentMedia, media, Int.MAX_VALUE, owns),
-        (currentDocuments.filterNot(owns) + documents).distinct(),
+        restoreImportedMediaSlots(currentMedia, media, Int.MAX_VALUE, owns, createSlot),
+        (retainedDocuments + addedDocuments).distinct(),
     )
 }
 

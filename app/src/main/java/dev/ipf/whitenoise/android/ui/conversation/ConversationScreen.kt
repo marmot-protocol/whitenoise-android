@@ -115,7 +115,6 @@ import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
@@ -156,7 +155,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerThumbnailHost
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlotListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
-import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
@@ -1354,26 +1352,21 @@ internal fun ConversationScreen(
             dev.ipf.whitenoise.android.share
                 .PrivateShareFiles(context)
         }
+    val shareIdentity = ImportedShareIdentity(conversationAccountRef, chat.group.groupIdHex, documentDraftIds)
+    var activeMediaDraftState: ConversationMediaDraftState? = null
     val exitConversation = {
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
         dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
             dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.NavigationRequested,
         )
-        val exitingUris = (pendingMediaSlots.map { it.uri } + pendingDocumentUris).filter(importedShareFiles::owns)
-        pendingMediaSlots = pendingMediaSlots.filterNot { importedShareFiles.owns(it.uri) }
-        pendingDocumentUris = pendingDocumentUris.filterNot(importedShareFiles::owns)
-        appState.launchMutation {
-            runCatchingCancellable {
-                withContext(Dispatchers.IO) {
-                    importedShareFiles.leases.changeShelf(
-                        importedShareAccount,
-                        chat.group.groupIdHex,
-                        exitingUris,
-                        emptyList(),
-                    )
-                }
-            }.onFailure { appState.present(R.string.share_import_storage) }
-        }
+        val (exitingMedia, keptMedia) = pendingMediaSlots.partition { importedShareFiles.owns(it.uri) }
+        val (exitingDocs, keptDocs) = pendingDocumentUris.partition(importedShareFiles::owns)
+        pendingMediaSlots = keptMedia
+        pendingDocumentUris = keptDocs
+        documentDraftIds = documentDraftIds.filterKeys { key -> exitingDocs.none { it.toString() == key } }
+        activeMediaDraftState?.updateInputs(keptMedia, keptDocs, conversationAccountRef, documentDraftIds)
+        val exiting = RestoredConversationAttachments(exitingMedia, exitingDocs)
+        appState.releaseExitingImportedShares(importedShareFiles, importedShareAccount, shareIdentity, exiting)
         exitConversationRoute()
     }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
@@ -1400,6 +1393,7 @@ internal fun ConversationScreen(
                     pendingDocumentUris,
                     staging,
                     importedShareFiles::owns,
+                    shareIdentity,
                 )
             pendingMediaSlots = recovered.mediaSlots
             pendingDocumentUris = recovered.documentUris
@@ -1414,7 +1408,8 @@ internal fun ConversationScreen(
                 ) ?: return@LaunchedEffect
             val staged = capped.accepted
             if (staged.mediaUris.isNotEmpty()) {
-                pendingMediaSlots = appendPendingMediaSlots(pendingMediaSlots, staged.mediaUris, MEDIA_PICKER_MAX_ITEMS)
+                pendingMediaSlots =
+                    shareIdentity.appendMediaSlots(pendingMediaSlots, staged.mediaUris, MEDIA_PICKER_MAX_ITEMS)
             }
             if (staged.documentUris.isNotEmpty()) {
                 pendingDocumentUris = (pendingDocumentUris + staged.documentUris).distinct()
@@ -2390,6 +2385,7 @@ internal fun ConversationScreen(
             mediaSlots = pendingMediaSlots,
             documentShelf = DraftDocumentShelf(pendingDocumentUris, documentDraftIds),
         )
+    activeMediaDraftState = mediaDraftState
 
     val nativeComposerCleanupRevision =
         appState.nativeComposerCleanupRevision(controller.boundAccountRef, controller.group.groupIdHex)

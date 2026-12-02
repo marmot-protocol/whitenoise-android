@@ -59,6 +59,71 @@ class PhotoDraftStagerTest {
         )
     }
 
+    @Test
+    fun restoredNativePhotoIdDoesNotDoubleHashOrDuplicateDraftAttachment() =
+        runTest {
+            var encodes = 0
+            val fixture = fixture(onEncode = { encodes += 1 })
+            val bytes = pngBytes()
+            val uri = Uri.parse("content://photo-editor/restored-native")
+            ShadowContentResolver.reset()
+            shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+
+            val initial =
+                fixture.stager.stage(
+                    uri = uri,
+                    attachmentSlotId = "pick-1",
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP,
+                    quality = MediaQuality.Standard,
+                ) as PhotoDraftStageResult.Success
+            val nativeId = initial.photo.attachment.id
+            assertEquals(nativeId, stagedPhotoAttachmentId(ACCOUNT, GROUP, nativeId))
+
+            val restaged =
+                fixture.stager.stage(
+                    uri = uri,
+                    attachmentSlotId = nativeId,
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP,
+                    quality = MediaQuality.Standard,
+                ) as PhotoDraftStageResult.Success
+            assertEquals(nativeId, restaged.photo.attachment.id)
+            assertEquals(1, encodes)
+            assertEquals(listOf(nativeId), fixture.gateway.current?.mediaAttachments?.map { it.id })
+
+            val foreign =
+                MessageDraftAttachmentFfi(
+                    id = "legacy-native-id",
+                    fileName = "legacy.jpg",
+                    mediaType = "image/jpeg",
+                    plaintext = byteArrayOf(1, 2, 3),
+                    dim = "20x10",
+                    thumbhash = null,
+                    durationSeconds = null,
+                    waveformSamples = emptyList(),
+                )
+            fixture.gateway.current =
+                MessageDraftFfi(
+                    groupIdHex = GROUP,
+                    content = "",
+                    replyToMessageIdHex = null,
+                    mediaAttachments = listOf(foreign),
+                    createdAtMs = 1,
+                    updatedAtMs = 2,
+                )
+            val recoveredForeign =
+                fixture.stager.stage(
+                    uri = uri,
+                    attachmentSlotId = foreign.id,
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP,
+                    quality = MediaQuality.Standard,
+                ) as PhotoDraftStageResult.PreparedOnly
+            assertEquals(foreign.id, recoveredForeign.photo.attachment.id)
+            assertEquals(listOf(foreign.id), fixture.gateway.current?.mediaAttachments?.map { it.id })
+        }
+
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     @Test

@@ -13,10 +13,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-/** The exact inserted revision and the composer state it replaced. */
+/** The exact inserted revision, its staged attachment IDs, and the composer state it replaced. */
 internal data class MediaReplyDraft(
     val revision: MessageDraftRevisionFfi,
     val previous: SelectedMessageDraftContentFfi?,
+    val stagedAttachmentIds: List<String> = emptyList(),
 )
 
 /**
@@ -56,7 +57,7 @@ internal fun MarmotInterface.stageMediaReply(
             )
         }
     val revision = saveMessageDraftIfRevision(account, selected.revision, caption.orEmpty(), target, staged).revision
-    return MediaReplyDraft(revision, draft)
+    return MediaReplyDraft(revision, draft, staged.map { it.id })
 }
 
 /** Restores only this abandoned staging revision, preserving any edit that superseded it. */
@@ -68,13 +69,19 @@ internal fun MarmotInterface.rollbackStagedMediaReply(
     if (previous == null) {
         clearMessageDraftIfRevision(account, staged.revision)
     } else {
-        val attachments = previous.mediaAttachments.map { MessageDraftAttachmentInputFfi.Retained(it.id) }
+        val previousIds = previous.mediaAttachments.mapTo(HashSet()) { it.id }
+        val retained = previous.mediaAttachments.map { MessageDraftAttachmentInputFfi.Retained(it.id) }
+        val removed =
+            staged.stagedAttachmentIds
+                .distinct()
+                .filterNot { it in previousIds }
+                .map { MessageDraftAttachmentInputFfi.Removed(it) }
         saveMessageDraftInputsIfRevision(
             account,
             staged.revision,
             previous.content,
             previous.replyToMessageIdHex,
-            attachments,
+            retained + removed,
         )
     }
 }

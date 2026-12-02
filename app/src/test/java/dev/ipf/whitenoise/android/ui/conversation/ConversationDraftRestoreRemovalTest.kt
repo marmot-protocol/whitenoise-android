@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -42,6 +43,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -545,6 +547,105 @@ class ConversationDraftRestoreRemovalTest {
                 owner.updateInputs(emptyList(), listOf(uri), "other-account")
                 assertFalse(replacement())
             } finally {
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Saved native slots whose cache copies survive process death wait for initial restore instead of re-staging. */
+    @Test
+    fun prepareMissingAttachmentsWaitsForInitialRestoreBeforeStagingSavedNativeSlot() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val survivingPhoto = newPhotoUri(context)
+            try {
+                val group = conversationTimelineTestGroup()
+                val hashedId = stagedPhotoAttachmentId("account", group.groupIdHex, "initial-pick")
+                val foreignId = "foreign-native-id"
+                val attachments =
+                    listOf(
+                        nativeAttachment(hashedId, "photo-1.jpg", "image/jpeg"),
+                        nativeAttachment(foreignId, "photo-2.jpg", "image/jpeg"),
+                    )
+                val gateway = RestoreGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
+                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyStrings), dispatcher)
+                val app = appForRestore(context, repository)
+                val owner =
+                    ConversationMediaDraftState(
+                        app,
+                        ConversationController(appState = app, initialGroup = group),
+                        context,
+                        backgroundScope,
+                        PhotoEditorMessages("", "", "", ""),
+                    )
+                owner.updateInputs(
+                    listOf(PendingMediaSlot(hashedId, survivingPhoto), PendingMediaSlot(foreignId, survivingPhoto)),
+                    emptyList(),
+                    "account",
+                )
+
+                owner.prepareMissingAttachments()
+                requireNotNull(app.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
+                assertEquals(listOf(hashedId, foreignId), gateway.current?.mediaAttachments?.map { it.id })
+
+                val restored = requireNotNull(owner.restorePersistedAttachments())
+                owner.prepareMissingAttachments()
+                requireNotNull(app.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
+                assertEquals(listOf(hashedId, foreignId), restored.mediaSlots.map { it.id })
+                assertEquals(listOf(hashedId, foreignId), gateway.current?.mediaAttachments?.map { it.id })
+            } finally {
+                File(requireNotNull(survivingPhoto.path)).delete()
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Exiting a chat with imported shares removes both private-share leases and staged native draft copies. */
+    @Test
+    fun releaseExitingImportedSharesRemovesNativeDraftCopiesAndPrivateShareLeases() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = File(context.cacheDir, "exit-share-test-${System.nanoTime()}").apply { mkdirs() }
+            try {
+                val shareFiles = PrivateShareFiles(shareRoot, "dev.ipf.whitenoise.test.private-share")
+                val group = conversationTimelineTestGroup()
+                val (photoUri, photoFile) = shareFiles.newFile()
+                photoFile.writeBytes(byteArrayOf(1, 2, 3))
+                shareFiles.finish(photoUri, "shared.jpg", "image/jpeg", 3L)
+                val (docUri, docFile) = shareFiles.newFile()
+                docFile.writeBytes(byteArrayOf(4, 5, 6))
+                shareFiles.finish(docUri, "shared.pdf", "application/pdf", 3L)
+                shareFiles.leases.changeShelf("account-hex", group.groupIdHex, emptyList(), listOf(photoUri, docUri))
+
+                val identity = ImportedShareIdentity("account", group.groupIdHex)
+                val photoSlot = identity.mediaSlot(photoUri)
+                val docId = requireNotNull(identity.documentAttachmentId(docUri))
+                val attachments =
+                    listOf(
+                        nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg"),
+                        nativeAttachment(docId, "shared.pdf", "application/pdf"),
+                        nativeAttachment("ordinary-photo", "keep.jpg", "image/jpeg"),
+                    )
+                val gateway = RestoreGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
+                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyStrings), dispatcher)
+                val app = appForRestore(context, repository)
+
+                app.releaseExitingImportedShares(
+                    shareFiles,
+                    "account-hex",
+                    identity,
+                    RestoredConversationAttachments(listOf(photoSlot), listOf(docUri)),
+                )
+                requireNotNull(app.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
+
+                assertTrue(shareFiles.leases.loadShelf("account-hex", group.groupIdHex).isEmpty())
+                assertEquals(listOf("ordinary-photo"), gateway.current?.mediaAttachments?.map { it.id })
+            } finally {
+                shareRoot.deleteRecursively()
                 closeFixtureJobs()
                 Dispatchers.resetMain()
             }
