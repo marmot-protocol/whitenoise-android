@@ -124,7 +124,7 @@ internal fun rememberSettingsRouteRenderer(
     ) { mutableStateOf(false) }
     val catalog = remember { settingsSearchCatalog() }
     val searchOrigin = catalog.firstOrNull { it.id == searchOriginId }
-    val eligibility = settingsSearchEligibility(appState)
+    val eligibility = settingsSearchEligibility(appState, searchOpen)
     val searchConfiguration = LocalConfiguration.current
     val searchDocuments =
         remember(searchConfiguration, eligibility) {

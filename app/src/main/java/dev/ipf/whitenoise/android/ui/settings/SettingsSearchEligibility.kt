@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,9 +17,12 @@ import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.ttsEngineChoice
 
-/** Observe only the in-memory prerequisite owners. This does no native/platform discovery or I/O. */
+/** Observes prerequisites and refreshes the device credential only while Settings search is open. */
 @Composable
-internal fun settingsSearchEligibility(appState: WhiteNoiseAppState): SettingsSearchEligibility {
+internal fun settingsSearchEligibility(
+    appState: WhiteNoiseAppState,
+    searchOpen: Boolean,
+): SettingsSearchEligibility {
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumedRevision by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -28,6 +32,9 @@ internal fun settingsSearchEligibility(appState: WhiteNoiseAppState): SettingsSe
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(appState, searchOpen, resumedRevision) {
+        if (searchOpen) appState.appLock.refreshCredentialAvailability()
     }
     val pushAvailable =
         remember(appState, appState.activeAccountRef, appState.runtimeGeneration, resumedRevision) {
