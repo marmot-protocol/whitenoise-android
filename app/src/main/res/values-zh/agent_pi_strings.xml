@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_connector_pi_subtitle">极简终端编程智能体</string>
-    <string name="agent_connector_pi_prompt">这是一条安装提示，用于通过 Marmot 将这个 Pi 环境连接到 White Noise。请阅读 Marmot Agents 安装指南：https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent。向我解释连接器如何工作，以及安装会更改什么。确认前提条件：Pi 已安装、已配置模型提供方且可在 PATH 中使用，并且这台机器与我的手机使用相同的公共中继。说明 Pi 在运行工具前不会询问任何人，因此会以我的权限在项目文件夹中操作。然后针对我的公开 npub 提出安装步骤：%1$s，并在进行任何更改之前征求我的批准。我批准后，检出 canary 分支并按源码安装说明操作。使用 install/pi.sh --from-source --owner 并填入我的 npub，将 --cwd 设为连接器数据之外的项目文件夹。选择一个未使用的 --name。确认新服务已就绪。然后回复你的智能体 npub，并请我从 White Noise 邀请它并发送一条测试消息。在智能体通过 White Noise 回复之前，不要报告设置完成。否则请标明需要在设备上验证。</string>
+    <string name="agent_connector_pi_prompt">这是一条安装提示，用于通过 Marmot 将这个 Pi 环境连接到 White Noise。请阅读 Marmot Agents 安装指南：https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent。向我解释连接器如何工作，以及安装会更改什么。确认前提条件：Pi 已安装、已配置模型提供方且可在 PATH 中使用，并且这台机器与我的手机使用相同的公共中继。说明 Pi 在运行工具前不会询问任何人，因此它能在这台机器上做我能做的一切，而不只是在项目文件夹中。请提到 --container（Linux 与 Docker）是增加隔离边界的选项。然后针对我的公开 npub 提出安装步骤：%1$s，并在进行任何更改之前征求我的批准。我批准后，检出 canary 分支并按源码安装说明操作。使用 install/pi.sh --from-source --owner 并填入我的 npub，将 --cwd 设为连接器数据之外的项目文件夹。选择一个未使用的 --name。确认新服务已就绪。然后回复你的智能体 npub，并请我从 White Noise 邀请它并发送一条测试消息。在智能体通过 White Noise 回复之前，不要报告设置完成。否则请标明需要在设备上验证。</string>
 </resources>

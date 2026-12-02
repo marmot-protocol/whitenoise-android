@@ -213,6 +213,9 @@ class AiAgentsScreenTest {
         assertTrue(prompt.contains("install/pi.sh --from-source --owner"))
         assertTrue(prompt.contains("--cwd"))
         assertTrue(prompt.contains("asks nobody before it runs a tool"))
+        assertTrue(prompt.contains("anything I can do on this machine, not only in the project folder"))
+        assertTrue(prompt.contains("--container"))
+        assertFalse(prompt.contains("acts with my rights in the project folder"))
         assertFalse(prompt.contains("install-pi-marmot.sh"))
         assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
     }

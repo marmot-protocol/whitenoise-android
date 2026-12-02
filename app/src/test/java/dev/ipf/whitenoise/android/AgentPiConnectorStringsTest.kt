@@ -36,7 +36,7 @@ class AgentPiConnectorStringsTest {
             val guide = "https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent"
             assertEquals(file.path, 1, prompt!!.windowed(guide.length).count { it == guide })
             assertEquals(file.path, 1, prompt.windowed(NPUB_SLOT.length).count { it == NPUB_SLOT })
-            listOf("install/pi.sh --from-source --owner", "--cwd", "--name", "canary").forEach {
+            listOf("install/pi.sh --from-source --owner", "--cwd", "--name", "canary", "--container").forEach {
                 assertTrue("${file.path}: missing $it", prompt.contains(it))
             }
             assertTrue("${file.path}: legacy setup", !prompt.contains("github.com/marmot-protocol/mdk"))
