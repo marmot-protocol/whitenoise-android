@@ -10,9 +10,8 @@ import org.junit.Test
  */
 class ConversationHeaderShortcutCoverageTest {
     // The screen builds the header's inputs; its top bar slot renders the header from them.
-    private val conversation =
-        appModuleSource("$UI/conversation/ConversationScreen.kt") +
-            appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
+    private val topBarSlot = appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
+    private val conversation = appModuleSource("$UI/conversation/ConversationScreen.kt") + topBarSlot
     private val topBar = appModuleSource("$UI/conversation/ConversationTopBar.kt")
     private val headerShortcuts = appModuleSource("$UI/conversation/ConversationHeaderShortcuts.kt")
     private val details = appModuleSource("$UI/group/GroupDetailsScreen.kt")
@@ -55,8 +54,10 @@ class ConversationHeaderShortcutCoverageTest {
     fun groupShortcutsReuseTheDetailsRoutes() {
         assertContains(conversation, "autoOpenMembers = openMembersOnDetails")
         assertContains(conversation, "autoOpenAddMember = openAddMemberOnDetails")
-        val addMembers = conversation.substringAfter("onAddMembers =").substringBefore("playbackTransport =")
-        assertContains(addMembers, "openAddMemberOnDetails = true")
+        val addMembers = topBarSlot.substringAfter("onAddMembers =").substringBefore("playbackTransport =")
+        assertContains(addMembers, "headerInputs.openAddMemberOnDetails = true")
+        assertContains(conversation, "openAddMemberOnDetailsState = openAddMemberOnDetailsState")
+        assertContains(conversation, "openMembersOnDetailsState = openMembersOnDetailsState")
         assertContains(conversation, "openDetails = openDetailsFromHeader")
         assertContains(addMembers, "headerInputs.openDetails()")
         assertContains(details, "LaunchedEffect(autoOpenMembers)")
