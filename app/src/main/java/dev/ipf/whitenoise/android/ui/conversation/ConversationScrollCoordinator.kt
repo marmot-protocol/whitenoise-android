@@ -345,15 +345,22 @@ internal class ConversationScrollCoordinator(
     /** Presents an accepted send before stable-key anchoring can keep a previously placed newest row. */
     fun requestAcceptedSendTailOnNextMeasure(
         index: Int,
-        replacesPlacedNewest: Boolean,
+        replacesPlacedReadingStart: Boolean,
     ) {
         if (foregroundRestorePending || userGestureInProgress) return
-        if (replacesPlacedNewest && mode is ConversationScrollMode.ReadingHistory) {
-            // An unread landing can be at the newest edge while retaining reading-start ownership.
-            // Retire that intent before the append's structure effect can put the old row back.
+        val jump = mode as? ConversationScrollMode.ProgrammaticJump
+        val sendAlreadyOwnsScroll = jump?.reason == ConversationScrollReason.Send && jump.targetMessageId == null
+        if (!sendAlreadyOwnsScroll) {
+            val landingOwnsScroll =
+                mode is ConversationScrollMode.ReadingHistory || jump?.reason == ConversationScrollReason.ViewportChange
+            val replacesLanding = replacesPlacedReadingStart && landingOwnsScroll
+            if (!replacesLanding && !isFollowingTailThroughPassiveCorrection) return
+            // Retire passive work and the old placement before structure effects can put it back.
+            invalidateActiveCommand()
             setSettledMode(ConversationScrollMode.FollowingTail)
         }
-        if (isFollowingTailThroughPassiveCorrection) writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
+        // An existing Send command can still finish paging and settle the measured tail.
+        writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
     }
 
     /**

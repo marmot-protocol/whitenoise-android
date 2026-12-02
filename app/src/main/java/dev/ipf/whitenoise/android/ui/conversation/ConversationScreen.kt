@@ -2040,10 +2040,6 @@ internal fun ConversationScreen(
     val motionTranscriptVisible = !routePresentationFrozen && transcriptReadyToReveal
     val surfaceMotionEnabled = rememberConversationMotionEnabled()
     val conversationMotionEnabled = surfaceMotionEnabled && motionOwnerCurrent && motionTranscriptVisible
-    val previousTailBeforeAcceptedSend =
-        navigationState.lastFollowedLatestId
-            ?.takeIf { motionOwnerCurrent && motionTranscriptVisible && initialTimelineAnchored && !controller.hasMoreAfterTimeline }
-            ?.let(renderedTimeline::previousTailForPendingAppend)
     val reactionViewport = remember(timelineViewport) { { timelineViewport.readingBoundsInWindow ?: Rect.Zero } }
     val sendMotionEnabled = conversationMotionEnabled && timelineUnderlayEnabled && scrollCoordinator.isFollowingTail
     val tailEntrance =
@@ -3139,14 +3135,18 @@ internal fun ConversationScreen(
                                     ConversationTranscriptDrawProbe.composedRows(renderedTimeline)
                                 RequestAcceptedSendTailOnFirstMeasure(
                                     coordinator = scrollCoordinator,
-                                    newestId = latestTimelineItemId,
-                                    eligibleAppend = previousTailBeforeAcceptedSend != null,
-                                    replacesPlacedNewest = {
-                                        viewportRestorationOwner.restsOnPlacedMessage(
-                                            previousTailBeforeAcceptedSend?.record?.messageIdHex,
+                                    timeline = renderedTimeline,
+                                    routeCanPresentSend =
+                                        motionOwnerCurrent && motionTranscriptVisible &&
+                                            initialTimelineAnchored && !controller.hasMoreAfterTimeline,
+                                    tailIndex = currentTailIndex,
+                                    replacesPlacedReadingStart = { previousTail ->
+                                        viewportRestorationOwner.canReplacePlacedReadingStart(
+                                            previousTail.record.messageIdHex,
+                                            atPreviousNewestEdge =
+                                                timelineViewport.restsAtPreviousNewest(previousTail.presentationId),
                                         )
                                     },
-                                    tailIndex = currentTailIndex,
                                 )
                                 LazyColumn(
                                     state = listState,

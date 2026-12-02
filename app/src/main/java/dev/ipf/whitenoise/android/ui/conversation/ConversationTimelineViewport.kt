@@ -144,6 +144,14 @@ internal class ConversationTimelineViewport(
     val isAtNaturalTail: Boolean
         get() = !listState.canScrollBackward
 
+    /** A delayed append can already have retained the old newest key, keeping its native offset. */
+    fun restsAtPreviousNewest(previousNewestKey: String): Boolean {
+        if (isAtNaturalTail) return true
+        val firstIndex = listState.firstVisibleItemIndex
+        val firstRow = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstIndex }
+        return listState.firstVisibleItemScrollOffset == 0 && firstRow?.key == previousNewestKey
+    }
+
     /** Stores actual list coordinates; this never modifies or substitutes the native list's physical bounds. */
     fun onPaintViewportMeasured(coordinates: LayoutCoordinates) {
         val position = coordinates.positionInWindow()

@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoff
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
@@ -74,6 +77,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     private val panelHeight = mutableIntStateOf(0)
     private val inlineControl = mutableStateOf(false)
     private val currentRoute = mutableStateOf(true)
+    private val routeCanPresentSend = mutableStateOf(true)
     private val sendRevision = mutableIntStateOf(0)
     private val list = LazyListState()
     private val viewport = ConversationTimelineViewport(list)
@@ -195,7 +199,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         publishAcceptedSend()
         assertNewestClearsCapsule()
         composeRule.runOnIdle {
-            assertEquals(-1, list.layoutInfo.visibleItemsInfo.first { it.index == 0 }.key)
+            assertEquals("-1", list.layoutInfo.visibleItemsInfo.first { it.index == 0 }.key)
             assertEquals(0, list.firstVisibleItemScrollOffset)
         }
     }
@@ -205,26 +209,68 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         capsuleHeight.intValue = 48
         panelHeight.intValue = 220
         mount()
-        val previous = ConversationScrollAnchor(listIndex = 0, pixelOffset = 0, itemId = "0", messageId = "0")
+        landOnUnreadRow(0)
+        publishAcceptedSend()
+        assertNewestClearsCapsule()
+        composeRule.runOnIdle {
+            assertTrue(scrollCoordinator.isFollowingTail)
+            assertFalse(viewportRestorationOwner.canReplacePlacedReadingStart("0", atPreviousNewestEdge = true))
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
+    fun acceptedDictationReplacesAClampedLandingOnAnEarlierUnreadRow() {
+        capsuleHeight.intValue = 48
+        mount()
+        landOnUnreadRow(1)
+        composeRule.runOnIdle {
+            assertFalse(viewportRestorationOwner.canReplacePlacedReadingStart("0"))
+            assertTrue(viewportRestorationOwner.canReplacePlacedReadingStart("0", atPreviousNewestEdge = true))
+        }
+
+        publishAcceptedSend()
+        assertNewestClearsCapsule()
+        composeRule.runOnIdle { assertTrue(scrollCoordinator.isFollowingTail) }
+    }
+
+    @Test
+    fun pendingAppendIsKeptUntilTheRouteAndCapsuleCanPresentIt() {
+        routeCanPresentSend.value = false
+        mount()
+        landOnUnreadRow(1)
+        publishAcceptedSend()
+        composeRule.runOnIdle {
+            assertEquals(1, list.firstVisibleItemIndex)
+            routeCanPresentSend.value = true
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle {
+            assertEquals(1, list.firstVisibleItemIndex)
+            capsuleHeight.intValue = 48
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertNewestClearsCapsule()
+        composeRule.runOnIdle {
+            assertEquals("-1", list.layoutInfo.visibleItemsInfo.first { it.index == list.firstVisibleItemIndex }.key)
+        }
+    }
+
+    private fun landOnUnreadRow(index: Int) {
+        val messageId = index.toString()
+        val previous = ConversationScrollAnchor(listIndex = index, pixelOffset = 0, itemId = messageId, messageId = messageId)
         composeRule.runOnIdle {
             scrollCoordinator.settleReadingAt(previous)
             viewportRestorationOwner.adoptIncomingReadingStart(
                 ConversationIncomingAppendOutcome.RevealedReadingStart(
                     anchor = previous,
-                    probe = ConversationReadingStartProbe({ 0 }, { viewport.readingStartLayout(it) }),
-                    placement = ConversationReadingStartPlacement(0, 0),
+                    probe = ConversationReadingStartProbe({ index }, { viewport.readingStartLayout(it) }),
+                    placement = ConversationReadingStartPlacement(index, 0),
                 ),
             )
             assertFalse(scrollCoordinator.isFollowingTail)
-            assertTrue(viewportRestorationOwner.restsOnPlacedMessage("0"))
+            assertTrue(viewportRestorationOwner.canReplacePlacedReadingStart(messageId))
             assertEquals(0, list.firstVisibleItemIndex)
-        }
-
-        publishAcceptedSend()
-        assertNewestClearsCapsule()
-        composeRule.runOnIdle {
-            assertTrue(scrollCoordinator.isFollowingTail)
-            assertFalse(viewportRestorationOwner.restsOnPlacedMessage("0"))
             assertEquals(0, list.firstVisibleItemScrollOffset)
         }
     }
@@ -240,7 +286,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         publishAcceptedSend()
         composeRule.runOnIdle {
             assertFalse(scrollCoordinator.isFollowingTail)
-            assertEquals(0, list.layoutInfo.visibleItemsInfo.first { it.index == list.firstVisibleItemIndex }.key)
+            assertEquals("0", list.layoutInfo.visibleItemsInfo.first { it.index == list.firstVisibleItemIndex }.key)
         }
     }
 
@@ -383,10 +429,23 @@ class ConversationDictationTranscriptClearanceCoverageTest {
             )
         RequestAcceptedSendTailOnFirstMeasure(
             coordinator = scrollCoordinator,
-            newestId = latest.toString(),
-            eligibleAppend = revision > 0,
+            timeline =
+                remember(latest) {
+                    (19 downTo latest).map { index ->
+                        localTimelineMessage(timelineAppMessage(index.toString())).copy(
+                            presentationId = index.toString(),
+                            status = if (index < 0) MessageStatus.Pending else MessageStatus.Received,
+                        )
+                    }
+                },
+            routeCanPresentSend = routeCanPresentSend.value,
             tailIndex = 0,
-            replacesPlacedNewest = { viewportRestorationOwner.restsOnPlacedMessage("0") },
+            replacesPlacedReadingStart = { previousTail ->
+                viewportRestorationOwner.canReplacePlacedReadingStart(
+                    previousTail.record.messageIdHex,
+                    atPreviousNewestEdge = viewport.restsAtPreviousNewest(previousTail.presentationId),
+                )
+            },
         )
         LazyColumn(
             state = list,
@@ -407,7 +466,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
                     conversationTimelineContentPadding(overlap, tailPadding)
                 },
         ) {
-            items((latest..19).toList(), key = { it }) { index ->
+            items((latest..19).toList(), key = { it.toString() }) { index ->
                 TranscriptRow(index, latest, entrance)
             }
         }

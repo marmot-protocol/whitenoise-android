@@ -178,11 +178,16 @@ internal class ConversationViewportRestorationOwner(
      * rests on the newest message. Nobody scrolled away from it, so Jump to newest has nothing to offer.
      */
     fun restsOnPlacedNewest(renderedTimeline: List<TimelineMessage>): Boolean =
-        restsOnPlacedMessage(renderedTimeline.lastOrNull()?.record?.messageIdHex)
+        canReplacePlacedReadingStart(renderedTimeline.lastOrNull()?.record?.messageIdHex)
 
-    /** Checks whether this route still owns the reading-start landing on the supplied row. */
-    fun restsOnPlacedMessage(messageId: String?): Boolean =
-        messageId != null && readingStart?.takeIf { it.isCurrent(coordinator) }?.targetMessageId == messageId
+    /** A send can supersede an app-owned landing at the newest edge, including a clamped unread landing. */
+    fun canReplacePlacedReadingStart(
+        messageId: String?,
+        atPreviousNewestEdge: Boolean = false,
+    ): Boolean =
+        readingStart
+            ?.takeIf { it.isCurrent(coordinator) }
+            ?.let { atPreviousNewestEdge || it.targetMessageId == messageId } == true
 
     /** Fresh geometry of the landing's target while it still owns the viewport, null once nothing does. */
     fun readingStartGeometry(): Pair<Int, Int>? = readingStart?.takeIf { it.isCurrent(coordinator) }?.geometry()

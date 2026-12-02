@@ -14,6 +14,17 @@
           "FIND-014"
         ]
       }
+    ],
+    "string_resources": [
+      {
+        "surface": "Conversation load failure message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLoadError.kt",
+        "anchor": "R.string.couldnt_load_conversation",
+        "test_ids": [
+          "CON-001",
+          "NTF-009"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
