@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bar above the composer: how many subagents run. %1$d is the count. -->
+    <plurals name="agent_subagents_running">
+        <item quantity="one">%1$d subagent running</item>
+        <item quantity="other">%1$d subagents running</item>
+    </plurals>
+    <!-- Second half of the same bar: how many of them wait for the viewer. -->
+    <plurals name="agent_subagents_need_you">
+        <item quantity="one">%1$d needs you</item>
+        <item quantity="other">%1$d need you</item>
+    </plurals>
+    <!-- Joins the two halves of the subagent bar, for example "2 subagents running · 1 needs you". -->
+    <string name="agent_subagents_bar_joined">%1$s · %2$s</string>
+    <!-- Shown on a running subagent with no update for 30 minutes. %1$s is a clock time such as 14:02. -->
+    <string name="agent_subagents_quiet">no news since %1$s</string>
+    <!-- Note in a subagent thread: people cannot message a subagent directly. -->
+    <string name="agent_subagents_thread_note">Subagents don\'t take direct messages. Write in the main chat.</string>
+    <!-- Accessibility name of the button that opens a subagent request. -->
+    <string name="agent_subagents_review_description">Review requests from subagents</string>
+</resources>

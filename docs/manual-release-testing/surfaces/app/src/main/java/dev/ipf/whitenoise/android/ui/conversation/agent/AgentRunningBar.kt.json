@@ -58,6 +58,14 @@
         "test_ids": [
           "CON-081"
         ]
+      },
+      {
+        "surface": "AgentSubagentRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "fun AgentSubagentRow(",
+        "test_ids": [
+          "CON-089"
+        ]
       }
     ]
   },

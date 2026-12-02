@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="agent_subagents_running">
+        <item quantity="one">%1$d субагент работает</item>
+        <item quantity="few">%1$d субагента работают</item>
+        <item quantity="many">%1$d субагентов работают</item>
+        <item quantity="other">%1$d субагента работают</item>
+    </plurals>
+    <plurals name="agent_subagents_need_you">
+        <item quantity="one">%1$d ждёт вас</item>
+        <item quantity="few">%1$d ждут вас</item>
+        <item quantity="many">%1$d ждут вас</item>
+        <item quantity="other">%1$d ждут вас</item>
+    </plurals>
+    <string name="agent_subagents_bar_joined">%1$s · %2$s</string>
+    <string name="agent_subagents_quiet">Нет новостей с %1$s</string>
+    <string name="agent_subagents_thread_note">Субагенты не принимают личные сообщения. Пишите в основной чат.</string>
+    <string name="agent_subagents_review_description">Открыть запросы субагентов</string>
+</resources>

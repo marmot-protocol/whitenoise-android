@@ -82,7 +82,7 @@ internal fun AgentTurnLine(
 
 /** Sends an interrupt to the agent, reading Stopping and staying disabled while a request for this turn is pending. */
 @Composable
-private fun AgentStopButton(actions: AgentItemActions) {
+internal fun AgentStopButton(actions: AgentItemActions) {
     val stopping = actions.status != AgentRequestStatus.Idle
     val stopWords = stringResource(R.string.agent_turn_stop)
     val description = stringResource(R.string.agent_turn_stop_description, actions.agentName)

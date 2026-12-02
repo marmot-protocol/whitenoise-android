@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivit
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberSubagentBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
@@ -65,6 +66,7 @@ internal fun ConversationBottomBar(
     // Opens the full-screen composer settings route owned by the conversation screen.
     onCustomizeComposer: (() -> Unit)? = null,
     onReviewAgentItem: (String) -> Unit = {},
+    onOpenAgentThread: (String) -> Unit = {},
     dictationControlsVisible: Boolean = true,
     dictationOriginVisible: Boolean = dictationControlsVisible,
     selectionMode: Boolean,
@@ -243,8 +245,11 @@ internal fun ConversationBottomBar(
                             }
                         val workingAgents = rememberWorkingAgentTurns(controller, appState)
                         Column(modifier = Modifier.fillMaxWidth()) {
+                            val waitingAgentItems = rememberAgentWaitingItems(controller, appState)
                             AgentRunningBar(
-                                waiting = rememberAgentWaitingItems(controller, appState),
+                                waiting = waitingAgentItems,
+                                subagents = rememberSubagentBar(controller, waitingAgentItems),
+                                onOpenThread = onOpenAgentThread,
                                 working = workingAgents,
                                 controller = controller,
                                 appState = appState,

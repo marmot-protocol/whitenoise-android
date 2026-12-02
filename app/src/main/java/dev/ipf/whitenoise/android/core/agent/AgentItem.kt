@@ -31,6 +31,8 @@ data class AgentItem(
     val harness: String = "",
     /** MDK's timeline position for this row. */
     val timelineAt: ULong = 0uL,
+    /** Epoch seconds of the item's newest edit, or its first send when it was never edited. */
+    val updatedAt: ULong = 0uL,
 )
 
 /** An item's state, as MDK reports it. */

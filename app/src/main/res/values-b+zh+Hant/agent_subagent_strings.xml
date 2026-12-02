@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="agent_subagents_running">
+        <item quantity="other">%1$d 個子代理執行中</item>
+    </plurals>
+    <plurals name="agent_subagents_need_you">
+        <item quantity="other">%1$d 個需要你</item>
+    </plurals>
+    <string name="agent_subagents_bar_joined">%1$s · %2$s</string>
+    <string name="agent_subagents_quiet">自 %1$s 起無動態</string>
+    <string name="agent_subagents_thread_note">子代理不接收私訊。請在主聊天中傳送訊息。</string>
+    <string name="agent_subagents_review_description">查看子代理的請求</string>
+</resources>
