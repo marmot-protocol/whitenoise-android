@@ -17,7 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.State
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +56,7 @@ internal fun ProvideProfileQrTracking(content: @Composable () -> Unit) {
 internal fun rememberProfileQrScreenActive(
     accountId: String,
     runtime: Int,
-): State<Boolean> {
+): MutableState<Boolean> {
     val screens = LocalManualProfileQrScreens.current
     val active = remember(accountId, runtime, screens) { mutableStateOf(true) }
     DisposableEffect(active) {

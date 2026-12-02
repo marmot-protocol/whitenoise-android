@@ -109,7 +109,7 @@ internal fun ShareConnectScreen(
     val account = appState.activeAccount ?: return
     val accountIdHex = account.accountIdHex
     val runtime = appState.runtimeGeneration
-    val routeActive by rememberProfileQrScreenActive(accountIdHex, runtime)
+    var routeActive by rememberProfileQrScreenActive(accountIdHex, runtime)
 
     /** True while the screen still shows the active account and no teardown runs. */
     fun ownsScreen(): Boolean {
