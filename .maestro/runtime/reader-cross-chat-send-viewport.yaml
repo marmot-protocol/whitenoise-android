@@ -1,0 +1,39 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: reader-cross-chat-send-viewport
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- tapOn:
+    text: "^Maestro dictation origin$"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    id: "composer\\.shortcut\\.dictation"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: app-dictation-control
+- back
+- tapOn:
+    text: "^Maestro group$"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: app-dictation-control
+- tapOn:
+    text: "Message"
+    waitToSettleTimeoutMs: 100
+- inputText: "Maestro verified send"
+- tapOn:
+    id: viewport-replay-ordinary-send
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Maestro verified send"
+- takeScreenshot: transcript-accepted-with-active-capsule
+- hideKeyboard
+- assertVisible:
+    id: app-dictation-control
+- takeScreenshot: transcript-ime-dismissed-with-active-capsule
+- tapOn:
+    text: "^Cancel$"
+    childOf:
+      id: app-dictation-control
+- assertNotVisible:
+    id: app-dictation-control
+- assertVisible: "Maestro verified send"
+- takeScreenshot: transcript-same-row-after-capsule

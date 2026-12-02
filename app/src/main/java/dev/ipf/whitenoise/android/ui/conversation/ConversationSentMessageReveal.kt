@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 
 /** An append retains the previous newest row and ends with a new optimistic send. */
 internal fun List<TimelineMessage>.previousTailForPendingAppend(previousNewestId: String): TimelineMessage? {
@@ -34,6 +35,9 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
     val floatingDictation = LocalFloatingDictationClearance.current > 0.dp
     SideEffect {
         val changed = newestId != observed.value
+        ChatViewportProbe.record("send-fast-effect") {
+            "changed=$changed eligible=$eligibleAppend floating=$floatingDictation tail=$tailIndex"
+        }
         observed.value = newestId
         if (changed && eligibleAppend && floatingDictation) {
             coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex, replacesPlacedNewest())

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /** Checks the reversed row's content against the reading viewport, excluding its decorative sender gap. */
@@ -156,6 +157,23 @@ internal class ConversationTimelineViewport(
             )
     }
 
+    /** Samples the completed native measure from the existing draw pass. */
+    fun traceDraw(width: Int, height: Int, revealed: Boolean) {
+        ChatViewportProbe.record("draw") {
+            Snapshot.withoutReadObservation {
+                val native = listState.layoutInfo
+                val newest = native.visibleItemsInfo.firstOrNull { it.index == 0 }
+                "size=${width}x$height gate=$revealed native=${native.viewportSize} origin=$paintBoundsInWindow " +
+                    "range=${native.viewportStartOffset}..${native.viewportEndOffset} " +
+                    "padding=${native.beforeContentPadding},${native.afterContentPadding} " +
+                    "rows=${native.visibleItemsInfo.size}/${native.totalItemsCount} " +
+                    "first=${listState.firstVisibleItemIndex}:${listState.firstVisibleItemScrollOffset} " +
+                    "newest=${newest?.offset}:${newest?.size} " +
+                    "scroll=${listState.canScrollBackward},${listState.canScrollForward},${listState.isScrollInProgress}"
+            }
+        }
+    }
+
     /** Intersects actual paint bounds with the current measured clear interval. */
     val readingBoundsInWindow: Rect?
         get() =
@@ -256,6 +274,9 @@ internal fun Modifier.measureConversationTimelinePadding(
 ): Modifier =
     layout { measurable, constraints ->
         val tailClearance = floatingTailPadding?.measure(constraints.maxHeight, foregroundOverlap, this) ?: 0.dp
+        ChatViewportProbe.record("send-fast-native-start") {
+            "height=${constraints.maxHeight} reserve=$tailClearance"
+        }
         val placeable =
             traceConversationUiSection(ConversationUiTrace.TRANSCRIPT_MEASURE) { measurable.measure(constraints) }
         // Match the native list's rounding of the combined padding before separating the composer overlap.

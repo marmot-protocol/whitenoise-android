@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.tracedPagingSection
 import kotlinx.coroutines.CoroutineStart
@@ -347,6 +348,10 @@ internal class ConversationScrollCoordinator(
         index: Int,
         replacesPlacedNewest: Boolean,
     ) {
+        ChatViewportProbe.record("send-fast-coordinator", always = true) {
+            "mode=${mode::class.simpleName} replacesPlacedNewest=$replacesPlacedNewest " +
+                "restore=$foregroundRestorePending gesture=$userGestureInProgress passive=$isFollowingTailThroughPassiveCorrection"
+        }
         if (foregroundRestorePending || userGestureInProgress) return
         if (replacesPlacedNewest && mode is ConversationScrollMode.ReadingHistory) {
             // An unread landing can be at the newest edge while retaining reading-start ownership.

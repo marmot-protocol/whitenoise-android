@@ -51,6 +51,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 
 /** Visible layout obstacles owned by the current route or persistent shell chrome. */
 internal class FloatingDictationAnchor {
@@ -176,6 +177,7 @@ internal class FloatingDictationAnchor {
 
     /** Written only by the shell's placement pass, so route overlays read but never steer the capsule. */
     fun reportFloatingCapsule(placement: FloatingCapsulePlacement?) {
+        ChatViewportProbe.record("dictation") { "bounds=${placement?.painted()}" }
         floatingCapsule = placement
     }
 

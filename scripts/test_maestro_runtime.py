@@ -660,12 +660,17 @@ class RuntimeEvidenceTest(unittest.TestCase):
 
     def test_long_input_timeout_fits_existing_fixture_and_cleanup_reserves(self):
         """Measured typing and folder-replacement overruns cannot silently enlarge the host lifetime or shard allowance."""
-        self.assertEqual(set(runtime.UI_TIMEOUTS), {'polls-question-boundary', 'folder-rules-replace-saved-confirm'})
+        self.assertEqual(runtime.UI_TIMEOUTS, {
+            'polls-question-boundary': 240,
+            'folder-rules-replace-saved-confirm': 180,
+            'reader-dictation-send-viewport': 240,
+            'reader-cross-chat-send-viewport': 240,
+        })
         for name, seconds in runtime.UI_TIMEOUTS.items():
             self.assertIn(name, runtime.CASES)
             self.assertLess(seconds + 30, 300)  # Native host's existing handoff deadline.
             self.assertLess(120 + seconds + 60 + 60 + 30 + 30 + 30 + 20, runtime.CASE_RESERVE_SECONDS)
-        for name, seconds in (('polls-question-boundary', 240), ('folder-rules-replace-saved-confirm', 180)):
+        for name, seconds in runtime.UI_TIMEOUTS.items():
             with tempfile.TemporaryDirectory() as temporary, patch.object(runtime.subprocess, 'run') as run:
                 runtime.run_ui(name, Path(temporary))
                 self.assertEqual(run.call_args.kwargs['timeout'], seconds)

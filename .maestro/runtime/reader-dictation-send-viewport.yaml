@@ -1,0 +1,40 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: reader-dictation-send-viewport
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- runFlow:
+    when:
+      visible: "Jump to newest.*"
+    commands:
+      - tapOn: "Jump to newest.*"
+- scrollUntilVisible:
+    element:
+      text: ".*Generated tall incoming message.*"
+    direction: DOWN
+    timeout: 15000
+- tapOn: "Message"
+- takeScreenshot: transcript-before-dictation
+- tapOn:
+    id: "composer\\.shortcut\\.dictation"
+- assertVisible:
+    id: app-dictation-control
+- takeScreenshot: transcript-with-dictation-control
+- tapOn:
+    text: "^Send$"
+    childOf:
+      id: app-dictation-control
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Maestro verified send"
+- takeScreenshot: transcript-after-dictation-send
+- swipe:
+    start: 92%, 43%
+    end: 92%, 65%
+    duration: 650
+- takeScreenshot: transcript-after-empty-area-drag
+- swipe:
+    start: 42%, 43%
+    end: 42%, 65%
+    duration: 650
+- takeScreenshot: transcript-after-content-drag

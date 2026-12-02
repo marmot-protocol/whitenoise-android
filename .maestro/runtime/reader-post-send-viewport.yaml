@@ -1,0 +1,39 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: reader-post-send-viewport
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- runFlow:
+    when:
+      visible: "Jump to newest.*"
+    commands:
+      - tapOn: "Jump to newest.*"
+- scrollUntilVisible:
+    element:
+      text: ".*Generated tall incoming message.*"
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: transcript-before-send
+- tapOn: "Message"
+- inputText: "Maestro verified send"
+- takeScreenshot: transcript-with-keyboard
+- tapOn:
+    id: viewport-replay-ordinary-send
+    waitToSettleTimeoutMs: 100
+- takeScreenshot: transcript-immediate-send
+- assertVisible: "Maestro verified send"
+- hideKeyboard
+- takeScreenshot: transcript-immediate-ime-dismiss
+- assertVisible: "Maestro verified send"
+- takeScreenshot: transcript-settled-after-send
+- swipe:
+    start: 92%, 43%
+    end: 92%, 65%
+    duration: 650
+- takeScreenshot: transcript-after-empty-area-drag
+- swipe:
+    start: 42%, 43%
+    end: 42%, 65%
+    duration: 650
+- takeScreenshot: transcript-after-content-drag
