@@ -204,6 +204,17 @@ class MaestroRuntimeHostTest {
                     for (member in invited) acceptMaestroInvite(native, member.label, group)
                     externalContact?.acceptGroup(group)
                     seedMaestroFixtureMessages(native, owner.label, accounts[1].label, group, fixture, relay)
+                    if (viewportDictation) {
+                        val origin =
+                            native.createGroup(
+                                owner.label,
+                                "Maestro dictation origin",
+                                listOf(accounts[1].accountIdHex),
+                                null,
+                            ).requireCreatedGroupId()
+                        acceptMaestroInvite(native, accounts[1].label, origin)
+                        native.sendText(owner.label, origin, "Synthetic dictation origin")
+                    }
                     if (fixture == "departed") prepareMaestroDepartedGroup(native, owner, accounts[1], group)
                     // Let app bootstrap own start/subscription ordering on a freshly opened runtime.
                     native.shutdownAndClose()
