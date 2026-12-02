@@ -1459,15 +1459,21 @@ internal fun ConversationScreen(
             .firstOrNull { it.label == conversationAccountRef }
             ?.accountIdHex
             .orEmpty()
-    var pendingMediaSlots by rememberSaveable(conversationAccountRef, chat.id, stateSaver = PendingMediaSlotListSaver) {
-        mutableStateOf<List<PendingMediaSlot>>(emptyList())
-    }
-    var pendingDocumentUris by rememberSaveable(conversationAccountRef, chat.id, stateSaver = UriListSaver) {
-        mutableStateOf<List<android.net.Uri>>(emptyList())
-    }
-    var documentDraftIds by rememberSaveable(conversationAccountRef, chat.id, stateSaver = ComposerDocumentIdsSaver) {
-        mutableStateOf<Map<String, String>>(emptyMap())
-    }
+    val pendingMediaSlotsState =
+        rememberSaveable(conversationAccountRef, chat.id, stateSaver = PendingMediaSlotListSaver) {
+            mutableStateOf<List<PendingMediaSlot>>(emptyList())
+        }
+    var pendingMediaSlots by pendingMediaSlotsState
+    val pendingDocumentUrisState =
+        rememberSaveable(conversationAccountRef, chat.id, stateSaver = UriListSaver) {
+            mutableStateOf<List<android.net.Uri>>(emptyList())
+        }
+    var pendingDocumentUris by pendingDocumentUrisState
+    val documentDraftIdsState =
+        rememberSaveable(conversationAccountRef, chat.id, stateSaver = ComposerDocumentIdsSaver) {
+            mutableStateOf<Map<String, String>>(emptyMap())
+        }
+    var documentDraftIds by documentDraftIdsState
     val importedShareFiles =
         remember(context) {
             dev.ipf.whitenoise.android.share
@@ -2678,30 +2684,13 @@ internal fun ConversationScreen(
             pendingMediaSlots,
             pendingDocumentUris,
         ) {
-            val capturedSlots = pendingMediaSlots
-            val capturedDocuments = pendingDocumentUris
-            val capturedIds = documentDraftIds
-            val capturedAccount = controller.boundAccountRef
-            mediaDraftState.updateInputs(capturedSlots, capturedDocuments, capturedAccount, capturedIds)
-            val restored =
-                mediaDraftState.restorePersistedAttachments {
-                    pendingMediaSlots == capturedSlots &&
-                        pendingDocumentUris == capturedDocuments &&
-                        documentDraftIds == capturedIds &&
-                        controller.boundAccountRef == capturedAccount
-                } ?: return@LaunchedEffect
-            val merged =
-                mergeReconciledComposerAttachments(
-                    pendingMediaSlots,
-                    pendingDocumentUris,
-                    restored,
-                    importedShareFiles::owns,
-                )
-            pendingMediaSlots = merged.mediaSlots
-            pendingDocumentUris = merged.documentUris
-            documentDraftIds = mediaDraftState.savedDocumentIds(merged.documentUris)
-            mediaDraftState.updateInputs(merged.mediaSlots, merged.documentUris, capturedAccount, documentDraftIds)
-            mediaDraftState.prepareMissingAttachments()
+            mediaDraftState.restoreComposerAttachments(
+                controller,
+                pendingMediaSlotsState,
+                pendingDocumentUrisState,
+                documentDraftIdsState,
+                importedShareFiles,
+            )
         }
     }
     mediaDraftRestoreEffect()
