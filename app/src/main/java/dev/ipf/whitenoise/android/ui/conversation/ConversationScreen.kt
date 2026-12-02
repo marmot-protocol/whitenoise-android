@@ -2885,8 +2885,7 @@ internal fun ConversationScreen(
 
                 override fun hasLocationPermission(permission: String) = hasLocationGrant(permission)
 
-                override fun updateSearch(transform: (GlobalSearchState) -> GlobalSearchState) =
-                    updateConversationSearch(transform)
+                override fun updateSearch(transform: SearchStateUpdate) = updateConversationSearch(transform)
 
                 override fun toggleReadAloud(on: Boolean?) = toggleHeaderReadAloud(on)
 

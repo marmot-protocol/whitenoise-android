@@ -6,6 +6,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 
+/** Rewrites the conversation's search state. */
+internal typealias SearchStateUpdate = (GlobalSearchState) -> GlobalSearchState
+
 /** The screen's own operations that the top and bottom bars call from their event handlers. */
 internal interface ConversationBarActions {
     fun deleteBatch(
@@ -27,7 +30,7 @@ internal interface ConversationBarActions {
 
     fun hasLocationPermission(permission: String): Boolean
 
-    fun updateSearch(transform: (GlobalSearchState) -> GlobalSearchState)
+    fun updateSearch(transform: SearchStateUpdate)
 
     fun toggleReadAloud(on: Boolean?)
 
@@ -69,8 +72,7 @@ private class LatestConversationBarActions(
 
     override fun hasLocationPermission(permission: String): Boolean = current.value.hasLocationPermission(permission)
 
-    override fun updateSearch(transform: (GlobalSearchState) -> GlobalSearchState) =
-        current.value.updateSearch(transform)
+    override fun updateSearch(transform: SearchStateUpdate) = current.value.updateSearch(transform)
 
     override fun toggleReadAloud(on: Boolean?) = current.value.toggleReadAloud(on)
 
