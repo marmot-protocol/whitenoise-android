@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
+import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoff
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.navigation.ConversationDictationControlOwner
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationLayout
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
@@ -147,6 +149,36 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     }
 
     @Test
+    @Config(qualifiers = "en-w360dp-h780dp-450dpi")
+    fun floatingPaddingPreservesTheSendProjectionAtFractionalDensity() {
+        capsuleHeight.intValue = 51
+        mount()
+        composeRule.runOnIdle {
+            assertEquals(392, list.layoutInfo.beforeContentPadding)
+            val projection = checkNotNull(viewport.composerSendProjection(emptyList(), null))
+            assertEquals(203f, projection.consumedHeight, 0f)
+        }
+    }
+
+    @Test
+    fun reopeningTheDictationChatKeepsClearanceUntilTheControlIsInline() {
+        val handoff = MeasuredControlHandoff(ConversationDictationControlOwner.Persistent, morphSurface = true)
+        capsuleHeight.intValue = 48
+        mount(handoff = handoff)
+        assertNewestClearsCapsule()
+
+        composeRule.runOnIdle {
+            handoff.prepare(ConversationDictationControlOwner.Composer, allowed = true)
+            inlineControl.value = true
+            assertTrue(handoff.active)
+        }
+        assertNewestClearsCapsule()
+
+        composeRule.runOnIdle { handoff.finish() }
+        assertEquals(bounds(COMPOSER).top - 8f, bounds(NEWEST).bottom, 0.5f)
+    }
+
+    @Test
     fun newestRowWithFloatingDictationLight() = captureTail("light")
 
     @Test
@@ -170,7 +202,10 @@ class ConversationDictationTranscriptClearanceCoverageTest {
 
     private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
 
-    private fun mount(largeRtl: Boolean = false) {
+    private fun mount(
+        largeRtl: Boolean = false,
+        handoff: MeasuredControlHandoff? = null,
+    ) {
         val anchor = FloatingDictationAnchor()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
@@ -203,6 +238,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
                             }
                         },
                         inlineControl = inlineControl.value,
+                        controlMotion = handoff,
                     )
                 }
             }
@@ -212,35 +248,9 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     @Composable
     @Suppress("FunctionNaming")
     private fun Transcript() {
-        val anchor = LocalFloatingDictationAnchor.current
-        val composerSlot = remember { Any() }
         WhiteNoiseScaffold(
             topBar = { Spacer(Modifier.fillMaxWidth().height(56.dp)) },
-            bottomBar = {
-                Column(Modifier.onSizeChanged { viewport.onBottomChromeMeasured(it.height) }) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(72.dp)
-                            .testTag(COMPOSER)
-                            .onSizeChanged { viewport.onComposerMeasured(it.height, it.height) }
-                            .floatingDictationAnchor(),
-                    ) {
-                        Text(
-                            "Message",
-                            Modifier.align(Alignment.TopStart).padding(12.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(160.dp, 48.dp)
-                                .onPlaced { anchor?.reportComposerControls(composerSlot, it.boundsInWindow()) },
-                        )
-                    }
-                    Spacer(Modifier.fillMaxWidth().height(panelHeight.intValue.dp))
-                }
-            },
+            bottomBar = { TestComposer() },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { padding ->
             val overlap = viewport.overlayPadding(LocalDensity.current, enabled = true)
@@ -270,6 +280,36 @@ class ConversationDictationTranscriptClearanceCoverageTest {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun TestComposer() {
+        val anchor = LocalFloatingDictationAnchor.current
+        val composerSlot = remember { Any() }
+        Column(Modifier.onSizeChanged { viewport.onBottomChromeMeasured(it.height) }) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .testTag(COMPOSER)
+                    .onSizeChanged { viewport.onComposerMeasured(it.height, it.height) }
+                    .floatingDictationAnchor(),
+            ) {
+                Text(
+                    "Message",
+                    Modifier.align(Alignment.TopStart).padding(12.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(160.dp, 48.dp)
+                        .onPlaced { anchor?.reportComposerControls(composerSlot, it.boundsInWindow()) },
+                )
+            }
+            Spacer(Modifier.fillMaxWidth().height(panelHeight.intValue.dp))
         }
     }
 
