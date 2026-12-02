@@ -3,11 +3,20 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.CancellationException
 
 /** Performs the explicit newest-message action without bypassing coordinator ownership. */
@@ -164,6 +173,46 @@ internal suspend fun Flow<Boolean>.collectUnclaimedScrollRuns(
             readerRun = false
             if (!touchDragActive()) onSettled()
         }
+    }
+}
+
+/**
+ * Routes touch drags and unclaimed scroll runs through the reader's start and settle callbacks.
+ * The two collectors share a drag flag and read [claimedByApp] while the scroll runs.
+ */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun ConversationReaderScrollIntentEffects(
+    listState: LazyListState,
+    scrollCoordinator: ConversationScrollCoordinator,
+    claimedByApp: () -> Boolean,
+    onReaderScrollStarted: () -> Unit,
+    onReaderScrollSettled: () -> Unit,
+) {
+    var touchDragActive by remember(listState) { mutableStateOf(false) }
+    LaunchedEffect(listState, scrollCoordinator) {
+        listState.interactionSource.interactions.collectConversationDragInteractions(
+            onStarted = {
+                touchDragActive = true
+                onReaderScrollStarted()
+            },
+            awaitScrollSettled = {
+                snapshotFlow { listState.isScrollInProgress }.filter { !it }.first()
+            },
+            onSettled = {
+                touchDragActive = false
+                onReaderScrollSettled()
+            },
+        )
+    }
+    LaunchedEffect(listState, scrollCoordinator) {
+        snapshotFlow { listState.isScrollInProgress }.collectUnclaimedScrollRuns(
+            claimedByApp = claimedByApp,
+            touchDragActive = { touchDragActive },
+            onStarted = { onReaderScrollStarted() },
+            onSettled = { onReaderScrollSettled() },
+        )
     }
 }
 

@@ -186,17 +186,23 @@ class ConversationNonDragScrollIntentCoverageTest {
     @Test
     fun conversationScreenRoutesBothScrollSourcesThroughOneReaderPath() {
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
-        val effects = screen.functionBody("readerScrollIntentEffects")
+        val effects =
+            appModuleSource("$CONVERSATION_SOURCE_DIR/ConversationScrollCommands.kt")
+                .functionBody("ConversationReaderScrollIntentEffects")
+        val call = screen.substringAfter("ConversationReaderScrollIntentEffects(", "").substringBefore("val readAnchor")
         val started = screen.functionBody("onReaderScrollStarted")
 
         assertTrue(effects.contains("collectConversationDragInteractions("))
         assertTrue(effects.contains("collectUnclaimedScrollRuns("))
         assertEquals(2, Regex("""onReaderScrollStarted\(\)""").findAll(effects).count())
         assertEquals(2, Regex("""onReaderScrollSettled\(\)""").findAll(effects).count())
+        assertTrue(effects.contains("claimedByApp = claimedByApp"))
+        assertTrue(call.contains("onReaderScrollStarted = ::onReaderScrollStarted"))
+        assertTrue(call.contains("onReaderScrollSettled = ::onReaderScrollSettled"))
         // Every scroll owner outside the drag collector is excluded explicitly.
-        assertTrue(effects.contains("scrollCoordinator.mode.ownsListMovement"))
-        assertTrue(effects.contains("ttsQuickTransportViewportLock.holdsViewport"))
-        assertTrue(effects.contains("dragAnchorTimelineId != null"))
+        assertTrue(call.contains("scrollCoordinator.mode.ownsListMovement"))
+        assertTrue(call.contains("ttsQuickTransportViewportLock.holdsViewport"))
+        assertTrue(call.contains("dragAnchorTimelineId != null"))
         // A blocked automatic older page re-arms for screen-reader scrolling as it does for a drag.
         // The restoration owner retires any app-made landing, then hands the gesture to the coordinator.
         assertTrue(started.contains("viewportRestorationOwner.onReaderGestureStarted("))
