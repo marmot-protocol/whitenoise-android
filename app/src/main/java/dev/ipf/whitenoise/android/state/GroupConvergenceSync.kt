@@ -36,7 +36,7 @@ interface RuntimeEventStream {
 
 /** Opens MDK's runtime event firehose, the only stream that carries a chat's park and resume edges. */
 internal suspend fun WhiteNoiseAppState.openRuntimeEventStream(): RuntimeEventStream {
-    val subscription = marmotIo { subscribeEvents() }
+    val subscription = subscribeEventsOwned()
     return subscription.asRuntimeEventStream()
 }
 
@@ -47,6 +47,15 @@ internal fun EventsSubscription.asRuntimeEventStream(): RuntimeEventStream =
 
         override fun destroy() = this@asRuntimeEventStream.destroy()
     }
+
+/**
+ * Opens MDK's runtime event subscription for a caller that destroys it. A cancellation that lands as marmotIo
+ * returns destroys the opened handle here instead of dropping it unreleased (#3718).
+ */
+internal suspend fun WhiteNoiseAppState.subscribeEventsOwned(): EventsSubscription {
+    val subscription = marmotIoOwned(EventsSubscription::destroy) { subscribeEvents() }
+    return subscription
+}
 
 /**
  * The localized reason a convergence retry did not get a parked chat syncing again, or null when there is nothing

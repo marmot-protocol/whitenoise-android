@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountAttentionSnapshotFfi
 import dev.ipf.marmotkit.AccountAttentionStateFfi
+import dev.ipf.marmotkit.AccountAttentionSubscription
 import dev.ipf.marmotkit.AccountAttentionTotalFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CancellationException
@@ -121,7 +122,10 @@ internal suspend fun WhiteNoiseAppState.runAccountAttentionMirror(
 ) {
     val subscription =
         try {
-            withContext(Dispatchers.IO) { marmot.subscribeAccountAttention() }
+            // A cancellation as the IO context returns would otherwise drop the opened handle unreleased (#3718).
+            openOwnedAcrossDispatch(close = AccountAttentionSubscription::close) { deliver ->
+                withContext(Dispatchers.IO) { deliver(marmot.subscribeAccountAttention()) }
+            }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Throwable) {

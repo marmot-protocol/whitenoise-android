@@ -1185,6 +1185,7 @@ internal fun WhiteNoiseAppState.launchNotificationListenerLoop(): Job =
  * also retracts removed notification content, and each open reconciles the cards already shown (#3323). It also
  * tells the active account about a group change MDK could not make, while the stream that reported it stays open,
  * and tells any signed-in account once when a chat could not return to its latest state and needs a restart.
+ * A loop cancelled before its first pass still destroys [initial], so the startup subscription is never leaked.
  */
 internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
     marmot: MarmotInterface,
@@ -1260,6 +1261,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
         delay(backoffMillis)
         backoffMillis = nextRetryBackoffMillis(backoffMillis, NOTIFICATION_RETRY_MAX_BACKOFF_MILLIS)
     }
+    if (preopened != null) runCatching { preopened?.destroy() }
 }
 
 /**

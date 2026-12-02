@@ -1,5 +1,7 @@
 import com.android.build.api.attributes.ProductFlavorAttr
 import com.android.build.api.variant.HostTestBuilder
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.DetektCreateBaselineTask
 import groovy.json.JsonSlurper
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
@@ -1202,6 +1204,22 @@ detekt {
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
     baseline = rootProject.file("config/detekt/detekt-baseline.xml")
     parallel = true
+}
+
+// Coroutine cancellation and resource rules need type resolution, which plain :app:detekt lacks.
+// CI runs this one variant task with only those rules and their own baseline, so the other type-resolved findings
+// stay out of scope.
+val typeResolvedDetektConfig = rootProject.file("config/detekt/detekt-type-resolved.yml")
+val typeResolvedDetektBaseline = rootProject.file("config/detekt/detekt-type-resolved-baseline.xml")
+tasks.withType<Detekt>().matching { it.name == "detektDevZapstoreDebug" }.configureEach {
+    buildUponDefaultConfig.set(false)
+    config.setFrom(typeResolvedDetektConfig)
+    baseline.set(typeResolvedDetektBaseline)
+}
+tasks.withType<DetektCreateBaselineTask>().matching { it.name == "detektBaselineDevZapstoreDebug" }.configureEach {
+    buildUponDefaultConfig.set(false)
+    config.setFrom(typeResolvedDetektConfig)
+    baseline.set(typeResolvedDetektBaseline)
 }
 
 ktlint {

@@ -121,6 +121,9 @@ class AttachmentDownloadWorker : CoroutineWorker {
             if (foreground) {
                 try {
                     setForeground(attachmentWorkForegroundInfo(applicationContext, request))
+                } catch (cancelled: CancellationException) {
+                    // CancellationException is an IllegalStateException, so a stopped run must skip the arm below.
+                    throw cancelled
                 } catch (failure: IllegalStateException) {
                     // A background retry may be denied foreground-service startup.
                     // WorkManager can still run this durable request as ordinary work.
