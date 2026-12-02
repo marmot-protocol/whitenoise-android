@@ -1,0 +1,53 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: reader-article-viewport
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- takeScreenshot: transcript-immediate-open
+- runFlow:
+    when:
+      visible: "Jump to newest.*"
+    commands:
+      - tapOn: "Jump to newest.*"
+- scrollUntilVisible:
+    element:
+      id: "nostr-event-card-bounds"
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: transcript-article-position
+- assertVisible:
+    id: "nostr-event-card-bounds"
+- assertVisible: "Article"
+- takeScreenshot: transcript-first-open
+- swipe:
+    start: 90%, 71%
+    end: 90%, 85%
+    duration: 650
+- takeScreenshot: transcript-after-right-drag
+- runFlow:
+    when:
+      visible: "Jump to newest.*"
+    commands:
+      - tapOn: "Jump to newest.*"
+- takeScreenshot: transcript-before-left-drag
+- swipe:
+    start: 42%, 71%
+    end: 42%, 85%
+    duration: 650
+- takeScreenshot: transcript-after-left-drag
+- swipe:
+    start: 36%, 23%
+    end: 36%, 42%
+    duration: 650
+- takeScreenshot: transcript-after-upper-left-drag
+- tapOn: "Message"
+- inputText: "Unsent synthetic draft"
+- hideKeyboard
+- takeScreenshot: transcript-after-keyboard-dismiss
+- back
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- assertVisible: "Unsent synthetic draft"
+- hideKeyboard
+- takeScreenshot: transcript-after-draft-reopen

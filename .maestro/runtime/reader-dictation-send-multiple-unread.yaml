@@ -1,0 +1,22 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: reader-dictation-send-multiple-unread
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- assertVisible: "Generated first unread"
+- assertVisible: "Generated latest unread"
+- tapOn: "Message"
+- takeScreenshot: transcript-before-dictation
+- tapOn:
+    id: "composer\\.shortcut\\.dictation"
+- assertVisible:
+    id: app-dictation-control
+- takeScreenshot: transcript-with-dictation-control
+- tapOn:
+    text: "^Send$"
+    childOf:
+      id: app-dictation-control
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Maestro verified send"
+- takeScreenshot: transcript-after-dictation-send

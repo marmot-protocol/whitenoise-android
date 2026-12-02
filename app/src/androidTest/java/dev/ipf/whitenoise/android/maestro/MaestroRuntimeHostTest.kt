@@ -17,6 +17,9 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.AppThemeMode
+import dev.ipf.whitenoise.android.state.ComposerShortcut
+import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.NotificationAskMoment
@@ -24,6 +27,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -150,6 +154,8 @@ class MaestroRuntimeHostTest {
                     ),
                 )
             var state: WhiteNoiseAppState? = null
+            val viewportDictation = InstrumentationRegistry.getArguments().getString("viewportDictation") == "true"
+            var clearViewportRecognizer: (() -> Unit)? = null
             var activity: MaestroActivityOwner? = null
             var originalActivity: MainActivity? = null
             var peerLabel: String? = null
@@ -197,7 +203,18 @@ class MaestroRuntimeHostTest {
                     val group = native.createGroup(owner.label, "Maestro group", members, null).requireCreatedGroupId()
                     for (member in invited) acceptMaestroInvite(native, member.label, group)
                     externalContact?.acceptGroup(group)
-                    seedMaestroFixtureMessages(native, owner.label, accounts[1].label, group, fixture)
+                    seedMaestroFixtureMessages(native, owner.label, accounts[1].label, group, fixture, relay)
+                    if (viewportDictation) {
+                        val origin =
+                            native.createGroup(
+                                owner.label,
+                                "Maestro dictation origin",
+                                listOf(accounts[1].accountIdHex),
+                                null,
+                            ).requireCreatedGroupId()
+                        acceptMaestroInvite(native, accounts[1].label, origin)
+                        native.sendText(owner.label, origin, "Synthetic dictation origin")
+                    }
                     if (fixture == "departed") prepareMaestroDepartedGroup(native, owner, accounts[1], group)
                     // Let app bootstrap own start/subscription ordering on a freshly opened runtime.
                     native.shutdownAndClose()
@@ -237,7 +254,26 @@ class MaestroRuntimeHostTest {
                                 preferences = context.getSharedPreferences(directory.name, Context.MODE_PRIVATE),
                             ).also { state = it }
                         }
+                    if (fixture in setOf("reader-article", "reader-post-send", "reader-short-unread")) {
+                        val toolbarSaved = CompletableDeferred<Boolean>()
+                        withContext(Dispatchers.Main.immediate) {
+                            app.updateThemeMode(AppThemeMode.Amoled)
+                            val toolbar = app.composerToolbarPreference
+                            val settings = toolbar.value.copy(layout = ComposerToolbarLayout.AlwaysExpanded)
+                            val shortcuts = if (viewportDictation) settings.insert(ComposerShortcut.Dictation, 1) else settings
+                            toolbar.save(shortcuts) {
+                                toolbarSaved.complete(it)
+                            }
+                        }
+                        check(toolbarSaved.await()) { "Synthetic composer toolbar did not save" }
+                    }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
+                    if (viewportDictation) {
+                        check(fixture == "reader-post-send" || fixture == "reader-short-unread")
+                        withContext(Dispatchers.Main.immediate) {
+                            clearViewportRecognizer = installMaestroViewportRecognizer(context, app)
+                        }
+                    }
                     app.bootstrap()
                     externalContact?.captureProfiles(native, relays)
                     check(app.phase == AppPhase.Ready) { "Generated app bootstrap did not reach Ready: ${app.phase}" }
@@ -433,6 +469,7 @@ class MaestroRuntimeHostTest {
                         ).toString(),
                 )
             } finally {
+                withContext(NonCancellable + Dispatchers.Main) { clearViewportRecognizer?.invoke() }
                 val clipboardClosed =
                     runCatching {
                         withContext(NonCancellable + Dispatchers.Main) {

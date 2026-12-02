@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.tracedPagingSection
 import kotlinx.coroutines.CoroutineStart
@@ -349,6 +350,10 @@ internal class ConversationScrollCoordinator(
     ) {
         if (foregroundRestorePending || userGestureInProgress) return
         val jump = mode as? ConversationScrollMode.ProgrammaticJump
+        ChatViewportProbe.record("send-fast-coordinator", always = true) {
+            "mode=${mode::class.simpleName} reason=${jump?.reason} replacesPlacedReadingStart=$replacesPlacedReadingStart " +
+                "passive=$isFollowingTailThroughPassiveCorrection"
+        }
         val sendAlreadyOwnsScroll = jump?.reason == ConversationScrollReason.Send && jump.targetMessageId == null
         if (!sendAlreadyOwnsScroll) {
             val landingOwnsScroll =

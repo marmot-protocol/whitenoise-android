@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -40,6 +41,10 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
     SideEffect {
         val previousTail = observed.value?.let(timeline::previousTailForPendingAppend)
         // Keep the append available if the route or capsule is still entering.
+        ChatViewportProbe.record("send-fast-effect") {
+            "changed=${newestId != observed.value} append=${previousTail != null} " +
+                "eligible=$routeCanPresentSend floating=$floatingDictation tail=$tailIndex"
+        }
         if (previousTail != null && (!routeCanPresentSend || !floatingDictation)) return@SideEffect
         observed.value = newestId
         if (previousTail != null) {

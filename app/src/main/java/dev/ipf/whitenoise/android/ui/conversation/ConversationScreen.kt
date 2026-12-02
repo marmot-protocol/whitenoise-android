@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.MessageProjector
@@ -3157,7 +3158,9 @@ internal fun ConversationScreen(
                                             // first-useful-frame reporting. An oversized cached final row
                                             // or unknown notification roster still waits for both owners.
                                             .drawWithContent {
-                                                if (transcriptRevealReady()) {
+                                                val revealed = transcriptRevealReady()
+                                                timelineViewport.traceDraw(size.width.toInt(), size.height.toInt(), revealed)
+                                                if (revealed) {
                                                     drawContent()
                                                     ConversationTranscriptDrawProbe.drawn(
                                                         controller,

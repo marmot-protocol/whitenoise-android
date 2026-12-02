@@ -794,6 +794,55 @@
       "assertions": "Read More expands the bubble in the conversation; long-press Show less restores its preview.",
       "postcondition": "none"
     },
+    "reader-article-viewport": {
+      "suite": "reader",
+      "fixture": "reader-article",
+      "manual_ids": [
+        "MSG-002"
+      ],
+      "assertions": "Observe a loaded quoted article and same-direction drag from multiple regions of the AMOLED transcript.",
+      "postcondition": "none"
+    },
+    "reader-dictation-send-viewport": {
+      "suite": "reader",
+      "fixture": "reader-post-send",
+      "manual_ids": [
+        "MSG-002",
+        "MSG-042"
+      ],
+      "assertions": "Send from the floating dictation capsule and record the outgoing message as the capsule exits. Confirm native peer receipt.",
+      "postcondition": "send"
+    },
+    "reader-dictation-send-multiple-unread": {
+      "suite": "reader",
+      "fixture": "reader-short-unread",
+      "manual_ids": [
+        "MSG-002",
+        "MSG-042"
+      ],
+      "assertions": "Open two short unread messages and record the capsule Send from the clamped newest edge. Confirm native peer receipt.",
+      "postcondition": "send"
+    },
+    "reader-cross-chat-send-viewport": {
+      "suite": "reader",
+      "fixture": "reader-post-send",
+      "manual_ids": [
+        "MSG-002",
+        "MSG-042"
+      ],
+      "assertions": "Type and send in a second chat while dictation floats, then close the keyboard and dismiss dictation. Confirm native peer receipt.",
+      "postcondition": "send"
+    },
+    "reader-post-send-viewport": {
+      "suite": "reader",
+      "fixture": "reader-post-send",
+      "manual_ids": [
+        "MSG-002",
+        "MSG-042"
+      ],
+      "assertions": "On an AMOLED conversation with a tall incoming row, record the transcript after Send with the keyboard open, after dismissal, and after a vertical drag. Confirm native peer receipt.",
+      "postcondition": "send"
+    },
     "reader-scroll-end": {
       "suite": "reader",
       "fixture": "reader",
