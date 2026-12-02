@@ -22,14 +22,17 @@ import dev.ipf.whitenoise.android.ui.settings.ShareConnectProfile
 @Composable
 @Suppress("FunctionNaming")
 internal fun MaestroShareMenuPresentation(fixture: MaestroPresentationFixture) {
-    if (fixture.scenario == "modal-share-connect-flip") {
-        FlipToShowQrDialog(fixture.appState, onDismiss = { fixture.finish("dismiss") }, isCurrent = { true })
-        return
+    when {
+        fixture.scenario == "modal-share-connect-flip" ->
+            FlipToShowQrDialog(fixture.appState, onDismiss = { fixture.finish("dismiss") }, isCurrent = { true })
+        fixture.scenario.startsWith("modal-share-qr-") -> ProfileQrMenuPresentation(fixture)
+        else -> ShareConnectMenuPresentation(fixture)
     }
-    if (fixture.scenario.startsWith("modal-share-qr-")) {
-        ProfileQrMenuPresentation(fixture)
-        return
-    }
+}
+
+@Composable
+@Suppress("FunctionNaming")
+private fun ShareConnectMenuPresentation(fixture: MaestroPresentationFixture) {
     val busy = fixture.scenario.endsWith("busy")
     val profile =
         remember(fixture) {
