@@ -42,6 +42,10 @@ name: signup-offline-retry
       text: "No internet connection. Connect with Wi-Fi, mobile data, or another network, then retry."
     direction: DOWN
 - assertVisible: "No internet connection. Connect with Wi-Fi, mobile data, or another network, then retry."
+- scrollUntilVisible:
+    element:
+      text: "Retry"
+    direction: DOWN
 - tapOn: "Retry"
 - assertVisible: "No internet connection. Connect with Wi-Fi, mobile data, or another network, then retry."
 - scrollUntilVisible:
