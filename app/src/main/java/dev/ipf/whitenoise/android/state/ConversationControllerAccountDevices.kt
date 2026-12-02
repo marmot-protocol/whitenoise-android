@@ -77,8 +77,12 @@ internal suspend fun WhiteNoiseAppState.enableGroupAccountDevices(
     runtime: Int,
 ) {
     withGroupCommitLock(account, groupId) {
-        runGroupChange(account, groupId, actionLabel = R.string.group_account_devices_enable) {
-            check(activeAccountRef == account && runtimeGeneration == runtime)
+        runGroupChange(
+            account,
+            groupId,
+            stillWanted = { runtimeGeneration == runtime },
+            actionLabel = R.string.group_account_devices_enable,
+        ) {
             marmotIo { enableAccountDevices(account, groupId) }
         }
     }

@@ -5,9 +5,9 @@
     <string name="linked_chat_sync_how">Como funcionam as conversas em vários dispositivos</string>
     <string name="linked_chat_sync_update_title">Todos precisam do app atualizado</string>
     <string name="linked_chat_sync_update_detail">Conversas antigas não podem adicionar dispositivos vinculados até que todos os membros atualizem para uma versão do White Noise compatível.</string>
-    <string name="linked_chat_sync_admin_title">Os dispositivos ligados são ativados automaticamente</string>
-    <string name="linked_chat_sync_admin_detail">Quando todos estiverem prontos, os dispositivos ligados são ativados automaticamente. Um administrador também os pode ativar de imediato.</string>
-    <string name="linked_chat_sync_admin_needed">Os dispositivos ligados serão ativados quando esta conversa estiver pronta.</string>
+    <string name="linked_chat_sync_admin_title">Os dispositivos vinculados são ativados automaticamente</string>
+    <string name="linked_chat_sync_admin_detail">Quando todos estiverem prontos, os dispositivos vinculados são ativados automaticamente. Um administrador também pode ativá-los imediatamente.</string>
+    <string name="linked_chat_sync_admin_needed">Os dispositivos vinculados serão ativados quando esta conversa estiver pronta.</string>
     <string name="linked_chat_sync_new_title">Conversas novas permitem dispositivos vinculados</string>
     <string name="linked_chat_sync_new_detail">Conversas novas que você iniciar com contatos atualizados incluem seus dispositivos vinculados desde o início quando Adicionar a todas as minhas conversas está ativado.</string>
     <string name="linked_chats_adding_keep_open">Mantenha o White Noise aberto enquanto suas conversas sincronizam.</string>
@@ -32,9 +32,9 @@
         <item quantity="other">%1$d conversas ficaram no seu outro dispositivo.</item>
     </plurals>
     <string name="linked_chat_sync_automatic_title">Ativação automática</string>
-    <string name="linked_chat_sync_waiting_title">A aguardar membros</string>
+    <string name="linked_chat_sync_waiting_title">Aguardando membros</string>
     <string name="linked_chat_sync_limit_title">Limite de dispositivos atingido</string>
     <string name="linked_chat_sync_blocked_title">Não é possível sincronizar</string>
-    <string name="linked_chat_sync_automatic_detail">Todos os membros estão prontos. Os dispositivos ligados serão ativados automaticamente.</string>
-    <string name="linked_chat_sync_no_closed_chats">Nenhuma conversa aguarda sincronização.</string>
+    <string name="linked_chat_sync_automatic_detail">Todos os membros estão prontos. Os dispositivos vinculados serão ativados automaticamente.</string>
+    <string name="linked_chat_sync_no_closed_chats">Nenhuma conversa está aguardando sincronização.</string>
 </resources>

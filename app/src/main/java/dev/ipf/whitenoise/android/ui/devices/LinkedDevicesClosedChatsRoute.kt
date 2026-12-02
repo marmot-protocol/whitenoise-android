@@ -56,7 +56,14 @@ internal fun LinkedDevicesClosedChatsRoute(
         title = { id -> rows[id]?.let { chatListItemDisplayTitle(it, appState, copy) } },
         archived = { id -> rows[id]?.group?.archived == true },
         onBack = onBack,
-        onOpen = { id -> rows[id]?.let { item -> onOpenChat?.let { { it(item) } } } },
+        onOpen = { id ->
+            val row = rows[id]
+            if (row != null && onOpenChat != null) {
+                { if (ownsClosedChats(appState, devices, runtime)) onOpenChat(row) }
+            } else {
+                null
+            }
+        },
         onActivate = { id -> if (!activating) pendingGroup = id },
     )
     val group = pendingGroup
@@ -104,12 +111,19 @@ private suspend fun activateClosedChat(
     runCatchingCancellable {
         appState.enableGroupAccountDevices(devices.accountRef, groupId, runtime)
     }.onFailure {
-        if (appState.activeAccountRef == devices.accountRef && appState.runtimeGeneration == runtime) {
+        if (ownsClosedChats(appState, devices, runtime)) {
             appState.present(R.string.toast_couldnt_enable_account_devices, accountDevicesRefusalDetail(it))
         }
     }
     devices.refresh()
 }
+
+/** Rejects navigation and error messages from a Devices page that lost its owner. */
+private fun ownsClosedChats(
+    appState: WhiteNoiseAppState,
+    devices: LinkedDeviceManagementController,
+    runtime: Int,
+): Boolean = appState.activeAccountRef == devices.accountRef && appState.runtimeGeneration == runtime
 
 /** A lazy list with one section for each reason and controls on eligible chats only. */
 @Composable
@@ -191,7 +205,10 @@ private enum class ClosedChatSection(
     Blocked(R.string.linked_chat_sync_blocked_title),
 }
 
-/** Uses MarmotKit's refusal before considering activation, since activation cannot fix a missing relay. */
+/**
+ * Uses the reported refusal first. The native runtime schedules activation for eligible chats, including those
+ * reported as NOT_ADMIN because the current member cannot also turn it on manually.
+ */
 private fun ChatClosedToLinkedDevicesFfi.statusSection(): ClosedChatSection =
     when (reason) {
         ChatClosedToLinkedDevicesReasonFfi.CHAT_RELAYS -> ClosedChatSection.Blocked
@@ -202,7 +219,11 @@ private fun ChatClosedToLinkedDevicesFfi.statusSection(): ClosedChatSection =
                 AccountDevicesActivationFfi.NOT_ADMIN,
                 -> ClosedChatSection.Automatic
                 AccountDevicesActivationFfi.DEVICE_LIMIT_EXCEEDED -> ClosedChatSection.Limit
-                AccountDevicesActivationFfi.LEGACY_GROUP -> ClosedChatSection.Blocked
-                else -> ClosedChatSection.Waiting
+                AccountDevicesActivationFfi.LEGACY_GROUP,
+                AccountDevicesActivationFfi.ALREADY_ENABLED,
+                -> ClosedChatSection.Blocked
+                AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                AccountDevicesActivationFfi.DEVICES_NEED_REPLACEMENT,
+                -> ClosedChatSection.Waiting
             }
     }

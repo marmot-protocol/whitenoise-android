@@ -5,9 +5,9 @@
     <string name="linked_chat_sync_how">多设备聊天如何运作</string>
     <string name="linked_chat_sync_update_title">所有人都需要更新应用</string>
     <string name="linked_chat_sync_update_detail">在每位成员都更新到支持已关联设备的 White Noise 版本之前，旧聊天无法添加已关联设备。</string>
-    <string name="linked_chat_sync_admin_title">关联设备将自动启用</string>
-    <string name="linked_chat_sync_admin_detail">所有成员准备就绪后，关联设备将自动启用。管理员也可以立即启用。</string>
-    <string name="linked_chat_sync_admin_needed">此聊天准备就绪后将启用关联设备。</string>
+    <string name="linked_chat_sync_admin_title">已关联设备将自动启用</string>
+    <string name="linked_chat_sync_admin_detail">所有成员准备就绪后，已关联设备将自动启用。管理员也可以立即启用。</string>
+    <string name="linked_chat_sync_admin_needed">此聊天准备就绪后将启用已关联设备。</string>
     <string name="linked_chat_sync_new_title">新聊天允许已关联设备</string>
     <string name="linked_chat_sync_new_detail">开启“添加到我的所有聊天”后，你与已更新的联系人发起的新聊天会从一开始就包含你的已关联设备。</string>
     <string name="linked_chats_adding_keep_open">聊天同步期间请保持 White Noise 打开。</string>
@@ -31,6 +31,6 @@
     <string name="linked_chat_sync_waiting_title">正在等待成员</string>
     <string name="linked_chat_sync_limit_title">已达到设备上限</string>
     <string name="linked_chat_sync_blocked_title">无法同步</string>
-    <string name="linked_chat_sync_automatic_detail">所有成员均已就绪。关联设备将自动启用。</string>
+    <string name="linked_chat_sync_automatic_detail">所有成员均已就绪。已关联设备将自动启用。</string>
     <string name="linked_chat_sync_no_closed_chats">没有等待同步的聊天。</string>
 </resources>
