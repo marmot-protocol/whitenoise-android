@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,7 +47,7 @@ class FlipToShowQrNavigationTest {
         val gravity = ShadowSensor.newInstance(Sensor.TYPE_GRAVITY)
         shadowOf(sensors).addSensor(gravity)
         val fixture = ReturnFixture(rowCount = 0)
-        val app = fixture.appState
+        val app = fixture.appState.withGroupReviewActorNpub()
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setPhase", AppPhase::class.java)
             .apply { isAccessible = true }
