@@ -826,26 +826,7 @@ internal fun ChatsScreen(
         showNewChatFlow = true
     }
 
-    LaunchedEffect(visibleChatIds, selectionMode, completeSelection) {
-        if (!selectionMode) return@LaunchedEffect
-        if (selectedChatIds.isEmpty()) completeSelection = null
-        val complete = completeSelection
-        if (complete == null) {
-            selectedChatIds.retainAll(reconcileChatListSelection(selectedChatIds, visibleChatIds))
-            return@LaunchedEffect
-        }
-        if (!complete.resolved) return@LaunchedEffect
-        // Unloaded IDs stay selected; only MDK can say a chat has left the complete view.
-        val owner = controller.captureChatListActionOwner { batchScope.get() } ?: return@LaunchedEffect
-        val sent = selectedChatIds.toSet()
-        val kept =
-            runCatchingCancellable {
-                controller.revalidateCompleteChatListIds(complete.scope, sent.toList(), owner)
-            }.getOrNull() ?: return@LaunchedEffect
-        if (completeSelection === complete) {
-            selectedChatIds.removeAll(sent - retainRevalidatedChatListIds(sent, kept))
-        }
-    }
+    stateBatch.SelectionRevalidationEffect(visibleChatIds, selectionMode)
     LaunchedEffect(visibleChatIds, actionSheetChatId) {
         if (actionSheetChatId != null && actionSheetChatId !in visibleChatIds) actionSheetChatId = null
     }
