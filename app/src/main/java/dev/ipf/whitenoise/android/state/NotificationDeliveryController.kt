@@ -126,6 +126,11 @@ internal class NotificationDeliveryController(
     // alone, since the change may still disable native push, and the last one to end drains the retry.
     internal val activeDeliveryModeTransactions = AtomicInteger()
 
+    // Accounts whose worker timed out during the open delivery-mode changes. Every later call to that worker in
+    // those changes would wait out the same timeout, so it fails at once instead until the last of them ends.
+    // Guarded by its own monitor, which the last change also holds while it drops the count and clears it.
+    internal val unresponsiveAccountWorkers: MutableSet<String> = mutableSetOf()
+
     // Held only while a delivery-mode change opens and while an on write checks it is still admitted and calls
     // the SDK setter, never across native work, so a newer choice still supersedes an older change at once.
     internal val fcmAutoInitAdmission = Any()

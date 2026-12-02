@@ -1,0 +1,72 @@
+package dev.ipf.whitenoise.android.notifications
+
+import android.annotation.SuppressLint
+
+internal const val KEY_PENDING_RESTORES = "pending_native_push_restores"
+private const val RESTORE_QUEUE_COMMIT_ATTEMPTS = 3
+
+/** Returns accounts whose failed delivery-change rollback must still turn native push off. */
+internal fun PushTokenStore.pendingRestores(): Set<String> {
+    val stored = preferences.getStringSet(KEY_PENDING_RESTORES, emptySet())
+    return stored?.toSet() ?: emptySet()
+}
+
+/** Returns every account that must turn native push off before it may register again. */
+internal fun PushTokenStore.pendingNativePushOff(): Set<String> = pendingDisables() + pendingRestores()
+
+/**
+ * Returns a registration sync's result for [account] when queued work or a disabled flag means it must not
+ * register now, or null to go on. A queued disable or rollback skips it, so a stale enabled flag can't
+ * re-register it. A queued clear would delete the registration once it drains, so it is retried after the clear.
+ */
+internal fun PushTokenStore.syncOutcomeBeforeRegistration(
+    account: String,
+    nativePushEnabled: Boolean,
+): Boolean? =
+    when {
+        account in pendingNativePushOff() || !nativePushEnabled -> true
+        account in pendingClears() -> false
+        else -> null
+    }
+
+/**
+ * Durably queues a rollback to native push off that could not reach the account's worker, together with its
+ * registration cleanup, in one commit so a restart never keeps one obligation without the other. A failed
+ * commit is retried, since it may already have updated the in-memory view.
+ */
+@SuppressLint("ApplySharedPref")
+internal fun PushTokenStore.recordPendingRestore(account: String): Boolean {
+    if (account.isBlank()) return false
+    return synchronized(PushTokenStore.LOCK) {
+        (1..RESTORE_QUEUE_COMMIT_ATTEMPTS).any {
+            // Unreadable storage counts as a failed write, so one account cannot abort the rest of a rollback.
+            runCatching {
+                preferences
+                    .edit()
+                    .putStringSet(KEY_PENDING_RESTORES, pendingRestores() + account)
+                    .putStringSet(KEY_PENDING_CLEARS, pendingClears() + account)
+                    .commit()
+            }.getOrDefault(false)
+        }
+    }
+}
+
+/** Drops [account]'s rollback obligation once its native push is off, or keeps it if the write fails. */
+@SuppressLint("ApplySharedPref")
+internal fun PushTokenStore.clearPendingRestore(account: String): Boolean {
+    if (account.isBlank()) return false
+    return synchronized(PushTokenStore.LOCK) {
+        // Recommit even an in-memory absence, since an earlier failed write may have removed it only in memory.
+        val current = runCatching { pendingRestores() }.getOrElse { return@synchronized false }
+        val cleared =
+            runCatching {
+                preferences.edit().putStringSet(KEY_PENDING_RESTORES, current - account).commit()
+            }.getOrDefault(false)
+        if (!cleared) {
+            // A failed commit may already drop the account from memory. Put the obligation back so a later
+            // Push choice cannot read that absence as done.
+            runCatching { preferences.edit().putStringSet(KEY_PENDING_RESTORES, current).commit() }
+        }
+        cleared
+    }
+}

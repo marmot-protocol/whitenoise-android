@@ -249,6 +249,7 @@ internal class PushTokenPreferences(
             setOf(
                 KEY_PENDING_CLEARS,
                 KEY_PENDING_DISABLES,
+                KEY_PENDING_RESTORES,
             )
         val WAKE_KEYS =
             setOf(
@@ -269,6 +270,7 @@ internal class PushTokenPreferences(
                 KEY_WAKE_RETRY_AT,
                 KEY_PENDING_CLEARS,
                 KEY_PENDING_DISABLES,
+                KEY_PENDING_RESTORES,
             )
 
         fun stringSet(value: String?): Set<String> =
@@ -283,7 +285,10 @@ internal class PushTokenPreferences(
             value: Any,
         ): Boolean =
             when (key) {
-                KEY_PENDING_CLEARS, KEY_PENDING_DISABLES -> value is Set<*> && value.all { it is String }
+                KEY_PENDING_CLEARS,
+                KEY_PENDING_DISABLES,
+                KEY_PENDING_RESTORES,
+                -> value is Set<*> && value.all { it is String }
                 KEY_FCM_TOKEN -> value is String
                 KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC, KEY_PENDING_PUSH_WAKE_CATCH_UP -> value is Boolean
                 KEY_WAKE_ATTEMPTS -> value is Int

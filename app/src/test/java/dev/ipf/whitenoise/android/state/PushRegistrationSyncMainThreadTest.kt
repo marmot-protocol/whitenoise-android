@@ -142,18 +142,22 @@ class PushRegistrationSyncMainThreadTest {
                 fixture(
                     capability = NativePushCapability.Available,
                     nativeEnabled = false,
-                    onUpsert = { if (live.get()) upserted.set(true) },
+                    onUpsert = {
+                        if (live.get()) {
+                            // A clear queued while the upsert runs is still pending when the rollback clears it.
+                            assertTrue(PushTokenStore.create(context).recordPendingClear(ACCOUNT_A))
+                            upserted.set(true)
+                        }
+                    },
                     // Enabled until the upsert lands, so the re-read after it sees a disable that won.
                     onNotificationSettings = { settings(nativeEnabled = live.get() && !upserted.get()) },
                     onClear = {
-                        // Fail the drain's attempt so the entry is still pending when the rollback clears it.
-                        if (live.get() && clearCalls.getAndIncrement() == 0) error("drain clear fails once")
+                        if (live.get()) clearCalls.incrementAndGet()
                         completedPushRegistrationClear()
                     },
                 )
             try {
                 fixture.bootstrap()
-                assertTrue(PushTokenStore.create(context).recordPendingClear(ACCOUNT_A))
                 live.set(true)
                 seals.armed.set(true)
 
@@ -162,7 +166,7 @@ class PushRegistrationSyncMainThreadTest {
 
                 assertTrue(complete)
                 assertTrue(upserted.get())
-                assertEquals(2, clearCalls.get())
+                assertEquals(1, clearCalls.get())
                 assertTrue(PushTokenStore.create(context).pendingClears().isEmpty())
                 seals.assertSealedOnlyOffTheMainThread()
             } finally {
