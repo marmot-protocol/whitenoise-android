@@ -108,10 +108,11 @@ class AiAgentsScreenTest {
     /** Claude Code joins the existing connectors without changing the Codex row's position. */
     @Test
     fun agentConnectorsAppendClaudeAfterCodex() {
-        assertEquals(6, agentConnectors.size)
+        assertEquals(7, agentConnectors.size)
         assertEquals("codex", agentConnectors[3].id)
         assertEquals("claude", agentConnectors[4].id)
-        assertEquals("goose", agentConnectors[5].id)
+        assertEquals("pi", agentConnectors[5].id)
+        assertEquals("goose", agentConnectors[6].id)
     }
 
     /** Every connector prompt carries the account's npub and links to the current documentation. */
@@ -194,6 +195,25 @@ class AiAgentsScreenTest {
         assertTrue(install > approval)
         assertTrue(invite > install)
         assertTrue(prompt.contains("--cwd to the project folder we chose"))
+        assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
+    }
+
+    /** Pi copies the exact active-account prompt and names its installer and the no-confirmation limit. */
+    @Test
+    fun piSetupCopiesTheExactActiveAccountPrompt() {
+        render()
+        openSetupSheet("pi")
+        val name = app.getString(R.string.agent_connector_pi_name)
+        val prompt = app.getString(R.string.agent_connector_pi_prompt, TEST_NPUB)
+        composeRule.onNodeWithTag("ai_agents.copy.pi").performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(app.getString(R.string.ai_agents_setup_title, name) to prompt), copies)
+        }
+        assertEquals(1, prompt.windowed(TEST_NPUB.length).count { it == TEST_NPUB })
+        assertTrue(prompt.contains("install/pi.sh --from-source --owner"))
+        assertTrue(prompt.contains("--cwd"))
+        assertTrue(prompt.contains("asks nobody before it runs a tool"))
+        assertFalse(prompt.contains("install-pi-marmot.sh"))
         assertTrue(prompt.contains("Do not report setup complete until the agent replies through White Noise"))
     }
 

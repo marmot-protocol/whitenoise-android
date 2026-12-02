@@ -100,6 +100,23 @@ class AiAgentsScreenScreenshotTest {
             fontScale = 1.6f,
         )
 
+    /** Pi uses the same scrollable setup sheet, with its own installer and the no-confirmation note. */
+    @Test
+    fun piSetupSheetLight() = captureSheet("ai_agents_pi_setup_light", dark = false, amoled = false, connector = "pi")
+
+    @Test
+    fun piSetupSheetDark() = captureSheet("ai_agents_pi_setup_dark", dark = true, amoled = false, connector = "pi")
+
+    @Test
+    fun piSetupSheetLargeFont() =
+        captureSheet(
+            "ai_agents_pi_setup_large_font",
+            dark = false,
+            amoled = false,
+            connector = "pi",
+            fontScale = 1.6f,
+        )
+
     /** Renders the fixture and records its screenshot baseline. */
     private fun capture(
         name: String,

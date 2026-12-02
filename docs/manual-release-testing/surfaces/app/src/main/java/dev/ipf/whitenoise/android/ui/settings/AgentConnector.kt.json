@@ -66,6 +66,33 @@
           "SET-016",
           "SET-017"
         ]
+      },
+      {
+        "surface": "string:agent_connector_pi_name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentConnector.kt",
+        "anchor": "R.string.agent_connector_pi_name",
+        "test_ids": [
+          "SET-016",
+          "SET-017"
+        ]
+      },
+      {
+        "surface": "string:agent_connector_pi_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentConnector.kt",
+        "anchor": "R.string.agent_connector_pi_subtitle",
+        "test_ids": [
+          "SET-016",
+          "SET-017"
+        ]
+      },
+      {
+        "surface": "string:agent_connector_pi_prompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentConnector.kt",
+        "anchor": "R.string.agent_connector_pi_prompt",
+        "test_ids": [
+          "SET-016",
+          "SET-017"
+        ]
       }
     ]
   },
