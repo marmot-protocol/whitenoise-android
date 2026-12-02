@@ -26,4 +26,8 @@
         <item quantity="one">%1$d sohbet diğer cihazlarını ekleyemiyor.</item>
         <item quantity="other">%1$d sohbet diğer cihazlarını ekleyemiyor.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d sohbet diğer cihazında kaldı.</item>
+        <item quantity="other">%1$d sohbet diğer cihazında kaldı.</item>
+    </plurals>
 </resources>

@@ -26,4 +26,8 @@
         <item quantity="one">%1$d Chat kann deine anderen Geräte nicht aufnehmen.</item>
         <item quantity="other">%1$d Chats können deine anderen Geräte nicht aufnehmen.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d Chat ist auf deinem anderen Gerät geblieben.</item>
+        <item quantity="other">%1$d Chats sind auf deinem anderen Gerät geblieben.</item>
+    </plurals>
 </resources>

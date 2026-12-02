@@ -24,4 +24,7 @@
     <plurals name="linked_chats_adding_closed">
         <item quantity="other">%1$d 个聊天无法添加你的其他设备。</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="other">有 %1$d 个聊天留在了你的另一台设备上。</item>
+    </plurals>
 </resources>

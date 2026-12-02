@@ -26,4 +26,9 @@
         <item quantity="one">%1$d conversa não pode adicionar seus outros dispositivos.</item>
         <item quantity="other">%1$d conversas não podem adicionar seus outros dispositivos.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d conversa ficou no seu outro dispositivo.</item>
+        <item quantity="many">%1$d conversas ficaram no seu outro dispositivo.</item>
+        <item quantity="other">%1$d conversas ficaram no seu outro dispositivo.</item>
+    </plurals>
 </resources>

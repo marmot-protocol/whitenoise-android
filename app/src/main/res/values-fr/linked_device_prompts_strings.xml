@@ -26,4 +26,9 @@
         <item quantity="one">%1$d discussion ne peut pas ajouter vos autres appareils.</item>
         <item quantity="other">%1$d discussions ne peuvent pas ajouter vos autres appareils.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d discussion est restée sur votre autre appareil.</item>
+        <item quantity="many">%1$d discussions sont restées sur votre autre appareil.</item>
+        <item quantity="other">%1$d discussions sont restées sur votre autre appareil.</item>
+    </plurals>
 </resources>
