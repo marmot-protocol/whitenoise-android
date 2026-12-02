@@ -96,13 +96,15 @@ internal fun FlipToShowQrListener(
     val resumed = lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     val view = LocalView.current
     val window = LocalWindowInfo.current
+    val rootFocused = window.isWindowFocused
     val listening = active() && resumed
     val registeredOwner = owner()
     val currentOnFlip by rememberUpdatedState(onFlip)
     val currentActive by rememberUpdatedState(active)
     val currentOwner by rememberUpdatedState(owner)
     val currentOtherAppWindow by rememberUpdatedState(hasOtherFocusedAppWindow)
-    DisposableEffect(listening, registeredOwner, context, lifecycle, view, window) {
+    // Discard a partial flip on root focus changes, even when no samples arrive during the change.
+    DisposableEffect(listening, registeredOwner, context, lifecycle, view, window, rootFocused) {
         val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         if (!listening || sensors == null) return@DisposableEffect onDispose {}
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
