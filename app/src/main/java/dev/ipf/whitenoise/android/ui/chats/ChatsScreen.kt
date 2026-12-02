@@ -485,21 +485,13 @@ internal fun ChatsScreen(
                 ),
             enabled = globalSearchState.isOpen,
         )
-    // Existing bounded native roster loading owns membership; opening search adds no cache.
-    LaunchedEffect(controller, globalSearchState.isOpen, scopedSourceList) {
-        if (!globalSearchState.isOpen) return@LaunchedEffect
-        controller.requestMemberSnapshots(scopedSourceList.map { it.group.groupIdHex })
-    }
-    LaunchedEffect(globalSearchState.isOpen, globalSearchFilterOptions) {
-        if (!globalSearchState.isOpen) return@LaunchedEffect
-        onGlobalSearchStateChange {
-            GlobalSearchTransitions.reconcileLabels(
-                it,
-                globalSearchFilterOptions.chats.associate { choice -> choice.id to choice.title },
-                globalSearchFilterOptions.senders.associate { choice -> choice.id to choice.title },
-            )
-        }
-    }
+    GlobalSearchOptionEffects(
+        controller = controller,
+        isOpen = globalSearchState.isOpen,
+        scopedSourceList = scopedSourceList,
+        options = globalSearchFilterOptions,
+        onGlobalSearchStateChange = onGlobalSearchStateChange,
+    )
     // Message results (#1944): any text query, or a sender / date / content filter, lists every matching
     // message from MDK's account-wide search, page by page. Chat-name and metadata matches stay above them
     // as chat rows. Attachment-only content filters switch to the Files & media library instead, and a
