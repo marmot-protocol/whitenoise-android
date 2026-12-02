@@ -227,14 +227,16 @@ private fun FolderPillLabel(
 ) {
     val width = if (maxWidth == null) Modifier else Modifier.widthIn(max = maxWidth)
     Row(horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+        // Measure the count first so a long name cannot use all of the pill's available width.
+        val labelWidth = if (count == null) width else width.weight(1f, fill = false)
         EmojiLabel(
             label,
-            modifier = Modifier.alignByBaseline().then(width),
+            modifier = Modifier.alignByBaseline().then(labelWidth),
             maxLines = if (maxWidth == null) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (count != null) {
-            Text(count, Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall)
+            Text(count, Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }

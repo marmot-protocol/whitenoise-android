@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -13,9 +14,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getAlignmentLinePosition
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
@@ -92,6 +95,25 @@ class ChatFolderPillsBehaviorTest {
         val folderBounds = folder.assertIsDisplayed().assertIsSelected().getUnclippedBoundsInRoot()
         assertTrue("Earlier folder is fully visible", strip.left <= homeBounds.left)
         assertTrue("Selected folder is fully visible", folderBounds.right <= strip.right)
+    }
+
+    /** A long folder name at large text size leaves room for the capped count on its first baseline. */
+    @Test fun cappedCountAlignsWithLongFolderName() {
+        val label = "Long folder name ".repeat(5).trimEnd()
+        composeRule.setContent {
+            WhiteNoiseTheme(fontScale = 2f) {
+                Surface {
+                    ChatFolderPill(label, selected = true, tag = "counted-folder", onClick = {}, trailingCount = 125)
+                }
+            }
+        }
+
+        val name = composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+        val count = composeRule.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
+        val nameBaseline = name.getUnclippedBoundsInRoot().top + name.getAlignmentLinePosition(FirstBaseline)
+        val countBaseline = count.getUnclippedBoundsInRoot().top + count.getAlignmentLinePosition(FirstBaseline)
+        assertTrue(nameBaseline.value.isFinite() && countBaseline.value.isFinite())
+        assertEquals(nameBaseline.value, countBaseline.value, 1f)
     }
 
     /** Initially selected distant folder is revealed and explicit chats resets selection. */
