@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
@@ -472,7 +473,15 @@ internal fun MessageBubble(
             textSelection.reportPlainTextLayoutIfReady()
         }
     val textSelectionBoundsModifier =
-        Modifier.messageTextSelectionBounds(textSelectionMode, textLayouts, onTextSelectionBoundsChange)
+        if (textSelectionMode) {
+            Modifier.onGloballyPositioned {
+                val bounds = it.boundsInWindow()
+                textLayouts.textSelectionBoundsInWindow = bounds
+                onTextSelectionBoundsChange(bounds)
+            }
+        } else {
+            Modifier
+        }
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because
     // it hid the message locally — and in the passive voice otherwise.

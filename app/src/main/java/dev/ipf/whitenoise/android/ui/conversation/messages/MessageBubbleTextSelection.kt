@@ -8,11 +8,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 
 /**
@@ -119,19 +116,3 @@ internal fun MessageBubbleTextSelectionEffects(
         }
     }
 }
-
-/** Reports window bounds for the selected message's overlay. */
-internal fun Modifier.messageTextSelectionBounds(
-    textSelectionMode: Boolean,
-    textLayouts: MessageBubbleTextLayouts,
-    onTextSelectionBoundsChange: (Rect?) -> Unit,
-): Modifier =
-    if (textSelectionMode) {
-        onGloballyPositioned {
-            val bounds = it.boundsInWindow()
-            textLayouts.textSelectionBoundsInWindow = bounds
-            onTextSelectionBoundsChange(bounds)
-        }
-    } else {
-        this
-    }
