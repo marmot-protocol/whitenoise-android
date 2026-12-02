@@ -124,82 +124,60 @@ class ConversationImportedShareExitTest {
     /** Exiting a chat with imported shares removes both private-share leases and staged native draft copies. */
     @Test
     fun releaseExitingImportedSharesRemovesNativeDraftCopiesAndPrivateShareLeases() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            Dispatchers.setMain(dispatcher)
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val shareRoot = tempShareRoot(context, "exit-share")
-            try {
-                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
-                val group = conversationTimelineTestGroup()
-                val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
-                val docUri = stageShareFile(shareFiles, "shared.pdf", "application/pdf", byteArrayOf(4, 5, 6))
-                shareFiles.leases.changeShelf("account-hex", group.groupIdHex, emptyList(), listOf(photoUri, docUri))
+        withShareExit("exit-share") { dispatcher, context, shareFiles ->
+            val group = conversationTimelineTestGroup()
+            val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            val docUri = stageShareFile(shareFiles, "shared.pdf", "application/pdf", byteArrayOf(4, 5, 6))
+            shareFiles.leases.changeShelf("account-hex", group.groupIdHex, emptyList(), listOf(photoUri, docUri))
 
-                val identity = ImportedShareIdentity("account", group.groupIdHex)
-                val photoSlot = identity.mediaSlot(photoUri)
-                val docId = requireNotNull(identity.documentAttachmentId(docUri))
-                val attachments =
-                    listOf(
-                        nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg"),
-                        nativeAttachment(docId, "shared.pdf", "application/pdf"),
-                        nativeAttachment("ordinary-photo", "keep.jpg", "image/jpeg"),
-                    )
-                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
-                val app = appForExit(context, gateway, dispatcher)
-
-                app.releaseExitingImportedShares(
-                    shareFiles,
-                    "account-hex",
-                    identity,
-                    RestoredConversationAttachments(listOf(photoSlot), listOf(docUri)),
+            val identity = ImportedShareIdentity("account", group.groupIdHex)
+            val photoSlot = identity.mediaSlot(photoUri)
+            val docId = requireNotNull(identity.documentAttachmentId(docUri))
+            val attachments =
+                listOf(
+                    nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg"),
+                    nativeAttachment(docId, "shared.pdf", "application/pdf"),
+                    nativeAttachment("ordinary-photo", "keep.jpg", "image/jpeg"),
                 )
-                app.awaitMutations()
+            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, attachments, 1L, 1L))
+            val app = appForExit(context, gateway, dispatcher)
 
-                assertTrue(shareFiles.leases.loadShelf("account-hex", group.groupIdHex).isEmpty())
-                assertEquals(listOf("ordinary-photo"), gateway.current?.mediaAttachments?.map { it.id })
-            } finally {
-                shareRoot.deleteRecursively()
-                closeFixtureJobs()
-                Dispatchers.resetMain()
-            }
+            app.releaseExitingImportedShares(
+                shareFiles,
+                "account-hex",
+                identity,
+                RestoredConversationAttachments(listOf(photoSlot), listOf(docUri)),
+            )
+            app.awaitMutations()
+
+            assertTrue(shareFiles.leases.loadShelf("account-hex", group.groupIdHex).isEmpty())
+            assertEquals(listOf("ordinary-photo"), gateway.current?.mediaAttachments?.map { it.id })
         }
 
     /** Exiting a chat never deletes a native draft copy still owned by an active attachment collection. */
     @Test
     fun releaseExitingImportedSharesPreservesCollectionOwnedDraftAttachments() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            Dispatchers.setMain(dispatcher)
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val shareRoot = tempShareRoot(context, "exit-owned")
-            try {
-                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
-                val group = conversationTimelineTestGroup()
-                val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
-                shareFiles.leases.changeShelf("account-hex", group.groupIdHex, emptyList(), listOf(photoUri))
+        withShareExit("exit-owned") { dispatcher, context, shareFiles ->
+            val group = conversationTimelineTestGroup()
+            val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            shareFiles.leases.changeShelf("account-hex", group.groupIdHex, emptyList(), listOf(photoUri))
 
-                val identity = ImportedShareIdentity("account", group.groupIdHex)
-                val photoSlot = identity.mediaSlot(photoUri)
-                val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
-                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
-                val app = appForExit(context, gateway, dispatcher)
-                startVisualCollection(app, group.groupIdHex, photoUri, photoSlot.id)
+            val identity = ImportedShareIdentity("account", group.groupIdHex)
+            val photoSlot = identity.mediaSlot(photoUri)
+            val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
+            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val app = appForExit(context, gateway, dispatcher)
+            startVisualCollection(app, group.groupIdHex, photoUri, photoSlot.id)
 
-                app.releaseExitingImportedShares(
-                    shareFiles,
-                    "account-hex",
-                    identity,
-                    RestoredConversationAttachments(listOf(photoSlot), emptyList()),
-                )
-                app.awaitMutations()
+            app.releaseExitingImportedShares(
+                shareFiles,
+                "account-hex",
+                identity,
+                RestoredConversationAttachments(listOf(photoSlot), emptyList()),
+            )
+            app.awaitMutations()
 
-                assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
-            } finally {
-                shareRoot.deleteRecursively()
-                closeFixtureJobs()
-                Dispatchers.resetMain()
-            }
+            assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
         }
 
     /** Shelf restore reads current documentDraftIds published by native restore and rebinds matched native docs. */
@@ -284,50 +262,39 @@ class ConversationImportedShareExitTest {
     /** Exiting while a send claim or collection admission is in flight preserves native draft copies. */
     @Test
     fun exitWhileSendOrCollectionAdmissionIsInFlightPreservesNativeDraftCopies() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            Dispatchers.setMain(dispatcher)
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val shareRoot = tempShareRoot(context, "exit-inflight-send")
-            try {
-                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
-                val group = conversationTimelineTestGroup()
-                val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
-                val identity = ImportedShareIdentity("account", group.groupIdHex)
-                val photoSlot = identity.mediaSlot(photoUri)
-                val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
-                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
-                val app = appForExit(context, gateway, dispatcher)
+        withShareExit("exit-inflight-send") { dispatcher, context, shareFiles ->
+            val group = conversationTimelineTestGroup()
+            val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            val identity = ImportedShareIdentity("account", group.groupIdHex)
+            val photoSlot = identity.mediaSlot(photoUri)
+            val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
+            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val app = appForExit(context, gateway, dispatcher)
 
-                // Case 1: StagedAttachmentSendClaim is held (Send tapped, then immediate Back).
+            // Case 1: StagedAttachmentSendClaim is held (Send tapped, then immediate Back).
+            app.releaseExitingImportedShares(
+                shareFiles,
+                "account-hex",
+                identity,
+                RestoredConversationAttachments(listOf(photoSlot), emptyList()),
+                sendInFlight = true,
+            )
+            app.awaitMutations()
+            assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
+
+            // Case 2: Collection admission began before registry.start completed.
+            val admission = app.attachmentCollections.admissions.begin("account", group.groupIdHex)
+            try {
                 app.releaseExitingImportedShares(
                     shareFiles,
                     "account-hex",
                     identity,
                     RestoredConversationAttachments(listOf(photoSlot), emptyList()),
-                    sendInFlight = true,
                 )
                 app.awaitMutations()
                 assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
-
-                // Case 2: Collection admission began before registry.start completed.
-                val admission = app.attachmentCollections.admissions.begin("account", group.groupIdHex)
-                try {
-                    app.releaseExitingImportedShares(
-                        shareFiles,
-                        "account-hex",
-                        identity,
-                        RestoredConversationAttachments(listOf(photoSlot), emptyList()),
-                    )
-                    app.awaitMutations()
-                    assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
-                } finally {
-                    app.attachmentCollections.admissions.release(admission)
-                }
             } finally {
-                shareRoot.deleteRecursively()
-                closeFixtureJobs()
-                Dispatchers.resetMain()
+                app.attachmentCollections.admissions.release(admission)
             }
         }
 
@@ -433,7 +400,6 @@ class ConversationImportedShareExitTest {
             val owner = mediaDraftOwner(app, group, context)
             val claim = StagedAttachmentSendClaim()
             val hold = requireNotNull(claim.tryClaim())
-            owner.isSendInFlight = claim::isHeld
             val mediaState = mutableStateOf(listOf(photoSlot))
             val docState = mutableStateOf<List<Uri>>(emptyList())
             val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
@@ -450,6 +416,45 @@ class ConversationImportedShareExitTest {
                 assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
             } finally {
                 hold.release()
+            }
+        }
+
+    /** Explicitly removing an unrelated photo while a media reply is uploading still removes it from the draft. */
+    @Test
+    fun explicitRemovalDuringActiveMediaReplyStillDeletesPreparedPhoto() =
+        withShareExit("remove-during-reply") { dispatcher, context, _ ->
+            val group = conversationTimelineTestGroup()
+            val photoUri = createTempPhotoUri(context)
+            try {
+                val removedSlot = PendingMediaSlot("removed-slot", photoUri)
+                val replyAttachment = nativeAttachment("reply-photo", "reply.jpg", "image/jpeg")
+                val draft = MessageDraftFfi(group.groupIdHex, "caption", "target", listOf(replyAttachment), 1L, 1L)
+                val gateway = ExitDraftGateway(draft)
+                val app = appForExit(context, gateway, dispatcher)
+                val owner = mediaDraftOwner(app, group, context)
+                val pending =
+                    PendingAttachment(
+                        byteArrayOf(1),
+                        "image/jpeg",
+                        "reply.jpg",
+                        nativeDraftAttachmentId = "reply-photo",
+                    )
+                val upload = RetainedMediaUpload(listOf(pending), caption = "caption", replyTarget = "target")
+                app.retainedMediaUploads("account", group.groupIdHex).put("msg:reply", upload)
+                app.activeUploadKeys("account", group.groupIdHex) += "msg:reply"
+                owner.updateInputs(listOf(removedSlot), emptyList(), "account")
+
+                gateway.beforeRead = {
+                    gateway.beforeRead = null
+                    owner.updateInputs(emptyList(), emptyList(), "account")
+                }
+
+                owner.prepareMissingAttachments()
+                app.awaitMutations()
+
+                assertEquals(listOf("reply-photo"), gateway.current?.mediaAttachments?.map { it.id })
+            } finally {
+                File(requireNotNull(photoUri.path)).delete()
             }
         }
 

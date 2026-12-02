@@ -108,13 +108,19 @@ internal class ConversationMediaDraftState(
     private var currentDocumentUris: List<Uri> = emptyList()
     private var currentDocumentIds: Map<String, String> = emptyMap()
     private var currentAccountRef: String? = null
-    internal var isSendInFlight: () -> Boolean = { false }
+    @Volatile
+    private var preservedOnExitIds: Set<String> = emptySet()
+
+    fun preserveOnExit(attachmentIds: Collection<String>) {
+        preservedOnExitIds = preservedOnExitIds + attachmentIds
+    }
 
     private fun keepsNativeDraft(
         accountRef: String,
         attachmentId: String,
     ): Boolean =
-        appState.preservesNativeDraftAttachment(accountRef, controller.group.groupIdHex, attachmentId, isSendInFlight())
+        attachmentId in preservedOnExitIds ||
+            attachmentId in appState.collectionOwnedDraftIds(accountRef, controller.group.groupIdHex)
 
     private var restoredDraftRevision: DraftRestorationVersion? = null
     private var inputsRevision = 0L
@@ -157,7 +163,10 @@ internal class ConversationMediaDraftState(
             inputsRevision += 1L
         }
         val ownerChanged = documentOwnerFence.update(accountRef)
-        if (ownerChanged) documentRemovalFence = DraftDocumentRemovalFence()
+        if (ownerChanged) {
+            documentRemovalFence = DraftDocumentRemovalFence()
+            preservedOnExitIds = emptySet()
+        }
         documentRemovalFence.updateInputs(
             previousUris = if (ownerChanged) emptyList() else currentDocumentUris.map(Uri::toString),
             currentUris = documentUris.map(Uri::toString),
@@ -810,16 +819,9 @@ internal fun rememberConversationMediaDraftState(
         ) {
             ConversationMediaDraftState(appState, controller, context, scope, messages, pendingCameraFiles)
         }
-    SideEffect {
-        state.updateInputs(mediaSlots, documentShelf.uris, controller.boundAccountRef, documentShelf.ids)
-    }
-
-    LaunchedEffect(state, mediaSlots, documentShelf, controller.boundAccountRef) {
-        state.prepareMissingAttachments()
-    }
-    DisposableEffect(state, chatId) {
-        onDispose(state::dispose)
-    }
+    SideEffect { state.updateInputs(mediaSlots, documentShelf.uris, controller.boundAccountRef, documentShelf.ids) }
+    LaunchedEffect(state, mediaSlots, documentShelf, controller.boundAccountRef) { state.prepareMissingAttachments() }
+    DisposableEffect(state, chatId) { onDispose(state::dispose) }
     return state
 }
 
