@@ -490,16 +490,10 @@ class NotificationContentRetractionTest {
                 fixture.bootstrap()
                 awaitLatch(entered)
                 repeat(3) {
-                    val opens = fixture.eventsSubscriptions.get()
                     // A real event resets reconnect backoff and shares the same reconciliation worker.
                     fixture.emitRuntimeEvent(readStateChanged())
-                    fixture.endRuntimeEventStream()
-                    withTimeout(10_000L) {
-                        while (fixture.eventsSubscriptions.get() <= opens) {
-                            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                            delay(1L)
-                        }
-                    }
+                    fixture.endRuntimeEventStreams()
+                    fixture.awaitRuntimeEventSubscription()
                 }
                 assertTrue(
                     "the existing card stays visible while native state is unreadable",

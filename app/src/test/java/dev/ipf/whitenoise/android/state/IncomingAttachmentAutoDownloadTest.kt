@@ -275,11 +275,12 @@ class IncomingAttachmentAutoDownloadTest {
             persistMatrix(ACCOUNT_A, everyTypeOn(MediaAutoDownloadNetwork.WiFi))
             val fixture = fixture(history = mixedHistory(), muted = true)
             try {
-                fixture.eventOpenFailures.set(1)
+                fixture.failEventSubscriptionNumber.set(2)
                 fixture.bootstrap()
                 setNetwork(fixture.appState, setOf(MediaAutoDownloadNetwork.WiFi))
                 fixture.ensureNotificationRuntimeStarted()
 
+                fixture.awaitRuntimeEventSubscription()
                 fixture.emitRuntimeEvent(receivedChatMessage())
 
                 val expected = targetSlots().map { request(it.index) }
@@ -287,7 +288,7 @@ class IncomingAttachmentAutoDownloadTest {
                     "queued=${expected.map(::queued)}",
                     fixture.runWithMainLooperPumping { awaitQueued(expected) },
                 )
-                assertEquals("the failed open was consumed", 0, fixture.eventOpenFailures.get())
+                assertEquals("the failed receipt open was consumed", 0, fixture.failEventSubscriptionNumber.get())
             } finally {
                 fixture.close()
             }
@@ -313,8 +314,8 @@ class IncomingAttachmentAutoDownloadTest {
                     "queued=${expected.map(::queued)}",
                     fixture.runWithMainLooperPumping { awaitQueued(expected) },
                 )
-                assertEquals("opened before start", true, fixture.firstEventsSubscriptionBeforeStart)
-                assertEquals("the receipt loop reads that same subscription", 1, fixture.eventsSubscriptions.get())
+                assertEquals("both subscriptions opened before start", 2, fixture.eventsSubscriptionsBeforeStart.get())
+                assertEquals("the receipt loop reused its startup subscription", 2, fixture.eventsSubscriptions.get())
             } finally {
                 fixture.close()
             }
