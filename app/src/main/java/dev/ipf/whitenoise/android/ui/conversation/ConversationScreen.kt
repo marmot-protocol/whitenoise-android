@@ -457,21 +457,12 @@ internal fun ConversationScreen(
     val entryUnreadCount = entryUnreadSnapshot.count
     val entryFirstUnreadMessageId = entryUnreadSnapshot.firstUnreadMessageId
 
-    /** Forwards the notification read-through cursor once the entry unread projection is captured. */
-    @Composable
-    fun notificationReadThroughEffect() {
-        LaunchedEffect(
-            entryUnreadSessionIdentity,
-            notificationReadThroughMessageId,
-            entryUnreadSnapshot.projectionCaptured,
-        ) {
-            val messageId = notificationReadThroughMessageId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-            if (entryUnreadSnapshot.projectionCaptured) {
-                onNotificationUnreadBoundaryCaptured(messageId)
-            }
-        }
-    }
-    notificationReadThroughEffect()
+    ConversationNotificationReadThroughEffect(
+        entrySessionIdentity = entryUnreadSessionIdentity,
+        readThroughMessageId = notificationReadThroughMessageId,
+        projectionCaptured = entryUnreadSnapshot.projectionCaptured,
+        onUnreadBoundaryCaptured = onNotificationUnreadBoundaryCaptured,
+    )
     val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex)
     // Keyed on the controller as well as chat.id so the same shared group under
     // another account cannot inherit this account's details route.
