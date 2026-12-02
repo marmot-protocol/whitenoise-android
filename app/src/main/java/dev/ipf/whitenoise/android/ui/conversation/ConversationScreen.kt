@@ -3137,8 +3137,10 @@ internal fun ConversationScreen(
                                     coordinator = scrollCoordinator,
                                     timeline = renderedTimeline,
                                     routeCanPresentSend =
-                                        motionOwnerCurrent && motionTranscriptVisible &&
-                                            initialTimelineAnchored && !controller.hasMoreAfterTimeline,
+                                        motionOwnerCurrent &&
+                                            motionTranscriptVisible &&
+                                            initialTimelineAnchored &&
+                                            !controller.hasMoreAfterTimeline,
                                     tailIndex = currentTailIndex,
                                     replacesPlacedReadingStart = { previousTail ->
                                         viewportRestorationOwner.canReplacePlacedReadingStart(
