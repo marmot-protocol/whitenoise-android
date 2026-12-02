@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListStateBatch.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.toast_couldnt_update_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListStateBatch.kt",
+        "anchor": "R.string.toast_couldnt_update_chat",
+        "test_ids": [
+          "CHL-012"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListStateBatch.kt",
+        "surface": "BatchEffect",
+        "anchor": "fun BatchEffect(",
+        "test_ids": [
+          "CHL-012"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListStateBatch.kt",
+        "surface": "RecoveryControls",
+        "anchor": "fun RecoveryControls(",
+        "test_ids": [
+          "CHL-012"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
