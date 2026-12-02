@@ -12,7 +12,7 @@ import kotlin.concurrent.withLock
  * hand-off drops the rest of its queue, reporting only the refused sentence to [onRefused]. [gate] is held for a
  * hand-off's final queue check and speak call, for a stop and for a voice change, never for a voice lookup.
  */
-internal class SerialHandOff(
+internal class TtsSerialHandOff(
     private val executor: Executor,
 ) {
     private val gate = ReentrantLock()

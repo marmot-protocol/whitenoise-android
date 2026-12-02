@@ -11,7 +11,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -122,11 +121,9 @@ internal class TtsStartPreflights(
     ): Int =
         coroutineScope {
             val change =
-                async(start = CoroutineStart.LAZY) {
-                    withContext(dispatcher) {
-                        preflight.engine.prepareLanguage(locale) {
-                            isActive && generations.isCurrent(preflight.generation)
-                        }
+                async(dispatcher, start = CoroutineStart.LAZY) {
+                    preflight.engine.prepareLanguage(locale) {
+                        isActive && generations.isCurrent(preflight.generation)
                     }
                 }
             synchronized(lock) {

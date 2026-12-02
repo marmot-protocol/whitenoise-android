@@ -51,7 +51,7 @@ internal class AndroidTtsSpeechEngine(
     @Volatile
     private var speechRate: Float? = null
 
-    private val handOffs = SerialHandOff(handOff)
+    private val handOffs = TtsSerialHandOff(handOff)
 
     /** What the playback connection may still be saying, so a stop knows whether it has to reach the engine. */
     private val playback = PlaybackActivity()
