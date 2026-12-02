@@ -157,7 +157,8 @@ class ConversationDictationTranscriptClearanceCoverageTest {
         panelHeight.intValue = if (largeRtl) 220 else 0
         mount(largeRtl)
         assertNewestClearsCapsule()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_dictation_transcript_clearance_$variant.png")
+        val filename = "conversation_dictation_transcript_clearance_$variant.png"
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$filename")
     }
 
     private fun assertNewestClearsCapsule() {
@@ -259,31 +260,40 @@ class ConversationDictationTranscriptClearanceCoverageTest {
                                 floatingTailPadding = tailPadding,
                             ).onGloballyPositioned(viewport::onPaintViewportMeasured),
                     reverseLayout = true,
-                    contentPadding = remember(overlap, tailPadding) { conversationTimelineContentPadding(overlap, tailPadding) },
+                    contentPadding =
+                        remember(overlap, tailPadding) {
+                            conversationTimelineContentPadding(overlap, tailPadding)
+                        },
                 ) {
                     items((0..19).toList(), key = { it }) { index ->
-                        Box(
-                            Modifier
-                                .timelineReadingExposure(viewport)
-                                .testTag(if (index == 0) NEWEST else "row-$index")
-                                .fillMaxWidth()
-                                .height(80.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Surface(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                            ) {
-                                Text(
-                                    if (index == 0) "Newest message" else "Earlier message $index",
-                                    Modifier.padding(12.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
+                        TranscriptRow(index)
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun TranscriptRow(index: Int) {
+        Box(
+            Modifier
+                .timelineReadingExposure(viewport)
+                .testTag(if (index == 0) NEWEST else "row-$index")
+                .fillMaxWidth()
+                .height(80.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Surface(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Text(
+                    if (index == 0) "Newest message" else "Earlier message $index",
+                    Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }
