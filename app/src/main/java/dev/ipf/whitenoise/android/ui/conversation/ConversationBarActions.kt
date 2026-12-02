@@ -35,6 +35,8 @@ internal interface ConversationBarActions {
     fun toggleReadAloud(on: Boolean?)
 
     fun reviewAgentItem(messageId: String)
+
+    fun openAgentThread(taskId: String)
 }
 
 /**
@@ -77,4 +79,6 @@ private class LatestConversationBarActions(
     override fun toggleReadAloud(on: Boolean?) = current.value.toggleReadAloud(on)
 
     override fun reviewAgentItem(messageId: String) = current.value.reviewAgentItem(messageId)
+
+    override fun openAgentThread(taskId: String) = current.value.openAgentThread(taskId)
 }
