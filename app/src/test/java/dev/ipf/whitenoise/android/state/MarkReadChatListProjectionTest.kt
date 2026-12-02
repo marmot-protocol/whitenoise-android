@@ -37,7 +37,7 @@ class MarkReadChatListProjectionTest {
         assertTrue("successful mark-read must fold the returned row", "foldVisibleReadRow" in body)
         assertTrue(
             "markReadUpTo must apply markTimelineMessageRead's returned ChatListRowFfi to the chat list",
-            "applyChatListRowFromMarkRead" in fold && "foldMarkReadReturnedRow" in fold,
+            "applyChatListRowFromMarkRead" in fold,
         )
         assertFalse(
             "mark-read projection refresh must not depend on mute state",
@@ -45,12 +45,12 @@ class MarkReadChatListProjectionTest {
         )
     }
 
+    /** An earlier mark-read that succeeds after a newer one started still folds its row once the newer one fails. */
     @Test
     fun deferredEarlierMarkReadSuccessStillFoldsAuthoritativeRow() {
         val m1 = "a".repeat(64)
         val m2 = "b".repeat(64)
         var lastReadMessageId: String? = m1
-        var persistedLastReadTimelineAt: ULong? = 50uL
         var currentChatRow = unreadChatRow(lastMessageId = m2)
         val folded = mutableListOf<ChatListRowFfi>()
 
@@ -66,13 +66,7 @@ class MarkReadChatListProjectionTest {
         lastReadMessageId = m2
         assertEquals(m1, previousBeforeB)
 
-        val authoritativeA = readChatRow(lastMessageId = m2, readThroughId = m1)
-        persistedLastReadTimelineAt =
-            foldMarkReadReturnedRow(
-                row = authoritativeA,
-                persistedLastReadTimelineAt = persistedLastReadTimelineAt,
-                applyChatListRow = ::applyFromMarkRead,
-            )
+        applyFromMarkRead(readChatRow(lastMessageId = m2, readThroughId = m1))
 
         // B fails: dedupe rolls back to M1; A's folded projection must remain.
         if (lastReadMessageId == m2) lastReadMessageId = previousBeforeB
@@ -81,60 +75,6 @@ class MarkReadChatListProjectionTest {
         assertEquals(1, folded.size)
         assertEquals(0uL, folded.single().unreadCount)
         assertEquals(m1, folded.single().lastReadMessageIdHex)
-        assertEquals(100uL, persistedLastReadTimelineAt)
-    }
-
-    @Test
-    fun outOfOrderMarkReadSuccessesKeepPersistedTimelineMonotonic() {
-        var persistedLastReadTimelineAt: ULong? = 50uL
-        var currentChatRow =
-            chatRow(
-                lastMessageId = "tail",
-                unreadCount = 0uL,
-                lastReadTimelineAt = 50uL,
-                lastReadMessageIdHex = "read-50",
-            )
-        val appliedRows = mutableListOf<ChatListRowFfi>()
-
-        fun applyFromMarkRead(row: ChatListRowFfi) {
-            appliedRows += row
-            mergeMarkReadChatListRow(currentChatRow, row)?.let { merged ->
-                currentChatRow = merged
-            }
-        }
-
-        val newerSuccess =
-            chatRow(
-                lastMessageId = "tail",
-                unreadCount = 0uL,
-                lastReadTimelineAt = 200uL,
-                lastReadMessageIdHex = "read-200",
-            )
-        persistedLastReadTimelineAt =
-            foldMarkReadReturnedRow(
-                row = newerSuccess,
-                persistedLastReadTimelineAt = persistedLastReadTimelineAt,
-                applyChatListRow = ::applyFromMarkRead,
-            )
-
-        val olderSuccess =
-            chatRow(
-                lastMessageId = "tail",
-                unreadCount = 3uL,
-                lastReadTimelineAt = 100uL,
-                lastReadMessageIdHex = "read-100",
-            )
-        persistedLastReadTimelineAt =
-            foldMarkReadReturnedRow(
-                row = olderSuccess,
-                persistedLastReadTimelineAt = persistedLastReadTimelineAt,
-                applyChatListRow = ::applyFromMarkRead,
-            )
-
-        assertEquals(2, appliedRows.size)
-        assertEquals(200uL, persistedLastReadTimelineAt)
-        assertEquals(200uL, currentChatRow.lastReadTimelineAt)
-        assertEquals("read-200", currentChatRow.lastReadMessageIdHex)
     }
 
     private fun unreadChatRow(lastMessageId: String) =

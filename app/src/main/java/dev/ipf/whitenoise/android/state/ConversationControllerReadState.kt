@@ -22,7 +22,7 @@ internal suspend fun ConversationController.initializeReadState(account: String)
  * Successful rows fold monotonically; after failures, only the latest remaining request restores display state.
  * A latest failure clears request dedupe for retry, and cancellation is rethrown. A null success acknowledges
  * this row instance until a new native row arrives. Already-confirmed reads do not restart retention deadlines.
- * Send-time deferral follows the confirmed cursor, never the optimistic one set while the native call is pending.
+ * Send-time deferral keeps the visit's opening cursor, so only the anchors written after success end it.
  */
 internal suspend fun ConversationController.submitVisibleReadUpTo(
     account: String,
@@ -30,8 +30,8 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
 ) {
     val consumeManualReminder = shouldConsumeManualUnreadReminder(account)
     if (trimmed == lastSubmittedReadMessageId && !consumeManualReminder) return
-    // The expiry cursor, not the native row: a native echo of a read whose call was cancelled is not yet anchored.
-    val readWasAlreadyConfirmed = trimmed == expiryReadMessageId
+    // Confirmed before this visit, not by a native echo of a read whose call was cancelled before anchoring.
+    val readWasAlreadyConfirmed = trimmed == visitStartReadMessageId
     val requestId = ++nextReadRequestId
     lastReadRequestId = requestId
     pendingReadRequestIds += requestId
@@ -65,8 +65,6 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
         val anchoredAtSeconds = (clockMillis() / 1_000L).toULong()
         anchorReadExpiryUpTo(trimmed, anchoredAtSeconds)
     }
-    // Only now are the newly read rows anchored, so deferral may end for them.
-    if (lastReadRequestId == requestId) expiryReadMessageId = lastReadMessageId
     runCatchingCancellable {
         appState.dismissConversationNotifications(account, group.groupIdHex)
     }.onFailure {
@@ -88,21 +86,21 @@ private fun ConversationController.confirmedReadMessageId(): String? =
     successfulReadWithoutRow?.takeIf { it.first === latestChatListRow }?.second
         ?: latestChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
 
-/** Folds MDK's read result into the matching list, or monotonically into this conversation if no list is bound. */
+/**
+ * Folds MDK's read result into the matching list, or monotonically into this conversation if no list is bound.
+ * Out-of-order successes are safe: the monotonic row merge rejects rows that are already superseded.
+ */
 private fun ConversationController.foldVisibleReadRow(
     accountRef: String,
     row: ChatListRowFfi,
 ) {
-    persistedLastReadTimelineAt =
-        foldMarkReadReturnedRow(row, persistedLastReadTimelineAt) { incoming ->
-            if (!appState.applyChatListRowFromMarkRead(accountRef, incoming)) {
-                val folded =
-                    latestChatListRow?.let { current ->
-                        reduceSubscriptionChatListRow(current, incoming, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
-                    } ?: incoming
-                applyAuthoritativeChatListRow(accountRef, folded)
-            }
-        }
+    if (!appState.applyChatListRowFromMarkRead(accountRef, row)) {
+        val folded =
+            latestChatListRow?.let { current ->
+                reduceSubscriptionChatListRow(current, row, ChatListUpdateTriggerFfi.UNREAD_CHANGED)
+            } ?: row
+        applyAuthoritativeChatListRow(accountRef, folded)
+    }
 }
 
 /** Retries an unconsumed native manual reminder only while this account's conversation is visibly owned. */

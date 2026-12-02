@@ -263,6 +263,34 @@ class DisappearingExpiryOrderControllerTest {
             }
         }
 
+    /** An older read succeeding after a newer read's echoed cancellation leaves the row between them deferred. */
+    @Test
+    fun olderReadAfterEchoedCancellationLeavesNewerRowDeferred() =
+        runBlocking {
+            val markedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            var calls = 0
+            withMarkReadController(
+                initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+                onRead = { mounted ->
+                    calls += 1
+                    if (calls == 1) {
+                        mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, markedRow)
+                        throw CancellationException("cancelled after the native commit")
+                    }
+                    markedRow
+                },
+            ) { mounted ->
+                runCatching { mounted.markReadUpTo(SECOND) }
+                mounted.markReadUpTo(FIRST)
+
+                assertEquals(2, calls)
+                assertEquals(NOW_SECONDS, mounted.readAnchoredAtSeconds[FIRST])
+                assertNull(mounted.readAnchoredAtSeconds[SECOND])
+                assertTrue(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
+                assertFalse(mounted.isRetainedRowGone(SECOND))
+            }
+        }
+
     /** Re-reading an already-confirmed cursor on reopen never anchors, so its retention deadline is not restarted. */
     @Test
     fun alreadyConfirmedReadNeverAnchorsDuringOrAfterTheNativeCall() =

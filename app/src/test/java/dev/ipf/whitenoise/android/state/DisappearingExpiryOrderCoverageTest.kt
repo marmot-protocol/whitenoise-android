@@ -87,34 +87,26 @@ class DisappearingExpiryOrderCoverageTest {
     }
 
     /**
-     * Send-time deferral reads the confirmed expiry cursor, never the optimistic `lastReadMessageId`, and the only
-     * write after construction follows the successful read's anchoring, so no newly read row is ever unprotected.
+     * Send-time deferral reads only the read cursor and timestamp captured when the visit opened, never the optimistic
+     * `lastReadMessageId` or a cursor moved by a read in flight, so only post-success read anchors end deferral.
      */
     @Test
-    fun deferralFollowsTheExpiryCursorWhichAdvancesOnlyAfterReadAnchoring() {
+    fun deferralReadsOnlyTheVisitStartReadCursor() {
         val sweep = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
-        val readBody =
-            appModuleSource(STATE_DIR + "ConversationControllerReadState.kt").functionBody("submitVisibleReadUpTo")
+        val controller = appModuleSource(STATE_DIR + "ConversationController.kt")
+        val localExpiryRow = sweep.functionBody("localExpiryRow")
 
         assertTrue(
-            "localExpiryRow must defer send-time expiry from expiryReadMessageId",
-            "lastReadMessageId = expiryReadMessageId" in sweep.functionBody("localExpiryRow"),
+            "localExpiryRow must defer send-time expiry from the visit-start cursor and timestamp",
+            "lastReadMessageId = visitStartReadMessageId" in localExpiryRow &&
+                "lastReadTimelineAt = visitStartReadTimelineAt" in localExpiryRow,
         )
-        val writes =
-            conversationControllerFiles().flatMap { file ->
-                file.readLines().filter { EXPIRY_CURSOR_WRITE.containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" }
-            }
-        assertEquals(
-            "expiryReadMessageId may only be written once, by submitVisibleReadUpTo",
-            1,
-            writes.size,
-        )
-        val writeIndex = EXPIRY_CURSOR_WRITE.find(readBody)?.range?.first ?: -1
-        assertTrue(
-            "submitVisibleReadUpTo must advance expiryReadMessageId only after anchoring and after the failure return",
-            writeIndex > readBody.indexOf("anchorReadExpiryUpTo(") &&
-                readBody.indexOf("anchorReadExpiryUpTo(") > readBody.indexOf("if (markReadFailure != null)"),
-        )
+        listOf("visitStartReadMessageId", "visitStartReadTimelineAt").forEach { name ->
+            assertTrue(
+                "$name must be an immutable value assigned only from the chat-list row at visit start",
+                Regex("""internal val $name: \S+ = initialChatListRow\?\.""").containsMatchIn(controller),
+            )
+        }
     }
 
     /** Controller files read `timelineOrder` only for membership and mutate it only through add/remove/clear. */
@@ -161,9 +153,6 @@ class DisappearingExpiryOrderCoverageTest {
 
     private companion object {
         const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state/"
-
-        /** An assignment to the confirmed expiry cursor, excluding its declaration. */
-        val EXPIRY_CURSOR_WRITE = Regex("""(?<!var )\bexpiryReadMessageId\s*=(?!=)""")
 
         /** A named argument forwarding a same-named `timelineOrder` parameter, not the controller list. */
         val NAMED_ARG_FORWARD = Regex("""\btimelineOrder\s*=\s*timelineOrder\b""")

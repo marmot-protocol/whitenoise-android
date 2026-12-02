@@ -993,21 +993,22 @@ class ConversationController(
     internal var lastSuccessfulReadRequestId = 0L
     internal var successfulReadWithoutRow: Pair<ChatListRowFfi?, String>? = null
 
-    // Persisted read watermark from the chat-list projection / mark-read FFI.
-    // Drives read-anchored disappearing-message deferral (#797).
-    internal var persistedLastReadTimelineAt: ULong? = initialChatListRow?.lastReadTimelineAt
-
     // Session display/read anchors for received rows and local optimistic
     // sends. They override send-time expiry only when the row also carries
     // its pinned retention duration; projected sends otherwise use MDK's
     // authoritative deadline.
     internal val readAnchoredAtSeconds = mutableMapOf<String, ULong>()
 
-    // Read cursor that ends send-time deferral. Unlike the optimistic
-    // lastReadMessageId it advances only after mark-read returns and its
-    // rows are anchored, so a pending or failed read never exposes a newly
-    // read row to its send-time deadline.
-    internal var expiryReadMessageId: String? = initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
+    // The native read cursor and its timestamp when this visit opened, the
+    // only inputs to send-time deferral (#797). They never move during the
+    // visit: rows read now are protected by their read anchors, which are
+    // written only after markTimelineMessageRead succeeds, so a pending,
+    // failed or cancelled read never ends deferral. Accepted costs: a row
+    // read this visit whose anchor was trimmed with the window stays visible
+    // when it loads again until it is viewed again, and a read on another
+    // device does not end deferral here until the chat is reopened.
+    internal val visitStartReadMessageId: String? = initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
+    internal val visitStartReadTimelineAt: ULong? = initialChatListRow?.lastReadTimelineAt
 
     val title: String
         get() = title()

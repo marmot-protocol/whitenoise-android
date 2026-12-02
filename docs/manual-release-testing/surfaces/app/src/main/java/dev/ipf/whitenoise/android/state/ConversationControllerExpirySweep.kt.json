@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "Disappearing-message send-time deferral follows the confirmed, anchored read cursor while a mark-read is pending or failed",
+        "surface": "Disappearing-message send-time deferral reads only the read cursor captured when the visit opened, so newly read rows are protected by their post-read anchors",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerExpirySweep.kt",
-        "anchor": "lastReadMessageId = expiryReadMessageId,",
+        "anchor": "lastReadMessageId = visitStartReadMessageId,",
         "test_ids": [
           "GRP-047"
         ]
