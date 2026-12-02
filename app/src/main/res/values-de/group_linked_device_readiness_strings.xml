@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">Deine verknüpften Geräte</string>
+    <string name="group_linked_devices_block_update">Ein Gerät braucht ein App-Update.</string>
+    <string name="group_linked_devices_block_rejoin">Ein Gerät muss diesem Chat erneut beitreten.</string>
+    <string name="group_linked_devices_block_limit">Dieses Konto hat zu viele verknüpfte Geräte in diesem Chat.</string>
+</resources>

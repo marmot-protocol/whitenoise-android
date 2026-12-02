@@ -4,13 +4,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesBlockFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
+import dev.ipf.whitenoise.android.ui.group.AccountDeviceBlockerLine
+import dev.ipf.whitenoise.android.ui.group.ChatInfoMemberCard
+import dev.ipf.whitenoise.android.ui.group.ChatInfoRowChevron
 import dev.ipf.whitenoise.android.ui.group.GroupAccountDevicesConfirmDialog
 import dev.ipf.whitenoise.android.ui.group.groupAccountDevicesRows
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -49,6 +58,45 @@ class GroupAccountDevicesScreenshotTest {
         rows(name, AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, dark = true, amoled = true, rtl = true)
     }
 
+    /** The account's own blocker wraps with the group status in AMOLED and large RTL text. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h700dp-mdpi")
+    fun ownBlockerAmoledRtlLargeFont() {
+        show(dark = true, amoled = true, rtl = true) {
+            SettingsGroup {
+                val readiness =
+                    AccountDevicesReadinessFfi(
+                        AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                        AccountDevicesBlockFfi.NEEDS_UPDATE,
+                        emptyList(),
+                    )
+                groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {})
+            }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_own_blocker_amoled_rtl.png")
+    }
+
+    /** A member's name, role and readiness reason stay readable at large text in the roster's row. */
+    @Test
+    @Config(qualifiers = "en-rUS-ldrtl-w320dp-h500dp-mdpi")
+    fun memberBlockerDarkRtlLargeFont() {
+        show(dark = true, amoled = false, rtl = true) {
+            ChatInfoMemberCard(index = 0, count = 1) {
+                PersonRow(
+                    segmented = false,
+                    title = "Bob",
+                    subtitle = stringResource(R.string.member),
+                    avatarSeed = "b".repeat(64),
+                    avatarUrl = null,
+                    trailing = { ChatInfoRowChevron() },
+                    secondaryContent = { AccountDeviceBlockerLine(AccountDevicesBlockFfi.DEVICE_LIMIT_EXCEEDED) },
+                )
+            }
+        }
+        compose.onNodeWithText("This account has too many linked devices in this chat.").assertExists()
+        compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_member_blocker_dark_rtl.png")
+    }
+
     /** The confirmation that says the change cannot be undone. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h700dp-mdpi")
@@ -65,7 +113,8 @@ class GroupAccountDevicesScreenshotTest {
         amoled: Boolean = false,
         rtl: Boolean = false,
     ) {
-        show(dark, amoled, rtl) { SettingsGroup { groupAccountDevicesRows(activation, enabled = true) {} } }
+        val readiness = AccountDevicesReadinessFfi(activation, null, emptyList())
+        show(dark, amoled, rtl) { SettingsGroup { groupAccountDevicesRows(readiness, enabled = true) {} } }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 

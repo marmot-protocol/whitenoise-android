@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">Vos appareils associés</string>
+    <string name="group_linked_devices_block_update">Un appareil doit mettre l’application à jour.</string>
+    <string name="group_linked_devices_block_rejoin">Un appareil doit rejoindre à nouveau cette discussion.</string>
+    <string name="group_linked_devices_block_limit">Ce compte a trop d’appareils associés dans cette discussion.</string>
+</resources>
