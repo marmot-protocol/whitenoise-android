@@ -4,71 +4,54 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The quiet-row rule and the subagent bar's summary. */
+/** The subagent bar's summary. */
 class AgentSubagentsTest {
     private val start = 1_000_000uL
-
-    /** A running row with no edit for 30 minutes reports the time of its last edit. */
-    @Test
-    fun quietAfterThirtyMinutesWithoutAnEdit() {
-        val task = task("t", AgentItemState.Running, updatedAt = start)
-        assertNull(task.quietSince(start + SUBAGENT_QUIET_SECONDS - 1uL))
-        assertEquals(start, task.quietSince(start + SUBAGENT_QUIET_SECONDS))
-    }
-
-    /** Waiting, finished, unknown-time and non-subagent rows are never quiet. */
-    @Test
-    fun onlyARunningSubagentWithAKnownTimeCanBeQuiet() {
-        val late = start + SUBAGENT_QUIET_SECONDS * 4uL
-        assertNull(task("w", AgentItemState.Waiting, updatedAt = start).quietSince(late))
-        assertNull(task("d", AgentItemState.Done, updatedAt = start).quietSince(late))
-        assertNull(task("u", AgentItemState.Running, updatedAt = 0uL).quietSince(late))
-        assertNull(task("b", AgentItemState.Running, updatedAt = start, kind = "background").quietSince(late))
-    }
 
     /** Running and waiting subagents count as running; the first waiting thread opens, else the first running one. */
     @Test
     fun barCountsOpenSubagentsAndOpensTheThreadThatNeedsYou() {
         val tasks =
             listOf(
-                task("a", AgentItemState.Running, updatedAt = start),
-                task("b", AgentItemState.Waiting, updatedAt = start),
-                task("c", AgentItemState.Done, updatedAt = start),
+                task("a", AgentItemState.Running),
+                task("b", AgentItemState.Waiting),
+                task("c", AgentItemState.Done),
             )
-        val withRequest = subagentBarState(tasks, listOf("b", "b"), start)
-        assertEquals(SubagentBarState(2, 2, "b", null, null), withRequest)
-        assertEquals("a", subagentBarState(tasks, emptyList(), start)?.openTaskId)
+        val withRequest = subagentBarState(tasks, listOf("b", "b"))
+        assertEquals(SubagentBarState(2, 1, "b", null), withRequest)
+        assertEquals("a", subagentBarState(tasks, emptyList())?.openTaskId)
     }
 
-    /** One running subagent names itself; the quietest running one sets the quiet time. */
+    /** A waiting thread whose task is not loaded still counts once as running and once as needing the viewer. */
     @Test
-    fun barNamesTheOnlySubagentAndReportsTheQuietestTime() {
-        val one = subagentBarState(listOf(task("a", AgentItemState.Running, updatedAt = start)), emptyList(), start)
+    fun barCountsEachWaitingThreadOnce() {
+        val tasks = listOf(task("a", AgentItemState.Running))
+        assertEquals(SubagentBarState(2, 1, "z", null), subagentBarState(tasks, listOf("z", "z")))
+    }
+
+    /** One running subagent names itself; several do not. */
+    @Test
+    fun barNamesOnlyASingleSubagent() {
+        val one = subagentBarState(listOf(task("a", AgentItemState.Running)), emptyList())
         assertEquals("Update the tests", one?.singleDescription)
-        val late = start + SUBAGENT_QUIET_SECONDS
         val two =
             subagentBarState(
-                listOf(
-                    task("a", AgentItemState.Running, updatedAt = start),
-                    task("b", AgentItemState.Running, updatedAt = start + 60uL),
-                ),
+                listOf(task("a", AgentItemState.Running), task("b", AgentItemState.Running)),
                 emptyList(),
-                late,
             )
-        assertEquals(start, two?.quietSince)
         assertNull(two?.singleDescription)
     }
 
     /** No open subagent and no waiting thread means no bar. */
     @Test
     fun noBarWithoutOpenSubagents() {
-        assertNull(subagentBarState(listOf(task("c", AgentItemState.Done, updatedAt = start)), emptyList(), start))
+        assertNull(subagentBarState(listOf(task("c", AgentItemState.Done)), emptyList()))
     }
 
     private fun task(
         id: String,
         state: AgentItemState,
-        updatedAt: ULong,
+        @Suppress("UNUSED_PARAMETER") updatedAt: ULong = 0uL,
         kind: String = "subagent",
     ) = AgentItem(
         rowId = id,
@@ -81,6 +64,5 @@ class AgentSubagentsTest {
         session = "s",
         turn = null,
         body = AgentItemBody.Task("Update the tests", kind),
-        updatedAt = updatedAt,
     )
 }

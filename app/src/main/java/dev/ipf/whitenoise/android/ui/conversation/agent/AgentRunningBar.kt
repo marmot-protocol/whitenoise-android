@@ -179,7 +179,8 @@ internal fun AgentRunningBar(
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
     val ownWaiting = waiting.filterNot { it.rowId in subagents.waitingRowIds }
     val subagentState = subagents.state
-    if ((ownWaiting.isEmpty() || !canSend) && !named && subagentState == null) return
+    val idle = (ownWaiting.isEmpty() || !canSend) && !named
+    if (idle && subagentState == null) return
     val account = controller.conversationAccountRef
     val needsYou =
         ownWaiting.firstOrNull()?.takeIf { canSend }?.let { first ->
@@ -253,20 +254,16 @@ internal fun AgentRunningBarContent(
     }
 }
 
-/** "2 subagents running · 1 needs you" with the quiet note, opening the thread that holds a waiting request. */
+/** "2 subagents running · 1 needs you", opening the thread that holds a waiting request. */
 @Composable
 private fun AgentSubagentRow(
     state: SubagentBarState,
     onOpen: () -> Unit,
 ) {
-    val subtitle =
-        listOfNotNull(state.singleDescription, state.quietSince?.let { subagentQuietText(it) })
-            .joinToString(" · ")
-            .takeIf { it.isNotEmpty() }
     AgentNeedsYouRow(
         title = subagentBarTitle(state),
-        subtitle = subtitle,
-        description = stringResource(R.string.agent_subagents_review_description),
+        subtitle = state.singleDescription,
+        description = stringResource(R.string.agent_subagents_review_description).takeIf { state.needsYou > 0 },
         onReview = onOpen,
         reviewLabel =
             stringResource(if (state.needsYou > 0) R.string.agent_needs_you_review else R.string.agent_thread_open),
@@ -279,7 +276,7 @@ private fun AgentSubagentRow(
 private fun AgentNeedsYouRow(
     title: String,
     subtitle: String?,
-    description: String,
+    description: String?,
     onReview: () -> Unit,
     reviewLabel: String = stringResource(R.string.agent_needs_you_review),
     tag: String = AGENT_NEEDS_YOU_TAG,
@@ -301,14 +298,14 @@ private fun AgentNeedsYouRow(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 subtitle?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -317,7 +314,7 @@ private fun AgentNeedsYouRow(
                 label = reviewLabel,
                 primary = true,
                 enabled = true,
-                modifier = Modifier.semantics { contentDescription = description },
+                modifier = if (description == null) Modifier else Modifier.semantics { contentDescription = description },
                 onClick = onReview,
             )
         }

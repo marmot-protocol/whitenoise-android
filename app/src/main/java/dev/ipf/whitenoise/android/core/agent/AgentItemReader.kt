@@ -56,7 +56,6 @@ internal object AgentItemReader {
                 firstEventMissing = projected.agentItemFirstEventMissing,
                 harness = item.harness,
                 timelineAt = projected.timelineAt,
-                updatedAt = projected.edit?.editedAt ?: projected.timelineAt,
             )
         }
     }

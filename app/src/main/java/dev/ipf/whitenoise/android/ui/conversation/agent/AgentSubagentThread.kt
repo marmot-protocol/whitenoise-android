@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,7 +22,6 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
 import dev.ipf.whitenoise.android.core.agent.isSubagentTask
-import dev.ipf.whitenoise.android.core.agent.quietSince
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -57,7 +55,7 @@ internal fun rememberSubagentThreadTask(
             read
                 ?.let { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
                 ?.takeIf { it.isSubagentTask() }
-    }.value
+    }.value?.takeIf { it.rowId == taskId }
 
 /** The task's title and state with its Stop, above the thread's rows. */
 @Composable
@@ -75,22 +73,19 @@ internal fun AgentSubagentThreadHeader(
             status = requests.status,
             onSend = requests::send,
         )
-    Column(Modifier.fillMaxWidth().testTag(AGENT_SUBAGENT_HEADER_TAG)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.Section),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-        ) {
-            Text(
-                text = agentActivitySubject(task).ifBlank { agentActivityTitle(task) },
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (task.isOpenSubagentTask() && actions.enabled) AgentStopButton(actions)
-        }
-        AgentSubagentQuietNote(task, Modifier.padding(horizontal = WhiteNoiseSpacing.Section))
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.Section).testTag(AGENT_SUBAGENT_HEADER_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        Text(
+            text = agentActivitySubject(task).ifBlank { agentActivityTitle(task) },
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (task.isOpenSubagentTask() && actions.enabled) AgentStopButton(actions)
     }
 }
 
@@ -109,22 +104,5 @@ internal fun AgentSubagentThreadNote(modifier: Modifier = Modifier) {
     )
 }
 
-/** "no news since 14:02" under a running subagent that has been quiet for 30 minutes, nothing otherwise. */
-@Composable
-internal fun AgentSubagentQuietNote(
-    item: AgentItem,
-    modifier: Modifier = Modifier,
-    nowSeconds: ULong = System.currentTimeMillis().div(1000).toULong(),
-) {
-    val since = item.quietSince(nowSeconds) ?: return
-    Text(
-        text = subagentQuietText(since),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = Dimens.spaceXs).testTag(AGENT_SUBAGENT_QUIET_TAG),
-    )
-}
-
 internal const val AGENT_SUBAGENT_HEADER_TAG = "agent.subagent.header"
 internal const val AGENT_SUBAGENT_NOTE_TAG = "agent.subagent.note"
-internal const val AGENT_SUBAGENT_QUIET_TAG = "agent.subagent.quiet"

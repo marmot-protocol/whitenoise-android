@@ -93,7 +93,6 @@ internal fun AgentActivityLine(
             AgentActivityTrailing(item, expandable, expanded)
             if (actions != null && actions.enabled && item.isOpenSubagentTask()) AgentStopButton(actions)
         }
-        AgentSubagentQuietNote(item)
         if (expanded) {
             // Details start under the title: the line inset, its icon and the gap after it.
             AgentActivityDetails(

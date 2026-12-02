@@ -8,15 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentBar.kt",
         "anchor": "R.string.agent_subagents_bar_joined",
         "test_ids": [
-          "CON-089"
-        ]
-      },
-      {
-        "surface": "R.string.agent_subagents_quiet",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentBar.kt",
-        "anchor": "R.string.agent_subagents_quiet",
-        "test_ids": [
-          "CON-089"
+          "CON-090"
         ]
       }
     ]

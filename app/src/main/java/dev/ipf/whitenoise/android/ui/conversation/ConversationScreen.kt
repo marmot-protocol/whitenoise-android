@@ -2890,8 +2890,6 @@ internal fun ConversationScreen(
                 override fun toggleReadAloud(on: Boolean?) = toggleHeaderReadAloud(on)
 
                 override fun reviewAgentItem(messageId: String) = messageNavigator.scrollToSearchMatch(messageId)
-
-                override fun openAgentThread(taskId: String) = agentActivity.showThread(taskId)
             },
         )
     val batch =

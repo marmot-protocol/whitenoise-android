@@ -2,13 +2,9 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
@@ -20,11 +16,6 @@ import dev.ipf.whitenoise.android.core.agent.subagentBarState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
-import kotlinx.coroutines.delay
-import java.util.Date
-
-/** How often a running row is re-checked against the 30 minute quiet rule. */
-private const val QUIET_RECHECK_MILLIS = 60_000L
 
 /** The subagent half of the running bar: its summary and which waiting requests it took over from the Review row. */
 @Immutable
@@ -40,8 +31,7 @@ internal data class SubagentBar(
 
 /**
  * Reads the open subagent tasks from the loaded timeline (a bounded window, nested subagents included) and splits the
- * answerable [waiting] requests into those that live in a subagent thread and the rest. Re-reads once a minute so a row
- * that goes quiet is noticed without a new event.
+ * answerable [waiting] requests into those that live in a subagent thread and the rest.
  */
 @Composable
 internal fun rememberSubagentBar(
@@ -51,15 +41,9 @@ internal fun rememberSubagentBar(
     val timeline = controller.timeline
     val tasks = remember(timeline) { timeline.subagentTasks() }
     val waitingTasks = remember(timeline, waiting) { timeline.subagentWaiting(waiting) }
-    val nowSeconds by produceState(System.currentTimeMillis() / 1000, tasks) {
-        while (true) {
-            value = System.currentTimeMillis() / 1000
-            delay(QUIET_RECHECK_MILLIS)
-        }
-    }
-    return remember(tasks, waitingTasks, nowSeconds) {
+    return remember(tasks, waitingTasks) {
         SubagentBar(
-            subagentBarState(tasks, waitingTasks.map { it.second }, nowSeconds.toULong()),
+            subagentBarState(tasks, waitingTasks.map { it.second }),
             waitingTasks.mapTo(HashSet()) { it.first },
         )
     }
@@ -89,12 +73,4 @@ internal fun subagentBarTitle(state: SubagentBarState): String {
     if (state.needsYou == 0) return running
     val needs = pluralStringResource(R.plurals.agent_subagents_need_you, state.needsYou, state.needsYou)
     return stringResource(R.string.agent_subagents_bar_joined, running, needs)
-}
-
-/** "no news since 14:02" in the viewer's time format. */
-@Composable
-internal fun subagentQuietText(sinceSeconds: ULong): String {
-    val context = LocalContext.current
-    val time = DateFormat.getTimeFormat(context).format(Date(sinceSeconds.toLong() * 1000))
-    return stringResource(R.string.agent_subagents_quiet, time)
 }

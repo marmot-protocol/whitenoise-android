@@ -6,8 +6,6 @@
     <plurals name="agent_subagents_need_you">
         <item quantity="other">%1$d 个需要你</item>
     </plurals>
-    <string name="agent_subagents_bar_joined">%1$s · %2$s</string>
-    <string name="agent_subagents_quiet">自 %1$s 起无动态</string>
     <string name="agent_subagents_thread_note">子代理不接收私信。请在主聊天中发送消息。</string>
     <string name="agent_subagents_review_description">查看子代理的请求</string>
 </resources>
