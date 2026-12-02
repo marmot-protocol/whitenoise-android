@@ -2,11 +2,13 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,10 +41,12 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.flow.first
 
 private const val FOLDER_HEADER_SCROLLED_THRESHOLD = 0.01f
 private val FOLDER_MANAGER_ICON_SIZE = 18.dp
 private const val FOLDER_PILL_MAX_VISIBLE_COUNT = 99
+private const val ALL_CHATS_ITEM_KEY = "scope:all"
 
 /** Native folder order/rules/counts remain input facts; this row only presents and reveals the selected destination. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,16 +80,11 @@ internal fun ChatFolderPills(
                 chips.indexOfFirst { it.folderId == selectedFolderId } + if (showRoot) 1 else 0
             }
         ).coerceAtLeast(0)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
-    LaunchedEffect(selectedIndex, showRoot, chips.map { it.folderId }) {
-        val layout = listState.layoutInfo
-        val selected = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
-        if (selected == null ||
-            selected.offset < layout.viewportStartOffset ||
-            selected.offset + selected.size > layout.viewportEndOffset
-        ) {
-            listState.scrollToItem(selectedIndex)
-        }
+    val listState = rememberLazyListState()
+    val folderIds = chips.map { it.folderId }
+    val selectedKey = folderIds.getOrNull(selectedIndex - if (showRoot) 1 else 0) ?: ALL_CHATS_ITEM_KEY
+    LaunchedEffect(selectedIndex, selectedKey, showRoot, folderIds) {
+        listState.revealFolder(selectedIndex, selectedKey)
     }
     LazyRow(
         state = listState,
@@ -94,7 +94,7 @@ internal fun ChatFolderPills(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showRoot) {
-            item(key = "scope:all") {
+            item(key = ALL_CHATS_ITEM_KEY) {
                 ChatFolderPill(
                     stringResource(R.string.folder_all_chats),
                     selectedFolderId == null,
@@ -148,6 +148,32 @@ internal fun ChatFolderPills(
             }
         }
     }
+}
+
+/** Keeps a visible selection in place and reveals later folders at the trailing edge. */
+private suspend fun LazyListState.revealFolder(
+    index: Int,
+    key: String,
+) {
+    var layout = snapshotFlow { layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+    var folder = layout.visibleItemsInfo.firstOrNull { it.index == index && it.key == key }
+    val revealAtEnd = folder == null && index >= layout.visibleItemsInfo.first().index
+    if (folder == null) {
+        // A lazy row needs to measure the offscreen pill before its width is available.
+        scrollToItem(index)
+        layout = layoutInfo
+        folder = layout.visibleItemsInfo.firstOrNull { it.index == index && it.key == key } ?: return
+    }
+
+    val leadingOffset = folder.offset - layout.viewportStartOffset
+    val trailingOverflow = folder.offset + folder.size - layout.viewportEndOffset
+    val delta =
+        when {
+            leadingOffset < 0 -> leadingOffset
+            trailingOverflow > 0 || revealAtEnd -> minOf(leadingOffset, trailingOverflow)
+            else -> 0
+        }
+    if (delta != 0) scrollBy(delta.toFloat())
 }
 
 /**
