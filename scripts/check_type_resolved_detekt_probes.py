@@ -2,9 +2,11 @@
 """Prove the type-resolved detekt task still reports each coroutine and resource rule.
 
 Runs :app:detektDevZapstoreDebug with the probe sources in config/detekt/type-resolved-probes and requires the
-task to fail with exactly one finding per rule in the probe file and none anywhere else. A task that stops resolving
-types reports nothing and passes, so this check is what keeps that failure visible in CI.
+task to fail with exactly one finding per rule in the probe file, none anywhere else, and no analysis errors. A task
+that stops resolving types reports nothing and passes, and one that resolves only part of the app still fires on the
+probes, so both are checked here to keep either failure visible in CI.
 """
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -14,6 +16,12 @@ ROOT = Path(__file__).resolve().parent.parent
 REPORT = ROOT / "app/build/reports/detekt/devZapstoreDebug.xml"
 PROBE = "config/detekt/type-resolved-probes/TypeResolvedDetektProbes.kt"
 RULES = {"SuspendFunSwallowedCancellation", "SuspendFunInFinallySection", "MissingUseCall"}
+ANALYSIS_ERRORS = re.compile(r"There were (\d+) compiler errors found during analysis")
+
+
+def analysis_errors(output: str) -> int:
+    """Return how many compiler errors detekt reported while resolving types, zero when it reported none."""
+    return sum(int(count) for count in ANALYSIS_ERRORS.findall(output))
 
 
 def findings(report: Path) -> list[tuple[str, str]]:
@@ -42,7 +50,13 @@ def main() -> int:
     """Run the probe build and report whether the gate still fires."""
     REPORT.unlink(missing_ok=True)
     command = ["./gradlew", ":app:detektDevZapstoreDebug", "-PtypeResolvedDetektProbes", *sys.argv[1:]]
-    result = subprocess.run(command, cwd=ROOT, check=False)
+    result = subprocess.run(command, cwd=ROOT, check=False, capture_output=True, text=True)
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    errors = analysis_errors(result.stdout + result.stderr)
+    if errors:
+        print(f"type-resolved detekt hit {errors} analysis errors, so parts of the app went unchecked", file=sys.stderr)
+        return 1
     if result.returncode == 0:
         print("type-resolved detekt passed with probe violations present", file=sys.stderr)
         return 1

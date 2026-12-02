@@ -80,31 +80,6 @@ class AccountWipeMemberMuteRetentionTest {
 
     @Volatile private var heldAccountRead: HeldAccountRead? = null
 
-    /** Stops the next account read inside the runtime, once it is [reached], until the test supplies its [listing]. */
-    private class HeldAccountRead {
-        val reached = CompletableDeferred<Unit>()
-        val listing = CompletableFuture<List<AccountSummaryFfi>>()
-    }
-
-    /** Builds a locally signing account summary whose id is derived from the label hash. */
-    private fun localAccount(
-        label: String,
-        signedOut: Boolean = false,
-    ) = AccountSummaryFfi(
-        label = label,
-        accountIdHex =
-            label
-                .hashCode()
-                .toUInt()
-                .toString(16)
-                .padStart(8, '0'),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = signedOut,
-        running = !signedOut,
-        unlinked = false,
-    )
-
     /** The accounts MDK lists while the unlinked copy is still on this device. */
     private fun unlinkedListing(): List<AccountSummaryFfi> {
         val unlinked = localAccount(WIPED_ACCOUNT).copy(unlinked = savedUnlinked)
@@ -528,6 +503,23 @@ class AccountWipeMemberMuteRetentionTest {
             }
         }
 
+    /** An unlink the listener accepted is cleaned up even when the listener stops before its queued notice runs. */
+    @Test
+    fun unlinkCleanupSurvivesAListenerCancelledBeforeItsNoticeRuns() =
+        runBlocking {
+            savedUnlinked = true
+            val shortcut = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
+            val card = postMessageCard(context, WIPED_ACCOUNT)
+            val state = appState(active = SURVIVING_ACCOUNT)
+            val listener = Job()
+            val scope = CoroutineScope(listener)
+
+            state.presentEventNotices(MarmotEventFfi.DeviceUnlinked("id", WIPED_ACCOUNT), marmot, scope, scope)
+            listener.cancel()
+
+            awaitUnlinkCleanup(context, shortcut, card)
+        }
+
     /** An account listed as linked again when the handler reads it was signed in again; its shortcuts stay. */
     @Test
     fun unlinkKeepsTheShortcutsOfAnAccountSignedInAgain() =
@@ -843,3 +835,28 @@ private suspend fun awaitUnlinkCleanup(
 
 private const val UNLINK_CLEANUP_TIMEOUT_MS = 10_000L
 private const val UNLINK_CLEANUP_POLL_MS = 10L
+
+/** Stops the next account read inside the runtime, once it is [reached], until the test supplies its [listing]. */
+private class HeldAccountRead {
+    val reached = CompletableDeferred<Unit>()
+    val listing = CompletableFuture<List<AccountSummaryFfi>>()
+}
+
+/** Builds a locally signing account summary whose id is derived from the label hash. */
+private fun localAccount(
+    label: String,
+    signedOut: Boolean = false,
+) = AccountSummaryFfi(
+    label = label,
+    accountIdHex =
+        label
+            .hashCode()
+            .toUInt()
+            .toString(16)
+            .padStart(8, '0'),
+    localSigning = true,
+    externalSigning = false,
+    signedOut = signedOut,
+    running = !signedOut,
+    unlinked = false,
+)

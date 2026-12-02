@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.NoPointer
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -40,9 +41,10 @@ class NativeAttachmentHistoryOwnershipTest {
 
                 val scan =
                     launch(start = CoroutineStart.UNDISPATCHED) {
+                        // Set before the first native read can run on IO, which may cancel it at once.
+                        native.caller = coroutineContext.job
                         state.findNativeAttachment(AttachmentTransferRequest("account", GROUP, MESSAGE, 0))
                     }
-                native.caller = scan
                 withTimeout(TIMEOUT_MS) { scan.join() }
 
                 assertTrue("$cancelAt: the scan must end cancelled", scan.isCancelled)
