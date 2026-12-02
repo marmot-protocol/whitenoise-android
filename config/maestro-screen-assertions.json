@@ -4563,6 +4563,59 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+      "symbol": "EraseAllAppDataSheet",
+      "bindings": [
+        {
+          "case": "nested-erase-all-app-data-cancel",
+          "selector": {
+            "text": "Permanently removes White Noise's data from this device, for every account on it."
+          },
+          "scope": "Explanation sheet opened from Data & storage and closed with Back; no confirmation, wipe or data clear runs.",
+          "entry_assertion": {
+            "text": "Permanently removes White Noise's data from this device, for every account on it."
+          },
+          "opened_by": {
+            "id": "settings.erase_all_app_data"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+      "symbol": "EraseAllCleanupSheet",
+      "bindings": [
+        {
+          "case": "presentation-extra-erase-all-cleanup-finish",
+          "selector": {
+            "text": "Accounts erased with issues"
+          },
+          "scope": "erase-all cleanup result names the erased account and its failed stage; Finish erasing dispatches without a wipe or data clear.",
+          "entry_assertion": {
+            "text": "Accounts erased with issues"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+      "symbol": "EraseAllKeptAccountsSheet",
+      "bindings": [
+        {
+          "case": "presentation-extra-erase-all-kept-retry",
+          "selector": {
+            "text": "1 account was not erased"
+          },
+          "scope": "erase-all kept-account result names the account still on this device; Retry dispatches without a wipe.",
+          "entry_assertion": {
+            "text": "1 account was not erased"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FullSpectrumColorPicker.kt",
       "symbol": "FullSpectrumColorPicker",
       "bindings": [

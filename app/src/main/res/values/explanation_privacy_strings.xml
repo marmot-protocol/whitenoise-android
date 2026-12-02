@@ -66,4 +66,5 @@
     <string name="explanation_privacy_profile_system">Opens Android\'s settings for notifications from this person, where you can set a custom sound and behavior. Custom settings apply across conversations for this account.</string>
     <string name="explanation_privacy_profile_vibration">Chooses the vibration pattern for notifications from this person.</string>
     <string name="explanation_privacy_storage_attachment_open">Opens this attachment so you can check it before removing it. The check mark, or holding the row, selects it to remove with others. Nothing is removed until you choose Remove.</string>
+    <string name="explanation_privacy_erase_all_app_data">Deletes every account on this device with its chats, media and keys, removes their invitation keys from relays, then clears White Noise\'s settings, notifications and shortcuts. You confirm by typing a word, and when device authentication is required you also unlock first. White Noise opens to the welcome screen next time.</string>
 </resources>

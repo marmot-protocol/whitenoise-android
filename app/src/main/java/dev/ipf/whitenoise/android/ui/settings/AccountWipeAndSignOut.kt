@@ -160,32 +160,37 @@ private fun launchAccountWipe(
 }
 
 /**
- * Stateless typed confirmation; the account screen retains input and the destructive mutation scope.
- * Its title scrolls with the body (see [ProfileKeyWipeConfirmationBody]) so only the actions stay fixed.
+ * Stateless typed confirmation; the caller retains input and the destructive mutation scope. Sign Out & Wipe uses
+ * the defaults, and Erase all app data passes its own wording, keyword and button. Its title scrolls with the body
+ * (see [ProfileKeyWipeConfirmationBody]) so only the actions stay fixed.
  */
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ProfileKeyWipeConfirmationDialog(
     input: String,
     onInputChange: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    title: String = stringResource(R.string.sign_out_and_wipe_confirm_title),
+    body: String = stringResource(R.string.sign_out_and_wipe_confirm_body),
+    confirmKeyword: String = stringResource(R.string.sign_out_and_wipe_confirm_keyword),
+    confirmLabel: String = stringResource(R.string.wipe),
+    confirmTag: String = "profile_keys.wipe_confirm",
 ) {
-    val confirmKeyword = stringResource(R.string.sign_out_and_wipe_confirm_keyword)
     val wipeConfirmed = input.trim().equals(confirmKeyword, ignoreCase = true)
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(decorFitsSystemWindows = false),
         modifier = Modifier.systemBarsPadding().imePadding(),
-        text = { ProfileKeyWipeConfirmationBody(confirmKeyword, input, onInputChange) },
+        text = { ProfileKeyWipeConfirmationBody(title, body, confirmKeyword, input, onInputChange) },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
                 enabled = wipeConfirmed,
-                modifier = Modifier.testTag("profile_keys.wipe_confirm"),
+                modifier = Modifier.testTag(confirmTag),
             ) {
                 ProfileKeyActionLabel(
-                    stringResource(R.string.wipe),
+                    confirmLabel,
                     R.drawable.ic_delete,
                     color =
                         if (wipeConfirmed) {
@@ -207,7 +212,7 @@ internal fun ProfileKeyWipeConfirmationDialog(
 }
 
 /**
- * The wipe confirmation's scrolling body: title, explanation, keyword instruction and the [confirmKeyword] field.
+ * The wipe confirmation's scrolling body: [title], [body], keyword instruction and the [confirmKeyword] field.
  *
  * The title scrolls here instead of sitting in the dialog's fixed title slot. At 200% text on a narrow phone the
  * icon-bearing actions stack onto two rows, and with the keyboard open a fixed title would leave this body shorter
@@ -217,6 +222,8 @@ internal fun ProfileKeyWipeConfirmationDialog(
 @Suppress("FunctionNaming")
 @Composable
 private fun ProfileKeyWipeConfirmationBody(
+    title: String,
+    body: String,
     confirmKeyword: String,
     input: String,
     onInputChange: (String) -> Unit,
@@ -226,12 +233,12 @@ private fun ProfileKeyWipeConfirmationBody(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
-            stringResource(R.string.sign_out_and_wipe_confirm_title),
+            title,
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Text(stringResource(R.string.sign_out_and_wipe_confirm_body))
+        Text(body)
         Text(
             stringResource(R.string.sign_out_and_wipe_confirm_instruction, confirmKeyword),
             style = MaterialTheme.typography.bodyMedium,
@@ -443,7 +450,7 @@ private fun SignOutAndWipeSheet(
 }
 
 @Composable
-private fun WipeBullet(text: String) {
+internal fun WipeBullet(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("\u2022", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)

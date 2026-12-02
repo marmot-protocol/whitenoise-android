@@ -35,7 +35,7 @@ internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
 /**
  * Privacy & Security: device protection switches, the auto-lock choice once device authentication is on, and the
  * Diagnostics & Improvements link with a truthful one-word summary. Screen security stays one combined control
- * because the app owns one secure-window flag (D05); there is no erase-everything backend, so that section is absent.
+ * because the app owns one secure-window flag (D05).
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable

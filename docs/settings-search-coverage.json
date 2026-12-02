@@ -417,6 +417,10 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt": {
       "controls": [
         {
+          "declaration": "\"erase_all_app_data\"",
+          "represented_by": "Data.erase_all_app_data"
+        },
+        {
           "declaration": "\"history_backups\"",
           "represented_by": "home.HistoryBackups"
         },

@@ -94,11 +94,10 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeFirstUsefulSurface
 import dev.ipf.whitenoise.android.ui.onboarding.ForegroundProfileSignUp
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupScreen
+import dev.ipf.whitenoise.android.ui.settings.AccountWipeChrome
 import dev.ipf.whitenoise.android.ui.settings.DictationProviderChooser
 import dev.ipf.whitenoise.android.ui.settings.LocalKeyFileExportLauncher
 import dev.ipf.whitenoise.android.ui.settings.StartupUsageDiagnosticsPrompt
-import dev.ipf.whitenoise.android.ui.settings.WipeOutcomeSheet
-import dev.ipf.whitenoise.android.ui.settings.WipeProgressSheet
 import dev.ipf.whitenoise.android.ui.settings.rememberKeyFileExport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
@@ -730,15 +729,8 @@ internal fun WhiteNoiseApp(
                                     }
                             }
                         }
-                        // Sign Out & Wipe chrome (#350) lives above the phase
-                        // router but below the lock privacy boundary.
-                        if (appState.wipeInProgress) WipeProgressSheet()
-                        appState.pendingWipeReport?.let { report ->
-                            WipeOutcomeSheet(
-                                report = report,
-                                onDismiss = { appState.pendingWipeReport = null },
-                            )
-                        }
+                        // Sign Out & Wipe (#350) and Erase all app data chrome.
+                        AccountWipeChrome(appState)
                     }
                 }
             }

@@ -66,4 +66,5 @@
     <string name="explanation_privacy_profile_system">Avaa Androidin asetukset tämän henkilön ilmoituksille. Niissä voit määrittää mukautetun äänen ja toiminnan. Mukautetut asetukset koskevat tämän tilin kaikkia keskusteluja.</string>
     <string name="explanation_privacy_profile_vibration">Valitsee tämän henkilön ilmoitusten värinäkuvion.</string>
     <string name="explanation_privacy_storage_attachment_open">Avaa tämän liitteen, jotta voit tarkistaa sen ennen poistamista. Valintamerkki tai rivin pitkä painallus valitsee sen poistettavaksi muiden kanssa. Mitään ei poisteta ennen kuin valitset Poista.</string>
+    <string name="explanation_privacy_erase_all_app_data">Poistaa kaikki tämän laitteen tilit keskusteluineen, medioineen ja avaimineen, poistaa niiden kutsuavaimet releistä ja tyhjentää sitten White Noisen asetukset, ilmoitukset ja pikakuvakkeet. Vahvistat kirjoittamalla sanan, ja jos laitteen tunnistautuminen vaaditaan, avaat lukituksen ensin. Seuraavalla kerralla White Noise avautuu tervetulonäkymään.</string>
 </resources>

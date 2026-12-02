@@ -1,0 +1,155 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "EraseAllAppDataChrome",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllAppDataChrome(",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "EraseAllKeptAccountsSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllKeptAccountsSheet(",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "EraseAllCleanupSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllCleanupSheet(",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "EraseAllOutcomeContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseAllOutcomeContent(",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "ErasedAccountReport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun ErasedAccountReport(",
+        "test_ids": [
+          "SET-096"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "button:erase_all_app_data.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "ERASE_ALL_APP_DATA_RETRY_TAG = \"erase_all_app_data.retry\"",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "button:erase_all_app_data.finish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "ERASE_ALL_APP_DATA_FINISH_TAG = \"erase_all_app_data.finish\"",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "Erase resumes after process death at onboarding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "resumeEraseAllAppData(appState, onlyWhenIdle = true)",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_account_kept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_account_kept",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_finish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_finish",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_issues_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_issues_body",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_issues_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_issues_title",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_kept_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_kept_body",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:erase_all_app_data_unconfirmed_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.erase_all_app_data_unconfirmed_title",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:toast_wipe_outcome_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.toast_wipe_outcome_unconfirmed",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "string:wipe_report_other_devices_not_reached",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "R.string.wipe_report_other_devices_not_reached",
+        "test_ids": [
+          "SET-096"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
