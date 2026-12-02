@@ -7,9 +7,8 @@ import dev.davidv.translator.TranslationError
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Catalog initialization stays on the verified binding and within the caller's overall deadline. Before
- * either submission, the pair must be one that [engineVersion]'s own bundled catalog lists, because the
- * engine replaces an unresolved code with its default instead of failing.
+ * Check the selected direction against the known catalog for [engineVersion] before sending text. The
+ * legacy readiness probe stays on the verified binding and shares the request's deadline.
  */
 @Suppress("LongParameterList") // The engine version travels with the request it gates, not with the binding.
 internal suspend fun translateOnBoundTranslator(
@@ -36,6 +35,7 @@ internal suspend fun translateOnBoundTranslator(
     }
 }
 
+/** Wait for the legacy service to finish loading its catalog before submitting message text. */
 private suspend fun awaitLegacyCatalog(
     service: ITranslationService,
     prepareSubmission: suspend (CompletableDeferred<String>) -> Unit,

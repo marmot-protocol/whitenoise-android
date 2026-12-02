@@ -4,7 +4,7 @@ Owner direction (2026-10-13): compatible publisher releases remain usable with a
 
 The warning is visible before the manual Translate action and beside global/chat automatic controls. Automatic translation starts Off. Earlier preview automatic opt-ins reset once before a renewed choice; language targets and Off preferences survive. White Noise stores no message payload in these platform preferences and keeps its own translation results transient. Missing/incompatible providers are scoped translation failures, not app bootstrap locks.
 
-[The upstream logging fix](https://github.com/DavidVentura/offline-translator/pull/350) remains open. Future release review should inspect signed artifact/source/logging behavior and verify language, model, cancellation and callback compatibility before changing the supported-version policy.
+[The upstream logging fix](https://github.com/DavidVentura/offline-translator/pull/350) tracks the provider behavior. The warning applies to every compatible release.
 
 # Offline Translator Binder contract
 
@@ -17,11 +17,11 @@ These declarations retain GPL-3.0-only attribution; the license is retained at
 
 The adapter pins the documented publisher certificate SHA-256
 `2b3806e745d809018a51be58d0635ffc74cc9733439407ab1ed0424a4db3e1fb`
-and versions 0.8.3 through 0.8.7. The adapter resolves an exported enabled service within
+and accepts stable versions 0.8.3 and later by numeric version. The adapter resolves an exported, enabled service within
 `dev.davidv.translator`, and binds the explicit component with action
-`dev.davidv.translator.ITranslationService`. Package updates invalidate active
-conversation requests. Future publisher/version compatibility needs fresh
-contract and signer verification. The declarations, service implementation and
+`dev.davidv.translator.ITranslationService`. The bound service must expose the same Binder descriptor.
+Package updates invalidate active conversation requests. Newer releases need to preserve the Binder
+contract and the known language directions. The declarations, service implementation and
 manifest are unchanged between the pinned 0.8.3 source and releases
 [0.8.4](https://github.com/DavidVentura/offline-translator/tree/403fa10370bd65d01659b6c9c7ecf6e5b3e98983) and
 [0.8.5](https://github.com/DavidVentura/offline-translator/tree/bc7cf607450d18ff44c95233c1605f90b6beb078).
@@ -38,7 +38,8 @@ the verified 0.8.3 artifact and exercises the real certificate pin.
 Open engine launches the installed package's launcher independently of service
 compatibility, without message text or language extras. An absent launcher uses
 the installation link. Opening the app does not grant it translation trust;
-every submission still passes signer, reviewed-version and explicit-service checks.
+every submission still passes signer, minimum-version and explicit-service checks.
+The GitHub install link points to a verified release separately from this version policy.
 
 The 0.8.3–0.8.5 service looks up explicit languages before awaiting its asynchronous
 catalog initialization. An unresolved target silently becomes the engine's default.
@@ -48,17 +49,16 @@ language-availability wait, so the subsequent message request resolves the selec
 source and target against the loaded catalog. The empty result or expected detection
 failure is discarded; other failures stop the request before message text is sent.
 Both submissions revalidate the package identity and share the overall deadline.
-The 0.8.6 and 0.8.7 service loads its catalog during `onCreate`, before binding.
-The client sends one request with the selected languages after verifying the package.
+Starting with 0.8.6, the service loads its catalog during `onCreate`, before binding.
+The client sends one request with the selected languages after verifying the package. This path
+assumes a newer service also finishes catalog initialization before it exposes the Binder.
 Cancellation, service death and package changes retire the callback and binding.
 
-The picker and adapter share the reviewed catalog codes. Requests are checked in
-each direction against the installed release. Older releases require an update to
+The picker and adapter share the catalog codes from the inspected releases. Requests are checked against
+the minimum release for each direction. Later releases use the same known directions. Older releases require an update to
 translate from or into Afrikaans, or into Belarusian, Marathi or Urdu. Implicit
 device targets use the 0.8.5 target set to keep defaults usable after upgrading
-White Noise alone. The API provides no
-readiness method or returned-language metadata, so this initialization barrier
-relies on the inspected callback ordering of the pinned compatible releases.
+White Noise alone. The API exposes neither the language catalog nor returned-language metadata.
 Qualification must use a selected target different from the engine default, with
 both explicit and automatically detected source languages and a cold service.
 

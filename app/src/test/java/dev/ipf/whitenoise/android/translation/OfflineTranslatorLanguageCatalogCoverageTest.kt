@@ -18,12 +18,13 @@ import java.util.Locale
 class OfflineTranslatorLanguageCatalogCoverageTest {
     private val fixture = UpstreamFixture.load()
 
-    /** The fixture pins exactly the releases discovery accepts, each to a tag, commit, file path and blob. */
+    /** Every catalog snapshot pins an accepted release to a tag, commit, file path and blob. */
     @Test
     fun fixtureProvenanceCoversExactlyTheReviewedReleases() {
         assertEquals("https://github.com/DavidVentura/offline-translator", fixture.upstream)
-        assertEquals(OfflineTranslatorLanguageCatalog.engineVersions, fixture.releases.map { it.version })
+        assertEquals(listOf("0.8.3", "0.8.4", "0.8.5", "0.8.6", "0.8.7"), fixture.releases.map { it.version })
         for (release in fixture.releases) {
+            assertTrue(OfflineTranslatorLanguageCatalog.supportsEngineVersion(release.version))
             assertEquals("v${release.version}", release.tag)
             assertTrue(release.path.matches(INDEX_PATH))
             assertTrue(release.commit.matches(GIT_OBJECT))
@@ -60,11 +61,21 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         val catalog = OfflineTranslatorLanguageCatalog
         assertEquals(TranslationFailure.ENGINE_UPDATE_REQUIRED, catalog.requestFailure("0.8.3", "en", "ka"))
         assertEquals(null, catalog.requestFailure("0.8.4", "en", "ka"))
-        for (version in catalog.engineVersions) {
+        for (version in fixture.releases.map { it.version }) {
             assertEquals(null, catalog.requestFailure(version, "en", "sk"))
         }
         assertEquals(TranslationFailure.INCOMPATIBLE_ENGINE, catalog.requestFailure("0.8.2", "en", "sk"))
-        assertEquals(TranslationFailure.INCOMPATIBLE_ENGINE, catalog.requestFailure("0.8.8", "en", "sk"))
+    }
+
+    /** Later patches and major releases inherit the known directions without accepting unknown codes. */
+    @Test
+    fun newerVersionsInheritKnownLanguageDirections() {
+        val catalog = OfflineTranslatorLanguageCatalog
+        for (version in listOf("0.8.8", "0.8.10", "0.9.0", "1.0.0", "1.0.0+arm64")) {
+            assertEquals(null, catalog.requestFailure(version, "af", "ur"))
+            assertEquals(TranslationFailure.INVALID_REQUEST, catalog.requestFailure(version, "en", "nn"))
+            assertEquals(TranslationFailure.INVALID_REQUEST, catalog.requestFailure(version, "en", "zz"))
+        }
     }
 
     /** Engine codes stay separate from display tags, and every label in English is distinct. */
@@ -150,7 +161,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         val reader = preferences.substringAfter("private fun usableTarget(", missingDelimiterValue = "")
         assertTrue("OfflineTranslatorLanguageCatalog::supportsTarget" in reader)
         val discovery = source("TranslationEngineDiscovery.kt").functionBody("validateTranslatorPackage")
-        assertTrue("OfflineTranslatorLanguageCatalog.engineVersions" in discovery)
+        assertTrue("OfflineTranslatorLanguageCatalog.supportsEngineVersion(" in discovery)
         assertNoPrivateLanguageLists()
     }
 

@@ -34,10 +34,10 @@ internal const val OFFLINE_TRANSLATOR_ZAPSTORE_URL =
     "https://zapstore.dev/apps/naddr1qq2kgetk9ejxzanfv3mzuarjv9h8xmrpw3hhyqgcwaehxw309aex2mrp0yh85ctswd6x7un99" +
         "ejx2aszyz8t5vkhgh85y2uywr2yafjyc2cjz0mwd0c37wpu2qkgzkkmnfvgcqcyqqq8uzcdudkdh"
 
-/** The publisher's GitHub release page for the newest reviewed engine, the compatible fallback route. */
+/** The GitHub fallback points to a verified release separately from installed-version support. */
+private const val RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE = "0.8.7"
 internal val offlineTranslatorReleaseUrl: String =
-    "https://github.com/DavidVentura/offline-translator/releases/tag/v" +
-        OfflineTranslatorLanguageCatalog.engineVersions.last()
+    "https://github.com/DavidVentura/offline-translator/releases/tag/v" + RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE
 
 /** A store's offered engine release as last reviewed: its version name and APK signing-certificate SHA-256. */
 internal data class ReviewedStoreRelease(
@@ -62,13 +62,12 @@ internal val offlineTranslatorZapstoreRelease =
 internal enum class OfflineTranslatorRoute { ZAPSTORE, GITHUB_RELEASE }
 
 /**
- * Zapstore is preferred only when its reviewed release would pass discovery: the pinned publisher signer
- * and a release whose catalog and Binder contract were reviewed. Otherwise the publisher's GitHub release is.
+ * Prefer Zapstore when its recorded release has the pinned publisher signer and meets the discovery version floor.
  */
 internal fun offlineTranslatorRoute(zapstore: ReviewedStoreRelease = offlineTranslatorZapstoreRelease) =
     if (
         zapstore.signer == OFFLINE_TRANSLATOR_SIGNER &&
-        zapstore.versionName in OfflineTranslatorLanguageCatalog.engineVersions
+        OfflineTranslatorLanguageCatalog.supportsEngineVersion(zapstore.versionName)
     ) {
         OfflineTranslatorRoute.ZAPSTORE
     } else {
@@ -151,7 +150,7 @@ internal fun OfflineTranslatorEngineAction(
             Text(
                 stringResource(
                     R.string.translation_install_release_reason,
-                    OfflineTranslatorLanguageCatalog.engineVersions.last(),
+                    RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
