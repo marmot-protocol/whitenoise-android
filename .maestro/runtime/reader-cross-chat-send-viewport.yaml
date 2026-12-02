@@ -16,9 +16,18 @@ name: reader-cross-chat-send-viewport
 - assertVisible: ".*Generated tall incoming message.*"
 - assertVisible:
     id: app-dictation-control
-- tapOn:
-    id: composer-editor-viewport
+# The placeholder is left of the floating capsule, even while the capsule is moving.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "^Message$"
+      - assertVisible:
+          id: composer-editor-viewport
+          focused: true
 - inputText: "Maestro verified send"
+- assertVisible:
+    text: "^Maestro verified send$"
+    focused: true
 - tapOn:
     id: viewport-replay-ordinary-send
     waitToSettleTimeoutMs: 100
