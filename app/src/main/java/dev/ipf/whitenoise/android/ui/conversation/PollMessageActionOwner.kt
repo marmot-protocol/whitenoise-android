@@ -105,8 +105,7 @@ internal suspend fun submitOwnedPollVote(
 ) {
     var outcome: SendAcceptDispositionFfi? = null
     try {
-        val poll = currentPollActionTarget(controller, owner)?.projected?.poll
-        if (poll != null && pollVoteAllowed(poll, System.currentTimeMillis())) {
+        if (currentPollActionTarget(controller, owner) != null) {
             outcome = controller.submitPollSelection(owner.messageId, replacement)
         }
     } finally {
