@@ -65,6 +65,14 @@
         "test_ids": [
           "MSG-016"
         ]
+      },
+      {
+        "surface": "TearDownDeletedMessageSurfaces",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleState.kt",
+        "anchor": "fun TearDownDeletedMessageSurfaces(",
+        "test_ids": [
+          "MSG-008"
+        ]
       }
     ]
   },

@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +61,38 @@ internal fun rememberMessageBubbleSurfaces(
 internal fun CloseReportOnDispose(surfaces: MessageBubbleSurfaceState) {
     DisposableEffect(surfaces) {
         onDispose { if (surfaces.reportSheetOpen) surfaces.closeReport() }
+    }
+}
+
+/**
+ * Closes the message's action surfaces and cancels its share job when it becomes [deleted].
+ * Each entry into the deleted state uses the callbacks from that composition.
+ */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun TearDownDeletedMessageSurfaces(
+    deleted: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    onTextSelectionModeChange: (Boolean) -> Unit,
+) {
+    if (deleted) {
+        LaunchedEffect(Unit) {
+            surfaces.messageShareJob?.cancel()
+            surfaces.messageShareJob = null
+            onActionMenuOpenChange(false)
+            onTextSelectionModeChange(false)
+            surfaces.emojiPickerOpen = false
+            surfaces.infoSheetOpen = false
+            surfaces.forwardSheetOpen = false
+            surfaces.editHistoryOpen = false
+            surfaces.reactionSheetOpen = false
+            surfaces.customizeReactionsOpen = false
+            surfaces.configureReactionSlot = null
+            surfaces.deleteDialogOpen = false
+            surfaces.messageShareInFlight = false
+        }
     }
 }
 
