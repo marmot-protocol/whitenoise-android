@@ -1123,7 +1123,7 @@ jobs:
 
   mdk-signed-preview:
     name: Exact trusted preview upgrade and cold restart
-    if: ${{ (!inputs.media_trace_target || inputs.media_trace_target == 'healthy') && (github.event_name == 'workflow_dispatch' && inputs.mdk_preview_qualification) }}
+    if: ${{ github.ref != 'refs/heads/repro/chat-viewport-staging-retention' && (!inputs.media_trace_target || inputs.media_trace_target == 'healthy') && (github.event_name == 'workflow_dispatch' && inputs.mdk_preview_qualification) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -1199,3 +1199,55 @@ jobs:
           path: build/mdk-signed-preview-apks/
           if-no-files-found: warn
           retention-days: 30
+
+  staging-retention:
+    name: Verify the exact diagnostic Staging APK over populated Staging data
+    if: inputs.mdk_preview_qualification && github.ref == 'refs/heads/repro/chat-viewport-staging-retention'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the exact signed APK pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/chat-viewport-apks
+          fetch_apk() {
+            local name=$1 artifact=$2 digest=$3 package_zip
+            package_zip="${RUNNER_TEMP}/${name}.zip"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact}/zip" > "$package_zip"
+            apk_path=$(unzip -Z1 "$package_zip" | awk '/\.apk$/ { print }')
+            test "$(printf '%s\n' "$apk_path" | wc -l)" = 1
+            unzip -p "$package_zip" "$apk_path" > "build/chat-viewport-apks/${name}.apk"
+            sha256sum --check <<< "${digest}  build/chat-viewport-apks/${name}.apk"
+          }
+          fetch_apk baseline 15533594790 6e19a155fa7cf80b0bbaed58ca35aee0ca29a4ef507f3fe18e0220e670df86e2
+          fetch_apk diagnostic 15602651569 074bba651da50d88e371e557d51f8220d019fc85eb408e20ac9b9ba735afcf7e
+      - name: Enable the hosted emulator KVM device
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Upgrade and reopen the same saved conversation after a full process stop
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          emulator-build: '15917651'
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-snapshot-save -no-window -gpu swangle -feature -Vulkan -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: python3 scripts/qualify_chat_viewport_staging.py
+      - name: Retain evidence from the synthetic conversation
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: chat-viewport-staging-retention
+          path: build/chat-viewport-retention/
+          if-no-files-found: warn
+          retention-days: 3
