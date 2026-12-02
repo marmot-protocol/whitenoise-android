@@ -558,9 +558,7 @@ class FailingDeleteNotificationManager : ShadowNotificationManager() {
     @Implementation
     public override fun createNotificationChannel(channel: NotificationChannel?) {
         val id = channel?.id
-        if (id != null && id in failingCreateChannelIds) {
-            error("simulated platform channel redaction failure for $id")
-        }
+        if (id != null && id in failingCreateChannelIds) throw createFailure(id)
         super.createNotificationChannel(channel)
     }
 
@@ -583,11 +581,19 @@ class FailingDeleteNotificationManager : ShadowNotificationManager() {
         @Volatile
         var failEnumeration: Boolean = false
 
+        /** Builds the throwable a failing [createNotificationChannel] raises for a listed channel id. */
+        @Volatile
+        var createFailure: (String) -> Throwable = ::redactionFailure
+
+        /** The default redaction failure, a plain platform error. */
+        private fun redactionFailure(id: String): Throwable = IllegalStateException("simulated redaction failure $id")
+
         /** Resets all simulated platform failure hooks between tests. */
         fun reset() {
             failingChannelIds = emptySet()
             failingCreateChannelIds = emptySet()
             failEnumeration = false
+            createFailure = ::redactionFailure
         }
     }
 }

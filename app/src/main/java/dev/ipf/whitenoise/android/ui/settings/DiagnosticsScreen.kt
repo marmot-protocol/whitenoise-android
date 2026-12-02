@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bootstrapRelayCount
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.Explanation
@@ -182,7 +183,7 @@ internal fun DiagnosticsScreen(
                         return@launch
                     }
                     try {
-                        runCatching {
+                        runCatchingCancellable {
                             val groupId =
                                 appState.marmotIo {
                                     createGroup(

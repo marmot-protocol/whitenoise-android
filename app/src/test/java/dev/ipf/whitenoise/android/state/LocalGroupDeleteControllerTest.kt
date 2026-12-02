@@ -443,10 +443,23 @@ class LocalGroupDeleteControllerTest {
     /** Failing before channel redaction leaves durable local-delete cleanup pending until retry deletes the channel. */
     @Test
     @Config(sdk = [36], shadows = [FailingDeleteNotificationManager::class])
-    fun channelRedactionFailureKeepsLocalDeleteCleanupPendingUntilRetrySucceeds() =
+    fun channelRedactionFailureKeepsLocalDeleteCleanupPendingUntilRetrySucceeds() = redactionFailureDefersCleanup()
+
+    /**
+     * Post-commit cleanup runs under NonCancellable, so a cancellation raised inside a step is a cleanup failure:
+     * it must defer to the journal and retry, never escape the committed delete and skip the retry.
+     */
+    @Test
+    @Config(sdk = [36], shadows = [FailingDeleteNotificationManager::class])
+    fun cancellationInsideCommittedCleanupStepDefersToJournalRetry() =
+        redactionFailureDefersCleanup { CancellationException("simulated cancellation in cleanup step for $it") }
+
+    /** Deletes [GROUP] while channel redaction throws [failure], then proves the journal retry completes cleanup. */
+    private fun redactionFailureDefersCleanup(failure: ((String) -> Throwable)? = null) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             FailingDeleteNotificationManager.reset()
+            failure?.let { FailingDeleteNotificationManager.createFailure = it }
             try {
                 val fixture = fixture()
                 val context = fixture.state.appContext

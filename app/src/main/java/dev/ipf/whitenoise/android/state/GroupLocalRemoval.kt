@@ -144,7 +144,12 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
         }
     }
 
-/** Finishes immediate native commits under the same capture guard used by journal replay. */
+/**
+ * Finishes immediate native commits under the same capture guard used by journal replay. Callers run this under
+ * NonCancellable after the native commit, so any throwable, including a CancellationException raised inside a step,
+ * is a deferred cleanup failure that keeps the journal entry and schedules a retry rather than escaping.
+ */
+@Suppress("SuspendFunSwallowedCancellation") // Post-commit cleanup is NonCancellable — see KDoc.
 private suspend fun WhiteNoiseAppState.completeLocalGroupDeleteCleanup(
     pending: PendingLocalGroupDeleteCleanup,
     attempt: LocalGroupDeleteAttempt,
@@ -223,7 +228,11 @@ private suspend fun WhiteNoiseAppState.nativeGroupPresent(
     // The targeted durable row does not depend on a live roster or the loaded chat window.
     marmotIo { chatListRow(account, groupIdHex) } != null
 
-/** Returns false if any cleanup step failed so the durable intent can be retried later. */
+/**
+ * Returns false if any cleanup step failed so the durable intent can be retried later. Both callers run it under
+ * NonCancellable, so a step's CancellationException counts as a failed step and later steps still run.
+ */
+@Suppress("SuspendFunSwallowedCancellation") // Every caller is NonCancellable — see KDoc.
 private suspend fun WhiteNoiseAppState.finishLocalGroupDeleteCleanup(
     pending: PendingLocalGroupDeleteCleanup,
     captureIsCurrent: () -> Boolean,
