@@ -27,9 +27,9 @@
         ]
       },
       {
-        "surface": "PublicKeyIndicators",
+        "surface": "RowScope.PublicKeyCopyContents",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FullPublicKey.kt",
-        "anchor": "private fun PublicKeyIndicators(",
+        "anchor": "private fun RowScope.PublicKeyCopyContents(",
         "test_ids": [
           "NCH-013"
         ]

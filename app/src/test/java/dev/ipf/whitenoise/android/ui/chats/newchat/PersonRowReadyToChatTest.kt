@@ -3,14 +3,13 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -23,6 +22,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -41,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * A person row shows the Ready to chat icon only for a follow MDK reports ready, read with the row, and keeps it apart
@@ -139,11 +141,12 @@ class PersonRowReadyToChatTest {
 
     /** A wrapped profile name keeps its line count as readiness changes. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theIconKeepsTheProfileNameHeight() {
         composeRule.setContent {
             WhiteNoiseTheme(fontScale = LARGEST_FONT_SCALE) {
                 Surface {
-                    Column(Modifier.width(288.dp).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.width(288.dp)) {
                         listOf(true, false).forEach { ready ->
                             NameWithReadyToChat(
                                 ready,
@@ -151,7 +154,7 @@ class PersonRowReadyToChatTest {
                                 Modifier.testTag("profile-name-$ready"),
                                 centered = true,
                             ) {
-                                IdentityName(LONG_NAME, it, maxLines = Int.MAX_VALUE)
+                                IdentityName(PROFILE_NAME, it, maxLines = Int.MAX_VALUE)
                             }
                         }
                     }
@@ -163,7 +166,19 @@ class PersonRowReadyToChatTest {
         val plain = composeRule.onNodeWithTag("profile-name-false").getUnclippedBoundsInRoot()
         val icon = composeRule.onNodeWithTag(READY_TO_CHAT_TEST_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(plain.bottom - plain.top, ready.bottom - ready.top)
-        assertTrue("The icon aligns with the first line", icon.top + icon.bottom < ready.top + ready.bottom)
+        val name =
+            composeRule.onNode(
+                hasText(PROFILE_NAME) and hasAnyAncestor(hasTestTag("profile-name-true")),
+                useUnmergedTree = true,
+            )
+        val layouts = mutableListOf<TextLayoutResult>()
+        name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertTrue("The fixture has more than one line", layout.lineCount > 1)
+        val firstLineTop = name.getUnclippedBoundsInRoot().top
+        val firstLineBottom = firstLineTop + with(composeRule.density) { layout.getLineBottom(0).toDp() }
+        val iconCenter = (icon.top + icon.bottom) / 2
+        assertTrue("The icon aligns with the first line", iconCenter in firstLineTop..firstLineBottom)
     }
 
     /** Renders the production recipient row with neither a subtitle nor a trailing control. */
@@ -189,6 +204,7 @@ class PersonRowReadyToChatTest {
         val READY_HEX = "aa".repeat(32)
         val UNAVAILABLE_HEX = "bb".repeat(32)
         const val LONG_NAME = "Alexandria Montgomery-Featherstonehaugh of the Northern Reaches"
+        const val PROFILE_NAME = "Alexandria\nMontgomery"
         const val LARGEST_FONT_SCALE = 2f
     }
 }

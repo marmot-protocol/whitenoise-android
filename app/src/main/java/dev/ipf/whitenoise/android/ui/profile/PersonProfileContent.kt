@@ -429,7 +429,7 @@ private fun PersonProfileIdentity(
                 onCopy = onCopy,
                 targetTestTag = "person_profile.copy_public_key",
                 textTestTag = "person_profile.full_public_key",
-                readyToChat = ready.takeIf { person.titleIsPublicKey },
+                readyToChat = ready && person.titleIsPublicKey,
             )
         }
     }
