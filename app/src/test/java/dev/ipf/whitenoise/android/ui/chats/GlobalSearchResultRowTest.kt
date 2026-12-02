@@ -58,7 +58,7 @@ class GlobalSearchResultRowTest {
         composeRule.runOnIdle { assertEquals(row.result, opened) }
     }
 
-    /** The row is one button of at least the minimum touch height, labeled for TalkBack as Go to Message. */
+    /** The row is one button of at least the minimum touch height, labeled for TalkBack as Go to message. */
     @Test
     fun rowIsOneLabeledButtonWithAMinimumTouchTarget() {
         val row = presentation()
@@ -67,7 +67,7 @@ class GlobalSearchResultRowTest {
         val node = composeRule.onNodeWithTag(globalSearchResultTag(row.result))
         node.assertHeightIsAtLeast(48.dp)
         val config = node.fetchSemanticsNode().config
-        assertEquals("Go to Message", config.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals("Go to message", config.getOrNull(SemanticsActions.OnClick)?.label)
         assertEquals(androidx.compose.ui.semantics.Role.Button, config.getOrNull(SemanticsProperties.Role))
         val spoken = config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
         assertTrue(spoken, "Alice in Hiking crew" in spoken && "gm everyone" in spoken)
@@ -124,7 +124,7 @@ class GlobalSearchResultRowTest {
             )
         render(content)
 
-        composeRule.onNodeWithText("No Results").assertIsDisplayed()
+        composeRule.onNodeWithText("No results").assertIsDisplayed()
         composeRule.onNodeWithText("2 filters active").assertIsDisplayed()
     }
 
@@ -221,7 +221,7 @@ class GlobalSearchResultRowTest {
         assertNull(liveRegion("Searching message content…"))
 
         composeRule.runOnIdle { state = GlobalSearchResultsState(generation = 1, batches = 2, endReached = true) }
-        val empty = composeRule.onNodeWithText("No Results", useUnmergedTree = true).fetchSemanticsNode()
+        val empty = composeRule.onNodeWithText("No results", useUnmergedTree = true).fetchSemanticsNode()
         val announced = generateSequence(empty) { it.parent }.any { it.config.contains(SemanticsProperties.LiveRegion) }
         assertTrue(announced)
     }

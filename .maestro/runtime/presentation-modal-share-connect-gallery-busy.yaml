@@ -7,7 +7,7 @@ name: presentation-modal-share-connect-gallery-busy
     enabled: false
 - tapOn:
     id: share_connect.share
-- assertNotVisible: Save to Gallery
+- assertNotVisible: Save to gallery
 - tapOn: Finish gallery control check
 - assertVisible:
     id: presentation.complete

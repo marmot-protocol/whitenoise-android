@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flip_to_show_qr_setting">翻轉以顯示 QR 碼</string>
+    <string name="flip_to_show_qr_detail">在「聊天」中，將手機頂端向前翻離自己即可顯示你的 QR 碼</string>
+    <string name="flip_to_show_qr_unavailable">此手機不支援</string>
+    <string name="explanation_gestures_flip_to_show_qr">在「聊天」中直立拿著手機，然後將頂端邊緣向前翻離自己，直到螢幕朝向對方。保持片刻，你的個人資料 QR 碼就會開啟。返回會回到「聊天」。此功能僅在已解鎖的手機上開啟「聊天」時有效，動作資料只會保留在此裝置上。</string>
+</resources>

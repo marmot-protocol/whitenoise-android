@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
-    'onboarding': ('onboarding.yaml', ['ONB-001', 'ONB-004']),
+    'onboarding': ('onboarding.yaml', ['ONB-004', 'ONB-032']),
     'signin-invalid': ('signin-invalid.yaml', ['ONB-005']),
     'signin-public': ('signin-public.yaml', ['ONB-005']),
     'signin-back': ('signin-back.yaml', ['ONB-004', 'ONB-010']),
@@ -88,7 +88,7 @@ def prepare(suite, repetitions, negative, destination, root=ROOT):
         # A fresh, real navigation journey must complete before this deliberate failure.
         text = (root / '.maestro/onboarding.yaml').read_text()
         text = re.sub(r'^name: .+$', 'name: negative-control', text, count=1, flags=re.M)
-        text = text.replace('welcome-returned', 'negative-control-welcome')
+        text = text.replace('first-run-chats-returned', 'negative-control-chats')
         (flows / 'zz-negative-control.yaml').write_text(text + f'- assertVisible: "{NEGATIVE_ASSERTION}"\n')
         cases.append({'name': 'negative-control', 'case': 'onboarding', 'manual_ids': [], 'negative': True})
     manifest = {'schema': 1, 'suite': suite, 'repetitions': repeats, 'positive_count': len(cases) - int(control),

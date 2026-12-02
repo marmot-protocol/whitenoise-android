@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.marmotkit.ChatHistoryImportStateFfi
 import dev.ipf.whitenoise.android.R
@@ -31,6 +30,7 @@ import dev.ipf.whitenoise.android.state.ImportedHistorySource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val IMPORTED_HISTORY_BOUNDARY_TAG = "conversation.imported_history.boundary"
@@ -114,7 +114,7 @@ internal fun ChatHistoryTransferNotice(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(horizontal = Dimens.spaceXl, vertical = Dimens.spaceMd)
                 .testTag(HISTORY_TRANSFER_NOTICE_TAG)
                 .semantics { liveRegion = LiveRegionMode.Polite },
     )
@@ -136,7 +136,7 @@ internal fun ImportedHistoryBoundary(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(vertical = 18.dp)
+                .padding(vertical = Dimens.spaceLg)
                 .testTag(IMPORTED_HISTORY_BOUNDARY_TAG)
                 .semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -148,7 +148,7 @@ internal fun ImportedHistoryBoundary(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier.padding(horizontal = Dimens.spaceXl),
         )
     }
 }

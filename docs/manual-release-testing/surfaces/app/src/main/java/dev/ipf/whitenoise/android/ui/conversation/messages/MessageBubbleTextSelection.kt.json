@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "MessageBubbleTextSelectionEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleTextSelection.kt",
+        "anchor": "fun MessageBubbleTextSelectionEffects(",
+        "test_ids": [
+          "MSG-008",
+          "TTS-004"
+        ]
+      },
+      {
         "surface": "Select text from the message menu",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleTextSelection.kt",
         "anchor": "fun beginTextSelection(",

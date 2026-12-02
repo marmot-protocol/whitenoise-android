@@ -16,6 +16,7 @@
     <string name="explanation_privacy_notif_push_retry">Retries the saved notification setup work that did not finish. The message below it says which step is waiting.</string>
     <string name="explanation_privacy_screen_security">Blocks screenshots and hides White Noise from the preview in Android\'s recent apps list. Turn it off if you want to allow screenshots. This is a device setting.</string>
     <string name="explanation_privacy_incognito_keyboard">Asks your keyboard not to learn from what you type in White Noise. Some keyboards ignore the request, so it cannot be guaranteed. This is a device setting.</string>
+    <string name="explanation_privacy_wipe_when_unlinked">When another of your devices unlinks this one, White Noise deletes that account\'s chats, media and keys from this device as soon as this device learns of the unlink, instead of waiting for you to remove it. A phone that is off or offline keeps them until it next connects. If the deletion does not finish, the account stays here for you to remove. This is a device setting.</string>
     <string name="explanation_privacy_device_auth">Asks for your device screen lock when you return to White Noise. It needs a screen lock set up in Android first. This is a device setting.</string>
     <string name="explanation_privacy_security_settings">Opens Android security settings so you can set up a screen lock. Device authentication needs one before you can turn it on.</string>
     <string name="explanation_privacy_auto_lock">Chooses how long White Noise can stay in the background before it asks for your screen lock again. The options run from immediately to 15 minutes.</string>
@@ -44,7 +45,7 @@
     <string name="explanation_privacy_diagnostics_actions">Opens a menu with the diagnostics health view, a send-to-self test and an option to clear the diagnostic entries listed on this screen.</string>
     <string name="explanation_privacy_diagnostics_refresh">Reloads the diagnostic counters and status values shown in this sheet.</string>
     <string name="explanation_privacy_diagnostics_send_to_self">Runs a delivery test. It creates a temporary group, sends a test message to it and archives it, so you can check that sending works from this device.</string>
-    <string name="explanation_privacy_diagnostics_perf_logs">Collects privacy-safe timing events on this device. It stops after 30 minutes or when the app restarts, and you can turn it off sooner. While on, the events are included in the next Stored Diagnostic Logs export.</string>
+    <string name="explanation_privacy_diagnostics_perf_logs">Collects privacy-safe timing events on this device. It stops after 30 minutes or when the app restarts, and you can turn it off sooner. While on, the events are included in the next Stored diagnostic logs export.</string>
     <string name="explanation_privacy_diagnostics_perf_copy">Copies the privacy-safe timing events from the current or last session so you can paste them elsewhere.</string>
     <string name="explanation_privacy_audit_choose">Opens a list of the Marmot audit files stored on this device so you can pick specific ones to save or share.</string>
     <string name="explanation_privacy_audit_export">Saves or shares this device\'s diagnostic logs as one archive. You are asked to confirm before the export starts.</string>

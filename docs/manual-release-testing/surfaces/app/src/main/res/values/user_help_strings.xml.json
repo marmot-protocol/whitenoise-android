@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/res/values/user_help_strings.xml",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Reply or react lesson names reply as the default swipe and its settings path",
+        "source": "app/src/main/res/values/user_help_strings.xml",
+        "anchor": "name=\"learn_actions_body\"",
+        "test_ids": [
+          "SET-071"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

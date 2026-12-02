@@ -13,10 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -35,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_DETAILS_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -59,7 +63,7 @@ private const val UNTOUCHED_CLIPBOARD = "untouched"
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class PollMessageActionsTest : PollMessageTestFixtures() {
+class PollMessageActionsTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
     private val menuOpen = mutableStateOf(false)
     private val mounted = mutableStateOf(true)
@@ -109,10 +113,10 @@ class PollMessageActionsTest : PollMessageTestFixtures() {
         composeRule
             .onNodeWithTag(messageBubbleRowTestTag(item.record.messageIdHex))
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
-        // Open the full set first so a hidden Forward or Read Aloud row would be found.
+        // Open the full set first so a hidden Forward or Read aloud row would be found.
         val info = composeRule.messageAction("Info")
         composeRule.onNodeWithText("Forward").assertDoesNotExist()
-        composeRule.onNodeWithText("Read Aloud").assertDoesNotExist()
+        composeRule.onNodeWithText("Read aloud").assertDoesNotExist()
         info.performClick()
         composeRule.onNodeWithTag(MESSAGE_DETAILS_TAG).assertExists()
         composeRule.onNodeWithText("private-envelope", substring = true).assertDoesNotExist()
@@ -202,15 +206,17 @@ class PollMessageActionsTest : PollMessageTestFixtures() {
         composeRule.runOnIdle { assertEquals(false, menuOpen.value) }
     }
 
+    /** Disposal during submission clears the optimistic choice and leaves the mounted card read-only. */
     @Test fun disposedControllerStillSettlesTheMountedCardsVoteProgress() {
         beforeVoteReturn = { pollController.onCleared() }
         render()
-        composeRule.onNodeWithText("Soup").performClick()
+        composeRule.onNodeWithText("Soup").assertIsEnabled().performClick()
         composeRule.waitUntil {
             !pollController.acceptsConversationActionOwner("personal", pollController.group.groupIdHex)
         }
-        composeRule.waitUntil { composeRule.onAllNodesWithText("Sending").fetchSemanticsNodes().isEmpty() }
-        composeRule.onNodeWithText("Soup").assertIsNotEnabled()
+        val settledOption = hasText("Soup") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)
+        composeRule.waitUntil { composeRule.onAllNodes(settledOption).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNode(settledOption).assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(1, recordedCalls().count { it.first == "castPollVote" }) }
     }
 

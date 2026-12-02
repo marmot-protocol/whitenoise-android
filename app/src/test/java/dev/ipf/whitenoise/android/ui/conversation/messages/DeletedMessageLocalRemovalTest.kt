@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -209,9 +210,9 @@ class DeletedMessageLocalRemovalTest {
         placeholder().assertIsDisplayed()
     }
 
-    /** A reaction tap opens the All reactor list, which remote deletion then closes. */
+    /** A reaction tap opens the reactor list on that emoji, which remote deletion then closes. */
     @Test
-    fun reactionTapOpensAllDetailsAndRemoteDeletionClosesThem() {
+    fun reactionTapOpensItsDetailsAndRemoteDeletionClosesThem() {
         val surface = renderLive(reactions = reactedSummary())
         val viewReactorsAction =
             SemanticsMatcher("has view reactors action") {
@@ -222,10 +223,10 @@ class DeletedMessageLocalRemovalTest {
         val reactionFilterAll = "${string(R.string.reaction_filter_all)} · 1"
         composeRule.waitUntil(timeoutMillis = ASYNC_TIMEOUT_MILLIS) {
             runCatching {
-                composeRule.onNodeWithText(reactionFilterAll, substring = false).assertIsSelected()
+                composeRule.onNodeWithText("👍 1", substring = false).assertIsSelected()
             }.isSuccess
         }
-        composeRule.onNodeWithText("👍 1", substring = false).assertIsDisplayed()
+        composeRule.onNodeWithText(reactionFilterAll, substring = false).assertIsNotSelected()
 
         composeRule.mainClock.autoAdvance = false
         surface.markDeleted()
@@ -633,6 +634,8 @@ class DeletedMessageLocalRemovalTest {
         reactions: TimelineReactionSummaryFfi = emptyReactionSummary(),
         deletionSource: DeletionSourceFfi = DeletionSourceFfi.UNKNOWN,
     ) = TimelineMessageRecordFfi(
+        agentItem = null,
+        agentItemFirstEventMissing = false,
         clientToken = null,
         messageIdHex = MESSAGE_ID,
         sourceMessageIdHex = null,

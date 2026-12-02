@@ -72,9 +72,12 @@ internal fun WhiteNoiseAppState.mdkCollectionTokenStatus(
     { token ->
         runCatchingCancellable {
             when (marmotIo { localSendStatus(accountRef, groupIdHex, token) }) {
-                is LocalSendStatusFfi.Completed, LocalSendStatusFfi.Queued, LocalSendStatusFfi.EngineOwned ->
-                    CollectionTokenStatus.ACCEPTED
-                LocalSendStatusFfi.Rejected, null -> CollectionTokenStatus.NOT_ACCEPTED
+                is LocalSendStatusFfi.Completed,
+                is LocalSendStatusFfi.Queued,
+                is LocalSendStatusFfi.EngineOwned,
+                -> CollectionTokenStatus.ACCEPTED
+                LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers, null ->
+                    CollectionTokenStatus.NOT_ACCEPTED
             }
         }.getOrDefault(CollectionTokenStatus.UNRESOLVED)
     }
@@ -373,8 +376,8 @@ internal fun ConversationMediaSender.resumeCollection(
 }
 
 /**
- * Retries the chunk holding later ones: its queued bubble's own Retry when its bytes are still retained, so
- * the same token and any finished uploads are reused, otherwise a fresh preparation from its items' URIs.
+ * Retries the chunk holding later ones through the same path as its failed message. A failure before a message
+ * was queued can start a fresh preparation directly.
  */
 internal suspend fun ConversationController.retryCollectionChunk(
     operationId: String,
@@ -385,17 +388,12 @@ internal suspend fun ConversationController.retryCollectionChunk(
         registry.operations.value[operationId]
             ?.chunks
             ?.firstOrNull { it.id == chunkId }
-    val queued = chunk?.clientToken?.let { token -> timeline.firstOrNull { it.id == collectionChunkKey(token) } }
-    when {
-        chunk?.state != CollectionChunkState.FAILED -> Unit
-        // A second tap finds the bubble already retrying and does nothing, so nothing is sent twice.
-        queued != null && pendingAttachmentsList(queued.record.messageIdHex).isNotEmpty() ->
-            if (queued.status == MessageStatus.Failed) retryFailedSend(queued)
-        else -> {
-            // No retained bytes are left to retry, so the chunk is prepared again under a fresh token.
-            registry.update(operationId) { it.replanned(chunkId, registry.now()) }
-            queued?.takeIf { it.status == MessageStatus.Failed }?.let { discardFailedSend(it) }
-        }
+    if (chunk?.state != CollectionChunkState.FAILED) return
+    val queued = chunk.clientToken?.let { optimisticMessages[collectionChunkKey(it)] }
+    if (queued != null) {
+        if (queued.status == MessageStatus.Failed) retryFailedSend(queued)
+    } else if (chunk.clientToken == null) {
+        registry.update(operationId) { it.replanned(chunkId, registry.now()) }
     }
 }
 

@@ -10,7 +10,7 @@ import java.io.File
 /**
  * Invariant gate: every Offline Translator install or recovery entry point uses one shared route, Zapstore is
  * preferred only for a reviewed release that discovery would accept, the Zapstore address pins the publisher's
- * app identity, and the compatible fallback is the newest reviewed publisher release.
+ * app identity, and the compatible fallback is a verified publisher release.
  */
 class OfflineTranslatorAcquisitionCoverageTest {
     /** The naddr names kind 32267 app `dev.davidv.translator` by the publisher key from upstream `zapstore.yaml`. */
@@ -26,24 +26,23 @@ class OfflineTranslatorAcquisitionCoverageTest {
         assertEquals(ZAPSTORE_APP_KIND, kind)
     }
 
-    /** The fallback opens the publisher's release for the newest reviewed engine, never another store. */
+    /** The fallback opens the publisher's verified release independently of the discovery floor. */
     @Test
-    fun fallbackIsTheNewestReviewedPublisherRelease() {
-        val newest = OfflineTranslatorLanguageCatalog.engineVersions.last()
+    fun fallbackIsAVerifiedPublisherRelease() {
         assertEquals(
-            "https://github.com/DavidVentura/offline-translator/releases/tag/v$newest",
-            offlineTranslatorReleaseUrl,
+            "https://github.com/DavidVentura/offline-translator/releases/tag/v0.8.7",
+            OFFLINE_TRANSLATOR_RELEASE_URL,
         )
         for (file in translationSources()) assertFalse(file.name, "f-droid.org" in file.readText())
     }
 
-    /** Zapstore wins exactly when its reviewed release carries the pinned signer and a reviewed version. */
+    /** Zapstore and installed package discovery use the same signer and open-ended version floor. */
     @Test
     fun zapstoreIsPreferredOnlyForAReleaseDiscoveryAccepts() {
-        val reviewed = OfflineTranslatorLanguageCatalog.engineVersions
-        for (version in listOf("0.8.1", "0.8.2") + reviewed + "0.8.6") {
+        val acceptedVersions = listOf("0.8.3", "0.8.5", "0.8.6", "0.8.10", "1.0.0")
+        for (version in acceptedVersions + listOf("0.8.1", "0.8.2", "dev")) {
             for (signer in listOf(OFFLINE_TRANSLATOR_SIGNER, "ab".repeat(32))) {
-                val accepted = version in reviewed && signer == OFFLINE_TRANSLATOR_SIGNER
+                val accepted = version in acceptedVersions && signer == OFFLINE_TRANSLATOR_SIGNER
                 val expected = if (accepted) OfflineTranslatorRoute.ZAPSTORE else OfflineTranslatorRoute.GITHUB_RELEASE
                 val route = offlineTranslatorRoute(ReviewedStoreRelease(version, signer))
                 assertEquals("$version/$signer", expected, route)

@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Presentation contract of Profile Keys: the npub value row, the masked private key, and the isolated wipe action. */
+/** Presentation contract of Profile keys: the npub value row, the masked private key, and the isolated wipe action. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
 class AccountKeysPresentationTest {

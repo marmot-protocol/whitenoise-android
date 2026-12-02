@@ -14,17 +14,26 @@
         ]
       },
       {
-        "surface": "QrScannerSheet",
+        "surface": "QrScannerDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
-        "anchor": "fun QrScannerSheet(",
+        "anchor": "fun QrScannerDialog(",
         "test_ids": [
           "ACC-003",
           "ONB-005",
-          "ONB-006"
+          "ONB-006",
+          "ACC-027"
         ]
       }
     ],
     "settings_controls": [
+      {
+        "surface": "string:android_settings_open_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
+        "anchor": "R.string.android_settings_open_failed",
+        "test_ids": [
+          "ACC-003"
+        ]
+      },
       {
         "surface": "string:camera_access_required",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
@@ -46,9 +55,9 @@
         ]
       },
       {
-        "surface": "string:camera_unavailable",
+        "surface": "string:camera_unavailable_detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
-        "anchor": "R.string.camera_unavailable",
+        "anchor": "R.string.camera_unavailable_detail",
         "test_ids": [
           "ACC-003",
           "ONB-005",

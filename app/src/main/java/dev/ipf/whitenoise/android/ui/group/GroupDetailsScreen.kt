@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,7 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -50,7 +51,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -73,7 +73,6 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -115,15 +114,13 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
-import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.ErrorCallout
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
-import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
-import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -133,10 +130,12 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.medialibrary.MediaLibraryRoute
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
-import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaSection
+import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
@@ -158,7 +157,6 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -261,6 +259,8 @@ internal fun GroupDetailsScreen(
     onAutoOpenMembersConsumed: () -> Unit = {},
     // Close details and raise the conversation's message search.
     onOpenSearch: (() -> Unit)? = null,
+    onOpenActivity: (() -> Unit)? = null,
+    activityTitle: String? = null,
     onStartGroupWithPeer: (RecipientSearch.Candidate) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
 ) {
@@ -290,7 +290,7 @@ internal fun GroupDetailsScreen(
         val showHeaderIdentity by remember(detailsScrollState, controller) {
             derivedStateOf { detailsScrollState.value > 0 && headerBottom > 0f && nameBottom <= headerBottom }
         }
-        val membersScrollState = key(controller) { rememberScrollState() }
+        val membersListState = key(controller) { rememberLazyListState() }
         // Saved together so a recreated shortcut-opened Members page reopens with its Back-to-chat origin.
         var membersExpanded by rememberSaveable(controller.group.groupIdHex) {
             mutableStateOf(autoOpenMembers && !controller.isDm)
@@ -306,14 +306,14 @@ internal fun GroupDetailsScreen(
             BackHandler { onBack() }
             return@PreparedGroupAvatarContent
         }
-        var showChatRelays by remember(controller) { mutableStateOf(false) }
+        val subScreens = rememberChatDetailsSubScreens(controller) // On the shell's route stack inside the shell.
         var showEditGroup by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var showGroupInfo by remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var showNotificationSettings by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showGroupInfo = subScreens.current == ChatDetailsDestination.GroupInfo
+        val showNotificationSettings = subScreens.current == ChatDetailsDestination.NotificationSettings
         var showVibrationPatternDialog by remember { mutableStateOf(false) }
         var showDmAddToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var mediaLibraryCategory by remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
-        var showBubbleColors by remember(controller.group.groupIdHex) { mutableStateOf(false) }
+        val showBubbleColors = subScreens.current == ChatDetailsDestination.BubbleColors
         var showFolderCreate by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var addingDmPeerToGroups by remember(controller.group.groupIdHex) { mutableStateOf(false) }
         // A requested picker stays closed until the roster is authoritative. This
@@ -353,11 +353,9 @@ internal fun GroupDetailsScreen(
         var disbandConfirmOpen by remember(controller, appState.activeAccountRef, appState.runtimeGeneration) {
             mutableStateOf(false)
         }
-        var accountDevicesConfirmOpen by remember(controller, appState.activeAccountRef, appState.runtimeGeneration) {
-            mutableStateOf(false)
-        }
-        val accountDevicesActivation =
-            observeGroupAccountDevicesActivation(controller) { accountDevicesConfirmOpen = false }
+        var accountDevicesConfirmOpen by rememberGroupAccountDevicesConfirmation(controller)
+        val accountDevicesReadiness =
+            observeGroupAccountDevicesReadiness(controller) { accountDevicesConfirmOpen = false }
         // #1131: when set, the transfer-admin picker is being used as the first step
         // of a sole-admin Leave (3+ members) — picking transfers admin then leaves,
         // rather than the standalone transfer-only action. Holds the group name for
@@ -507,7 +505,7 @@ internal fun GroupDetailsScreen(
                 showAddMember && canAdministerMembers -> "add-members"
                 showGroupInfo -> "group-info"
                 membersExpanded && !isDm -> "members"
-                showChatRelays -> "relays"
+                subScreens.current == ChatDetailsDestination.Relays -> "relays"
                 else -> "details"
             }
         val detailsOwner = controller to appState.runtimeGeneration
@@ -788,6 +786,7 @@ internal fun GroupDetailsScreen(
         }
 
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
+        val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
         val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
         val autoReadOverride =
             remember(ttsAutoReadPrefs, appState.activeAccountRef, controller.group.groupIdHex) {
@@ -816,6 +815,7 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 MediaLibraryRoute(
                     tiles = sharedMediaTiles,
+                    history = sharedAttachmentHistory,
                     controller = controller,
                     appState = appState,
                     category = category,
@@ -827,11 +827,11 @@ internal fun GroupDetailsScreen(
         }
 
         if (showBubbleColors) {
-            BackHandler { showBubbleColors = false }
+            BackHandler { subScreens.close() }
             detailsRoute {
                 ChatBubbleColorsScreen(
                     appState = appState,
-                    onBack = { showBubbleColors = false },
+                    onBack = subScreens::close,
                     groupIdHex = controller.group.groupIdHex,
                     destination = "bubble-colors",
                 )
@@ -842,7 +842,7 @@ internal fun GroupDetailsScreen(
         MuteDurationHost(muteControl)
 
         if (showNotificationSettings) {
-            BackHandler { showNotificationSettings = false }
+            BackHandler { subScreens.close() }
             detailsRoute {
                 ConversationNotificationSettingsScreen(
                     appState = appState,
@@ -855,7 +855,7 @@ internal fun GroupDetailsScreen(
                     muteExpiryMillis = muteControl.mutedUntilMs,
                     notifyForMode = muteControl.restoreMode,
                     vibrationPattern = conversationVibrationPattern,
-                    onBack = { showNotificationSettings = false },
+                    onBack = subScreens::close,
                     onToggleMute = { turnOn ->
                         if (turnOn) muteControl.requestMute() else muteControl.unmute()
                     },
@@ -996,12 +996,12 @@ internal fun GroupDetailsScreen(
         }
 
         if (showGroupInfo) {
-            BackHandler { showGroupInfo = false }
+            BackHandler { subScreens.close() }
             detailsRoute {
                 GroupInfoScreen(
                     groupIdHex = controller.group.groupIdHex,
                     nostrGroupIdHex = controller.group.nostrGroupIdHex,
-                    onBack = { showGroupInfo = false },
+                    onBack = subScreens::close,
                 )
             }
             return@PreparedGroupAvatarContent
@@ -1316,6 +1316,158 @@ internal fun GroupDetailsScreen(
             }
             leaveBlockedNotice(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
+        val rosterLoadStatus: @Composable () -> Unit = {
+            GroupRosterLoadStatus(
+                state = controller.memberRosterState,
+                onRetry = {
+                    scope.launch { controller.retryMembers() }
+                },
+            )
+        }
+        // #612 order (groupMembersInDisplayOrder) over display names resolved once into a map, so the sort
+        // does pure reads. Prefetch member profiles here so the title map can stay a pure read
+        // (contactDisplayNameCached); the profile/nickname revision key rebuilds it once names or local
+        // aliases land, and an unchanged map skips the re-sort.
+        val memberRoster: @Composable () -> GroupMemberRosterLists = {
+            val presentedMembers = controller.presentedMembers
+            LaunchedEffect(presentedMembers, controller.pendingInviteMemberRefs) {
+                appState.requestProfiles(
+                    presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs,
+                )
+            }
+            val memberTitlesByHex =
+                remember(presentedMembers, appState.profileRevisionForCompose) {
+                    presentedMembers.associate {
+                        it.memberIdHex to appState.contactDisplayNameCached(it.memberIdHex)
+                    }
+                }
+            val displayedMembers =
+                remember(presentedMembers, activeAccountIdHex, memberTitlesByHex) {
+                    groupMembersInDisplayOrder(
+                        presentedMembers,
+                        memberTitlesByHex,
+                        isSelf = { GroupProjector.isActiveAccountMember(it, activeAccountIdHex) },
+                        isAdmin = controller::isAdmin,
+                    )
+                }
+            val memberNeedle = memberQuery.trim()
+            val visibleMembers =
+                when {
+                    memberNeedle.isNotEmpty() ->
+                        displayedMembers.filter {
+                            GroupMemberIdentitySearch.matches(
+                                memberNeedle,
+                                memberResolution.hex,
+                                it.memberIdHex,
+                                memberTitlesByHex[it.memberIdHex].orEmpty(),
+                            )
+                        }
+                    membersExpanded || displayedMembers.size <= GROUP_MEMBERS_PREVIEW_COUNT ->
+                        displayedMembers
+                    else -> displayedMembers.take(GROUP_MEMBERS_PREVIEW_COUNT)
+                }
+            GroupMemberRosterLists(displayedMembers, visibleMembers)
+        }
+        // The members heading with its search toggle and field, then the search status.
+        val memberHeader: @Composable (List<AppGroupMemberRecordFfi>) -> Unit = { visibleMembers ->
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    SettingsSection(stringResource(R.string.members))
+                }
+                IconButton(
+                    onClick = {
+                        memberSearchOpen = !memberSearchOpen
+                        if (!memberSearchOpen) memberQuery = ""
+                    },
+                    modifier = Modifier.padding(end = Dimens.spaceSm),
+                ) {
+                    Icon(
+                        painterResource(
+                            if (memberSearchOpen) R.drawable.ic_close else R.drawable.ic_search,
+                        ),
+                        contentDescription = stringResource(R.string.search_members),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            val memberSearchCollapse = rememberSearchCollapse(memberSearchOpen)
+            if (memberSearchOpen || memberSearchCollapse.closing) {
+                // The slot keeps its height while the closed field shrinks into the icon.
+                Box(Modifier.fillMaxWidth().searchCollapseHost(memberSearchCollapse)) {
+                    if (memberSearchOpen) {
+                        CompositionLocalProvider(LocalSearchCollapse provides memberSearchCollapse) {
+                            FlowSearchField(
+                                value = memberQuery,
+                                onValueChange = { memberQuery = it },
+                                placeholder = stringResource(R.string.search_members),
+                                clipboardInput = GroupMemberIdentitySearch::clipboardInput,
+                                modifier =
+                                    Modifier
+                                        .testTag("chat_info.member_search")
+                                        .padding(horizontal = Dimens.spaceLg)
+                                        .padding(bottom = Dimens.spaceSm)
+                                        .searchExpandReveal(memberQuery),
+                            )
+                        }
+                    } else {
+                        val heightDp =
+                            with(LocalDensity.current) { memberSearchCollapse.hostHeightPx.toDp() }
+                        Spacer(Modifier.fillMaxWidth().height(heightDp))
+                    }
+                }
+            }
+            val memberNeedle = memberQuery.trim()
+            if (memberResolution.resolving) {
+                val resolvingDescription = stringResource(R.string.recipient_preview_resolving)
+                CircularProgressIndicator(
+                    Modifier
+                        .padding(horizontal = Dimens.spaceLg)
+                        .semantics {
+                            contentDescription = resolvingDescription
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                )
+            } else if (memberNeedle.isNotEmpty() && visibleMembers.isEmpty()) {
+                Text(
+                    stringResource(R.string.no_matches),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Dimens.spaceLg),
+                )
+                if (memberResolution.canRetry) {
+                    TextButton(onClick = { memberSearchRetry++ }) { Text(stringResource(R.string.retry)) }
+                }
+            }
+        }
+        val inviteDeliveries = if (isDm) null else rememberGroupInviteDeliveries(appState, controller)
+        val accountDeviceBlockers = rememberGroupAccountDeviceBlockers(accountDevicesReadiness, controller.isSelfAdmin)
+        val memberRow: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit =
+            { index, member, count, roster ->
+                GroupMemberRosterRow(
+                    appState = appState,
+                    controller = controller,
+                    member = member,
+                    index = index,
+                    count = count,
+                    isSelfRow = GroupProjector.isActiveAccountMember(member, activeAccountIdHex),
+                    mutationPending =
+                        controller.isMemberMutationPending(member.memberIdHex) ||
+                            activeMutation?.target == member.memberIdHex,
+                    nativeGroup = roster.token,
+                    suppressChrome = roster.suppressChrome,
+                    inviteDeliveries = inviteDeliveries,
+                    accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
+                )
+            }
+        val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
+            GroupPendingInviteRow(appState, invite) { clipboard.copy(it) }
+        }
         val memberContent: @Composable () -> Unit = {
             if (!isDm) {
                 // Keep the member header, identities, pending invitations and the
@@ -1323,212 +1475,15 @@ internal fun GroupDetailsScreen(
                 // already provides Material touch heights and internal padding.
                 Column(Modifier.testTag("chat_info.members")) {
                     if (!rosterReady) {
-                        GroupRosterLoadStatus(
-                            state = controller.memberRosterState,
-                            onRetry = {
-                                scope.launch { controller.retryMembers() }
-                            },
-                        )
+                        rosterLoadStatus()
                     } else {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f)) {
-                                SettingsSection(stringResource(R.string.members))
-                            }
-                            IconButton(
-                                onClick = {
-                                    memberSearchOpen = !memberSearchOpen
-                                    if (!memberSearchOpen) memberQuery = ""
-                                },
-                                modifier = Modifier.padding(end = Dimens.spaceSm),
-                            ) {
-                                Icon(
-                                    painterResource(
-                                        if (memberSearchOpen) R.drawable.ic_close else R.drawable.ic_search,
-                                    ),
-                                    contentDescription = stringResource(R.string.search_members),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        val memberSearchCollapse = rememberSearchCollapse(memberSearchOpen)
-                        if (memberSearchOpen || memberSearchCollapse.closing) {
-                            // The slot keeps its height while the closed field shrinks into the icon.
-                            Box(Modifier.fillMaxWidth().searchCollapseHost(memberSearchCollapse)) {
-                                if (memberSearchOpen) {
-                                    CompositionLocalProvider(LocalSearchCollapse provides memberSearchCollapse) {
-                                        FlowSearchField(
-                                            value = memberQuery,
-                                            onValueChange = { memberQuery = it },
-                                            placeholder = stringResource(R.string.search_members),
-                                            clipboardInput = GroupMemberIdentitySearch::clipboardInput,
-                                            modifier =
-                                                Modifier
-                                                    .testTag("chat_info.member_search")
-                                                    .padding(horizontal = Dimens.spaceLg)
-                                                    .padding(bottom = Dimens.spaceSm)
-                                                    .searchExpandReveal(memberQuery),
-                                        )
-                                    }
-                                } else {
-                                    val heightDp =
-                                        with(LocalDensity.current) { memberSearchCollapse.hostHeightPx.toDp() }
-                                    Spacer(Modifier.fillMaxWidth().height(heightDp))
-                                }
-                            }
-                        }
-                        // #612: render members in a deterministic order — you first,
-                        // then other admins alpha by display name, then non-admins
-                        // alpha by display name, with memberIdHex as a stable
-                        // tiebreaker. Display names are resolved once into a map so
-                        // the comparator does pure reads. lowercase(Locale.ROOT) keeps
-                        // ordering consistent across device locales (e.g. Turkish I).
-                        // Prefetch member profiles here so the title map below can stay a
-                        // pure read (contactDisplayNameCached); the profile/nickname
-                        // revision key recomposes the sort once names or local aliases land.
-                        val presentedMembers = controller.presentedMembers
-                        LaunchedEffect(presentedMembers, controller.pendingInviteMemberRefs) {
-                            appState.requestProfiles(
-                                presentedMembers.map { it.memberIdHex } + controller.pendingInviteMemberRefs,
-                            )
-                        }
-                        val memberTitlesByHex =
-                            remember(presentedMembers, appState.profileRevisionForCompose) {
-                                presentedMembers.associate {
-                                    it.memberIdHex to appState.contactDisplayNameCached(it.memberIdHex)
-                                }
-                            }
-                        val displayedMembers =
-                            remember(
-                                presentedMembers,
-                                activeAccountIdHex,
-                                memberTitlesByHex,
-                            ) {
-                                presentedMembers.sortedWith(
-                                    compareBy(
-                                        { !GroupProjector.isActiveAccountMember(it, activeAccountIdHex) },
-                                        { !controller.isAdmin(it) },
-                                        { memberTitlesByHex[it.memberIdHex]?.lowercase(Locale.ROOT).orEmpty() },
-                                        { it.memberIdHex.lowercase(Locale.ROOT) },
-                                    ),
-                                )
-                            }
+                        val (displayedMembers, visibleMembers) = memberRoster()
+                        memberHeader(visibleMembers)
                         val memberNeedle = memberQuery.trim()
-                        val visibleMembers =
-                            when {
-                                memberNeedle.isNotEmpty() ->
-                                    displayedMembers.filter {
-                                        GroupMemberIdentitySearch.matches(
-                                            memberNeedle,
-                                            memberResolution.hex,
-                                            it.memberIdHex,
-                                            memberTitlesByHex[it.memberIdHex].orEmpty(),
-                                        )
-                                    }
-                                membersExpanded || displayedMembers.size <= GROUP_MEMBERS_PREVIEW_COUNT ->
-                                    displayedMembers
-                                else -> displayedMembers.take(GROUP_MEMBERS_PREVIEW_COUNT)
-                            }
-                        if (memberResolution.resolving) {
-                            val resolvingDescription = stringResource(R.string.recipient_preview_resolving)
-                            CircularProgressIndicator(
-                                Modifier
-                                    .padding(horizontal = Dimens.spaceLg)
-                                    .semantics {
-                                        contentDescription = resolvingDescription
-                                        liveRegion = LiveRegionMode.Polite
-                                    },
-                            )
-                        } else if (memberNeedle.isNotEmpty() && visibleMembers.isEmpty()) {
-                            Text(
-                                stringResource(R.string.no_matches),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Dimens.spaceLg),
-                            )
-                            if (memberResolution.canRetry) {
-                                TextButton(onClick = { memberSearchRetry++ }) { Text(stringResource(R.string.retry)) }
-                            }
-                        }
-                        // Row taps route into the profile sheet, which carries the same
-                        // admin actions (grant/revoke admin, remove) the old per-row menu
-                        // exposed (#444/#635 scope rules).
-                        val rosterToken = remember(detailsMorph, membersExpanded) { Any() }
-                        val rosterBorder = amoledOutlineBorder()
-                        val roster =
-                            dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface(
-                                destination = if (membersExpanded) "members" else null,
-                                surface = "members-roster",
-                                horizontalInset = 16.dp,
-                                registrationToken = rosterToken,
-                                strokeColor = if (rosterBorder != null) Color.White else Color.Unspecified,
-                            )
-                        Column(Modifier.fillMaxWidth().then(roster.first)) {
+                        val roster = rememberGroupMemberRosterSurface(detailsMorph, membersExpanded)
+                        Column(Modifier.fillMaxWidth().then(roster.modifier)) {
                             GroupMemberIdentityRows(visibleMembers) { index, member ->
-                                val isSelfRow = GroupProjector.isActiveAccountMember(member, activeAccountIdHex)
-                                val rowMutationPending =
-                                    controller.isMemberMutationPending(member.memberIdHex) ||
-                                        activeMutation?.target == member.memberIdHex
-                                // Only another member with a presentable identity has a profile to
-                                // open, so self and unresolved rows stay inert and chevron-free.
-                                val profileNpub =
-                                    if (isSelfRow) "" else appState.npubForDisplay(member.memberIdHex)
-                                val opensProfile = profileNpub.isNotBlank()
-                                val memberTitle =
-                                    if (isSelfRow) {
-                                        stringResource(R.string.you)
-                                    } else {
-                                        controller.memberDisplayName(member)
-                                    }
-                                // The title actually shown decides: a member titled by their own key copies it (#3565).
-                                val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
-                                val profileLaunch =
-                                    rememberMeasuredControlClick { origin ->
-                                        appState.presentProfile(profileNpub, origin = origin)
-                                    }
-                                ChatInfoMemberCard(
-                                    index = index,
-                                    count = visibleMembers.size,
-                                    suppressChrome = roster.second,
-                                    nativeGroup = rosterToken,
-                                    nativeKey = member.memberIdHex,
-                                    modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
-                                ) {
-                                    PersonRow(
-                                        segmented = false,
-                                        title = memberTitle,
-                                        subtitle = memberRoleLabel(controller.isAdmin(member), rowMutationPending),
-                                        publicKey = profileNpub.takeIf { titleIsKey },
-                                        publicKeyInTitle = true,
-                                        avatarSeed = member.memberIdHex,
-                                        avatarUrl = controller.memberAvatarUrl(member),
-                                        followedAccount = member.memberIdHex,
-                                        modifier =
-                                            if (index == 0) {
-                                                profileLaunch.first.performanceTestTag(PerformanceTestTags.MEMBER_LIST)
-                                            } else {
-                                                profileLaunch.first
-                                            },
-                                        onClick =
-                                            if (opensProfile) {
-                                                profileLaunch.second
-                                            } else {
-                                                null
-                                            },
-                                        trailing =
-                                            if (opensProfile) {
-                                                { ChatInfoRowChevron() }
-                                            } else {
-                                                null
-                                            },
-                                        avatarDomain = AvatarImageLoader.publicProfiles(),
-                                    )
-                                }
+                                memberRow(index, member, visibleMembers.size, roster)
                             }
                         }
                         val canExpandMembers =
@@ -1558,25 +1513,7 @@ internal fun GroupDetailsScreen(
                                 }
                             }
                         }
-                        controller.pendingInviteMemberRefs.forEach { invite ->
-                            val inviteNpub = appState.npubForDisplay(invite)
-                            PendingGroupInviteRow(
-                                title = appState.displayName(invite),
-                                subtitle =
-                                    stringResource(
-                                        R.string.invite_pending,
-                                        IdentityFormatter.short(inviteNpub),
-                                    ),
-                                avatarSeed = invite,
-                                avatarUrl = appState.contactAvatarSource(invite),
-                                onClick =
-                                    if (inviteNpub.isBlank()) {
-                                        {}
-                                    } else {
-                                        { clipboard.copy(inviteNpub) }
-                                    },
-                            )
-                        }
+                        groupPendingInvites(controller, inviteDeliveries).forEach { pendingInviteRow(it) }
                     }
                 }
             }
@@ -1585,23 +1522,43 @@ internal fun GroupDetailsScreen(
             val closeMembers = { if (membersAutoOpened) onBack() else membersExpanded = false }
             BackHandler(onBack = closeMembers)
             detailsRoute {
+                // Lazy: opening a large group composes only the member rows on screen.
+                val lists = if (rosterReady) memberRoster() else null
+                val memberCount = lists?.visible?.size ?: 0
+                val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, membersListState, memberCount)
                 GroupMembersScreen(
                     onBack = closeMembers,
-                    scrollState = membersScrollState,
+                    listState = membersListState,
                     feedback = groupFeedback,
-                    content = memberContent,
-                )
+                    roster = roster,
+                ) {
+                    if (lists == null) {
+                        item(key = "roster-status") { rosterLoadStatus() }
+                    } else {
+                        val visibleMembers = lists.visible
+                        val keys = groupMemberRowKeys(visibleMembers)
+                        item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
+                        items(
+                            count = visibleMembers.size,
+                            key = { keys[it] },
+                            contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
+                        ) { index ->
+                            memberRow(index, visibleMembers[index], visibleMembers.size, roster)
+                        }
+                        items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
+                    }
+                }
             }
             return@PreparedGroupAvatarContent
         }
-        if (showChatRelays) {
-            BackHandler { showChatRelays = false }
+        if (subScreens.current == ChatDetailsDestination.Relays) {
+            BackHandler { subScreens.close() }
             detailsRoute {
                 GroupRelaySettingsScreen(
                     relays = controller.group.relays,
                     isDm = isDm,
                     isAdmin = controller.isSelfAdmin,
-                    onBack = { showChatRelays = false },
+                    onBack = subScreens::close,
                     feedback = groupFeedback,
                 )
             }
@@ -1615,12 +1572,15 @@ internal fun GroupDetailsScreen(
                 scrollBehavior = detailsScrollBehavior,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 topBar = {
-                    TopAppBar(
+                    WhiteNoiseTopBar(
+                        title = conversationTitle,
+                        onBack = onBack,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier =
                             Modifier.onGloballyPositioned {
                                 headerBottom = it.positionInWindow().y + it.size.height
                             },
-                        title = {
+                        titleContent = {
                             if (showHeaderIdentity) {
                                 Row(
                                     modifier = Modifier.testTag("chat_info.header_identity"),
@@ -1647,20 +1607,6 @@ internal fun GroupDetailsScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                     )
                                 }
-                            }
-                        },
-                        scrollBehavior = LocalWhiteNoiseHeaderScroll.current,
-                        colors =
-                            androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            ),
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    painterResource(R.drawable.ic_arrow_back),
-                                    contentDescription = stringResource(R.string.back),
-                                )
                             }
                         },
                     )
@@ -1843,9 +1789,10 @@ internal fun GroupDetailsScreen(
                         }
                     }
 
-                    SharedMediaSection(
+                    SharedContentCategories(
                         tiles = sharedMediaTiles,
-                        onOpenCategory = { mediaLibraryCategory = it },
+                        history = sharedAttachmentHistory,
+                        onOpen = { mediaLibraryCategory = it },
                         modifier = Modifier.testTag("chat_info.shared_media"),
                     )
 
@@ -1982,7 +1929,7 @@ internal fun GroupDetailsScreen(
                                 context = rowContext,
                                 title = stringResource(R.string.sounds_and_notifications),
                                 routeKey = "notifications",
-                                onClick = { showNotificationSettings = true },
+                                onClick = { subScreens.open(ChatDetailsDestination.NotificationSettings) },
                                 modifier = Modifier.performanceTestTag(PerformanceTestTags.GROUP_NOTIFICATION_SETTINGS),
                                 value =
                                     conversationNotificationSummary(
@@ -1993,12 +1940,13 @@ internal fun GroupDetailsScreen(
                                 leading = { SettingsLeadingIcon(R.drawable.ic_settings_notifications) },
                             )
                         }
+                        if (onOpenActivity != null) agentActivityDetailsRow(activityTitle, onOpenActivity)
                         row("bubble_colors") { rowContext ->
                             SettingsLink(
                                 context = rowContext,
                                 title = stringResource(R.string.chat_bubble_colors),
                                 routeKey = "bubble-colors",
-                                onClick = { showBubbleColors = true },
+                                onClick = { subScreens.open(ChatDetailsDestination.BubbleColors) },
                                 leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
                             )
                         }
@@ -2050,7 +1998,7 @@ internal fun GroupDetailsScreen(
                         row("folders") { rowContext ->
                             SettingsLink(
                                 context = rowContext,
-                                title = stringResource(R.string.chat_add_folder),
+                                title = stringResource(R.string.chat_list_action_add_to_folder),
                                 onClick = { showFolderPicker = true },
                                 modifier = Modifier.testTag("chat_info.folders"),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_add) },
@@ -2189,7 +2137,7 @@ internal fun GroupDetailsScreen(
                                 title = stringResource(groupRelaysTitleRes(isDm)),
                                 routeKey = "relays",
                                 explanation = stringResource(R.string.explanation_chat_info_relays),
-                                onClick = { showChatRelays = true },
+                                onClick = { subScreens.open(ChatDetailsDestination.Relays) },
                                 modifier = Modifier.testTag("chat_info.relays"),
                                 subtitle = pluralStringResource(R.plurals.chat_relay_count, relayCount, relayCount),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
@@ -2201,7 +2149,7 @@ internal fun GroupDetailsScreen(
                                     context = rowContext,
                                     title = stringResource(R.string.developer_tools),
                                     routeKey = "group-info",
-                                    onClick = { showGroupInfo = true },
+                                    onClick = { subScreens.open(ChatDetailsDestination.GroupInfo) },
                                     modifier = Modifier.testTag("chat_info.developer_tools"),
                                     leading = {
                                         SettingsLeadingIcon(R.drawable.ic_bug_report)
@@ -2290,11 +2238,9 @@ internal fun GroupDetailsScreen(
                                         },
                                         onDisbandRequested = { disbandConfirmOpen = true },
                                     )
-                                    groupAccountDevicesRows(
-                                        activation = accountDevicesActivation,
-                                        enabled = !mutationsBlocked,
-                                        onEnableRequested = { accountDevicesConfirmOpen = true },
-                                    )
+                                    groupAccountDevicesRows(accountDevicesReadiness, enabled = !mutationsBlocked) {
+                                        accountDevicesConfirmOpen = true
+                                    }
                                 }
                                 leaveRow()
                             }
@@ -2335,7 +2281,8 @@ internal fun GroupDetailsScreen(
                                 enabled =
                                     !mutationsBlocked &&
                                         actingMemberHex != null &&
-                                        accountDevicesActivation == AccountDevicesActivationFfi.ELIGIBLE,
+                                        controller.isSelfAdmin &&
+                                        accountDevicesReadiness?.activation == AccountDevicesActivationFfi.ELIGIBLE,
                                 onConfirm = {
                                     accountDevicesConfirmOpen = false
                                     runGroupMutation(
@@ -2405,7 +2352,7 @@ internal fun GroupDetailsScreen(
                                     context = rowContext,
                                     title = stringResource(R.string.developer_tools),
                                     routeKey = "group-info",
-                                    onClick = { showGroupInfo = true },
+                                    onClick = { subScreens.open(ChatDetailsDestination.GroupInfo) },
                                     modifier = Modifier.testTag("chat_info.developer_tools"),
                                     leading = {
                                         SettingsLeadingIcon(R.drawable.ic_bug_report)

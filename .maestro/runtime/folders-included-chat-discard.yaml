@@ -8,7 +8,7 @@ name: folders-included-chat-discard
     direction: DOWN
 - tapOn:
     id: folder.includedChats
-- assertVisible: Included Chats
+- assertVisible: Included chats
 - tapOn: Maestro group
 - assertVisible:
     checked: true
@@ -23,6 +23,6 @@ name: folders-included-chat-discard
     id: folder.name
 - back
 - assertVisible: Discard changes[?]
-- tapOn: Discard Changes
+- tapOn: Discard changes
 - assertVisible:
     id: chat-folders-content

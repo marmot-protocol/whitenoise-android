@@ -13,12 +13,13 @@
         ]
       },
       {
-        "surface": "ReportReasonRow",
+        "surface": "Report reason choice rows",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageSheet.kt",
-        "anchor": "fun ReportReasonRow(",
+        "anchor": "WhiteNoiseDialogChoiceRow(",
         "test_ids": [
           "MSG-016",
-          "ACC-002"
+          "ACC-002",
+          "AXY-024"
         ]
       },
       {

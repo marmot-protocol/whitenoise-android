@@ -50,7 +50,7 @@ class BubbleFooterLayoutTest {
         assertEquals(emptyList<List<Int>>(), footerItemRows(emptyList(), maxWidth = 130, gap = 3))
     }
 
-    /** A footer forced onto its own row reserves no unused Read More row width. */
+    /** A footer forced onto its own row reserves no unused Read more row width. */
     @Test
     fun forcedCollapsedRowsKeepOnlyTheirIndependentWidths() {
         assertEquals(151, bubbleCollapsedFooterWidth(110, 76, 151, 0, 280, 8, allowInline = false))

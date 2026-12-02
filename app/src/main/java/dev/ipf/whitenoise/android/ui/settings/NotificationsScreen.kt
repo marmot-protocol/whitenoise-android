@@ -92,8 +92,8 @@ private fun NotificationPermissionPrompt(appState: WhiteNoiseAppState) {
 
 /**
  * Notifications overview: the preview switch and links to notification profiles and the sound, delivery and
- * Android settings pages. Detailed controls live on the child pages so this screen stays short; profiles open
- * in place, as Chat folders does, so no Settings route is needed.
+ * Android settings pages. Detailed controls live on the child pages so this screen stays short. Profiles are their
+ * own Settings page, opened through [onOpenProfiles] (#4095).
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -104,13 +104,9 @@ internal fun NotificationsScreen(
     onBack: () -> Unit,
     onOpenSounds: () -> Unit = {},
     onOpenDelivery: () -> Unit = {},
+    onOpenProfiles: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    var profilesOpen by rememberSaveable { mutableStateOf(false) }
-    if (profilesOpen) {
-        NotificationProfilesScreen(appState, onBack = { profilesOpen = false })
-        return
-    }
     NotificationStateRefresh(appState)
     val activeProfile = rememberActiveNotificationProfile(appState.notificationProfiles)
     val deliveryValue =
@@ -147,7 +143,8 @@ internal fun NotificationsScreen(
                             value =
                                 activeProfile?.let { notificationProfileActiveLabel(it) }
                                     ?: stringResource(R.string.notification_profiles_value_off),
-                            onClick = { profilesOpen = true },
+                            routeKey = SettingsDetail.NotificationProfiles,
+                            onClick = onOpenProfiles,
                             modifier = Modifier.testTag("notifications.profiles"),
                             explanation = stringResource(R.string.explanation_privacy_notif_profiles),
                             leading = { SettingsLeadingIcon(R.drawable.ic_notifications_paused) },
@@ -479,8 +476,9 @@ private fun notificationChannelTitle(channel: NotificationChannelSpec): String =
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites
             NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership
-            NotificationChannelSpec.AGENT_ACTIVITY -> R.string.notification_channel_agent_activity
             NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates
+            NotificationChannelSpec.SIGN_IN_REVIEW -> R.string.sign_in_alert_badge_review
+            NotificationChannelSpec.ACCOUNT_SECURITY -> R.string.notification_channel_account_security
             NotificationChannelSpec.USER_EVENT_SUMMARY -> R.string.notification_channel_summary
         },
     )

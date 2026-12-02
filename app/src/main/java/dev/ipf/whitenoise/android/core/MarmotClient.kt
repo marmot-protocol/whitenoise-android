@@ -32,7 +32,7 @@ class MarmotClient(
     }
 
     val rootPath: String =
-        File(context.filesDir, "Marmot")
+        File(context.filesDir, ROOT_DIRECTORY)
             .apply { mkdirs() }
             .absolutePath
 
@@ -55,6 +55,9 @@ class MarmotClient(
 
     companion object {
         private const val CLIENT_NAME = "White Noise Android"
+
+        /** The runtime's directory under `filesDir`; absent on a new install and after Clear storage. */
+        const val ROOT_DIRECTORY = "Marmot"
 
         val bootstrapRelays =
             listOf(

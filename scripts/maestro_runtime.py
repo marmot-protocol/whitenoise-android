@@ -27,6 +27,7 @@ RUNNER = 'dev.ipf.whitenoise.android.maestro.MaestroFixtureRunner'
 DICTATION_STATUS_SCENARIOS = frozenset('dictation-status-' + phase for phase in (
     'ready', 'remaining', 'transcribing', 'closing', 'unavailable', 'other-chat', 'target-gone', 'protected'))
 OBSERVATION_SCENARIOS = frozenset({"extra-wait-signout", "extra-wait-wipe", "modal-widget-removed", "nostr-image-failure",
+    "surface-onboarding-first-run-chats",
     "selection-conversation-loading", "surface-onboarding-welcome", "surface-onboarding-signin", "surface-onboarding-signup", "extra-message-pending-failed",
     "startup-loading", "startup-destination-loading", "tts-return", "selection-quick-cue", "extra-message-pending-loading", "extra-message-footer", "startup-terminal", "startup-projection-loading", "startup-projection-terminal",
     "surface-rejoin-cancel", "extra-message-mention-cancel", "extra-notification-scope-cancel", "extra-native-library-menu",

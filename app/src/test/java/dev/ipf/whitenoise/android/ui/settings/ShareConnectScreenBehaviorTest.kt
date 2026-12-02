@@ -36,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Behaviour contract of Share & Connect: back, share, copy and the scanner entry each reach their caller. */
+/** Behaviour contract of Share & connect: back, share, copy and the scanner entry each reach their caller. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ShareConnectScreenBehaviorTest {
@@ -103,7 +103,7 @@ class ShareConnectScreenBehaviorTest {
     @Test
     fun scanButtonOpensTheScannerAndInvalidScansExplain() {
         mount(scanInvalid = true)
-        composeRule.onNodeWithText("Scan QR Code").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Scan QR code").assertIsDisplayed().performClick()
         composeRule
             .onNode(hasText("That QR code doesn’t contain a White Noise profile."))
             .assertIsDisplayed()
@@ -135,7 +135,7 @@ class ShareConnectScreenBehaviorTest {
         composeRule.onAllNodesWithText(npub, substring = true).assertCountEquals(1)
     }
 
-    /** Save to Gallery is the Share menu's last entry, and the toolbar carries no separate save action. */
+    /** Save to gallery is the Share menu's last entry, and the toolbar carries no separate save action. */
     @Test
     fun saveToGalleryLivesOnlyInsideTheShareMenu() {
         mount()
@@ -146,16 +146,16 @@ class ShareConnectScreenBehaviorTest {
         composeRule.onNodeWithText("Share profile URL").assertIsDisplayed()
         composeRule.onNodeWithText("Share profile card").assertIsDisplayed()
         composeRule.onNodeWithTag(SAVE_ENTRY).assertIsDisplayed().assertIsEnabled()
-        composeRule.onNodeWithText("Save to Gallery").assertIsDisplayed()
+        composeRule.onNodeWithText("Save to gallery").assertIsDisplayed()
     }
 
-    /** One tap on Save to Gallery closes the menu and reaches only the save caller. */
+    /** One tap on Save to gallery closes the menu and reaches only the save caller. */
     @Test
     fun saveToGalleryClosesTheMenuAndFiresOncePerTap() {
         mount()
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
-        composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
+        composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(1, saveCount)
             assertEquals(0, pictureShareCount)
@@ -172,8 +172,8 @@ class ShareConnectScreenBehaviorTest {
         assertEquals("Saving…", config[SemanticsProperties.StateDescription])
         assertEquals(listOf("Share profile"), config[SemanticsProperties.ContentDescription])
         trigger.performClick()
-        composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
-        composeRule.onNodeWithText("Scan QR Code").performClick()
+        composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
+        composeRule.onNodeWithText("Scan QR code").performClick()
         composeRule.runOnIdle {
             assertEquals(1, scannerCount)
             assertEquals(0, saveCount)
@@ -211,21 +211,21 @@ class ShareConnectScreenBehaviorTest {
         mount()
         openShareMenu()
         composeRule.runOnIdle { savingState.value = true }
-        composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
+        composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
         composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
         composeRule.runOnIdle { savingState.value = false }
         composeRule.onNodeWithTag("share_connect.share").assertIsEnabled()
-        composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
+        composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
     }
 
-    /** At 200% text in RTL the Save to Gallery entry stays visible, enabled and activatable. */
+    /** At 200% text in RTL the Save to gallery entry stays visible, enabled and activatable. */
     @Test
     fun saveToGalleryStaysReachableAtLargeTextInRtl() {
         // The popup window reads the platform font scale, not the composition's density override, so set both.
         RuntimeEnvironment.setFontScale(2f)
         mount(largeTextRtl = true)
         openShareMenu()
-        composeRule.onNodeWithText("Save to Gallery").assertIsDisplayed()
+        composeRule.onNodeWithText("Save to gallery").assertIsDisplayed()
         composeRule.onNodeWithTag(SAVE_ENTRY).assertIsEnabled().performClick()
         composeRule.runOnIdle { assertEquals(1, saveCount) }
     }

@@ -27,7 +27,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Drives the production screen and saver through the Share menu's Save to Gallery entry; only native identity reads
+ * Drives the production screen and saver through the Share menu's Save to gallery entry; only native identity reads
  * and the gallery provider are substituted.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -74,8 +76,11 @@ class ShareConnectGalleryRouteTest {
     @Test
     fun realGalleryPublicationPresentsSavedNotice() {
         mount()
+        composeRule.runOnIdle { assertFalse(appState.notificationAskMoment.reached) }
         saveAndWait()
         composeRule.runOnIdle {
+            // Saving the profile card is a moment to ask for notifications (#4278).
+            assertTrue(appState.notificationAskMoment.reached)
             assertEquals(AppText.Resource(R.string.media_saved), appState.transientNotice?.title)
             assertNull(appState.toast)
             assertEquals(0, provider.completed?.getAsInteger(android.provider.MediaStore.Images.Media.IS_PENDING))
@@ -135,7 +140,7 @@ class ShareConnectGalleryRouteTest {
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
+        composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
         composeRule.waitUntil(10_000) { provider.insertCount == 1 }
         composeRule.onNodeWithTag("share_connect.share").assertIsNotEnabled()
         composeRule.runOnIdle { assertNull(appState.transientNotice) }
@@ -157,10 +162,10 @@ class ShareConnectGalleryRouteTest {
         composeRule.waitForIdle()
         composeRule.waitUntil(10_000) { provider.insertCount == 1 }
         composeRule.onNodeWithTag("share_connect.share").performClick()
-        composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
+        composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
         gate.countDown()
         waitForCompletion()
-        composeRule.onNodeWithText("Save to Gallery").assertDoesNotExist()
+        composeRule.onNodeWithText("Save to gallery").assertDoesNotExist()
         composeRule.onNodeWithTag("share_connect.share").assertIsEnabled()
         assertEquals(1, provider.insertCount)
     }
@@ -211,7 +216,7 @@ class ShareConnectGalleryRouteTest {
         return gate
     }
 
-    /** Opens the Share menu and activates its Save to Gallery entry, then waits for the export to finish. */
+    /** Opens the Share menu and activates its Save to gallery entry, then waits for the export to finish. */
     private fun saveAndWait() {
         openShareMenu()
         composeRule.onNodeWithTag(SAVE_ENTRY).performClick()

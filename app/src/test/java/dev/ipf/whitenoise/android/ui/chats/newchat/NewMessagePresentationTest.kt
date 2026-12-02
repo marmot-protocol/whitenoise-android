@@ -77,7 +77,7 @@ class NewMessagePresentationTest {
         composeRule.onNodeWithText(context.getString(R.string.new_message_connect_qr)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.new_message_invite_friend)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.show_my_qr_code)).assertDoesNotExist()
-        composeRule.onNodeWithText("New Message").assertExists()
+        composeRule.onNodeWithText("New message").assertExists()
         assertEquals(listOf("group", "scan", "invite"), calls)
     }
 
@@ -142,14 +142,14 @@ class NewMessagePresentationTest {
 
     /** Resolving an identifier is not a completed empty search and never exposes a premature invitation. */
     @Test fun identifierResolutionDoesNotClaimNoMatches() {
-        show(people = emptyList(), identifier = true, resolving = true, query = TextFieldState("npub1ada"))
+        show(people = emptyList(), resolving = true, query = TextFieldState("npub1ada"))
         composeRule.onNodeWithText(context.getString(R.string.no_matches)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.user_search_searching)).assertExists()
     }
 
     /** Complete addresses still show ordinary directory rows while HTTPS lookup is pending. */
     @Test fun addressLookupKeepsDirectoryRowActionable() {
-        show(identifier = true, resolving = true, query = TextFieldState("ada@example.com"))
+        show(resolving = true, query = TextFieldState("ada@example.com"))
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").performClick()
         composeRule.onNodeWithText(context.getString(R.string.user_search_searching)).assertExists()
         assertEquals(listOf("person"), calls)
@@ -158,7 +158,6 @@ class NewMessagePresentationTest {
     /** Directory failure copy is not hidden just because the query also has address syntax. */
     @Test fun addressDirectoryFailureKeepsRowAndRetry() {
         show(
-            identifier = true,
             query = TextFieldState("ada@example.com"),
             search = RecipientUserSearchState(failed = true),
         )
@@ -170,7 +169,7 @@ class NewMessagePresentationTest {
 
     /** A failed HTTPS lookup remains retryable even when ordinary directory matches exist. */
     @Test fun addressLookupFailureKeepsRowAndRetry() {
-        show(identifier = true, query = TextFieldState("ada@example.com"), lookupFailed = true)
+        show(query = TextFieldState("ada@example.com"), lookupFailed = true)
         composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertExists()
         composeRule.onNodeWithText(context.getString(R.string.user_search_address_unverified)).assertExists()
         composeRule.onNodeWithTag("people.retry").performClick()
@@ -180,7 +179,6 @@ class NewMessagePresentationTest {
     /** Continuing discovery does not hide retry for an already-failed address lookup. */
     @Test fun addressLookupRetryRemainsAvailableDuringDiscovery() {
         show(
-            identifier = true,
             query = TextFieldState("ada@example.com"),
             lookupFailed = true,
             search = RecipientUserSearchState(isSearching = true),
@@ -229,18 +227,17 @@ class NewMessagePresentationTest {
         assertEquals(listOf("retryChat", "Safe diagnostic"), calls)
     }
 
-    /** The display source honors known-chat provenance and explicit following, never discovery radius. */
-    @Test fun sourceGroupingUsesOnlyNativeProvenanceAndFollowing() {
-        assertEquals(
-            R.string.new_message_source_chats,
-            newMessageSource(person.copy(source = RecipientSearch.Source.InDm)),
+    @Test fun nameSearchShowsFollowedAndDiscoveredPeopleInOneList() {
+        val discovered = person.copy(accountIdHex = "c".repeat(64), isFollowing = false, searchRadius = 1u)
+        show(
+            people = listOf(NewMessagePerson(person, null, null), NewMessagePerson(discovered, null, null)),
+            query = TextFieldState("Ada"),
         )
-        assertEquals(R.string.new_message_source_following, newMessageSource(person))
-        assertEquals(
-            R.string.new_message_source_network,
-            newMessageSource(person.copy(isFollowing = false, searchRadius = 1u)),
-        )
-        assertEquals(R.string.new_message_source_local, newMessageSource(person.copy(isFollowing = false)))
+        composeRule.onNodeWithText(context.getString(R.string.new_message_people)).assertExists()
+        composeRule.onNodeWithText("Following").assertDoesNotExist()
+        composeRule.onNodeWithText("Network results").assertDoesNotExist()
+        composeRule.onNodeWithTag("creation.person.${person.accountIdHex}").assertExists()
+        composeRule.onNodeWithTag("creation.person.${discovered.accountIdHex}").assertExists()
     }
 
     /** Narrow large text keeps a recovery action reachable by scrolling, with a native minimum touch target. */
@@ -250,15 +247,26 @@ class NewMessagePresentationTest {
         composeRule.setContent {
             WhiteNoiseTheme(fontScale = 2f) {
                 NewMessageContent(
-                    TextFieldState("Ada"),
-                    emptyList(),
-                    RecipientUserSearchState(failed = true),
-                    false,
-                    false,
-                    true,
-                    null,
-                    null,
-                    NewMessageActions({}, {}, {}, {}, { calls += "retrySearch" }, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+                    queryState = TextFieldState("Ada"),
+                    people = emptyList(),
+                    search = RecipientUserSearchState(failed = true),
+                    resolvingIdentifier = false,
+                    connectQrEnabled = true,
+                    creatingHex = null,
+                    error = null,
+                    actions =
+                        NewMessageActions(
+                            back = {},
+                            newGroup = {},
+                            scanQr = {},
+                            invite = {},
+                            retrySearch = { calls += "retrySearch" },
+                            retryChat = {},
+                            pasteRejected = {},
+                            person = { _, _ -> },
+                            profile = { _, _ -> },
+                            copyError = {},
+                        ),
                     isValidNpub = { true },
                 )
             }
@@ -275,7 +283,6 @@ class NewMessagePresentationTest {
         search: RecipientUserSearchState = RecipientUserSearchState(),
         people: List<NewMessagePerson> = listOf(NewMessagePerson(person, "npub1ada", null)),
         creating: String? = null,
-        identifier: Boolean = false,
         resolving: Boolean = false,
         query: TextFieldState = TextFieldState(),
         lookupFailed: Boolean = false,
@@ -288,7 +295,6 @@ class NewMessagePresentationTest {
                     query,
                     people,
                     search,
-                    identifier,
                     resolving,
                     true,
                     creating,
@@ -309,7 +315,6 @@ class NewMessagePresentationTest {
                     isValidNpub = { true },
                     identifierLookupFailed = lookupFailed,
                     inviteShareInProgress = inviteSharing(),
-                    addressFallback = identifier && query.text.contains('@'),
                 )
             }
         }

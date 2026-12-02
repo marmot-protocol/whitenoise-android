@@ -9,6 +9,13 @@ The [official 0.19.0 adoption](marmotkit-0.19.0.md) records Android's pin and
 consumer changes. The [official 0.18.0 adoption](marmotkit-0.18.0.md) records the
 populated upgrade baseline.
 
+For Android develop and internal staging, the
+[0.20.0-rc.4 staging decision](#android-0200-rc4-staging-decision) records the
+pin and maintainer waiver for the known silent-relay recovery failure. The
+[RC2 qualification](marmotkit-0.20.0-rc.2.md) and November
+[25](marmotkit-nightly-20261125.md) and [26](marmotkit-nightly-20261126.md)
+nightly records cover the agent integration and earlier recovery results.
+
 The [official 0.17.0 adoption](marmotkit-0.17.0.md), the
 [official 0.16.0 adoption](marmotkit-0.16.0.md), the
 [official 0.15.0 release](marmotkit-0.15.0.md), the
@@ -71,11 +78,11 @@ ignores history comparison. The October 22 nightly includes MDK #2513's fixes fo
 [#2381](https://github.com/marmot-protocol/mdk/issues/2381). All seven cases must
 execute: no ignored recovery case can satisfy adoption.
 
-The populated campaign builds the last master revision before the adoption
-(`6a59fe30`, set in `scripts/build-mdk-qualification.sh`) and the candidate with one
+The populated campaign builds the reviewed Android master revision
+(`c0f475b9`, set in `scripts/build-mdk-qualification.sh`) and the candidate with one
 disposable signer and isolated `.mdkqualification` package, once with audit sharing
-enabled and once declined. It fails closed unless that revision pins the reviewed
-0.18.0 source `34646a57`. Qualification
+enabled and once declined. It fails closed unless the baseline pins MarmotKit
+0.19.0 from MDK source `3fce9546`. Qualification
 sources must compile against both runtimes: when a MarmotKit type differs, keep the
 candidate's form in the qualification package and the baseline's form under
 `scripts/mdk-baseline-overlay/` as `<File>.kt.txt`, which the staging script copies
@@ -135,7 +142,122 @@ assertions now prove retained-data reopening, not a fresh rekey. No new storage
 migration is introduced relative to the October 23 nightly. Physical app-performance
 evidence remains separate from hosted qualification; phone testing is paused.
 
+### Android 0.20.0-rc.4 staging decision
+
+On November 28, 2026, the maintainer waived
+`healthyAccountReceivesAfterLocalDeletionAndRestart` only when the relay
+silently ignores history comparison, for MarmotKit `0.20.0-rc.4`
+(`07567caf0814fa0f5688c5da83a7209f94c71e03`) on Android `develop` and internal
+staging. The [qualification run](https://github.com/marmot-protocol/whitenoise-android/actions/runs/46127170756)
+on Android commit `a7f6835f55` missed the first incoming message with audit on
+and off. The retained-data upgrade, cold restart and all seven cases with an
+explicit comparison refusal passed in both modes. Track the missed message in
+[MDK #3643](https://github.com/marmot-protocol/mdk/issues/3643). Required review
+and CI still apply. Production and later pins require their own qualification.
+
+### Android 0.20.0-rc.5 staging decision
+
+On November 29, 2026, the maintainer waived
+`healthyAccountReceivesAfterLocalDeletionAndRestart` only with audit enabled
+and a relay that silently ignores history comparison, for MarmotKit
+`0.20.0-rc.5` (`1b5dbc47111a046752daa1cfa20da724768af63b`) on Android `develop`
+and internal staging. The [qualification run](https://github.com/marmot-protocol/whitenoise-android/actions/runs/46284284568)
+on Android commit `20d9bcf059` passed the populated upgrade and cold restart
+with audit enabled and declined. All seven recovery cases passed with audit
+declined in both relay modes and with audit enabled when the relay explicitly
+refused comparison. The silent-relay case reproduced
+[MDK #3643](https://github.com/marmot-protocol/mdk/issues/3643) with audit enabled.
+Required review and CI still apply. Production and later pins require their own
+qualification.
+
+### Android 0.20.0-rc.6 staging decision
+
+On November 30, 2026, the maintainer approved a staging waiver for
+MarmotKit `0.20.0-rc.6` (`4de77e1ede51a6e2a86c66b73b87b50507f66b8d`) on
+Android `develop` and internal staging. It covers a missed first incoming
+message in `healthyAccountReceivesAfterLocalDeletionAndRestart` only when
+the relay silently ignores history comparison, in either audit setting.
+Track that behavior in [MDK #3643](https://github.com/marmot-protocol/mdk/issues/3643).
+
+Complete and record both audit settings in the
+[RC6 qualification run](https://github.com/marmot-protocol/whitenoise-android/actions/runs/46413661032)
+on Android commit `de34221009`. The populated upgrade, cold restart, the
+explicit-refusal cases and all other recovery cases still require passing
+results. Required review and CI still apply. Production and later pins
+require their own qualification.
+
 ## 1. Select and inspect the release
+
+### Manual RC sync for develop
+
+Run the following from a clean MarmotKit pin on a branch based on
+`origin/develop`:
+
+```bash
+git fetch origin develop
+git switch -c chore/marmotkit-rc origin/develop
+just sync-rc
+```
+
+This previews the proposed pin diff and prints the release impact and links to
+the signature delta and integration notes. It reads the published `rc-meta` manifest,
+checks the Android ZIP against both published SHA-256 values, validates the
+bundle, and derives the Kotlin API counts from that ZIP. If the pin already
+matches the published RC, it reports that and exits.
+
+Review the UniFFI changes and storage migrations before applying the update with
+`python3 scripts/sync_marmotkit_rc.py --apply <reviewed RC version>`. Preview the
+new version if the published RC has advanced. When the ZIP manifest has no
+feature list, verify the exact source and builder and the effective feature
+flags for every ABI using the publishing run printed by the command. Keep the
+evidence with the pin PR and add `--verified-features` to the apply command.
+Open the pin PR against `develop`, adapt Android callers as needed and get fresh
+Android CI. Production on `master` requires a Stable pin.
+
+For a new artifact version, add or update the `INT-010` upgrade instructions
+with a `For MarmotKit <artifact-id>, ...` entry for that candidate. The coverage
+map stays anchored to the `artifact-id` field and continues to reference `INT-010`.
+
+### Verify a Stable promotion for production
+
+Choose the soaked `develop` commit (or `staging/*` tag) that was tested. Once MDK
+promotes that RC to Stable, run `just promote-stable` on your `release/YYYY.MM.DD`
+branch (add `--create-staging-tag` if the `develop` base commit has no `staging/*`
+bookmark tag yet, then `--apply` after reviewing the diff):
+
+```bash
+just promote-stable --create-staging-tag
+just promote-stable --create-staging-tag --apply
+```
+
+This verifies MDK's signed `rc-meta` promotion evidence, updates `MARMOT_VERSION`
+to the Stable Android bundle, and writes `app/src/main/marmotkit/STABLE_PROMOTION.json`
+with these fields:
+
+```json
+{
+  "staging_tag": "staging/2026.11.28-1910",
+  "staging_commit": "<full Android commit SHA that the staging tag points to>",
+  "mdk_meta_commit": "<full rc-meta commit SHA from MDK's Stable promotion summary>"
+}
+```
+
+CI checks Stable pins on `develop` and `master`. The hosted workflow validates
+the Stable pin format before loading signing files. Hosted and local production
+builds verify the public promotion evidence once through `scripts/release.sh`
+before Gradle runs. The check reads that exact verified
+revision of `stable/latest.json` on MDK's `rc-meta` history. It verifies that the recorded
+tag still points to a commit from `develop` and that its RC version and MDK
+source match the promotion. A separate MDK release commit must have the tested
+source as its only parent. Both Android ZIP digests must match the published
+RC and Stable records. Keep the selection with the pin so production rebuilds use
+the same evidence after MDK publishes a newer Stable release.
+
+Before building production locally with a promoted pin, fetch the staging tag
+and `origin/develop` (`git fetch origin develop --tags`). The check reads MDK's
+public promotion evidence even when the MarmotKit ZIP is already cached.
+
+### Inspect a release by hand
 
 Prefer a formal `marmotkit-v<version>` release. Record its exact tag, asset URL,
 and MDK source SHA. Download the Android ZIP and calculate its SHA-256:

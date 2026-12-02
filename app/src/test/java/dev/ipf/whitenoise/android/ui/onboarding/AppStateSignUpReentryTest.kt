@@ -1,10 +1,16 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Looper
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
@@ -15,18 +21,23 @@ import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppProfileSignUp
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.FirstRunChats
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -206,6 +217,122 @@ class AppStateSignUpReentryTest {
         assertEquals(0, f.publications.get())
     }
 
+    /** Ordinary sign-up ends a prepared first-run entry, so a later sign-out returns to Welcome. */
+    @Test
+    fun ordinarySignUpEndsPreparedFirstRunEntry() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
+        assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
+        f.controller.submit(SignUpProfileDraft("Alice", "About"))
+        idleUntil { f.controller.stage == SignUpStage.Complete }
+        assertEquals("created", f.app.activeAccountRef)
+        assertNull(f.app.firstRunChats.nickname)
+        assertNull(f.app.preferences.getString(FirstRunChats.NICKNAME, null))
+        assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+        assertEquals(1, f.creations.get())
+    }
+
+    /** First-run setup publishes its suggested name as an active identity, then ends entry and opens Chats. */
+    @Test
+    fun firstRunSetupOpensChatsWithoutAWait() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
+        val preferences = f.app.preferences
+        assertTrue(preferences.edit().remove(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY).commit())
+        var savedOwnerAtActivation: String? = null
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { touched, key ->
+                if (key == WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY) {
+                    savedOwnerAtActivation = touched.getString(FirstRunChats.CREATED, null)
+                }
+            }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            f.app.startFirstRunSetup()
+            idleUntil { f.app.firstRunChats.nickname == null }
+        } finally {
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+        assertEquals(AppPhase.Ready, f.app.phase)
+        assertEquals("created", f.app.activeAccountRef)
+        assertEquals("created", savedOwnerAtActivation)
+        assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
+        assertEquals(1, f.creations.get())
+        assertEquals(0, f.readinessReads.get())
+    }
+
+    /** A personal invite shows Welcome, and leaving it opens first-run Chats without creating the suggested account. */
+    @Test
+    fun cancelledPersonalInviteNeverStartsFirstRunSetup() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
+        // The fixture opens the sign-up form; close it so the route shows Welcome.
+        f.app.dismissProfileSignUp()
+        val invite = mutableStateOf(true)
+        composeRule.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, invite.value) { invite.value = false } } }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { invite.value = false }
+        settle()
+        assertEquals(0, f.creations.get())
+        assertFalse(f.app.firstRunChats.started)
+        assertEquals("Quiet Otter", f.app.firstRunChats.nickname)
+    }
+
+    /** Recreating first-run Chats' Sign in page after a failed setup creates nothing; only Retry would. */
+    @Test
+    fun restoredSignInPageNeverStartsFirstRunSetup() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        val setup = f.app.firstRunChats
+        runBlocking {
+            setup.prepare(freshInstall = true) { "Quiet Otter" }
+            assertFalse(setup.connect { error("Offline") })
+        }
+        f.app.dismissProfileSignUp()
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { WhiteNoiseTheme { OnboardingRoute(f.app, false) {} } }
+        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
+        composeRule.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+        settle()
+        assertEquals(0, f.creations.get())
+        assertFalse(setup.connecting)
+        assertTrue(setup.failed)
+    }
+
+    /** First-run Chats and its Sign in page create nothing; the first tap on Share creates the account once. */
+    @Test
+    fun firstRunChatsCreatesTheAccountOnlyOnShare() {
+        val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
+        val setup = f.app.firstRunChats
+        runBlocking { setup.prepare(freshInstall = true) { "Quiet Otter" } }
+        f.app.dismissProfileSignUp()
+        var back: OnBackPressedDispatcher? = null
+        composeRule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            WhiteNoiseTheme { OnboardingRoute(f.app, false) {} }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.first_run_sign_in_existing)).performClick()
+        settle()
+        composeRule.runOnIdle { checkNotNull(back).onBackPressed() }
+        settle()
+        assertEquals(0, f.creations.get())
+        assertFalse(setup.started)
+
+        composeRule.onNodeWithText(context.getString(R.string.first_run_share_contact)).performClick()
+        idleUntil { setup.nickname == null }
+        assertEquals(1, f.creations.get())
+        assertEquals("ShareProfile", setup.pendingAction)
+    }
+
+    /** Gives a wrongly started creation time to reach the native double before a negative assertion. */
+    private fun settle() {
+        repeat(SETTLE_ROUNDS) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            Thread.sleep(10)
+        }
+    }
+
     /** The real adapter over a native double whose setup readiness each test scripts. */
     private inner class SetupWaitFixture(
         private val readiness: () -> AccountSetupReadinessFfi,
@@ -262,7 +389,8 @@ class AppStateSignUpReentryTest {
                     DraftStore.forContext(context),
                     { null },
                     emptyList(),
-                    "",
+                    // A fresh install has no active account; first-run setup captures that null owner.
+                    null,
                     initialMarmotRuntime = AppMarmotRuntime(context.cacheDir.resolve("signup-wait-test").path, native),
                 )
             WhiteNoiseAppState::class.java
@@ -325,3 +453,5 @@ class AppStateSignUpReentryTest {
         }
     }
 }
+
+private const val SETTLE_ROUNDS = 20

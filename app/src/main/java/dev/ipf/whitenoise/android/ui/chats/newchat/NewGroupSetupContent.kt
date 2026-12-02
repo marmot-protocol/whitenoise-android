@@ -31,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,6 +47,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
 import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.TextEntryEmojiAction
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
@@ -241,7 +241,7 @@ private fun GroupSetupNameField(
     )
 }
 
-/** Expose optional setup content and announce each disclosure's state. */
+/** Expose optional setup content, announce each disclosure's state and turn the shared chevron with it. */
 @Composable
 @Suppress("FunctionNaming") // Compose naming follows the framework convention.
 private fun GroupSetupDisclosure(
@@ -252,18 +252,13 @@ private fun GroupSetupDisclosure(
 ) {
     val disclosureState =
         stringResource(if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed)
-    val arrowRotation = if (expanded) 180f else 0f
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         TextButton(
             onClick = onClick,
             modifier = Modifier.testTag(tag).semantics { stateDescription = disclosureState },
         ) {
             Text(label, modifier = Modifier.weight(1f, fill = false))
-            Icon(
-                painterResource(R.drawable.ic_expand_more),
-                contentDescription = null,
-                modifier = Modifier.rotate(arrowRotation),
-            )
+            DisclosureChevron(expanded)
         }
     }
 }
@@ -298,7 +293,7 @@ private fun GroupSetupPhoto(
             ) {
                 Text(
                     stringResource(
-                        if (draft.imageDraft == null) R.string.group_add_photo else R.string.group_change_photo,
+                        if (draft.imageDraft == null) R.string.add_photo else R.string.change_photo,
                     ),
                 )
             }

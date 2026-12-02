@@ -34,6 +34,31 @@ class PushTokenStoreTest {
         assertEquals(setOf("account-b"), store.pendingDisables())
     }
 
+    /** A failed rollback acknowledgement keeps the obligation, so a later Push choice still recommits its removal. */
+    @Test
+    fun pendingRestoreClearRecommitsAfterFailedDiskAcknowledgement() {
+        val preferences = FakeSharedPreferences(ArrayDeque(listOf(true, true, false, true, true)))
+        val store = PushTokenStore(preferences)
+        assertTrue(store.recordPendingRestore("account-a"))
+        assertTrue(store.recordPendingRestore("account-b"))
+        assertFalse(store.clearPendingRestore("account-a"))
+        assertEquals(setOf("account-a", "account-b"), store.pendingRestores())
+        assertTrue(store.clearPendingRestore("account-a"))
+        assertEquals(5, preferences.commitCalls)
+        assertEquals(setOf("account-b"), store.pendingRestores())
+    }
+
+    /** A queued rollback and its registration clear land in one commit, retried when the first write fails. */
+    @Test
+    fun pendingRestoreAndItsClearCommitTogetherWithRetry() {
+        val preferences = FakeSharedPreferences(ArrayDeque(listOf(false, true)))
+        val store = PushTokenStore(preferences)
+        assertTrue(store.recordPendingRestore("account-a"))
+        assertEquals(2, preferences.commitCalls)
+        assertEquals(setOf("account-a"), store.pendingRestores())
+        assertEquals(setOf("account-a"), store.pendingClears())
+    }
+
     /** A new generation and its eligible exhausted-budget reset must share one commit. */
     @Test
     fun wakeRecordAndEpisodeAdmissionCommitAtomically() {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -20,8 +21,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.nativeClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -90,6 +93,19 @@ class TextFieldEmojiArtworkTest {
         assertEquals(VerbatimTtsAnnotation("party"), spoken.getTtsAnnotations(5, 12).single().item)
         assertEquals("Work :party:", state.text.toString())
         assertArtworkVisible()
+    }
+
+    /** Android's text menu must be able to query the platform clipboard when selecting text. */
+    @Test
+    fun emojiFieldClipboardExposesThePlatformManager() {
+        composeRule.setContent {
+            val platform = LocalClipboard.current.nativeClipboardManager
+            CompositionLocalProvider(emojiFieldClipboard(enabled = true)) {
+                val wrapped = LocalClipboard.current
+                SideEffect { assertSame(platform, wrapped.nativeClipboardManager) }
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     @Test
@@ -254,11 +270,53 @@ class TextFieldEmojiArtworkTest {
         }
     }
 
+    /** A selection edge inside a rendered emoji takes the whole shortcode, like a Unicode emoji. */
+    @Test
+    fun accessibilityCopyAndCutNeverSplitARenderedEmoji() {
+        val authored = "Hi :party: there"
+        val state = TextFieldState(authored)
+        setField(state)
+        val clipboard =
+            ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
+
+        fun copied() =
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString()
+        val field = composeRule.onNodeWithTag(FIELD)
+        field.performClick()
+
+        field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(5, 7, true)) }
+        field.performSemanticsAction(SemanticsActions.CopyText) { action -> assertTrue(action()) }
+        composeRule.runOnIdle {
+            assertEquals(":party:", copied())
+            assertEquals(authored, state.text.toString())
+        }
+
+        field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(1, 4, true)) }
+        field.performSemanticsAction(SemanticsActions.CutText) { action -> assertTrue(action()) }
+        composeRule.runOnIdle {
+            assertEquals("i :party:", copied())
+            assertEquals("H there", state.text.toString())
+            assertEquals(TextRange(1), state.selection)
+            state.edit { replace(0, length, authored) }
+        }
+
+        field.performSemanticsAction(SemanticsActions.SetSelection) { action -> assertTrue(action(9, 13, true)) }
+        field.performSemanticsAction(SemanticsActions.CutText) { action -> assertTrue(action()) }
+        composeRule.runOnIdle {
+            assertEquals(":party: th", copied())
+            assertEquals("Hi ere", state.text.toString())
+            assertEquals(TextRange(3), state.selection)
+        }
+    }
+
     @Test
     fun aFailedAccessibilityCutPreservesTextAndSelection() {
         val authored = "Work :party:"
         val state = TextFieldState(authored)
-        val selection = TextRange(5, authored.length)
+        val selection = TextRange(7, authored.length)
         composeRule.setContent {
             WhiteNoiseTheme {
                 val context = LocalContext.current

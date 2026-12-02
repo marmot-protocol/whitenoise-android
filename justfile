@@ -102,6 +102,18 @@ store-assets:
 install-zsp:
     ./scripts/install-zsp.sh
 
+# Verify the latest MarmotKit RC and preview the develop pin diff.
+sync-rc:
+    python3 scripts/sync_marmotkit_rc.py
+
+# Promote the pinned MarmotKit RC to MDK's verified Stable release on a release branch.
+promote-stable *args:
+    python3 scripts/promote_marmotkit_stable.py {{ args }}
+
+# Create an immutable annotated vYYYY.MM.DD release tag on a qualified master commit.
+tag-release *args:
+    python3 scripts/tag_release.py {{ args }}
+
 # Build the staging arm64-v8a APK.
 apk-staging:
     ./scripts/release.sh --flavor staging --abi arm64-v8a

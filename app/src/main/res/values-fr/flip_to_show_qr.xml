@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flip_to_show_qr_setting">Retourner pour afficher le code QR</string>
+    <string name="flip_to_show_qr_detail">Dans Discussions, inclinez le haut du téléphone vers l’avant pour afficher votre code QR</string>
+    <string name="flip_to_show_qr_unavailable">Non disponible sur ce téléphone</string>
+    <string name="explanation_gestures_flip_to_show_qr">Tenez votre téléphone droit dans Discussions, puis inclinez le bord supérieur vers l’avant jusqu’à ce que l’écran soit tourné vers l’autre personne. Gardez cette position un instant et le code QR de votre profil s’ouvre. Retour ramène à Discussions. Cela ne fonctionne que lorsque Discussions est ouvert sur un téléphone déverrouillé, et les données de mouvement restent sur cet appareil.</string>
+</resources>

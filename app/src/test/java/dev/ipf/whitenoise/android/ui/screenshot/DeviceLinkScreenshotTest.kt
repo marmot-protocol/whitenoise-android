@@ -113,6 +113,27 @@ class DeviceLinkScreenshotTest {
         newDevice("device_link_new_ended_amoled", ended, Look(dark = true, amoled = true))
     }
 
+    /** A generic native refusal points to the other device for details and offers a retry. */
+    @Test
+    fun newDeviceCannotLinkLight() {
+        val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANNOT_LINK)
+        newDevice("device_link_new_cannot_link_light", ended)
+        compose.onNodeWithText("Couldn’t link the devices. Check the other device for details.").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+    }
+
+    /** The localized failure and retry still fit at double font scale with RTL layout. */
+    @Test
+    @Config(qualifiers = "de-rDE-ldrtl-w360dp-h900dp-mdpi")
+    fun newDeviceCannotLinkAmoledRtlLargeFont() {
+        val ended = NewDeviceLinkStateFfi.Ended(DeviceLinkEndReasonFfi.CANNOT_LINK)
+        newDevice(
+            "device_link_new_cannot_link_amoled_rtl_large_font",
+            ended,
+            Look(dark = true, amoled = true, rtl = true),
+        )
+    }
+
     /** The approving device comparing, with Link device one tap away and the choices behind Options. */
     @Test
     fun requestComparingLight() {
@@ -167,7 +188,7 @@ class DeviceLinkScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_arriving_light.png")
     }
 
-    /** New Chat stays reachable while a linked device waits for chats in a short window at double text size. */
+    /** New chat stays reachable while a linked device waits for chats in a short window at double text size. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h240dp-mdpi")
     fun chatsArrivingShortWindow() {
@@ -175,7 +196,7 @@ class DeviceLinkScreenshotTest {
         show(Look(dark = true, rtl = true)) {
             EmptyChats(onCreate = { created = true }, progress = LinkChatProgressFfi("this", true, 12u, 5u))
         }
-        val button = compose.onNodeWithText("New Chat").performScrollTo().assertIsDisplayed()
+        val button = compose.onNodeWithText("New chat").performScrollTo().assertIsDisplayed()
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_arriving_short_window.png")
         button.performClick()
         compose.runOnIdle { assertTrue(created) }
@@ -299,7 +320,8 @@ class DeviceLinkScreenshotTest {
     /** The roster of an account that signs through an external signer app. */
     @Test
     fun rosterExternalSignerDark() {
-        val linking = LinkedDevicesLinking(availability = DeviceLinkAvailability.ExternalSigner)
+        val linking =
+            LinkedDevicesLinking(availability = DeviceLinkAvailability.ExternalSigner, externalSignerCanReview = true)
         show(Look(dark = true)) { LinkedDevicesContent(onlyThisDevice(), {}, linking) }
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_external_signer_dark.png")
     }

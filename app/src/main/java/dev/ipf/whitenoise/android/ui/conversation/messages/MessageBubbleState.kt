@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import dev.ipf.marmotkit.ContentReportFfi
@@ -25,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownLinkTextLayoutReporter
 import dev.ipf.whitenoise.android.ui.SelectableTextLayoutReporter
 import kotlinx.coroutines.Job
+import kotlin.math.roundToInt
 
 // MessageBubble groups its per-message state by reset key instead of remembering each value separately (#3150).
 // Every separately remembered value added about 100 bytecode units to the bubble, and at 16,383 units
@@ -61,6 +65,91 @@ internal fun CloseReportOnDispose(surfaces: MessageBubbleSurfaceState) {
 }
 
 /**
+ * Closes the message's action surfaces and cancels its share job when it becomes [deleted].
+ * Each entry into the deleted state uses the callbacks from that composition.
+ */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun TearDownDeletedMessageSurfaces(
+    deleted: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    onTextSelectionModeChange: (Boolean) -> Unit,
+) {
+    if (deleted) {
+        LaunchedEffect(Unit) {
+            surfaces.messageShareJob?.cancel()
+            surfaces.messageShareJob = null
+            onActionMenuOpenChange(false)
+            onTextSelectionModeChange(false)
+            surfaces.emojiPickerOpen = false
+            surfaces.infoSheetOpen = false
+            surfaces.forwardSheetOpen = false
+            surfaces.editHistoryOpen = false
+            surfaces.reactionSheetOpen = false
+            surfaces.customizeReactionsOpen = false
+            surfaces.configureReactionSlot = null
+            surfaces.deleteDialogOpen = false
+            surfaces.messageShareInFlight = false
+        }
+    }
+}
+
+/** Compose only for a read-only poll. Closes its action surfaces and clears its own reply. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseReadOnlyPollSurfaces(
+    isActionMenuOpen: Boolean,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    surfaces: MessageBubbleSurfaceState,
+    controller: ConversationController,
+    messageIdHex: String,
+) {
+    LaunchedEffect(Unit) {
+        if (isActionMenuOpen) onActionMenuOpenChange(false)
+        surfaces.emojiPickerOpen = false
+        surfaces.reactionSheetOpen = false
+        if (controller.replyingTo?.messageIdHex == messageIdHex) controller.replyingTo = null
+    }
+}
+
+/** Closes an open delete confirmation when the message loses every available delete action. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseDeleteDialogOnCapabilityLoss(
+    canDeleteAtAll: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+) {
+    LaunchedEffect(canDeleteAtAll) {
+        if (!canDeleteAtAll) surfaces.deleteDialogOpen = false
+    }
+}
+
+/** Dismisses single-message action surfaces whenever multi-message selection begins. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseMessageSurfacesInSelectionMode(
+    selectionMode: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    onTextSelectionModeChange: (Boolean) -> Unit,
+) {
+    if (selectionMode) {
+        LaunchedEffect(Unit) {
+            onActionMenuOpenChange(false)
+            onTextSelectionModeChange(false)
+            surfaces.forwardSheetOpen = false
+            surfaces.infoSheetOpen = false
+            surfaces.deleteDialogOpen = false
+        }
+    }
+}
+
+/**
  * Sheet, dialog and in-flight flags for one message, reset together when the message id changes. A report still
  * sending, and the group's answer once the group took it, live in [reports] under [reportKey], which outlives this
  * bubble, so scrolling away or recreating the screen cannot make the group receive the same report twice.
@@ -83,6 +172,9 @@ internal class MessageBubbleSurfaceState(
     var editHistoryOpen by mutableStateOf(false)
     var editHistoryOrigin by mutableStateOf<Rect?>(null)
     var reactionSheetOpen by mutableStateOf(false)
+
+    /** The emoji filter the reactor sheet opens on; null opens on All. */
+    var reactionSheetEmoji by mutableStateOf<String?>(null)
     var customizeReactionsOpen by mutableStateOf(false)
     var configureReactionsDraft by mutableStateOf<List<String>>(emptyList())
     var configureReactionSlot by mutableStateOf<Int?>(null)
@@ -119,6 +211,12 @@ internal class MessageBubbleSurfaceState(
     var reportError by mutableStateOf<Int?>(null)
     var messageReports by mutableStateOf<List<ContentReportFfi>?>(null)
     var reportsRevision by mutableIntStateOf(0)
+
+    /** Opens the reactor sheet on [emoji]'s filter, or on All for a combined or overflow control. */
+    fun openReactionDetails(emoji: String?) {
+        reactionSheetEmoji = emoji
+        reactionSheetOpen = true
+    }
 
     /** Closes the report sheet. A group report already sent is remembered, so reopening offers only the team copy. */
     fun closeReport() {
@@ -160,7 +258,23 @@ internal class MessageBubblePressState {
     var initiatingMenuHoldActive by mutableStateOf(false)
     var focusedMediaSize by mutableStateOf(IntSize.Zero)
     val rowCoordinates = arrayOfNulls<LayoutCoordinates>(1)
-    val messageBoundsInWindow = arrayOfNulls<IntRect>(1)
+    val messageCoordinates = arrayOfNulls<LayoutCoordinates>(1)
+    private var lastMessageBounds: IntRect? = null
+
+    /** Window bounds read when a gesture opens the menu; a detached bubble keeps the last read. */
+    fun messageBoundsInWindow(): IntRect? {
+        messageCoordinates[0]?.takeIf { it.isAttached }?.let {
+            val bounds = it.boundsInWindow()
+            lastMessageBounds =
+                IntRect(
+                    left = bounds.left.roundToInt(),
+                    top = bounds.top.roundToInt(),
+                    right = bounds.right.roundToInt(),
+                    bottom = bounds.bottom.roundToInt(),
+                )
+        }
+        return lastMessageBounds
+    }
 }
 
 /** Rendered text-layout registries and selection seeding for one message, reset when the message id changes. */

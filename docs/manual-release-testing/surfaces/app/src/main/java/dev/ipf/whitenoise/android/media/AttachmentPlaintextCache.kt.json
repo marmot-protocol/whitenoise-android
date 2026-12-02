@@ -18,6 +18,15 @@
         "test_ids": [
           "STB-001"
         ]
+      },
+      {
+        "surface": "Purged playback copies a player still holds are deleted on release",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/AttachmentPlaintextCache.kt",
+        "anchor": "internal fun deleteNowOrOnRelease(",
+        "test_ids": [
+          "GRP-017",
+          "MSG-008"
+        ]
       }
     ]
   },

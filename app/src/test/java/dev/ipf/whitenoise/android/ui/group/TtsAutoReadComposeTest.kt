@@ -44,7 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Contract of the per-chat Read Aloud row and its override picker: semantics, provenance and selection. */
+/** Contract of the per-chat Read aloud row and its override picker: semantics, provenance and selection. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en")

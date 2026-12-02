@@ -29,10 +29,20 @@ class TranslationEngineDiscoveryTest {
         assertFailure(TranslationFailure.MISSING_ENGINE)
     }
 
-    /** Each reviewed release is discovered and carries its version name, which selects its own language catalog. */
+    /** The publisher's compatible service is discovered at the floor and on newer releases. */
     @Test
-    fun reviewedPublisherReleasesRemainAvailableWithTheUiPrivacyWarning() {
-        for ((version, code) in listOf("0.8.3" to 282L, "0.8.4" to 292L, "0.8.5" to 302L)) {
+    fun compatiblePublisherReleasesRemainAvailableWithTheUiPrivacyWarning() {
+        val releases =
+            listOf(
+                "0.8.3" to 282L,
+                "0.8.4" to 292L,
+                "0.8.5" to 302L,
+                "0.8.6" to 312L,
+                "0.8.7" to 322L,
+                "0.8.10" to 352L,
+                "1.0.0" to 402L,
+            )
+        for ((version, code) in releases) {
             installEngine(version, code)
             val service = discoverOfflineTranslator(context)
             assertEquals(OFFLINE_TRANSLATOR_PACKAGE, service.component.packageName)
@@ -50,20 +60,22 @@ class TranslationEngineDiscoveryTest {
     }
 
     @Test
-    fun currentVersionWithAnotherSignerIsRejected() {
-        installEngine("0.8.5", 302L, Signature(byteArrayOf(1, 2, 3)))
+    fun futureVersionWithAnotherSignerIsRejected() {
+        installEngine("0.8.10", 352L, Signature(byteArrayOf(1, 2, 3)))
         assertFailure(TranslationFailure.UNVERIFIED_ENGINE)
     }
 
     @Test
-    fun unreviewedPublisherReleaseIsRejected() {
-        installEngine("0.8.6", 312L)
-        assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
+    fun missingOrUnusableReleaseNameIsRejectedDespiteThePublisherSigner() {
+        for (version in listOf(null, "dev", "0.8.2", "0.8.3-rc.1")) {
+            installEngine(version, 332L)
+            assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
+        }
     }
 
     @Test
     fun aNonExportedServiceCannotReceiveText() {
-        installEngine("0.8.5", 302L, exported = false)
+        installEngine("0.8.10", 352L, exported = false)
         assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
 
@@ -73,7 +85,7 @@ class TranslationEngineDiscoveryTest {
     }
 
     private fun installEngine(
-        version: String,
+        version: String?,
         code: Long,
         signature: Signature = publisherSignature(),
         exported: Boolean = true,

@@ -64,6 +64,17 @@
           "SET-065"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Closed-chat reasons in Devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
+        "anchor": "override suspend fun chatsClosedToLinkedDevices(",
+        "test_ids": [
+          "INT-010",
+          "SET-091"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

@@ -14,9 +14,9 @@ name: speech-custom-minimum-cancel
     id: "settings.voice_language.group"
 - scrollUntilVisible:
     element:
-      text: Read Aloud
+      text: Read aloud
     direction: DOWN
-- tapOn: Read Aloud
+- tapOn: Read aloud
 - assertVisible:
     id: speech.engine.group
 - tapOn: Speech rate
@@ -32,8 +32,10 @@ name: speech-custom-minimum-cancel
 - assertVisible:
     id: speech.custom_rate
     text: 0\.1
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel
 - assertVisible:
     id: speech.engine.group

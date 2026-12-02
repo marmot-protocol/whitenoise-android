@@ -35,6 +35,14 @@
         "test_ids": [
           "TTS-002"
         ]
+      },
+      {
+        "surface": "Read-aloud Refresh replaces a stalled connection while retaining healthy playback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppReadAloud.kt",
+        "anchor": "suspend fun refreshTtsAvailability(",
+        "test_ids": [
+          "TTS-002"
+        ]
       }
     ]
   },

@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -108,7 +109,7 @@ class NotificationAccountIsolationNavigationTest {
         assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
         awaitCondition { gate.draftReadCount.get() >= 6 }
         composeRule.runOnIdle {
-            holder.selectedChat.value = null
+            holder.closeForTest()
             state.setAppInForeground(false)
             state.setAppInForeground(true)
         }
@@ -307,7 +308,7 @@ class NotificationAccountIsolationNavigationTest {
                 renderedAccountRef = renderedAccount.value,
                 navigationAccountStable = navigationAccountStable.value,
                 timelineVisible = true,
-                onOwnershipChanged = { accountRef, groupIdHex ->
+                onOwnershipChanged = { accountRef, groupIdHex, _ ->
                     observedOwnership += accountRef to groupIdHex
                 },
             )
@@ -339,7 +340,7 @@ class NotificationAccountIsolationNavigationTest {
                 renderedAccountRef = TARGET_ACCOUNT,
                 navigationAccountStable = navigationAccountStable.value,
                 timelineVisible = timelineVisible.value,
-                onOwnershipChanged = { accountRef, groupIdHex ->
+                onOwnershipChanged = { accountRef, groupIdHex, _ ->
                     observedOwnership += accountRef to groupIdHex
                 },
             )
@@ -367,7 +368,7 @@ class NotificationAccountIsolationNavigationTest {
                 renderedAccountRef = TARGET_ACCOUNT,
                 navigationAccountStable = true,
                 timelineVisible = true,
-                onOwnershipChanged = { accountRef, groupIdHex ->
+                onOwnershipChanged = { accountRef, groupIdHex, _ ->
                     observedOwnership += accountRef to groupIdHex
                 },
             )
@@ -379,6 +380,73 @@ class NotificationAccountIsolationNavigationTest {
 
         awaitCondition { observedOwnership.lastOrNull() == (null to null) }
         assertFalse(observedOwnership.contains(SOURCE_ACCOUNT to SHARED_GROUP))
+    }
+
+    /**
+     * While an inbound chat link resolves, a shell that remounts after unlock publishes the still-open chat without
+     * dismissing its cards. Releasing the hold dismisses nothing, and the link's destination dismisses as usual
+     * (#4186).
+     */
+    @Test
+    fun pendingChatLinkPublishesTheOpenChatWithoutDismissingIt() {
+        val selectedChatId = mutableStateOf(SHARED_GROUP)
+        val dismissalHeld = mutableStateOf(true)
+        val observed = CopyOnWriteArrayList<Triple<String?, String?, Boolean>>()
+
+        composeRule.setContent {
+            ConversationNotificationOwnershipEffect(
+                selectedChatId = selectedChatId.value,
+                selectedGroupIdHex = selectedChatId.value,
+                renderedChatId = selectedChatId.value,
+                renderedAccountRef = TARGET_ACCOUNT,
+                navigationAccountStable = true,
+                timelineVisible = true,
+                openDismissalHeld = dismissalHeld.value,
+                onOwnershipChanged = { accountRef, groupIdHex, dismissOpened ->
+                    observed += Triple(accountRef, groupIdHex, dismissOpened)
+                },
+            )
+        }
+
+        awaitCondition { observed.lastOrNull() == Triple(TARGET_ACCOUNT, SHARED_GROUP, false) }
+        composeRule.runOnIdle { dismissalHeld.value = false }
+        composeRule.waitForIdle()
+        assertEquals(1, observed.size)
+
+        composeRule.runOnIdle { selectedChatId.value = LINKED_GROUP }
+        awaitCondition { observed.lastOrNull() == Triple(TARGET_ACCOUNT, LINKED_GROUP, true) }
+    }
+
+    /**
+     * A notification route whose exact read stays inconclusive drops its overlay and keeps the tap for a later
+     * chat-list update. The chat underneath reads again while it waits, instead of staying held by the retry (#4186).
+     */
+    @Test
+    fun inconclusiveRouteReleasesHeldReadsWhileItsTapWaits() {
+        val gate = AccountRouteOrderGate(preloadFinishesFirst = false, projectionAvailable = false)
+        val appState = appState(fakeMarmot(gate))
+        val routed = routedTarget(TARGET_ACCOUNT)
+        val handled = AtomicBoolean(false)
+
+        appState.setAppInForeground(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MainShell(
+                    appState = appState,
+                    inboundNotificationTarget = routed.notificationTarget,
+                    inboundNotificationRequestId = routed.notificationRequestId,
+                    onNotificationTargetHandled = { _, _ -> handled.set(true) },
+                )
+            }
+        }
+
+        awaitCondition { gate.preloadStarted.count == 0L }
+        assertTrue(appState.suppression.readsHeld)
+        gate.releasePreload.countDown()
+        awaitCondition(failureMessage = { "projection reads=${gate.projectionReadCount.get()}" }) {
+            gate.projectionReadCount.get() >= 2 && !appState.suppression.readsHeld
+        }
+        assertFalse(handled.get())
     }
 
     /** An ordinary account switch dismisses source cards and keeps the destination's. */
@@ -690,6 +758,7 @@ class NotificationAccountIsolationNavigationTest {
         const val SOURCE_ACCOUNT = NotificationRouteHarness.SOURCE_ACCOUNT
         const val TARGET_ACCOUNT = NotificationRouteHarness.TARGET_ACCOUNT
         val SHARED_GROUP = NotificationRouteHarness.SHARED_GROUP
+        const val LINKED_GROUP = "0123456789abcdef0123456789abcdef"
         val OLDEST_UNREAD_ID = NotificationScenario.OLDEST_UNREAD_ID
         const val TEST_CHANNEL = "notification-account-isolation-test"
         const val ROUTE_TIMEOUT_MILLIS = NotificationRouteHarness.ROUTE_TIMEOUT_MILLIS

@@ -56,7 +56,7 @@ class BubbleCollapsibleFooterLayoutTest {
             WhiteNoiseTheme {
                 BubbleCollapsibleFooterLayout(
                     maxBodyHeight = 96.dp,
-                    readMore = { Text("Read More", Modifier.testTag("read-more")) },
+                    readMore = { Text("Read more", Modifier.testTag("read-more")) },
                     footer = { Text("7:19 PM") },
                     modifier = Modifier.onSizeChanged { measuredHeights += it.height },
                 ) {
@@ -83,7 +83,7 @@ class BubbleCollapsibleFooterLayoutTest {
             WhiteNoiseTheme {
                 BubbleCollapsibleFooterLayout(
                     maxBodyHeight = 96.dp,
-                    readMore = { Text("Read More", Modifier.testTag("read-more")) },
+                    readMore = { Text("Read more", Modifier.testTag("read-more")) },
                     footer = { Text("7:19 PM") },
                 ) {
                     Text("Short body")
@@ -107,7 +107,7 @@ class BubbleCollapsibleFooterLayoutTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     BubbleCollapsibleFooterLayout(
                         maxBodyHeight = cap,
-                        readMore = { Text("Read More", Modifier.testTag("read-more")) },
+                        readMore = { Text("Read more", Modifier.testTag("read-more")) },
                         footer = { Text("7:19 PM") },
                     ) {
                         Text(
@@ -137,7 +137,7 @@ class BubbleCollapsibleFooterLayoutTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     BubbleCollapsibleFooterLayout(
                         maxBodyHeight = cap,
-                        readMore = { Text("Read More", Modifier.testTag("read-more")) },
+                        readMore = { Text("Read more", Modifier.testTag("read-more")) },
                         footer = { Text("7:19 PM") },
                     ) {
                         Text(
@@ -168,7 +168,7 @@ class BubbleCollapsibleFooterLayoutTest {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         BubbleCollapsibleFooterLayout(
                             maxBodyHeight = cap,
-                            readMore = { Text("Read More", Modifier.testTag("read-more")) },
+                            readMore = { Text("Read more", Modifier.testTag("read-more")) },
                             footer = { Text("7:19 PM") },
                         ) {
                             Text(
@@ -197,7 +197,7 @@ class BubbleCollapsibleFooterLayoutTest {
             WhiteNoiseTheme {
                 BubbleCollapsibleFooterLayout(
                     maxBodyHeight = 96.dp,
-                    readMore = { Text("Read More", Modifier.onSizeChanged { readMoreHeight = it.height }) },
+                    readMore = { Text("Read more", Modifier.onSizeChanged { readMoreHeight = it.height }) },
                     footer = { Text("7:19 PM", Modifier.onSizeChanged { footerHeight = it.height }) },
                     modifier = Modifier.onSizeChanged { layoutHeight = it.height },
                 ) {
@@ -223,7 +223,7 @@ class BubbleCollapsibleFooterLayoutTest {
             WhiteNoiseTheme {
                 BubbleCollapsibleFooterLayout(
                     maxBodyHeight = 96.dp,
-                    readMore = { Text("Read More", Modifier.onSizeChanged { readMoreHeight = it.height }) },
+                    readMore = { Text("Read more", Modifier.onSizeChanged { readMoreHeight = it.height }) },
                     footer = { Text("7:19 PM", Modifier.onSizeChanged { footerHeight = it.height }) },
                     modifier =
                         Modifier
@@ -251,7 +251,7 @@ class BubbleCollapsibleFooterLayoutTest {
             WhiteNoiseTheme {
                 BubbleCollapsibleFooterLayout(
                     maxBodyHeight = 96.dp,
-                    readMore = { Text("Read More") },
+                    readMore = { Text("Read more") },
                     footer = { Text("7:19 PM") },
                     modifier =
                         Modifier
@@ -282,7 +282,7 @@ class BubbleCollapsibleFooterLayoutTest {
             WhiteNoiseTheme {
                 BubbleCollapsibleFooterLayout(
                     maxBodyHeight = 96.dp,
-                    readMore = { Text("Read More") },
+                    readMore = { Text("Read more") },
                     footer = {},
                     modifier = Modifier.onSizeChanged { layoutWidth = it.width },
                 ) {

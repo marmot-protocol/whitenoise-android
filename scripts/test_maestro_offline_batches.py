@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import signal
 import sys
 import time
@@ -37,10 +38,24 @@ class OfflineBatchTest(unittest.TestCase):
                     for name in batch['names']:
                         case = cases[name]
                         filename = 'zz-negative-control.yaml' if case['negative'] else name + '.yaml'
+                        self.assertEqual(batch['install'], 'fresh' if case['case'] == 'onboarding' else 'updated')
                         self.assertEqual((path / filename).read_bytes(), (root / 'suite' / filename).read_bytes())
                         if case['negative'] or any(word in case['case'] for word in ('warm-resume', 'rotation')):
                             self.assertEqual(batch['names'], [name])
                 self.assertEqual(plan[-1]['names'], ['negative-control'])
+
+    def test_installed_fixture_is_switched_with_the_same_apk(self):
+        reports = Path('build/maestro-pilot')
+        apk = str(reports / 'apk' / 'app.apk')
+        install = subprocess.CompletedProcess([], 0, 'Performing Streamed Install\nSuccess\n', '')
+        uninstall = subprocess.CompletedProcess([], 0, 'Success\n', '')
+        with patch.object(batches.time, 'monotonic', return_value=10), patch.object(
+                batches.subprocess, 'run', side_effect=[install, uninstall, install]) as run:
+            self.assertTrue(batches.switch_install(reports, 'updated', 60))
+            self.assertTrue(batches.switch_install(reports, 'fresh', 60))
+        self.assertEqual([call.args[0][3:] for call in run.call_args_list], [
+            ['install', '-r', '-t', apk], ['uninstall', batches.PACKAGE], ['install', '-t', apk],
+        ])
 
     def test_captured_junit_aggregates_only_real_selected_records(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -133,7 +148,7 @@ class OfflineBatchTest(unittest.TestCase):
         for fault in ('exit', 'unconfirmed', 'timeout'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
-                suite.prepare('offline-edge', '1', 'false', root)
+                suite.prepare('onboarding', '1', 'false', root)
 
                 def reset(arguments, **kwargs):
                     self.assertEqual(arguments, ['adb', '-s', 'emulator-5554', 'shell', 'pm',
@@ -154,10 +169,52 @@ class OfflineBatchTest(unittest.TestCase):
                 self.assertFalse(saved['batches'][0]['cleanup_verified'])
                 self.assertFalse(json.loads((root / 'suite-results.json').read_text())['evidence_complete'])
 
+    def test_updated_reset_seeds_runtime_data_before_maestro(self):
+        """Clearing an updated install must not look fresh, or first-run Chats replaces Welcome.
+
+        The non-debuggable pilot APK rules out run-as, so the seed runs as root and must print its marker.
+        """
+        for seeded in (True, False):
+            with self.subTest(seeded=seeded), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                suite.prepare('offline-signin', '1', 'false', root)
+                calls = []
+
+                def command(arguments, **kwargs):
+                    calls.append(arguments)
+                    if arguments[3] == 'install' or arguments[3:6] == ['shell', 'pm', 'clear']:
+                        return subprocess.CompletedProcess(arguments, 0, 'Success\n', '')
+                    if arguments[3:6] == ['shell', 'su', '0']:
+                        self.assertEqual(shlex.split(' '.join(arguments[4:])),
+                                         ['su', '0', 'sh', '-c', batches.SEED_RUNTIME])
+                        # A failed seed exits 0 without its marker when the shell swallows the error.
+                        return subprocess.CompletedProcess(arguments, 0, 'seeded\n' if seeded else '', '')
+                    if arguments[0] == 'maestro':
+                        config = yaml.safe_load(Path(arguments[arguments.index('--config') + 1]).read_text())
+                        report = ET.Element('testsuite')
+                        for name in config['executionOrder']['flowsOrder']:
+                            ET.SubElement(report, 'testcase', name=name, status='SUCCESS', time='1')
+                        ET.ElementTree(report).write(Path(arguments[arguments.index('--output') + 1]))
+                    return subprocess.CompletedProcess(arguments, 0, '', '')
+
+                with patch.dict(os.environ, GITHUB_ACTIONS='true'), patch.object(batches.subprocess, 'run', command):
+                    batches.execute(root)
+                seed = next(call for call in calls if call[3:6] == ['shell', 'su', '0'])
+                # The fresh onboarding batch runs unseeded; the first updated batch must be seeded after its reset.
+                self.assertNotIn(seed, calls[:calls.index(seed) - 1])
+                self.assertEqual(calls[calls.index(seed) - 1][3:6], ['shell', 'pm', 'clear'])
+                after = calls[calls.index(seed):]
+                self.assertEqual(sum(call[0] == 'maestro' for call in after), after.count(seed) if seeded else 0)
+                self.assertTrue(all(calls[index - 1][3:6] == ['shell', 'pm', 'clear']
+                                    for index, call in enumerate(calls) if call == seed))
+                saved = json.loads((root / 'batch-results.json').read_text())
+                self.assertTrue(saved['batches'][0]['reset_verified'])
+                self.assertEqual(saved['batches'][1]['reset_verified'], seeded)
+
     def test_reset_cannot_extend_the_shared_ui_deadline(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            suite.prepare('offline-edge', '1', 'false', root)
+            suite.prepare('onboarding', '1', 'false', root)
             with patch.dict(os.environ, GITHUB_ACTIONS='true'), patch.object(
                     batches.time, 'monotonic', side_effect=[0, 565, 571]), patch.object(
                     batches.subprocess, 'run', return_value=subprocess.CompletedProcess(
@@ -216,7 +273,10 @@ launches = 0
 def command(arguments, **kwargs):
     global launches
     if arguments[0] == 'adb':
-        return subprocess.CompletedProcess(arguments, 0, 'Success\\n' if arguments[3:6] == ['shell', 'pm', 'clear'] else '', '')
+        changed_package = arguments[3] in ('install', 'uninstall') or arguments[3:6] == ['shell', 'pm', 'clear']
+        seeded = arguments[3:6] == ['shell', 'su', '0']
+        output = 'Success\\n' if changed_package else 'seeded\\n' if seeded else ''
+        return subprocess.CompletedProcess(arguments, 0, output, '')
     launches += 1
     if launches == 1:
         plan = json.loads((root / 'batch-manifest.json').read_text())['batches'][0]

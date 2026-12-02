@@ -14,7 +14,7 @@ import dev.ipf.whitenoise.android.state.ReactionDetailsState
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
-/** Owns an exact-message read for either a chat bubble or a group activity's mounted details sheet. */
+/** Owns an exact-message read for a chat bubble's or group activity's details sheet, opened on [initialEmoji]. */
 @Composable
 internal fun CompleteReactionDetailsSheet(
     item: TimelineMessage,
@@ -22,6 +22,7 @@ internal fun CompleteReactionDetailsSheet(
     appState: WhiteNoiseAppState,
     onRemoveOwnReaction: ((String) -> Unit)?,
     onDismissRequest: () -> Unit,
+    initialEmoji: String? = null,
 ) {
     val messageId = item.record.messageIdHex
     key(controller, messageId) {
@@ -53,6 +54,7 @@ internal fun CompleteReactionDetailsSheet(
                 ),
             onRemoveOwnReaction = onRemoveOwnReaction,
             onDismissRequest = onDismissRequest,
+            initialEmoji = initialEmoji,
         )
     }
 }

@@ -19,7 +19,16 @@
         "anchor": "internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(",
         "test_ids": [
           "DIC-002",
-          "DIC-010"
+          "DIC-010",
+          "DIC-024"
+        ]
+      },
+      {
+        "surface": "Detached dictation checks stored attachments before transport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DraftSend.kt",
+        "anchor": "selected.draft?.mediaAttachments.isNullOrEmpty()",
+        "test_ids": [
+          "DIC-008"
         ]
       }
     ]

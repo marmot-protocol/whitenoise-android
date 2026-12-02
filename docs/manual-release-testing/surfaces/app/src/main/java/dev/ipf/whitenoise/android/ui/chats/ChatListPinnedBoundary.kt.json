@@ -15,6 +15,14 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListPinnedBoundary.kt",
+        "surface": "Loaded pinned order for the row menu",
+        "anchor": "internal fun chatListPinnedIndex(",
+        "test_ids": [
+          "CHL-010"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListPinnedBoundary.kt",
         "surface": "Pinned boundary placement motion",
         "anchor": "internal fun LazyListScope.chatListPinnedBoundaryItem(",
         "test_ids": [

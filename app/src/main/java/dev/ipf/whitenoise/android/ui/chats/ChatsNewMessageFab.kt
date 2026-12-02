@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -37,6 +39,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageSearchFocus
 import dev.ipf.whitenoise.android.ui.common.ControlMorphSurface
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
@@ -71,10 +74,15 @@ internal fun chatsFabNeedsRelays(lists: AccountRelayListsFfi?): Boolean {
     return relayState == SupportRelayState.Missing
 }
 
+/** How New Message opens: its motion source, and whether its search field takes focus as it opens. */
 internal data class NewMessageFlowLaunch(
     val origin: Rect?,
     val pen: MeasuredPenDialogMotion? = null,
-)
+    val focusSearch: Boolean = false,
+) {
+    /** Focuses the search field once per launch, not again when the field is rebuilt after Back or scrolling. */
+    val searchFocus = NewMessageSearchFocus(focusSearch)
+}
 
 /**
  * The FAB opens New Message or receiving-relay recovery using their existing owners. Ctrl+N takes the same New
@@ -174,9 +182,16 @@ internal fun ChatsNewMessageFab(
                 onDismissRequest = close,
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
-                RelaysScreen(appState, onBack = dismiss, onFeedback = { result ->
-                    if (relayOpening === relayToken && current()) feedback = result
-                })
+                // The dialog keeps its own relay page: a row opens it in place and Back returns to the list.
+                var openRelay by rememberSaveable { mutableStateOf<String?>(null) }
+                BackHandler(enabled = openRelay != null) { openRelay = null }
+                RelaysScreen(
+                    appState,
+                    onBack = { if (openRelay != null) openRelay = null else dismiss() },
+                    onFeedback = { result -> if (relayOpening === relayToken && current()) feedback = result },
+                    selectedUrl = openRelay,
+                    onOpenRelay = { openRelay = it },
+                )
                 feedback?.let { result ->
                     ChatRelayFeedbackDialog(result, onDismiss = { feedback = null })
                 }

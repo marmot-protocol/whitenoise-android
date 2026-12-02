@@ -9,7 +9,7 @@ name: presentation-extra-search-menu-cancel
 - assertVisible:
     text: Senders
 - assertVisible:
-    text: Clear All
+    text: Clear all
 - back
 - assertVisible:
     id: presentation.complete

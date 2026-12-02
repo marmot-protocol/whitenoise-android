@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flip_to_show_qr_setting">Näytä QR-koodi kääntämällä</string>
+    <string name="flip_to_show_qr_detail">Näytä QR-koodisi Keskustelut-näkymässä kallistamalla puhelimen yläreunaa poispäin itsestäsi</string>
+    <string name="flip_to_show_qr_unavailable">Ei käytettävissä tässä puhelimessa</string>
+    <string name="explanation_gestures_flip_to_show_qr">Pidä puhelinta pystyssä Keskustelut-näkymässä ja kallista sitten yläreunaa poispäin itsestäsi, kunnes näyttö on toista henkilöä kohti. Pidä puhelinta hetken paikallaan, niin profiilisi QR-koodi avautuu. Takaisin palaa Keskusteluihin. Toiminto toimii vain, kun Keskustelut on auki lukitsemattomassa puhelimessa, ja liiketiedot pysyvät tällä laitteella.</string>
+</resources>

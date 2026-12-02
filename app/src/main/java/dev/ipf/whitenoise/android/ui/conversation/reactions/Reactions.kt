@@ -96,7 +96,7 @@ internal data class ReactionDetailsReadState(
     val onRetry: () -> Unit = {},
 )
 
-/** Shows every reactor and always starts on the All filter. */
+/** Shows every reactor, starting on [initialEmoji]'s filter when given and on All otherwise. */
 @Composable
 internal fun ReactionDetailsSheet(
     participants: List<ReactionParticipant>,
@@ -105,6 +105,7 @@ internal fun ReactionDetailsSheet(
     onDismissRequest: () -> Unit,
     readState: ReactionDetailsReadState =
         ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
+    initialEmoji: String? = null,
 ) {
     KeyboardSafePopup(
         expanded = true,
@@ -116,6 +117,7 @@ internal fun ReactionDetailsSheet(
             appState = appState,
             onRemoveOwnReaction = onRemoveOwnReaction,
             readState = readState,
+            initialEmoji = initialEmoji,
         )
     }
 }
@@ -130,9 +132,12 @@ internal fun ReactionDetailsContent(
     onRemoveOwnReaction: ((String) -> Unit)?,
     readState: ReactionDetailsReadState =
         ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
+    initialEmoji: String? = null,
 ) {
-    var selectedEmoji by remember { mutableStateOf<String?>(null) }
+    var selectedEmoji by remember { mutableStateOf(initialEmoji) }
     LaunchedEffect(participants, selectedEmoji) {
+        // A still-loading sheet has no participants yet; keep the requested filter until they arrive.
+        if (participants.isEmpty()) return@LaunchedEffect
         val retainedFilter = retainedReactionFilter(selectedEmoji, participants)
         if (retainedFilter != selectedEmoji) selectedEmoji = retainedFilter
     }
@@ -359,4 +364,4 @@ private fun ReactionParticipantSupportingText(text: String) {
 }
 
 private val REACTION_BUBBLE_EDGE_INSET = 12.dp
-private val REACTION_BUBBLE_OVERLAP = 21.dp
+private val REACTION_BUBBLE_OVERLAP = 20.dp

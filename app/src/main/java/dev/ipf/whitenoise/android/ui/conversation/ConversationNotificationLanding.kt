@@ -107,10 +107,10 @@ internal suspend fun ConversationController.resolveLandingTarget(sourceId: Strin
         }
     }
     if (availability != MessageAvailability.AVAILABLE) return NotificationLandingResolution.Unavailable(availability)
-    val record =
-        timeline.firstOrNull { it.record.messageIdHex == targetId && !MessageProjector.isEdit(it.record) }?.record
+    val row =
+        timeline.firstOrNull { it.record.messageIdHex == targetId && !MessageProjector.isEdit(it.record) }
             ?: return NotificationLandingResolution.Unavailable(MessageAvailability.MISSING)
-    return if (isDerivedStateKind(record.kind)) {
+    return if (isDerivedStateKind(row.record.kind) || !conversationTimelineRowVisible(row)) {
         NotificationLandingResolution.KeepEntry
     } else {
         NotificationLandingResolution.Resolved(targetId)
@@ -264,6 +264,16 @@ internal class ConversationEntryPositioning(
     private suspend fun commitLanding(
         position: ConversationViewportInitialPosition,
         request: MessageTargetNavigationOwner.Request,
+    ): NotificationLandingOutcome = commitReadingStart(position, request::isCurrent)
+
+    /**
+     * Places the reading start of [position]'s row, its beginning rather than its newest edge, at the top of the
+     * clear viewport. Shared by the notification landing and the unread entry, so a row taller than the viewport
+     * opens where it starts instead of at its end.
+     */
+    private suspend fun commitReadingStart(
+        position: ConversationViewportInitialPosition,
+        isCurrent: () -> Boolean,
     ): NotificationLandingOutcome {
         val probe =
             ConversationReadingStartProbe(
@@ -283,8 +293,7 @@ internal class ConversationEntryPositioning(
             stopped =
                 when {
                     !owner.isActive -> NotificationLandingOutcome.ABANDONED
-                    owner.readingStartCommitSuperseded || !request.isCurrent() ->
-                        NotificationLandingOutcome.SUPERSEDED
+                    owner.readingStartCommitSuperseded || !isCurrent() -> NotificationLandingOutcome.SUPERSEDED
                     ++attempts >= MAX_LANDING_COMMIT_ATTEMPTS -> NotificationLandingOutcome.FALLBACK
                     else -> null
                 }
@@ -293,7 +302,11 @@ internal class ConversationEntryPositioning(
         return stopped ?: NotificationLandingOutcome.LANDED
     }
 
-    /** The existing oldest-unread or tail entry, unchanged for every open that has no landing target. */
+    /**
+     * Opens at the oldest unread message's beginning, or at the tail when nothing unread is loaded. The unread row
+     * takes the same measured reading-start settle as a landing; only a row that stays unmeasurable falls back to
+     * reaching it by its newest edge, so the reveal can never hang.
+     */
     @Suppress("ReturnCount") // Guard clauses keep the entry's ordered cancellation checks explicit.
     private suspend fun enterAtUnreadBoundary() {
         val unreadId =
@@ -303,15 +316,36 @@ internal class ConversationEntryPositioning(
                 loadUntilMessageAvailable = controller::loadConversationEntryUnreadMessageAvailable,
             )
         if (!owner.isActive) return
-        val rendered = renderedTimeline()
-        val structure = controller.conversationTimelineStructure()
-        val position =
+        var rendered = renderedTimeline()
+        var structure = controller.conversationTimelineStructure()
+
+        fun entryPosition() =
             conversationViewportEntryPosition(
                 rendered.map { it.id to it.record.messageIdHex },
                 unreadId,
                 controller.conversationTrailingRowCount(rendered.size),
-            ) ?: return
+            )
+        var position = entryPosition() ?: return
         if (hasSentMessageAfterUnreadBoundary(rendered, unreadId)) callbacks.retireUnreadDivider()
+        if (position.readingStart) {
+            when (commitReadingStart(position) { true }) {
+                NotificationLandingOutcome.LANDED -> {
+                    complete(position, structure, rendered)
+                    return
+                }
+                NotificationLandingOutcome.SUPERSEDED -> {
+                    yieldLanding(structure, rendered)
+                    return
+                }
+                NotificationLandingOutcome.ABANDONED -> return
+                NotificationLandingOutcome.FALLBACK -> {
+                    // The settle may have retried across live updates; resolve the row against the current timeline.
+                    rendered = renderedTimeline()
+                    structure = controller.conversationTimelineStructure()
+                    position = entryPosition()?.copy(readingStart = false) ?: return
+                }
+            }
+        }
         while (!owner.commitInitialPosition(position, { viewport.initialAnchorLayout(position.index) })) {
             if (!owner.isActive) return
             withFrameNanos { }
@@ -334,6 +368,6 @@ internal class ConversationEntryPositioning(
     private fun committedStructure(structure: ConversationTimelineStructure) =
         structure.copy(groupRecoveryCount = if (controller.conversationGroupRecoveryRowVisible()) 1 else 0)
 
-    /** The edit-filtered rows the transcript actually renders, the same projection every scroll decision uses. */
-    private fun renderedTimeline() = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+    /** The rows the transcript actually renders, the same projection every scroll decision uses. */
+    private fun renderedTimeline() = controller.timeline.filter(::conversationTimelineRowVisible)
 }

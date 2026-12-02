@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AccountRelayHealthFfi
+import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.whitenoise.android.R
 
 /** Visible guidance under the URL field: why an onion address cannot be added, else the wss:// hint. */
@@ -29,11 +31,22 @@ internal fun addRelayErrorRes(
         else -> null
     }
 
-/** Address and, when it is not a usable secure wss:// URL, the note naming its kind of concern. */
+/**
+ * A relay row's summary under its name: the note naming its kind of address concern when it is not a usable secure
+ * wss:// URL, then MDK's status for the relay from [health] when it has one. The full address leads only with
+ * [showAddress], for entries whose names alone cannot be told apart. Null when there is nothing to add to the name.
+ */
 @Composable
-internal fun relaySummary(relay: AccountRelay): String {
-    val note = relay.attention.summaryNoteRes() ?: return relay.url
-    return "${relay.url} · ${stringResource(note)}"
+internal fun relaySummary(
+    relay: AccountRelay,
+    health: RelayHealthRowFfi? = null,
+    showAddress: Boolean = false,
+): String? {
+    val note = relay.attention.summaryNoteRes()
+    val status = health?.statusLines(addressNoted = note != null).orEmpty()
+    val notes = listOfNotNull(note).plus(status).map { stringResource(it) }
+    val parts = listOfNotNull(relay.url.takeIf { showAddress }) + notes
+    return parts.joinToString(" · ").ifEmpty { null }
 }
 
 internal val RelayProgressSize = 20.dp
@@ -44,3 +57,29 @@ internal fun AccountRelayRole.explanationRes(): Int =
         AccountRelayRole.Profile -> R.string.explanation_relays_role_profile
         AccountRelayRole.Inbox -> R.string.explanation_relays_role_inbox
     }
+
+/**
+ * The row titles, lowercased, that more than one entry shares. A row is titled by its address without the scheme,
+ * so its summary repeats the full address only to tell such entries apart.
+ */
+internal fun List<AccountRelay>.sharedNames(): Set<String> =
+    groupingBy { it.name.lowercase() }
+        .eachCount()
+        .filterValues { it > 1 }
+        .keys
+
+/**
+ * [urls] as the rows name them, for removal copy. A name that another relay in [health] or [urls] shares, such as
+ * ws:// and wss:// for the same host, gives way to the full address so the removal says exactly which entry goes.
+ */
+internal fun relayNames(
+    urls: List<String>,
+    health: AccountRelayHealthFfi?,
+): String {
+    val names =
+        (urls + health?.rows?.map { it.url }.orEmpty())
+            .distinct()
+            .map { AccountRelay(it, emptySet()) }
+            .sharedNames()
+    return urls.joinToString { url -> relayName(url).takeUnless { it.lowercase() in names } ?: url }
+}

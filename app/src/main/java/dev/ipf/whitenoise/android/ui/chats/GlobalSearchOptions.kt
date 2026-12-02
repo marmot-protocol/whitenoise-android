@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Dispatchers
@@ -83,16 +85,19 @@ internal fun rememberGlobalSearchFilterOptions(
     appState: WhiteNoiseAppState,
     scope: GlobalSearchFilterScope,
     enabled: Boolean = true,
-): GlobalSearchFilterOptions =
-    rememberProjectedGlobalSearchFilterOptions(scope, appState.profileRevisionForCompose, enabled) {
+): GlobalSearchFilterOptions {
+    // Read only while open: a closed search must not recompose its caller on every profile update.
+    val profileRevision = if (enabled) appState.profileRevisionForCompose else null
+    return rememberProjectedGlobalSearchFilterOptions(scope, profileRevision, enabled) {
         globalSearchFilterOptions(appState, it)
     }
+}
 
 /** Keeps current-scope UI choices during refresh, but never across account, scope or close boundaries. */
 @Composable
 internal fun rememberProjectedGlobalSearchFilterOptions(
     scope: GlobalSearchFilterScope,
-    profileRevision: ProfilePresentationRevision,
+    profileRevision: ProfilePresentationRevision?,
     enabled: Boolean = true,
     project: suspend (GlobalSearchFilterScope) -> GlobalSearchFilterOptions,
 ): GlobalSearchFilterOptions {
@@ -125,4 +130,34 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
         it.options.copy(folders = scope.folders, loading = it.request !== request)
     }
         ?: GlobalSearchFilterOptions(folders = scope.folders, loading = true)
+}
+
+/**
+ * Requests member snapshots through the controller's bounded roster loader and
+ * refreshes selected chat and sender labels from the projected [options] while search is open.
+ */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun GlobalSearchOptionEffects(
+    controller: ChatsController,
+    isOpen: Boolean,
+    scopedSourceList: List<ChatListItem>,
+    options: GlobalSearchFilterOptions,
+    onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
+) {
+    LaunchedEffect(controller, isOpen, scopedSourceList) {
+        if (!isOpen) return@LaunchedEffect
+        controller.requestMemberSnapshots(scopedSourceList.map { it.group.groupIdHex })
+    }
+    LaunchedEffect(isOpen, options) {
+        if (!isOpen) return@LaunchedEffect
+        onGlobalSearchStateChange {
+            GlobalSearchTransitions.reconcileLabels(
+                it,
+                options.chats.associate { choice -> choice.id to choice.title },
+                options.senders.associate { choice -> choice.id to choice.title },
+            )
+        }
+    }
 }

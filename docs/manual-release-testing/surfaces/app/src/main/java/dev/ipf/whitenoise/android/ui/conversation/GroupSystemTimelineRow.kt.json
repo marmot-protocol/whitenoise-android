@@ -68,6 +68,23 @@
         "test_ids": [
           "MSG-041"
         ]
+      },
+      {
+        "surface": "Activity reaction pill hold opens the emoji picker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemTimelineRow.kt",
+        "anchor": "onReact = { surface.pickerOpen = true }",
+        "test_ids": [
+          "GRP-023",
+          "MSG-052"
+        ]
+      },
+      {
+        "surface": "Activity reactor list opens on the tapped emoji",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/GroupSystemTimelineRow.kt",
+        "anchor": "initialEmoji = surface.detailsEmoji",
+        "test_ids": [
+          "MSG-052"
+        ]
       }
     ]
   },

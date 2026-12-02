@@ -194,7 +194,7 @@ internal fun DictationSettingsScreen(
             if (settingsFailed) {
                 item(key = "search.DictationSettings.7") {
                     SettingsCallout(
-                        text = stringResource(R.string.speech_settings_failed),
+                        text = stringResource(R.string.android_settings_open_failed),
                         modifier = Modifier.testTag("dictation.settings_failed"),
                         isError = true,
                     )

@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerPresentation.DiscoveryState
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -422,7 +423,10 @@ private fun StickerPackToggle(
         modifier = Modifier.testTag("sticker.pack.toggle"),
     ) {
         if (working) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                Modifier.size(WhiteNoiseSizes.ProgressInline),
+                strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+            )
         } else {
             Text(stringResource(if (installed) R.string.remove else R.string.sticker_pack_add))
         }

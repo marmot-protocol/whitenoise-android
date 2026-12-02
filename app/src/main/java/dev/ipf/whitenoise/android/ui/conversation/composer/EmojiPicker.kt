@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -107,13 +106,13 @@ internal fun EmojiPickerSheet(
  * The composer's inline emoji pane: the same picker content in place of the keyboard, with a backspace action.
  * Its search stays behind the category bar's search icon, so the pane opens with the full grid.
  *
- * The pane always fills [height] and lines up with the composer's width. While its search has the keyboard,
+ * The pane reads [height] during measurement and lines up with the composer's width. While its search has the keyboard,
  * the field and one row of matches sit at the top and the keyboard covers the rest;
  * [onSearchContentHeightChange] reports that top part so the composer can lift by exactly its height.
  */
 @Composable
 internal fun ComposerEmojiPickerPane(
-    height: Dp,
+    height: () -> Dp,
     alpha: Float,
     recentEmojis: List<String>,
     onEmojiUsed: (String) -> Unit,
@@ -127,7 +126,7 @@ internal fun ComposerEmojiPickerPane(
 ) {
     // The panel shape clips the animated height, so content never draws past the rounded corners.
     BottomPanelSurface(
-        modifier = modifier.height(height).alpha(alpha),
+        modifier = modifier.composerMeasuredHeight(exact = true) { height() }.alpha(alpha),
         horizontalPadding = ComposerEmojiPaneHorizontalPadding,
     ) {
         EmojiPickerContent(

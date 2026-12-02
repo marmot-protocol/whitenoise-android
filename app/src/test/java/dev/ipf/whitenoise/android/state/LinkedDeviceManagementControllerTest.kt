@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesReasonFfi
+import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CompletableDeferred
@@ -19,7 +23,7 @@ class LinkedDeviceManagementControllerTest {
     /** A scripted runtime that records every call and can fail or delay edits. */
     private class Native : LinkedDeviceManagementNative {
         val calls = mutableListOf<String>()
-        var closed: suspend () -> UInt = { 2u }
+        var closed: suspend () -> List<ChatClosedToLinkedDevicesFfi> = { CLOSED_CHATS }
         var leftover: suspend () -> UInt = { 1u }
         var overdue: suspend () -> Boolean = { true }
         var edit: suspend () -> Unit = {}
@@ -56,8 +60,8 @@ class LinkedDeviceManagementControllerTest {
         /** Answers with the scripted leftover count. */
         override suspend fun removedDeviceLeftoverChats(accountRef: String): UInt = leftover()
 
-        /** Answers with the scripted closed count. */
-        override suspend fun chatsClosedToLinkedDevices(accountRef: String): UInt = closed()
+        /** Answers with the scripted chat IDs and reasons. */
+        override suspend fun chatsClosedToLinkedDevices(accountRef: String) = closed()
 
         /** Answers with the scripted overdue flag. */
         override suspend fun keyPackageRefreshOverdue(accountRef: String): Boolean = overdue()
@@ -83,7 +87,7 @@ class LinkedDeviceManagementControllerTest {
             assertTrue(controller.keyPackageRefreshOverdue)
         }
 
-    /** A count that could not be read keeps its last value and is never reported as zero. */
+    /** A failed read keeps the previous chat reasons and the count derived from them. */
     @Test
     fun aFailedCountReadKeepsTheLastValue() =
         runTest {
@@ -97,6 +101,7 @@ class LinkedDeviceManagementControllerTest {
             controller.refresh()
 
             assertEquals(LinkedDeviceChatCounts(closedToLinkedDevices = 2, holdingRemovedDevice = 4), controller.counts)
+            assertEquals(CLOSED_CHATS, controller.closedChats)
             assertTrue(controller.keyPackageRefreshOverdue)
         }
 
@@ -276,7 +281,7 @@ class LinkedDeviceManagementControllerTest {
             var reads = 0
             native.closed = {
                 reads++
-                0u
+                emptyList()
             }
             val controller = LinkedDeviceManagementController(ACCOUNT, native)
 
@@ -288,7 +293,40 @@ class LinkedDeviceManagementControllerTest {
             assertEquals(2, reads)
         }
 
+    /** A remote admin can open a chat; only this profile's epoch update removes it from the displayed count. */
+    @Test
+    fun sameAccountGroupEpochRefreshesClosedChats() =
+        runTest {
+            val native = Native()
+            val controller = LinkedDeviceManagementController(ACCOUNT, native)
+            controller.refresh()
+
+            val changedGroup = CLOSED_CHATS.first().groupIdHex
+            val remaining = CLOSED_CHATS.drop(1)
+            val epochChange = GroupEventKindFfi.EpochChanged(1uL, 2uL)
+            native.closed = { remaining }
+            controller.onEvent(MarmotEventFfi.GroupEvent("id", "other", changedGroup, epochChange))
+            assertEquals(CLOSED_CHATS, controller.closedChats)
+
+            controller.onEvent(MarmotEventFfi.GroupEvent("id", ACCOUNT, changedGroup, epochChange))
+            assertEquals(remaining, controller.closedChats)
+            assertEquals(1, controller.counts.closedToLinkedDevices)
+        }
+
     private companion object {
         const val ACCOUNT = "account"
+        val CLOSED_CHATS =
+            listOf(
+                ChatClosedToLinkedDevicesFfi(
+                    "group-a",
+                    ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF,
+                    AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                ),
+                ChatClosedToLinkedDevicesFfi(
+                    "group-b",
+                    ChatClosedToLinkedDevicesReasonFfi.CHAT_RELAYS,
+                    AccountDevicesActivationFfi.ALREADY_ENABLED,
+                ),
+            )
     }
 }

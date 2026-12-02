@@ -192,7 +192,7 @@ private fun RecordingStripDot(controller: VoiceRecordingController) {
                 // The take is stopped and the encoder is closing it; review opens next.
                 VoiceSendingIndicator(
                     size = VoiceStatusDotSize,
-                    strokeWidth = 1.5.dp,
+                    strokeWidth = 2.dp,
                     modifier = Modifier.testTag("composer.voice.closing"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

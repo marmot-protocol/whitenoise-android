@@ -11,7 +11,7 @@
     <string name="dictation_provider_keyboard">Keyboard only</string>
     <string name="dictation_provider_unknown">In-app support not verified</string>
     <string name="dictation_send_blocked">Not sent</string>
-    <string name="dictation_retry_send">Retry Send</string>
+    <string name="dictation_retry_send">Retry send</string>
     <string name="dictation_recovery_title">Dictation needs attention</string>
     <string name="dictation_recovery_text">Open White Noise to recover dictation. Retained audio is temporary and can be lost if Android stops the app.</string>
     <string name="dictation_recovery_open">Open app</string>

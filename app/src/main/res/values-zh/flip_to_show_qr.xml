@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flip_to_show_qr_setting">翻转以显示二维码</string>
+    <string name="flip_to_show_qr_detail">在“聊天”中，将手机顶部向前翻离自己即可显示你的二维码</string>
+    <string name="flip_to_show_qr_unavailable">此手机不支持</string>
+    <string name="explanation_gestures_flip_to_show_qr">在“聊天”中竖直拿着手机，然后将顶部边缘向前翻离自己，直到屏幕朝向对方。保持片刻，你的个人资料二维码就会打开。返回会回到“聊天”。此功能仅在已解锁的手机上打开“聊天”时有效，动作数据只保留在此设备上。</string>
+</resources>

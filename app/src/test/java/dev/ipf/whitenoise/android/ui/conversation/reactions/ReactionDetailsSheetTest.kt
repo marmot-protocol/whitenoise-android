@@ -211,6 +211,34 @@ class ReactionDetailsSheetTest {
         composeRule.onNodeWithText("👍 2", substring = false).assertIsNotSelected()
     }
 
+    /** A tapped emoji pill opens on its filter, which survives loading and falls back to All once it is gone. */
+    @Test
+    fun initialEmojiFilterSurvivesLoadingUntilItsEmojiDisappears() {
+        val loaded =
+            listOf(
+                participant(sender = ACCOUNT_ID, emoji = "👍", reactedAt = 1uL),
+                participant(sender = OTHER_ACCOUNT_ID, emoji = "🔥", reactedAt = 2uL),
+            )
+        lateinit var updateParticipants: (List<ReactionParticipant>) -> Unit
+        val allLabel = context.getString(R.string.reaction_filter_all)
+        val appState = appState()
+        composeRule.setContent {
+            var participants by remember { mutableStateOf(emptyList<ReactionParticipant>()) }
+            updateParticipants = { participants = it }
+            WhiteNoiseTheme {
+                ReactionDetailsContent(participants, appState, {}, initialEmoji = "🔥")
+            }
+        }
+
+        composeRule.runOnIdle { updateParticipants(loaded) }
+        composeRule.onNodeWithText("🔥 1", substring = false).assertIsSelected()
+        composeRule.onNodeWithText("$allLabel · 2", substring = false).assertIsNotSelected()
+        composeRule.onNodeWithText(context.getString(R.string.reaction_tap_to_remove)).assertDoesNotExist()
+
+        composeRule.runOnIdle { updateParticipants(loaded.filterNot { it.emoji == "🔥" }) }
+        composeRule.onNodeWithText("$allLabel · 1", substring = false).assertIsSelected()
+    }
+
     /** The pure retention rule keeps an existing emoji and clears a missing selection. */
     @Test
     fun retainedFilterRequiresAnExistingEmoji() {

@@ -142,7 +142,7 @@ internal fun ConversationDictationController.launchGuardedDispatch(
         transport =
             ConversationDictationCompletionDispatchOwner.Transport(
                 timeoutMillis = PROCESSING_TIMEOUT_MILLIS,
-                send = { request -> sendWithOutgoingTranslation(request, target) },
+                prepare = { request -> prepareOutgoingTranslation(request, target) },
             ),
         callbacks =
             ConversationDictationCompletionDispatchOwner.DispatchCallbacks(
@@ -176,20 +176,28 @@ internal fun ConversationDictationController.launchGuardedDispatch(
     )
 }
 
-/** Translate the complete source before claiming the existing origin-fenced dispatch. */
-private suspend fun ConversationDictationController.sendWithOutgoingTranslation(
+/**
+ * Translate the complete source under the translator's own deadline, then admit the existing
+ * origin-fenced dispatch. The handoff deadline starts with that dispatch, which rechecks the choice.
+ */
+private suspend fun ConversationDictationController.prepareOutgoingTranslation(
     request: ConversationDictationSendRequest,
     target: ConversationDictationTarget,
-): Boolean {
-    val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged(request)
+): ConversationDictationSend? {
+    val choice = target.outgoingTranslation ?: return sendTranscriptIfOriginUnchanged
     val binding = composerTranslationBinding?.takeIf { it.matches(target) }
     val translation = binding?.resolve()?.takeIf { it.choice == choice }
     val epoch = translation?.currentEpoch()
     val outgoing = translation?.takeIf { epoch != null }?.translate(request.payload)
-    return !outgoing.isNullOrBlank() &&
-        composerTranslationBinding === binding &&
-        translation?.currentEpoch() == epoch &&
-        sendTranscriptIfOriginUnchanged(request.copy(payload = outgoing))
+    return if (outgoing.isNullOrBlank()) {
+        null
+    } else {
+        { admitted ->
+            composerTranslationBinding === binding &&
+                translation?.currentEpoch() == epoch &&
+                sendTranscriptIfOriginUnchanged(admitted.copy(payload = outgoing))
+        }
+    }
 }
 
 /** Our own clear/restore updates its fence; another writer never becomes the retry payload. */

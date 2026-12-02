@@ -6,7 +6,7 @@ name: lifecycle-settings-read-aloud-warm-resume
     env:
       SETTINGS_HUB: "Voice & language"
       SETTINGS_HUB_GROUP: "settings.voice_language.group"
-      SETTINGS_DESTINATION: Read Aloud
+      SETTINGS_DESTINATION: Read aloud
 - assertVisible:
     id: speech.engine.group
 - runFlow: ../fixtures/runtime-warm-resume.yaml

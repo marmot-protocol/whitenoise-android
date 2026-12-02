@@ -89,10 +89,10 @@ class ProfileImageActionsDeliveryTest {
             }
         }
 
-        composeRule.onNodeWithText(context.getString(R.string.profile_choose_photos)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.choose_photos)).assertDoesNotExist()
         composeRule.runOnIdle { enabled.value = true }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.profile_choose_photos)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.choose_photos)).assertExists()
         composeRule.runOnIdle {
             assertEquals(1, expansionCount)
             editing.value = false
@@ -100,7 +100,7 @@ class ProfileImageActionsDeliveryTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle { editing.value = true }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.profile_choose_photos)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.choose_photos)).assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(1, expansionCount) }
     }
 
@@ -134,7 +134,7 @@ class ProfileImageActionsDeliveryTest {
         }
         val trigger = if (target == ProfileImageTarget.Banner) "profile.banner_actions" else "profile.photo_actions"
         composeRule.onNodeWithTag(trigger).performClick()
-        val label = if (source == Source.Photos) R.string.profile_choose_photos else R.string.profile_choose_files
+        val label = if (source == Source.Photos) R.string.choose_photos else R.string.choose_files
         composeRule.onNodeWithText(context.getString(label)).performClick()
         composeRule.runOnIdle {
             assertEquals(1, registry.launchCount)

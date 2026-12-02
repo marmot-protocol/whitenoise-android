@@ -4,6 +4,25 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "OnboardingRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "fun OnboardingRoute(",
+        "test_ids": [
+          "ONB-001",
+          "ONB-032",
+          "SYS-006"
+        ]
+      },
+      {
+        "surface": "ForegroundProfileSignUp",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "fun ForegroundProfileSignUp(",
+        "test_ids": [
+          "ONB-002",
+          "SYS-006"
+        ]
+      },
+      {
         "surface": "OnboardingScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
         "anchor": "fun OnboardingScreen(",

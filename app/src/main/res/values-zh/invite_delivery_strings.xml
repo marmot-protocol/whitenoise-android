@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_invitation_sending">正在发送邀请</string>
+    <string name="toast_invitation_queued">邀请已排队</string>
+    <string name="toast_invitation_unconfirmed">邀请尚未确认</string>
+    <string name="toast_invitations_sending_to_groups">正在向所选群组发送邀请</string>
+    <string name="toast_invitations_queued">邀请均已排队</string>
+    <string name="toast_invitations_unconfirmed">邀请均尚未确认</string>
+    <string name="toast_invitations_started_for_groups">已为所选群组提交邀请</string>
+    <string name="toast_invitations_started_some_groups_waited">已为部分群组提交邀请。其余群组等待你重试。</string>
+    <string name="toast_invitations_started_some_groups_failed">已为部分群组提交邀请。有些失败了。</string>
+    <string name="invite_note_some_queued">部分邀请已排队。</string>
+    <string name="invite_note_some_unconfirmed">部分邀请尚未确认。</string>
+    <string name="group_member_invitation_delayed">邀请已延迟</string>
+    <string name="group_member_invitation_undeliverable">无法发送邀请</string>
+    <plurals name="group_member_invitation_partly_stored">
+        <item quantity="other">中继器已为 %2$d 台设备中的 %1$d 台保存邀请</item>
+    </plurals>
+</resources>

@@ -55,6 +55,10 @@ internal fun chatSwipeAllowed(
     }
 }
 
+/** Reuses one owner list while its [parts] are equal, so a recomposition does not build a fresh key list. */
+@Composable
+internal fun rememberOwner(vararg parts: Any?): List<Any?> = remember(*parts) { parts.toList() }
+
 /** Entire row participates only when opted in; the normal tap, hold and selection content remains intact. */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")

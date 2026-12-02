@@ -17,7 +17,7 @@ name: support-relays-back
       text: "Talk to the White Noise team"
     direction: DOWN
 - tapOn: "Talk to the White Noise team"
-- assertVisible: "White Noise Support"
+- assertVisible: "White Noise support"
 - assertVisible:
     id: "support.start"
 - scrollUntilVisible:
@@ -29,4 +29,4 @@ name: support-relays-back
 - assertVisible:
     id: "relays.group"
 - back
-- assertVisible: "White Noise Support"
+- assertVisible: "White Noise support"

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">為什麼這裡沒有全部聊天？</string>
+    <string name="linked_chat_sync_title_not_syncing">未同步的聊天</string>
+    <string name="linked_chat_sync_how">多裝置聊天如何運作</string>
+    <string name="linked_chat_sync_update_title">所有人都需要更新應用程式</string>
+    <string name="linked_chat_sync_update_detail">在每位成員都更新到支援已連結裝置的 White Noise 版本之前，舊聊天無法加入已連結裝置。</string>
+    <string name="linked_chat_sync_admin_title">已連結裝置將自動啟用</string>
+    <string name="linked_chat_sync_admin_detail">所有成員準備就緒後，已連結裝置將自動啟用。管理員也可以立即啟用。</string>
+    <string name="linked_chat_sync_admin_needed">此聊天準備就緒後將啟用已連結裝置。</string>
+    <string name="linked_chat_sync_new_title">新聊天允許已連結裝置</string>
+    <string name="linked_chat_sync_new_detail">開啟「加入我的所有聊天」後，你與已更新的聯絡人開始的新聊天會從一開始就包含你的已連結裝置。</string>
+    <string name="linked_chats_adding_keep_open">聊天同步期間請保持 White Noise 開啟。</string>
+    <string name="linked_chats_missing_title">缺少舊聊天？</string>
+    <string name="linked_chats_missing_detail">部分舊聊天可能會留在你的另一台裝置上。聊天就緒後，已連結裝置會自動啟用。聊天管理員也可以啟用它們。</string>
+    <string name="linked_chats_why">為什麼？</string>
+    <string name="account_devices_ready_title">可以使用已連結裝置</string>
+    <string name="account_devices_ready_direct">你們都已更新。允許已連結裝置，即可在你的各個裝置上同步此聊天。</string>
+    <string name="account_devices_ready_group">所有人都已更新。允許已連結裝置，成員就能加入自己的其他裝置。</string>
+    <string name="account_devices_ready_turn_on">允許</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="other">此裝置上有 %1$d 個聊天暫時無法加入已連結裝置。</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="other">%1$d 個聊天無法加入你的其他裝置。</item>
+    </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="other">有 %1$d 個聊天留在了你的另一台裝置上。</item>
+    </plurals>
+    <string name="linked_chat_sync_automatic_title">將自動啟用</string>
+    <string name="linked_chat_sync_waiting_title">正在等待成員</string>
+    <string name="linked_chat_sync_limit_title">已達裝置上限</string>
+    <string name="linked_chat_sync_blocked_title">無法同步</string>
+    <string name="linked_chat_sync_automatic_detail">所有成員均已就緒。已連結裝置將自動啟用。</string>
+    <string name="linked_chat_sync_no_closed_chats">沒有等待同步的聊天。</string>
+</resources>

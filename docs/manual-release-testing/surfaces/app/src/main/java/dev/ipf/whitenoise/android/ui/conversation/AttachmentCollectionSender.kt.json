@@ -26,6 +26,14 @@
         "test_ids": [
           "MED-045"
         ]
+      },
+      {
+        "surface": "An unreadable photo can be selected or shared again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionSender.kt",
+        "anchor": "R.string.attachment_collection_reselect",
+        "test_ids": [
+          "MED-077"
+        ]
       }
     ]
   },

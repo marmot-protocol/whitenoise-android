@@ -64,6 +64,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDeleteDialog
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 private val FAILURE_STATUSES = setOf("failed", "error", "cancelled", "canceled")
 private val SUCCESS_STATUSES = setOf("completed", "complete", "finished", "success", "succeeded", "done")
@@ -204,7 +205,7 @@ internal fun AgentOperationRow(
             verticalAlignment = Alignment.Bottom,
         ) {
             if (sender != null) {
-                FollowedPersonAvatarFrame(sender.seed, 32.dp) {
+                FollowedPersonAvatarFrame(sender.seed, WhiteNoiseSizes.AvatarSmall) {
                     Box(
                         modifier =
                             if (onSenderClick != null) {
@@ -224,7 +225,7 @@ internal fun AgentOperationRow(
                         Avatar(
                             title = sender.name,
                             seed = sender.seed,
-                            size = 32.dp,
+                            size = WhiteNoiseSizes.AvatarSmall,
                             pictureUrl = sender.avatarUrl,
                             pictureDomain = AvatarImageLoader.publicProfiles(),
                         )

@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundServ
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
+import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,12 @@ internal interface NotificationDeliveryHost {
 
     /** True until startup publishes its first account list, while an empty list is not yet authoritative. */
     val startupAccountListPending: Boolean
+
+    /**
+     * Runs whenever a refresh finds Android allows notifications, so notices held back while it refused them can be
+     * posted. [newlyGranted] is true when the last refresh saw them refused.
+     */
+    val onLocalNotificationsAllowed: (newlyGranted: Boolean) -> Unit
 
     /** Signed-in signing accounts whose setup is eligible for native push registration. */
     fun nativePushAccountRefs(): List<String>
@@ -80,6 +87,7 @@ internal interface NotificationDeliveryHost {
 }
 
 private const val DEFERRED_REGISTRATION_DRAIN_TIMEOUT_MS = 15_000L
+private const val FCM_TOKEN_READ_TIMEOUT_MS = 30_000L
 
 /**
  * Owns local notification settings, the notification delivery mode (rendering, foreground
@@ -118,6 +126,11 @@ internal class NotificationDeliveryController(
     // alone, since the change may still disable native push, and the last one to end drains the retry.
     internal val activeDeliveryModeTransactions = AtomicInteger()
 
+    // Accounts whose worker timed out during the open delivery-mode changes. Every later call to that worker in
+    // those changes would wait out the same timeout, so it fails at once instead until the last of them ends.
+    // Guarded by its own monitor, which the last change also holds while it drops the count and clears it.
+    internal val unresponsiveAccountWorkers: MutableSet<String> = mutableSetOf()
+
     // Held only while a delivery-mode change opens and while an on write checks it is still admitted and calls
     // the SDK setter, never across native work, so a newer choice still supersedes an older change at once.
     internal val fcmAutoInitAdmission = Any()
@@ -125,6 +138,10 @@ internal class NotificationDeliveryController(
     // How long the last change's deferred registration retry may hold the native sync lock, such as on a stalled
     // Firebase token task, before it gives up and leaves its durable marker for the next sync.
     internal var deferredRegistrationDrainTimeoutMs = DEFERRED_REGISTRATION_DRAIN_TIMEOUT_MS
+
+    // How long one Firebase token read may take. The SDK task has no cancel surface and can stay incomplete, and
+    // a Push selection waits for it under the mode lock, so an unbounded read left the delivery choices disabled.
+    internal var fcmTokenReadTimeoutMs = FCM_TOKEN_READ_TIMEOUT_MS
 
     // Whether the latest Firebase auto-init write failed. A failed write records the pending registration
     // sync, and no sync acknowledges it until a later write succeeds, so the next sync retries the write.
@@ -151,6 +168,10 @@ internal class NotificationDeliveryController(
 
     var localNotificationPermissionGranted by mutableStateOf(localNotificationPresenter.canPostNotifications())
         private set
+
+    // Whether Android showed notifications at the last refresh, which also needs the app-level switch in system
+    // settings on. Held-back sign-in notices retry on this, since below Android 13 the permission above never changes.
+    private var localNotificationsAllowed = notificationsAllowed(appContext)
 
     var backgroundConnectionEnabled by mutableStateOf(BackgroundConnectionPreferences.isEnabled(appContext))
         internal set
@@ -473,6 +494,10 @@ internal class NotificationDeliveryController(
 
     fun refreshLocalNotificationPermission() {
         localNotificationPermissionGranted = localNotificationPresenter.canPostNotifications()
+        val allowed = localNotificationPermissionGranted && notificationsAllowed(appContext)
+        val newlyAllowed = allowed && !localNotificationsAllowed
+        localNotificationsAllowed = allowed
+        if (allowed) host.onLocalNotificationsAllowed(newlyAllowed)
     }
 
     private fun updateBackgroundConnectionPreference(enabled: Boolean) {
@@ -480,6 +505,13 @@ internal class NotificationDeliveryController(
         backgroundConnectionEnabled = enabled
         BackgroundConnectionPreferences.setEnabled(appContext, enabled)
         appStateDebug { "background connection enabled=$enabled" }
+    }
+
+    /** App return reuses an already published connection instead of re-entering onStartCommand (#3780). */
+    internal fun resumeBackgroundConnectionService(): Boolean {
+        val resumed = NotificationStreamForegroundService.resume(appContext)
+        appStateDebug { "background connection service resume=$resumed" }
+        return resumed
     }
 
     internal fun startBackgroundConnectionService(): Boolean {

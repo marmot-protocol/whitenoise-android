@@ -97,7 +97,7 @@ class GlobalAttachmentLibraryScreenshotTest {
         capture("narrow")
     }
 
-    /** TalkBack hears one sentence per item and can reach Go to Message as a custom action. */
+    /** TalkBack hears one sentence per item and can reach Go to message as a custom action. */
     @Test
     fun itemsAnnounceTheirOriginAndOfferGoToMessage() {
         val opened = mutableListOf<String>()

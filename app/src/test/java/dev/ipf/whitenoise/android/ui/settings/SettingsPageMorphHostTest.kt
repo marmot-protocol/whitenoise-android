@@ -896,6 +896,8 @@ class SettingsPageMorphHostTest {
         val page = SettingsPageMorph()
         var inputs = 0
         page.captureInputs = { inputs }
+        // No host collector here: the page is at rest on these inputs from the first draw.
+        page.restingCaptureInputs = inputs
         val time = mutableStateOf(1f)
         val source = Rect(16f, 100f, 344f, 300f)
         val group = Any()
@@ -1169,7 +1171,7 @@ class SettingsPageMorphHostTest {
                                 paint.color =
                                     if (child.value) android.graphics.Color.BLUE else android.graphics.Color.RED
                                 canvas.nativeCanvas.drawText("Voice & language", 60f, 160f, paint)
-                                canvas.nativeCanvas.drawText("Privacy & Security", 60f, 250f, paint)
+                                canvas.nativeCanvas.drawText("Privacy & security", 60f, 250f, paint)
                             }
                         },
                 )

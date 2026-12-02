@@ -91,7 +91,15 @@
           "selector": {
             "text": "Pin"
           },
-          "scope": "chat long-press context menu reached from ChatsScreen; Pin and dismissal asserted."
+          "scope": "chat long-press context menu reached from ChatsScreen; Pin and dismissal asserted.",
+          "entry_assertion": {
+            "text": "Pin"
+          },
+          "opened_by": {
+            "longPressOn": {
+              "text": "Maestro group"
+            }
+          }
         }
       ]
     },
@@ -262,7 +270,7 @@
             "id": "new_message.screen"
           },
           "opened_by": {
-            "text": "New Message"
+            "text": "New message"
           }
         }
       ],
@@ -546,11 +554,11 @@
         {
           "case": "presentation-selection-photo-photos",
           "selector": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "scope": "bounded photo popup; dismissal precedes Photos callback, no system picker operation.",
           "entry_assertion": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "visible_on_entry": true
         }
@@ -822,6 +830,19 @@
           "opened_by": {
             "text": "Speech rate"
           }
+        },
+        {
+          "case": "speech-custom-cancel",
+          "selector": {
+            "id": "speech.custom_rate"
+          },
+          "scope": "Speech rate's Custom row swaps the rows for the custom-rate editor in the same dialog; its Back returns to the rows and Cancel closes.",
+          "entry_assertion": {
+            "text": "Custom"
+          },
+          "opened_by": {
+            "text": "Speech rate"
+          }
         }
       ]
     },
@@ -888,11 +909,11 @@
         {
           "case": "presentation-selection-photo-files",
           "selector": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "scope": "Shared app dropdown rendered by group photo menu; item action and dismissal order checked.",
           "entry_assertion": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "visible_on_entry": true
         }
@@ -1300,6 +1321,66 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+      "symbol": "ActivitySheet",
+      "bindings": [
+        {
+          "case": "groups-details-return",
+          "selector": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "scope": "Opens Agent activity from Chat details in a generated native group and dismisses it back to that conversation.",
+          "entry_assertion": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "opened_by": {
+            "text": "Agent activity"
+          }
+        }
+      ],
+      "remaining": "CON-060 still exercises opening from the conversation header with live agent activity."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
+      "symbol": "AgentActivitySheet",
+      "bindings": [
+        {
+          "case": "groups-details-return",
+          "selector": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "scope": "The production sheet renders the empty state from the generated group's native history window.",
+          "entry_assertion": {
+            "text": "No agent activity in this part of the chat"
+          },
+          "opened_by": {
+            "text": "Agent activity"
+          }
+        }
+      ],
+      "remaining": "CON-060 still exercises tool and edit details and paging. CON-059 still exercises Stop and settlement."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+      "symbol": "AgentSelectorPopup",
+      "bindings": [
+        {
+          "case": "presentation-extra-composer-agent-selector",
+          "selector": {
+            "id": "composer.agent.menu"
+          },
+          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
+          "entry_assertion": {
+            "id": "composer.agent.menu"
+          },
+          "opened_by": {
+            "id": "composer.agent"
+          }
+        }
+      ],
+      "remaining": "Generated fixtures have no chat with an agent session, so CON-072 still covers menus built from live sessions and requests sent to the agent."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
       "symbol": "EmojiPickerContent",
       "bindings": [
@@ -1349,6 +1430,23 @@
         }
       ],
       "remaining": "MED-057 still requires the keyed composer entry, debounced provider search, playback before selection, retry, cancellation during a request, and cross-platform delivery."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaViewer.kt",
+      "symbol": "RemoteGiphyViewerDialog",
+      "bindings": [
+        {
+          "case": "presentation-giphy-viewer",
+          "selector": {
+            "text": "GIF via GIPHY"
+          },
+          "scope": "Actual GIPHY viewer dialog showing generated still pixels from the fixture loader and closed explicitly; GIPHY cache, download consent and animation playback unproven.",
+          "entry_assertion": {
+            "text": "via GIPHY · Maestro"
+          },
+          "visible_on_entry": true
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPending.kt",
@@ -2075,7 +2173,7 @@
             "text": "Tap an emoji to replace it\\."
           },
           "opened_by": {
-            "text": "Configure Reactions"
+            "text": "Configure reactions"
           }
         }
       ]
@@ -2200,11 +2298,25 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestHost.kt",
-      "symbol": "ActiveProfileLinkRequest",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt",
+      "symbol": "DeviceLinkDevicesWindow",
       "bindings": [],
-      "remaining": "This request appears only when a second installation of the same account asks to link, which the single-emulator runner cannot provide. Its states, choices, duplicate-tap and close-without-answer behavior are covered by JVM tests and manual SET-061; add a direct assertion when the runner can seed a second device.",
-      "second_device": ["SET-061"]
+      "remaining": "Opening Devices from a link request requires a second installation. SET-075 covers the repeated warning and return to Chats. SET-079 covers the consent report handoff.",
+      "second_device": ["SET-075", "SET-079"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
+      "symbol": "CompromiseAlert",
+      "bindings": [],
+      "remaining": "Showing the compromise alert requires a native warning. SET-078 covers the alert, follow-up actions and dismissal.",
+      "second_device": ["SET-078"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+      "symbol": "DeviceLinkConsentDialog",
+      "bindings": [],
+      "remaining": "The dialog requires a link from another installation. SET-061 covers link choices and dismissal; SET-079 covers consent, phone unlock and report feedback.",
+      "second_device": ["SET-061", "SET-079"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestHost.kt",
@@ -2233,34 +2345,6 @@
           "opened_by": {
             "text": "Sounds & notifications"
           }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotifyDialogs.kt",
-      "symbol": "NotifyForDialog",
-      "bindings": [
-        {
-          "case": "presentation-group-ui-notify-all",
-          "selector": {
-            "text": "All messages"
-          },
-          "scope": "notification mode dialog verifies selected ALL or MENTIONS_ONLY callback; no notification-channel or native preference mutation.",
-          "entry_assertion": {
-            "text": "All messages"
-          },
-          "visible_on_entry": true
-        },
-        {
-          "case": "presentation-group-ui-notify-mentions",
-          "selector": {
-            "text": "Only mentions"
-          },
-          "scope": "notification mode dialog verifies selected ALL or MENTIONS_ONLY callback; no notification-channel or native preference mutation.",
-          "entry_assertion": {
-            "text": "Only mentions"
-          },
-          "visible_on_entry": true
         }
       ]
     },
@@ -2322,11 +2406,11 @@
         {
           "case": "presentation-modal-group-change-catchingup",
           "selector": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "scope": "Actual app-level question for a catching-up refusal with Wait/Back/reopen and the Continue anyway callback; the answer reaches only the fixture, never acknowledge or a group change. Undelivered and invite wording are pinned by GroupChangeConfirmationScreenshotTest.",
           "entry_assertion": {
-            "text": "This chat may be out of date"
+            "text": "Group still syncing"
           },
           "visible_on_entry": true
         }
@@ -2388,11 +2472,11 @@
         {
           "case": "groups-edit-photo-menu-cancel",
           "selector": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "scope": "group photo menu shows its platform-source options and Back leaves original native group image untouched.",
           "entry_assertion": {
-            "text": "Choose from Photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "group_edit.photoAction"
@@ -2414,7 +2498,7 @@
             "id": "group_edit.photoAction"
           },
           "opened_by": {
-            "text": "Edit Group"
+            "text": "Edit group"
           }
         }
       ],
@@ -2681,6 +2765,40 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunChatsScreen",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Sign in with an existing account"
+          },
+          "scope": "The first-run page for a prepared name greets it and shows Change name, Find people, Share your contact, Say hi to the White Noise team and Sign in with an existing account."
+        }
+      ],
+      "remaining": "Verify that showing the page and Sign in create nothing, that Share, the team, a saved name and a pasted or scanned contact create one account and open their destination, and exercise Retry after a failed creation."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
+      "symbol": "FirstRunRenameDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Save"
+          },
+          "scope": "Change name opens the dialog with Save visible. Cancel dismisses it and the original greeting remains visible.",
+          "entry_assertion": {
+            "text": "Save"
+          },
+          "opened_by": {
+            "text": "Change name"
+          }
+        }
+      ],
+      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
       "symbol": "RetainedProfilesSheet",
       "bindings": [
@@ -2941,7 +3059,7 @@
             "id": "groups_in_common.list"
           },
           "opened_by": {
-            "text": "Groups in Common"
+            "text": "Groups in common"
           },
           "scope": "Actual generated native group from Bob profile: production list and creator-admin authorized overflow. Cancellation only; no removal commit or broad native permission-matrix credit."
         }
@@ -3088,11 +3206,11 @@
         {
           "case": "profiles-member-back",
           "selector": {
-            "text": "User Profile"
+            "text": "User profile"
           },
           "scope": "generated Bob profile opened from group member row then backed out.",
           "entry_assertion": {
-            "text": "User Profile"
+            "text": "User profile"
           },
           "opened_by": {
             "text": "Maestro Bob"
@@ -3114,21 +3232,21 @@
             "text": "Make Maestro Bob an admin[?]"
           },
           "opened_by": {
-            "text": "Make Admin"
+            "text": "Make admin"
           }
         }
       ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
-      "symbol": "QrScannerSheetContent",
+      "symbol": "QrScannerDialogContent",
       "bindings": [
         {
           "case": "qr-permission-deny-close",
           "selector": {
             "text": "^Camera access needed$"
           },
-          "scope": "scanner QrScannerSheetContent renders denied-permission recovery state and closes; no QR decode or camera capture claim."
+          "scope": "scanner QrScannerDialogContent renders denied-permission recovery state and closes; no QR decode or camera capture claim."
         }
       ]
     },
@@ -3162,16 +3280,16 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
-      "symbol": "QrScannerSheet",
+      "symbol": "QrScannerDialog",
       "bindings": [
         {
           "case": "qr-permission-deny-close",
           "selector": {
             "text": "^Camera access needed$"
           },
-          "scope": "scanner QrScannerSheet renders denied-permission recovery state and closes; no QR decode or camera capture claim.",
+          "scope": "scanner QrScannerDialog renders denied-permission recovery state and closes; no QR decode or camera capture claim.",
           "entry_assertion": {
-            "text": "^Scan QR Code$"
+            "text": "^Scan QR code$"
           },
           "opened_by": {
             "id": "share_connect.open_scanner"
@@ -3193,7 +3311,7 @@
             "text": "Start date"
           },
           "opened_by": {
-            "text": "Custom Range"
+            "text": "Custom range"
           }
         }
       ]
@@ -3205,22 +3323,22 @@
         {
           "case": "presentation-surface-date-review-valid",
           "selector": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "scope": "app date-filter review validates forward/reversed date ranges with a fixed UTC calendar and exact callback payload.",
           "entry_assertion": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "visible_on_entry": true
         },
         {
           "case": "presentation-surface-date-review-reversed",
           "selector": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "scope": "app date-filter review validates forward/reversed date ranges with a fixed UTC calendar and exact callback payload.",
           "entry_assertion": {
-            "text": "Custom Range"
+            "text": "Custom range"
           },
           "visible_on_entry": true
         }
@@ -3342,7 +3460,7 @@
             "enabled": false
           },
           "opened_by": {
-            "text": "Export Encrypted Private Key"
+            "text": "Export encrypted private key"
           }
         }
       ]
@@ -3361,7 +3479,7 @@
             "text": "What gets destroyed"
           },
           "opened_by": {
-            "text": "Sign Out & Wipe"
+            "text": "Sign out & wipe"
           }
         }
       ]
@@ -3397,7 +3515,7 @@
             "text": "Stays on this device"
           },
           "opened_by": {
-            "text": "Sign Out"
+            "text": "Sign out"
           }
         }
       ]
@@ -3483,6 +3601,24 @@
           "scope": "Reset an invalid draft to default, verify disabled unchanged Save, then enter a valid draft and verify Save becomes enabled. Back/reopen retains original default. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentKeyReviewScreen.kt",
+      "symbol": "AgentKeyReviewScreen",
+      "bindings": [
+        {
+          "case": "settings-connectors",
+          "selector": {
+            "id": "ai_agents.key_action",
+            "enabled": false
+          },
+          "scope": "Manual setup opens agent key review with an empty field and a disabled Check key action. Back returns to AI Agents.",
+          "opened_by": {
+            "id": "ai_agents.review_key"
+          }
+        }
+      ],
+      "remaining": "Exercise clipboard paste, malformed or own keys, canonical key comparison and the profile handoff on-device."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
@@ -4029,7 +4165,7 @@
         {
           "case": "notification-profiles-allowed-chats",
           "selector": {
-            "text": "Keep Editing"
+            "text": "Keep editing"
           },
           "scope": "Back from an editor with an unsaved allowed-chat change asks before discarding; Keep Editing keeps the draft and Discard Changes restores the saved chat.",
           "entry_assertion": {
@@ -4252,7 +4388,7 @@
             "id": "privacy.device_protection.group"
           },
           "opened_by": {
-            "text": "Privacy & Security"
+            "text": "Privacy & security"
           }
         }
       ]
@@ -4338,7 +4474,7 @@
             "id": "diagnostics.choices.group"
           },
           "opened_by": {
-            "text": "Diagnostics & Improvements"
+            "text": "Diagnostics & improvements"
           }
         }
       ]
@@ -4357,7 +4493,7 @@
             "id": "diagnostics.health"
           },
           "opened_by": {
-            "text": "Health & Performance"
+            "text": "Health & performance"
           }
         }
       ]
@@ -4741,13 +4877,13 @@
           },
           "scope": "Settings route and home child opened from avatar, System Back restores Chats.",
           "opened_by": {
-            "text": "Settings"
+            "id": "chats.switchProfile"
           }
         }
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreenHost.kt",
       "symbol": "SettingsScreen",
       "bindings": [
         {
@@ -4757,7 +4893,7 @@
           },
           "scope": "Settings route and home child opened from avatar, System Back restores Chats.",
           "opened_by": {
-            "text": "Settings"
+            "id": "chats.switchProfile"
           }
         }
       ]
@@ -4772,6 +4908,25 @@
             "id": "share_connect.qr_surface"
           },
           "scope": "share/connect QR destination using generated identity and Back."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderPeopleConditionPage.kt",
+      "symbol": "SmartFolderPeopleConditionPage",
+      "bindings": [
+        {
+          "case": "smart-folders-participants-picker-back",
+          "selector": {
+            "id": "folder.peoplePage"
+          },
+          "scope": "People filter page lists people inline with search and disabled Save, and Back closes it without changing the folder.",
+          "entry_assertion": {
+            "id": "folder.peoplePage"
+          },
+          "opened_by": {
+            "id": "folder.addField.PARTICIPANTS"
+          }
         }
       ]
     },
@@ -4829,7 +4984,7 @@
             "id": "folder.presetRead"
           },
           "opened_by": {
-            "text": "New Folder"
+            "text": "New folder"
           }
         }
       ]
@@ -4849,25 +5004,6 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
-      "symbol": "SpeechCustomRateDialog",
-      "bindings": [
-        {
-          "case": "speech-custom-cancel",
-          "selector": {
-            "id": "speech.custom_rate"
-          },
-          "scope": "settings speech custom-rate editor and Cancel.",
-          "entry_assertion": {
-            "id": "speech.custom_rate"
-          },
-          "opened_by": {
-            "text": "Custom"
-          }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TextToSpeechScreen.kt",
       "symbol": "TextToSpeechScreen",
       "bindings": [
         {
@@ -4880,7 +5016,7 @@
             "id": "speech.engine.group"
           },
           "opened_by": {
-            "text": "Read Aloud"
+            "text": "Read aloud"
           }
         }
       ]
@@ -5116,6 +5252,25 @@
             "text": "Offline speech recognition"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/NotificationAskDialog.kt",
+      "symbol": "NotificationAskDialog",
+      "bindings": [
+        {
+          "case": "consent-default-close",
+          "selector": {
+            "text": "Know when someone replies"
+          },
+          "scope": "Actual notification explanation after the usage choice closes on a returning install; Turn on notifications opens Android's prompt, which is denied.",
+          "entry_assertion": {
+            "text": "Know when someone replies"
+          },
+          "opened_by": {
+            "text": "Close"
+          }
         }
       ]
     },
@@ -5767,11 +5922,11 @@
         {
           "case": "signup-photo-cancel",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual offline sign-up photo menu opened/cancelled; no system picker, profile publication or account creation. Requires qualifying offline campaign, not native runtime campaign.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "onboarding.sign_up.photo"
@@ -5825,11 +5980,11 @@
         {
           "case": "presentation-modal-image-picture-absent",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5838,11 +5993,11 @@
         {
           "case": "presentation-modal-image-picture-present",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5851,11 +6006,11 @@
         {
           "case": "presentation-modal-image-picture-photos",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5864,11 +6019,11 @@
         {
           "case": "presentation-modal-image-picture-files",
           "selector": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "opened_by": {
             "id": "profile.photo_actions"
@@ -5877,11 +6032,11 @@
         {
           "case": "presentation-modal-image-banner-absent",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.banner_actions"
@@ -5890,11 +6045,11 @@
         {
           "case": "presentation-modal-image-banner-present",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.banner_actions"
@@ -5903,11 +6058,11 @@
         {
           "case": "presentation-modal-image-banner-photos",
           "selector": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose photos"
+            "text": "Choose from photos"
           },
           "opened_by": {
             "id": "profile.banner_actions"
@@ -5916,11 +6071,11 @@
         {
           "case": "presentation-modal-image-banner-files",
           "selector": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "scope": "Actual profile image menu and guarded exact target callback; Photos/Files cases open and cancel the Android picker. No URI delivery, crop, upload or metadata publication.",
           "entry_assertion": {
-            "text": "Choose files"
+            "text": "Choose from files"
           },
           "opened_by": {
             "id": "profile.banner_actions"
@@ -6030,7 +6185,7 @@
             "text": "Wipe this account[?]"
           },
           "opened_by": {
-            "text": "Sign Out & Wipe",
+            "text": "Sign out & wipe",
             "index": 1
           }
         }
@@ -6076,11 +6231,11 @@
         {
           "case": "presentation-modal-key-feedback-save",
           "selector": {
-            "text": "Couldn’t Save File"
+            "text": "Couldn’t save file"
           },
           "scope": "Shared actual export error/expiry dialog and exact dismissal, Back/reopen; no secret export, SAF write or chooser delivery.",
           "entry_assertion": {
-            "text": "Couldn’t Save File"
+            "text": "Couldn’t save file"
           },
           "visible_on_entry": true
         },
@@ -6104,14 +6259,14 @@
         {
           "case": "keys-raw-export-cancel",
           "selector": {
-            "text": "Keep Your Private Key Safe"
+            "text": "Keep your private key safe"
           },
           "scope": "Actual profile keys raw-export warning opened through owning native account then cancelled; all actual feedback branches are covered through shared ProfileKeyFeedbackDialogs.",
           "entry_assertion": {
-            "text": "Keep Your Private Key Safe"
+            "text": "Keep your private key safe"
           },
           "opened_by": {
-            "text": "Export Private Key"
+            "text": "Export private key"
           }
         }
       ]
@@ -6202,11 +6357,11 @@
         {
           "case": "developer-diagnostics-actions",
           "selector": {
-            "text": "Health & Performance"
+            "text": "Health & performance"
           },
           "scope": "Actual native diagnostics overflow shows Health, Send to self and Clear, then Back restores events; no diagnostic upload.",
           "entry_assertion": {
-            "text": "Health & Performance"
+            "text": "Health & performance"
           },
           "opened_by": {
             "id": "diagnostics.actions"
@@ -6259,11 +6414,11 @@
         {
           "case": "consent-default-close",
           "selector": {
-            "text": "Help Improve White Noise"
+            "text": "Help improve White Noise"
           },
           "scope": "Actual runtime consent prompt asserted unconditionally, closed and notification permission denied; native fixture checks consent preferences.",
           "entry_assertion": {
-            "text": "Help Improve White Noise"
+            "text": "Help improve White Noise"
           },
           "visible_on_entry": true
         }
@@ -6896,7 +7051,7 @@
           },
           "scope": "Assert the raw audit picker export control and cancel without exporting a file.",
           "entry_assertion": {
-            "text": "Choose Audit Files"
+            "text": "Choose audit files"
           },
           "opened_by": {
             "id": "audit.files.open"
@@ -6911,11 +7066,11 @@
         {
           "case": "nested-diagnostics",
           "selector": {
-            "text": "Choose Audit Files"
+            "text": "Choose audit files"
           },
           "scope": "Open the production raw audit picker through Diagnostics and assert the dialog entry.",
           "entry_assertion": {
-            "text": "Choose Audit Files"
+            "text": "Choose audit files"
           },
           "opened_by": {
             "id": "audit.files.open"
@@ -6997,7 +7152,7 @@
             "text": "Start date"
           },
           "opened_by": {
-            "text": "Custom Range"
+            "text": "Custom range"
           }
         }
       ],
@@ -7028,11 +7183,11 @@
         {
           "case": "presentation-selection-photo-files",
           "selector": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "scope": "Production new-group photo dropdown renders its Files item and dispatches it after dismissal.",
           "entry_assertion": {
-            "text": "Choose from Files"
+            "text": "Choose from files"
           },
           "visible_on_entry": true
         }
@@ -7054,7 +7209,7 @@
           },
           "opened_by": {
             "longPressOn": {
-              "text": "Privacy & Security"
+              "text": "Privacy & security"
             }
           }
         }
@@ -7116,6 +7271,15 @@
       "second_device": ["SET-065"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
+      "symbol": "LinkedDevicesChatSyncInfoSheet",
+      "bindings": [],
+      "remaining": "This explanation opens only on an account with linked devices: from the chat list's missing-chats notice on a newly linked device, or from Devices while MDK counts chats closed to linked devices, which it reports only once the account has linked devices. The single-emulator runner cannot provide that; JVM tests cover its states and SET-091 the device check.",
+      "second_device": [
+        "SET-091"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
       "symbol": "LinkedDevicesScreen",
       "bindings": [
@@ -7129,7 +7293,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
       "symbol": "SignInReviewDialog",
       "bindings": [],
       "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
@@ -7303,6 +7467,102 @@
         }
       ],
       "remaining": "Send a real PDF with this setting and verify the recipient gets the original bytes (MED-064)."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DiagnosticsClearConfirmation.kt",
+      "symbol": "DiagnosticsClearConfirmation",
+      "bindings": [
+        {
+          "case": "presentation-extra-modal-diagnostics-clear-cancel",
+          "selector": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "entry_assertion": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Diagnostics Clear confirmation; Cancel keeps the events. Covers the dialog only, not a populated event log."
+        },
+        {
+          "case": "presentation-extra-modal-diagnostics-clear-confirm",
+          "selector": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "entry_assertion": {
+            "text": "Clear diagnostic events[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Diagnostics Clear confirmation; the error-coloured Clear dispatches clearing. Covers the dialog only."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EmojiSetPreview.kt",
+      "symbol": "ConfirmEmojiSetRemoval",
+      "bindings": [
+        {
+          "case": "presentation-extra-modal-emojiset-remove-cancel",
+          "selector": {
+            "text": "Remove Fixture set[?]"
+          },
+          "entry_assertion": {
+            "text": "Remove Fixture set[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Emoji-set removal confirmation; Cancel keeps the set. Covers the dialog only, not an installed set's preview."
+        },
+        {
+          "case": "presentation-extra-modal-emojiset-remove-confirm",
+          "selector": {
+            "text": "Remove Fixture set[?]"
+          },
+          "entry_assertion": {
+            "text": "Remove Fixture set[?]"
+          },
+          "visible_on_entry": true,
+          "scope": "Emoji-set removal confirmation; the error-coloured Remove dispatches removal. Covers the dialog only."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseChoicePage.kt",
+      "symbol": "WhiteNoiseChoicePage",
+      "bindings": [
+        {
+          "case": "settings-translation",
+          "selector": {
+            "text": "German"
+          },
+          "scope": "Shared catalog page reached as the Settings translation target-language page; search narrows to German and Back leaves the page.",
+          "opened_by": {
+            "id": "translation.target"
+          },
+          "entry_assertion": {
+            "text": "Search languages"
+          }
+        }
+      ],
+      "remaining": "Read aloud voice page (SpeechChoicePage) needs a runtime flow with a TTS engine that lists voices."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+      "symbol": "DefaultDisappearingTimerDialog",
+      "bindings": [
+        {
+          "case": "nested-default-retention",
+          "selector": {
+            "text": "Disappearing messages"
+          },
+          "scope": "Privacy & Security default timer opens the radio choice dialog and Back closes it without a change.",
+          "opened_by": {
+            "text": "Default disappearing messages"
+          },
+          "entry_assertion": {
+            "text": "Disappearing messages"
+          }
+        }
+      ],
+      "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
     }
   ]
 }

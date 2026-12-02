@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
 import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.markSignInMine
 import dev.ipf.whitenoise.android.state.presentFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,7 +64,7 @@ internal class RuntimeLinkedDeviceManagement(
     /** Reads the count of chats still holding a removed device. */
     override suspend fun removedDeviceLeftoverChats(accountRef: String) = io { removedDeviceLeftoverChats(accountRef) }
 
-    /** Reads the count of chats closed to linked devices. */
+    /** Reads the chats closed to linked devices and why each is closed. */
     override suspend fun chatsClosedToLinkedDevices(accountRef: String) = io { chatsClosedToLinkedDevices(accountRef) }
 
     /** Reads whether the KeyPackage refresh is overdue. */
@@ -163,7 +164,9 @@ internal fun rememberDeviceManagement(appState: WhiteNoiseAppState): DeviceManag
                 val owns = { appState.activeAccountRef == account && appState.runtimeGeneration == runtimeGeneration }
                 DeviceManagement(
                     LinkedDeviceManagementController(account, RuntimeLinkedDeviceManagement(appState), owns),
-                    SignInReviewController(account, RuntimeSignInReview(appState), owns),
+                    SignInReviewController(account, RuntimeSignInReview(appState), owns) { slot ->
+                        appState.markSignInMine(account, slot)
+                    },
                 )
             }
         }

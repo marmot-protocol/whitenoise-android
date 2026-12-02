@@ -203,10 +203,12 @@ class TranslationSettingsWarningTest {
             searchLanguages(label)
             composeRule.onNode(languageRow(label)).assertIsDisplayed()
         }
-        for (sourceOnly in listOf("Belarusian", "Marathi", "Norwegian Nynorsk", "Urdu")) {
-            searchLanguages(sourceOnly)
-            composeRule.onNode(languageRow(sourceOnly)).assertDoesNotExist()
+        for (addedTarget in listOf("Afrikaans", "Belarusian", "Marathi", "Urdu")) {
+            searchLanguages(addedTarget)
+            composeRule.onNode(languageRow(addedTarget)).assertIsDisplayed()
         }
+        searchLanguages("Norwegian Nynorsk")
+        composeRule.onNode(languageRow("Norwegian Nynorsk")).assertDoesNotExist()
         preferences.close()
     }
 

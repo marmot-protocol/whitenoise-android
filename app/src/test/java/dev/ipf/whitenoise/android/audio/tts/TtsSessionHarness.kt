@@ -16,6 +16,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Session-level fixture shared by the read-aloud paging tests: the real
@@ -253,7 +256,60 @@ internal class FakeSessionEngine : TtsSpeechEngine {
     val spoken = CopyOnWriteArrayList<Spoken>()
     private var onDone: ((String?) -> Unit)? = null
 
-    override fun setLanguage(locale: Locale): Int = TextToSpeech.LANG_AVAILABLE
+    /** The thread of each language change, in order. */
+    val languageThreads = CopyOnWriteArrayList<Thread>()
+
+    /** One engine call a test holds, as a slow engine connection would: [started] opens on entry, [release] ends it. */
+    class Hold {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        /** Waits for [release], failing the call, and with it the test, if the test never opens it. */
+        fun await() = check(release.await(5, TimeUnit.SECONDS)) { "the held engine call was never released" }
+    }
+
+    private val nextLanguageHold = AtomicReference<Hold?>()
+    private val nextSilenceHold = AtomicReference<Hold?>()
+
+    /** Holds only the next language change, so later ones, such as a replacement start's, run straight through. */
+    fun holdNextLanguageChange(): Hold = Hold().also(nextLanguageHold::set)
+
+    /** Holds the next start's language change where it waits for silence, before it checks it is still current. */
+    fun holdNextSilenceWait(): Hold = Hold().also(nextSilenceHold::set)
+
+    /** What the engine answers to a language change. */
+    @Volatile
+    var languageStatus = TextToSpeech.LANG_AVAILABLE
+
+    /** Language changes and stops, in the order the engine received them. */
+    val calls = CopyOnWriteArrayList<String>()
+
+    /** The language the last accepted language change applied, as the Android adapter reports it. */
+    @Volatile
+    override var effectiveLocale: Locale? = null
+
+    /** Answers [languageStatus], recording the calling thread and waiting on a hold from [holdNextLanguageChange]. */
+    override fun setLanguage(locale: Locale): Int {
+        calls += "language"
+        languageThreads += Thread.currentThread()
+        nextLanguageHold.getAndSet(null)?.let { hold ->
+            hold.started.countDown()
+            hold.await()
+        }
+        return languageStatus.also { if (it >= TextToSpeech.LANG_AVAILABLE) effectiveLocale = locale }
+    }
+
+    /** Waits on a hold from [holdNextSilenceWait], then applies [locale] only if [isCurrent] still allows it. */
+    override fun setLanguageWhenSilent(
+        locale: Locale,
+        isCurrent: () -> Boolean,
+    ): Int {
+        nextSilenceHold.getAndSet(null)?.let { hold ->
+            hold.started.countDown()
+            hold.await()
+        }
+        return if (isCurrent()) setLanguage(locale) else TextToSpeech.ERROR
+    }
 
     override fun setSpeechRate(rate: Float) = Unit
 
@@ -279,7 +335,10 @@ internal class FakeSessionEngine : TtsSpeechEngine {
         return TextToSpeech.SUCCESS
     }
 
-    override fun stop() = Unit
+    /** Records the stop. */
+    override fun stop() {
+        calls += "stop"
+    }
 
     fun complete(index: Int) {
         onDone?.invoke(spoken[index].utteranceId)
@@ -294,6 +353,10 @@ internal class FakeSessionFocus : TtsAudioFocus {
     private var onFocusLoss: (() -> Unit)? = null
     private var onOwnerSurrender: (() -> Unit)? = null
 
+    /** Whether the next focus requests are granted, as Android may refuse one. */
+    var grants = true
+
+    /** Records the request and its loss callbacks, and answers [grants]. */
     override fun acquire(
         onFocusLoss: () -> Unit,
         onOwnerSurrender: () -> Unit,
@@ -301,7 +364,7 @@ internal class FakeSessionFocus : TtsAudioFocus {
         acquires += 1
         this.onFocusLoss = onFocusLoss
         this.onOwnerSurrender = onOwnerSurrender
-        return true
+        return grants
     }
 
     override fun release() {

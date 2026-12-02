@@ -830,6 +830,8 @@ open class MessageBubbleFileAttachmentFixtures {
             )
         val projected =
             TimelineMessageRecordFfi(
+                agentItem = null,
+                agentItemFirstEventMissing = false,
                 clientToken = null,
                 messageIdHex = messageId,
                 sourceMessageIdHex = messageId,
@@ -930,6 +932,8 @@ open class MessageBubbleFileAttachmentFixtures {
     /** Provides a deterministic parent projection for the captioned reply case. */
     protected fun replyPreview() =
         TimelineReplyPreviewFfi(
+            retentionSeconds = null,
+            retentionExpiresAt = null,
             messageIdHex = PARENT_MESSAGE_ID,
             sender = SENDER_ID,
             plaintext = "Parent message",
@@ -1123,7 +1127,7 @@ private const val CONFIRMED_FAILED_FILE = "confirmed-failed.pdf"
 private const val CONFIRMED_FAILED_TIME = "1:03\u202FAM"
 private const val RECEIVED_FILE = "received-notes.pdf"
 private const val RECEIVED_TIME = "1:04\u202FAM"
-private const val FILE_CARD_PADDING_DP = 6f
+private const val FILE_CARD_PADDING_DP = 4f
 private const val FILE_CARD_BOTTOM_ROW_DP = 28f
 private const val FILE_FOOTER_GLYPH_GAP_DP = 6f
 private const val FAR_FUTURE_EPOCH_SECONDS = 4_102_444_800uL

@@ -23,7 +23,7 @@ name: accounts-signout-keep-invitations
     id: profile_keys.signout_invitation_keys
     checked: false
 - tapOn:
-    text: ^Sign Out$
+    text: ^Sign out$
     below: Remove invitation keys from relays
     enabled: true
 - assertNotVisible: Stays on this device

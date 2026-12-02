@@ -76,7 +76,7 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.link_device_ended_cannot_link",
+        "surface": "Check the other device after a link fails",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
         "anchor": "R.string.link_device_ended_cannot_link",
         "test_ids": [
@@ -277,11 +277,35 @@
         ]
       },
       {
+        "surface": "Linked devices: left-to-right emoji order in DeviceLinkCode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
+        "anchor": "LocalLayoutDirection provides LayoutDirection.Ltr",
+        "test_ids": [
+          "SET-061"
+        ]
+      },
+      {
         "surface": "DeviceLinkEmojiCell",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
         "anchor": "fun DeviceLinkEmojiCell(",
         "test_ids": [
           "SET-061"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.link_request_dont_link",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
+        "anchor": "R.string.link_request_dont_link",
+        "test_ids": [
+          "SET-075"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.link_request_review_devices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt",
+        "anchor": "R.string.link_request_review_devices",
+        "test_ids": [
+          "SET-075"
         ]
       }
     ]

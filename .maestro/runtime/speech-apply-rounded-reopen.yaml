@@ -16,9 +16,9 @@ name: speech-apply-rounded-reopen
     id: settings.voice_language.group
 - scrollUntilVisible:
     element:
-      text: Read Aloud
+      text: Read aloud
     direction: DOWN
-- tapOn: Read Aloud
+- tapOn: Read aloud
 - assertVisible:
     id: speech.engine.group
 - assertVisible: 2\.8×
@@ -30,6 +30,8 @@ name: speech-apply-rounded-reopen
 - assertVisible:
     id: speech.custom_rate
     text: ^2\.8$
-- tapOn: Cancel
+- tapOn:
+    id: speech.editor.back
 - assertNotVisible:
     id: speech.custom_rate
+- tapOn: Cancel

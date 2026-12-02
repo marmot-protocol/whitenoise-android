@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSendRetry.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Retry on a reopened failed photo message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSendRetry.kt",
+        "anchor": "recoverCollectionRetry",
+        "test_ids": [
+          "MED-077"
+        ]
+      },
+      {
+        "surface": "Paused photo retry reports interrupted progress in the conversation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSendRetry.kt",
+        "anchor": "R.string.attachment_collection_paused",
+        "test_ids": [
+          "MED-077"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

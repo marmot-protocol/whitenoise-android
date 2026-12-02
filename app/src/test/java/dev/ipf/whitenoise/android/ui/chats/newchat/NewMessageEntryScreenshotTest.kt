@@ -31,7 +31,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 import com.github.takahirom.roborazzi.captureScreenRoboImage as captureRoboImage
 
-/** Captures both windows of the production Chats → New Message transition on the same clock. */
+/** Captures both windows of the production Chats → New message transition on the same clock. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")

@@ -5,26 +5,28 @@ name: Android Zapstore - PUBLIC Publication
 on:
   workflow_dispatch:
     inputs:
-      build_run_id:
-        description: Successful Android Production Build run ID whose artifacts were reviewed
-        required: true
-        type: string
       expected_version:
         description: Exact versionName of the reviewed candidate
         required: true
         type: string
-      manifest_sha256:
-        description: SHA-256 of the reviewed release-manifest.json from that build
+      confirmation:
+        description: 'Public release: type PUBLISH ZAPSTORE followed by a space and the exact versionName'
         required: true
+        type: string
+      build_run_id:
+        description: Optional Android Production Build run ID (omit with manifest_sha256 to pin before approval)
+        required: false
+        default: ''
+        type: string
+      manifest_sha256:
+        description: Optional SHA-256 of release-manifest.json (provide both or omit both)
+        required: false
+        default: ''
         type: string
       verify_only:
         description: Read back a pending/existing submission without publishing again
         type: boolean
         default: false
-      confirmation:
-        description: 'Public release: type PUBLISH ZAPSTORE followed by a space and the exact versionName'
-        required: true
-        type: string
 
 concurrency:
   group: android-zapstore-publication
@@ -37,7 +39,11 @@ permissions:
 jobs:
   confirm-publication:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    outputs:
+      build_run_id: ${{ steps.pin.outputs.build_run_id }}
+      manifest_sha256: ${{ steps.pin.outputs.manifest_sha256 }}
+      source: ${{ steps.pin.outputs.source }}
     steps:
       - name: Require explicit public publication intent
         env:
@@ -50,6 +56,24 @@ jobs:
             echo 'Confirmation does not match the public release version'; exit 1;
           }
           echo "Public Zapstore publication of $EXPECTED_VERSION requires environment approval." >> "$GITHUB_STEP_SUMMARY"
+      - name: Checkout trusted workflow tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Resolve and pin the exact candidate BEFORE environment approval so the
+      # reviewer approves an immutable build_run_id and manifest_sha256.
+      - name: Pin candidate identity before approval
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+        run: >-
+          python3 scripts/release_bundle.py resolve
+          --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
+          --manifest-sha256 "$MANIFEST_SHA256"
 
   publish:
     needs: confirm-publication
@@ -64,13 +88,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Fetch and verify the reviewed candidate
+      - name: Fetch and verify the approved candidate
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          BUILD_RUN_ID: ${{ needs.confirm-publication.outputs.build_run_id }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          MANIFEST_SHA256: ${{ needs.confirm-publication.outputs.manifest_sha256 }}
         run: >-
           python3 scripts/release_bundle.py fetch
           --run-id "$BUILD_RUN_ID" --version "$EXPECTED_VERSION"
@@ -92,7 +116,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CONFIRMATION: ${{ inputs.confirmation }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          MANIFEST_SHA256: ${{ needs.confirm-publication.outputs.manifest_sha256 }}
           VERIFY_ONLY: ${{ inputs.verify_only }}
         run: ./scripts/publish-zapstore.sh "$RUNNER_TEMP/bin/zsp" "$RUNNER_TEMP/bin/zapstore-readback" prepare
       # Retained before the public side effect: a lost reply must not cause a retry.
@@ -112,7 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CONFIRMATION: ${{ inputs.confirmation }}
           EXPECTED_VERSION: ${{ inputs.expected_version }}
-          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          MANIFEST_SHA256: ${{ needs.confirm-publication.outputs.manifest_sha256 }}
           ZSP_INTENT_RECORDED: ${{ steps.intent.outcome == 'success' }}
         run: ./scripts/publish-zapstore.sh "$RUNNER_TEMP/bin/zsp" "$RUNNER_TEMP/bin/zapstore-readback" publish
       - name: Retain sanitized publication receipt

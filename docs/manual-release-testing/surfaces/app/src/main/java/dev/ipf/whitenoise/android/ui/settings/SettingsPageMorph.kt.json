@@ -13,6 +13,16 @@
           "SET-070"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Settled frame recorded only at rest",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsPageMorph.kt",
+        "anchor": "drawSettledFrame(native, host, recording && captureContent && capturesAtRest(inputs), inputs)",
+        "test_ids": [
+          "SET-070"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

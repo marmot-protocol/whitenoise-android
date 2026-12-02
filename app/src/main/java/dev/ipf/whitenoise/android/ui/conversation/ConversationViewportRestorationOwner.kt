@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.concurrent.CancellationException
@@ -137,6 +138,16 @@ internal class ConversationViewportRestorationOwner(
         return true
     }
 
+    /** There is no row to measure in an exhausted window. Follow the first future message. */
+    fun completeEmptyPosition(
+        structure: ConversationTimelineStructure,
+        viewportHeight: Int,
+    ): Boolean {
+        if (!isActive) return false
+        coordinator.settleLandingAt(ConversationScrollAnchor(0, 0, null, null), atNewestEdge = true)
+        return completeSupersededPosition(structure, viewportHeight)
+    }
+
     /**
      * Takes ownership of a live incoming row whose beginning an append revealed, so a later viewport, row-height or
      * structure change reruns the same measured settle a notification landing uses instead of replaying a stale offset,
@@ -151,6 +162,24 @@ internal class ConversationViewportRestorationOwner(
                 revealed.placement,
                 coordinator.intentToken.revision,
             )
+    }
+
+    /**
+     * A reader's drag retires any landing at once. The intent revision is not snapshot state, so clearing the landing
+     * here is what lets Jump to newest return while the finger is still down rather than when the drag settles.
+     */
+    fun onReaderGestureStarted(anchor: ConversationScrollAnchor) {
+        readingStart = null
+        coordinator.onUserGestureStarted(anchor)
+    }
+
+    /**
+     * True while a landing the app made, such as the beginning of a long incoming message, still owns the viewport and
+     * rests on the newest message. Nobody scrolled away from it, so Jump to newest has nothing to offer.
+     */
+    fun restsOnPlacedNewest(renderedTimeline: List<TimelineMessage>): Boolean {
+        val placedMessageId = readingStart?.takeIf { it.isCurrent(coordinator) }?.targetMessageId ?: return false
+        return renderedTimeline.lastOrNull()?.record?.messageIdHex == placedMessageId
     }
 
     /** Fresh geometry of the landing's target while it still owns the viewport, null once nothing does. */
@@ -270,7 +299,8 @@ internal data class ConversationViewportInitialPosition(
     val mode: ConversationScrollMode,
     val reason: ConversationScrollReason = ConversationScrollReason.InitialAnchor,
     val targetMessageId: String? = anchor.messageId,
-    // A notification landing: the row's beginning, not its newest edge, meets the top of the clear viewport.
+    // A notification landing or unread entry: the row's beginning, not its newest edge, meets the top of the
+    // clear viewport, so a message taller than the viewport opens where it starts.
     val readingStart: Boolean = false,
 ) {
     val index: Int get() = anchor.listIndex
@@ -298,6 +328,7 @@ internal fun conversationViewportEntryPosition(
             } else {
                 ConversationScrollMode.FollowingTail
             },
+        readingStart = unreadIndex >= 0,
     )
 }
 

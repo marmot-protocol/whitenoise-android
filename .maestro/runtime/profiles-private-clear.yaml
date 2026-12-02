@@ -36,7 +36,7 @@ name: profiles-private-clear
     direction: DOWN
 - tapOn:
     id: person_profile.private_save
-- assertVisible: User Profile
+- assertVisible: User profile
 - scrollUntilVisible:
     element:
       text: Nickname & notes
@@ -102,7 +102,7 @@ name: profiles-private-clear
     direction: DOWN
 - tapOn:
     id: person_profile.private_save
-- assertVisible: User Profile
+- assertVisible: User profile
 - scrollUntilVisible:
     element:
       text: Nickname & notes

@@ -101,6 +101,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.messageSearchMatchRan
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsReadAloudHighlightStyle
 import dev.ipf.whitenoise.android.ui.conversation.messages.ttsReadAloudHighlight
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.PillShape
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import java.net.IDN
@@ -248,13 +249,13 @@ internal fun MarkdownMessageBody(
 }
 
 /** Vertical gap between adjacent top-level Markdown blocks. */
-internal val MARKDOWN_BLOCK_SPACING = 6.dp
+internal val MARKDOWN_BLOCK_SPACING = Dimens.spaceSm
 
 /**
  * Total gap added per authored blank line beyond the first. See
  * [markdownBlankRunSpacerHeight] for why the spacer itself is shorter than this.
  */
-internal val MARKDOWN_BLANK_LINE_HEIGHT = 10.dp
+internal val MARKDOWN_BLANK_LINE_HEIGHT = Dimens.spaceMd
 
 /**
  * Render-side ceiling on extra blank lines. The parser already clamps its own
@@ -327,7 +328,7 @@ private val LocalMessageSearchHighlight = compositionLocalOf<MessageSearchHighli
 /** Marks this leaf's own search matches, or nothing at all when search is closed. */
 @Composable
 private fun rememberMessageSearchHighlightModifier(
-    layoutResult: TextLayoutResult?,
+    layoutResult: () -> TextLayoutResult?,
     leafText: String,
 ): Modifier {
     val highlight = LocalMessageSearchHighlight.current
@@ -335,7 +336,9 @@ private fun rememberMessageSearchHighlightModifier(
         remember(highlight?.needle, leafText) {
             highlight?.let { messageSearchMatchRanges(leafText, it.needle) }.orEmpty()
         }
-    return Modifier.messageSearchHighlight(layoutResult, ranges, highlight)
+    // Read the layout only for a match, so an unmarked leaf does not recompose after every measurement.
+    val layout = if (highlight != null && ranges.isNotEmpty()) layoutResult() else null
+    return Modifier.messageSearchHighlight(layout, ranges, highlight)
 }
 
 private val LocalTtsLeafHighlightResolver =
@@ -413,7 +416,8 @@ private fun MarkdownBodyText(
 
     val sentenceOwner = LocalTtsSentenceActions.current
     val speech = ttsSentenceLeafAndRowActions(leafId, text.text, sentenceOwner)
-    LaunchedEffect(sentenceLayoutReporter) { reportIfReady() }
+    // A newly attached read-aloud reporter needs the layout that was already measured.
+    if (sentenceLayoutReporter != null) LaunchedEffect(sentenceLayoutReporter) { reportIfReady() }
     val linkActions =
         if (onCopyLink == null) {
             emptyList()
@@ -440,8 +444,8 @@ private fun MarkdownBodyText(
         modifier =
             modifier
                 .then(accessibilityModifier)
-                .ttsReadAloudHighlight(layoutResult, highlight, highlightStyle)
-                .then(rememberMessageSearchHighlightModifier(layoutResult, text.text))
+                .ttsReadAloudHighlight(if (highlight != null) layoutResult else null, highlight, highlightStyle)
+                .then(rememberMessageSearchHighlightModifier({ layoutResult }, text.text))
                 .onGloballyPositioned { coordinates ->
                     tracker.coordinates = coordinates
                     reportIfReady()
@@ -481,14 +485,16 @@ private fun rememberMarkdownLayoutDisposal(
     linkReporter: MarkdownLinkTextLayoutReporter?,
     sentenceReporter: TtsSentenceLayoutReporter?,
 ) {
-    DisposableEffect(reporter, leafId, text) {
-        onDispose { reporter?.invoke(leafId, null, null) }
+    if (reporter != null) {
+        DisposableEffect(reporter, leafId, text) { onDispose { reporter(leafId, null, null) } }
     }
-    DisposableEffect(linkReporter, leafId, text) {
-        onDispose { linkReporter?.invoke(leafId, text, null, null) }
+    if (linkReporter != null) {
+        DisposableEffect(linkReporter, leafId, text) { onDispose { linkReporter(leafId, text, null, null) } }
     }
-    DisposableEffect(sentenceReporter, leafId, text) {
-        onDispose { sentenceReporter?.invoke(leafId, text.text, null, null) }
+    if (sentenceReporter != null) {
+        DisposableEffect(sentenceReporter, leafId, text) {
+            onDispose { sentenceReporter(leafId, text.text, null, null) }
+        }
     }
 }
 
@@ -917,7 +923,7 @@ private fun MarkdownCodeBlockView(
                             Color.Transparent
                         },
                         RoundedCornerShape(Radii.sm),
-                    ).padding(horizontal = 10.dp, vertical = 8.dp),
+                    ).padding(horizontal = Dimens.spaceMd, vertical = Dimens.spaceSm),
         ) {
             MarkdownBodyText(
                 leafId = leafId,
@@ -1057,6 +1063,8 @@ private fun MarkdownDetailsBlocksView(
     }
 }
 
+private val BLOCK_QUOTE_BAR_WIDTH = 4.dp
+
 @Composable
 private fun MarkdownBlockQuoteView(
     blocks: List<MarkdownBlockFfi>,
@@ -1067,9 +1075,9 @@ private fun MarkdownBlockQuoteView(
     Row(Modifier.boundedIntrinsicHeight(IntrinsicSize.Min)) {
         Box(
             Modifier
-                .width(3.dp)
+                .width(BLOCK_QUOTE_BAR_WIDTH)
                 .fillMaxHeight()
-                .background(LocalContentColor.current.copy(alpha = 0.35f), RoundedCornerShape(1.5.dp)),
+                .background(LocalContentColor.current.copy(alpha = 0.35f), PillShape),
         )
         Spacer(Modifier.width(8.dp))
         // weight(1f) gives the quoted content a bounded width so fillMaxWidth
@@ -1094,7 +1102,7 @@ private fun MarkdownListView(
 ) {
     val visibleItems = markdownVisibleSiblings(block.items)
     val itemsElided = markdownSiblingsElided(block.items)
-    Column(verticalArrangement = Arrangement.spacedBy(if (block.tight) 2.dp else 6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (block.tight) 2.dp else Dimens.spaceSm)) {
         visibleItems.forEachIndexed { index, item ->
             Row {
                 MarkdownBodyText(
@@ -1110,7 +1118,7 @@ private fun MarkdownListView(
                             },
                         ),
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(end = 6.dp),
+                    modifier = Modifier.padding(end = Dimens.spaceSm),
                 )
                 MarkdownBlockList(
                     blocks = item.blocks,
@@ -1322,7 +1330,7 @@ internal const val NOSTR_PROFILE_LINK_TAG_PREFIX = "nostr-profile:"
 // possibly-different destination, so their taps route through a confirmation
 // that surfaces the real URL before leaving the app (anti-phishing, #273).
 // Autolinks show their supplied destination instead of an attacker-chosen label
-// and open directly.
+// and open directly, unless their host is non-ASCII (homoglyph risk).
 internal const val CONFIRM_LINK_TAG_PREFIX = "confirm-link:"
 
 // `marmot://chat/…` and `marmot://profile/…` links (and their flavor schemes) open
@@ -1450,9 +1458,8 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
                 } else if (parsedLink != null) {
-                    withLink(LinkAnnotation.Url(parsedLink.destination, TextLinkStyles(style = ctx.linkStyle), ctx.linkListener)) {
-                        append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))
-                    }
+                    val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, ctx.linkStyle, ctx.linkListener)
+                    withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
                     // Non-allowlisted URIs stay visible but inert.
                     append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE))

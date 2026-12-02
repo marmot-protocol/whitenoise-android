@@ -39,8 +39,8 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationInteraction
-import dev.ipf.whitenoise.android.share.launchInviteShare
-import dev.ipf.whitenoise.android.share.presentOutboundShareFailure
+import dev.ipf.whitenoise.android.share.activeAccountInvite
+import dev.ipf.whitenoise.android.share.shareAppInviteText
 import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -246,7 +246,7 @@ internal fun ProfileSheet(
     val contentScrollState = rememberScrollState()
     var fullBannerOpen by remember(npub) { mutableStateOf(false) }
     var copied by remember(npub) { mutableStateOf(false) }
-    var blocked by remember(npub) { mutableStateOf<Boolean?>(null) }
+    var blocked by remember(npub) { mutableStateOf(mirroredProfileBlocked(appState, hex)) }
     var blockBusy by remember(npub) { mutableStateOf(false) }
     var feedback by remember(npub) { mutableStateOf<ToastMessage?>(null) }
     var promotionNotice by remember(owner) { mutableStateOf<TransientNotice?>(null) }
@@ -301,6 +301,7 @@ internal fun ProfileSheet(
     // the "name from profile" section and the nickname dialog deliberately keep
     // the real profile name (`title`) so the user sees what they're renaming.
     val displayTitle = contactNickname ?: title
+    val inviteName = contactNickname ?: personName
     val pictureUrl = hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl
     val bannerUrl = profile.bannerUrl
     val avatarImageAvailable = rememberAvatarImageAvailable(pictureUrl, AvatarImageLoader.publicProfiles())
@@ -347,10 +348,10 @@ internal fun ProfileSheet(
                 senderIdHex = hex?.takeUnless { targetIsSelf },
             )
         }
-    // Keyed by account as well as profile: the failure path deliberately keeps the
-    // previous value, which would otherwise carry one account's relationship into
-    // the next and offer the wrong follow/unfollow.
-    var following by remember(npub, appState.activeAccountRef) { mutableStateOf<Boolean?>(null) }
+    // Keyed by account as well as profile: a failed read keeps the previous value, which must not carry one account's
+    // relationship into the next. The held follow list answers the first frame; the read below only confirms it.
+    val cachedFollowing = cachedProfileFollowing(appState, hex?.takeUnless { targetIsSelf })
+    var following by remember(npub, appState.activeAccountRef) { mutableStateOf(cachedFollowing) }
     var followLoading by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
     var followBusy by remember(npub, appState.activeAccountRef) { mutableStateOf(false) }
     LaunchedEffect(hex, appState.activeAccountRef, appState.relationshipRevision) {
@@ -360,9 +361,9 @@ internal fun ProfileSheet(
             followLoading = false
             return@LaunchedEffect
         }
-        followLoading = true
+        followLoading = following == null
         try {
-            following = loadProfileFollowing(following) { appState.isFollowingProfile(target) }
+            appState.confirmProfileFollowing(target, following) { following = it }
         } finally {
             followLoading = false
         }
@@ -374,8 +375,7 @@ internal fun ProfileSheet(
             busy = followBusy,
             creatingChat = creatingChat,
         )
-    val inviteTitle = stringResource(R.string.invite_to_white_noise)
-    val inviteMessage = stringResource(R.string.invite_message)
+    val invite = activeAccountInvite(appState)
     val groupPickerRevision = appState.profileGroupPickerRevision
     val liveGroupsRevision = appState.forwardTargetsRevision
     // Chats beyond the retained chat-list window, so groups in common and both pickers see every chat (#2983).
@@ -472,6 +472,9 @@ internal fun ProfileSheet(
                                     appState.loadCreatedChatListItem(id)
                                 },
                                 displayName = appState::displayName,
+                                invitationRecipientName = {
+                                    appState.contactDisplayNameCachedOrNull(it) ?: inviteName
+                                },
                                 markCreateOpenStage = appState::markChatCreateOpenStage,
                                 abandonCreateOpenTiming = appState::abandonChatCreateOpenTiming,
                                 diagnosticAttempt = diagnosticAttempt,
@@ -587,7 +590,7 @@ internal fun ProfileSheet(
                         promotableGroupsState.groups.isNotEmpty() ||
                             promotableGroupsState.loadState != ProfileGroupPickerLoadState.READY
                     ),
-            showSharedGroups = hex != null && !targetIsSelf,
+            showSharedGroups = hex != null && !targetIsSelf && (sharedRows.isNotEmpty() || shared.readFailed),
             copied = copied,
             onBack = { if (!creatingChat) dismissProfile() },
             onMessage = { openOrCreateProfileChat() },
@@ -660,7 +663,7 @@ internal fun ProfileSheet(
             onFollow = {
                 if (owner.canAct() && followRow.enabled && !followBusy) {
                     val target = checkNotNull(hex)
-                    val desired = following != true
+                    val desired = !followRow.showsUnfollow
                     followBusy = true
                     appState.launchMutation {
                         try {
@@ -748,8 +751,7 @@ internal fun ProfileSheet(
                         onRetry = { openOrCreateProfileChat(error.retryGroupIdHex) },
                         onInvite = {
                             if (owner.canAct()) {
-                                launchInviteShare(context, inviteMessage, inviteTitle)
-                                    .onFailure { appState.presentOutboundShareFailure("PROFILE_INVITE_SHARE", it) }
+                                appState.shareAppInviteText(context, invite, "PROFILE_INVITE_SHARE")
                             }
                         },
                         onCopy = { clipboard.copy(it) },

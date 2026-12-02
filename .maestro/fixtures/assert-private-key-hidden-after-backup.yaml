@@ -1,6 +1,6 @@
 appId: dev.ipf.whitenoise.android.maestrolab
 ---
-- assertNotVisible: Encrypted Private Key
+- assertNotVisible: Encrypted private key
 - scrollUntilVisible:
     element:
       text: Private key hidden

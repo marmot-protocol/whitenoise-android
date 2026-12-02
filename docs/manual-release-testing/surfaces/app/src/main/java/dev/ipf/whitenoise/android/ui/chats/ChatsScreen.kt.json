@@ -37,7 +37,8 @@
           "CHL-006",
           "CHL-034",
           "FLD-008",
-          "CHL-036"
+          "CHL-036",
+          "SET-091"
         ]
       },
       {
@@ -69,26 +70,6 @@
         ]
       },
       {
-        "surface": "R.string.chat_list_search_invalid_npub",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.chat_list_search_invalid_npub",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
-        "surface": "R.string.chat_list_search_nip05_not_found",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.chat_list_search_nip05_not_found",
-        "test_ids": [
-          "CHL-026",
-          "CHL-027",
-          "CHL-028"
-        ]
-      },
-      {
         "surface": "R.string.delete_from_device",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "anchor": "R.string.delete_from_device",
@@ -114,22 +95,6 @@
         "anchor": "R.string.toast_chat_list_select_all_loaded_only",
         "test_ids": [
           "CHL-034"
-        ]
-      },
-      {
-        "surface": "R.string.toast_couldnt_update_chat",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.toast_couldnt_update_chat",
-        "test_ids": [
-          "CHL-012"
-        ]
-      },
-      {
-        "surface": "Removed search target notice",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.toast_original_message_unavailable",
-        "test_ids": [
-          "FIND-013"
         ]
       },
       {
@@ -178,14 +143,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Opening the unread filter clears a failure from while it was closed, and a participant folder's unresolved rosters open pending",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "val setUnreadOnly",
-        "test_ids": [
-          "CHL-031"
-        ]
-      },
-      {
         "surface": "R.string.chat_list_voice_unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "anchor": "R.string.chat_list_voice_unavailable",
@@ -233,14 +190,6 @@
         "anchor": "R.string.chat_list_filter_groups",
         "test_ids": [
           "CHL-017"
-        ]
-      },
-      {
-        "surface": "Unread snapshot prepared while the list is mounted",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "val unreadPrepared",
-        "test_ids": [
-          "CHL-031"
         ]
       },
       {

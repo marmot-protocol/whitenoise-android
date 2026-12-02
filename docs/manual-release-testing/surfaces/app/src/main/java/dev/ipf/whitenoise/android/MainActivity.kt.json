@@ -57,6 +57,46 @@
         "test_ids": [
           "AXY-021"
         ]
+      },
+      {
+        "surface": "Shell Activity lifecycle pauses chat-list publication in the background",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "mainShellProcessState.observeChatListHost(lifecycle)",
+        "test_ids": [
+          "CHL-015"
+        ]
+      },
+      {
+        "surface": "Bootstrap starts in onCreate before first composition",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "lifecycleScope.launch { appState.bootstrap() }",
+        "test_ids": [
+          "INT-003"
+        ]
+      },
+      {
+        "surface": "Preserve a pending personal invite across recreation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "profileLinks.attach(savedStateRegistry)",
+        "test_ids": [
+          "SYS-006"
+        ]
+      },
+      {
+        "surface": "Restored launch intent routes only while its route was saved pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "launchReplay.attach(savedStateRegistry, savedInstanceState)",
+        "test_ids": [
+          "NTF-063"
+        ]
+      },
+      {
+        "surface": "Restore a pending notification delivered to the running Activity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "notificationInboundState.pendingNotificationTap",
+        "test_ids": [
+          "NTF-064"
+        ]
       }
     ]
   },

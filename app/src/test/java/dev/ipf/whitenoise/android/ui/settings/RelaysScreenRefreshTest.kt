@@ -33,8 +33,8 @@ import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 
 /**
- * Refresh status reads the account's relay lists from relays, not only from the local cache, so a list published from
- * another client hides Publish missing lists before the user can overwrite it (#3818).
+ * Refresh published lists reads the account's relay lists from relays, not only from the local cache, so a list
+ * published from another client hides Publish missing lists before the user can overwrite it (#3818).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")

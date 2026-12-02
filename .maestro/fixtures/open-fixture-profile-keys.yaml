@@ -4,7 +4,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - tapOn: "Account"
 - assertVisible:
     id: "settings.account.group"
-- tapOn: Profile Keys
+- tapOn: Profile keys
 - scrollUntilVisible:
     element:
       text: Private key hidden

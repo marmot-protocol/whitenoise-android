@@ -146,8 +146,8 @@ class ViewerGroupImageControllerTest {
                                     emptyList(),
                                     false,
                                     false,
-                                    emptyList(),
-                                    null,
+                                    disbandingBlockers = emptyList(),
+                                    disbandRequest = null,
                                 ),
                             group = group,
                             members =

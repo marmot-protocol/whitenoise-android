@@ -10,7 +10,7 @@ name: signin-invalid
       all: deny
 - runFlow:
     when:
-      visible: "Help Improve White Noise"
+      visible: "Help improve White Noise"
     commands:
       - back
 - assertVisible: "Sign up"

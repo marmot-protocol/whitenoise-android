@@ -46,7 +46,7 @@ class MessageActionMenuPlacementTest {
         )
     }
 
-    /** Literal-code reading is a production-only action that trails Read Aloud. */
+    /** Literal-code reading is a production-only action that trails Read aloud. */
     @Test
     fun literalCodeReadingFollowsReadAloud() {
         val kinds =

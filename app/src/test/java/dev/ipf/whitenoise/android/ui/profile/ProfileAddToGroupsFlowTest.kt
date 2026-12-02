@@ -104,18 +104,14 @@ class ProfileAddToGroupsFlowTest {
         composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertDoesNotExist()
     }
 
-    /** Keeps the Add-to-groups entry reachable when no shared groups are listed. */
+    /** Without a shared group the profile has no Groups in common row, and Add to group opens from the profile. */
     @Test
-    fun profileWithoutSharedGroupsKeepsAddEntryReachable() {
+    fun profileWithoutSharedGroupsOffersAddWithoutAnEmptyGroupsRow() {
         renderProfile()
-        composeRule
-            .onNodeWithText(app.getString(R.string.person_groups_in_common))
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
-        finishContentTransition()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/profile_empty_shared_groups.png")
+        composeRule.onNodeWithText(app.getString(R.string.person_groups_in_common)).assertDoesNotExist()
         composeRule
             .onNodeWithText(app.getString(R.string.person_add_to_group))
+            .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick) { it() }
         finishContentTransition()
@@ -452,7 +448,7 @@ class ProfileAddToGroupsFlowTest {
     /** Both dismissal controls return the nested picker to its captured Groups parent. */
     @Test
     fun nestedPickerBackAndCloseReturnToGroups() {
-        renderProfile()
+        renderProfile(groupsInCommon = true)
         val host = latestComponentDialog()
         openNestedPicker()
         composeRule.runOnUiThread { host.onBackPressedDispatcher.onBackPressed() }
@@ -518,7 +514,7 @@ class ProfileAddToGroupsFlowTest {
                 group,
                 listOf(member(ACTIVE_ACCOUNT_HEX, true), member(THIRD_ACCOUNT_HEX, false)),
             )
-            renderProfile(state)
+            renderProfile(state, groupsInCommon = true)
             openNestedPicker()
             composeRule.onNodeWithText(group.name).performClick()
             composeRule.onNodeWithTag("profile.add_groups.action").performClick()
@@ -545,18 +541,20 @@ class ProfileAddToGroupsFlowTest {
         }
     }
 
-    /** Opens both production route callbacks; no test-only page setter participates. */
+    /** Opens Add to group from the direct Groups in common entry; no test-only page setter participates. */
     private fun openNestedPicker() {
-        composeRule.onNodeWithText(app.getString(R.string.person_groups_in_common)).performScrollTo().performClick()
-        finishContentTransition()
+        composeRule.onNodeWithTag("groups_in_common.list").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.person_add_to_group)).performClick()
         finishContentTransition()
         composeRule.onNodeWithTag(PROFILE_ADD_TO_GROUPS_CONTENT_TAG).assertExists()
     }
 
     /** Presents the target profile and composes the foreground coordinator over a placeholder chat list shell. */
-    private fun renderProfile(appState: WhiteNoiseAppState = testAppState()) {
-        appState.presentProfile(TARGET_NPROFILE)
+    private fun renderProfile(
+        appState: WhiteNoiseAppState = testAppState(),
+        groupsInCommon: Boolean = false,
+    ) {
+        appState.presentProfile(TARGET_NPROFILE, groupsInCommon = groupsInCommon)
         composeRule.setContent {
             WhiteNoiseTheme {
                 ProfileGroupForegroundCoordinator(

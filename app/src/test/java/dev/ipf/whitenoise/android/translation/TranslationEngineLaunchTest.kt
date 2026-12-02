@@ -41,7 +41,7 @@ class TranslationEngineLaunchTest {
         assertTrue(offlineTranslatorInstalled(context))
     }
 
-    /** While Zapstore offers only 0.8.2, an absent engine opens the publisher's reviewed 0.8.5 release instead. */
+    /** A missing engine opens the publisher's verified 0.8.7 release when the Zapstore build is too old. */
     @Test
     fun absentAppOpensTheCompatibleGitHubReleaseWhileZapstoreIsTooOld() {
         assertEquals(OfflineTranslatorRoute.GITHUB_RELEASE, offlineTranslatorRoute())
@@ -61,7 +61,7 @@ class TranslationEngineLaunchTest {
     /** A Zapstore release passing discovery's signer and version checks makes the Zapstore app the first stop. */
     @Test
     fun acceptableZapstoreReleasePrefersTheZapstoreApp() {
-        val reviewed = ReviewedStoreRelease("0.8.5", OFFLINE_TRANSLATOR_SIGNER)
+        val reviewed = ReviewedStoreRelease("0.8.10", OFFLINE_TRANSLATOR_SIGNER)
         assertEquals(OfflineTranslatorRoute.ZAPSTORE, offlineTranslatorRoute(reviewed))
         val started = mutableListOf<Intent>()
 
@@ -77,12 +77,12 @@ class TranslationEngineLaunchTest {
 
     /** Only a release that discovery would accept can make Zapstore the preferred route. */
     @Test
-    fun zapstoreRouteRequiresTheReviewedSignerAndVersion() {
+    fun zapstoreRouteRequiresThePinnedSignerAndMinimumVersion() {
         val rejected =
             listOf(
                 ReviewedStoreRelease("0.8.2", OFFLINE_TRANSLATOR_SIGNER),
-                ReviewedStoreRelease("0.8.6", OFFLINE_TRANSLATOR_SIGNER),
-                ReviewedStoreRelease("0.8.5", "00".repeat(32)),
+                ReviewedStoreRelease("dev", OFFLINE_TRANSLATOR_SIGNER),
+                ReviewedStoreRelease("0.8.10", "00".repeat(32)),
             )
         for (release in rejected) {
             assertEquals(OfflineTranslatorRoute.GITHUB_RELEASE, offlineTranslatorRoute(release))
@@ -165,7 +165,7 @@ class TranslationEngineLaunchTest {
 
     private companion object {
         // Literal destinations, so an edited production constant cannot silently move either route.
-        const val GITHUB_RELEASE = "https://github.com/DavidVentura/offline-translator/releases/tag/v0.8.5"
+        const val GITHUB_RELEASE = "https://github.com/DavidVentura/offline-translator/releases/tag/v0.8.7"
         const val ZAPSTORE_LISTING =
             "https://zapstore.dev/apps/" +
                 "naddr1qq2kgetk9ejxzanfv3mzuarjv9h8xmrpw3hhyqgcwaehxw309aex2mrp0yh85ctswd6x7un99" +

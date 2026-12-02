@@ -304,7 +304,8 @@ class MarkdownInlineTextTest {
                 ),
             )
         val autoLinkAnnotation = autolink.getLinkAnnotations(0, autolink.length).single()
-        assertEquals(canonicalUrl, (autoLinkAnnotation.item as LinkAnnotation.Url).url)
+        // A non-ASCII autolink host confirms before opening the canonical punycode destination.
+        assertEquals(CONFIRM_LINK_TAG_PREFIX + canonicalUrl, (autoLinkAnnotation.item as LinkAnnotation.Clickable).tag)
     }
 
     @Test
@@ -393,14 +394,13 @@ class MarkdownInlineTextTest {
         assertEquals("mailto:user@example.com", (link.item as LinkAnnotation.Url).url)
     }
 
-    /** A bare `www.` autolink keeps its typed text but opens `https://`, keeping ports and ASCII-encoding IDN hosts. */
+    /** A bare `www.` autolink keeps its typed text but opens `https://`, keeping ports. */
     @Test
     fun wwwAutolinkOpensThroughHttps() {
         listOf(
             "www.example.network/path?q=1#top" to "https://www.example.network/path?q=1#top",
             "www.example.chat" to "https://www.example.chat",
             "www.example.com:8443/x" to "https://www.example.com:8443/x",
-            "www.bücher.example" to "https://www.xn--bcher-kva.example",
         ).forEach { (typed, destination) ->
             val annotated = build(listOf(wwwAutolink(typed)))
             assertEquals(typed, annotated.text)
@@ -408,6 +408,53 @@ class MarkdownInlineTextTest {
             assertEquals(destination, (link.item as LinkAnnotation.Url).url)
             assertEquals(0, link.start)
             assertEquals(typed.length, link.end)
+        }
+    }
+
+    /** A non-ASCII autolink host (homoglyph risk) opens only through the confirm dialog with its punycode host. */
+    @Test
+    fun nonAsciiHostAutolinksRouteThroughConfirmation() {
+        listOf(
+            wwwAutolink("www.bücher.example") to "https://www.xn--bcher-kva.example",
+            httpAutolink("https://\u0430pple.com") to "https://xn--pple-43d.com",
+            httpAutolink("https://\u0430pple.com/path\u0430") to "https://xn--pple-43d.com/path\u0430",
+        ).forEach { (node, destination) ->
+            val annotated = build(listOf(node))
+            val link = annotated.getLinkAnnotations(0, annotated.length).single()
+            val clickable = link.item as LinkAnnotation.Clickable
+            assertEquals(CONFIRM_LINK_TAG_PREFIX + destination, clickable.tag)
+            assertEquals(0, link.start)
+            assertEquals(annotated.length, link.end)
+        }
+    }
+
+    /** A `://` later in a scheme-less link's path or query is not mistaken for the scheme separator. */
+    @Test
+    fun nonAsciiWwwHostConfirmsWhenItsSuffixContainsAUrl() {
+        listOf(
+            "www.b\u00fccher.example/?next=https://example.com",
+            "www.b\u00fccher.example/go/https://example.com",
+        ).forEach {
+            val annotated = build(listOf(wwwAutolink(it)))
+            val link = annotated.getLinkAnnotations(0, annotated.length).single()
+            val tag = (link.item as LinkAnnotation.Clickable).tag
+            assertTrue(tag, tag.startsWith(CONFIRM_LINK_TAG_PREFIX + "https://www.xn--bcher-kva.example/"))
+        }
+        assertTrue(markdownAutolinkHostIsNonAscii("www.b\u00fccher.example/a://b"))
+        assertFalse(markdownAutolinkHostIsNonAscii("https://example.com/?u=https://b\u00fccher.example"))
+    }
+
+    /** ASCII and punycode-typed autolinks keep the direct open, like a labeled link whose label is the host. */
+    @Test
+    fun asciiAndPunycodeAutolinksStillOpenDirectly() {
+        listOf(
+            "https://apple.com/\u0430" to "https://apple.com/\u0430",
+            "https://example.com/path?q=1" to "https://example.com/path?q=1",
+            "https://xn--pple-43d.com" to "https://xn--pple-43d.com",
+        ).forEach { (typed, destination) ->
+            val annotated = build(listOf(httpAutolink(typed)))
+            val link = annotated.getLinkAnnotations(0, annotated.length).single()
+            assertEquals(destination, (link.item as LinkAnnotation.Url).url)
         }
     }
 
@@ -456,6 +503,13 @@ class MarkdownInlineTextTest {
         assertEquals("https://WWW.example.com", markdownAutolinkDestination(" WWW.example.com ", www))
         assertEquals("example.com", markdownAutolinkDestination("example.com", www))
     }
+
+    private fun httpAutolink(typed: String) =
+        MarkdownInlineFfi.Autolink(
+            typed,
+            MarkdownAutolinkKindFfi.URI,
+            MarkdownLinkDestinationKindFfi.WEB,
+        )
 
     /** Builds the AST node MDK emits for a scheme-less `www.` address. */
     private fun wwwAutolink(typed: String) =

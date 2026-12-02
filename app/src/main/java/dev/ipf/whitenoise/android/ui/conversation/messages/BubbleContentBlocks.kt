@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,6 +97,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.share.UserMessageBubble
+import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.formatCoordinate
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
@@ -159,6 +162,8 @@ internal fun ColumnScope.BubbleMediaBlocks(
     expandNarrowVisualToStandardWidth: Boolean = false,
     audioTranscription: AudioTranscriptionToggleState? = null,
     transcriptFooterAttachment: Int? = null,
+    // The bubble footer draws "View profile" beside the time, so the shared-user card omits it.
+    sharedUserActionInFooter: Boolean = false,
 ) {
     if (sharedLocation != null) {
         val shareContext = LocalContext.current
@@ -210,6 +215,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
             displayName = sharedUserAccountIdHex?.let { appState.displayName(it) },
             pictureUrl = sharedUserAccountIdHex?.let { appState.contactAvatarSource(it) },
             followedAccount = sharedUserAccountIdHex,
+            showViewAction = !sharedUserActionInFooter,
         )
     }
     if (remoteGiphyMedia != null) {
@@ -508,6 +514,8 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     onExpandAt: ((Rect?) -> Unit)? = null,
     statusContainerColor: Color? = null,
     completedTranscript: String? = null,
+    // Drawn at the start of a body-less footer row with the time at its end, or under a completed transcript.
+    footerLeading: (@Composable () -> Unit)? = null,
 ) {
     val showOuterMetadata = bodyText != null || (!footerOnVisualMedia && !footerOnPendingVisual)
     val recoveryInFooter = showTimestamp && showOuterMetadata
@@ -670,12 +678,12 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             )
         var plainLayoutResult by remember(bodyText) { mutableStateOf<TextLayoutResult?>(null) }
         var plainLayoutCoordinates by remember(bodyText) { mutableStateOf<LayoutCoordinates?>(null) }
-        LaunchedEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-            presentedTtsSentenceLayoutReporter?.invoke("plain", bodyText, plainLayoutResult, plainLayoutCoordinates)
-        }
-        DisposableEffect(presentedTtsSentenceLayoutReporter, bodyText) {
-            onDispose {
-                presentedTtsSentenceLayoutReporter?.invoke("plain", bodyText, null, null)
+        if (presentedTtsSentenceLayoutReporter != null) {
+            LaunchedEffect(presentedTtsSentenceLayoutReporter, bodyText) {
+                presentedTtsSentenceLayoutReporter("plain", bodyText, plainLayoutResult, plainLayoutCoordinates)
+            }
+            DisposableEffect(presentedTtsSentenceLayoutReporter, bodyText) {
+                onDispose { presentedTtsSentenceLayoutReporter("plain", bodyText, null, null) }
             }
         }
         val plainHighlight = presentedTtsLeafHighlightResolver?.invoke("plain", bodyText)
@@ -900,6 +908,18 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
         }
     } else if (completedTranscript != null) {
         AudioTranscriptWithFooter(completedTranscript, inlineFooter)
+        footerLeading?.let { CompositionLocalProvider(LocalContentColor provides bubbleContentColor, it) }
+    } else if (footerLeading != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                CompositionLocalProvider(LocalContentColor provides bubbleContentColor, footerLeading)
+            }
+            if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) inlineFooter()
+        }
     } else if (hasInlineFooter && (showOuterMetadata || invalidationWarning != null)) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             inlineFooter()
@@ -908,3 +928,9 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     // A dedicated file/media clock keeps recovery in the existing parent-level row.
     if (!recoveryInFooter) failedSendActions()
 }
+
+/** Footer content of an npub-only bubble: "View profile" beside the time, opening [user]'s profile. */
+internal fun sharedUserFooterAction(
+    user: SharedUser,
+    appState: WhiteNoiseAppState,
+): @Composable () -> Unit = { UserShareViewAction { appState.presentProfile(user.npub) } }

@@ -20,7 +20,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.SurfaceMorphCard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
@@ -47,63 +49,72 @@ internal fun rememberSettingsRouteClick(
     val morph = LocalSettingsCardMorph.current ?: return Modifier to onClick
     val page = morph.page ?: return Modifier to onClick
     val view = LocalView.current
-    val bounds = remember(page) { arrayOf(Rect.Zero) }
+    val coordinates = remember(page) { arrayOfNulls<LayoutCoordinates>(1) }
     val token = remember(page, routeKey) { Any() }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    val endpoint = remember(page, token) { arrayOfNulls<SettingsRouteEndpoint>(1) }
     val attached = remember(page, token) { booleanArrayOf(true) }
     DisposableEffect(page, token) {
         attached[0] = true
         onDispose { attached[0] = false }
     }
-    return Modifier
-        .onGloballyPositioned {
-            val rect = it.fullSettingsMorphBounds(view)
-            val visible = it.motionBoundsOnScreen(view)
-            bounds[0] = rect.takeUnless { visible.isEmpty }?.takeUnless { it.isEmpty } ?: Rect.Zero
-            if (context != null && !rect.isEmpty) {
-                val destination = checkNotNull(routeKey)
-                val shape = context.shapes.shape
-                val corners =
-                    when (val outline = shape.createOutline(rect.size, direction, density)) {
-                        is Outline.Rounded -> outline.roundRect
-                        else -> RoundRect(Rect(Offset.Zero, rect.size))
-                    }
-                val measured =
-                    SettingsRouteEndpoint(
-                        destination,
-                        destination,
-                        rect,
-                        corners,
-                        context.containerColor,
-                        context.borderColor,
-                        (shape as? ConnectedRowShape)?.first ?: true,
-                        (shape as? ConnectedRowShape)?.last ?: true,
-                        if (context.borderColor.isSpecified) {
-                            amoledRowSeamColor(
-                                context.borderColor,
-                            )
-                        } else {
-                            context.borderColor
-                        },
-                        visibleBounds = visible,
-                    )
-                endpoint[0] = measured
-            }
-        } to {
+    // Placement runs on every scroll frame; read the row's geometry only when it is activated.
+    return Modifier.onGloballyPositioned { coordinates[0] = it } to {
         if (attached[0]) {
-            page.pendingOrigin = bounds[0].takeUnless { it.isEmpty }
-            page.pendingEndpoint = endpoint[0]
+            val measured = coordinates[0]?.takeIf { it.isAttached }
+            val visible = measured?.motionBoundsOnScreen(view) ?: Rect.Zero
+            val rect = measured?.fullSettingsMorphBounds(view, visible) ?: Rect.Zero
+            page.pendingOrigin = rect.takeUnless { visible.isEmpty || it.isEmpty }
+            page.pendingEndpoint =
+                if (context != null && !rect.isEmpty) {
+                    settingsRouteEndpoint(checkNotNull(routeKey), context, rect, visible, direction, density)
+                } else {
+                    null
+                }
             onClick()
         }
     }
 }
 
-/** A caller declares the actual native group; absent outlines never acquire synthetic chrome. */
+/** The activating row's outline at [rect], as the route transition starting now will morph from it. */
+@Suppress("LongParameterList") // One endpoint; its inputs belong together.
+private fun settingsRouteEndpoint(
+    destination: Any,
+    context: SettingsRowContext,
+    rect: Rect,
+    visible: Rect,
+    direction: LayoutDirection,
+    density: Density,
+): SettingsRouteEndpoint {
+    val shape = context.shapes.shape
+    val corners =
+        when (val outline = shape.createOutline(rect.size, direction, density)) {
+            is Outline.Rounded -> outline.roundRect
+            else -> RoundRect(Rect(Offset.Zero, rect.size))
+        }
+    return SettingsRouteEndpoint(
+        destination,
+        destination,
+        rect,
+        corners,
+        context.containerColor,
+        context.borderColor,
+        (shape as? ConnectedRowShape)?.first ?: true,
+        (shape as? ConnectedRowShape)?.last ?: true,
+        if (context.borderColor.isSpecified) amoledRowSeamColor(context.borderColor) else context.borderColor,
+        visibleBounds = visible,
+    )
+}
+
+/**
+ * A caller declares the actual native group; absent outlines never acquire synthetic chrome. [verticalSpan] gives
+ * the group's top and bottom relative to the measured node's top, for a lazy list whose rows are not all composed;
+ * when it returns null no row is placed and the group is removed from the page. Without it the outline is the
+ * measured node. [viewport] is the scroll viewport the outline reports to, the enclosing native viewport by default.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 internal fun rememberSettingsNativeSurface(
     destination: Any?,
     fill: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -113,6 +124,8 @@ internal fun rememberSettingsNativeSurface(
     registrationToken: Any? = null,
     strokeColor: Color = if (isAmoledSurfaceTheme()) MaterialTheme.colorScheme.outline else Color.Unspecified,
     onMeasured: ((SurfaceMorphCard?) -> Unit)? = null,
+    verticalSpan: (() -> Pair<Float, Float>?)? = null,
+    viewport: Any? = LocalSettingsNativeViewport.current,
 ): Pair<Modifier, () -> Boolean> {
     val morph = LocalSettingsCardMorph.current
     val page = morph?.page
@@ -121,7 +134,6 @@ internal fun rememberSettingsNativeSurface(
     val direction = LocalLayoutDirection.current
     val outline = strokeColor
     val token = registrationToken ?: remember(page, destination, surface) { Any() }
-    val viewport = LocalSettingsNativeViewport.current
     val identity = LocalSettingsSearchItemKey.current to surface
     val width = with(density) { ceil(1.dp.toPx()) }
     DisposableEffect(page, token, onMeasured) {
@@ -145,7 +157,12 @@ internal fun rememberSettingsNativeSurface(
                     androidx.compose.ui.geometry
                         .Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()),
                 )
-            val rect = Rect(measured.left + inset, measured.top, measured.right - inset, measured.bottom)
+            val rect = measured.nativeOutline(inset, verticalSpan)
+            if (rect == null) {
+                // A lazy list with none of its group's rows placed has no group on screen.
+                page?.removeDestination(token)
+                return@onGloballyPositioned
+            }
             val corners =
                 when (val native = shape.createOutline(rect.size, direction, density)) {
                     is Outline.Rounded -> native.roundRect
@@ -170,6 +187,15 @@ internal fun rememberSettingsNativeSurface(
             onMeasured?.invoke(endpoint.bubbleCard())
         }
     return modifier to { false }
+}
+
+/** The measured outline inset horizontally; a lazy list's [verticalSpan] sets its group's vertical extent. */
+private fun Rect.nativeOutline(
+    inset: Float,
+    verticalSpan: (() -> Pair<Float, Float>?)?,
+): Rect? {
+    val span = if (verticalSpan == null) 0f to height else verticalSpan()
+    return span?.let { (from, to) -> Rect(left + inset, top + from, right - inset, top + to) }
 }
 
 /** Row reports belong to the existing group instance and carry only native stroke geometry. */
@@ -213,8 +239,10 @@ internal fun rememberSettingsNativeRow(
 }
 
 /** Layout origin and size retain a partially clipped row's actual bottom and seam. */
-private fun LayoutCoordinates.fullSettingsMorphBounds(view: View): Rect {
-    val clipped = motionBoundsOnScreen(view)
+private fun LayoutCoordinates.fullSettingsMorphBounds(
+    view: View,
+    clipped: Rect = motionBoundsOnScreen(view),
+): Rect {
     val offset = clipped.topLeft - boundsInWindow().topLeft
     return Rect(
         localToWindow(Offset.Zero) + offset,

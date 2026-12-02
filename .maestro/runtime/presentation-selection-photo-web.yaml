@@ -2,7 +2,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: presentation-selection-photo-web
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
-- assertVisible: Find Image on Web
-- tapOn: Find Image on Web
+- assertVisible: Find image on web
+- tapOn: Find image on web
 - assertVisible:
     id: presentation.complete

@@ -5,12 +5,14 @@ import com.google.firebase.messaging.FirebaseMessaging
 import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
+import dev.ipf.whitenoise.android.notifications.syncOutcomeBeforeRegistration
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /** A callback token is ephemeral authority for this rotation only, never a persisted-cache fallback. */
@@ -200,9 +202,9 @@ private suspend fun NotificationDeliveryController.syncPushForAccount(
         runCatchingCancellable { host.marmotIo { notificationSettings(account) } }.getOrNull()
             ?: return false
     if (account == activeAccountRef) localNotificationSettings = settings
-    // Skip accounts with a queued sign-out disable so a stale enabled flag can't re-register them.
-    if (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingDisables() }) return true
-    if (!settings.nativePushEnabled) return true
+    withContext(pushWakeStorageDispatcher) {
+        pushTokenStore.syncOutcomeBeforeRegistration(account, settings.nativePushEnabled)
+    }?.let { return it }
     val fingerprint =
         PushFingerprint(
             platform = PushPlatformFfi.FCM,
@@ -291,7 +293,8 @@ internal suspend fun NotificationDeliveryController.fetchFcmTokenOrNull(
     val token =
         runCatchingCancellable {
             val reader: suspend () -> String? = fcmTokenReaderOverride ?: this::readFcmTokenFromSdk
-            reader()
+            // A read that never completes counts as no token, so the caller settles instead of holding its lock.
+            withTimeoutOrNull(fcmTokenReadTimeoutMs) { reader() }
         }.onFailure {
             appStateDebug { "FCM token fetch failed: ${it.readableMessage()}" }
         }.getOrNull()

@@ -12,6 +12,10 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
     buildList {
         addAll(settingsSearchStableActions())
 
+        /**
+         * Adds one searchable control entry, with account- and push-only controls flagged so search hides them when
+         * unavailable.
+         */
         @Suppress("LongParameterList") // Named catalog fields mirror the typed entry.
         fun control(
             id: String,
@@ -67,10 +71,19 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         control(
             "Developer.review_demo",
             R.string.review_demo_section,
-            R.string.settings_developer_tools,
+            R.string.developer_tools,
             SettingsDetail.Developer,
             "search.Developer.5",
             "review_demo",
+        )
+        control(
+            "Privacy.wipe_when_unlinked",
+            R.string.wipe_when_unlinked,
+            R.string.settings_privacy_security,
+            SettingsDetail.DevicePrivacy,
+            "search.DevicePrivacy.2",
+            "wipe_when_unlinked",
+            R.string.wipe_when_unlinked_detail,
         )
         control(
             "Privacy.auto_lock",
@@ -198,6 +211,14 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "search.GestureSettings.5",
             "pull_unread",
         )
+        control(
+            "Gestures.flip_to_show_qr",
+            R.string.flip_to_show_qr_setting,
+            R.string.gestures_title,
+            SettingsDetail.Gestures,
+            "search.GestureSettings.5",
+            "flip_to_show_qr",
+        )
         HeaderShortcut.entries.map(::headerShortcutRow).forEach { row ->
             control(
                 "ChatHeader.${row.key}",
@@ -249,6 +270,15 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             R.string.history_backups,
             SettingsDetail.HistoryBackups,
             "search.HistoryBackups.4",
+            account = true,
+        )
+        control(
+            "AiAgents.review_agent_key",
+            R.string.ai_agent_review_key,
+            R.string.ai_agents,
+            SettingsDetail.AiAgents,
+            "search.AiAgents.7",
+            "review_agent_key",
             account = true,
         )
         control(
@@ -347,7 +377,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         control("Home.sign_out", R.string.sign_out, R.string.account, null, "SignOut", account = true)
         control(
             "Home.add_profile",
-            R.string.settings_add_profile,
+            R.string.add_profile,
             R.string.account,
             null,
             "Profile",
@@ -356,7 +386,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         )
         control(
             "Home.switch_profile",
-            R.string.settings_switch_profile,
+            R.string.switch_profile,
             R.string.account,
             null,
             "Profile",

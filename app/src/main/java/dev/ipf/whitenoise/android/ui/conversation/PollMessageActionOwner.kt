@@ -8,7 +8,7 @@ import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.castPollVote
+import dev.ipf.whitenoise.android.state.submitPollSelection
 
 /** Immutable identity captured by one mounted poll's action surface. */
 internal data class PollMessageActionOwner(
@@ -106,7 +106,7 @@ internal suspend fun submitOwnedPollVote(
     var outcome: SendAcceptDispositionFfi? = null
     try {
         if (currentPollActionTarget(controller, owner) != null) {
-            outcome = controller.castPollVote(owner.messageId, replacement)
+            outcome = controller.submitPollSelection(owner.messageId, replacement)
         }
     } finally {
         // The captured card must always settle its local progress, even after

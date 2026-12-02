@@ -59,6 +59,9 @@ internal interface AppReadAloudHost {
 internal class AppReadAloud(
     private val appContext: Context,
     internal val host: AppReadAloudHost,
+    internal val ttsVoicePreferences: TtsVoicePreferences = TtsVoicePreferences(appContext),
+    private val ttsEngineResolver: TtsEngineResolver =
+        TtsEngineResolver(appContext, selectedVoice = ttsVoicePreferences::selectedVoice),
 ) {
     internal val ttsRefreshMutex = Mutex()
     internal val ttsWarningPreferences = TtsWarningPreferences(appContext)
@@ -71,9 +74,6 @@ internal class AppReadAloud(
     internal suspend fun confirmTtsPlaybackTrust(current: () -> Boolean): Boolean = ttsPlaybackTrust.confirm(current)
 
     internal val ttsEnginePreferences = TtsEnginePreferences(appContext)
-    internal val ttsVoicePreferences = TtsVoicePreferences(appContext)
-    internal val ttsEngineResolver =
-        TtsEngineResolver(appContext, selectedVoice = ttsVoicePreferences::selectedVoice)
     internal val ttsRatePreferences = TtsRatePreferences(appContext)
     internal val ttsMediaMixPreferences = TtsMediaMixPreferences(appContext)
 
@@ -167,7 +167,9 @@ internal class AppReadAloud(
      * Prepares reader text off the controller lock, preserving caller/account ownership through playback commit.
      * Account-switch generation prevents an A-B-A return from reviving old work. Cleanup is session-scoped so
      * a revoked or cancelled request cannot clear a replacement queue's ownership.
-     * Accepting a new queue also revokes prior history/attachment source ownership.
+     * The start's placeholder session replaces the previous queue as soon as it is claimed, so the previous
+     * conversation's auto-read and history ownership is revoked there, before the language check; a change to that
+     * conversation's auto-read setting can then no longer stop the new start. A refused start clears what it claimed.
      */
     suspend fun speakAloudPrepared(
         entries: List<TtsSpeakableEntry>,
@@ -196,16 +198,15 @@ internal class AppReadAloud(
                 ) {
                     preparingSessionId = ttsController.state.value.sessionId
                     ttsSpeechAccountRef = ownerAccount
+                    ttsAutoReadSessionKey = null
+                    ttsHistorySession.onSessionCleared()
                     TtsPlaybackForegroundService.start(appContext)
                 }
-            if (started) {
-                ttsSpeechAccountRef = ownerAccount
-                ttsAutoReadSessionKey = null
-                ttsHistorySession.onSessionCleared()
-            }
             return started
         } finally {
-            // Check and clear under the same monitor as queue starts, not against a stale Idle snapshot.
+            // Check and clear under the same monitor as queue starts, not against a stale Idle snapshot. A start
+            // that ended the previous queue claimed this preparation's session first, so a refusal clears that
+            // ownership too.
             synchronized(ttsController) {
                 val state = ttsController.state.value
                 if (state is TtsState.Idle &&
@@ -371,6 +372,12 @@ internal class AppReadAloud(
     internal var attachedTtsHandle: TtsEngineHandle? = null
         private set
 
+    /**
+     * Pairs [attachedTtsHandle] with [ttsVoiceResolution], so an engine's voice report lands only while it is attached.
+     * Taken by no other lock's holder: an engine reports while its own language change holds it.
+     */
+    private val voiceResolutionLock = Any()
+
     /** Publishes discovery state and atomically replaces the controller's engine adapter. */
     internal fun publishTtsResolution(resolution: TtsResolutionResult?) {
         ttsResolution = resolution
@@ -379,23 +386,38 @@ internal class AppReadAloud(
         if (handle === attachedTtsHandle) return
         ttsPlaybackTrust.onHandleReplaced()
         clearTtsPlaybackOwnership()
-        ttsVoiceResolution = handle?.voiceResolution ?: TtsVoiceResolution.Empty
-        attachedTtsHandle = handle
+        synchronized(voiceResolutionLock) {
+            ttsVoiceResolution = handle?.voiceResolution ?: TtsVoiceResolution.Empty
+            attachedTtsHandle = handle
+        }
         if (handle != null) {
             ttsController.attachEngine(
                 AndroidTtsSpeechEngine(
                     textToSpeech = handle.textToSpeech,
                     enginePackage = handle.enginePackage,
                     selectedVoice = { ttsVoicePreferences.selectedVoice(handle.enginePackage) },
-                    onVoiceResolved = { voiceResolution -> ttsVoiceResolution = voiceResolution },
+                    onVoiceResolved = { voiceResolution -> publishVoiceResolution(handle, voiceResolution) },
                     requireOfflineVoice = handle.voiceResolution.effectiveKey != null,
                     onConnectionUncertain = { retireFailedTtsConnection(handle) },
+                    voiceCatalogue = handle.voiceCatalogue,
+                    connectionHealth = handle.connectionHealth,
                 ),
                 engineKey = handle.enginePackage,
             )
         } else {
             ttsController.detachEngine()
         }
+    }
+
+    /**
+     * Records [resolution], reported by [handle]'s engine, only while [handle] is still attached: a replaced engine's
+     * language change can finish after its replacement is published, and its voices must not replace the new ones.
+     */
+    private fun publishVoiceResolution(
+        handle: TtsEngineHandle,
+        resolution: TtsVoiceResolution,
+    ) = synchronized(voiceResolutionLock) {
+        if (attachedTtsHandle === handle) ttsVoiceResolution = resolution
     }
 
     /** Clears approval and releases a suspect connection before discovering an engine again. */
@@ -474,6 +496,7 @@ internal class AppReadAloud(
         }
     }
 
+    /** Discovers fresh connections, keeping a healthy same-package connection and its current speech. */
     suspend fun refreshTtsAvailability() =
         ttsRefreshMutex.withLock {
             val previousHandle = ttsResolution?.handle
@@ -505,14 +528,11 @@ internal class AppReadAloud(
                         }
                     }
 
-                // Same engine package resolved again: keep the ATTACHED
-                // handle, so an availability refresh (settings ON_RESUME,
-                // foreground) never swaps engines under in-flight speech.
-                // resolve() always mints a new handle, so identity alone
-                // can't provide this — the freshly resolved duplicate is
-                // released with the other unadopted candidates below.
                 val published =
-                    if (previousHandle != null && previousHandle.enginePackage == replacement.handle?.enginePackage) {
+                    if (previousHandle != null &&
+                        previousHandle.enginePackage == replacement.handle?.enginePackage &&
+                        !previousHandle.connectionHealth.stalled
+                    ) {
                         replacement.copy(handle = previousHandle)
                     } else {
                         replacement

@@ -52,7 +52,7 @@ internal data class PushWakeAttemptClaim(
  * store is safe to call from any thread. See #167.
  */
 class PushTokenStore(
-    private val preferences: SharedPreferences,
+    internal val preferences: SharedPreferences,
     private val recoveryStatus: () -> PushStorageRecovery = { PushStorageRecovery.Ready },
     private val retryImport: () -> Unit = {},
     private val proveKey: () -> Unit = {},
@@ -442,8 +442,10 @@ class PushTokenStore(
         // the same prefs file (onNewToken does PushTokenStore.create(...) on a
         // Firebase background thread while sign-out uses another instance), so
         // an instance lock would serialize nothing across them. See #167.
-        private val LOCK = Any()
+        internal val LOCK = Any()
         private const val KEYSTORE_ALIAS = "whitenoise.push.tokens.keystore.key"
+
+        @Volatile
         private var keyProvider: SecureStoreKeyProvider = AndroidKeystoreSecretKeyProvider(KEYSTORE_ALIAS)
 
         // commit=false may still expose an import receipt in SharedPreferences memory. Every store
@@ -512,10 +514,10 @@ class PushTokenStore(
             runCatching { context.deleteSharedPreferences(source) }
         }
 
-        /** Constructs lazily so a locked Keystore cannot crash AppState initialization. */
+        /** Builds without [LOCK] so a locked Keystore cannot crash AppState; first use imports under [LOCK]. */
         @Suppress("LongMethod") // One serialized import and registration-safety boundary for three legacy sources.
         fun create(context: Context): PushTokenStore =
-            synchronized(LOCK) {
+            run {
                 val appContext = context.applicationContext
                 val safety = appContext.getSharedPreferences("whitenoise.push.safety", Context.MODE_PRIVATE)
                 var initialized = false

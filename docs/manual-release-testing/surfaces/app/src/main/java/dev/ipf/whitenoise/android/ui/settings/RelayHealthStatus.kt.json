@@ -1,0 +1,264 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.explanation_relays_health_check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.explanation_relays_health_check",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_health_connection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.explanation_relays_health_connection",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_relays_health_delivery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.explanation_relays_health_delivery",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_check",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_check_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_check_failed",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_check_help",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_check_help",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_checked_at",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_checked_at",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_checking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_checking",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_connected",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_connected",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_connecting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_connecting",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_connection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_connection",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_connection_unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_connection_unknown",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_delivery",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_delivery",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_delivery_not_allowed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_delivery_not_allowed",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_delivery_not_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_delivery_not_inbox",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_authentication",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_authentication",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_invalid",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_invalid",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_payment",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_payment",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_restricted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_restricted",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_retired",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_retired",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_timed_out",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_timed_out",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_unexplained",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_unexplained",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_unreachable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_unreachable",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fault_unsafe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_fault_unsafe",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_inbox_refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_inbox_refused",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_inbox_unverified",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_inbox_unverified",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_inbox_verified",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_inbox_verified",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_not_checked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_not_checked",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_not_used",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_not_used",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_offline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_offline",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_previous_result",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_previous_result",
+        "test_ids": [
+          "SET-093"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_retired",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt",
+        "anchor": "R.string.relay_health_retired",
+        "test_ids": [
+          "SET-093"
+        ]
+      }
+    ]
+  }
+}

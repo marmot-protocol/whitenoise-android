@@ -457,7 +457,7 @@ class HardwareShortcutRouterTest {
     fun carriedCommandsWaitForChatsAndLapseAfterTheirWindow() {
         var available = false
         var runs = 0
-        // The owner is still checking until it becomes available, like New Message during its relay check.
+        // The owner is still checking until it becomes available, like New message during its relay check.
         val chatsNewMessage =
             HardwareShortcutHandler(HardwareShortcutCommand.NewMessage, { available }, { !available }) { runs++ }
         router.register(chatsNewMessage)

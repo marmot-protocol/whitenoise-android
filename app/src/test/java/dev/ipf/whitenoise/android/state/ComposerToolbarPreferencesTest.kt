@@ -30,6 +30,7 @@ class ComposerToolbarPreferencesTest {
             val expected =
                 ComposerToolbarSettings(
                     listOf(
+                        ComposerShortcut.Agent,
                         ComposerShortcut.SendingIdentity,
                         ComposerShortcut.More,
                         ComposerShortcut.Emoji,
@@ -60,6 +61,7 @@ class ComposerToolbarPreferencesTest {
             )
         assertEquals(
             listOf(
+                ComposerShortcut.Agent,
                 ComposerShortcut.Dictation,
                 ComposerShortcut.More,
                 ComposerShortcut.VoiceNote,
@@ -70,7 +72,7 @@ class ComposerToolbarPreferencesTest {
         )
         assertEquals(ComposerToolbarLayout.AlwaysExpanded, saved.layout)
         assertEquals(
-            listOf(ComposerShortcut.Dictation, ComposerShortcut.VoiceNote),
+            listOf(ComposerShortcut.Agent, ComposerShortcut.Dictation, ComposerShortcut.VoiceNote),
             saved.onSide(ComposerShortcutSide.Left),
         )
         assertEquals(
@@ -142,7 +144,7 @@ class ComposerToolbarPreferencesTest {
             )
         assertEquals(settings, ComposerToolbarSettings.decode(settings.encode()))
         assertEquals(
-            listOf(ComposerShortcut.More) + jumps,
+            listOf(ComposerShortcut.Agent, ComposerShortcut.More) + jumps,
             ComposerToolbarSettings
                 .decode(
                     """{"version":1,"shortcuts":[],"layout":"automatic"}""",
@@ -156,9 +158,10 @@ class ComposerToolbarPreferencesTest {
             ComposerToolbarSettings.decode(
                 """{"version":1,"shortcuts":["camera","future","camera","paste"],"layout":"future"}""",
             )
-        // The draft jumps come from the version-4 migration, not from the stored IDs.
+        // The draft jumps and the agent come from the version-4 and version-5 migrations, not from the stored IDs.
         assertEquals(
-            listOf(ComposerShortcut.More, ComposerShortcut.Camera, ComposerShortcut.Paste) + jumps,
+            listOf(ComposerShortcut.Agent, ComposerShortcut.More, ComposerShortcut.Camera, ComposerShortcut.Paste) +
+                jumps,
             settings.shortcuts,
         )
         assertEquals(ComposerToolbarLayout.Automatic, settings.layout)
@@ -173,7 +176,7 @@ class ComposerToolbarPreferencesTest {
             """{"version":2,"shortcuts":[]}""",
             """{"version":1,"shortcuts":[false]}""",
             """{"version":1,"shortcuts":"camera"}""",
-            """{"version":5,"shortcuts":[],"rightShortcuts":[],"voiceOnSend":true}""",
+            """{"version":6,"shortcuts":[],"rightShortcuts":[],"voiceOnSend":true}""",
         ).forEach { encoded ->
             assertEquals(ComposerToolbarSettings(), ComposerToolbarSettings.decode(encoded))
         }
@@ -197,7 +200,10 @@ class ComposerToolbarPreferencesTest {
                 """{"version":1,"shortcuts":["paste","more","emoji","dictation","voice_note","camera"],""" +
                     """"layout":"automatic"}""",
             )
-        assertEquals(listOf(ComposerShortcut.More, ComposerShortcut.Camera), migrated.onSide(ComposerShortcutSide.Left))
+        assertEquals(
+            listOf(ComposerShortcut.Agent, ComposerShortcut.More, ComposerShortcut.Camera),
+            migrated.onSide(ComposerShortcutSide.Left),
+        )
         assertEquals(
             listOf(
                 ComposerShortcut.Paste,
@@ -223,7 +229,10 @@ class ComposerToolbarPreferencesTest {
                     """"rightShortcuts":["paste"]}""",
             )
         assertEquals(listOf(ComposerShortcut.Paste) + jumps, v3.onSide(ComposerShortcutSide.Right))
-        assertEquals(listOf(ComposerShortcut.More, ComposerShortcut.Camera), v3.onSide(ComposerShortcutSide.Left))
+        assertEquals(
+            listOf(ComposerShortcut.Agent, ComposerShortcut.More, ComposerShortcut.Camera),
+            v3.onSide(ComposerShortcutSide.Left),
+        )
 
         val removed = v3.without(ComposerShortcut.JumpTop).without(ComposerShortcut.JumpBottom)
         assertEquals(removed, ComposerToolbarSettings.decode(removed.encode()))
@@ -237,6 +246,37 @@ class ComposerToolbarPreferencesTest {
             listOf(ComposerShortcut.Paste, ComposerShortcut.JumpTop),
             decoded.onSide(ComposerShortcutSide.Right),
         )
+    }
+
+    /** Older records gain the agent once, first on the left; a newer record keeps a user's removal or moved side. */
+    @Test
+    fun agentMigratesOnceAndKeepsLaterChoices() {
+        val v4 =
+            ComposerToolbarSettings.decode(
+                """{"version":4,"shortcuts":["sending_identity","more","emoji","jump_top","jump_bottom"],""" +
+                    """"layout":"automatic","rightShortcuts":["voice_note","jump_top","jump_bottom"]}""",
+            )
+        assertEquals(
+            listOf(
+                ComposerShortcut.Agent,
+                ComposerShortcut.SendingIdentity,
+                ComposerShortcut.More,
+                ComposerShortcut.Emoji,
+            ),
+            v4.onSide(ComposerShortcutSide.Left),
+        )
+        assertEquals(jumps, v4.onSide(ComposerShortcutSide.Right))
+        assertEquals(ComposerToolbarSettings(), v4)
+
+        val removed = v4.without(ComposerShortcut.Agent)
+        assertEquals(removed, ComposerToolbarSettings.decode(removed.encode()))
+        assertFalse(ComposerShortcut.Agent in ComposerToolbarSettings.decode(removed.encode()).shortcuts)
+
+        val movedRight = v4.insertOnSide(ComposerShortcut.Agent, ComposerShortcutSide.Right, Int.MAX_VALUE)
+        val decoded = ComposerToolbarSettings.decode(movedRight.encode())
+        assertEquals(movedRight, decoded)
+        assertEquals(ComposerShortcut.Agent, decoded.onSide(ComposerShortcutSide.Right).last())
+        assertFalse(ComposerShortcut.Agent in decoded.onSide(ComposerShortcutSide.Left))
     }
 
     @Test

@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -188,6 +190,24 @@ internal fun rememberConversationEntryUnreadSnapshot(
             )
         }
     return rememberAnchorCheckedSnapshot(snapshot, timeline)
+}
+
+/** Forwards the notification read-through cursor once this open's entry unread projection is captured. */
+@Suppress("FunctionNaming")
+@Composable
+@NonRestartableComposable
+internal fun ConversationNotificationReadThroughEffect(
+    entrySessionIdentity: Any,
+    readThroughMessageId: String?,
+    projectionCaptured: Boolean,
+    onUnreadBoundaryCaptured: (String) -> Unit,
+) {
+    LaunchedEffect(entrySessionIdentity, readThroughMessageId, projectionCaptured) {
+        val messageId = readThroughMessageId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (projectionCaptured) {
+            onUnreadBoundaryCaptured(messageId)
+        }
+    }
 }
 
 /** Paging can load both the anchor and the frozen id, proving it stale. Move the line once and keep it there. */

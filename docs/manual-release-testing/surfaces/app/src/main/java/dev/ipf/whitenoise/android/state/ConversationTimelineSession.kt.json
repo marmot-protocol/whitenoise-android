@@ -19,6 +19,14 @@
           "MSG-021",
           "CON-033"
         ]
+      },
+      {
+        "surface": "Timeline open runs its bounded read under the message search gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineSession.kt",
+        "anchor": "messageSearchGate.read {",
+        "test_ids": [
+          "FIND-023"
+        ]
       }
     ]
   },

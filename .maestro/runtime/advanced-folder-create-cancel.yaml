@@ -17,7 +17,7 @@ name: advanced-folder-create-cancel
       text: "Folders"
     direction: DOWN
 - tapOn: "Folders"
-- tapOn: "New Folder"
+- tapOn: "New folder"
 - assertVisible:
     id: "folder.name"
 - tapOn:
@@ -26,7 +26,7 @@ name: advanced-folder-create-cancel
 - hideKeyboard
 - back
 - assertVisible: "Discard changes[?]"
-- tapOn: "Discard Changes"
+- tapOn: "Discard changes"
 - assertVisible:
     id: "chat-folders-content"
 - assertNotVisible: "Maestro cancelled folder"

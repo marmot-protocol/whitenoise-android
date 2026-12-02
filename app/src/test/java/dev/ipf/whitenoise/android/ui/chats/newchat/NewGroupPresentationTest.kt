@@ -339,11 +339,11 @@ class NewGroupPresentationTest {
             }
         }
         listOf(
-            R.string.group_photo_photos to "photos",
-            R.string.group_photo_files to "files",
-            R.string.group_photo_web to "web",
+            R.string.choose_photos to "photos",
+            R.string.choose_files to "files",
+            R.string.find_web_image to "web",
             R.string.group_photo_emoji to "emoji",
-            R.string.group_remove_photo to "remove",
+            R.string.remove_photo to "remove",
         ).forEach { (label, expected) ->
             composeRule.runOnIdle { expanded.value = true }
             composeRule.onNodeWithText(context.getString(label)).performClick()

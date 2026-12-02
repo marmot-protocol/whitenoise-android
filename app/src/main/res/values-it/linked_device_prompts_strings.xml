@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linked_chat_sync_title">Perché non ci sono tutte le chat?</string>
+    <string name="linked_chat_sync_title_not_syncing">Chat non sincronizzate</string>
+    <string name="linked_chat_sync_how">Come funzionano le chat su più dispositivi</string>
+    <string name="linked_chat_sync_update_title">Tutti devono avere l’app aggiornata</string>
+    <string name="linked_chat_sync_update_detail">Le chat meno recenti non possono aggiungere dispositivi collegati finché tutti i membri non aggiornano a una versione di White Noise che li supporta.</string>
+    <string name="linked_chat_sync_admin_title">I dispositivi collegati si attivano automaticamente</string>
+    <string name="linked_chat_sync_admin_detail">Quando tutti sono pronti, i dispositivi collegati si attivano automaticamente. Un amministratore può anche attivarli subito.</string>
+    <string name="linked_chat_sync_admin_needed">I dispositivi collegati si attiveranno quando questa chat sarà pronta.</string>
+    <string name="linked_chat_sync_new_title">Le nuove chat consentono i dispositivi collegati</string>
+    <string name="linked_chat_sync_new_detail">Le nuove chat che avvii con contatti aggiornati includono i tuoi dispositivi collegati fin dall’inizio se Aggiungi a tutte le mie chat è attivo.</string>
+    <string name="linked_chats_adding_keep_open">Tieni aperto White Noise mentre le tue chat si sincronizzano.</string>
+    <string name="linked_chats_missing_title">Mancano chat meno recenti?</string>
+    <string name="linked_chats_missing_detail">Alcune chat meno recenti potrebbero restare sull’altro dispositivo. Quando una chat è pronta, i dispositivi collegati si attivano automaticamente. Anche un amministratore può attivarli.</string>
+    <string name="linked_chats_why">Perché?</string>
+    <string name="account_devices_ready_title">Pronta per i dispositivi collegati</string>
+    <string name="account_devices_ready_direct">Avete aggiornato entrambi. Consenti i dispositivi collegati per sincronizzare questa chat sui tuoi dispositivi.</string>
+    <string name="account_devices_ready_group">Tutti hanno aggiornato. Consenti i dispositivi collegati così i membri possono aggiungere gli altri loro dispositivi.</string>
+    <string name="account_devices_ready_turn_on">Consenti</string>
+    <plurals name="linked_chat_sync_closed_count">
+        <item quantity="one">%1$d chat su questo dispositivo non può ancora aggiungere dispositivi collegati.</item>
+        <item quantity="other">%1$d chat su questo dispositivo non possono ancora aggiungere dispositivi collegati.</item>
+    </plurals>
+    <plurals name="linked_chats_adding_closed">
+        <item quantity="one">%1$d chat non può aggiungere gli altri tuoi dispositivi.</item>
+        <item quantity="other">%1$d chat non possono aggiungere gli altri tuoi dispositivi.</item>
+    </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d chat è rimasta sull’altro dispositivo.</item>
+        <item quantity="many">%1$d chat sono rimaste sull’altro dispositivo.</item>
+        <item quantity="other">%1$d chat sono rimaste sull’altro dispositivo.</item>
+    </plurals>
+    <string name="linked_chat_sync_automatic_title">Attivazione automatica</string>
+    <string name="linked_chat_sync_waiting_title">In attesa dei membri</string>
+    <string name="linked_chat_sync_limit_title">Limite di dispositivi raggiunto</string>
+    <string name="linked_chat_sync_blocked_title">Impossibile sincronizzare</string>
+    <string name="linked_chat_sync_automatic_detail">Tutti i membri sono pronti. I dispositivi collegati verranno attivati automaticamente.</string>
+    <string name="linked_chat_sync_no_closed_chats">Nessuna chat in attesa di sincronizzazione.</string>
+</resources>

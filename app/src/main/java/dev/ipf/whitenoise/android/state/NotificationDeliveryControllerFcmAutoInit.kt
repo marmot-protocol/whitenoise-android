@@ -1,18 +1,26 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long a cancelled sync may spend reading native-push demand before it leaves the retry to the next sync. */
+internal const val CANCELLED_SYNC_DEMAND_READ_TIMEOUT_MS = 5_000L
 
 /** Stops at the first account with native push on, and a failed read only counts when no account needs it. */
 internal suspend fun NotificationDeliveryController.nativePushDemand(accountRefs: List<String>): NativePushDemand {
-    val pendingDisables = withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingDisables() }
+    val pendingDisables = withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingNativePushOff() }
     val unreadAccounts = mutableListOf<String>()
     for (account in accountRefs) {
-        val settings = runCatchingCancellable { host.marmotIo { notificationSettings(account) } }.getOrNull()
+        val settings =
+            runCatchingCancellable {
+                accountWorkerCall(account) { host.marmotIo { notificationSettings(account) } }
+            }.getOrNull()
         when {
             settings == null -> unreadAccounts += account
             settings.nativePushEnabled && account !in pendingDisables -> return NativePushDemand.Required
@@ -135,7 +143,13 @@ internal suspend inline fun NotificationDeliveryController.settlingFcmAutoInitOn
         return block()
     } catch (cancelled: CancellationException) {
         withContext(NonCancellable) {
-            if (disableFcmAutoInitWithoutLoadedNativeDemand() != NativePushDemand.None) recordPendingRegistrationSync()
+            // Bounded, so a stuck worker cannot hold the sync lock here for its whole timeout. A demand that is
+            // not read in time keeps the durable retry for the next sync.
+            val demand =
+                withTimeoutOrNull(CANCELLED_SYNC_DEMAND_READ_TIMEOUT_MS) {
+                    disableFcmAutoInitWithoutLoadedNativeDemand()
+                }
+            if (demand != NativePushDemand.None) recordPendingRegistrationSync()
         }
         throw cancelled
     }

@@ -84,14 +84,13 @@ internal fun rememberMessageMarkdownDocumentForDisplayedBody(
     var fallbackDocument by remember(messageIdHex, fallbackSource) {
         mutableStateOf<MarkdownDocumentFfi?>(null)
     }
-    LaunchedEffect(messageIdHex, fallbackSource) {
-        if (fallbackSource == null) {
-            fallbackDocument = null
-            return@LaunchedEffect
+    // Without a fallback source the document state is keyed back to null, so only a parse needs an effect.
+    if (fallbackSource != null) {
+        LaunchedEffect(messageIdHex, fallbackSource) {
+            val parsed = parseMarkdownOrEmptyDocument(fallbackSource, parseMarkdown)
+            coroutineContext.ensureActive()
+            fallbackDocument = parsed.takeIf { !it.truncated && it.blocks.isNotEmpty() }
         }
-        val parsed = parseMarkdownOrEmptyDocument(fallbackSource, parseMarkdown)
-        coroutineContext.ensureActive()
-        fallbackDocument = parsed.takeIf { !it.truncated && it.blocks.isNotEmpty() }
     }
     return authoritativeDocument ?: fallbackDocument
 }

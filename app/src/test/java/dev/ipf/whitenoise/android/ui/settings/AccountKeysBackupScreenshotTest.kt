@@ -241,7 +241,7 @@ class AccountKeysBackupScreenshotTest {
             return
         }
         composeRule
-            .onNode(hasText(context.getString(R.string.sign_out_and_wipe_sheet_title)) and !hasClickAction())
+            .onNode(hasText(context.getString(R.string.sign_out_and_wipe)) and !hasClickAction())
             .assertIsDisplayed()
         val confirmSheetAction =
             hasText(context.getString(R.string.sign_out_and_wipe)) and

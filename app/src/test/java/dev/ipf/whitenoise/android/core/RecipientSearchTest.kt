@@ -409,6 +409,149 @@ class RecipientSearchTest {
         assertFalse(merged.single().isFollowing)
     }
 
+    /** Typing `N` ranks Nora before Anna and leaves out Bob, whose key is too short a match locally. */
+    @Test
+    fun browseRanksNamesAndKeepsShortKeyQueriesOut() {
+        val bob = candidate("c".repeat(64), "Bob")
+        val anna = candidate("b".repeat(64), "Anna")
+        val nora = candidate("a".repeat(64), "Nora")
+
+        assertEquals(listOf(nora, anna), RecipientSearch.browse("N", listOf(bob, anna, nora), null))
+    }
+
+    /** An exact accent-folded name leads, prefixes tie in input order, then substrings and other matches. */
+    @Test
+    fun browseRanksExactThenPrefixOrUsernameThenSubstringThenOther() {
+        val noraLee = candidate("a".repeat(64), "Nora Lee")
+        val exact = candidate("b".repeat(64), "Nóra")
+        val substring = candidate("c".repeat(64), "Annora")
+        val viaUsername =
+            candidate("d".repeat(64), "Zed").copy(searchProfile = profile("Zed", nip05 = "nora_z@example.com"))
+        val viaDomain =
+            candidate("e".repeat(64), "Yan").copy(searchProfile = profile("Yan", nip05 = "yan@nora.example"))
+
+        assertEquals(
+            listOf(exact, viaUsername, noraLee, substring, viaDomain),
+            RecipientSearch.browse("NORA", listOf(viaDomain, substring, viaUsername, noraLee, exact), null),
+        )
+    }
+
+    /** A public profile alias counts as a name, so its exact match beats a shown-name prefix. */
+    @Test
+    fun browseRanksPublicAliasesAsNames() {
+        val aliasExact = candidate("a".repeat(64), "My Friend").copy(searchProfile = profile("Zed", name = "Nora"))
+        val noraLee = candidate("b".repeat(64), "Nora Lee")
+
+        assertEquals(listOf(aliasExact, noraLee), RecipientSearch.browse("nora", listOf(noraLee, aliasExact), null))
+    }
+
+    /** A key prefix and a short-npub fallback label match as keys, below a name substring. */
+    @Test
+    fun browseRanksKeyPrefixAndFallbackLabelsBelowNames() {
+        val hex = "dada" + "1".repeat(60)
+        val unnamed = searchResult(hex, radius = 1u, quality = MatchQualityFfi.EXACT, profile = null)
+        val labelled = RecipientSearch.discoveredCandidates(listOf(unnamed)).single()
+        val substring = candidate("b".repeat(64), "Yadada")
+
+        assertEquals(listOf(substring, labelled), RecipientSearch.browse("dada", listOf(labelled, substring), null))
+        assertEquals(listOf(labelled), RecipientSearch.browse("npub1dada", listOf(labelled, substring), null))
+    }
+
+    /** A refreshed, followed key-only discovery hit cannot jump ahead of a known name match or duplicate it. */
+    @Test
+    fun refreshedKeyOnlyDiscoveryStaysBelowNameMatches() {
+        val named = candidate("b".repeat(64), "Yadada").copy(source = RecipientSearch.Source.InDm)
+        val keyOnlyHex = "dada" + "2".repeat(60)
+        val keyOnly = candidate(keyOnlyHex, "Zed").copy(searchProfile = profile("Zed"), isFollowing = true)
+        val engineOnly = candidate("e".repeat(64), "Quinn").copy(searchProfile = profile("Quinn"))
+        val firstPublication = RecipientSearch.mergeAndBrowse("dada", listOf(named), emptyList(), null)
+        val refreshed =
+            RecipientSearch.mergeAndBrowse(
+                query = "dada",
+                known = listOf(named),
+                discovered = listOf(keyOnly, engineOnly, named.copy(accountIdHex = named.accountIdHex.uppercase())),
+                activeAccountIdHex = null,
+            )
+
+        assertEquals(listOf(named.accountIdHex), firstPublication.map { it.accountIdHex })
+        assertEquals(
+            listOf(named.accountIdHex, engineOnly.accountIdHex, keyOnlyHex),
+            refreshed.map { it.accountIdHex.lowercase() },
+        )
+        assertEquals(RecipientSearch.Source.InDm, refreshed.first().source)
+    }
+
+    /** An engine hit on profile text outranks a followed engine key hit, even when its fallback label matches. */
+    @Test
+    fun engineKeyFieldMatchRanksBelowOtherEngineMatches() {
+        val aboutHex = "dada" + "e".repeat(60)
+        val keyHex = "1" + "dada" + "1".repeat(59)
+        val discovered =
+            RecipientSearch.discoveredCandidates(
+                listOf(
+                    searchResult(
+                        aboutHex,
+                        radius = 2u,
+                        quality = MatchQualityFfi.CONTAINS,
+                        profile = null,
+                        field = MatchedFieldFfi.ABOUT,
+                    ),
+                    searchResult(
+                        keyHex,
+                        radius = 1u,
+                        quality = MatchQualityFfi.CONTAINS,
+                        followed = true,
+                        field = MatchedFieldFfi.PUBKEY,
+                    ),
+                ),
+            )
+
+        assertEquals(listOf(keyHex, aboutHex), discovered.map { it.accountIdHex })
+        for (query in listOf("dada", "npub1dad")) {
+            val matches = RecipientSearch.mergeAndBrowse(query, emptyList(), discovered, activeAccountIdHex = null)
+            assertEquals(query, listOf(aboutHex, keyHex), matches.map { it.accountIdHex })
+        }
+    }
+
+    /** A display name that is the person's own npub ranks as a key even when the engine reports a name hit. */
+    @Test
+    fun engineNameFieldHitOnAKeyValuedNameRanksAsAKey() {
+        val bobHex = "b".repeat(64)
+        val keyHex = "c".repeat(64)
+        val aboutHex = "e".repeat(64)
+        val discovered =
+            RecipientSearch.discoveredCandidates(
+                listOf(
+                    searchResult(
+                        bobHex,
+                        radius = 1u,
+                        quality = MatchQualityFfi.PREFIX,
+                        profile = profile(displayName = "npub1$bobHex"),
+                        followed = true,
+                        field = MatchedFieldFfi.DISPLAY_NAME,
+                    ),
+                    searchResult(
+                        keyHex,
+                        radius = 2u,
+                        quality = MatchQualityFfi.PREFIX,
+                        profile = profile(displayName = "Zed"),
+                        field = MatchedFieldFfi.NPUB,
+                    ),
+                    searchResult(
+                        aboutHex,
+                        radius = 3u,
+                        quality = MatchQualityFfi.CONTAINS,
+                        profile = profile(displayName = "Zed"),
+                        field = MatchedFieldFfi.ABOUT,
+                    ),
+                ),
+            )
+
+        val matches = RecipientSearch.mergeAndBrowse("n", emptyList(), discovered, activeAccountIdHex = null)
+
+        assertEquals(listOf(aboutHex, bobHex, keyHex), matches.map { it.accountIdHex })
+    }
+
     /** Builds directory matches whose social distance and direct-follow state vary independently. */
     private fun searchResult(
         hex: String,
@@ -416,12 +559,13 @@ class RecipientSearchTest {
         quality: MatchQualityFfi,
         profile: UserProfileMetadataFfi? = profile(displayName = "Person"),
         followed: Boolean = false,
+        field: MatchedFieldFfi = MatchedFieldFfi.DISPLAY_NAME,
     ) = UserDirectorySearchResultFfi(
         accountIdHex = hex,
         npub = "npub1${hex.lowercase()}",
         radius = radius,
         isFollowedBySearcher = followed,
-        matchedField = MatchedFieldFfi.DISPLAY_NAME,
+        matchedField = field,
         matchQuality = quality,
         providerRank = null,
         profile = profile,

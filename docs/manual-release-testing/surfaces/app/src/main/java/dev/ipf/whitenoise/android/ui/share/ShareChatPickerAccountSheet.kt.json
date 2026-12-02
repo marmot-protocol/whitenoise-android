@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerAccountSheet.kt",
         "anchor": "fun ShareChatPickerAccountItem(",
         "test_ids": [
-          "SYS-001"
+          "SYS-001",
+          "AXY-023"
         ]
       },
       {
@@ -30,9 +31,10 @@
       {
         "surface": "Selected sending account check",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerAccountSheet.kt",
-        "anchor": "R.string.selected",
+        "anchor": "R.drawable.ic_check",
         "test_ids": [
-          "SYS-001"
+          "SYS-001",
+          "AXY-023"
         ]
       }
     ],

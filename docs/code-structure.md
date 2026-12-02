@@ -101,13 +101,15 @@ Both files live in `app/src/test/java/dev/ipf/whitenoise/android/`.
 ## UI bypass ratchet
 
 `UiBypassRatchetTest` counts raw UI primitives per file under `ui/`: `ModalBottomSheet(`,
-`TopAppBar(` variants, `Scaffold(`, `Toast.makeText`, `HorizontalDivider(`, `TextField(`,
-`RoundedCornerShape(<n>.dp)`, `Color(0x` and `fontSize =`. Each count must stay within
-`app/src/test/resources/ui-bypass/baseline.txt` (one sorted `path|RULE=n` line per file). The
+`TopAppBar(` variants, `Scaffold(`, raw `Dialog(`, `Toast.makeText`, `HorizontalDivider(`,
+`TextField(`, `RoundedCornerShape(<n>.dp)`, `Color(0x`, the raw dropdown menus and
+`fontSize =`. Each count must stay within `app/src/test/resources/ui-bypass/baseline.txt`
+(one sorted `path|RULE=n` line per file). The
 `ui/theme` files and the shared wrapper that owns a primitive are exempt for it.
 
 - Use the shared component or token instead: `WhiteNoiseModalBottomSheet`,
-  `WhiteNoiseSheetHeader`, `WhiteNoiseTopBar`, `WhiteNoiseScaffold`, `AppDivider`,
+  `WhiteNoiseSheetHeader`, `WhiteNoiseTopBar`, `WhiteNoiseScaffold`, `WhiteNoiseAlertDialog`,
+  `ConfirmDialog`, `PlaybackDialog`, `WhiteNoiseDropdownMenu`, `AppDivider`,
   `WhiteNoiseTextField`, `Radii`, `MaterialTheme.colorScheme`,
   `MaterialTheme.statusColors`, `MaterialTheme.typography`. `Dimens` is the spacing
   scale and `WhiteNoiseSpacing` its semantic aliases.

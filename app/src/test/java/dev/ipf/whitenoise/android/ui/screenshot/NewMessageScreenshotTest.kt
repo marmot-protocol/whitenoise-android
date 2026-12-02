@@ -77,7 +77,6 @@ class NewMessageScreenshotTest {
             "new_message_address_pending_light.png",
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             resolving = true,
         )
 
@@ -87,7 +86,6 @@ class NewMessageScreenshotTest {
             dark = true,
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             resolving = true,
         )
 
@@ -98,17 +96,15 @@ class NewMessageScreenshotTest {
             amoled = true,
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             resolving = true,
         )
 
-    /** Failed address verification retains labeled directory results and retry, including large RTL. */
+    /** Failed address verification retains the directory results and retry, including large RTL. */
     @Test fun addressFailed() =
         capture(
             "new_message_address_failed.png",
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             lookupFailed = true,
         )
 
@@ -118,14 +114,28 @@ class NewMessageScreenshotTest {
             largeRtl = true,
             query = "ada@example.com",
             people = addressPeople(),
-            identifier = true,
             lookupFailed = true,
         )
 
-    /** The new-message error for a recipient with no KeyPackage, in the light theme. */
+    /** A recipient with no KeyPackage is presented as an invitation with Send invite and Retry. */
     @Test fun missingKeyLight() =
         capture(
             "new_message_missing_key_light.png",
+            error = inviteError(MarmotKitException.MissingKeyPackage("ada", MissingKeyPackageReasonFfi.NOT_FOUND)),
+        )
+
+    @Test fun missingKeyAmoled() =
+        capture(
+            "new_message_missing_key_amoled.png",
+            dark = true,
+            amoled = true,
+            error = inviteError(MarmotKitException.MissingKeyPackage("ada", MissingKeyPackageReasonFfi.NOT_FOUND)),
+        )
+
+    @Test fun missingKeyLargeRtl() =
+        capture(
+            "new_message_missing_key_large_rtl.png",
+            largeRtl = true,
             error = inviteError(MarmotKitException.MissingKeyPackage("ada", MissingKeyPackageReasonFfi.NOT_FOUND)),
         )
 
@@ -157,7 +167,7 @@ class NewMessageScreenshotTest {
             "ada",
             error,
             "Ada Lovelace",
-            { "Ada Lovelace" },
+            displayName = { "Ada Lovelace" },
         )
 
     /** Canonical creation recovery exposes Open chat and safe diagnostic copying. */
@@ -192,7 +202,6 @@ class NewMessageScreenshotTest {
         people: List<NewMessagePerson> = people(),
         search: RecipientUserSearchState = RecipientUserSearchState(),
         error: StartChatErrorUiState? = null,
-        identifier: Boolean = false,
         resolving: Boolean = false,
         lookupFailed: Boolean = false,
         clearQuery: Boolean = false,
@@ -206,7 +215,6 @@ class NewMessageScreenshotTest {
                         TextFieldState(query),
                         people,
                         search,
-                        identifier,
                         resolving,
                         true,
                         null,
@@ -215,7 +223,6 @@ class NewMessageScreenshotTest {
                         isValidNpub = { true },
                         startingAs = StartingAccount("a".repeat(64), "Carol", null, "npub1carol"),
                         identifierLookupFailed = lookupFailed,
-                        addressFallback = identifier,
                     )
                 }
             }

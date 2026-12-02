@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsPageMorphCapture.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Settled-frame capture once the page comes to rest",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsPageMorphCapture.kt",
+        "anchor": "fun Modifier.settingsPageCaptureAtRest(",
+        "test_ids": [
+          "SET-070"
+        ],
+        "behavior": "Scrolling never redraws or re-records the page. Once the scroll position and top bar hold still for a frame, the page is recorded once, so a later AMOLED leave replays it where it was left."
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

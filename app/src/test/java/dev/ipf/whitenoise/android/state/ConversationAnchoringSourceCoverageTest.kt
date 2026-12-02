@@ -21,7 +21,6 @@ class ConversationAnchoringSourceCoverageTest {
             owner.containsAll(
                 "remember(controller) {",
                 "ConversationBottomInsetState(",
-                "var measuredBottomChromeHeightPx by bottomInsetState.measuredBottomChromeHeightPx",
                 "var bottomInputRevision by bottomInsetState.bottomInputRevision",
                 "var routePresentationFrozen by bottomInsetState.routePresentationFrozen",
             ),

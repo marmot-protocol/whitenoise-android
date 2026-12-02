@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.os.Parcel
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
@@ -24,6 +27,7 @@ import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
+import dev.ipf.whitenoise.android.unsavedShareRoute
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +42,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
+@Suppress("LargeClass") // Warm-resume and process-restore contracts share one holder and local-snapshot fixture.
 class WarmResumeStateHolderTest {
     /** Verifies that account replacement cannot replay the cold-process indicator. */
     @Test
@@ -74,8 +79,7 @@ class WarmResumeStateHolderTest {
         val processState = MainShellProcessState(state)
         val holder = MainShellStateHolder(state, SavedStateHandle(), processState)
         holder.chatsController(ACCOUNT_REF, runtimeGeneration = 4)
-        holder.sectionState.sectionName = MainSection.Settings.name
-        holder.sectionState.settingsDetailName = SettingsDetail.DevicePrivacy.name
+        holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.DevicePrivacy))
         val snapshotController =
             ChatsController(
                 appState = state,
@@ -83,7 +87,7 @@ class WarmResumeStateHolderTest {
                 initialLocalSnapshot = localSnapshot(),
                 memberSnapshotLoader = { _, _ -> emptyList() },
             )
-        holder.selectedChat.value = snapshotController.items.single()
+        holder.openForTest(snapshotController.items.single())
 
         val onboardingFrameReady =
             holder.prepareFirstUsefulFrame(
@@ -124,8 +128,7 @@ class WarmResumeStateHolderTest {
         val holder = MainShellStateHolder(appState(), SavedStateHandle())
         try {
             holder.chatsController(ACCOUNT_REF, runtimeGeneration = 4)
-            holder.sectionState.sectionName = MainSection.Settings.name
-            holder.sectionState.settingsDetailName = SettingsDetail.AccountKeys.name
+            holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.AccountKeys))
             holder.prepareFirstUsefulFrame(
                 phase = AppPhase.Ready,
                 activeAccountRef = "second-account",
@@ -161,12 +164,13 @@ class WarmResumeStateHolderTest {
                 initialLocalSnapshot = localSnapshot(),
                 memberSnapshotLoader = { _, _ -> emptyList() },
             )
-        firstActivityHolder.selectedChat.value = snapshotController.items.single()
+        val openedRow = snapshotController.items.single()
+        firstActivityHolder.openForTest(openedRow)
 
         val freshActivityHolder = MainShellStateHolder(state, SavedStateHandle(), processState)
 
         assertSame(loadedController, freshActivityHolder.chatsController(ACCOUNT_REF, runtimeGeneration = 4))
-        assertSame(firstActivityHolder.selectedChat.value, freshActivityHolder.selectedChat.value)
+        assertSame(openedRow, freshActivityHolder.selectedChat.value)
         freshActivityHolder.release()
         snapshotController.onCleared()
     }
@@ -203,6 +207,7 @@ class WarmResumeStateHolderTest {
 
         assertTrue(holder.promoteInboundShareRequest(request, persisted = true))
 
+        assertNull("a saved token restores the share, not the launch intent", holder.unsavedShareRoute)
         assertNull(holder.inboundShareRequest.value)
         assertSame(request, holder.pendingShareRequest.value)
         assertSame(request, holder.visibleShareRequest)
@@ -218,8 +223,12 @@ class WarmResumeStateHolderTest {
         val request = shareRequest("persisted-direct")
         val holder = MainShellStateHolder(appState(), savedState)
         holder.acceptInboundShareRequest(request)
+        assertEquals("only the intent can restore a share without a token", request.requestId, holder.unsavedShareRoute)
+        holder.acceptInboundShareRequest(request.copy(payload = SharePayload("failed", emptyList(), "text/plain")))
+        assertEquals("an updated import keeps the same route", request.requestId, holder.unsavedShareRoute)
 
         assertTrue(holder.markInboundSharePersisted(request.requestId))
+        assertNull("a saved token restores the share, not the launch intent", holder.unsavedShareRoute)
         assertNull(holder.pendingShareRequest.value)
         assertEquals(request.requestId, holder.pendingShareRequestId)
 
@@ -245,6 +254,7 @@ class WarmResumeStateHolderTest {
 
         assertSame(request, holder.visibleShareRequest)
         assertNull(holder.pendingShareRequestId)
+        assertEquals("only the intent can restore an unpersisted picker", request.requestId, holder.unsavedShareRoute)
         holder.release()
     }
 
@@ -307,7 +317,7 @@ class WarmResumeStateHolderTest {
                 memberSnapshotLoader = { _, _ -> emptyList() },
             )
         val selected = snapshotController.items.single()
-        holder.selectedChat.value = selected
+        holder.openForTest(selected)
         val retainedConversation =
             holder.conversationController(
                 chatId = GROUP_ID,
@@ -349,12 +359,13 @@ class WarmResumeStateHolderTest {
                 initialLocalSnapshot = localSnapshot(),
                 memberSnapshotLoader = { _, _ -> emptyList() },
             )
-        holder.selectedChat.value = snapshotController.items.single()
-        holder.selectedChatOpenContext.value =
+        holder.openForTest(
+            snapshotController.items.single(),
             ConversationOpenContext(
                 notificationRouteTraceRequestId = 41L,
                 pinnedAccountRef = ACCOUNT_REF,
-            )
+            ),
+        )
 
         holder.chatsController(ACCOUNT_REF, runtimeGeneration = 5)
 
@@ -384,8 +395,7 @@ class WarmResumeStateHolderTest {
                 notificationRouteTraceRequestId = 23L,
                 pinnedAccountRef = SECOND_ACCOUNT_REF,
             )
-        holder.selectedChat.value = selected
-        holder.selectedChatOpenContext.value = routeContext
+        holder.openForTest(selected, routeContext)
         holder.selectedChatJustCreated.value = true
         holder.selectedChatOpenedAsDmHint.value = true
         holder.conversationScrollSnapshots[conversationScrollKey(SECOND_ACCOUNT_REF, GROUP_ID)] =
@@ -433,8 +443,10 @@ class WarmResumeStateHolderTest {
         val holder = MainShellStateHolder(state, SavedStateHandle())
         holder.chatsController(ACCOUNT_REF, runtimeGeneration = 4)
         val snapshotController = snapshotController(state)
-        holder.selectedChat.value = snapshotController.items.single()
-        holder.selectedChatOpenContext.value = ConversationOpenContext(pinnedAccountRef = SECOND_ACCOUNT_REF)
+        holder.openForTest(
+            snapshotController.items.single(),
+            ConversationOpenContext(pinnedAccountRef = SECOND_ACCOUNT_REF),
+        )
         holder.chatsController(SECOND_ACCOUNT_REF, runtimeGeneration = 4)
 
         assertNull(holder.selectedChat.value)
@@ -450,12 +462,13 @@ class WarmResumeStateHolderTest {
         val holder = MainShellStateHolder(state, SavedStateHandle())
         holder.chatsController(ACCOUNT_REF, runtimeGeneration = 4)
         val snapshotController = snapshotController(state)
-        holder.selectedChat.value = snapshotController.items.single()
-        holder.selectedChatOpenContext.value =
+        holder.openForTest(
+            snapshotController.items.single(),
             ConversationOpenContext(
                 notificationRouteTraceRequestId = 23L,
                 pinnedAccountRef = "another-account",
-            )
+            ),
+        )
 
         holder.chatsController(SECOND_ACCOUNT_REF, runtimeGeneration = 4)
 
@@ -509,6 +522,8 @@ class WarmResumeStateHolderTest {
         holder.restoreConversationIfReady(controller, ACCOUNT_REF)
 
         assertSame(controller.items.single(), holder.selectedChat.value)
+        // A fresh holder's owner is unbound, so the route carries the validated saved account itself.
+        assertEquals(ACCOUNT_REF, (holder.shellNavigator.stack.last() as ShellRoute.Conversation).accountRef)
         holder.release()
         controller.onCleared()
     }
@@ -591,6 +606,43 @@ class WarmResumeStateHolderTest {
         )
         assertNull(restoredState.composerExpansionStateRetention.preferenceFor("other-account", GROUP_ID))
         restoredHolder.release()
+    }
+
+    /**
+     * Clearing the holder's ViewModel, as the system does when its Activity is finished, stops the process-retained
+     * navigator from writing into that Activity's saved state, while the route itself goes on.
+     */
+    @Test
+    fun aClearedHolderNoLongerSavesTheSection() {
+        val state = appState()
+        val processState = MainShellProcessState(state)
+        val saved = SavedStateHandle()
+        val store = ViewModelStore()
+        val factory =
+            object : ViewModelProvider.Factory {
+                /** Builds the one holder under test over [saved] and the shared process state. */
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    val built = MainShellStateHolder(state, saved, processState)
+                    return built as T
+                }
+            }
+        val holder = ViewModelProvider(store, factory)[MainShellStateHolder::class.java]
+        holder.chatsController(ACCOUNT_REF, state.runtimeGeneration)
+        holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.Appearance))
+        // Saving works before the clear, so its absence afterwards is the clear's doing.
+        assertEquals(SettingsDetail.Appearance.name, saved.get<String>(SECTION_DETAIL_KEY))
+
+        store.clear()
+        processState.shellNavigator.dispatch(ShellNavEvent.ChangeSettingsDetail(SettingsDetail.Relays))
+
+        assertEquals(SettingsDetail.Relays.name, holder.sectionState.settingsDetailName)
+        assertEquals(
+            "a cleared holder's saved state is no longer written",
+            SettingsDetail.Appearance.name,
+            saved.get<String>(SECTION_DETAIL_KEY),
+        )
+        processState.release()
     }
 
     /** Recreates a Bundle through Android's parcel wire format before owner restoration. */
@@ -702,5 +754,6 @@ class WarmResumeStateHolderTest {
         const val ACCOUNT_REF = "warm-resume-account"
         const val SECOND_ACCOUNT_REF = "second-account"
         val GROUP_ID = "1".repeat(64)
+        const val SECTION_DETAIL_KEY = "main_shell_section_detail"
     }
 }

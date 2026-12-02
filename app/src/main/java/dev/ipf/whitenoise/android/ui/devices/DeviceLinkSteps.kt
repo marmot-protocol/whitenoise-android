@@ -16,10 +16,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,6 +38,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ipf.marmotkit.DeviceLinkEmojiFfi
@@ -115,6 +121,8 @@ internal enum class DeviceLinkAction(
     NotNow(R.string.link_request_not_now),
     Done(R.string.done),
     Close(R.string.close),
+    DontLink(R.string.link_request_dont_link),
+    ReviewDevices(R.string.link_request_review_devices),
 }
 
 /**
@@ -194,7 +202,10 @@ internal fun notStartedLinkStep(starting: Boolean): DeviceLinkStep =
         )
     }
 
-/** The sentence for why MDK ended a link. Each reason keeps its own wording so none reads as another. */
+/**
+ * Explains why MDK ended a link. [DeviceLinkEndReasonFfi.CANNOT_LINK] covers capability checks and failures after
+ * confirmation, so its message points to the other device for details.
+ */
 @StringRes
 internal fun deviceLinkEndReason(reason: DeviceLinkEndReasonFfi): Int =
     when (reason) {
@@ -210,9 +221,10 @@ internal fun deviceLinkEndReason(reason: DeviceLinkEndReasonFfi): Int =
     }
 
 /**
- * MDK's comparison code as large emoji in MDK's order, each above MDK's name for it, four over three as the other
- * apps draw it so the two screens can be compared line by line. Each emoji is announced with its position and that
- * name, so the order survives a screen reader. The code itself is never logged or copied anywhere.
+ * MDK's comparison code as large emoji in MDK's order, each above MDK's name for it, four over three and left to
+ * right as the other apps draw it, so two screens can be compared line by line even when one of them uses a
+ * right-to-left language. Each emoji is announced with its position and that name, so the order survives a screen
+ * reader. The code itself is never logged or copied anywhere.
  */
 @Composable
 internal fun DeviceLinkCode(
@@ -223,15 +235,17 @@ internal fun DeviceLinkCode(
         val spacing = WhiteNoiseSpacing.Related
         val cellWidth = (maxWidth - spacing * (DEVICE_LINK_CODE_COLUMNS - 1)) / DEVICE_LINK_CODE_COLUMNS
         val names = rememberFittedNames(code.map { it.description }, cellWidth - NAME_PADDING * 2)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
-            code.chunked(DEVICE_LINK_CODE_COLUMNS).forEachIndexed { row, emojis ->
-                Row(
-                    Modifier.fillMaxWidth().boundedIntrinsicHeight(IntrinsicSize.Max),
-                    Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
-                ) {
-                    emojis.forEachIndexed { column, emoji ->
-                        val index = row * DEVICE_LINK_CODE_COLUMNS + column
-                        DeviceLinkEmojiCell(emoji, names[index], index + 1, code.size, cellWidth)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
+                code.chunked(DEVICE_LINK_CODE_COLUMNS).forEachIndexed { row, emojis ->
+                    Row(
+                        Modifier.fillMaxWidth().boundedIntrinsicHeight(IntrinsicSize.Max),
+                        Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
+                    ) {
+                        emojis.forEachIndexed { column, emoji ->
+                            val index = row * DEVICE_LINK_CODE_COLUMNS + column
+                            DeviceLinkEmojiCell(emoji, names[index], index + 1, code.size, cellWidth)
+                        }
                     }
                 }
             }
@@ -290,6 +304,7 @@ internal fun DeviceLinkStepLayout(
     onAction: (DeviceLinkAction) -> Unit,
     primaryEnabled: Boolean = true,
     failureMessage: Int? = null,
+    onCodeVisible: (() -> Unit)? = null,
     content: @Composable () -> Unit = {},
 ) {
     SettingsScaffold(title = screenTitle, onBack = onBack) {
@@ -313,7 +328,20 @@ internal fun DeviceLinkStepLayout(
                     modifier = text.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            if (step.code.isNotEmpty()) item(key = "code") { DeviceLinkCode(step.code, block) }
+            if (step.code.isNotEmpty()) {
+                item(key = "code") {
+                    val reportVisibility =
+                        if (onCodeVisible == null) {
+                            Modifier
+                        } else {
+                            Modifier.onGloballyPositioned {
+                                val bounds = it.boundsInWindow()
+                                if (bounds.width > 0f && bounds.height > 0f) onCodeVisible()
+                            }
+                        }
+                    DeviceLinkCode(step.code, block.then(reportVisibility))
+                }
+            }
             item(key = "content") {
                 Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField)) { content() }
             }
@@ -345,13 +373,18 @@ private fun DeviceLinkStepActions(
     onAction: (DeviceLinkAction) -> Unit,
 ) {
     step.primary?.let { action ->
-        WhiteNoiseButton(
-            onClick = { onAction(action) },
-            enabled = running == null && primaryEnabled,
-            loading = running != null && running != DeviceLinkCommand.Cancel && running != DeviceLinkCommand.Decline,
-            loadingLabel = stringResource(action.label),
-            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_PRIMARY_TAG),
-        ) { Text(stringResource(action.label)) }
+        val enabled = running == null && primaryEnabled
+        // A press that began while Link was disabled must never finish on its enabled button.
+        key(action, action != DeviceLinkAction.Link || enabled) {
+            WhiteNoiseButton(
+                onClick = { onAction(action) },
+                enabled = enabled,
+                loading =
+                    running != null && running != DeviceLinkCommand.Cancel && running != DeviceLinkCommand.Decline,
+                loadingLabel = stringResource(action.label),
+                modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_PRIMARY_TAG),
+            ) { Text(stringResource(action.label)) }
+        }
     }
     step.secondary?.let { action ->
         WhiteNoiseOutlinedButton(

@@ -9,7 +9,7 @@ name: search-date-week
     id: "chat-list-search-filters-action"
 - tapOn: "Date"
 - assertVisible: "Date"
-- tapOn: "Last 7 Days"
+- tapOn: "Last 7 days"
 - tapOn: "OK"
 - assertVisible:
     id: "chat-list-search-filter-chip-date:last7"

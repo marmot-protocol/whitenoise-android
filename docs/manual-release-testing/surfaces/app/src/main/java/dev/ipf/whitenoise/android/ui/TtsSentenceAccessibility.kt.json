@@ -71,6 +71,14 @@
         "test_ids": [
           "AXY-002"
         ]
+      },
+      {
+        "surface": "Sentence chooser registers its window only with an owner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/TtsSentenceAccessibility.kt",
+        "anchor": "if (owner != null) {",
+        "test_ids": [
+          "TTS-004"
+        ]
       }
     ]
   },

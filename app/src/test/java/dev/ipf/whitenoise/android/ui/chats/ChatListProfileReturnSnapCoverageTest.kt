@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
+import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +16,7 @@ class ChatListProfileReturnSnapCoverageTest {
     /** Profile opens from the list capture the same filtered, pinned-aware head as direct row opens. */
     @Test
     fun chatListProfileOpenCapturesVisibleFilteredHeadForReturnSnap() {
-        val chatsScreen = chatsScreenSource().readText()
+        val chatsScreen = chatsScreenSource().motionOwnerSource()
         val mainShell = mainShellSource().readText()
 
         val presentProfileBody = chatsScreen.kotlinFunctionBody("presentProfileFromVisibleList")
@@ -41,7 +42,7 @@ class ChatListProfileReturnSnapCoverageTest {
         val onPresentProfileBlock =
             mainShell.requiredSection(
                 start = "onPresentProfile = {",
-                end = "MainSection.Settings ->",
+                end = "is ShellRoute.Settings ->",
             )
         assertTrue(
             "chat-list profile presentation must arm the list-bound snapshot",
@@ -53,15 +54,12 @@ class ChatListProfileReturnSnapCoverageTest {
         )
     }
 
-    /**
-     * Every list-origin open captures the pinned head and the first unpinned row, and the return
-     * effect compares both, so a send promoting a chat beneath unchanged pins still snaps (#3280).
-     */
+    /** Every list-origin open captures the pinned head and the first unpinned row (#3280). */
     @Test
-    fun listOpensCaptureAndReturnComparesThePinnedAwareHead() {
-        val chatsScreen = chatsScreenSource().readText()
+    fun listOpensCaptureThePinnedAwareHead() {
+        val chatsScreen = chatsScreenSource().motionOwnerSource()
 
-        val headBody = chatsScreen.kotlinFunctionBody("visibleReturnHead")
+        val headBody = chatsScreen.kotlinFunctionBody("chatListVisibleReturnHead")
         assertTrue(
             "list opens must capture the pinned head and first unpinned row together",
             "chatListReturnHead(visibleItems)" in headBody,
@@ -74,9 +72,51 @@ class ChatListProfileReturnSnapCoverageTest {
             "direct list opens must capture through the shared visible head",
             "visibleReturnHead()" in chatsScreen.kotlinFunctionBody("openGroupFromVisibleList"),
         )
+        val sharedHeadRead = "chatListVisibleReturnHead(visibleItems, showArchived, advancedFolder)"
+        val openHolder =
+            chatsScreen
+                .substringAfter("class ChatListNavigation(")
+                .substringBefore("fun rememberChatListNavigation(")
+        val newChatFlowHolder =
+            chatsScreen
+                .substringAfter("class ChatListNewChatFlowHead(")
+                .substringBefore("fun rememberChatListNewChatFlowHead(")
+        assertTrue("chat opens read the head through that shared function", sharedHeadRead in openHolder)
+        assertTrue("the New Message head reads it through the same function", sharedHeadRead in newChatFlowHolder)
+        val openHolderKeys =
+            "remember(SameInstanceKey(visibleItems), showArchived, advancedFolder, appState, onOpenGroup)"
+        val newChatFlowHolderKeys =
+            "remember(newChatFlowOriginHeadState, SameInstanceKey(visibleItems), showArchived, advancedFolder)"
+        assertTrue(
+            "both holders renew on a new visible-row instance, as lambdas capturing the unstable list did",
+            openHolderKeys in chatsScreen && newChatFlowHolderKeys in chatsScreen,
+        )
+    }
 
+    /** A send promoting a chat beneath unchanged pins still snaps the visible viewport (#3280). */
+    @Test
+    fun listReturnEffectComparesTheVisiblePinnedAwareHead() {
+        val screenFile = chatsScreenSource()
+        val screen = screenFile.readText()
+        val call =
+            screen.requiredSection(
+                start = "chatListState.conversationReturnHeadSnapEffect(",
+                end = "\n    )",
+            )
+        assertTrue(
+            "the visible list must pass its return request, pinned-aware head and viewport state",
+            "conversationReturnHead = conversationReturnHead," in call &&
+                "activeReturnHead = activeReturnHead," in call &&
+                "ordinaryActiveList = ordinaryActiveList," in call &&
+                "programmaticViewportGeneration = programmaticViewportGenerationState," in call &&
+                "onConversationReturnHeadHandled = onConversationReturnHeadHandled," in call,
+        )
+        assertTrue(
+            "the current head must be derived from the same filtered visible rows as the capture",
+            "val activeReturnHead = chatListReturnHead(visibleItems).takeIf { ordinaryActiveList }" in screen,
+        )
         val returnEffect =
-            chatsScreen.requiredSection(
+            File(screenFile.parentFile, "ChatListHeadSnap.kt").readText().requiredSection(
                 start = "LaunchedEffect(conversationReturnHead,",
                 end = "onConversationReturnHeadHandled()",
             )
@@ -86,23 +126,19 @@ class ChatListProfileReturnSnapCoverageTest {
                 "headAtConversationOpen = headAtConversationOpen" in returnEffect,
         )
         assertTrue(
-            "the current head must be derived from the same filtered visible rows as the capture",
-            "val activeReturnHead = chatListReturnHead(visibleItems).takeIf { ordinaryActiveList }" in chatsScreen,
-        )
-        assertTrue(
             "a snap must reach the absolute top above the pinned block",
-            "chatListState.scrollToItem(0)" in returnEffect,
+            "listState.scrollToItem(0)" in returnEffect,
         )
     }
 
     /**
-     * The list is not composed behind New Message, so its keyed scroll anchor keeps the head it
+     * The list is not composed behind New message, so its keyed scroll anchor keeps the head it
      * showed when the flow opened. Chats created there return against that head, not one read at
      * completion that may already include the new chat (#3529).
      */
     @Test
     fun newMessageFlowOpensReturnAgainstTheHeadHeldWhenTheFlowOpened() {
-        val chatsScreen = chatsScreenSource().readText()
+        val chatsScreen = chatsScreenSource().motionOwnerSource()
         val mainShell = mainShellSource().readText()
 
         val openFlow =
@@ -112,7 +148,12 @@ class ChatListProfileReturnSnapCoverageTest {
             )
         assertTrue(
             "opening New Message must capture the visible head first",
-            "newChatFlowOriginHead = visibleReturnHead()" in openFlow,
+            "newChatFlowHead.captureNewChatFlowOriginHead()" in openFlow,
+        )
+        assertTrue(
+            "the capture must store the visible head in the flow-origin state",
+            "newChatFlowOriginHead = visibleReturnHead()" in
+                chatsScreen.kotlinFunctionBody("captureNewChatFlowOriginHead"),
         )
 
         val flowHost =
@@ -122,17 +163,18 @@ class ChatListProfileReturnSnapCoverageTest {
             )
         assertTrue(
             "a created or reopened direct chat must return against the flow-origin head",
-            "onOpenGroup(item, null, justCreated, newChatFlowReturnHead())" in flowHost,
+            "onOpenGroup(item, null, justCreated, newChatFlowHead.newChatFlowReturnHead())" in flowHost,
         )
         assertTrue(
             "a created group must return against the flow-origin head",
-            "onGroupCreateCompletedOpen(item, requestToken, newChatFlowReturnHead())" in flowHost,
+            "onGroupCreateCompletedOpen(item, requestToken, newChatFlowHead.newChatFlowReturnHead())" in flowHost,
         )
 
         val createdGroupOpen =
             mainShell.requiredSection(
                 start = "val openGroupFromGroupCreateCompletion:",
-                end = "selectedChat = item",
+                // The open is one route event now, not a write to the selected chat.
+                end = "ShellNavEvent.OpenConversation(",
             )
         assertTrue(
             "the shell must arm a created group from the flow-origin head",
@@ -143,7 +185,7 @@ class ChatListProfileReturnSnapCoverageTest {
     /** Row avatar taps reach the profile through the head-capturing path. */
     @Test
     fun chatListRowAvatarUsesProfileCapturePath() {
-        val chatsScreen = chatsScreenSource().readText()
+        val chatsScreen = chatsScreenSource().motionOwnerSource()
         val chatRow = chatRowSource().readText()
 
         assertTrue(
@@ -166,6 +208,7 @@ class ChatListProfileReturnSnapCoverageTest {
         val mainShell = mainShellSource().readText()
         val profileSheetBlock =
             mainShell.requiredSection(
+                // The coordinator's definition moved to its own file, so its call is the only occurrence left.
                 start = "ProfileGroupForegroundCoordinator(",
                 end = "val routeForwardDirection =",
                 occurrence = 0,
@@ -282,7 +325,7 @@ class ChatListProfileReturnSnapCoverageTest {
         val chatsScreenWiring =
             mainShell.requiredSection(
                 start = "ChatsScreen(",
-                end = "MainSection.Settings ->",
+                end = "is ShellRoute.Settings ->",
             )
         assertTrue(
             "ChatsScreen must receive the published head from the state machine",

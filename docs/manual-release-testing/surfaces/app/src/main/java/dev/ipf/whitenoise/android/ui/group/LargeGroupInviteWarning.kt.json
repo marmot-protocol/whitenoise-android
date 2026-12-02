@@ -14,9 +14,9 @@
     ],
     "settings_controls": [
       {
-        "surface": "150-member invitation warning threshold",
+        "surface": "1000-member invitation warning threshold",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/LargeGroupInviteWarning.kt",
-        "anchor": "LARGE_GROUP_INVITE_WARNING_THRESHOLD = 150",
+        "anchor": "LARGE_GROUP_INVITE_WARNING_THRESHOLD = 1000",
         "test_ids": [
           "GRP-005"
         ]

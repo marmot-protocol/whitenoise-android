@@ -8,11 +8,11 @@ name: search-library-empty-account-switch
     env:
       LIBRARY_KIND: ANY_ATTACHMENT
 - runFlow: ../fixtures/return-from-empty-library.yaml
-- tapOn: Switch Profile, Maestro Alice
-- assertVisible: Switch Profile
+- tapOn: Switch profile, Maestro Alice
+- assertVisible: Switch profile
 - tapOn: Maestro Carol
-- assertVisible: Switch Profile, Maestro Carol
-- assertVisible: No Chats
+- assertVisible: Switch profile, Maestro Carol
+- assertVisible: Welcome to White Noise
 - assertNotVisible: Maestro group
 - runFlow:
     file: ../fixtures/open-empty-library.yaml
@@ -21,11 +21,11 @@ name: search-library-empty-account-switch
 - back
 - assertNotVisible:
     id: global.library
-- assertVisible: No Chats
-- tapOn: Switch Profile, Maestro Carol
-- assertVisible: Switch Profile
+- assertVisible: Welcome to White Noise
+- tapOn: Switch profile, Maestro Carol
+- assertVisible: Switch profile
 - tapOn: Maestro Alice
-- assertVisible: Switch Profile, Maestro Alice
+- assertVisible: Switch profile, Maestro Alice
 - assertVisible: Maestro group
 - runFlow:
     file: ../fixtures/open-empty-library.yaml

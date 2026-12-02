@@ -662,7 +662,6 @@
     <ID>MaxLineLength:ForegroundStartDecisionTest.kt:ForegroundStartDecisionTest$assertEquals(true, isOneShotForegroundStart(syncNativePushRegistrationRequested = false, ForegroundStartTrigger.PushWake))</ID>
     <ID>MaxLineLength:ForegroundStartDecisionTest.kt:ForegroundStartDecisionTest$assertEquals(true, isOneShotForegroundStart(syncNativePushRegistrationRequested = true, ForegroundStartTrigger.SystemWake))</ID>
     <ID>MaxLineLength:ForegroundStartDecisionTest.kt:ForegroundStartDecisionTest$assertEquals(true, shouldRecordPendingPushWakeCatchUp(ForegroundStartTrigger.PushWake, foregroundStartAccepted = false))</ID>
-    <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$"val mentionDetectionCache = remember(controller, chat.id, selfAccountIdHex) { MentionDetectionCache() }"</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertFalse("profile changes must not re-project forward text", "MessageProjector.forwardableText" in selectableBlock)</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertFalse("profile changes must not rebuild text projections", "appState.profileRevisionForCompose" in projectionsBlock)</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("WorkManager enqueue must be awaited without blocking the receiver thread", ".await()" in workerEnqueue)</ID>
@@ -671,7 +670,6 @@
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("mark-read broadcasts must only enqueue durable work", "NotificationMarkReadWorker.enqueue" in markReadEnqueue)</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("mark-read mutations must remain main-confined", mainConfinedMutations.containsMatchIn(markReadWorker))</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue("selectable message projections must be memoized", "val selectableMessageProjections =\n remember(" in block)</ID>
-    <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$assertTrue(source.contains("mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens)"))</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$val conversationLeave = source.section("suspend fun leaveGroup(displayName", "fun dismissConversationNotifications")</ID>
     <ID>MaxLineLength:FreshSweepCoverageTest.kt:FreshSweepCoverageTest$val enqueueReply = receiver.section("private suspend fun enqueueReplyAction", "private suspend fun enqueueMarkReadAction")</ID>
     <ID>MaxLineLength:GroupDetailsPushDebugCoverageTest.kt:GroupDetailsPushDebugCoverageTest$"""R\.string\.push_debug_token_fingerprint.*IdentityFormatter\.short\(token\.tokenFingerprint\).*copyValue\s*=\s*token\.tokenFingerprint"""</ID>
@@ -807,8 +805,8 @@
     <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$return finalizeReplyFailure(action, containsLegacyPlaintext, completionStore, completionKey, retryStore, retryKey)</ID>
     <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker$val reason = failureReason ?: if (containsLegacyPlaintext) "legacy plaintext cannot be retained" else "retry limit reached"</ID>
     <ID>MaxLineLength:NotificationReplyWorker.kt:NotificationReplyWorker.Companion$internal fun notificationReplyActionFromInput: NotificationAction?</ID>
-    <ID>MaxLineLength:NotificationStreamForegroundService.kt:internal fun shouldHoldPushWakeLock: Boolean</ID>
-    <ID>MaxLineLength:NotificationStreamForegroundService.kt:internal fun shouldReconcileBackgroundConnectionRejection: Boolean</ID>
+    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldHoldPushWakeLock: Boolean</ID>
+    <ID>MaxLineLength:ForegroundStartPolicy.kt:internal fun shouldReconcileBackgroundConnectionRejection: Boolean</ID>
     <ID>MaxLineLength:NotificationStreamForegroundService.kt:null -&gt; if (intent?.action == ACTION_START) ForegroundStartTrigger.UserToggle else ForegroundStartTrigger.SystemWake</ID>
     <ID>MaxLineLength:NotificationTapTokens.kt:NotificationTapTokens.Companion$internal fun storageTimeKey: String</ID>
     <ID>MaxLineLength:NotificationTapTokens.kt:NotificationTapTokens.Companion$private fun isTokenStorageKey: Boolean</ID>

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,10 +96,12 @@ import dev.ipf.whitenoise.android.ui.share.DestinationFilterIncomplete
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilterState
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilters
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerAccountSheet
+import dev.ipf.whitenoise.android.ui.share.ShareTargetRow
 import dev.ipf.whitenoise.android.ui.share.destinationFolderInputsComplete
 import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderRows
 import dev.ipf.whitenoise.android.ui.share.rememberShareChatPickerDataSource
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 import java.util.Locale
 
@@ -453,7 +455,7 @@ internal fun ForwardMessagePickerContent(
                                     Avatar(
                                         name,
                                         account.accountIdHex,
-                                        size = 32.dp,
+                                        size = WhiteNoiseSizes.AvatarSmall,
                                         pictureUrl = appState.avatarUrl(account.accountIdHex),
                                         pictureDomain = AvatarImageLoader.publicProfiles(),
                                     )
@@ -463,7 +465,7 @@ internal fun ForwardMessagePickerContent(
                                     Avatar(
                                         name,
                                         account.accountIdHex,
-                                        size = 32.dp,
+                                        size = WhiteNoiseSizes.AvatarSmall,
                                         pictureUrl = appState.avatarUrl(account.accountIdHex),
                                         pictureDomain = AvatarImageLoader.publicProfiles(),
                                     )
@@ -684,13 +686,10 @@ private fun ForwardTargetList(
                             showArchived = false,
                         )
                     }
-                items(filteredTargets, key = { (item, _) -> item.group.groupIdHex }) { (item, title) ->
-                    if (
-                        pinnedBoundary != null &&
-                        filteredTargets[pinnedBoundary].first.group.groupIdHex == item.group.groupIdHex
-                    ) {
-                        ChatListPinnedBoundary()
-                    }
+                itemsIndexed(filteredTargets, key = { _, (item, _) -> item.group.groupIdHex }) { position, target ->
+                    val (item, title) = target
+                    if (pinnedBoundary == position) ChatListPinnedBoundary()
+                    val segment = forwardTargetSegment(position, filteredTargets.size, pinnedBoundary)
                     ForwardTargetRow(
                         appState = appState,
                         item = item,
@@ -701,6 +700,8 @@ private fun ForwardTargetList(
                         onToggle = { groupId ->
                             onSelectionChange(toggleForwardTargetSelection(selected, groupId))
                         },
+                        index = segment.index,
+                        count = segment.count,
                     )
                 }
             }
@@ -728,7 +729,11 @@ private fun ForwardEmptyTargets(
     }
 }
 
-/** One selectable destination chat row resolved through the owning account. */
+/**
+ * One selectable destination chat resolved through the owning account. It is the share picker's [ShareTargetRow], so
+ * Forward and Share draw the same person row, avatar and members line (#4055). [index] and [count] place the row in
+ * its connected run: the pinned chats and the rest are separate runs either side of the pinned boundary.
+ */
 @Composable
 @Suppress("LongParameterList")
 internal fun ForwardTargetRow(
@@ -739,20 +744,19 @@ internal fun ForwardTargetRow(
     ownerAccountIdHex: String?,
     selected: Boolean,
     onToggle: (String) -> Unit,
+    index: Int = 0,
+    count: Int = 1,
 ) {
-    // Use the actual home-row component, including its spacing, previews and badges.
-    // Selection mode disables avatar navigation, swipe and long-press actions.
-    dev.ipf.whitenoise.android.ui.chats.ChatRow(
+    ShareTargetRow(
+        index = index,
+        count = count,
         item = item,
-        appState = appState,
-        accountRef = ownerAccountRef,
-        ownerAccountIdHex = ownerAccountIdHex,
-        titleOverride = title,
-        isMuted = item.engineMuted(),
-        selectionMode = true,
+        title = title,
         selected = selected,
-        onClick = { onToggle(item.group.groupIdHex) },
-        onOpenProfile = {},
+        selectedAccountIdHex = ownerAccountIdHex,
+        ownerAccountRef = ownerAccountRef,
+        appState = appState,
+        onToggle = onToggle,
     )
 }
 

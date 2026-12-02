@@ -7,14 +7,14 @@ name: nested-diagnostics-log-confirm-cancel
 - assertVisible: "Settings"
 - scrollUntilVisible:
     element:
-      text: "Privacy & Security"
+      text: "Privacy & security"
     direction: DOWN
-- tapOn: "Privacy & Security"
+- tapOn: "Privacy & security"
 - scrollUntilVisible:
     element:
-      text: "Diagnostics & Improvements"
+      text: "Diagnostics & improvements"
     direction: DOWN
-- tapOn: "Diagnostics & Improvements"
+- tapOn: "Diagnostics & improvements"
 - assertVisible:
     id: "diagnostics.choices.group"
 - tapOn: "Share group diagnostic logs"

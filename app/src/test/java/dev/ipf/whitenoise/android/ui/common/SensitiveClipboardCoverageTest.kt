@@ -42,7 +42,18 @@ class SensitiveClipboardCoverageTest {
         assertTrue("enqueueUniqueWork(SENSITIVE_CLIP_CLEAR_WORK, ExistingWorkPolicy.REPLACE" in body)
     }
 
-    /** Both Profile Keys secrets go through the helper; the public key stays an ordinary copy. */
+    /** The signed-in UI may leave composition during handoff, so the spent-link cleanup must run before it. */
+    @Test
+    fun pairingRetiresTheBunkerLinkBeforeTheAccountHandoff() {
+        val path = "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerPairing.kt"
+        val pairing = appModuleSource(path).functionBody("pair")
+        val cleanup = pairing.indexOf("host.onBunkerLinkSpent(")
+        assertTrue(cleanup > pairing.indexOf("active.connect()"))
+        assertTrue(cleanup > pairing.indexOf("if (token != attempt) return"))
+        assertTrue(cleanup in 0 until pairing.indexOf("handOffToAccount("))
+    }
+
+    /** Both Profile keys secrets go through the helper; the public key stays an ordinary copy. */
     @Test
     fun profileKeysSecretsUseTheTimedHelper() {
         val screen = appModuleSource(ACCOUNT_KEYS)
@@ -92,7 +103,6 @@ class SensitiveClipboardCoverageTest {
                 "common/Clipboard.kt",
                 "common/ClipboardCopier.kt",
                 "conversation/messages/MessageBubble.kt",
-                "conversation/messages/MessageTextSelection.kt",
             )
         const val HELPER = "dev/ipf/whitenoise/android/ui/common/Clipboard.kt#copySensitiveToClipboard"
     }

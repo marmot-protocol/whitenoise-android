@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
@@ -20,6 +21,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cancel
 import dev.ipf.whitenoise.android.state.confirmMatch
 import dev.ipf.whitenoise.android.state.dismissMoveSibling
+import dev.ipf.whitenoise.android.state.signInAlertsApply
+import dev.ipf.whitenoise.android.state.signInsMarkedMine
 import dev.ipf.whitenoise.android.state.start
 import dev.ipf.whitenoise.android.state.withChatProgress
 import kotlinx.coroutines.CoroutineScope
@@ -45,13 +48,14 @@ private data class LinkedDevicesPage(
 internal fun LinkedDevicesScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    onOpenChat: ((ChatListItem) -> Unit)? = null,
 ) {
     val controller = rememberDeviceLinkController(appState)
     val management = rememberDeviceManagement(appState)
     if (controller == null || management == null) {
         LinkedDevicesContent(LinkedDeviceRosterState(), onBack)
     } else {
-        LinkedDevicesPages(appState, controller, management, onBack)
+        LinkedDevicesPages(appState, controller, management, onBack, onOpenChat)
     }
 }
 
@@ -65,13 +69,16 @@ private fun LinkedDevicesPages(
     controller: DeviceLinkController,
     management: DeviceManagement,
     onBack: () -> Unit,
+    onOpenChat: ((ChatListItem) -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
+    val account = appState.accounts.firstOrNull { it.label == controller.accountRef }
     val key = controller.accountRef to appState.runtimeGeneration
     var linking by rememberSaveable(key) { mutableStateOf(false) }
     var deviceSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var reviewingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var repairing by rememberSaveable(key) { mutableStateOf(false) }
+    var showClosed by rememberSaveable(key) { mutableStateOf(false) }
     // Read before the notice below clears the failure, so the step itself also says a link action failed.
     val stepFailureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkFailureEffect(appState, controller)
@@ -85,12 +92,13 @@ private fun LinkedDevicesPages(
     when {
         linking -> LinkThisDeviceRoute(controller, onClose = { linking = false }, failureMessage = stepFailureMessage)
         openDevice != null -> LinkedDeviceDetailRoute(openDevice, management, scope, onClose = { deviceSlot = null })
+        showClosed -> LinkedDevicesClosedChatsRoute(appState, management.devices, { showClosed = false }, onOpenChat)
         !firstRead -> LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false)
         else ->
             LinkedDevicesContent(
                 state = visibleRoster,
                 onBack = onBack,
-                linking = linkedDevicesLinking(appState, controller, management),
+                linking = linkedDevicesLinking(controller, management, account?.let(::signInAlertsApply) == true),
                 actions =
                     linkedDevicesActions(scope, controller, management) { page ->
                         linking = page.linking
@@ -98,11 +106,21 @@ private fun LinkedDevicesPages(
                         reviewingSlot = page.reviewingSlot
                         repairing = page.repairing
                     },
-                health = linkedDevicesHealth(controller, management),
+                onShowChatSyncInfo = chatSyncInfoEntry(management.devices.closedChats?.size) { showClosed = true },
+                health =
+                    linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
+                        .copy(
+                            missedLinks =
+                                appState.deviceLinkRequests.attempts
+                                    ?.missed(controller.accountRef)
+                                    .orEmpty(),
+                        ),
             )
     }
     LinkedDevicesDialogs(
         management = management,
+        mine = appState.signInsMarkedMine(controller.accountRef),
+        readOnlyReview = account?.externalSigning == true,
         reviewingSlot = reviewingSlot,
         repairing = repairing,
         onRepaired = { scope.launch { controller.refreshLink() } },
@@ -130,7 +148,7 @@ private fun linkedDevicesFirstRead(
         graceOver = true
     }
     val rosterRead = controller.roster.roster != null || controller.roster.readFailed
-    val linkRead = controller.link != null || controller.linkReadFailed
+    val linkRead = !controller.canLink || controller.link != null || controller.linkReadFailed
     val read = rosterRead && linkRead && management.signIns.list.loaded
     return read || graceOver
 }
@@ -139,9 +157,12 @@ private fun linkedDevicesFirstRead(
  * The sign-in review and the repair explanation over the roster. Each closes before its answer is sent, so a slow
  * answer never leaves a dialog that could be answered twice.
  */
+@Suppress("LongParameterList") // The two dialogs' state and their three outcomes.
 @Composable
 private fun LinkedDevicesDialogs(
     management: DeviceManagement,
+    mine: Set<String>,
+    readOnlyReview: Boolean,
     reviewingSlot: String?,
     repairing: Boolean,
     onRepaired: () -> Unit,
@@ -159,6 +180,12 @@ private fun LinkedDevicesDialogs(
                 scope.launch { management.signIns.answer(reviewing.slotIdHex, response) }
             },
             onClose = onClose,
+            mine = reviewing.slotIdHex in mine,
+            readOnly = readOnlyReview,
+            onMine = {
+                onClose()
+                scope.launch { management.signIns.markMine(reviewing) }
+            },
         )
     }
     if (repairing) {
@@ -174,11 +201,11 @@ private fun LinkedDevicesDialogs(
 
 /** What the roster shows about linking for the active account. */
 private fun linkedDevicesLinking(
-    appState: WhiteNoiseAppState,
     controller: DeviceLinkController,
     management: DeviceManagement,
+    canReviewSignIns: Boolean,
 ): LinkedDevicesLinking {
-    val externalSigner = appState.activeAccount?.localSigning != true
+    val externalSigner = !controller.canLink
     return LinkedDevicesLinking(
         availability = if (externalSigner) DeviceLinkAvailability.ExternalSigner else DeviceLinkAvailability.Available,
         newDevice = controller.link?.newDevice,
@@ -189,6 +216,7 @@ private fun linkedDevicesLinking(
                 .orEmpty()
                 .any { it.state is DeviceLinkPromptStateFfi.Linking },
         busy = controller.running != null || management.devices.running != null,
+        externalSignerCanReview = externalSigner && canReviewSignIns,
     )
 }
 
@@ -196,6 +224,7 @@ private fun linkedDevicesLinking(
 private fun linkedDevicesHealth(
     controller: DeviceLinkController,
     management: DeviceManagement,
+    mine: Set<String>,
 ): LinkedDevicesHealth {
     val busy = management.devices.running != null || management.signIns.running != null
     return LinkedDevicesHealth(
@@ -210,6 +239,7 @@ private fun linkedDevicesHealth(
                 warning = management.signIns.warning,
                 startedFresh = management.signIns.startedFresh,
                 busy = busy,
+                mine = mine,
             ),
     )
 }

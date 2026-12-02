@@ -45,6 +45,24 @@ class MainShellGlobalSearchStateRestorationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    @Test
+    fun searchVisibilityUpdatesBeforeTheNextComposition() {
+        lateinit var holder: MainShellGlobalSearchStateHolder
+        composeRule.setContent {
+            val state = rememberMainShellGlobalSearchState("personal", 1)
+            SideEffect { holder = state }
+        }
+        composeRule.runOnIdle {
+            val current = holder
+            assertFalse(current.isOpen())
+            current.update { it.copy(isOpen = true) }
+            assertFalse(current.scopedState.isOpen)
+            assertTrue(current.isOpen())
+            current.update { it.copy(isOpen = false) }
+            assertFalse(current.isOpen())
+        }
+    }
+
     /** Broader chat search restores its origin and independent home filters only within the same account. */
     @Test
     fun conversationSearchHandoffPreservesOriginAndIndependentHomeFilters() {

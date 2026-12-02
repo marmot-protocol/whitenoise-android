@@ -44,12 +44,18 @@ import org.robolectric.annotation.GraphicsMode
 class PollScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** The open card shows native vote counts, participants and the account's selection. */
+    /** The open card keeps the tally and both available actions together at normal text size. */
     @Test fun openPollLight() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    PollCard(poll(), canVote = true, onVote = {})
+                    PollVotingCard(
+                        poll(),
+                        "account" to "received-poll",
+                        canVote = true,
+                        submitVote = { _, _ -> },
+                        onViewVotes = {},
+                    )
                 }
             }
         }
@@ -82,12 +88,47 @@ class PollScreenshotTest {
         composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_selected_amoled.png")
     }
 
-    /** Slow publication explains why the option controls are temporarily disabled. */
-    @Test fun pendingPollAmoled() {
+    /** A voter can read the withdrawal action on a narrow dark card at double font scale in RTL. */
+    @Test
+    fun withdrawVoteDarkRtlLargeFont() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, 2f),
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                ) {
+                    Surface(Modifier.width(320.dp).testTag("poll-card")) {
+                        PollVotingCard(
+                            poll(),
+                            "account" to "received-poll",
+                            canVote = true,
+                            submitVote = { _, _ -> },
+                            onViewVotes = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Withdraw vote").assertIsDisplayed()
+        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_withdraw_dark_rtl.png")
+    }
+
+    /** The disabled withdrawal action remains visible with its spinner while the vote clears. */
+    @Test fun pendingWithdrawalAmoled() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Surface(Modifier.width(360.dp).testTag("poll-card")) {
-                    PollCard(poll(), canVote = false, onVote = {}, status = PollVoteStatus.SUBMITTING)
+                    val projection = poll()
+                    PollCard(
+                        optimisticPollProjection(projection, emptyList()),
+                        canVote = false,
+                        onVote = {},
+                        onViewVotes = {},
+                        onWithdraw = {},
+                        pendingOptions = projection.localSelection.toSet(),
+                        withdrawalPending = true,
+                    )
                 }
             }
         }

@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The mechanism behind #3529. ChatsScreen keeps its LazyListState while the New Message flow
+ * The mechanism behind #3529. ChatsScreen keeps its LazyListState while the New message flow
  * replaces the list, so a chat inserted above the old head lands above the viewport on return
  * unless the return snap moves the list back to index 0.
  */
@@ -72,7 +72,7 @@ class ChatListDetachedHeadAnchorTest {
         return harness
     }
 
-    /** One list whose state outlives its LazyColumn, as ChatsScreen's does behind New Message. */
+    /** One list whose state outlives its LazyColumn, as ChatsScreen's does behind New message. */
     private class Harness {
         val listState = LazyListState()
         var listShown by mutableStateOf(true)

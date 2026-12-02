@@ -1,14 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -54,6 +61,15 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
     @Test
     fun oversizedIncomingAppendStartsAtItsBeginningAndKeepsReadingIntent() {
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true))
+    }
+
+    /**
+     * The landing hides Jump to newest only while it owns the viewport. Once the reader drags away the control comes
+     * back at once, while the finger is still down.
+     */
+    @Test
+    fun draggingAwayFromALandedTallMessageBringsJumpToNewestBack() {
+        verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true, dragAfterLanding = true))
     }
 
     /** Large text and right-to-left layout reflow the bubble, and the landing still follows its beginning. */
@@ -296,6 +312,8 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         val burstLines: Int? = null,
         /** How many one-line incoming messages follow the first in the same publication. */
         val shortBurstCount: Int = 0,
+        /** When true, the reader drags away from the landing instead of receiving a later message. */
+        val dragAfterLanding: Boolean = false,
     )
 
     /** Mounts the real screen at the newest edge, appends a peer message live, then a later short one. */
@@ -328,7 +346,10 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             if (case.shortBurstCount > 0) {
                 assertOnlyTheTailWrite(evidence.writesSince(writesBeforeAppend))
             }
-            if (case.expectReadingStart) {
+            if (case.expectReadingStart && case.dragAfterLanding) {
+                assertIncomingAtReadingTop()
+                assertDragAwayBringsJumpBack()
+            } else if (case.expectReadingStart) {
                 assertIncomingAtReadingTop()
                 val withLater = appended + timelineRecord(LATER_ID, HISTORY_COUNT + 3uL, plaintext = "later")
                 timeline.emitWindow(timelinePage(*withLater.toTypedArray()))
@@ -385,6 +406,8 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             assertReadingIncoming(viewport)
             assertTrue("the preceding message stays reachable above", viewport.canScrollForward)
             assertTrue("the newest end stays reachable below", viewport.canScrollBackward)
+            // A landing on the newest message offers nothing newer; a burst's first row leaves the rest below.
+            assertEquals("Jump to newest while landed", case.burstLines != null, jumpShown())
         } else {
             composeRule.waitForIdle()
             val viewport = requireNotNull(evidence.latest())
@@ -443,6 +466,29 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             bubbleBounds(INCOMING_ID).first,
             1f,
         )
+    }
+
+    /** Drags into history from the landing and checks the control returns before the finger lifts. */
+    private fun assertDragAwayBringsJumpBack() {
+        composeRule.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, DRAG_STEP_PX))
+            moveBy(Offset(0f, DRAG_STEP_PX))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Jump to newest returns while the reader is still dragging", jumpShown())
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("a reader who scrolled into history is offered Jump to newest", jumpShown())
+    }
+
+    /** True while the Jump to newest control is in the semantics tree. */
+    private fun jumpShown(): Boolean {
+        val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.jump_to_newest)
+        return composeRule
+            .onAllNodes(hasContentDescription(label, substring = true), useUnmergedTree = true)
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .isNotEmpty()
     }
 
     /** True once the screen has committed its initial position and revealed the transcript. */
@@ -519,6 +565,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
     private companion object {
         const val HISTORY_COUNT = 12uL
         const val TALL_BODY_LINES = 60
+        const val DRAG_STEP_PX = 120f
         const val LARGE_FONT_SCALE = 1.6f
         val INCOMING_ID = "e1".repeat(32)
         val LATER_ID = "e2".repeat(32)

@@ -530,7 +530,7 @@ internal fun ProfileImageActions(
                 items =
                     buildList {
                         add(
-                            WhiteNoiseMenuItem(stringResource(R.string.profile_choose_photos), onClick = {
+                            WhiteNoiseMenuItem(stringResource(R.string.choose_photos), onClick = {
                                 pickerOwner = owner
                                 launchFailed =
                                     runCatching {
@@ -542,7 +542,7 @@ internal fun ProfileImageActions(
                             }, icon = R.drawable.ic_image),
                         )
                         add(
-                            WhiteNoiseMenuItem(stringResource(R.string.profile_choose_files), onClick = {
+                            WhiteNoiseMenuItem(stringResource(R.string.choose_files), onClick = {
                                 pickerOwner = owner
                                 launchFailed = runCatching { files.launch(arrayOf("image/*")) }.isFailure
                                 if (launchFailed) pickerOwner = null

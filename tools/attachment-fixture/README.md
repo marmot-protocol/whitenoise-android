@@ -61,6 +61,12 @@ scenario emits `background-receipt-process-stop` metrics for its `ReceiptProcess
 stages. These are the last observed inputs, not a diagnosis of why they failed to settle. Deadlines and assertions
 are unchanged; the original timeout is rethrown, and the host retains the metric even without source frames.
 
+The background receipt runner points the disposable emulator's HTTP network
+validation probe at the fixture server on the host loopback alias. Android must
+still validate Wi-Fi, select it as the unmetered default, and notify the app.
+The host records the probe separately from attachment traffic and restores the
+previous Android settings and Wi-Fi radio state at cleanup.
+
 The optional `controller` sender mode configures only the generated group's loopback blob endpoint, then uses the shipping `ConversationController.sendAttachments` path without uploader, publisher or accepted-result fakes. Its reference comes from actual native history. The runner requires exact outgoing native lease bytes before and after native runtime reopen with acquisition unavailable; missing controller evidence fails even when transport and budgets pass. This remains a native-runtime lifecycle check, not full Android process restart or manual viewer/installer qualification.
 
 The `controller-restart` mode force-stops only the isolated emulator fixture package between two instrumentation runs. Generated identities remain in a private fixture directory, then the second process verifies the restored native history and reads exact sent/received bytes ten times each while acquisition is unavailable. It asserts a different process id, keeps the HTTP ledger across both processes, and removes only its generated session after readback. The received reopen timing covers one read; the nine additional received and ten outgoing reads are correctness/bandwidth checks, not additional latency samples. No personal-device app or user data is stopped or cleared.
@@ -396,3 +402,18 @@ position and only the last 12 indexed native phase, attempt and remaining retry-
 observations, with no account/attachment references,
 URLs or error text. The two-GET, Range/If-Range, exact-byte and no-manual-retry
 requirements are unchanged.
+
+### Failed photo sends
+
+With the isolated `medialatency` dev Zapstore debug app and instrumentation APKs
+installed on a disposable arm64 emulator, run the photo collection journey:
+
+```bash
+python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report /tmp/wn-photo-recovery.txt
+```
+
+This runs three opt-in device cases against a generated chat on the loopback
+relay. The blob server fails immediately or after the first photo. The test
+returns to the conversation, retries the failed message, and checks the receiver's
+native history and decrypted photos. Two cases exercise eviction from the bounded retry cache. One of those removes the first source before
+retry to exercise re-selection while the remaining photo can still send.

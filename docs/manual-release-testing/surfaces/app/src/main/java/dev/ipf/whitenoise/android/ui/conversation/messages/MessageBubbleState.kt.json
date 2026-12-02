@@ -46,6 +46,15 @@
         "test_ids": [
           "MSG-010"
         ]
+      },
+      {
+        "surface": "Reactor sheet opens on a requested emoji filter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleState.kt",
+        "anchor": "fun openReactionDetails(",
+        "test_ids": [
+          "MSG-005",
+          "MSG-052"
+        ]
       }
     ],
     "composable_surfaces": [
@@ -55,6 +64,38 @@
         "anchor": "fun CloseReportOnDispose(",
         "test_ids": [
           "MSG-016"
+        ]
+      },
+      {
+        "surface": "TearDownDeletedMessageSurfaces",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleState.kt",
+        "anchor": "fun TearDownDeletedMessageSurfaces(",
+        "test_ids": [
+          "MSG-008"
+        ]
+      },
+      {
+        "surface": "CloseReadOnlyPollSurfaces",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleState.kt",
+        "anchor": "fun CloseReadOnlyPollSurfaces(",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "CloseDeleteDialogOnCapabilityLoss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleState.kt",
+        "anchor": "fun CloseDeleteDialogOnCapabilityLoss(",
+        "test_ids": [
+          "MSG-008"
+        ]
+      },
+      {
+        "surface": "CloseMessageSurfacesInSelectionMode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleState.kt",
+        "anchor": "fun CloseMessageSurfacesInSelectionMode(",
+        "test_ids": [
+          "MSG-012"
         ]
       }
     ]

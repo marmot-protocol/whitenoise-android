@@ -6,7 +6,7 @@ name: presentation-modal-image-banner-disabled
     id: profile.banner_actions
     enabled: false
 - assertNotVisible:
-    text: Find Image on Web
+    text: Find image on web
 - tapOn:
     text: Finish image action check
 - assertVisible:

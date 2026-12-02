@@ -7,9 +7,9 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - assertVisible: Private key hidden
 - scrollUntilVisible:
     element:
-      text: Copy Private Key
+      text: Copy private key
     direction: DOWN
-- tapOn: Copy Private Key
+- tapOn: Copy private key
 - runFlow: enter-device-pin.yaml
 # Only native verification reads the generated secret; UI evidence never selects or prints it.
 - assertVisible: Private key hidden

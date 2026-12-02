@@ -3,11 +3,20 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.CancellationException
 
 /** Performs the explicit newest-message action without bypassing coordinator ownership. */
@@ -27,12 +36,16 @@ internal suspend fun ConversationScrollCoordinator.jumpToNewest(
  * First tap: top-align the frozen unread row while retaining history-reading
  * mode. A missing/consumed target falls through to the physical tail in the
  * same tap. Cancellation deliberately preserves the caller's pending target.
+ * The row's beginning is placed through the shared reading-start settle, so a
+ * short row reaches the top as well as one taller than the viewport.
  */
-@Suppress("ReturnCount") // Guard clauses preserve the ordered fallback/cancellation contract.
+@Suppress("ReturnCount", "LongParameterList") // Guard clauses preserve the ordered fallback/cancellation contract.
 internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
     pendingUnreadMessageId: String?,
     resolveUnreadIndex: () -> Int?,
-    isUnreadTopAligned: () -> Boolean,
+    isUnreadTopAligned: (Int) -> Boolean,
+    readUnreadLayout: (Int) -> ConversationMentionJumpLayout,
+    awaitLayout: suspend () -> Unit = { withFrameNanos { } },
     prepareTail: suspend () -> Boolean = { true },
     resolveTailIndex: () -> Int,
 ): ConversationJumpToNewestOutcome {
@@ -59,7 +72,7 @@ internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
 
     val targetMessageId = pendingUnreadMessageId ?: return jumpToTail()
     val initialTargetIndex = resolveUnreadIndex() ?: return jumpToTail()
-    if (isUnreadTopAligned()) return jumpToTail()
+    if (isUnreadTopAligned(initialTargetIndex)) return jumpToTail()
 
     var targetResolved = false
     val completed =
@@ -68,15 +81,23 @@ internal suspend fun ConversationScrollCoordinator.jumpToUnreadOrNewest(
             reason = ConversationScrollReason.UnreadStart,
             resultingMode = ConversationScrollMode.ReadingHistory(targetMessageId, 0),
         ) {
+            // The reversed transcript reaches a row by its newest edge at offset zero, which leaves a short row
+            // at the bottom and a tall one at its end. The settle writes the signed reading-start offset instead.
             targetResolved =
-                animateScrollToItem(initialTargetIndex, 0, resolveIndex = resolveUnreadIndex)
-            // The reversed transcript reaches a row by its newest edge, so an
-            // unread message taller than the viewport would open at its end.
-            if (targetResolved) alignReadingStart(resolveUnreadIndex() ?: initialTargetIndex)
+                placeReadingStart(
+                    ConversationReadingStartProbe(
+                        resolveTargetIndex = resolveUnreadIndex,
+                        readLayout = readUnreadLayout,
+                        awaitLayout = awaitLayout,
+                        traceSections = false,
+                    ),
+                    ConversationReadingStartApproach.Animated,
+                ) != null
         }
     if (!completed) return ConversationJumpToNewestOutcome.Cancelled
-    if (!targetResolved || resolveUnreadIndex() == null) return jumpToTail()
-    return if (isUnreadTopAligned()) {
+    val placedIndex = resolveUnreadIndex()
+    if (!targetResolved || placedIndex == null) return jumpToTail()
+    return if (isUnreadTopAligned(placedIndex)) {
         ConversationJumpToNewestOutcome.UnreadStart
     } else {
         // A completed but clamped first-stage scroll is not cancellation. The
@@ -152,6 +173,46 @@ internal suspend fun Flow<Boolean>.collectUnclaimedScrollRuns(
             readerRun = false
             if (!touchDragActive()) onSettled()
         }
+    }
+}
+
+/**
+ * Routes touch drags and unclaimed scroll runs through the reader's start and settle callbacks.
+ * The two collectors share a drag flag and read [claimedByApp] while the scroll runs.
+ */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun ConversationReaderScrollIntentEffects(
+    listState: LazyListState,
+    scrollCoordinator: ConversationScrollCoordinator,
+    claimedByApp: () -> Boolean,
+    onReaderScrollStarted: () -> Unit,
+    onReaderScrollSettled: () -> Unit,
+) {
+    var touchDragActive by remember(listState) { mutableStateOf(false) }
+    LaunchedEffect(listState, scrollCoordinator) {
+        listState.interactionSource.interactions.collectConversationDragInteractions(
+            onStarted = {
+                touchDragActive = true
+                onReaderScrollStarted()
+            },
+            awaitScrollSettled = {
+                snapshotFlow { listState.isScrollInProgress }.filter { !it }.first()
+            },
+            onSettled = {
+                touchDragActive = false
+                onReaderScrollSettled()
+            },
+        )
+    }
+    LaunchedEffect(listState, scrollCoordinator) {
+        snapshotFlow { listState.isScrollInProgress }.collectUnclaimedScrollRuns(
+            claimedByApp = claimedByApp,
+            touchDragActive = { touchDragActive },
+            onStarted = { onReaderScrollStarted() },
+            onSettled = { onReaderScrollSettled() },
+        )
     }
 }
 

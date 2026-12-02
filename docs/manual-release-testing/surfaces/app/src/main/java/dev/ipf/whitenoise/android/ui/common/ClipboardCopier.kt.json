@@ -14,6 +14,24 @@
           "INT-004",
           "MSG-026"
         ]
+      },
+      {
+        "surface": "Text selection toolbar Copy confirmed through the shared copier",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt",
+        "anchor": "internal fun publicSelectionClipboard(",
+        "test_ids": [
+          "MED-010",
+          "MSG-007",
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "Android text selection menu opens in fields with custom emoji artwork",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ClipboardCopier.kt",
+        "anchor": "internal fun emojiFieldClipboard(",
+        "test_ids": [
+          "FLD-011"
+        ]
       }
     ],
     "settings_controls": [

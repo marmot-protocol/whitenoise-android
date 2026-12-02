@@ -17,7 +17,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -40,7 +39,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
-import dev.ipf.whitenoise.android.notifications.inboundNotificationHandledMatchesCurrent
+import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
 import dev.ipf.whitenoise.android.notifications.notificationTapLifecycle
 import dev.ipf.whitenoise.android.notifications.routeInboundIntent
 import dev.ipf.whitenoise.android.notifications.startNotificationRouteTrace
@@ -58,6 +57,7 @@ import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.actionColorArgb
 import dev.ipf.whitenoise.android.state.shouldReattachAppUnlockPrompt
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.common.ProvideWindowLayout
 import dev.ipf.whitenoise.android.ui.common.releaseSecureFlag
@@ -70,25 +70,26 @@ import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import dev.ipf.whitenoise.android.updates.AppUpdateTapState
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 
 class MainActivity : AppCompatActivity() {
     private val activityCreatedAtElapsedMs = SystemClock.elapsedRealtime()
-    private var inboundProfilePayload by mutableStateOf<String?>(null)
+    private val profileLinks = ActivityProfileLinkState()
     private val notificationInboundState: NotificationInboundState by viewModels()
-    private var inboundNotificationTarget: NotificationTarget?
+    private val inboundNotificationTarget: NotificationTarget?
         get() = notificationInboundState.target
-        set(value) {
-            notificationInboundState.target = value
-        }
-    private var inboundNotificationRequestId: Long
+    private val inboundNotificationRequestId: Long
         get() = notificationInboundState.requestId
-        set(value) {
-            notificationInboundState.requestId = value
+    private val notificationProfileTileRoute: NotificationProfileTileRoute by viewModels()
+    private val appUpdateTaps: AppUpdateTapState by viewModels()
+    private val launchReplay =
+        LaunchIntentReplay({ notificationInboundState.routeGeneration }) {
+            listOf(inboundNotificationTarget, pendingPinTapState.held, appState.signInAlerts.devicesRequest) +
+                listOf(appUpdateTaps.route, notificationProfileTileRoute.route, mainShellStateHolder.unsavedShareRoute)
         }
-    private val notificationProfileTileRoute = NotificationProfileTileRoute()
-    private var inboundAppUpdateTap by mutableIntStateOf(0)
 
     /** Pending launcher capabilities belong to this task's retained owner, never saved instance state. */
     private val pendingPinTapState: PinnedShortcutTapState by viewModels()
@@ -144,13 +145,13 @@ class MainActivity : AppCompatActivity() {
         mainShellStateHolder.clearPendingShareRequest(requestId)
     }
 
+    /** Classifies this launch, binds the shell state and registers this Activity as a chat list host. */
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         val splashInstalledAtMs = SystemClock.elapsedRealtime()
         val initialSystemDarkTheme = resources.configuration.isNightModeActive
-        // Apply the pre-Compose theme here, not in attachBaseContext: the window
-        // doesn't exist that early, so Activity.setTheme() NPEs on getWindow().
-        // onCreate (before super) still runs before the first frame.
+        // Apply the pre-Compose theme here, not in attachBaseContext: the window doesn't exist that early, so
+        // Activity.setTheme() NPEs on getWindow(). onCreate (before super) still runs before the first frame.
         setTheme(preComposeThemeFor(firstFrameTheme(), initialSystemDarkTheme))
         super.onCreate(savedInstanceState)
         appState = (application as WhiteNoiseApplication).appState
@@ -162,10 +163,9 @@ class MainActivity : AppCompatActivity() {
                     activeAccountRef = appState.activeAccountRef,
                     runtimeGeneration = appState.runtimeGeneration,
                 )
-        // Resolve the ViewModel before classifying this Activity. The factory
-        // runs only for a genuinely fresh ViewModelStore; retained recreation
-        // returns the existing holder without invoking it.
+        // Resolve the ViewModel before classifying this Activity; its factory runs only for a fresh ViewModelStore.
         mainShellStateHolder
+        (application as WhiteNoiseApplication).mainShellProcessState.observeChatListHost(lifecycle)
         warmResumeLifecycleClass =
             warmResumeActivityLifecycleClass(
                 holderCreatedForActivity = mainShellHolderCreatedForActivity,
@@ -185,14 +185,23 @@ class MainActivity : AppCompatActivity() {
         )
         notificationTapTokens = NotificationTapTokens.create(this)
         registerAmberSignerLauncher()
+        profileLinks.attach(savedStateRegistry)
+        // After process death Android hands back the launch intent; route it only if its route was saved pending.
+        val launch = intent.takeIf { launchReplay.attach(savedStateRegistry, savedInstanceState) }
         consumeIntent(
-            intent = intent,
+            intent = restoredLaunchIntent(this, launch, notificationInboundState.pendingLink, savedInstanceState),
             retainPendingShareOnRecreation = savedInstanceState != null,
         )
-        pinTapGate.replayWhenDecided(lifecycleScope, ::consumeIntent)
+        notificationInboundState.pendingNotificationTap
+            ?.takeIf { launch == null && inboundNotificationTarget == null }
+            ?.let { applyInboundRouting(it, null, null, warmResumeLifecycleClass, rememberPendingTap = true) }
+        launchReplay.launched(routed = launch != null)
+        pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))
         installAppUnlockPrompt()
         enableEdgeToEdge()
         window.applyPreComposeWindowBackground(appState.themeMode, initialSystemDarkTheme)
+        // Overlap the process-owned bootstrap with the first composition; WhiteNoiseApp's effect joins this attempt.
+        lifecycleScope.launch { appState.bootstrap() }
         installComposeContent()
         appState.recordHostPerformanceSince(
             HostPerformanceOperationFfi.WINDOW_INIT,
@@ -223,7 +232,11 @@ class MainActivity : AppCompatActivity() {
             }).also(AndroidFramePerformanceReporter::start)
     }
 
-    private fun syncSystemBarsAndHostReadiness(darkTheme: Boolean) {
+    private fun syncSystemBarsAndHostReadiness(
+        darkTheme: Boolean,
+        notificationPending: Boolean,
+    ) {
+        if (!notificationPending) foregroundConversationDismissal.onNotificationRouteHandled()
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = !darkTheme
         controller.isAppearanceLightNavigationBars = !darkTheme
@@ -250,7 +263,8 @@ class MainActivity : AppCompatActivity() {
                 window.applyPreComposeWindowBackground(state.themeMode, systemDarkTheme)
                 onDispose { }
             }
-            SideEffect { syncSystemBarsAndHostReadiness(darkTheme) }
+            val notificationPending = inboundRouteOwnsForeground()
+            SideEffect { syncSystemBarsAndHostReadiness(darkTheme, notificationPending) }
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
                 amoled = state.themeMode.isAmoled,
@@ -265,22 +279,22 @@ class MainActivity : AppCompatActivity() {
                         mainShellStateHolder = mainShellStateHolder,
                         warmResumeTraceToken = warmResumeTraceToken,
                         warmResumeEpoch = warmResumeEpoch,
-                        inboundProfilePayload = inboundProfilePayload,
-                        onProfilePayloadHandled = { if (inboundProfilePayload == it) inboundProfilePayload = null },
+                        inboundProfilePayload = profileLinks.payload,
+                        personalInviteAccountRef = profileLinks.receivingAccount,
+                        onProfilePayloadHandled = profileLinks::handled,
                         inboundNotificationTarget = inboundNotificationTarget,
                         inboundNotificationRequestId = inboundNotificationRequestId,
+                        routeGenerations = notificationInboundState,
                         onNotificationTargetHandled = ::handleNotificationTarget,
                         inboundShareRequest = inboundShareRequest,
                         onShareRequestHandled = ::handleShareRequest,
-                        onChatLinkResolved = { handled, target ->
-                            if (handled != null && intent?.dataString == handled) {
-                                setIntent(Intent(this@MainActivity, MainActivity::class.java))
-                            }
+                        // consumeIntent already cleared the link's intent, so only its destination is left to route.
+                        onChatLinkResolved = { _, target ->
                             if (target != null) applyInboundRouting(target, null, null, warmResumeLifecycleClass)
                         },
-                        inboundAppUpdateTap = inboundAppUpdateTap,
+                        inboundAppUpdateTap = appUpdateTaps.pending,
                         onAppUpdateTapHandled = { handled ->
-                            if (inboundAppUpdateTap == handled) inboundAppUpdateTap = 0
+                            if (appUpdateTaps.pending == handled) appUpdateTaps.pending = 0
                         },
                         onRequestAppUnlock = ::requestAppUnlock,
                     )
@@ -291,28 +305,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun firstFrameTheme(): AppThemeMode = RuntimePolicyHooks.allowThreadDiskReads(this::readPersistedThemeMode)
 
+    /** Clears the live and saved target only when the shell acknowledges the current request. */
     private fun handleNotificationTarget(
         handledTarget: NotificationTarget,
         handledRequestId: Long,
     ) {
-        if (
-            inboundNotificationHandledMatchesCurrent(
-                inboundTarget = inboundNotificationTarget,
-                inboundRequestId = inboundNotificationRequestId,
-                handledTarget = handledTarget,
-                handledRequestId = handledRequestId,
-            )
-        ) {
-            inboundNotificationTarget = null
+        if (notificationInboundState.settleNotificationTap(handledTarget, handledRequestId)) {
             foregroundConversationDismissal.onNotificationRouteHandled()
         }
     }
 
-    // NIP-55 (Amber) approval prompts route through this launcher. Registered
-    // here and attached to the app-scoped coordinator; results are fed back on
-    // the main thread. Detached in onDestroy so a background signer callback
-    // finds no launcher (and throws a typed unavailable error) rather than a
-    // stale one.
+    // NIP-55 (Amber) approval prompts route through this launcher. Registered here and attached to the app-scoped
+    // coordinator; results are fed back on the main thread. Detached in onDestroy so a background signer callback
+    // finds no launcher (and throws a typed unavailable error) rather than a stale one.
     private fun registerAmberSignerLauncher() {
         amberSignerLauncher =
             registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -322,9 +327,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Keeps the themed system splash until ordinary bootstrap hands off or an
-     * inbound share has a renderable local-first picker frame. Installed before
-     * `super.onCreate`; this predicate takes ownership once [appState] exists.
+     * Keeps the themed system splash until bootstrap hands off or an inbound share has a renderable local-first
+     * picker frame. Installed before `super.onCreate`, this predicate takes ownership once [appState] exists.
      */
     private fun holdSplashThroughBootstrap(
         splashScreen: androidx.core.splashscreen.SplashScreen,
@@ -383,9 +387,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Posting from the splash-release pre-draw callback to the next animation
-     * step guarantees that app-owned UI gets its first frame before the first
-     * WorkManager use can initialize its database on a background thread.
+     * Posting from the splash-release pre-draw callback to the next animation step guarantees that app-owned UI gets
+     * its first frame before the first WorkManager use can initialize its database on a background thread.
      */
     private fun schedulePeriodicWorkAfterFirstFrame() {
         window.decorView.postOnAnimation {
@@ -394,21 +397,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Route an inbound intent: a notification tap (our [NotificationNavigation.ACTION_OPEN]
-     * action) becomes a navigation target; a White Noise data URI becomes a
-     * profile-link payload. A dataless, non-notification intent leaves any
-     * already-queued target/link intact (see [routeInboundIntent]).
+     * Route an inbound intent: a notification tap ([NotificationNavigation.ACTION_OPEN]) becomes a navigation target;
+     * a White Noise data URI becomes a profile-link payload. A dataless, non-notification intent leaves any queued
+     * target/link intact (see [routeInboundIntent]). Save a valid running-Activity tap for process-death restoration.
      */
     private fun consumeIntent(
         intent: Intent?,
         retainPendingShareOnRecreation: Boolean = false,
         lifecycleClass: WarmResumeLifecycleClass = warmResumeLifecycleClass,
+        deliveredToRunningActivity: Boolean = false,
     ) {
-        val opensProfileChooser = notificationProfileTileRoute.accept(intent)
-        if (opensProfileChooser || AppUpdateNavigation.isUpdateTap(intent)) {
-            if (!opensProfileChooser) {
+        val signInAlertAccount = SignInAlertNavigation.accountRef(intent, notificationTapTokens)
+        val opensProfileChooser = signInAlertAccount == null && notificationProfileTileRoute.accept(intent)
+        signInAlertAccount?.let {
+            SignInAlertNavigation.open(
+                it,
+                appState,
+                pinTapGate,
+                notificationInboundState,
+                foregroundConversationDismissal,
+            )
+        }
+        if (signInAlertAccount != null || opensProfileChooser || AppUpdateNavigation.isUpdateTap(intent)) {
+            notificationInboundState.supersede()
+            if (signInAlertAccount == null && !opensProfileChooser) {
                 pinTapGate.supersede()
-                inboundAppUpdateTap += 1
+                appUpdateTaps.pending += 1
             }
             setIntent(Intent(this, MainActivity::class.java))
             return
@@ -416,59 +430,65 @@ class MainActivity : AppCompatActivity() {
         // Retained state preserves an unresolved tap across recreation; clear the launch intent to avoid replay
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
+            notificationInboundState.supersede() // The held tap is the newest route, so an older pending link yields.
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
         val pinTarget = pinTapGate.target(this, intent)
         val retainNotification = retainPendingShareOnRecreation && inboundNotificationTarget != null
         val parsedTarget =
-            if (retainNotification) {
-                null
-            } else {
-                pinTarget ?: NotificationNavigation.parse(
-                    intent,
-                    importReplyDraft = !retainPendingShareOnRecreation,
-                    isTrustedTargetSignature = notificationTapTokens::isValidTarget,
-                ) { notificationKey, tapToken ->
-                    notificationTapTokens.isValid(notificationKey, tapToken)
-                }
-            }
-        val parsedShare =
-            if (retainPendingShareOnRecreation && inboundShareRequest != null) {
-                null
-            } else {
-                parseShareRequest(intent)
-            }
-        val profileData = intent?.dataString.takeUnless { retainNotification }
-        pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData)
-        applyInboundRouting(parsedTarget, parsedShare, profileData, lifecycleClass)
-        if (parsedTarget != null || parsedShare != null) {
-            // Notification taps and share intents are one-shot navigation requests.
-            // Replace the stored intent after parsing so activity recreation cannot
-            // replay the same target after the UI has already consumed it.
+            parseNotificationTarget(
+                intent,
+                retainPendingShareOnRecreation,
+                retainNotification,
+                pinTarget,
+                notificationTapTokens,
+            )
+        val retainedShare = retainPendingShareOnRecreation && inboundShareRequest != null
+        val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
+        val profileData =
+            ProfileIntentData(
+                intent?.dataString.takeUnless { retainNotification },
+                retainPendingShareOnRecreation,
+                notificationInboundState.pendingLink,
+            )
+        pinTapGate.supersedeForRoute(parsedTarget != null, parsedShare != null, profileData.payload)
+        val rememberTap = deliveredToRunningActivity && intent?.action == NotificationNavigation.ACTION_OPEN
+        applyInboundRouting(parsedTarget, parsedShare, profileData.payload, lifecycleClass, rememberTap)
+        if (profileData.isOneShot(parsedTarget != null, parsedShare != null)) {
             setIntent(Intent(this, MainActivity::class.java))
         }
     }
 
-    // Merges a parsed inbound route into the pending routes; a notification target also starts its route trace. A chat
-    // link (#3658) opens through here as a notification target, sharing account switching, app lock and cold/warm
-    // handling; its stored intent is replaced first so activity recreation cannot resolve the link again.
+    /** Admits a parsed route and starts its trace. Chat links share notification routing and account handling. */
     private fun applyInboundRouting(
         target: NotificationTarget?,
         share: ShareRequest?,
         data: String?,
         lifecycleClass: WarmResumeLifecycleClass,
+        rememberPendingTap: Boolean = false,
     ) {
         // Revoke before ON_RESUME: Compose can still show the old chat when this route arrives.
-        if (target != null || share != null || data != null) appState.conversationDictation.clearMicrophoneRecovery()
-        val routing = notificationInboundState.route(target, share, data, inboundProfilePayload, inboundShareRequest)
+        val hasNewRoute = target != null || share != null || data != null
+        if (hasNewRoute) appState.conversationDictation.clearMicrophoneRecovery()
+        val routing = notificationInboundState.route(target, share, data, profileLinks.payload, inboundShareRequest)
+        foregroundConversationDismissal.onInboundRoute(hasNotificationTarget = target != null, data = data)
         if (target != null) {
-            foregroundConversationDismissal.onNotificationRouteObserved()
+            if (rememberPendingTap) notificationInboundState.rememberPendingNotificationTap(target)
+            appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
-        inboundProfilePayload = routing.profilePayload
+        if (hasNewRoute) profileLinks.replace(routing.profilePayload, appState.activeAccountRef)
         inboundShareRequest = routing.shareRequest
     }
+
+    /** Whether a pending notification tap, sign-in alert, chat link or its chooser owns this foreground (#4186). */
+    private fun inboundRouteOwnsForeground(): Boolean =
+        inboundIntentOwnsForeground(
+            inboundNotificationTarget != null || appState.signInAlerts.devicesRequest != null,
+            profileLinks.payload,
+            readsHeld = appState.suppression.readsHeld,
+        )
 
     /** Acknowledges the Activity-delivered intent without clearing a promoted picker route. */
     private fun handleShareRequest(handled: ShareRequest) {
@@ -487,13 +507,9 @@ class MainActivity : AppCompatActivity() {
             foregroundHostReady.replace(
                 appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY),
             )
-            // A stopped Activity receives onStart before onNewIntent when a
-            // notification brings its existing task forward. Defer the
-            // retained-conversation dismissal until onResume has observed
-            // whether this foreground entry is actually routing elsewhere.
-            foregroundConversationDismissal.onStart(
-                hasPendingNotificationRoute = inboundNotificationTarget != null,
-            )
+            // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
+            // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
+            foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
             appState.setAppInForeground(
                 foreground = true,
                 dismissRetainedVisibleConversation = false,
@@ -552,6 +568,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    /** Routes new launches delivered to this running Activity and retains pending notification destinations. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (
@@ -567,15 +584,15 @@ class MainActivity : AppCompatActivity() {
         consumeIntent(
             intent,
             lifecycleClass = notificationTapLifecycle(warmResumeLifecycleClass, deliveredToRunningActivity = true),
+            deliveredToRunningActivity = true,
         )
     }
 
     private fun requestAppUnlock() {
         if (!::appState.isInitialized || !appState.appLock.screenVisible) return
         val sessionId = appState.appLock.sessions.activeSessionId
-        // A replacement Activity constructs BiometricPrompt early so AndroidX
-        // reconnects this callback to its retained prompt. Never call
-        // authenticate() a second time for that same logical session.
+        // A replacement Activity constructs BiometricPrompt early so AndroidX reconnects this callback to its retained
+        // prompt. Never call authenticate() a second time for that same logical session.
         val alreadyAttached =
             sessionId != null &&
                 attachedAppUnlockSessionId == sessionId &&
@@ -598,9 +615,8 @@ class MainActivity : AppCompatActivity() {
         attachedAppUnlockHostId = appUnlockHostId
         appUnlockPromptHostState.sessionId = sessionId
         appUnlockPromptHostState.expectedCipher = null
-        // Bind this callback instance to this exact logical session and host.
-        // AndroidX may rebind its retained prompt to a replacement Activity,
-        // so AppState remains the authority for accepting terminal callbacks.
+        // Bind this callback instance to this exact logical session and host. AndroidX may rebind its retained prompt
+        // to a replacement Activity, so AppState remains the authority for accepting terminal callbacks.
         appUnlockPrompt = createAppUnlockPrompt(sessionId = sessionId, hostId = appUnlockHostId)
         val promptInfo =
             BiometricPrompt.PromptInfo
@@ -753,7 +769,7 @@ class MainActivity : AppCompatActivity() {
                         )
                     ) {
                         appUnlockPromptHostState.clear()
-                        appState.appLock.markUnlockFailed(appLockAuthErrorMessage(errorCode, errString))
+                        appState.appLock.markUnlockFailed(appLockAuthErrorMessage(errorCode))
                         attachedAppUnlockSessionId = null
                         attachedAppUnlockHostId = null
                         traceAppUnlock(sessionId, "prompt-terminated")
@@ -775,36 +791,6 @@ class MainActivity : AppCompatActivity() {
                 "lifecycle_class=${warmResumeLifecycleClass.name.lowercase()}",
         )
     }
-
-    private fun foregroundReturnExpiryElapsedRealtime(
-        nowElapsedRealtime: Long,
-        hostResumed: Boolean,
-    ): Long? {
-        if (hostResumed) return null
-        return nowElapsedRealtime.coerceAtMost(Long.MAX_VALUE - APP_UNLOCK_FOREGROUND_HANDOFF_MILLIS) +
-            APP_UNLOCK_FOREGROUND_HANDOFF_MILLIS
-    }
-
-    private fun appLockAuthErrorMessage(
-        errorCode: Int,
-        @Suppress("UNUSED_PARAMETER") errString: CharSequence,
-    ): AppText =
-        when (errorCode) {
-            BiometricPrompt.ERROR_CANCELED,
-            BiometricPrompt.ERROR_USER_CANCELED,
-            BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-            -> AppText.Resource(R.string.app_lock_auth_cancelled)
-            BiometricPrompt.ERROR_LOCKOUT,
-            BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
-            -> AppText.Resource(R.string.app_lock_auth_locked)
-            BiometricPrompt.ERROR_TIMEOUT -> AppText.Resource(R.string.app_lock_auth_timed_out)
-            BiometricPrompt.ERROR_HW_NOT_PRESENT,
-            BiometricPrompt.ERROR_HW_UNAVAILABLE,
-            BiometricPrompt.ERROR_NO_BIOMETRICS,
-            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
-            -> AppText.Resource(R.string.app_lock_auth_unavailable)
-            else -> AppText.Resource(R.string.app_lock_auth_failed)
-        }
 
     private fun retainAppLockBackgroundSecureFlagIfNeeded() {
         if (!::appState.isInitialized || !appState.appLock.shouldSecureWindowWhileBackgrounded()) return
@@ -840,35 +826,12 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-internal const val MAX_RETAINED_SYSTEM_SPLASH_MILLIS = 300L
-
-/**
- * The platform splash is deliberately brief for ordinary startup. An unresolved
- * inbound share instead remains protected until its picker request and local
- * recipient projection can own the first app-rendered frame. App lock,
- * onboarding, and failure phases still release to their explicit gate surface.
- */
-internal fun shouldRetainSystemSplash(
-    phase: AppPhase,
-    elapsedMs: Long,
-    firstUsefulFrameReady: Boolean = true,
-    pendingShareFirstFrameReady: Boolean? = null,
-): Boolean =
-    when {
-        pendingShareFirstFrameReady != null && phase == AppPhase.Bootstrapping -> true
-        pendingShareFirstFrameReady != null && phase == AppPhase.Ready -> !pendingShareFirstFrameReady
-        else ->
-            elapsedMs < MAX_RETAINED_SYSTEM_SPLASH_MILLIS &&
-                (phase == AppPhase.Bootstrapping || (phase == AppPhase.Ready && !firstUsefulFrameReady))
-    }
-
 private val Configuration.isNightModeActive: Boolean
     get() = (uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
 internal const val BENCHMARK_RECREATE_ACTIVITY_EXTRA =
     "dev.ipf.whitenoise.android.extra.BENCHMARK_RECREATE_ACTIVITY"
 private val appUnlockHostIds = AtomicLong()
-private const val APP_UNLOCK_FOREGROUND_HANDOFF_MILLIS = 5_000L
 
 internal class AppUnlockPromptHostState : ViewModel() {
     var sessionId: Long? = null

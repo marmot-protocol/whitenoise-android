@@ -13,7 +13,7 @@ internal const val OFFLINE_TRANSLATOR_PACKAGE = "dev.davidv.translator"
 internal const val OFFLINE_TRANSLATOR_ACTION = "dev.davidv.translator.ITranslationService"
 internal const val OFFLINE_TRANSLATOR_SIGNER = "2b3806e745d809018a51be58d0635ffc74cc9733439407ab1ed0424a4db3e1fb"
 
-/** [engineVersion] is the reviewed release name that selects the bundled language catalog for requests. */
+/** [engineVersion] determines which known language directions are available to requests. */
 internal data class VerifiedTranslationService(
     val component: ComponentName,
     val identity: TranslationEngineIdentity,
@@ -57,13 +57,13 @@ private fun installedTranslatorPackage(manager: PackageManager): PackageInfo =
         throw TranslationException(TranslationFailure.MISSING_ENGINE)
     }
 
-/** Only the pinned publisher signer and a release whose catalog and Binder contract were reviewed pass. */
+/** Require the pinned publisher signer and the minimum compatible release. */
 private fun validateTranslatorPackage(info: PackageInfo) {
     val signers = info.signingInfo?.apkContentsSigners.orEmpty()
     if (signers.size != 1 || certificateHash(signers.single().toByteArray()) != OFFLINE_TRANSLATOR_SIGNER) {
         throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
     }
-    if (info.versionName !in OfflineTranslatorLanguageCatalog.engineVersions) {
+    if (OfflineTranslatorVersion.parseSupported(info.versionName) == null) {
         throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
 }

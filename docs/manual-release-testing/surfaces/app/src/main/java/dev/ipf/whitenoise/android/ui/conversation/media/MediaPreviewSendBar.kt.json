@@ -73,7 +73,7 @@
       {
         "surface": "Stable native-popup render target",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewSendBar.kt",
-        "anchor": "stableRenderTarget = true",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "SCR-001"
         ]
@@ -83,7 +83,7 @@
       {
         "surface": "Scroll boundaries: MediaPreviewSendBar",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreviewSendBar.kt",
-        "anchor": ".scrollEdgeFade(",
+        "anchor": "WhiteNoiseDropdownMenu(",
         "test_ids": [
           "SCR-001",
           "SCR-002",

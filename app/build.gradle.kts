@@ -383,8 +383,8 @@ android {
         applicationId = "dev.ipf.whitenoise.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 27
-        versionName = "2026.11.17"
+        versionCode = 28
+        versionName = "2026.12.2"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
 
@@ -782,6 +782,13 @@ android {
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
             isUniversalApk = true
+        }
+    }
+    bundle {
+        language {
+            // Play installs only the device's system languages from a split
+            // bundle, so a locale picked in the app would have no resources.
+            enableSplit = false
         }
     }
 }
@@ -1252,6 +1259,8 @@ dependencies {
     implementation(libs.osmdroid.android)
     implementation(libs.androidsvg)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)

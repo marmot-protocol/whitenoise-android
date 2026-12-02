@@ -27,6 +27,23 @@ class UiBypassRatchetTest {
         assertTrue(report(failures), failures.isEmpty())
     }
 
+    /** Keep the audited layouts on the 4 dp grid while allowing the small stroke and detail sizes. */
+    @Test
+    fun auditedSpacingHotspotsStayOnGrid() {
+        val ui = appModuleFile("src/main/java/dev/ipf/whitenoise/android/ui")
+        val failures =
+            GRID_AUDITED_FILES.flatMap { path ->
+                val code = stripComments(ui.resolve(path).readText())
+                DP_LITERAL
+                    .findAll(code)
+                    .mapNotNull { match ->
+                        val size = match.groupValues[1].toDouble()
+                        if (size in SUB_GRID_SIZES || size % 4 == 0.0) null else "$path: ${match.value}"
+                    }.toList()
+            }
+        assertTrue("Use shared spacing or size tokens:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
     private fun report(failures: List<String>): String =
         failures.joinToString("\n", prefix = "$HEADER\n") { "- $it" } +
             "\nThe baseline (app/src/test/resources/ui-bypass/baseline.txt) may only shrink. Replace the " +
@@ -81,6 +98,16 @@ class UiBypassRatchetTest {
         source.replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("""(?m)^\s*//.*$"""), "")
 
     private companion object {
+        val GRID_AUDITED_FILES =
+            listOf(
+                "MarkdownRenderer.kt",
+                "conversation/composer/VoiceRecordingStrip.kt",
+                "conversation/media/FileBubbleContent.kt",
+                "group/DisappearingTimerSheet.kt",
+            )
+        val DP_LITERAL = Regex("""(?<![\w.])(\d+(?:\.\d+)?)\.dp\b""")
+        val SUB_GRID_SIZES = setOf(0.0, 1.0, 2.0)
+
         const val HEADER = "UI bypass ratchet (docs/code-structure.md): raw primitives bypass shared components."
     }
 }
@@ -100,6 +127,13 @@ internal enum class UiBypassRule(
         """\bModalBottomSheet\(""",
         "Use the shared sheet in ui/common/WhiteNoiseSheets.kt.",
         setOf("${UI_COMMON}WhiteNoiseSheets.kt"),
+    ),
+    DIALOG(
+        "Dialog(",
+        """(?<![A-Za-z])Dialog\(""",
+        "Use WhiteNoiseAlertDialog or ConfirmDialog for an alert, or PlaybackDialog for a full-screen task " +
+            "(docs/ui-patterns.md, other interaction types).",
+        setOf("/android/ui/conversation/PlaybackDialog.kt"),
     ),
     TOP_BAR(
         "TopAppBar(",
@@ -139,6 +173,17 @@ internal enum class UiBypassRule(
         "Color(0x",
         """\bColor\(0x""",
         "Use a MaterialTheme.colorScheme role or MaterialTheme.statusColors; new palette values go in ui/theme.",
+    ),
+    MENU(
+        "AnimatedDropdownMenu( / DropdownMenu(",
+        """\b(?:AnimatedDropdownMenu|DropdownMenu)\(""",
+        "Use WhiteNoiseDropdownMenu for toolbar and row menus, or WhiteNoiseAnchoredMenu for a held row " +
+            "(docs/ui-patterns.md, item menus and toolbar menus).",
+        setOf(
+            "${UI_COMMON}WhiteNoiseMenus.kt",
+            "/android/ui/design/AnimatedDropdownMenu.kt",
+            "/android/ui/design/AppMenus.kt",
+        ),
     ),
     FONT_SIZE(
         "fontSize =",

@@ -94,6 +94,30 @@
         }
       ]
     },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthStatus.kt": {
+      "controls": [
+        {
+          "declaration": "\"check\"",
+          "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+        },
+        {
+          "declaration": "\"connection\"",
+          "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+        },
+        {
+          "declaration": "\"delivery\"",
+          "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt": {
+      "controls": [
+        {
+          "declaration": "\"repair.${warning.kind.name}\"",
+          "excluded": "Per-relay status and state-dependent relay health action; live status excluded, relay management stays indexed."
+        }
+      ]
+    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt": {
       "controls": [
         {
@@ -259,6 +283,10 @@
         {
           "declaration": "\"incognito_keyboard\"",
           "represented_by": "DevicePrivacy.incognito_keyboard"
+        },
+        {
+          "declaration": "\"wipe_when_unlinked\"",
+          "represented_by": "Privacy.wipe_when_unlinked"
         },
         {
           "declaration": "\"screen_security\"",
@@ -477,6 +505,10 @@
           "represented_by": "Gestures.pull_unread"
         },
         {
+          "declaration": "\"flip_to_show_qr\"",
+          "represented_by": "Gestures.flip_to_show_qr"
+        },
+        {
           "declaration": "\"reset\"",
           "represented_by": "Gestures.reset"
         },
@@ -533,6 +565,10 @@
         {
           "declaration": "\"public_key\"",
           "represented_by": "AiAgents.public_key"
+        },
+        {
+          "declaration": "\"review_agent_key\"",
+          "represented_by": "AiAgents.review_agent_key"
         },
         {
           "declaration": "connector.id",
@@ -1021,6 +1057,35 @@
     },
     "VoiceNotes": {
       "catalog_id": "home.VoiceNotes"
+    },
+    "Licenses": {
+      "catalog_id": "About.licenses"
+    },
+    "LicenseNotice": {
+      "owner": "One bundled notice, an entity page reached from the Licenses list",
+      "catalog_id": "About.licenses"
+    },
+    "LinkedDevices": {
+      "catalog_id": "Account.linked_devices"
+    },
+    "NotificationProfiles": {
+      "catalog_id": "Notifications.profiles"
+    },
+    "RelayDetails": {
+      "owner": "One relay, an entity page reached from the Relays list",
+      "catalog_id": "home.Relays"
+    },
+    "StoredAttachments": {
+      "owner": "One chat's or the largest attachments, an entity page reached from Manage storage",
+      "catalog_id": "Data.manage_storage"
+    },
+    "EmojiSetPreview": {
+      "owner": "One emoji set, an entity page reached from the Emoji sets browser",
+      "catalog_id": "CustomEmoji.emoji_sets"
+    },
+    "AgentKeyReview": {
+      "owner": "The agent key check, a page reached from the AI Agents Review agent key row",
+      "catalog_id": "AiAgents.review_agent_key"
     }
   },
   "exclusions": {

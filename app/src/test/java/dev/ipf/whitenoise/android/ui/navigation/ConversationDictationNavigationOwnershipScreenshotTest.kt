@@ -462,7 +462,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
                     val capsule = composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).fetchSemanticsNode().boundsInRoot
                     val pen =
                         if (fixture.route.selectedChatId == null) {
-                            composeRule.onNodeWithContentDescription("New Message").fetchSemanticsNode().boundsInRoot
+                            composeRule.onNodeWithContentDescription("New message").fetchSemanticsNode().boundsInRoot
                         } else {
                             null
                         }
@@ -502,7 +502,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
             firstNavigationFrame { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
             captureChapter("cycle_${cycle}_03_departure", 32)
             val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
-            val pen = composeRule.onNodeWithContentDescription("New Message").fetchSemanticsNode().boundsInRoot
+            val pen = composeRule.onNodeWithContentDescription("New message").fetchSemanticsNode().boundsInRoot
             val capsule = composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).fetchSemanticsNode().boundsInRoot
             assertEquals(0, observedImeBottom)
             assertEquals("Pen retains compact action height", 48f, pen.height, 0.5f)

@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
-/** Exercises Read More on the real route in history and at the newest edge. */
+/** Exercises Read more on the real route in history and at the newest edge. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -114,7 +114,7 @@ class ConversationInlineReadMoreScreenshotTest {
     fun smallExpansionAtNaturalTailKeepsFollowingNewest() {
         val conversation = createConversation(longMessageAtTail = true)
         val evidence = SendRouteEvidence()
-        // Keep the caret visible: its blink phase is unrelated to Read More geometry.
+        // Keep the caret visible: its blink phase is unrelated to Read more geometry.
         composeRule.mountSendRouteConversation(conversation, evidence, liveTail = true, cursorBlinkEnabled = false)
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) {
@@ -135,7 +135,7 @@ class ConversationInlineReadMoreScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_read_more_at_tail.png")
     }
 
-    /** Finds the interactive Read More footer, excluding the zero-size measurement copy. */
+    /** Finds the interactive Read more footer, excluding the zero-size measurement copy. */
     private fun visibleReadMoreButton(context: Context) =
         composeRule.onNode(
             hasText(context.getString(R.string.message_read_more)) and

@@ -7,9 +7,8 @@ import dev.davidv.translator.TranslationError
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Catalog initialization stays on the verified binding and within the caller's overall deadline. Before
- * either submission, the pair must be one that [engineVersion]'s own bundled catalog lists, because the
- * engine replaces an unresolved code with its default instead of failing.
+ * Check the selected direction against the known catalog for [engineVersion] before sending text. The
+ * legacy readiness probe stays on the verified binding and shares the request's deadline.
  */
 @Suppress("LongParameterList") // The engine version travels with the request it gates, not with the binding.
 internal suspend fun translateOnBoundTranslator(
@@ -23,16 +22,8 @@ internal suspend fun translateOnBoundTranslator(
     OfflineTranslatorLanguageCatalog.requestFailure(engineVersion, source, target)?.let { failure ->
         throw TranslationException(failure)
     }
-    val ready = CompletableDeferred<String>()
-    try {
-        prepareSubmission(ready)
-        // 0.8.3–0.8.5 resolve language codes before waiting for their catalog. An empty
-        // request's callback runs after that wait. Discard it, then resolve the actual
-        // requested pair on this still-bound service. No message text reaches the probe.
-        runTranslatorBinderCall { service.translate("", "", "", catalogReadyCallback(ready)) }
-        ready.await()
-    } finally {
-        ready.cancel()
+    if (OfflineTranslatorLanguageCatalog.needsCatalogProbe(engineVersion)) {
+        awaitLegacyCatalog(service, prepareSubmission)
     }
     val result = CompletableDeferred<String>()
     try {
@@ -41,6 +32,23 @@ internal suspend fun translateOnBoundTranslator(
         return result.await()
     } finally {
         result.cancel()
+    }
+}
+
+/** Wait for the legacy service to finish loading its catalog before submitting message text. */
+private suspend fun awaitLegacyCatalog(
+    service: ITranslationService,
+    prepareSubmission: suspend (CompletableDeferred<String>) -> Unit,
+) {
+    val ready = CompletableDeferred<String>()
+    try {
+        prepareSubmission(ready)
+        // Legacy services resolve language codes before waiting for their catalog. Wait for
+        // the empty request's callback before sending message text on the same binding.
+        runTranslatorBinderCall { service.translate("", "", "", catalogReadyCallback(ready)) }
+        ready.await()
+    } finally {
+        ready.cancel()
     }
 }
 

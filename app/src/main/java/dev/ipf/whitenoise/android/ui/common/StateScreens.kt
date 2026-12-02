@@ -26,11 +26,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal enum class LoadFailurePlacement {
     None,
@@ -82,7 +83,10 @@ internal fun WarmResumeUsefulSurface(content: @Composable () -> Unit) {
     }
 }
 
-/** Keeps supplemental status or a dismissible partial outcome visible in the notice region. */
+/**
+ * Keeps supplemental status or a dismissible partial outcome visible in the notice region, on the shared spacing and
+ * notice icon tokens.
+ */
 @Composable
 internal fun InlineConfirmationNotice(
     notice: TransientNotice,
@@ -96,16 +100,20 @@ internal fun InlineConfirmationNotice(
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier =
+                Modifier.fillMaxWidth().padding(
+                    horizontal = WhiteNoiseSpacing.CompactScreenMargin,
+                    vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
             Icon(
                 painterResource(
                     if (notice.kind == TransientNoticeKind.Partial) R.drawable.ic_warning else R.drawable.ic_info,
                 ),
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(WhiteNoiseSizes.NoticeIcon),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(notice.title.resolve(context), style = MaterialTheme.typography.bodyMedium)

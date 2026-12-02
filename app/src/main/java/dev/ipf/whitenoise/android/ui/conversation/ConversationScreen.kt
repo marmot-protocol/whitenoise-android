@@ -80,9 +80,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.audio.VoicePlaybackController
-import dev.ipf.whitenoise.android.core.ChatListMessageSearch
-import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
@@ -94,9 +91,6 @@ import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.BlockOutcome
-import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingEvent
-import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingState
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -109,45 +103,33 @@ import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
-import dev.ipf.whitenoise.android.state.chatCreateOpenConversationTimingStage
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
-import dev.ipf.whitenoise.android.state.dmPeerAccount
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.headerShortcutPreferences
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
-import dev.ipf.whitenoise.android.state.isUserBlocked
 import dev.ipf.whitenoise.android.state.loadTeamReporting
-import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
-import dev.ipf.whitenoise.android.state.markComposerReadyForPresentationTiming
 import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
 import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.reduceChatCreateOpenConversationTiming
 import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
-import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.state.snapshotReply
-import dev.ipf.whitenoise.android.state.tracedPagingSection
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.transcriptRosterError
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
-import dev.ipf.whitenoise.android.state.unreadReceivedMentionIds
-import dev.ipf.whitenoise.android.state.voicePlaybackSource
-import dev.ipf.whitenoise.android.ui.MentionDetectionCache
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import dev.ipf.whitenoise.android.ui.chats.ChatListSearchFilterAction
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterControlsRow
@@ -155,11 +137,9 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterPicker
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
-import dev.ipf.whitenoise.android.ui.chats.messageSearchConstraintsFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
 import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchByMe
-import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchLookup
 import dev.ipf.whitenoise.android.ui.chats.toggleGlobalSearchByMe
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -172,6 +152,9 @@ import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
+import dev.ipf.whitenoise.android.ui.conversation.agent.LocalAgentRequestProgress
+import dev.ipf.whitenoise.android.ui.conversation.agent.LocalOpenAgentThread
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerDraftOwnerKey
 import dev.ipf.whitenoise.android.ui.conversation.composer.conversationDictationDraftWriter
@@ -192,7 +175,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
-import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.presentAttachmentSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
@@ -204,7 +186,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedRes
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
 import dev.ipf.whitenoise.android.ui.conversation.media.saveMessageMediaAttachments
-import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
@@ -236,7 +217,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.formatUserShareText
 import dev.ipf.whitenoise.android.ui.conversation.share.locationGrantAllowsSharing
 import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
-import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.MuteDurationHost
 import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
@@ -249,7 +229,6 @@ import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.ComposerSettingsScreen
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
-import dev.ipf.whitenoise.android.ui.settings.blockOutcomeMessage
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import kotlinx.coroutines.CancellationException
@@ -260,16 +239,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-
-/** Captures only the bounded state needed to decide whether startup backfill can progress. */
-private fun ConversationController.initialTimelineBackfillSnapshot() =
-    ConversationInitialTimelineBackfillSnapshot(
-        hasRenderableRows = timeline.any { !MessageProjector.isEdit(it.record) },
-        hasMoreBefore = hasMoreBefore,
-        loadInFlight = isLoading || isLoadingPage,
-        hasLoadFailure = error != null,
-        rawWindowMessageIds = timeline.map { it.id },
-    )
 
 private val InitialTimelineBackfillNoProgressError =
     ErrorPresentation(
@@ -376,9 +345,8 @@ internal fun ConversationScreen(
     // False when the chat list is alongside the conversation, where system Back must not close the visible
     // conversation. Its own inner Back steps and the header arrow still apply (#3685).
     systemBackClosesConversation: Boolean = true,
-    // When opened from a chat-list message-body search hit (issue #290), the
-    // matched message id to scroll to and briefly highlight once the timeline
-    // has paged it in. Null for every normal open path.
+    // When opened from a chat-list message-body search hit (issue #290), the matched message id to scroll to and
+    // briefly highlight once the timeline has paged it in. Null for every normal open path.
     focusMessageId: String? = null,
     // True only when focusMessageId came from a search result, which lands with the search rules (#1945).
     focusFromSearch: Boolean = false,
@@ -489,21 +457,12 @@ internal fun ConversationScreen(
     val entryUnreadCount = entryUnreadSnapshot.count
     val entryFirstUnreadMessageId = entryUnreadSnapshot.firstUnreadMessageId
 
-    /** Forwards the notification read-through cursor once the entry unread projection is captured. */
-    @Composable
-    fun notificationReadThroughEffect() {
-        LaunchedEffect(
-            entryUnreadSessionIdentity,
-            notificationReadThroughMessageId,
-            entryUnreadSnapshot.projectionCaptured,
-        ) {
-            val messageId = notificationReadThroughMessageId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-            if (entryUnreadSnapshot.projectionCaptured) {
-                onNotificationUnreadBoundaryCaptured(messageId)
-            }
-        }
-    }
-    notificationReadThroughEffect()
+    ConversationNotificationReadThroughEffect(
+        entrySessionIdentity = entryUnreadSessionIdentity,
+        readThroughMessageId = notificationReadThroughMessageId,
+        projectionCaptured = entryUnreadSnapshot.projectionCaptured,
+        onUnreadBoundaryCaptured = onNotificationUnreadBoundaryCaptured,
+    )
     val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex)
     // Keyed on the controller as well as chat.id so the same shared group under
     // another account cannot inherit this account's details route.
@@ -590,6 +549,8 @@ internal fun ConversationScreen(
         remember(controller, listState) {
             ConversationPostInitialReanchorGate()
         }
+    val viewportRestorationOwner =
+        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
     val bottomChromeHeightObserver =
         remember(chat.id) {
             ConversationBottomChromeHeightObserver()
@@ -600,14 +561,13 @@ internal fun ConversationScreen(
                 initialRoutePresentationFrozen = routeTransitionInProgress,
             )
         }
-    var measuredBottomChromeHeightPx by bottomInsetState.measuredBottomChromeHeightPx
     var bottomInputRevision by bottomInsetState.bottomInputRevision
     var routePresentationFrozen by bottomInsetState.routePresentationFrozen
     val translator =
         dev.ipf.whitenoise.android.translation.rememberConversationTranslation(
             appState,
             conversationAccountRef,
-            controller.group.groupIdHex,
+            controller,
             translationPreferences,
             routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
         )
@@ -672,14 +632,15 @@ internal fun ConversationScreen(
         remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) {
             mutableStateOf<BatchDeleteRetryState?>(null)
         }
-    // Edits mutate their original message and must not occupy a lazy-list slot.
+    // Edits and background agent activity do not occupy lazy-list slots.
     // Keep every reveal and scroll decision on the same filtered projection.
     val timelinePublication = controller.timeline
+    val agentActivity = rememberConversationAgentActivity(controller)
     val renderedTimeline =
         ConversationTranscriptDrawProbe.rowsForComposition(
             controller,
             remember(timelinePublication) {
-                timelinePublication.filterNot { MessageProjector.isEdit(it.record) }
+                timelinePublication.filter(::conversationTimelineRowVisible)
             },
         )
     DisposableEffect(controller) {
@@ -733,8 +694,6 @@ internal fun ConversationScreen(
         }
     var acceptedSendRevealedTranscript by
         remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
-    val transcriptPresentationCommitted =
-        transcriptVisibilityCommitted || acceptedSendRevealedTranscript
     // A completed empty page has no row to anchor. Commit that presentation
     // directly, but keep every loading, error, ownership, and roster gate.
     val authoritativeEmptyPresentationReady =
@@ -753,13 +712,15 @@ internal fun ConversationScreen(
                     !controller.group.pendingConfirmation,
             inviteAcceptanceResolutionPending = controller.inviteAcceptanceResolutionPending,
         )
-    val transcriptReadyToReveal =
+    val transcriptRevealReady = {
         conversationTranscriptReadyToReveal(
             initialPresentationCommitted =
-                transcriptPresentationCommitted || authoritativeEmptyPresentationReady,
+                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
             notificationOpenRequestId = notificationOpenRequestId,
             transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
         )
+    }
+    val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
     SideEffect {
@@ -957,7 +918,7 @@ internal fun ConversationScreen(
 
     /** Captures the logical first visible message against the latest filtered timeline. */
     fun currentScrollAnchor(): ConversationScrollAnchor {
-        val liveRenderedTimeline = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+        val liveRenderedTimeline = controller.timeline.filter(::conversationTimelineRowVisible)
         return conversationScrollAnchor(
             listState = listState,
             timelineViewport = timelineViewport,
@@ -1060,7 +1021,7 @@ internal fun ConversationScreen(
         reconciled.forEach { (messageId, selection) ->
             if (selectedMessages[messageId] != selection) selectedMessages[messageId] = selection
         }
-        controller.acknowledgeTimelineRemovals(pendingTimelineRemovals)
+        translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
         if (selectedMessages.isEmpty()) {
             batchForwardSnapshot = null
             showBatchDeleteConfirm = false
@@ -1074,78 +1035,16 @@ internal fun ConversationScreen(
             batchDeleteRetryState = null
         }
     }
-    val dmPeerAccount = controller.dmPeerAccount
-    val blockMirror = appState.runtimeMirrors.blocks
-    var dmBlocked by
-        remember(controller, conversationAccountRef, dmPeerAccount, appState.runtimeGeneration) {
-            mutableStateOf(blockedDmFromMirror(controller, blockMirror))
-        }
-    var blockedDmUnblockInFlight by
-        remember(controller, conversationAccountRef, dmPeerAccount, appState.runtimeGeneration) {
-            mutableStateOf(false)
-        }
-
-    /** Reloads whether the direct-message peer is blocked for the current account and runtime. */
-    @Composable
-    fun dmBlockStateEffect() {
-        LaunchedEffect(
+    val composerPresentation =
+        rememberConversationComposerPresentation(
+            appState,
             controller,
             conversationAccountRef,
-            dmPeerAccount,
-            appState.runtimeGeneration,
-            blockMirror.revision,
-            blockMirror.available,
-        ) {
-            dmBlocked =
-                if (conversationAccountRef != null && dmPeerAccount != null) {
-                    appState.isUserBlocked(conversationAccountRef, dmPeerAccount)
-                } else {
-                    null
-                }
-        }
-    }
-    dmBlockStateEffect()
-    val composerGate =
-        blockedDmComposerGate(
-            membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),
-            directPeerAccount = dmPeerAccount,
-            blocked = dmBlocked,
+            notificationOpenRequestId,
         )
-
-    /** Commits an unblock for the current account and peer, ignoring a later route's result. */
-    fun unblockBlockedDm() {
-        val account = conversationAccountRef
-        val peer = dmPeerAccount
-        val canUnblock = !blockedDmUnblockInFlight && composerGate == ComposerGate.BLOCKED
-        if (account != null && peer != null && canUnblock) {
-            val runtimeGeneration = appState.runtimeGeneration
-            blockedDmUnblockInFlight = true
-            appState.launchMutation {
-                try {
-                    val outcome = appState.setUserBlocked(account, peer, blocked = false)
-                    if (
-                        controller.boundAccountRef == account &&
-                        controller.dmPeerAccount == peer &&
-                        appState.runtimeGeneration == runtimeGeneration
-                    ) {
-                        if (outcome == BlockOutcome.Confirmed) {
-                            dmBlocked = false
-                        } else {
-                            blockOutcomeMessage(outcome)?.let(appState::present)
-                        }
-                    }
-                } finally {
-                    if (
-                        controller.boundAccountRef == account &&
-                        controller.dmPeerAccount == peer &&
-                        appState.runtimeGeneration == runtimeGeneration
-                    ) {
-                        blockedDmUnblockInFlight = false
-                    }
-                }
-            }
-        }
-    }
+    val composerGate = composerPresentation.gate
+    val blockedDmUnblockInFlight by composerPresentation.unblockInFlight
+    val unblockBlockedDm = composerPresentation.unblock
 
     fun canWave(): Boolean =
         controller.canSendMessages &&
@@ -1179,7 +1078,7 @@ internal fun ConversationScreen(
 
     /** Resolves a saved logical anchor after current header and error rows. */
     fun resolveScrollAnchorIndex(anchor: ConversationScrollAnchor): Int? {
-        val liveRenderedTimeline = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+        val liveRenderedTimeline = controller.timeline.filter(::conversationTimelineRowVisible)
         val timelineIndex =
             anchor.messageId
                 ?.takeIf { it.isNotBlank() }
@@ -1198,7 +1097,7 @@ internal fun ConversationScreen(
 
     /** Reads near-bottom from the live rows, so a settle never sees stale derived state. */
     fun liveNearBottom(): Boolean {
-        val liveRenderedSize = controller.timeline.count { !MessageProjector.isEdit(it.record) }
+        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
         return isNearBottom(
             listState = listState,
             timelineViewport = timelineViewport,
@@ -1209,10 +1108,10 @@ internal fun ConversationScreen(
 
     /** The reader moved the transcript: cancel navigation and take over reading intent and older paging. */
     fun onReaderScrollStarted() {
-        navigationState.targetNavigation.cancel()
+        navigationState.cancelForReaderScroll()
         navigationState.targetHighlight.clear()
         readAloudFollow.suspendForDirectDrag()
-        scrollCoordinator.onUserGestureStarted(currentScrollAnchor())
+        viewportRestorationOwner.onReaderGestureStarted(currentScrollAnchor())
         controller.onOlderPagingGestureStarted()
     }
 
@@ -1220,45 +1119,17 @@ internal fun ConversationScreen(
         scrollCoordinator.onUserGestureSettled(currentScrollAnchor(), liveNearBottom())
     }
 
-    /**
-     * Lets reader movement, never programmatic movement, cancel navigation and update reading intent.
-     *
-     * Touch drags report themselves through drag interactions. Every other scroll run, from a screen reader,
-     * keyboard or mouse wheel, is the reader's too unless a coordinator command, the read-aloud hold or
-     * drag-selection edge scrolling started it (#3603).
-     */
-    @Composable
-    fun readerScrollIntentEffects() {
-        var touchDragActive by remember(listState) { mutableStateOf(false) }
-        LaunchedEffect(listState, scrollCoordinator) {
-            listState.interactionSource.interactions.collectConversationDragInteractions(
-                onStarted = {
-                    touchDragActive = true
-                    onReaderScrollStarted()
-                },
-                awaitScrollSettled = {
-                    snapshotFlow { listState.isScrollInProgress }.filter { !it }.first()
-                },
-                onSettled = {
-                    touchDragActive = false
-                    onReaderScrollSettled()
-                },
-            )
-        }
-        LaunchedEffect(listState, scrollCoordinator) {
-            snapshotFlow { listState.isScrollInProgress }.collectUnclaimedScrollRuns(
-                claimedByApp = {
-                    scrollCoordinator.mode.ownsListMovement ||
-                        ttsQuickTransportViewportLock.holdsViewport ||
-                        messageDragSelection.dragAnchorTimelineId != null
-                },
-                touchDragActive = { touchDragActive },
-                onStarted = { onReaderScrollStarted() },
-                onSettled = { onReaderScrollSettled() },
-            )
-        }
-    }
-    readerScrollIntentEffects()
+    ConversationReaderScrollIntentEffects(
+        listState = listState,
+        scrollCoordinator = scrollCoordinator,
+        claimedByApp = {
+            scrollCoordinator.mode.ownsListMovement ||
+                ttsQuickTransportViewportLock.holdsViewport ||
+                messageDragSelection.dragAnchorTimelineId != null
+        },
+        onReaderScrollStarted = ::onReaderScrollStarted,
+        onReaderScrollSettled = ::onReaderScrollSettled,
+    )
     // The read anchor, badge and unread jump target are written from callbacks and reconciled by
     // ConversationUnreadTracking, never read while composing this screen: a send moves all three in turn, and
     // each read here recomposed the whole conversation once more.
@@ -1270,7 +1141,7 @@ internal fun ConversationScreen(
     fun scrollSnapshotOnLeaveEffect() {
         DisposableEffect(controller) {
             onDispose {
-                val rendered = controller.timeline.filterNot { MessageProjector.isEdit(it.record) }
+                val rendered = controller.timeline.filter(::conversationTimelineRowVisible)
                 val hasOlderHeader = controller.hasMoreBefore || controller.isLoadingOlder
                 val hasInlineTopError =
                     rendered.isNotEmpty() &&
@@ -1333,49 +1204,21 @@ internal fun ConversationScreen(
         remember(unreadBadge, initialTimelineAnchored) {
             derivedStateOf { unreadBadge.value.uiState(initialTimelineAnchored).count }
         }
-    // Unread messages (after the read anchor) that mention the active account,
-    // oldest first — drives the in-conversation jump-to-mention chip. Mirrors
-    // countUnreadIncoming's anchor logic; kind-9 rows and thread messages, matching
-    // the engine's mention classification, reusing the #414 per-message detection.
-    val selfAccountIdHex = conversationSelfAccountIdHex
-    val mentionDetectionCache = remember(controller, chat.id, selfAccountIdHex) { MentionDetectionCache() }
-    val mentionsSelf: (TimelineMessage) -> Boolean = { msg ->
-        !selfAccountIdHex.isNullOrBlank() &&
-            mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens) {
-                documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
-            }
-    }
-    val unreadMentionMessageIds by remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache) {
-        derivedStateOf {
-            // Anchor on the UI read high-water mark. It advances immediately when
-            // the user visits a mention and when the visible row settles, so a
-            // recreated controller cannot briefly resurrect already-read mentions.
-            if (!initialTimelineAnchored || selfAccountIdHex.isNullOrBlank() || readAnchorMessageId == null) {
-                emptyList()
-            } else {
-                unreadReceivedMentionIds(controller.timeline, readAnchorMessageId, mentionsSelf)
-            }
-        }
-    }
-    // #4030: MDK's entry count shows the control on the first frame; the loaded rows take over as they settle.
-    val mentionSeed = rememberConversationMentionJumpSeed(entryUnreadSessionIdentity, entryRow)
-    val mentionCoverage by remember(controller, mentionSeed) {
-        derivedStateOf {
-            conversationMentionCoverage(
-                initialTimelineAnchored,
-                readAnchorMessageId,
-                controller.timeline,
-                controller.hasMoreAfterTimeline,
-            )
-        }
-    }
-    val unreadMentionCount by remember(mentionSeed) {
-        derivedStateOf { mentionSeed.count(unreadMentionMessageIds, mentionCoverage) }
-    }
-    LaunchedEffect(mentionSeed) {
-        snapshotFlow { Triple(controller.timeline, readAnchorMessageId, mentionCoverage) }
-            .collect { (rows, anchor, coverage) -> mentionSeed.observe(rows, anchor, coverage, mentionsSelf) }
-    }
+    val unreadMentions =
+        rememberConversationUnreadMentions(
+            appState = appState,
+            controller = controller,
+            chat = chat,
+            selfAccountIdHex = conversationSelfAccountIdHex,
+            entryUnreadSessionIdentity = entryUnreadSessionIdentity,
+            entryRow = entryRow,
+            initialTimelineAnchoredState = seededTailState.initialTimelineAnchored,
+            readAnchor = readAnchor,
+        )
+    val mentionSeed = unreadMentions.seed
+    val mentionsSelf = unreadMentions.mentionsSelf
+    val unreadMentionMessageIds by unreadMentions.messageIds
+    val unreadMentionCount by unreadMentions.count
     // Reading the raw IME inset in the body would re-subscribe and recompose
     // this (very heavy) screen on every keyboard-animation frame. Capture the
     // ime WindowInsets (the @Composable read) once, then collapse to the
@@ -1444,6 +1287,7 @@ internal fun ConversationScreen(
 
     /** Reveals the optimistic row using controller state published before the acceptance callback. */
     fun revealSentMessage() {
+        navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
         val visibilityAttempts = controller.claimVisibleHostAttempts()
         val revealJob =
             scope.launch {
@@ -1510,43 +1354,6 @@ internal fun ConversationScreen(
             groupTitleCopy,
             conversationSearchState,
         )
-    val searchConstraints =
-        remember(
-            conversationSearchState.senderFilters,
-            conversationSearchState.dateFilterSelection,
-            conversationSearchState.contentFilterSelection,
-        ) {
-            messageSearchConstraintsFor(conversationSearchState)
-        }
-    val hasSearchRequest = navigationState.searchQuery.isNotBlank() || conversationSearchState.messageFiltersActive
-    val historySearchRequest =
-        remember(
-            controller,
-            conversationAccountRef,
-            conversationSearchState.copy(openFilterCategory = null),
-            searchControls.includesConversation,
-            appState.runtimeGeneration,
-            navigationState.historySearchRetryGeneration,
-        ) { Any() }
-    val historySearchResult =
-        rememberGlobalSearchLookup(
-            historySearchRequest,
-            navigationState.searchOpen && hasSearchRequest,
-            "CONVERSATION_FILTER_SEARCH",
-            debounceMillis = HISTORY_SEARCH_DEBOUNCE_MILLIS,
-        ) {
-            if (!searchControls.includesConversation) {
-                emptyList()
-            } else {
-                searchConversationHistoryMatches(
-                    appState = appState,
-                    accountRef = conversationAccountRef,
-                    groupIdHex = controller.group.groupIdHex,
-                    query = conversationSearchState.query,
-                    constraints = searchConstraints,
-                )
-            }
-        }
 
     fun updateConversationSearch(transform: (GlobalSearchState) -> GlobalSearchState) {
         val current = presentationState.searchState.value.copy(isOpen = navigationState.searchOpen)
@@ -1606,15 +1413,21 @@ internal fun ConversationScreen(
             .firstOrNull { it.label == conversationAccountRef }
             ?.accountIdHex
             .orEmpty()
-    var pendingMediaSlots by rememberSaveable(conversationAccountRef, chat.id, stateSaver = PendingMediaSlotListSaver) {
-        mutableStateOf<List<PendingMediaSlot>>(emptyList())
-    }
-    var pendingDocumentUris by rememberSaveable(conversationAccountRef, chat.id, stateSaver = UriListSaver) {
-        mutableStateOf<List<android.net.Uri>>(emptyList())
-    }
-    var documentDraftIds by rememberSaveable(conversationAccountRef, chat.id, stateSaver = ComposerDocumentIdsSaver) {
-        mutableStateOf<Map<String, String>>(emptyMap())
-    }
+    val pendingMediaSlotsState =
+        rememberSaveable(conversationAccountRef, chat.id, stateSaver = PendingMediaSlotListSaver) {
+            mutableStateOf<List<PendingMediaSlot>>(emptyList())
+        }
+    var pendingMediaSlots by pendingMediaSlotsState
+    val pendingDocumentUrisState =
+        rememberSaveable(conversationAccountRef, chat.id, stateSaver = UriListSaver) {
+            mutableStateOf<List<android.net.Uri>>(emptyList())
+        }
+    var pendingDocumentUris by pendingDocumentUrisState
+    val documentDraftIdsState =
+        rememberSaveable(conversationAccountRef, chat.id, stateSaver = ComposerDocumentIdsSaver) {
+            mutableStateOf<Map<String, String>>(emptyMap())
+        }
+    var documentDraftIds by documentDraftIdsState
     val importedShareFiles =
         remember(context) {
             dev.ipf.whitenoise.android.share
@@ -1835,79 +1648,8 @@ internal fun ConversationScreen(
     val voiceReview = voiceCapture.review
     val voiceRecordingController = voiceCapture.recorder
 
-    /** Shows the voice-review recovery notice and chains voice playback to the next voice message. */
-    @Composable
-    @Suppress("LongMethod")
-    fun voicePlaybackHosts() {
-        ConversationVoiceRecoveryNotice(voiceCapture)
-
-        // Continue to the next visible message only if it contains a voice note.
-        // Unrelated messages and the end of the timeline stop playback.
-        DisposableEffect(controller, chat.id) {
-            val ownerKey = controller.group.groupIdHex
-            val unregister =
-                dev.ipf.whitenoise.android.audio.VoicePlaybackController.registerCompletionCallback(
-                    ownerKey,
-                ) { completedKey ->
-                    val completedMsgId = completedKey.substringBefore('#')
-                    val completedIdx = controller.timeline.indexOfFirst { it.record.messageIdHex == completedMsgId }
-                    if (completedIdx >= 0) {
-                        // Walk forward only as long as the next item is a derived-
-                        // state row (edit / group system) — those are invisible to
-                        // the user, so skipping them doesn't violate "immediate
-                        // neighbor" semantics.
-                        var nextIdx = completedIdx + 1
-                        while (nextIdx < controller.timeline.size &&
-                            (
-                                MessageProjector.isEdit(controller.timeline[nextIdx].record) ||
-                                    MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)
-                            )
-                        ) {
-                            nextIdx++
-                        }
-                        val nextMsg = controller.timeline.getOrNull(nextIdx)
-                        val audioEntry =
-                            nextMsg?.let(controller::attachmentsFor)?.firstOrNull { (_, r) ->
-                                r.mediaType.startsWith("audio/", ignoreCase = true)
-                            }
-                        if (nextMsg != null && audioEntry != null) {
-                            val idx = audioEntry.index
-                            val ref = audioEntry.value
-                            scope.launch {
-                                val mine = controller.isMessageMine(nextMsg.record)
-                                val file =
-                                    runCatching {
-                                        materializeVoiceAttachment(
-                                            context = context,
-                                            controller = controller,
-                                            messageIdHex = nextMsg.record.messageIdHex,
-                                            attachmentIndex = idx,
-                                            reference = ref,
-                                            mine = mine,
-                                        )
-                                    }.getOrNull() ?: return@launch
-                                dev.ipf.whitenoise.android.audio.VoicePlaybackController
-                                    .play(
-                                        voicePlaybackKey(nextMsg.record.messageIdHex, idx, ref.sourceEpoch),
-                                        file,
-                                        ownerKey = ownerKey,
-                                        source =
-                                            controller.voicePlaybackSource(
-                                                appState,
-                                                nextMsg.record.messageIdHex,
-                                                groupTitleCopy,
-                                            ) ?: return@launch,
-                                    )
-                            }
-                        }
-                    }
-                }
-            onDispose {
-                unregister()
-            }
-        }
-    }
-    voicePlaybackHosts()
+    ConversationVoiceRecoveryNotice(voiceCapture)
+    ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)
 
     // The document picker admits any MIME to the same send shelf as image picks.
     val documentPickerLauncher =
@@ -1927,13 +1669,13 @@ internal fun ConversationScreen(
 
     /** Resolves a message id to its current list index after every leading structural row. */
     fun currentTimelineListIndex(messageId: String): Int? {
+        val visibleTimeline = controller.timeline.filter(::conversationTimelineRowVisible)
         val timelineIndex =
-            controller.timeline
-                .filterNot { MessageProjector.isEdit(it.record) }
+            visibleTimeline
                 .indexOfFirst { it.record.messageIdHex == messageId }
                 .takeIf { it >= 0 }
                 ?: return null
-        val liveSize = controller.timeline.count { !MessageProjector.isEdit(it.record) }
+        val liveSize = visibleTimeline.size
         return conversationTimelineListIndex(
             timelineIndex = timelineIndex,
             timelineSize = liveSize,
@@ -2011,99 +1753,31 @@ internal fun ConversationScreen(
             cachedItemHeightPx = navigationState.timelineItemHeightsPx[targetMessageId],
         )
 
-    /**
-     * The oldest unread mention, waiting for entry positioning and searching past the window if needed. Null when the
-     * request was superseded or nothing was found; a search that ran out of history retires the seed.
-     */
-    suspend fun nextUnreadMentionTarget(isCurrent: () -> Boolean): String? {
-        val search =
-            mentionSeed.jumpTarget(
-                awaitAnchored = { snapshotFlow { initialTimelineAnchored }.first { it } },
-                loadedTarget = { unreadMentionMessageIds.firstOrNull() },
-            ) {
-                resolveFirstUnreadMention(
-                    readAnchorMessageId = readAnchorMessageId,
-                    firstUnreadMessageId = entryFirstUnreadMessageId,
-                    timeline = { controller.timeline },
-                    mentionsActiveAccount = mentionsSelf,
-                    loadMessage = { controller.loadUntilMessageAvailable(it) },
-                    hasMoreAfter = { controller.hasMoreAfterTimeline },
-                    loadNewer = {
-                        snapshotFlow { controller.isLoadingPage }.first { !it }
-                        isCurrent() && controller.loadNewerTimelinePage()
-                    },
-                    isCurrent = isCurrent,
-                )
-            }
-        if (!isCurrent()) return null
-        if (search !is ConversationMentionSearch.Found) {
-            if (search == ConversationMentionSearch.Exhausted) mentionSeed.retire()
-            appState.present(R.string.toast_original_message_unavailable)
-        }
-        return (search as? ConversationMentionSearch.Found)?.messageId
-    }
+    /** True when the row at [index] begins at the top of the clear reading viewport. */
+    fun isTopAligned(index: Int) = isConversationItemTopAligned(listState, index, timelineViewport = timelineViewport)
 
-    /** Visits the oldest unread mention, marks it read and highlights it; a later navigation supersedes it. */
-    fun jumpToNextUnreadMention() {
-        if (unreadMentionMessageIds.isEmpty() && !mentionSeed.active) return
-        navigationState.searchJob?.cancel()
-        navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
-        val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.navigateReplyJob =
-            scope.launch {
-                tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
-                    val targetMessageId = nextUnreadMentionTarget { navigationRequest.isCurrent() } ?: return@launch
-                    val available =
-                        tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
-                            controller.loadUntilMessageAvailable(targetMessageId)
-                        }
-                    if (!navigationRequest.isCurrent()) return@launch
-                    if (!available) {
-                        appState.present(R.string.toast_original_message_unavailable)
-                        return@launch
-                    }
-                    val timelineIndex =
-                        controller.timeline
-                            .filterNot { MessageProjector.isEdit(it.record) }
-                            .indexOfFirst { it.record.messageIdHex == targetMessageId }
-                    if (timelineIndex < 0) {
-                        appState.present(R.string.toast_original_message_unavailable)
-                        return@launch
-                    }
-                    if (!navigationRequest.isCurrent()) return@launch
-                    val reached =
-                        scrollCoordinator.jumpToMentionReadingStart(
-                            targetMessageId = targetMessageId,
-                            resolveTargetIndex = { currentTimelineListIndex(targetMessageId) },
-                            readLayout = { index -> mentionJumpLayout(targetMessageId, index) },
-                            onCompleted = {
-                                if (navigationRequest.isCurrent()) {
-                                    scrollCoordinator.settleLandingAt(
-                                        currentScrollAnchor(),
-                                        conversationLandingAtNewestEdge(
-                                            atNaturalTail = timelineViewport.isAtNaturalTail,
-                                            hasMoreAfter = controller.hasMoreAfterTimeline,
-                                        ),
-                                    )
-                                }
-                            },
-                        )
-                    if (!reached || !navigationRequest.isCurrent()) return@launch
-                    // Keep the landing point on the same process-track family as the async approach.
-                    tracedPagingSection(ConversationMentionJumpTrace.LANDED) { Unit }
-                    // Mark read up to the visited mention so the count — and the
-                    // chat-list @-badge — decrement in step; advance the local read
-                    // anchor so the chip's derived count updates immediately.
-                    readAnchorMessageId = targetMessageId
-                    mentionSeed.visited(targetMessageId)
-                    controller.markReadUpTo(targetMessageId)
-                    tracedPagingSection(ConversationMentionJumpTrace.HIGHLIGHT) {
-                        messageNavigator.showTransientMessageHighlight(targetMessageId)
-                    }
-                }
-            }
-    }
+    val unreadMentionJump =
+        rememberConversationUnreadMentionJump(
+            appState = appState,
+            controller = controller,
+            scope = scope,
+            navigationState = navigationState,
+            scrollCoordinator = scrollCoordinator,
+            timelineViewport = timelineViewport,
+            mentionSeed = mentionSeed,
+            currentTimelineListIndex = ::currentTimelineListIndex,
+            currentScrollAnchor = ::currentScrollAnchor,
+            mentionJumpLayout = ::mentionJumpLayout,
+            inputs =
+                ConversationUnreadMentionJump.Inputs(
+                    entryFirstUnreadMessageId = entryFirstUnreadMessageId,
+                    mentionsSelf = mentionsSelf,
+                    messageNavigator = messageNavigator,
+                    unreadMentionMessageIds = { unreadMentionMessageIds },
+                    initialTimelineAnchored = { initialTimelineAnchored },
+                    readAnchor = readAnchor,
+                ),
+        )
 
     LaunchedEffect(controller) {
         navigationState.initialTimelineLoadStarted = true
@@ -2118,6 +1792,7 @@ internal fun ConversationScreen(
     val transcriptLocale = LocalConfiguration.current.locales[0]
     val seededTailAlignmentReady =
         firstFrameSeed.anchorTailImmediately &&
+            canSeedConversationTail(renderedTimeline.isNotEmpty(), controller.hasMoreBefore) &&
             (!navigationState.seedTailAwaitingAuthoritative || controller.hasPublishedAuthoritativeTimeline)
     SeededConversationAnchorBaselineEffect(
         enabled = seededTailAlignmentReady,
@@ -2153,29 +1828,22 @@ internal fun ConversationScreen(
     @Composable
     @Suppress("CyclomaticComplexMethod")
     fun initialBackfillEffect() {
-        // Edit events are derived state, so a raw subscription page can be non-empty
-        // while offering no row for the initial anchor. Page backward before the
-        // transcript is revealed; the pure coordinator stops on renderable content,
-        // exhaustion, failure, no progress, cancellation, or controller replacement.
+        // Edit and background agent events can fill the window without an anchor.
+        // Wait for other paging inside the effect so our own page cannot restart it.
         LaunchedEffect(
             controller,
             navigationState.initialTimelineLoadStarted,
-            controller.isLoading,
-            controller.isLoadingPage,
+            controller.inviteBlocksHistory,
+            controller.timeline.isEmpty(),
             latestTimelineItemId,
             navigationState.initialTimelineBackfillRetryGeneration,
         ) {
+            snapshotFlow { controller.isLoading || controller.isLoadingPage }.first { !it }
             val hasEstablishedInitialPosition = initialTimelineAnchored || scrollRestore != null
             val timelineCannotBackfill =
-                !navigationState.initialTimelineLoadStarted ||
-                    controller.group.pendingConfirmation ||
-                    controller.timeline.isEmpty()
-            if (
-                hasEstablishedInitialPosition ||
-                timelineCannotBackfill ||
-                renderedTimeline.isNotEmpty()
-            ) {
-                if (renderedTimeline.isNotEmpty()) {
+                !navigationState.initialTimelineLoadStarted || controller.inviteBlocksHistory
+            if (hasEstablishedInitialPosition || timelineCannotBackfill || renderedTimeline.isNotEmpty()) {
+                if (renderedTimeline.isNotEmpty() || controller.inviteBlocksHistory) {
                     navigationState.initialTimelineBackfillNoProgress = false
                 }
                 return@LaunchedEffect
@@ -2184,9 +1852,9 @@ internal fun ConversationScreen(
                 backfillInitialConversationTimeline(
                     snapshot = controller::initialTimelineBackfillSnapshot,
                     loadOlder = controller::loadOlderTimelinePage,
-                    isCurrent = { currentController === controller },
+                    isCurrent = { currentController === controller && !controller.inviteBlocksHistory },
                 )
-            if (currentController !== controller) return@LaunchedEffect
+            if (currentController !== controller || controller.inviteBlocksHistory) return@LaunchedEffect
             when (result) {
                 ConversationInitialTimelineBackfillResult.Exhausted -> {
                     navigationState.initialTimelineBackfillNoProgress = false
@@ -2238,93 +1906,19 @@ internal fun ConversationScreen(
             }
         }
 
-    // In-chat search match set. Computed over the currently-loaded, rendered
-    // (edit-filtered) timeline only — no relay fetch, no full-history preload.
-    // Reactions / deletes / group-system rows carry no user-typed body and
-    // are excluded by `ChatListMessageSearch.isEligibleMatch`. As
-    // older pages load, `renderedTimeline` grows and the match set expands
-    // naturally. Keyed on `controller.timeline` (not just `renderedTimeline`'s
-    // edges/size) so a kind-1009 edit — which changes the body returned by
-    // `controller.displayedText(...)` without altering the rendered timeline's
-    // first/last id or size — re-runs the derivation and keeps matches fresh.
-    val searchWindowMatches =
-        remember(
-            navigationState.searchQuery,
-            searchConstraints,
-            searchControls.includesConversation,
-            controller.timeline,
-            controller.deletedMessageIds,
-            renderedTimeline,
-        ) {
-            if (!hasSearchRequest || !searchControls.includesConversation) {
-                emptyList()
-            } else {
-                // Restrict to rows that carry a user-typed body, then run the
-                // shared substring matcher over those bodies and map the hit
-                // indices back to message ids (timeline order preserved).
-                // Snapshot the body once per row so the displayed (post-edit)
-                // text used for matching is the same text used to map hits.
-                val searchable =
-                    renderedTimeline.mapNotNull { item ->
-                        val record = conversationSearchRecord(controller, item, System.currentTimeMillis())
-                        if (ChatListMessageSearch.isEligibleMatch(
-                                record,
-                                MessageSearch.normalize(navigationState.searchQuery),
-                                searchConstraints,
-                                bodyScanLimit = Int.MAX_VALUE,
-                            )
-                        ) {
-                            ConversationSearchMatch(
-                                messageIdHex = item.record.messageIdHex,
-                                timelineAt = item.projected?.timelineAt ?: item.record.recordedAt,
-                            )
-                        } else {
-                            null
-                        }
-                    }
-                searchable
-            }
-        }
-    // Full local-store matches: the loaded-window derivation above is instant
-    // feedback while typing; the exhaustive history scan is the authority once
-    // it lands, so a result cannot depend on incidental scroll history. The
-    // effect restarting on each keystroke cancels a superseded scan, and the
-    // debounce keeps typing from firing one scan per character.
-    val historyMatches = historySearchResult?.value
-    val searchScanStatus =
-        conversationSearchScanStatus(
-            query = navigationState.searchQuery,
-            scanMatches = historyMatches,
-            scanFailed = historySearchResult != null && historyMatches == null,
-            filtersActive = conversationSearchState.messageFiltersActive,
+    val searchMatches =
+        rememberConversationSearchMatches(
+            appState = appState,
+            controller = controller,
+            navigationState = navigationState,
+            conversationSearchState = conversationSearchState,
+            searchControls = searchControls,
+            renderedTimeline = renderedTimeline,
         )
-    val effectiveSearchMatches =
-        remember(searchWindowMatches, historyMatches, renderedTimeline) {
-            val scan = historyMatches
-            if (scan == null) {
-                searchWindowMatches
-            } else {
-                MessageSearch
-                    .mergeWithHistoryScan(
-                        windowMatches = searchWindowMatches,
-                        loadedWindowIds = renderedTimeline.mapTo(HashSet()) { it.record.messageIdHex },
-                        scanMatchesOldestFirst = scan,
-                    )
-            }
-        }
-    val effectiveSearchMatchIds = effectiveSearchMatches.map { it.messageIdHex }
-    // The active match ordinal, re-anchored to the pinned message id so it
-    // tracks that message as the set grows. -1 when there are no matches.
-    val searchActiveIndex = MessageSearch.resolveCursor(effectiveSearchMatchIds, navigationState.searchPinnedMatchId)
-    // Keep the pin valid: if the resolved cursor fell back to the first match
-    // (pin gone / unset) adopt that match id as the new pin so subsequent
-    // steps move relative to a real anchor.
-    LaunchedEffect(effectiveSearchMatchIds, searchActiveIndex) {
-        if (searchActiveIndex >= 0) {
-            val resolvedId = effectiveSearchMatchIds[searchActiveIndex]
-            if (navigationState.searchPinnedMatchId != resolvedId) navigationState.searchPinnedMatchId = resolvedId
-        }
-    }
+    val effectiveSearchMatches = searchMatches.matches
+    val effectiveSearchMatchIds = searchMatches.matchIds
+    val searchActiveIndex = searchMatches.activeIndex
+    val searchScanStatus = searchMatches.scanStatus
 
     // Kept messages are per account and outlive any one conversation, so the holder is
     // keyed by the runtime generation rather than by the open chat.
@@ -2419,12 +2013,7 @@ internal fun ConversationScreen(
             }
         }
 
-        // Extend history a few rows before the reader reaches the top. The reversed
-        // list keeps history at its high-index end, so an older page appends there
-        // and never disturbs the anchored newest edge — the framework holds the
-        // visible rows in the same measure pass with no post-hoc scroll.
-        // Counted in its own collector: the prefetch collector below suspends on the page it requests,
-        // and a reader who reaches the edge while that page is in flight is exactly the stop to count.
+        // Count stops independently so reaching the edge is recorded even while prefetch is suspended.
         LaunchedEffect(listState, controller) {
             val edgeStops = PagingEdgeStopTracker()
             snapshotFlow {
@@ -2432,7 +2021,7 @@ internal fun ConversationScreen(
                 val oldestAnchoredIndex = visible.lastOrNull { conversationAnchorMessageId(it.key) != null }?.index
                 oldestAnchoredIndex to listState.isScrollInProgress
             }.collect { (oldestVisibleIndex, scrolling) ->
-                val liveRenderedSize = controller.timeline.count { !MessageProjector.isEdit(it.record) }
+                val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
                 if (liveRenderedSize == 0) return@collect
                 val edgeListIndex =
                     conversationTimelineListIndex(
@@ -2446,54 +2035,14 @@ internal fun ConversationScreen(
             }
         }
         LaunchedEffect(listState, controller) {
-            olderPagingRequests {
-                // The reversed list emits the older-loading row, the top error row and the top spacer
-                // after the messages, so they hold the highest indexes — exactly the oldest end, and
-                // exactly what is on screen when a page is due. Taking the last visible item would pick
-                // one of those, resolve no anchor, and page unanchored: the bug this is meant to fix.
-                val oldestVisible =
-                    listState.layoutInfo.visibleItemsInfo.lastOrNull { conversationAnchorMessageId(it.key) != null }
-                // Observe the complete demand, including history flags and the initial anchor. A live
-                // recovery may enable paging without changing visible keys or list geometry.
-                val liveRenderedSize = controller.timeline.count { !MessageProjector.isEdit(it.record) }
-                val oldestMessageListIndex =
-                    conversationTimelineListIndex(
-                        timelineIndex = 0,
-                        timelineSize = liveRenderedSize,
-                        trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize),
-                    )
-                ConversationOlderPagingDemand(
-                    anchorMessageId = conversationAnchorMessageId(oldestVisible?.key),
-                    oldestLoadedMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
-                    prefetch =
-                        liveRenderedSize > 0 &&
-                            shouldPrefetchOlder(
-                                anchored = initialTimelineAnchored,
-                                hasMoreBefore = controller.hasMoreBefore,
-                                pageInFlight = controller.isLoadingPage,
-                                olderPageBlocked =
-                                    controller.olderPageBlocked || controller.automaticOlderPagingBlocked,
-                                oldestVisibleIndex = oldestVisible?.index ?: -1,
-                                oldestMessageListIndex = oldestMessageListIndex,
-                            ),
-                    recoveryGeneration = controller.olderPagingRecoveryGeneration,
-                )
-            }.collect { demand ->
-                val edgeMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id
-                // MDK places a replacement relative to the window's anchor, so tell it which row the
-                // reader is actually on before paging. Without this an upward page is placed against
-                // whatever the read pointer last reported, which only ever moves towards newer
-                // messages — the reason scrolling up could move the reading position.
-                controller.loadOlder(demand.anchorMessageId, ConversationPagingOrigin.AUTOMATIC)
-                recordOlderPageLanding(controller, listState, edgeMessageId)
-            }
+            collectOlderPagingRequests(listState, controller, seededTailState.initialTimelineAnchored)
         }
         // Loading the authoritative unread boundary can shift a capped subscription
         // window away from the newest edge. Page forward again as the reader reaches
         // that edge so chronological scrolling never ends at a stale window tail.
         LaunchedEffect(listState, controller) {
             snapshotFlow {
-                val liveRenderedSize = controller.timeline.count { !MessageProjector.isEdit(it.record) }
+                val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
                 val liveTrailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize)
                 val liveNewestEdgeIndex =
                     conversationTimelineTailListIndex(liveRenderedSize, liveTrailingRowCount)
@@ -2598,8 +2147,6 @@ internal fun ConversationScreen(
         )
     }
     foregroundRestoreEffects()
-    val viewportRestorationOwner =
-        rememberConversationViewportRestorationOwner(controller, scrollCoordinator, postInitialReanchorGate)
 
     /** Binds viewport restoration to its owner and the transcript geometry. */
     @Composable
@@ -2623,6 +2170,7 @@ internal fun ConversationScreen(
                     entryProjectionAvailable = entryProjectionAvailable,
                     notificationOpenRequestId = notificationOpenRequestId,
                     seedTailAwaitingAuthoritative = navigationState.seedTailAwaitingAuthoritative,
+                    savedBackfillRetryGeneration = navigationState.initialTimelineBackfillRetryGeneration,
                     notificationTargetMessageId =
                         notificationLandingTarget?.messageIdFor(
                             controller.boundAccountRef,
@@ -2642,6 +2190,7 @@ internal fun ConversationScreen(
                         navigationState.lastFollowedLatestId = latestId
                     },
                     retireUnreadDivider = { entryUnreadDividerRetired = true },
+                    onSavedBackfillStalled = { navigationState.initialTimelineBackfillNoProgress = it },
                     notification =
                         ConversationNotificationLandingCallbacks(
                             beginNavigation = navigationState.targetNavigation::begin,
@@ -2924,7 +2473,7 @@ internal fun ConversationScreen(
             }
             val timelineIndex =
                 controller.timeline
-                    .filterNot { MessageProjector.isEdit(it.record) }
+                    .filter(::conversationTimelineRowVisible)
                     .indexOfFirst { it.record.messageIdHex == target }
             if (timelineIndex < 0) {
                 if (controller.error != null) navigationState.focusTargetRetry.failed(navigationRequest)
@@ -2976,30 +2525,13 @@ internal fun ConversationScreen(
             pendingMediaSlots,
             pendingDocumentUris,
         ) {
-            val capturedSlots = pendingMediaSlots
-            val capturedDocuments = pendingDocumentUris
-            val capturedIds = documentDraftIds
-            val capturedAccount = controller.boundAccountRef
-            mediaDraftState.updateInputs(capturedSlots, capturedDocuments, capturedAccount, capturedIds)
-            val restored =
-                mediaDraftState.restorePersistedAttachments {
-                    pendingMediaSlots == capturedSlots &&
-                        pendingDocumentUris == capturedDocuments &&
-                        documentDraftIds == capturedIds &&
-                        controller.boundAccountRef == capturedAccount
-                } ?: return@LaunchedEffect
-            val merged =
-                mergeReconciledComposerAttachments(
-                    pendingMediaSlots,
-                    pendingDocumentUris,
-                    restored,
-                    importedShareFiles::owns,
-                )
-            pendingMediaSlots = merged.mediaSlots
-            pendingDocumentUris = merged.documentUris
-            documentDraftIds = mediaDraftState.savedDocumentIds(merged.documentUris)
-            mediaDraftState.updateInputs(merged.mediaSlots, merged.documentUris, capturedAccount, documentDraftIds)
-            mediaDraftState.prepareMissingAttachments()
+            mediaDraftState.restoreComposerAttachments(
+                controller,
+                pendingMediaSlotsState,
+                pendingDocumentUrisState,
+                documentDraftIdsState,
+                importedShareFiles,
+            )
         }
     }
     mediaDraftRestoreEffect()
@@ -3193,7 +2725,7 @@ internal fun ConversationScreen(
                     chat.id,
                     controller.title(groupTitleCopy),
                 )
-            navigationState.searchOpen = true
+            navigationState.openSearchSession(scrollCoordinator.bookmark(currentScrollAnchor()), controller.timeline)
         }
     val headerShortcuts = appState.headerShortcutPreferences.shortcuts
     // Mute and Read aloud write through the active account, so like chat details they stay hidden while a
@@ -3292,6 +2824,8 @@ internal fun ConversationScreen(
                     autoOpenMembers = openMembersOnDetails,
                     onAutoOpenMembersConsumed = { openMembersOnDetails = false },
                     onOpenSearch = openConversationSearch,
+                    onOpenActivity = { agentActivity.show().also { showDetails = false } },
+                    activityTitle = agentActivity.entryLabel(),
                     onStartGroupWithPeer = onStartGroupWithPeer,
                     onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
                 )
@@ -3326,55 +2860,7 @@ internal fun ConversationScreen(
         currentRuntimeGeneration = { appState.runtimeGeneration },
     )
 
-    var createOpenConversationTiming by remember(chat.id) {
-        mutableStateOf(ChatCreateOpenConversationTimingState())
-    }
-
-    /** Marks the create-and-open timing stages and composer readiness for presentation timing. */
-    @Composable
-    fun createOpenTimingEffects() {
-        LaunchedEffect(chat.id) {
-            if (!appState.hasActiveChatCreateOpenTiming()) return@LaunchedEffect
-            withFrameNanos { }
-            val stage =
-                chatCreateOpenConversationTimingStage(
-                    createOpenConversationTiming,
-                    ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted,
-                )
-            if (stage != null) {
-                appState.markChatCreateOpenStage(stage)
-                createOpenConversationTiming =
-                    reduceChatCreateOpenConversationTiming(
-                        createOpenConversationTiming,
-                        ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted,
-                    )
-            }
-        }
-        LaunchedEffect(chat.id, composerGate, createOpenConversationTiming.frameReadyMarked) {
-            if (!appState.hasActiveChatCreateOpenTiming()) return@LaunchedEffect
-            if (composerGate != ComposerGate.COMPOSER) return@LaunchedEffect
-            val stage =
-                chatCreateOpenConversationTimingStage(
-                    createOpenConversationTiming,
-                    ChatCreateOpenConversationTimingEvent.ComposerReady,
-                )
-            if (stage != null) {
-                appState.completeChatCreateOpenTiming(stage)
-                createOpenConversationTiming =
-                    reduceChatCreateOpenConversationTiming(
-                        createOpenConversationTiming,
-                        ChatCreateOpenConversationTimingEvent.ComposerReady,
-                    )
-            }
-        }
-        LaunchedEffect(controller, composerGate) {
-            if (composerGate == ComposerGate.COMPOSER) {
-                withFrameNanos { }
-                controller.markComposerReadyForPresentationTiming()
-            }
-        }
-    }
-    createOpenTimingEffects()
+    ConversationCreateOpenTimingEffects(chat.id, controller, appState, composerGate)
     val mentionPicker =
         rememberConversationMentionPickerState(
             controller = controller,
@@ -3608,7 +3094,7 @@ internal fun ConversationScreen(
                                 actions = {
                                     ConversationHeaderShortcuts(
                                         shortcuts = headerShortcuts,
-                                        capacity = it,
+                                        capacity = it - agentActivity.headerSlots,
                                         muteControl = headerMuteControl,
                                         onSearch = openConversationSearch,
                                         readAloudOn = headerReadAloudOn,
@@ -3632,6 +3118,7 @@ internal fun ConversationScreen(
                                                 }
                                             },
                                     )
+                                    agentActivity.ActivityButton { keyboardController?.hide() }
                                 },
                             )
                         }
@@ -3768,9 +3255,10 @@ internal fun ConversationScreen(
                                 transcriptPresentationNeedsRetry,
                         composerGate = composerGate,
                         blockedDmUnblockInFlight = blockedDmUnblockInFlight,
-                        onUnblockBlockedDm = ::unblockBlockedDm,
+                        onUnblockBlockedDm = unblockBlockedDm,
                         controller = controller,
                         appState = appState,
+                        agentActivity = agentActivity,
                         messageTextCopy = messageTextCopy,
                         onBack = exitConversation,
                         initialDraft = restoredDraftSnapshot?.textFieldValue ?: TextFieldValue(""),
@@ -3981,9 +3469,6 @@ internal fun ConversationScreen(
                         onBottomChromeMeasured = { heightPx ->
                             timelineViewport.onBottomChromeMeasured(heightPx)
                             bottomChromeHeightObserver.onMeasured(heightPx)
-                            if (measuredBottomChromeHeightPx != heightPx) {
-                                measuredBottomChromeHeightPx = heightPx
-                            }
                         },
                     )
                 }
@@ -3997,6 +3482,8 @@ internal fun ConversationScreen(
                 LocalPollVotesHost provides pollVotesHost,
                 LocalKeptMessages provides keptMessagesController,
                 LocalReactionArtworkSource provides reactionArtwork,
+                LocalAgentRequestProgress provides agentActivity.requestProgress,
+                LocalOpenAgentThread provides agentActivity::showThread,
                 // Bubbles mark their own matches while search is open, so a hit is obvious on any
                 // bubble colour rather than only on the one the jump happened to land on.
                 LocalConversationSearchMarking provides
@@ -4004,7 +3491,11 @@ internal fun ConversationScreen(
                         .takeIf { navigationState.searchOpen && it.isNotBlank() }
                         ?.let { ConversationSearchMarking(it, effectiveSearchMatchIds.toSet()) },
             ) {
-                val overlayPadding = timelineViewport.overlayPadding(density, timelineUnderlayEnabled)
+                agentActivity.ActivitySheet(appState, readOnly = composerGate != ComposerGate.COMPOSER)
+                // The bottom chrome height moves every keyboard frame; the overlap it caps usually does not.
+                val overlayPadding by remember(timelineViewport, density, timelineUnderlayEnabled) {
+                    derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
+                }
                 ConversationTransientNoticeLayout(
                     notice = appState.transientNotice,
                     accountRef = conversationAccountRef,
@@ -4021,9 +3512,10 @@ internal fun ConversationScreen(
                             // The scaffold padding above already clears a side cutout or side navigation
                             // bar, so the banner row inside must not pad for them again (#3312).
                             .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                    persistentNotice = { AccountDevicesReadyNotice(controller, appState, navigationState.searchOpen) },
                 ) {
                     when {
-                        navigationState.initialTimelineBackfillNoProgress ->
+                        navigationState.initialTimelineBackfillNoProgress && !controller.inviteBlocksHistory ->
                             ConversationLoadErrorContent(
                                 error = InitialTimelineBackfillNoProgressError,
                                 onRetry = {
@@ -4044,7 +3536,7 @@ internal fun ConversationScreen(
                                     }
                                 },
                             )
-                        (controller.group.pendingConfirmation || controller.inviteAcceptanceResolutionPending) &&
+                        controller.inviteBlocksHistory &&
                             !controller.terminalConversationUnavailable &&
                             renderedTimeline.isEmpty() ->
                             InvitePreviewPlaceholder(
@@ -4140,12 +3632,12 @@ internal fun ConversationScreen(
                                                 timelinePublication,
                                             ).trackWhiteNoiseHeader(listState)
                                             .padding(horizontal = 12.dp)
-                                            // Paint, TalkBack exposure, and first-useful-frame
-                                            // reporting share one predicate. An oversized cached
-                                            // final row or unknown notification roster therefore
-                                            // cannot become observable before both owners commit.
+                                            // Paint reads the reveal gate after this frame's measure, so
+                                            // settled rows paint a frame before TalkBack exposure and
+                                            // first-useful-frame reporting. An oversized cached final row
+                                            // or unknown notification roster still waits for both owners.
                                             .drawWithContent {
-                                                if (transcriptReadyToReveal) {
+                                                if (transcriptRevealReady()) {
                                                     drawContent()
                                                     ConversationTranscriptDrawProbe.drawn(
                                                         controller,
@@ -4156,7 +3648,7 @@ internal fun ConversationScreen(
                                                     ConversationTranscriptDrawProbe.retire(controller)
                                                 }
                                             }.graphicsLayer {
-                                                alpha = if (transcriptReadyToReveal) 1f else 0f
+                                                alpha = if (transcriptRevealReady()) 1f else 0f
                                             }.semantics {
                                                 if (!transcriptReadyToReveal) hideFromAccessibility()
                                             }.performanceTestTag(
@@ -4233,11 +3725,7 @@ internal fun ConversationScreen(
                                         // Pool layouts by category so Compose can reuse
                                         // structurally similar rows across scroll.
                                         contentType = { _, item ->
-                                            when {
-                                                MessageProjector.isGroupSystem(item.record) -> "groupSystem"
-                                                MessageProjector.isAgentOperation(item.record) -> "agentOperation"
-                                                else -> "message"
-                                            }
+                                            if (MessageProjector.isGroupSystem(item.record)) "system" else "message"
                                         },
                                     ) { index, item ->
                                         val messageId = item.record.messageIdHex
@@ -4502,10 +3990,7 @@ internal fun ConversationScreen(
                                 // (label + isScrollInProgress) recompose only the ribbon,
                                 // not this LazyColumn-hosting Box scope (#375).
                                 if (transcriptReadyToReveal) {
-                                    StickyDayRibbon(
-                                        listState = listState,
-                                        labelState = stickyDayLabelState,
-                                    )
+                                    StickyDayRibbon(listState = listState, labelState = stickyDayLabelState)
                                 }
                                 if (transcriptReadyToReveal) {
                                     ConversationNavigationStack(composerOverlap = overlayPadding) {
@@ -4531,20 +4016,24 @@ internal fun ConversationScreen(
                                                 },
                                             )
                                         }
-                                        // Jump-to-mention chip: tap visits the oldest unread
-                                        // mention and marks it read, so the count steps down.
-                                        // The chip keeps its last count while it shrinks away instead of showing 0.
+                                        // Mention chip: opens the oldest unread mention; keeps its count as it shrinks.
                                         val shownMentionCount = remember { IntArray(1) }
                                         if (unreadMentionCount > 0) shownMentionCount[0] = unreadMentionCount
                                         val showMentionJump = !selectionMode && unreadMentionCount > 0
                                         ConversationNavigationControl(visible = showMentionJump) {
                                             ConversationJumpToMentionButton(shownMentionCount[0]) {
-                                                jumpToNextUnreadMention()
+                                                unreadMentionJump.jumpToNextUnreadMention()
                                             }
                                         }
-                                        ConversationNavigationControl(
-                                            visible = !selectionMode && !nearBottom,
-                                        ) {
+                                        val showNewestJump =
+                                            conversationJumpToNewestVisible(
+                                                nearBottom = nearBottom,
+                                                hasMoreAfterTimeline = controller.hasMoreAfterTimeline,
+                                                scrollCoordinator = scrollCoordinator,
+                                                restingOnPlacedNewest =
+                                                    viewportRestorationOwner.restsOnPlacedNewest(renderedTimeline),
+                                            )
+                                        ConversationNavigationControl(visible = !selectionMode && showNewestJump) {
                                             ConversationJumpToNewestButton(
                                                 unreadIncomingCount = unreadIncomingCount,
                                                 onClick = {
@@ -4558,16 +4047,9 @@ internal fun ConversationScreen(
                                                                 resolveUnreadIndex = {
                                                                     pendingMessageId?.let(::currentTimelineListIndex)
                                                                 },
-                                                                isUnreadTopAligned = {
-                                                                    val targetIndex =
-                                                                        pendingMessageId
-                                                                            ?.let(::currentTimelineListIndex)
-                                                                    targetIndex != null &&
-                                                                        isConversationItemTopAligned(
-                                                                            listState,
-                                                                            targetIndex,
-                                                                            timelineViewport = timelineViewport,
-                                                                        )
+                                                                isUnreadTopAligned = ::isTopAligned,
+                                                                readUnreadLayout = { index ->
+                                                                    mentionJumpLayout(pendingMessageId.orEmpty(), index)
                                                                 },
                                                                 prepareTail = {
                                                                     loadConversationTimelineToNewest(

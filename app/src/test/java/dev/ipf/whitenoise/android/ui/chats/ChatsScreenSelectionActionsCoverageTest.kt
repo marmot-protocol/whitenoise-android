@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,14 +99,20 @@ class ChatsScreenSelectionActionsCoverageTest {
             "fixed scope captured before launch",
             "PendingChatListBatch( selectedChatIds.toList(), command, owner," in source.replace(Regex("\\s+"), " "),
         )
+        val batch = sourceFile("ui/chats/ChatListStateBatch.kt").readText()
+        val admission = "controller.captureChatListActionOwner { batchScope.get() }"
         assertTrue(
-            "screen lifetime guards admission",
-            "controller.captureChatListActionOwner { batchScope.get() }" in source,
+            "screen lifetime guards state command admission",
+            admission in batch.requiredSection("fun start(", "fun startFolderExclusion("),
         )
-        assertTrue("mark read is explicit", "onMarkRead = { startStateBatch(ChatListBatchCommand.READ) }" in controls)
+        assertTrue(
+            "screen lifetime guards folder exclusion admission",
+            admission in batch.requiredSection("fun startFolderExclusion(", "fun BatchEffect("),
+        )
+        assertTrue("mark read is explicit", "onMarkRead = { stateBatch.start(ChatListBatchCommand.READ) }" in controls)
         assertTrue(
             "mark unread is explicit",
-            "onMarkUnread = { startStateBatch(ChatListBatchCommand.UNREAD) }" in controls,
+            "onMarkUnread = { stateBatch.start(ChatListBatchCommand.UNREAD) }" in controls,
         )
         assertTrue(
             "mute and unmute remain separate destinations",
@@ -145,16 +152,24 @@ class ChatsScreenSelectionActionsCoverageTest {
             "the complete IDs extend the loaded selection",
             "selectedChatIds.addAll(mergeCompleteChatListIds(ids, loadedIds))" in source,
         )
+        val batch = sourceFile("ui/chats/ChatListStateBatch.kt").readText()
+        val batchFlat = batch.replace(Regex("\\s+"), " ")
         assertTrue(
             "commands revalidate the complete selection before running and start nothing without that answer",
-            "controller.revalidateCompleteChatListIds( completeScope, request.ids, request.owner, )" in flat &&
-                "ids?.let { controller.runChatListBatch(it, request.command, request.owner) }" in source &&
-                "completeScope = completeSelection?.takeIf { it.resolved }?.scope," in source,
+            "controller.revalidateCompleteChatListIds( completeScope, request.ids, request.owner, )" in batchFlat &&
+                "return ids?.let { controller.runChatListBatch(it, request.command, request.owner) }" in batch &&
+                "completeScope = completeSelection.value?.takeIf { it.resolved }?.scope," in batch,
         )
         assertTrue(
-            "window movement prunes only chats native revalidation drops",
-            "controller.revalidateCompleteChatListIds(complete.scope, sent.toList(), owner)" in source &&
-                "retainRevalidatedChatListIds(sent, kept)" in source,
+            "the screen revalidates the selection when the visible rows change",
+            "stateBatch.SelectionRevalidationEffect(visibleChatIds, selectionMode)" in source,
+        )
+        val revalidation = batch.functionBody("SelectionRevalidationEffect")
+        assertTrue(
+            "window movement prunes only chats native revalidation drops for the same selection",
+            "controller.revalidateCompleteChatListIds(complete.scope, sent.toList(), owner)" in revalidation &&
+                "if (completeSelection.value === complete)" in revalidation &&
+                "retainRevalidatedChatListIds(sent, kept)" in revalidation,
         )
         assertTrue(
             "changing scope cancels the complete claim",
@@ -294,7 +309,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         val handoff =
             source.requiredSection(
                 start = "// Folder editor handoff:",
-                end = "\n\n    // Consent belongs to the unobstructed Chats list",
+                end = "\n\n    fun otherSheetOpen(): Boolean",
             )
 
         assertTrue("folder editor handoff must exist", handoffStart >= 0)

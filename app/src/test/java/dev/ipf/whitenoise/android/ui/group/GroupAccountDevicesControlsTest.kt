@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesBlockFfi
+import dev.ipf.marmotkit.AccountDevicesBlockerFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -63,11 +66,14 @@ class GroupAccountDevicesControlsTest {
         compose.setContent {
             val observed = revision.value
             val eligibility =
-                rememberAccountDevicesActivation(owner = this, enabled = true, revision = observed) {
+                rememberAccountDevicesRead(owner = this, enabled = true, revision = observed) {
                     if (observed == 0) AccountDevicesActivationFfi.ELIGIBLE else current.await()
                 }
             WhiteNoiseTheme {
-                SettingsGroup { groupAccountDevicesRows(eligibility, enabled = true, onEnableRequested = {}) }
+                SettingsGroup {
+                    val readiness = eligibility?.let { AccountDevicesReadinessFfi(it, null, emptyList()) }
+                    groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {})
+                }
             }
         }
         compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertExists()
@@ -113,6 +119,38 @@ class GroupAccountDevicesControlsTest {
         compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
         val reason = context.getString(R.string.group_account_devices_members_need_update)
         compose.onNodeWithText(reason, substring = true).assertExists()
+    }
+
+    /** Other members' blocker identities disappear as soon as admin access is removed. */
+    @Test
+    fun memberBlockersRequireCurrentAdminAccess() {
+        val blocker = AccountDevicesBlockerFfi("AA", AccountDevicesBlockFfi.NEEDS_UPDATE)
+        val readiness =
+            AccountDevicesReadinessFfi(AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, null, listOf(blocker))
+
+        assertEquals(mapOf("aa" to AccountDevicesBlockFfi.NEEDS_UPDATE), groupAccountDeviceBlockers(readiness, true))
+        assertTrue(groupAccountDeviceBlockers(readiness, false).isEmpty())
+    }
+
+    /** A member can see their own readiness blocker even when they cannot turn linked devices on. */
+    @Test
+    fun aMemberSeesTheirOwnDeviceBlocker() {
+        compose.setContent {
+            WhiteNoiseTheme {
+                SettingsGroup {
+                    val readiness =
+                        AccountDevicesReadinessFfi(
+                            AccountDevicesActivationFfi.NOT_ADMIN,
+                            AccountDevicesBlockFfi.NEEDS_REPLACEMENT,
+                            emptyList(),
+                        )
+                    groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = {})
+                }
+            }
+        }
+
+        compose.onNodeWithText(context.getString(R.string.group_linked_devices_block_rejoin)).assertExists()
+        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
     }
 
     /** Each reason MDK can give for an ineligible group has its own sentence, and the other answers have none. */
@@ -225,7 +263,10 @@ class GroupAccountDevicesControlsTest {
     ) {
         compose.setContent {
             WhiteNoiseTheme {
-                SettingsGroup { groupAccountDevicesRows(activation, enabled = true, onEnableRequested) }
+                SettingsGroup {
+                    val readiness = activation?.let { AccountDevicesReadinessFfi(it, null, emptyList()) }
+                    groupAccountDevicesRows(readiness, enabled = true, onEnableRequested = onEnableRequested)
+                }
             }
         }
     }

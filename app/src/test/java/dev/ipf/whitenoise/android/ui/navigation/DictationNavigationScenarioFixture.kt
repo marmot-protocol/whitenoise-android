@@ -104,7 +104,7 @@ internal abstract class DictationNavigationScenarioFixture : DictationNavigation
         composeRule.runOnIdle { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
         composeRule.waitForIdle()
         val capsule = composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).fetchSemanticsNode().boundsInRoot
-        val pen = composeRule.onNodeWithContentDescription("New Message").fetchSemanticsNode().boundsInRoot
+        val pen = composeRule.onNodeWithContentDescription("New message").fetchSemanticsNode().boundsInRoot
         assertEquals(
             "Capsule gap uses the painted pen, including its baseline offset",
             CapsuleGapDp,
@@ -297,7 +297,7 @@ internal abstract class DictationNavigationScenarioFixture : DictationNavigation
         composeRule.waitForIdle()
         val chatsRoot = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val chatsCapsule = composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).fetchSemanticsNode().boundsInRoot
-        val pen = composeRule.onNodeWithContentDescription("New Message").fetchSemanticsNode().boundsInRoot
+        val pen = composeRule.onNodeWithContentDescription("New message").fetchSemanticsNode().boundsInRoot
         val penGap = pen.top - chatsCapsule.bottom
         composeRule.runOnIdle {
             fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
@@ -386,7 +386,7 @@ internal abstract class DictationNavigationScenarioFixture : DictationNavigation
             assertEquals(ComposerFabEndpoint.NewMessage, requireNotNull(fixture.handoff).destination)
             assertFalse(requireNotNull(fixture.handoff).active)
         }
-        composeRule.onNodeWithContentDescription("New Message").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("New message").assertIsDisplayed()
         val session = fixture.controller.state.sessionId
         val variant =
             if (moveIme) {
