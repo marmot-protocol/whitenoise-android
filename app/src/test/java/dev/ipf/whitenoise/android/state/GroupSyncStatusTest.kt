@@ -187,7 +187,7 @@ class GroupSyncStatusTest {
             assertEquals(1, reads)
         }
 
-    /** The runtime transition drops earlier facts and preserves events delivered before the next visible read. */
+    /** Background events survive unbinding and rebinding the visible read. */
     @Test
     fun backgroundEventsSurviveVisibleReads() =
         runTest {
@@ -197,35 +197,48 @@ class GroupSyncStatusTest {
             assertEquals(GroupSyncIndicator.Stalled, indicator())
 
             first.cancel()
-            status.resetRuntime()
-            assertNull(indicator())
-            status.onRuntimeEvent(refused())
+            status.onRuntimeEvent(refused(OTHER_GROUP))
             val second = backgroundScope.launch { status.runReads(ALICE) { recovery() } }
             runCurrent()
-            assertEquals(GroupSyncIndicator.Delayed, indicator())
+            assertEquals(GroupSyncIndicator.Stalled, indicator())
+            assertEquals(GroupSyncIndicator.Delayed, status.rowIndicator(ALICE, OTHER_GROUP, unrecoverable = false))
 
             second.cancel()
             backgroundScope.launch { status.runReads(ALICE) { recovery() } }
             runCurrent()
-            assertEquals(GroupSyncIndicator.Delayed, indicator())
+            assertEquals(GroupSyncIndicator.Stalled, indicator())
+            assertEquals(GroupSyncIndicator.Delayed, status.rowIndicator(ALICE, OTHER_GROUP, unrecoverable = false))
         }
 
-    /** A read from before the listener restart cannot republish facts for the same account. */
+    /** Teardown fences late reads and successful removal drops only the removed account's facts. */
     @Test
-    fun lateReadAfterRuntimeResetIsDropped() =
+    fun accountTeardownPreservesWarningsUntilRemoval() =
         runTest {
+            status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, ALICE, GROUP, 7uL, 3u))
+            status.onRuntimeEvent(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
             val oldRead = CompletableDeferred<AccountRecoveryStatusFfi>()
             val first = backgroundScope.launch { status.runReads(ALICE) { oldRead.await() } }
             runCurrent()
 
-            status.resetRuntime()
-            backgroundScope.launch { status.runReads(ALICE) { recovery() } }
-            runCurrent()
+            status.invalidateRead(ALICE)
             oldRead.complete(recovery(notices = listOf(notice(GROUP))))
             runCurrent()
-
             first.cancel()
+
+            assertEquals(GroupSyncIndicator.Stalled, indicator())
+            assertNull(status.factsFor(ALICE)?.readAt)
+            assertEquals(GroupSyncIndicator.Stalled, status.rowIndicator(BOB, GROUP, unrecoverable = false))
+
+            val survivingRead = CompletableDeferred<AccountRecoveryStatusFfi>()
+            backgroundScope.launch { status.runReads(BOB) { survivingRead.await() } }
+            runCurrent()
+            status.forgetAccount(ALICE)
+            survivingRead.complete(recovery())
+            runCurrent()
+
             assertNull(indicator())
+            assertEquals(time, status.factsFor(BOB)?.readAt)
+            assertEquals(GroupSyncIndicator.Stalled, status.rowIndicator(BOB, GROUP, unrecoverable = false))
         }
 
     /** The presentation clock moves at the debounce deadline, so catching up appears without another event. */
@@ -271,5 +284,6 @@ class GroupSyncStatusTest {
         const val ALICE = "alice"
         const val BOB = "bob"
         const val GROUP = "abcdef01"
+        const val OTHER_GROUP = "abcdef02"
     }
 }

@@ -186,11 +186,19 @@ internal class GroupSyncStatus(
         }
     }
 
-    /** Clears facts after the previous runtime listener has drained, before restarting it. */
-    fun resetRuntime() {
+    /** Fences the pending visible read during account teardown, leaving warnings intact until removal commits. */
+    fun invalidateRead(accountRef: String) {
         synchronized(lock) {
-            readOwner = null
-            facts = emptyMap()
+            if (readOwner?.accountRef == accountRef) readOwner = null
+        }
+    }
+
+    /** Drops sync facts after the account has been signed out or removed. */
+    fun forgetAccount(accountRef: String) {
+        synchronized(lock) {
+            if (readOwner?.accountRef == accountRef) readOwner = null
+            if (accountRef !in facts) return
+            facts = facts - accountRef
         }
         changes.update { it + 1 }
     }

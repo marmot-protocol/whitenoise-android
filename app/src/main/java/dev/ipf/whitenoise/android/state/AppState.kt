@@ -2693,41 +2693,39 @@ class WhiteNoiseAppState private constructor(
 
     /** Fences runtime recovery and drains account subscriptions before the destructive engine wipe. */
     private suspend fun prepareForDestructiveAccountWipe(accountRef: String): Boolean =
-        accountSession
-            .prepareForAccountTeardown {
-                // Fence recovery before setup cancellation suspends; capture controller handles before their drain.
-                notificationRuntimeRecovery.advance()
-                networkNotificationRecoverySuppressed = true
-                val restartNotifications =
-                    backgroundConnectionEnabled ||
-                        notificationJob.isActive() ||
-                        notificationNetworkRecovery.isActive() ||
-                        pushWakeRecovery.isDrainActive()
-                val oldChats = chatsController
-                val oldConversations = conversationControllersForAccountTeardown()
-                AccountSessionTeardown(
-                    restartNotifications = restartNotifications,
-                    invalidateActiveSession = {
-                        applyDestructiveWipeRuntimeState(
-                            prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState()),
-                        )
-                        reloadMediaAutoDownloadMatrix()
-                    },
-                    closeControllers = {
-                        oldChats?.closeLiveSubscriptionsForAccountTeardown(accountRef)
-                        oldConversations.forEach { it.closeLiveSubscriptionsForAccountTeardown(accountRef) }
-                    },
-                )
-            }.also { groupSyncStatus.resetRuntime() }
+        accountSession.prepareForAccountTeardown {
+            // Fence recovery before setup cancellation suspends; capture controller handles before their drain.
+            notificationRuntimeRecovery.advance()
+            networkNotificationRecoverySuppressed = true
+            val restartNotifications =
+                backgroundConnectionEnabled ||
+                    notificationJob.isActive() ||
+                    notificationNetworkRecovery.isActive() ||
+                    pushWakeRecovery.isDrainActive()
+            val oldChats = chatsController
+            val oldConversations = conversationControllersForAccountTeardown()
+            AccountSessionTeardown(
+                restartNotifications = restartNotifications,
+                invalidateActiveSession = {
+                    groupSyncStatus.invalidateRead(accountRef)
+                    val prepared = prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState())
+                    applyDestructiveWipeRuntimeState(prepared)
+                    reloadMediaAutoDownloadMatrix()
+                },
+                closeControllers = {
+                    oldChats?.closeLiveSubscriptionsForAccountTeardown(accountRef)
+                    oldConversations.forEach { it.closeLiveSubscriptionsForAccountTeardown(accountRef) }
+                },
+            )
+        }
 
     /** Restores account and notification state after a wipe fails before commit. */
     private suspend fun restoreAfterFailedDestructiveAccountWipe(
         accountRef: String?,
         restartNotifications: Boolean,
     ) {
-        applyDestructiveWipeRuntimeState(
-            restoreFailedDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState(), accountRef),
-        )
+        val restored = restoreFailedDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState(), accountRef)
+        applyDestructiveWipeRuntimeState(restored)
         reloadMediaAutoDownloadMatrix()
         configurePrivacyRuntime()
         diagnostics.refresh(marmot())
@@ -5223,6 +5221,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private fun clearSignedOutAccountMemory(account: String) {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        groupSyncStatus.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)
         composerExpansionStateRetention.removeAccount(account)
@@ -5295,6 +5294,7 @@ class WhiteNoiseAppState private constructor(
                                 wipedAccountId?.let { rememberRemoteSignerAccount(it, remote = false) }
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
+                                groupSyncStatus.forgetAccount(wipedRef)
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
                                 forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
