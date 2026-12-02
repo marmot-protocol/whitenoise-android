@@ -64,7 +64,7 @@ class FirstRunChatsScreenshotTest {
             }
         }
         composeRule.onNodeWithText("Ask your friend", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Scan QR Code").assertIsEnabled()
+        composeRule.onNodeWithText("Scan QR code").assertIsEnabled()
         composeRule.onNodeWithText("Search by name").assertIsEnabled()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_find_light.png")
     }
