@@ -242,6 +242,15 @@ jobs:
             python3 scripts/check_source_size_baseline.py --base "$BASE_SHA"
           fi
 
+      - name: Check oversized files and functions do not grow
+        env:
+          BASE_SHA: ${{ needs.changes.outputs.pr_base || github.event.merge_group.base_sha }}
+        run: |
+          python3 -m unittest scripts/test_check_oversized_growth.py
+          if [[ -n "$BASE_SHA" ]]; then
+            python3 scripts/check_oversized_growth.py --base "$BASE_SHA"
+          fi
+
       - name: Assemble the source-bound manual testing guide
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}

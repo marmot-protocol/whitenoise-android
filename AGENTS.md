@@ -88,6 +88,8 @@ Follow [code structure](docs/code-structure.md) and the ownership maps for the
 [conversation controller](docs/conversation-controller-ownership.md) and
 [chat-list controller](docs/chat-list-controller-ownership.md).
 
+- Use the [modularity skill](.agents/skills/white-noise-android-modularity/SKILL.md) for
+  any change to a file over 600 lines or a function over 60 lines. CI fails when either grows.
 - New code goes in a topic file in the owning package, never at the end of a file over 600 lines.
 - Split an oversized file as a pure move first.
 - Never raise or add an entry in `SourceFileSizeBaseline.kt`.
