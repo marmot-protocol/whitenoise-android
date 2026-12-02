@@ -120,7 +120,6 @@ internal fun ConversationController.localExpiryRow(
 ): DisappearingMessageSweep.LocalExpiryRow {
     val record = message.record
     val authoritativeExpiry = record.retentionExpiresAt?.takeIf { it > 0uL }
-    val readAnchor = readAnchoredAtSeconds[record.messageIdHex]
     return DisappearingMessageSweep.LocalExpiryRow(
         timelineAtSeconds = record.recordedAt,
         // The engine's authoritative per-message expiry wins over the
@@ -132,11 +131,11 @@ internal fun ConversationController.localExpiryRow(
         retentionAtSendSeconds =
             record.retentionSeconds?.takeIf { authoritativeExpiry != null && it > 0uL }
                 ?: message.retentionAtSendSeconds?.takeIf { it > 0uL },
-        readAnchoredAtSeconds = readAnchor,
+        readAnchoredAtSeconds = readAnchoredAtSeconds[record.messageIdHex],
         // The account's own message from another device expires like its own sends, with no read deferral.
         deferSendTimeExpiry =
             !message.fromOtherOwnDevice &&
-                readAnchor == null &&
+                readAnchoredAtSeconds[record.messageIdHex] == null &&
                 isDisappearingSendTimeExpiryDeferred(
                     record = record,
                     lastReadMessageId = visitStartReadMessageId,

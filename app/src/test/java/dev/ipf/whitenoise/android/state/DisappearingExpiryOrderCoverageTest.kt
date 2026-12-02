@@ -104,7 +104,7 @@ class DisappearingExpiryOrderCoverageTest {
         )
         assertTrue(
             "localExpiryRow must end send-time deferral for a row whose read this visit anchored",
-            "readAnchor == null &&" in localExpiryRow,
+            "readAnchoredAtSeconds[record.messageIdHex] == null &&" in localExpiryRow,
         )
         listOf("visitStartReadMessageId", "visitStartReadTimelineAt").forEach { name ->
             assertTrue(

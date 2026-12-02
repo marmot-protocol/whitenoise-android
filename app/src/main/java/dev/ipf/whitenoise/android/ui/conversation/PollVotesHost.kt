@@ -70,10 +70,11 @@ internal fun PollVotesHost(
     // Expired disappearing polls leave the timeline without an engine event, so watch the deadline here.
     // Waits are capped like the controller sweep and re-read the wall clock, because this timer does not
     // count deep sleep. A row absent from the bounded window is not expiry until its remembered deadline has
-    // passed. The read watermark is a key so a received poll's deferred deadline is re-evaluated once read.
+    // passed. The read watermark and the read-anchor revision are keys so a received poll's deferred deadline is
+    // re-evaluated both when it is read and when that read is confirmed and anchored.
     // The remembered deadline outlives effect restarts, so a restart after the row was trimmed still knows it.
     val remembered = remember(open.owner) { arrayOfNulls<Long>(1) }
-    LaunchedEffect(open.owner, open.poll, controller.lastReadMessageId) {
+    LaunchedEffect(open.owner, open.poll, controller.lastReadMessageId, controller.readAnchorRevision) {
         var deadlineMillis: Long? = remembered[0]
         while (true) {
             when (val watch = controller.watchRetainedRow(open.owner.messageId, deadlineMillis)) {

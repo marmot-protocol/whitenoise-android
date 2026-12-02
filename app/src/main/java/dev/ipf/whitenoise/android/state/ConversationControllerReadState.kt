@@ -108,11 +108,15 @@ private fun ConversationController.shouldConsumeManualUnreadReminder(accountRef:
     !manualUnreadReminderConsumed &&
         appState.hasManualUnreadReminder(accountRef, group.groupIdHex, latestChatListRow)
 
-/** Anchors local disappearing expiry for [messageId] and every older loaded row in display order. */
+/**
+ * Anchors local disappearing expiry for [messageId] and every older loaded row in display order, then bumps
+ * [ConversationController.readAnchorRevision] so open deadline watchers re-evaluate the newly read rows.
+ */
 private fun ConversationController.anchorReadExpiryUpTo(
     messageId: String,
     anchoredAtSeconds: ULong,
 ) {
+    readAnchorRevision++
     val ordered = loadedTimelineMessagesInDisplayOrder().map { it.record.messageIdHex }
     val upToIdx = ordered.indexOf(messageId)
     if (upToIdx < 0) {

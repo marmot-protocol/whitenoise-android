@@ -993,11 +993,11 @@ class ConversationController(
     internal var lastSuccessfulReadRequestId = 0L
     internal var successfulReadWithoutRow: Pair<ChatListRowFfi?, String>? = null
 
-    // Session display/read anchors for received rows and local optimistic
-    // sends. They override send-time expiry only when the row also carries
-    // its pinned retention duration; projected sends otherwise use MDK's
-    // authoritative deadline.
+    // Session read anchors for received rows and optimistic sends (see localExpiryRow), and an
+    // observable revision each read anchoring bumps so deadline watchers re-check their row.
     internal val readAnchoredAtSeconds = mutableMapOf<String, ULong>()
+    var readAnchorRevision by mutableLongStateOf(0L)
+        internal set
 
     // The read cursor when this visit opened, fixed for the visit (#797), see localExpiryRow.
     internal val visitStartReadMessageId: String? = initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
