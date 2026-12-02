@@ -1,0 +1,140 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+  "legacy_sha256": "44299184c4345fc120bec3fff34918821290bcdba9b83443d3feeeb088edb2ca",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Custom emoji authored labels: PollTimelineRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "EmojiLabel(",
+        "test_ids": [
+          "MSG-037"
+        ]
+      },
+      {
+        "surface": "PollVoteStatusLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "private fun PollVoteStatusLabel(",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "PollVotingCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "internal fun PollVotingCard(",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "PollCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "internal fun PollCard(",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "PollOptionRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "private fun PollOptionRow(",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "PollParticipantsRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "private fun PollParticipantsRow(",
+        "test_ids": [
+          "MSG-021",
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "Poll votes string poll_view_votes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.poll_view_votes",
+        "test_ids": [
+          "MSG-032"
+        ]
+      },
+      {
+        "surface": "PollMessageContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "fun PollMessageContent(",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "Pending feedback on the affected poll option",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.sending",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "Poll inline vote failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.poll_vote_failed",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "Poll unconfirmed vote",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.delivery_not_confirmed",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "string:poll_closed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.poll_closed",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "string:poll_ends_at",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.poll_ends_at",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "string:poll_multiple_choice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.poll_multiple_choice",
+        "test_ids": [
+          "MSG-021"
+        ]
+      },
+      {
+        "surface": "string:poll_single_choice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.poll_single_choice",
+        "test_ids": [
+          "MSG-021"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Withdraw a vote from an open poll",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
+        "anchor": "R.string.poll_withdraw_vote",
+        "test_ids": [
+          "MSG-021"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

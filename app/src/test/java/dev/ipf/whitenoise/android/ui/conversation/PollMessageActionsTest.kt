@@ -13,10 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -203,15 +206,17 @@ class PollMessageActionsTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         composeRule.runOnIdle { assertEquals(false, menuOpen.value) }
     }
 
+    /** Disposal during submission clears the optimistic choice and leaves the mounted card read-only. */
     @Test fun disposedControllerStillSettlesTheMountedCardsVoteProgress() {
         beforeVoteReturn = { pollController.onCleared() }
         render()
-        composeRule.onNodeWithText("Soup").performClick()
+        composeRule.onNodeWithText("Soup").assertIsEnabled().performClick()
         composeRule.waitUntil {
             !pollController.acceptsConversationActionOwner("personal", pollController.group.groupIdHex)
         }
-        composeRule.waitUntil { composeRule.onAllNodesWithText("Sending").fetchSemanticsNodes().isEmpty() }
-        composeRule.onNodeWithText("Soup").assertIsNotEnabled()
+        val settledOption = hasText("Soup") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)
+        composeRule.waitUntil { composeRule.onAllNodes(settledOption).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNode(settledOption).assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(1, recordedCalls().count { it.first == "castPollVote" }) }
     }
 

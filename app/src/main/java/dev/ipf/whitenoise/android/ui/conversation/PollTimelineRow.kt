@@ -6,13 +6,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +61,7 @@ import kotlinx.coroutines.delay
 import java.time.format.FormatStyle
 
 private const val POLL_MILLIS_PER_SECOND = 1_000L
+private const val POLL_PENDING_DELAY_MILLIS = 300L
 internal const val POLL_VIEW_VOTES_TAG = "poll-view-votes"
 
 /** Poll content inside the ordinary message action/gesture surface; voting has its own deadline. */
@@ -112,7 +119,7 @@ internal fun PollMessageContent(
     }
 }
 
-/** Keeps the pending and failed vote visible, including when a native call waits on publication. */
+/** Previews selections immediately and provides feedback for a slow withdrawal or a failed vote. */
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 internal fun PollVotingCard(
@@ -128,6 +135,7 @@ internal fun PollVotingCard(
     var voteGeneration by remember(voteKey) { mutableStateOf(0L) }
     var pendingSelection by remember(voteKey) { mutableStateOf<List<String>?>(null) }
     var status by remember(voteKey) { mutableStateOf(PollVoteStatus.IDLE) }
+    var affectedOptions by remember(voteKey) { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(voteKey, poll.localSelection, open, canVote) {
         if (pollVoteShouldReset(open, canVote, pendingSelection, poll.localSelection)) {
             pendingSelection = null
@@ -136,29 +144,57 @@ internal fun PollVotingCard(
     }
     val displayedPoll = pendingSelection?.let { optimisticPollProjection(poll, it) } ?: poll
     val effectiveCanVote = canVote && open
+    val submitting = effectiveCanVote && (voting || status == PollVoteStatus.SUBMITTING)
+
+    /** One action owns the pending projection until its native completion or a newer submission. */
+    val submitSelection: (List<String>) -> Unit = submit@{ replacement ->
+        if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return@submit
+        val submissionGeneration = ++voteGeneration
+        val previous = displayedPoll.localSelection.toSet()
+        val next = replacement.toSet()
+        affectedOptions = (previous - next) + (next - previous)
+        voting = true
+        status = PollVoteStatus.SUBMITTING
+        pendingSelection = replacement
+        submitVote(replacement) { outcome ->
+            if (submissionGeneration == voteGeneration) {
+                status = outcome.voteStatus(hasPendingSelection = pendingSelection != null)
+                if (outcome == null) pendingSelection = null
+                voting = false
+            }
+        }
+    }
+
     PollCard(
         poll = displayedPoll,
         canVote = effectiveCanVote && !voting,
         open = open,
-        status = if (voting && effectiveCanVote) PollVoteStatus.SUBMITTING else status,
+        status = status,
+        pendingOptions = rememberDelayedPollProgress(voteKey, voteGeneration, submitting, affectedOptions),
+        withdrawalPending = submitting && pendingSelection?.isEmpty() == true,
         footer = footer,
         onViewVotes = onViewVotes,
-        onVote = vote@{ optionId ->
-            if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return@vote
-            val replacement = replacementPollSelection(displayedPoll, optionId) ?: return@vote
-            val submissionGeneration = ++voteGeneration
-            voting = true
-            status = PollVoteStatus.SUBMITTING
-            pendingSelection = replacement
-            submitVote(replacement) { outcome ->
-                if (submissionGeneration == voteGeneration) {
-                    status = if (pendingSelection == null) PollVoteStatus.IDLE else outcome.voteStatus()
-                    if (outcome == null) pendingSelection = null
-                    voting = false
-                }
-            }
-        },
+        onVote = { optionId -> replacementPollSelection(displayedPoll, optionId)?.let(submitSelection) },
+        onWithdraw = { if ((pendingSelection ?: poll.localSelection).isNotEmpty()) submitSelection(emptyList()) },
     )
+}
+
+/** Delays pending feedback and resets the delay for a different owner or submission. */
+@Composable
+private fun rememberDelayedPollProgress(
+    voteKey: Pair<String?, String>,
+    generation: Long,
+    submitting: Boolean,
+    options: Set<String>,
+): Set<String> {
+    var showProgress by remember(voteKey, generation, submitting) { mutableStateOf(false) }
+    LaunchedEffect(voteKey, generation, submitting) {
+        if (submitting) {
+            delay(POLL_PENDING_DELAY_MILLIS)
+            showProgress = true
+        }
+    }
+    return if (showProgress) options else emptySet()
 }
 
 /** Presentation cleanup also runs when the native selection confirms an optimistic choice. */
@@ -178,13 +214,16 @@ private fun pollVoteCanStart(
 
 internal enum class PollVoteStatus { IDLE, SUBMITTING, UNCONFIRMED, FAILED }
 
-private fun SendAcceptDispositionFfi?.voteStatus(): PollVoteStatus =
-    when (this) {
+/** A callback reports a status only while its optimistic selection is still active. */
+private fun SendAcceptDispositionFfi?.voteStatus(hasPendingSelection: Boolean): PollVoteStatus {
+    if (!hasPendingSelection) return PollVoteStatus.IDLE
+    return when (this) {
         SendAcceptDispositionFfi.PUBLISHED -> PollVoteStatus.IDLE
         SendAcceptDispositionFfi.ACCEPTED_PENDING -> PollVoteStatus.SUBMITTING
         SendAcceptDispositionFfi.COMPLETION_UNKNOWN -> PollVoteStatus.UNCONFIRMED
         null -> PollVoteStatus.FAILED
     }
+}
 
 /** Renders the projected question, live tally, local selection, and closed state. */
 @Composable
@@ -197,6 +236,9 @@ internal fun PollCard(
     status: PollVoteStatus = PollVoteStatus.IDLE,
     footer: (@Composable () -> Unit)? = null,
     onViewVotes: (() -> Unit)? = null,
+    onWithdraw: (() -> Unit)? = null,
+    pendingOptions: Set<String> = emptySet(),
+    withdrawalPending: Boolean = false,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val display = currentDateTimeDisplay()
@@ -226,10 +268,17 @@ internal fun PollCard(
                     selected = option.id in poll.localSelection,
                     fraction = pollResultFraction(option.votes, poll.participants),
                     canVote = canVote,
+                    pending = option.id in pendingOptions,
                     onVote = onVote,
                 )
             }
-            PollParticipantsRow(poll.participants, onViewVotes)
+            PollParticipantsRow(
+                poll.participants,
+                onViewVotes,
+                onWithdraw.takeIf { open && (poll.localSelection.isNotEmpty() || withdrawalPending) },
+                canWithdraw = canVote && poll.localSelection.isNotEmpty(),
+                showWithdrawalProgress = withdrawalPending && pendingOptions.isNotEmpty(),
+            )
             val endsAt = poll.endsAt
             if (open && endsAt != null) {
                 val deadline =
@@ -247,36 +296,55 @@ internal fun PollCard(
     }
 }
 
-/** The participant count, with View votes beside it once anyone has voted. */
+/** Groups the participant count and poll actions, wrapping when the labels need more space. */
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 private fun PollParticipantsRow(
     participants: ULong,
     onViewVotes: (() -> Unit)?,
+    onWithdraw: (() -> Unit)?,
+    canWithdraw: Boolean,
+    showWithdrawalProgress: Boolean,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         val count = participants.toInt()
         Text(
             pluralStringResource(R.plurals.poll_participants, count, count),
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.weight(1f),
         )
         if (onViewVotes != null && participants > 0uL) {
             TextButton(onClick = onViewVotes, modifier = Modifier.testTag(POLL_VIEW_VOTES_TAG)) {
                 Text(stringResource(R.string.poll_view_votes), style = MaterialTheme.typography.labelMedium)
             }
         }
+        if (onWithdraw != null) {
+            TextButton(onClick = onWithdraw, enabled = canWithdraw) {
+                if (showWithdrawalProgress) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.poll_withdraw_vote), style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
 }
 
-/** Shows only presentation feedback; MDK remains authoritative for the selection and tally. */
+/** Keeps failed and unconfirmed outcomes visible beneath the poll. */
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 private fun PollVoteStatusLabel(status: PollVoteStatus) {
     val label =
         when (status) {
-            PollVoteStatus.IDLE -> return
-            PollVoteStatus.SUBMITTING -> R.string.sending
+            PollVoteStatus.IDLE, PollVoteStatus.SUBMITTING -> return
             PollVoteStatus.UNCONFIRMED -> R.string.delivery_not_confirmed
             PollVoteStatus.FAILED -> R.string.poll_vote_failed
         }
@@ -300,9 +368,11 @@ private fun PollOptionRow(
     selected: Boolean,
     fraction: Float,
     canVote: Boolean,
+    pending: Boolean,
     onVote: (String) -> Unit,
 ) {
     val shape = RoundedCornerShape(Radii.xl)
+    val pendingDescription = if (pending) stringResource(R.string.sending) else null
     Column(
         modifier =
             Modifier
@@ -316,8 +386,10 @@ private fun PollOptionRow(
                     ),
                     shape,
                 ).clickable(enabled = canVote, role = Role.Button) { onVote(option.id) }
-                .semantics { this.selected = selected }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .semantics {
+                    this.selected = selected
+                    if (pendingDescription != null) stateDescription = pendingDescription
+                }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

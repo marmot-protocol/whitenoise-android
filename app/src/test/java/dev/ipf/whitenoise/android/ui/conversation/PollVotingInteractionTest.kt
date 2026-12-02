@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -25,6 +28,14 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class PollVotingInteractionTest {
     @get:Rule val composeRule = createComposeRule()
+    private val pendingVote = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Sending")
+    private val progressIndicator = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
+    /** Lets the pending effect start before advancing the Compose clock past its delay. */
+    private fun showSlowVoteProgress() {
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(350L)
+    }
 
     @Test
     fun receivedPollInAmoledSubmitsNativeIdAndShowsPendingThenConfirmedSelection() {
@@ -50,7 +61,11 @@ class PollVotingInteractionTest {
             .performClick()
             .assertIsSelected()
             .assertIsNotEnabled()
-        composeRule.onNodeWithText("Sending").assertExists()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
+        showSlowVoteProgress()
+        composeRule.onNodeWithText("Salad", substring = true).assert(pendingVote)
+        composeRule.onNodeWithText("Sending").assertDoesNotExist()
+        composeRule.onNode(progressIndicator, useUnmergedTree = true).assertDoesNotExist()
         assertEquals(listOf(listOf("native-b")), submissions)
         composeRule.runOnIdle {
             projection.value =
@@ -64,13 +79,17 @@ class PollVotingInteractionTest {
                         ),
                 )
         }
-        composeRule.onNodeWithText("Sending").assertExists()
+        showSlowVoteProgress()
+        composeRule.onNode(pendingVote).assertExists()
         composeRule.onNodeWithText("Salad", substring = true).assertIsNotEnabled()
         composeRule.runOnIdle { checkNotNull(complete)(SendAcceptDispositionFfi.PUBLISHED) }
-        composeRule.onNodeWithText("Sending").assertDoesNotExist()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
         composeRule.onNodeWithText("Salad", substring = true).assertIsSelected().assertIsEnabled()
         composeRule.onNodeWithText("Soup", substring = true).performClick()
         assertEquals(listOf(listOf("native-b"), listOf("native-a")), submissions)
+        composeRule.runOnIdle { checkNotNull(complete)(SendAcceptDispositionFfi.PUBLISHED) }
+        showSlowVoteProgress()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
     }
 
     @Test
@@ -110,10 +129,11 @@ class PollVotingInteractionTest {
             .performClick()
             .assertIsSelected()
             .assertIsEnabled()
-        composeRule.onNodeWithText("Sending").assertExists()
+        showSlowVoteProgress()
+        composeRule.onNode(pendingVote).assertExists()
         assertEquals(1, calls)
         composeRule.runOnIdle { projection.value = poll().copy(localSelection = listOf("native-b")) }
-        composeRule.onNodeWithText("Sending").assertDoesNotExist()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
     }
 
     @Test
@@ -133,7 +153,7 @@ class PollVotingInteractionTest {
             .assertIsSelected()
             .assertIsEnabled()
         composeRule.onNodeWithText("Delivery not confirmed").assertExists()
-        composeRule.onNodeWithText("Sending").assertDoesNotExist()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
         assertEquals(1, calls)
     }
 
@@ -152,19 +172,21 @@ class PollVotingInteractionTest {
             }
         }
         composeRule.onNodeWithText("Salad", substring = true).performClick()
-        composeRule.onNodeWithText("Sending").assertExists()
+        showSlowVoteProgress()
+        composeRule.onNode(pendingVote).assertExists()
         composeRule.runOnIdle { available.value = false }
-        composeRule.onNodeWithText("Sending").assertDoesNotExist()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
         composeRule.onNodeWithText("Salad").assertIsNotEnabled()
         composeRule.runOnIdle { available.value = true }
-        composeRule.onNodeWithText("Sending").assertExists()
+        showSlowVoteProgress()
+        composeRule.onNode(pendingVote).assertExists()
         composeRule
             .onNodeWithText("Salad")
             .assertIsNotEnabled()
             .assertIsNotSelected()
         assertEquals(1, completions.size)
         composeRule.runOnIdle { completions.first()(null) }
-        composeRule.onNodeWithText("Sending").assertDoesNotExist()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
         composeRule
             .onNodeWithText("Salad")
             .assertIsEnabled()
@@ -172,13 +194,14 @@ class PollVotingInteractionTest {
             .performClick()
         assertEquals(2, completions.size)
         composeRule.runOnIdle { completions.first()(null) }
-        composeRule.onNodeWithText("Sending").assertExists()
+        showSlowVoteProgress()
+        composeRule.onNode(pendingVote).assertExists()
         composeRule
             .onNodeWithText("Salad", substring = true)
             .assertIsSelected()
             .assertIsNotEnabled()
         composeRule.runOnIdle { completions.last()(SendAcceptDispositionFfi.PUBLISHED) }
-        composeRule.onNodeWithText("Sending").assertDoesNotExist()
+        composeRule.onNode(pendingVote).assertDoesNotExist()
     }
 
     @Test
@@ -206,6 +229,76 @@ class PollVotingInteractionTest {
         }
         composeRule.onNodeWithText("Salad").performClick()
         assertEquals(emptyList<List<String>>(), submissions)
+    }
+
+    /** A tap uses the current permission after voting becomes available without a new poll projection. */
+    @Test
+    fun enablingVotingUpdatesTheExistingPollAction() {
+        val available = mutableStateOf(false)
+        val projection = poll()
+        val submissions = mutableListOf<List<String>>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                PollVotingCard(
+                    projection,
+                    "account" to "received-poll",
+                    canVote = available.value,
+                    submitVote = { ids, _ -> submissions += ids },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Salad").assertIsNotEnabled()
+        composeRule.runOnIdle { available.value = true }
+        composeRule.onNodeWithText("Salad").assertIsEnabled().performClick()
+        assertEquals(listOf(listOf("native-b")), submissions)
+    }
+
+    /** Withdrawal previews the cleared tally, restores it on failure, and disappears after close. */
+    @Test
+    fun withdrawalUpdatesTheCardAndAnExplicitRetryCanSucceed() {
+        val selected =
+            poll().copy(
+                localSelection = listOf("native-a"),
+                participants = 1uL,
+                options =
+                    listOf(PollOptionResultFfi("native-a", "Soup", 1uL), PollOptionResultFfi("native-b", "Salad", 0uL)),
+            )
+        val projection = mutableStateOf(selected)
+        val submissions = mutableListOf<List<String>>()
+        var complete: ((SendAcceptDispositionFfi?) -> Unit)? = null
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                PollVotingCard(
+                    projection.value,
+                    "account" to "received-poll",
+                    canVote = true,
+                    submitVote = { ids, done ->
+                        submissions += ids
+                        complete = done
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Withdraw vote").performClick()
+        composeRule.onNodeWithText("Soup", substring = true).assertIsNotSelected()
+        composeRule.onNodeWithText("0 participants").assertExists()
+        composeRule.onNodeWithText("Withdraw vote").assertIsNotEnabled()
+        showSlowVoteProgress()
+        composeRule.onNodeWithText("Soup").assert(pendingVote)
+        composeRule.onNode(progressIndicator, useUnmergedTree = true).assertExists()
+        composeRule.runOnIdle { checkNotNull(complete)(null) }
+        composeRule.onNodeWithText("Soup", substring = true).assertIsSelected()
+        composeRule.onNodeWithText("Couldn't submit vote").assertExists()
+        composeRule.onNodeWithText("Withdraw vote").performClick()
+        composeRule.runOnIdle {
+            projection.value = poll()
+            checkNotNull(complete)(SendAcceptDispositionFfi.PUBLISHED)
+        }
+        composeRule.onNodeWithText("Withdraw vote").assertDoesNotExist()
+        composeRule.runOnIdle { projection.value = selected.copy(open = false) }
+        composeRule.onNodeWithText("Withdraw vote").assertDoesNotExist()
+        assertEquals(listOf(emptyList<String>(), emptyList()), submissions)
     }
 
     private fun poll() =

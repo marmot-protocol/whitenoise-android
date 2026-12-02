@@ -26,7 +26,12 @@ internal fun optimisticPollProjection(
                         },
                 )
             },
-        participants = if (previous.isEmpty() && next.isNotEmpty()) poll.participants + 1uL else poll.participants,
+        participants =
+            when {
+                previous.isEmpty() -> poll.participants + 1uL
+                next.isEmpty() && poll.participants > 0uL -> poll.participants - 1uL
+                else -> poll.participants
+            },
         localSelection = selection,
     )
 }

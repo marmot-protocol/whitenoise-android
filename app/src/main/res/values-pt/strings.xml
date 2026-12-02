@@ -59,6 +59,7 @@
     <string name="poll_duration_1_week">1 semana</string>
     <string name="poll_ends_at">Encerra em %1$s</string>
     <string name="poll_view_votes">Ver votos</string>
+    <string name="poll_withdraw_vote">Retirar voto</string>
     <string name="poll_votes_title">Votos</string>
     <string name="poll_votes_not_anonymous">As enquetes não são anônimas. Todos os membros do grupo veem quem escolheu cada opção.</string>
     <string name="poll_votes_empty">Ainda não há votos.</string>
