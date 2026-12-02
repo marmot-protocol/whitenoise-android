@@ -21,10 +21,27 @@ name: signup-empty-offline
     element:
       id: "onboarding.sign_up.name"
     direction: DOWN
-- tapOn:
+- longPressOn:
     id: "onboarding.sign_up.name"
-- eraseText
-- hideKeyboard
+- runFlow:
+    when:
+      notVisible: "(?i)select all"
+    commands:
+      - tapOn: "More options"
+- tapOn: "(?i)select all"
+- assertVisible:
+    id: "onboarding.sign_up.name"
+    focused: true
+- eraseText: 1
+- assertNotVisible:
+    id: "onboarding.sign_up.name"
+    text: "^(?!Name$).+"
+- runFlow:
+    when:
+      visible:
+        id: 'com\.google\.android\.inputmethod\.latin:id/.*'
+    commands:
+      - hideKeyboard
 - tapOn:
     id: "onboarding.sign_up.action"
 - scrollUntilVisible:
