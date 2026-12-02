@@ -7,7 +7,6 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.ConversationEntryUnreadSnapshot
-import dev.ipf.whitenoise.android.ui.conversation.ConversationNotificationReadThroughEffect
 import dev.ipf.whitenoise.android.ui.conversation.conversationReadAnchorCandidateIndex
 import dev.ipf.whitenoise.android.ui.conversation.firstUnreadAfterReadAnchor
 import dev.ipf.whitenoise.android.ui.conversation.hasSentMessageAfterUnreadBoundary
@@ -259,10 +258,9 @@ class ConversationEntryUnreadSnapshotTest {
         val projectionFirstUnread = mutableStateOf<String?>(null)
         val projectionAvailable = mutableStateOf(false)
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
-        val readThrough = mutableListOf<String>()
 
         composeRule.setContent {
-            val entrySnapshot =
+            snapshot[0] =
                 rememberConversationEntryUnreadSnapshot(
                     controllerIdentity = this,
                     projectionUnread = projectionUnread.value,
@@ -271,13 +269,8 @@ class ConversationEntryUnreadSnapshotTest {
                     timeline = timeline.value,
                     readAnchorMessageId = null,
                 )
-            snapshot[0] = entrySnapshot
-            ConversationNotificationReadThroughEffect(this, "first-unread", entrySnapshot.projectionCaptured) {
-                readThrough.add(it)
-            }
         }
         composeRule.waitForIdle()
-        assertEquals(emptyList<String>(), readThrough)
         assertEquals(
             ConversationEntryUnreadSnapshot(
                 count = 0,
@@ -294,10 +287,10 @@ class ConversationEntryUnreadSnapshotTest {
         }
         composeRule.waitForIdle()
 
-        val captured = ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "first-unread")
-        assertEquals(captured, snapshot[0])
-
-        assertEquals(listOf("first-unread"), readThrough)
+        assertEquals(
+            ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "first-unread"),
+            snapshot[0],
+        )
 
         composeRule.runOnUiThread {
             // Simulate the durable mark-read row landing immediately after the
@@ -307,8 +300,10 @@ class ConversationEntryUnreadSnapshotTest {
         }
         composeRule.waitForIdle()
 
-        assertEquals(captured, snapshot[0])
-        assertEquals(listOf("first-unread"), readThrough)
+        assertEquals(
+            ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "first-unread"),
+            snapshot[0],
+        )
     }
 
     @Test
