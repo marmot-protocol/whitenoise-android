@@ -66,6 +66,22 @@
         "test_ids": [
           "CON-089"
         ]
+      },
+      {
+        "surface": "R.string.agent_subagents_review_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "R.string.agent_subagents_review_description",
+        "test_ids": [
+          "CON-089"
+        ]
+      },
+      {
+        "surface": "R.string.agent_thread_open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "R.string.agent_thread_open",
+        "test_ids": [
+          "CON-089"
+        ]
       }
     ]
   },

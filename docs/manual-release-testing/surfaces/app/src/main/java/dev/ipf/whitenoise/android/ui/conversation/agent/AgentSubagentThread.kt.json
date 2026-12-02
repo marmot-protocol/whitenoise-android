@@ -26,6 +26,14 @@
         "test_ids": [
           "CON-089"
         ]
+      },
+      {
+        "surface": "R.string.agent_subagents_thread_note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentThread.kt",
+        "anchor": "R.string.agent_subagents_thread_note",
+        "test_ids": [
+          "CON-089"
+        ]
       }
     ]
   },
