@@ -30,17 +30,6 @@
         "test_ids": [
           "GRP-039"
         ]
-      },
-      {
-        "surface": "ConversationLoadErrorContent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
-        "anchor": "fun ConversationLoadErrorContent(",
-        "test_ids": [
-          "CON-001",
-          "NTF-009",
-          "FIND-013",
-          "FIND-014"
-        ]
       }
     ],
     "settings_controls": [
@@ -76,14 +65,6 @@
         "anchor": "derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }",
         "test_ids": [
           "CON-010"
-        ]
-      },
-      {
-        "surface": "Conversation load error",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
-        "anchor": "R.string.couldnt_load_conversation",
-        "test_ids": [
-          "FIND-023"
         ]
       }
     ]
