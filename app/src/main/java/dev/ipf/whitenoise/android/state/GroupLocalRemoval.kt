@@ -149,7 +149,6 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
  * NonCancellable after the native commit, so parent cancellation cannot reach it, and a CancellationException raised
  * inside a step is handled like any other deferred cleanup failure.
  */
-@Suppress("SuspendFunSwallowedCancellation") // Post-commit cleanup is NonCancellable — see KDoc.
 private suspend fun WhiteNoiseAppState.completeLocalGroupDeleteCleanup(
     pending: PendingLocalGroupDeleteCleanup,
     attempt: LocalGroupDeleteAttempt,
@@ -232,7 +231,6 @@ private suspend fun WhiteNoiseAppState.nativeGroupPresent(
  * Returns false if any cleanup step failed so the durable intent can be retried later. Both callers run it under
  * NonCancellable, so a step's CancellationException counts as a failed step and later steps still run.
  */
-@Suppress("SuspendFunSwallowedCancellation") // Every caller is NonCancellable — see KDoc.
 private suspend fun WhiteNoiseAppState.finishLocalGroupDeleteCleanup(
     pending: PendingLocalGroupDeleteCleanup,
     captureIsCurrent: () -> Boolean,

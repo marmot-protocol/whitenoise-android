@@ -22,13 +22,11 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AppFont
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 class ConversationWidgetConfigureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,7 +132,7 @@ class ConversationWidgetConfigureActivity : ComponentActivity() {
         choice: ConversationWidgetChoice,
     ) {
         val generation = state?.runtimeGeneration
-        val valid = widgetChoiceAccountListed(state, keyguard, choice.account)
+        val valid = ConversationWidgets.availableAccounts(state, keyguard)?.contains(choice.account) == true
         if (valid && widgetUnlocked(state, keyguard) && generation == state?.runtimeGeneration) {
             val saved =
                 withContext(Dispatchers.IO) {
@@ -163,20 +161,3 @@ internal fun widgetProfileTitle(
 ): String =
     name.takeUnless { it.isBlank() || it.startsWith("npub1") || it.matches(Regex("[a-fA-F0-9]{64}")) }
         ?: "$fallback ${index + 1}"
-
-/**
- * Returns whether [account] is still listed by an unlocked runtime. A slow or failed read rejects the choice, while
- * parent cancellation (the configure screen closing) propagates instead of becoming a rejection.
- */
-internal suspend fun widgetChoiceAccountListed(
-    state: WhiteNoiseAppState?,
-    keyguard: KeyguardManager?,
-    account: String,
-): Boolean =
-    state != null &&
-        widgetUnlocked(state, keyguard) &&
-        runCatchingCancellable {
-            withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {
-                state.marmotIo { listAccounts().any { it.label == account } }
-            }
-        }.getOrNull() == true

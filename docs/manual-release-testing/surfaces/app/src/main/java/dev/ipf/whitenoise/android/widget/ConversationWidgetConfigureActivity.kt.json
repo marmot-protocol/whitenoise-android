@@ -32,7 +32,7 @@
       {
         "surface": "Widget Save validates the chosen account, and leaving mid-save keeps no unconfigured widget",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetConfigureActivity.kt",
-        "anchor": "fun widgetChoiceAccountListed(",
+        "anchor": "ConversationWidgets.availableAccounts(state, keyguard)",
         "test_ids": [
           "SET-035"
         ]

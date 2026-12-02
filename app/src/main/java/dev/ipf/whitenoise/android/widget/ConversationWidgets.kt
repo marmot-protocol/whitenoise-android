@@ -103,7 +103,8 @@ internal object ConversationWidgets {
         ids.forEach { id -> manager.updateAppWidget(id, conversationWidgetViews(context, id, emptyList(), null)) }
     }
 
-    private suspend fun availableAccounts(
+    /** Account labels the widget may read, or null when locked, slow or failing. Cancellation propagates. */
+    internal suspend fun availableAccounts(
         state: WhiteNoiseAppState?,
         keyguard: KeyguardManager?,
     ): Set<String>? =

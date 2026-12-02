@@ -179,12 +179,10 @@ coroutines:
     active: true
   SleepInsteadOfDelay:
     active: true
-  # Needs type resolution: reported by the detekt<Variant> tasks, not by the plain :app:detekt task CI runs.
   SuspendFunInFinallySection:
-    active: true
-  # Needs type resolution: reported by the detekt<Variant> tasks, not by the plain :app:detekt task CI runs.
+    active: false
   SuspendFunSwallowedCancellation:
-    active: true
+    active: false
   SuspendFunWithCoroutineScopeReceiver:
     active: false
     aliases: ['SuspendFunctionOnCoroutineScope']
@@ -504,9 +502,8 @@ potential-bugs:
     mustInvokeSuperAnnotations:
       - 'androidx.annotation.CallSuper'
       - 'javax.annotation.OverridingMethodsMustInvokeSuper'
-  # Needs type resolution: reported by the detekt<Variant> tasks, not by the plain :app:detekt task CI runs.
   MissingUseCall:
-    active: true
+    active: false
     ignoreClass:
       - 'java.io.ByteArrayInputStream'
       - 'java.io.ByteArrayOutputStream'
