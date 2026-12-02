@@ -277,6 +277,14 @@ private data class DictationFooterSpace(
 
 private val LocalDictationFooterSpace = compositionLocalOf<DictationFooterSpace?> { null }
 
+/** Vertical space the shell's measured floating dictation control occupies above bottom chrome. */
+internal val LocalFloatingDictationClearance = compositionLocalOf { 0.dp }
+
+private data class DictationContentSpace(
+    val footer: DictationFooterSpace? = null,
+    val floatingClearance: Dp = 0.dp,
+)
+
 /**
  * Reuses one shell-content lambda per footer space. Subcomposition recomposes only for a new lambda, so
  * remeasuring without dictation, or with unchanged space, leaves the shell's composition untouched.
@@ -284,11 +292,11 @@ private val LocalDictationFooterSpace = compositionLocalOf<DictationFooterSpace?
 private class DictationContentSlots(
     private val content: @Composable () -> Unit,
 ) {
-    private var space: DictationFooterSpace? = null
-    private var slot: @Composable () -> Unit = provide(null)
+    private var space = DictationContentSpace()
+    private var slot: @Composable () -> Unit = provide(space)
 
     /** Returns the cached lambda while [next] equals the previous footer space. */
-    fun forSpace(next: DictationFooterSpace?): @Composable () -> Unit {
+    fun forSpace(next: DictationContentSpace): @Composable () -> Unit {
         if (next != space) {
             space = next
             slot = provide(next)
@@ -296,9 +304,14 @@ private class DictationContentSlots(
         return slot
     }
 
-    /** Shell content sees [footerSpace] through [LocalDictationFooterSpace]. */
-    private fun provide(footerSpace: DictationFooterSpace?): @Composable () -> Unit =
-        { CompositionLocalProvider(LocalDictationFooterSpace provides footerSpace, content = content) }
+    private fun provide(space: DictationContentSpace): @Composable () -> Unit =
+        {
+            CompositionLocalProvider(
+                LocalDictationFooterSpace provides space.footer,
+                LocalFloatingDictationClearance provides space.floatingClearance,
+                content = content,
+            )
+        }
 }
 
 /**
@@ -415,17 +428,23 @@ internal fun FloatingDictationLayout(
                     ),
                 ).takeIf { it.width > 0 && it.height > 0 }
         val safeTop = (statusBarTop - rootTop).roundToInt().coerceAtLeast(0)
+        val capsuleHeight = bubble?.height ?: 0
+        val capsuleSlot = if (capsuleHeight == 0) 0 else capsuleHeight + FloatingControlGap.roundToPx()
+        val handingBack = inlineControl && controlMotion?.active == true && !controlMotion.entranceActive
         val footerSpace =
-            bubble?.takeUnless { inlineControl }?.let {
+            capsuleSlot.takeIf { it > 0 && !inlineControl }?.let { slot ->
                 val available = (constraints.maxHeight - fallbackInset - safeTop).coerceAtLeast(0)
-                val slot = it.height + FloatingControlGap.roundToPx()
                 if (available < slot + 48.dp.roundToPx()) {
                     DictationFooterSpace(available.toDp(), slot.toDp())
                 } else {
                     DictationFooterSpace((available - slot).toDp(), 0.dp)
                 }
             }
-        val body = subcompose("content", contentSlots.forSpace(footerSpace)).single().measure(constraints)
+        val floatingClearance = if (!inlineControl || handingBack) capsuleSlot.toDp() else 0.dp
+        val body =
+            subcompose("content", contentSlots.forSpace(DictationContentSpace(footerSpace, floatingClearance)))
+                .single()
+                .measure(constraints)
         layout(constraints.maxWidth, constraints.maxHeight) {
             body.place(0, 0)
             if (bubble == null) anchor.reportFloatingCapsule(null)
