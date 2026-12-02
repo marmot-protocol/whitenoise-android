@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Looper
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -236,10 +237,25 @@ class AppStateSignUpReentryTest {
     fun firstRunSetupOpensChatsWithoutAWait() {
         val f = SetupWaitFixture { AccountSetupReadinessFfi.NETWORK_READY }
         runBlocking { f.app.firstRunChats.prepare(freshInstall = true) { "Quiet Otter" } }
-        f.app.startFirstRunSetup()
-        idleUntil { f.app.firstRunChats.nickname == null }
+        val preferences = f.app.preferences
+        assertTrue(preferences.edit().remove(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY).commit())
+        var savedOwnerAtActivation: String? = null
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { touched, key ->
+                if (key == WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY) {
+                    savedOwnerAtActivation = touched.getString(FirstRunChats.CREATED, null)
+                }
+            }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            f.app.startFirstRunSetup()
+            idleUntil { f.app.firstRunChats.nickname == null }
+        } finally {
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
         assertEquals(AppPhase.Ready, f.app.phase)
         assertEquals("created", f.app.activeAccountRef)
+        assertEquals("created", savedOwnerAtActivation)
         assertTrue(f.app.preferences.getBoolean(FirstRunChats.COMPLETE, false))
         assertEquals(1, f.creations.get())
         assertEquals(0, f.readinessReads.get())

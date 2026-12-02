@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -30,7 +29,7 @@ class FirstRunChatsTest {
         ApplicationProvider
             .getApplicationContext<Context>()
             .getSharedPreferences("first-run-chats-test", Context.MODE_PRIVATE)
-    private val account = AccountSummaryFfi("first-run", "ab".repeat(32), true, false, false, true, false)
+    private val createdAccount = "first-run"
 
     @Before
     fun clear() {
@@ -97,7 +96,7 @@ class FirstRunChatsTest {
             assertTrue(reopened.started)
 
             first.queue("ShareProfile")
-            assertTrue(first.connect { account })
+            assertTrue(first.connect { first.recordCreated(createdAccount, it) })
             assertNull(first.nickname)
             assertFalse(first.failed)
             assertEquals("first-run", first.createdAccount)
@@ -152,7 +151,7 @@ class FirstRunChatsTest {
             assertTrue(reopened.failed)
             // A cold Retry still finishes the tap that started setup, then forgets it.
             assertEquals("ShareProfile", reopened.pendingAction)
-            assertTrue(reopened.connect { account })
+            assertTrue(reopened.connect { reopened.recordCreated(createdAccount, it) })
             // A process death before Chats takes the tap still runs it after the next start.
             assertEquals("ShareProfile", FirstRunChats(preferences).pendingAction)
             assertEquals("ShareProfile", reopened.takePendingAction())
@@ -173,7 +172,8 @@ class FirstRunChatsTest {
             assertEquals("npub1friend", reopened.pendingProfile)
 
             // Signing in instead drops the tap, so no other account opens the contact later.
-            reopened.complete()
+            reopened.complete("existing")
+            assertNull(reopened.pendingProfile)
             assertNull(FirstRunChats(preferences).pendingProfile)
         }
 
@@ -222,7 +222,7 @@ class FirstRunChatsTest {
             assertTrue(
                 reopened.connect { name ->
                     created = name
-                    account
+                    reopened.recordCreated(createdAccount, name)
                 },
             )
             assertEquals("Sam", created)
@@ -237,10 +237,24 @@ class FirstRunChatsTest {
             setup.prepare(freshInstall = true) { "Cedar Wren" }
             setup.queue("ShareProfile")
             setup.queue(null, "npub1friend")
-            assertTrue(setup.connect { account })
+            assertTrue(setup.connect { setup.recordCreated(createdAccount, it) })
             assertNull(setup.takePendingAction())
             assertEquals("npub1friend", setup.takePendingProfile())
             assertNull(setup.takePendingProfile())
+        }
+
+    @Test
+    fun switchingAccountsDiscardsTheCreatedAccountsUnconsumedContact() =
+        runTest {
+            val setup = FirstRunChats(preferences)
+            setup.prepare(freshInstall = true) { "Cedar Wren" }
+            setup.queue(null, "npub1friend")
+            assertTrue(setup.connect { setup.recordCreated(createdAccount, it) })
+
+            val reopened = FirstRunChats(preferences)
+            reopened.complete("existing")
+            assertNull(reopened.pendingProfile)
+            assertNull(FirstRunChats(preferences).pendingProfile)
         }
 
     @Test

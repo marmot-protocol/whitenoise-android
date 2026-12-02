@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import kotlinx.coroutines.CancellationException
@@ -144,32 +143,33 @@ internal class FirstRunChats(
             preferences.edit().remove(PENDING_PROFILE).apply()
         }
 
-    /** Records [account] as the one first-run setup created, published as [name], before Chats opens. */
+    /** Binds the saved tap to the native account before Android exposes it as active. */
     suspend fun recordCreated(
         account: String,
         name: String,
     ) {
-        withContext(Dispatchers.IO) {
-            preferences
-                .edit()
-                .putString(CREATED, account)
-                .putString(CREATED_NAME, name)
-                .commit()
-        }
+        val saved =
+            withContext(Dispatchers.IO) {
+                preferences.edit().putString(CREATED, account).putString(CREATED_NAME, name).commit()
+            }
+        check(saved) { "Could not save first-run account" }
         createdAccount = account
         createdName = name
     }
 
     /**
-     * An existing or newly activated profile ends install-only entry for this device. With [keepQueuedTap], the tap
-     * that created the account stays saved until Chats takes it.
+     * An existing or newly activated profile ends install-only entry. Only the account that created the queued tap
+     * can replay it, including when a cold start restores [account] before setup could finish.
      */
-    fun complete(keepQueuedTap: Boolean = false) {
-        if (!preferences.getBoolean(COMPLETE, false)) {
+    fun complete(account: String? = null) {
+        val keepQueuedTap = account != null && account == createdAccount
+        val discardQueuedTap = !keepQueuedTap && (pendingAction != null || pendingProfile != null)
+        if (!preferences.getBoolean(COMPLETE, false) || discardQueuedTap) {
             val edit = preferences.edit().remove(NICKNAME).remove(STARTED)
             if (!keepQueuedTap) edit.remove(PENDING_ACTION).remove(PENDING_PROFILE)
             edit.putBoolean(COMPLETE, true).apply()
         }
+        if (discardQueuedTap) queue(null)
         nickname = null
         started = false
         failed = false
@@ -180,7 +180,7 @@ internal class FirstRunChats(
      * can open. A failure keeps the nickname and the queued tap for Retry.
      */
     @Suppress("ReturnCount", "TooGenericExceptionCaught") // Native failures stay retryable.
-    suspend fun connect(create: suspend (String) -> AccountSummaryFfi): Boolean {
+    suspend fun connect(create: suspend (String) -> Unit): Boolean {
         val name = nickname ?: return false
         if (connecting) return false
         connecting = true
@@ -197,8 +197,8 @@ internal class FirstRunChats(
                         .commit()
                 check(saved) { "Could not save first-run setup" }
             }
-            recordCreated(create(name).label, name)
-            complete(keepQueuedTap = true)
+            create(name)
+            complete(createdAccount)
             true
         } catch (failure: Exception) {
             // Creation throws a cancellation when a newer selection supersedes it; only this job's own cancellation

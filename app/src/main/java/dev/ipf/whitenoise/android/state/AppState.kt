@@ -3679,8 +3679,8 @@ class WhiteNoiseAppState private constructor(
             if (targetAccount == null) {
                 completeStartupWithoutAccount()
             } else {
-                firstRunChats.complete()
                 val target = targetAccount.label
+                firstRunChats.complete(target)
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
                         // The callback is the local-ready boundary. The shell mounts before
@@ -4596,7 +4596,7 @@ class WhiteNoiseAppState private constructor(
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
-            firstRunChats.complete()
+            firstRunChats.complete(label)
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
             reloadMediaAutoDownloadMatrix()

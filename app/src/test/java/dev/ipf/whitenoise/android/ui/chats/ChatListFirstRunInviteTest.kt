@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
@@ -10,8 +11,13 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.FirstRunChats
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.topBarTestAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
@@ -59,6 +65,53 @@ class ChatListFirstRunInviteTest {
         }
         composeRule.onNodeWithText("Your account is ready").assertExists()
         composeRule.onNodeWithText("Apricot Heron", substring = true).assertExists()
+    }
+
+    @Test
+    fun coldStartOpensTheSavedContactWhenSetupWasInterruptedAfterActivation() {
+        val context = composeRule.activity.applicationContext
+        val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+        val created = AccountSummaryFfi("first-run", "ab".repeat(32), true, false, false, true, false)
+        val contact = "npub1friend"
+        val contactHex = "cd".repeat(32)
+        assertTrue(
+            preferences
+                .edit()
+                .putString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, created.label)
+                .putString(FirstRunChats.NICKNAME, "Cedar Wren")
+                .putString(FirstRunChats.CREATED, created.label)
+                .putString(FirstRunChats.CREATED_NAME, "Cedar Wren")
+                .putString(FirstRunChats.PENDING_PROFILE, contact)
+                .commit(),
+        )
+        val fixture =
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(created),
+                initialActiveAccountRef = null,
+                emitStartupNotification = false,
+                accountIdHexResolver = { reference -> contactHex.takeIf { reference == contact } },
+            )
+        try {
+            runBlocking { fixture.bootstrap() }
+            val app = fixture.appState
+            assertEquals(AppPhase.Ready, app.phase)
+            assertEquals(created.label, app.activeAccountRef)
+            assertEquals(contact, preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+            val profile = app.npub(contactHex)
+            composeRule.setContent {
+                WhiteNoiseTheme(darkTheme = false) {
+                    EmptyChats(appState = app, onCreate = {}, onWelcome = {})
+                }
+            }
+            composeRule.runOnIdle {
+                assertEquals(profile, app.pendingProfileNpub)
+                assertNull(app.firstRunChats.pendingProfile)
+                assertNull(preferences.getString(FirstRunChats.PENDING_PROFILE, null))
+            }
+        } finally {
+            fixture.close()
+        }
     }
 
     @Test

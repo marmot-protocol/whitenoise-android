@@ -71,11 +71,15 @@ internal class AppProfileSignUp(
         }
     }
 
-    private suspend fun qualifyOwnedIdentity(summary: AccountSummaryFfi) =
+    private suspend fun qualifyOwnedIdentity(
+        summary: AccountSummaryFfi,
+        firstRunNickname: String? = null,
+    ) =
         appState.withAccountLifetime {
             if (!ownsCreatingRuntime(summary)) {
                 throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
             }
+            if (firstRunNickname != null) appState.firstRunChats.recordCreated(summary.label, firstRunNickname)
             appState.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
         }
 
@@ -182,14 +186,14 @@ internal class AppProfileSignUp(
     private var stalledSetupAccount: String? = null
 
     /** Uses the same native setup boundary as sign-up, without opening the profile form. */
-    suspend fun createFirstRunIdentity(nickname: String): AccountSummaryFfi {
+    suspend fun createFirstRunIdentity(nickname: String) {
         val selection = appState.accountSession.handoff.capture()
         val owner = SignUpOwner(appState.runtimeGeneration, null, selection)
         val profile = SignUpProfileDraft(name = nickname, about = "").profileMetadata(picture = null)
         val summary =
             firstRunIdentityQualification.createQualifyAndAccept(
                 create = { createOwnedIdentity(owner, profile) },
-                qualify = ::qualifyOwnedIdentity,
+                qualify = { account -> qualifyOwnedIdentity(account, nickname) },
                 accept = { account ->
                     if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
                         throw CancellationException("Identity creation superseded")
@@ -198,7 +202,6 @@ internal class AppProfileSignUp(
                 },
             )
         launchIdentityPostCreateWarmup(summary)
-        return summary
     }
 
     /** How long the profile stage waits for relay setup before offering Retry; tests shorten it. */
