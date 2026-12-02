@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android
 
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** The Pi connector copy exists in every shipped locale and keeps the installer commands intact. */
 class AgentPiConnectorStringsTest {
