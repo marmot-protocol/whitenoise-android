@@ -294,9 +294,7 @@ internal fun ChatsScreen(
     // folders as rosters, unread state, and mute state change.
     val resolveFolderChatIds = searchFolderContext.resolveChatIds
     val selectedFolderChatIds =
-        remember(selectedFolder, resolveFolderChatIds) {
-            selectedFolder?.let { resolveFolderChatIds(it.id) }
-        }
+        remember(selectedFolder, resolveFolderChatIds) { selectedFolder?.let { resolveFolderChatIds(it.id) } }
     // An archived-only folder is a view switch as well as a filter: it swaps
     // the source list to archived chats (replacing the old Archived chip).
     val advancedFolder = selectedFolderRule?.smartFilter != null

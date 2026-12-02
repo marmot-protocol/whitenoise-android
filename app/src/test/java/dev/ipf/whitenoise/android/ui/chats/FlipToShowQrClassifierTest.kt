@@ -233,7 +233,8 @@ class FlipToShowQrClassifierTest {
         val classifier = FlipToShowQrClassifier()
         val start = Trace().hold(20f, 300).turn(20f, 150f, 300)
         start.samples.forEach { classifier.onSample(it.nanos, it.x, it.y, it.z) }
-        classifier.onSample((start.endMillis + 40) * 1_000_000L, 0f, 0.5f, 0.5f)
+        // Keep the inverted direction so the magnitude check has to reject this sample.
+        classifier.onSample((start.endMillis + 40) * 1_000_000L, 0f, -1f, 0f)
         val rest = Trace(startMillis = start.endMillis + 80).hold(180f, 800)
         assertTrue(rest.samples.none { classifier.onSample(it.nanos, it.x, it.y, it.z) })
     }
