@@ -497,7 +497,7 @@ internal fun ComposerBar(
                     controller = controllerForDictation,
                     accountRef = accountForDictation,
                     groupIdHex = groupForDictation,
-                    draft = textFieldValue,
+                    draft = { textFieldValue },
                     replyToMessageIdHex = replyingTo?.messageIdHex,
                     translation = {
                         composerTranslation?.dictationTranslation {

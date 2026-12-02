@@ -46,6 +46,24 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** Styling and dictation snapshot the live field in the editor and the click handler, respectively. */
+    @Test
+    fun composerTextReadsStayInsideEditorOrDictationGesture() {
+        val composer = source("conversation/composer/ComposerBar.kt").readText()
+        val recovery = source("conversation/composer/ConversationDictationComposerRecovery.kt").readText()
+        val editor = composer.indexOf("    BoxWithConstraints(")
+        val text = composer.indexOf("val text = textFieldValue.text")
+        val emoji = composer.indexOf("rememberComposerEmoji(text,")
+        assertTrue(
+            "text and emoji reads belong inside the editor subcomposition",
+            editor >= 0 && text > editor && emoji > text,
+        )
+        assertTrue("the dictation callback receives a live field reader", "draft = { textFieldValue }" in composer)
+        val action = recovery.functionBody("rememberComposerDictationAction")
+        val click = action.indexOf("return {")
+        assertTrue("dictation reads the field only after a tap", click >= 0 && action.indexOf("draft()") > click)
+    }
+
     /** Emoji search runs outside composition and off the main thread. */
     @Test
     fun emojiSearchRunsOutsideCompositionAndOffTheMainThread() {
