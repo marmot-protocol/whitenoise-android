@@ -20,4 +20,5 @@
     <string name="friends_on_marmot_none_ready_title">你关注的人都还不能聊天</string>
     <string name="friends_on_marmot_none_ready_message">他们可以通过 White Noise 或其他 Marmot 应用加入。</string>
     <string name="friends_on_marmot_footer">可以聊天表示对方已设置 White Noise 或其他 Marmot 应用，你现在就能给他们发消息。</string>
+    <string name="friends_on_marmot_ready_label">可以聊天</string>
 </resources>

@@ -23,4 +23,5 @@
     <string name="friends_on_marmot_none_ready_title">Noch niemand, dem du folgst, ist bereit</string>
     <string name="friends_on_marmot_none_ready_message">Sie können mit White Noise oder einer anderen Marmot-App beitreten.</string>
     <string name="friends_on_marmot_footer">Bereit heißt, dass sie White Noise oder eine andere Marmot-App eingerichtet haben und du ihnen jetzt schreiben kannst.</string>
+    <string name="friends_on_marmot_ready_label">Bereit zum Chatten</string>
 </resources>

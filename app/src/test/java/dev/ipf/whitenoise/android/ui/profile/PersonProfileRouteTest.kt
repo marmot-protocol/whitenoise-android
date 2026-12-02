@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
@@ -42,6 +43,8 @@ import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.profileNotificationOverrides
+import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
+import dev.ipf.whitenoise.android.ui.common.ReadyPeople
 import dev.ipf.whitenoise.android.ui.settings.publicKeyDisplayGroups
 import dev.ipf.whitenoise.android.ui.settings.publicKeyShortForm
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -62,6 +65,7 @@ class PersonProfileRouteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val shown = mutableStateOf(true)
+    private val readyPeople = mutableStateOf(ReadyPeople.None)
     private var dismissals = 0
     private val target = "aa".repeat(32)
     private val publicKey = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
@@ -178,6 +182,20 @@ class PersonProfileRouteTest {
         composeRule
             .onAllNodes(hasText(IdentityFormatter.short(publicKey, prefix = 12, suffix = 8)), useUnmergedTree = true)
             .assertCountEquals(0)
+        val key = composeRule.onNodeWithTag("person_profile.copy_public_key")
+        val plain = key.getUnclippedBoundsInRoot()
+        composeRule.runOnIdle { readyPeople.value = ReadyPeople.of(listOf(target), null) }
+        key.assertTextEquals(publicKey).assert(hasClickAction())
+        key.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                listOf(R.string.not_copied, R.string.friends_on_marmot_ready_label).joinToString(", ") {
+                    context.getString(it)
+                },
+            ),
+        )
+        val ready = key.getUnclippedBoundsInRoot()
+        assertEquals(plain.bottom - plain.top, ready.bottom - ready.top)
     }
 
     /** A private nickname over a nameless profile titles the person, and the key fallback is not repeated. */
@@ -401,17 +419,19 @@ class PersonProfileRouteTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 if (shown.value) {
-                    ProfileSheet(
-                        app,
-                        publicKey,
-                        { _, _ -> },
-                        onStartGroup,
-                        {
-                            dismissals++
-                            shown.value = false
-                        },
-                        securePolicy = SecureFlagPolicy.SecureOn,
-                    )
+                    CompositionLocalProvider(LocalReadyPeople provides readyPeople.value) {
+                        ProfileSheet(
+                            app,
+                            publicKey,
+                            { _, _ -> },
+                            onStartGroup,
+                            {
+                                dismissals++
+                                shown.value = false
+                            },
+                            securePolicy = SecureFlagPolicy.SecureOn,
+                        )
+                    }
                 }
             }
         }
