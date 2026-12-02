@@ -36,7 +36,8 @@ internal const val GROUP_ACCOUNT_DEVICES_STATUS_TAG = "group.account_devices.sta
 /** Retires an open confirmation when its account, runtime, or admin role changes. */
 @Composable
 internal fun rememberGroupAccountDevicesConfirmation(controller: ConversationController): MutableState<Boolean> {
-    val owner = controller.conversationAccountRef to controller.conversationRuntimeGeneration
+    val appState = controller.appState
+    val owner = appState.activeAccountRef to appState.runtimeGeneration
     return remember(controller, owner, controller.isSelfAdmin) { mutableStateOf(false) }
 }
 
@@ -135,8 +136,9 @@ internal fun SettingsGroupScope.groupAccountDevicesRows(
 internal fun rememberGroupAccountDeviceBlockers(
     readiness: AccountDevicesReadinessFfi?,
     isAdmin: Boolean,
-): Map<String, AccountDevicesBlockFfi> =
-    remember(readiness, isAdmin) { groupAccountDeviceBlockers(readiness, isAdmin) }
+): Map<String, AccountDevicesBlockFfi> = remember(readiness, isAdmin) {
+    groupAccountDeviceBlockers(readiness, isAdmin)
+}
 
 /** Indexes only the blocker accounts MDK gave this admin, so the lazy member rows can look up their reasons. */
 internal fun groupAccountDeviceBlockers(

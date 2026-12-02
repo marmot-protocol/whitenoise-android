@@ -20,7 +20,9 @@ internal suspend fun ConversationController.readAccountDevicesReadiness(): Accou
     return runCatchingCancellable {
         appState.marmotIo { accountDevicesActivation(account, groupId) }
     }.getOrNull()?.takeIf {
-        appState.runtimeGeneration == conversationRuntimeGeneration && acceptsConversationActionOwner(account, groupId)
+        appState.activeAccountRef == account &&
+            appState.runtimeGeneration == conversationRuntimeGeneration &&
+            acceptsConversationActionOwner(account, groupId)
     }
 }
 
