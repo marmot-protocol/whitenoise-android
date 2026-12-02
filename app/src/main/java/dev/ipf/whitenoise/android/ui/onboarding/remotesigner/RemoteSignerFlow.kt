@@ -38,8 +38,17 @@ private class AppRemoteSignerHost(
         val current = appState.marmot()
         runtime = current
         // A cancellation as the IO context returns would otherwise drop the new session uncancelled (#3718).
-        return openOwnedAcrossDispatch(close = Nip46SessionFfiInterface::cancel) { deliver ->
+        return openOwnedAcrossDispatch(close = ::cancelAndRelease) { deliver ->
             withContext(Dispatchers.IO) { deliver(current.nip46New(configJson)) }
+        }
+    }
+
+    /** Stops an undelivered pairing session and releases its native handle, which no caller will ever close. */
+    private fun cancelAndRelease(session: Nip46SessionFfiInterface) {
+        try {
+            session.cancel()
+        } finally {
+            (session as? AutoCloseable)?.close()
         }
     }
 

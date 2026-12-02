@@ -3,9 +3,15 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.activeNotificationGroupIds
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.ContinuationInterceptor
 
 /**
  * The profile [event] says was unlinked from its account by another of the account's devices, or null for any
@@ -62,14 +68,22 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
     }
     // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all, and
     // the switch is decided before the cleanup below suspends, so it cannot override a choice the user makes meanwhile.
-    // A switch that fails still leaves the account's notifications to clear.
+    // A switch that fails still leaves the account's notifications to clear. The cleanup belongs to the app's
+    // mutation scope, not this handler, so a cancelled listener cannot leave the account's cards on the lock screen,
+    // and nothing here waits on the account lifetime once the handler is cancelled.
+    val dispatcher = currentCoroutineContext()[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Main
+    val cleanup: Job
     try {
         if (active && next != null && copies.isCurrent(accountRef, copy)) {
             setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
         }
     } finally {
-        clearUnlinkedAccountNotifications(accountRef, copy, listed)
+        cleanup =
+            mutationsScope.launch(dispatcher, CoroutineStart.UNDISPATCHED) {
+                clearUnlinkedAccountNotifications(accountRef, copy, listed)
+            }
     }
+    cleanup.join()
 }
 
 /**

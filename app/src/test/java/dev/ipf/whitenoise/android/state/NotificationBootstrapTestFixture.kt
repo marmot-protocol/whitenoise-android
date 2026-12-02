@@ -1087,6 +1087,11 @@ internal class NotificationBootstrapTestFixture(
     /** Runs only the receipt loop so lifecycle tests can cancel its actual owning job directly. */
     suspend fun runReceiptLoop() = appState.runMutedChatReceiptLoop(marmot)
 
+    /** Runs the receipt loop with a startup subscription already open, as the startup listener hands one over. */
+    suspend fun runReceiptLoopWithStartupSubscription() {
+        appState.runMutedChatReceiptLoop(marmot, initial = marmot.subscribeEvents())
+    }
+
     /** Waits for the receipt and sync receivers, or just the receipt receiver when run by itself. */
     suspend fun awaitRuntimeEventSubscription(expected: Int = 2) {
         withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {

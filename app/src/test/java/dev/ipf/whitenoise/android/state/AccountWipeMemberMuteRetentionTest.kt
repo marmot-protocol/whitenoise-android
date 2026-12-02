@@ -477,8 +477,8 @@ class AccountWipeMemberMuteRetentionTest {
     fun unlinkClearsOnlyTheUnlinkedAccountsShortcuts() =
         runBlocking {
             savedUnlinked = true
-            val removed = publishConversationShortcut(WIPED_ACCOUNT)
-            val kept = publishConversationShortcut(SURVIVING_ACCOUNT)
+            val removed = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
+            val kept = publishConversationShortcut(context, SURVIVING_ACCOUNT, GROUP)
 
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
 
@@ -487,12 +487,41 @@ class AccountWipeMemberMuteRetentionTest {
             assertTrue("the other account's shortcut must stay", kept in left)
         }
 
+    /** A handler cancelled while its cleanup waits for the account lifetime still takes the shortcuts down. */
+    @Test
+    fun unlinkCleanupFinishesWhenItsHandlerIsCancelled() =
+        runBlocking {
+            savedUnlinked = true
+            val removed = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
+            val state = appState(active = SURVIVING_ACCOUNT)
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder = launch { state.withAccountLifetime { held.complete(Unit).also { release.await() } } }
+            held.await()
+            val handler = launch(start = CoroutineStart.UNDISPATCHED) { state.presentDeviceUnlinked(WIPED_ACCOUNT) }
+            withTimeout(PAUSED_READ_TIMEOUT_MS) {
+                while (state.toast?.unlinkedAccount != WIPED_ACCOUNT) delay(HANDLER_POLL_MS)
+            }
+            delay(HANDLER_POLL_MS)
+
+            handler.cancel()
+            release.complete(Unit)
+            holder.join()
+
+            withTimeout(PAUSED_READ_TIMEOUT_MS) {
+                while (removed in ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    delay(HANDLER_POLL_MS)
+                }
+            }
+        }
+
     /** An account listed as linked again when the handler reads it was signed in again; its shortcuts stay. */
     @Test
     fun unlinkKeepsTheShortcutsOfAnAccountSignedInAgain() =
         runBlocking {
             savedUnlinked = false
-            val kept = publishConversationShortcut(WIPED_ACCOUNT)
+            val kept = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
 
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
 
@@ -514,57 +543,17 @@ class AccountWipeMemberMuteRetentionTest {
             val importance = NotificationManager.IMPORTANCE_DEFAULT
             manager.createNotificationChannel(NotificationChannel(legacy, "Chat", importance))
             manager.createNotificationChannel(NotificationChannel(parent, "Messages", importance))
-            postInviteCard(manager, legacy, id = 41, account = WIPED_ACCOUNT)
-            postInviteCard(manager, legacy, id = 42, account = SURVIVING_ACCOUNT)
+            postInviteCard(context, manager, legacy, id = 41, account = WIPED_ACCOUNT, group = GROUP)
+            postInviteCard(context, manager, legacy, id = 42, account = SURVIVING_ACCOUNT, group = GROUP)
             // A message card on the shared channel names its account and another group only in its tag.
             val messageKeys = listOf(WIPED_ACCOUNT, SURVIVING_ACCOUNT).map { conversationDismissalKey(it, "cc33dd44") }
-            messageKeys.forEach { manager.notify(it.tag, it.id, card(parent)) }
+            messageKeys.forEach { manager.notify(it.tag, it.id, card(context, parent)) }
 
             appState(active = SURVIVING_ACCOUNT).presentDeviceUnlinked(WIPED_ACCOUNT)
 
             val left = manager.activeNotifications.map { it.tag to it.id }.toSet()
             assertEquals(setOf("invite-42" to 42, messageKeys[1].tag to messageKeys[1].id), left)
         }
-
-    /** Posts an invite card for [GROUP] that names [account] in its dismissal metadata. */
-    private fun postInviteCard(
-        manager: NotificationManager,
-        channel: String,
-        id: Int,
-        account: String,
-    ) {
-        val extras =
-            Bundle().apply {
-                putString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF, account)
-                putString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID, GROUP)
-            }
-        manager.notify("invite-$id", id, card(channel, extras))
-    }
-
-    private fun card(
-        channel: String,
-        extras: Bundle = Bundle(),
-    ) = NotificationCompat
-        .Builder(context, channel)
-        .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle("Chat")
-        .addExtras(extras)
-        .build()
-
-    /** Publishes [account]'s conversation shortcut for [GROUP] the way notifications scope it, and returns its id. */
-    private fun publishConversationShortcut(account: String): String {
-        val id = checkNotNull(conversationShortcutId(account, GROUP))
-        val shortcut =
-            ShortcutInfoCompat
-                .Builder(context, id)
-                .setShortLabel("Chat")
-                .setIntent(Intent(Intent.ACTION_VIEW))
-                .setLongLived(true)
-                .setExtras(checkNotNull(conversationShortcutAccountExtras(account)))
-                .build()
-        ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
-        return id
-    }
 
     /**
      * The unlink handler re-reads the accounts before it speaks. A removal that finishes while that read is paused
@@ -760,4 +749,52 @@ class AccountWipeMemberMuteRetentionTest {
         const val PAUSED_READ_TIMEOUT_MS = 10_000L
         const val HANDLER_POLL_MS = 10L
     }
+}
+
+/** Posts an invite card for [group] that names [account] in its dismissal metadata. */
+private fun postInviteCard(
+    context: Context,
+    manager: NotificationManager,
+    channel: String,
+    id: Int,
+    account: String,
+    group: String,
+) {
+    val extras =
+        Bundle().apply {
+            putString(LocalNotificationFormatter.EXTRA_DISMISS_ACCOUNT_REF, account)
+            putString(LocalNotificationFormatter.EXTRA_DISMISS_GROUP_ID, group)
+        }
+    manager.notify("invite-$id", id, card(context, channel, extras))
+}
+
+/** Builds a minimal chat card on [channel] carrying [extras]. */
+private fun card(
+    context: Context,
+    channel: String,
+    extras: Bundle = Bundle(),
+) = NotificationCompat
+    .Builder(context, channel)
+    .setSmallIcon(android.R.drawable.stat_notify_chat)
+    .setContentTitle("Chat")
+    .addExtras(extras)
+    .build()
+
+/** Publishes [account]'s conversation shortcut for [group] the way notifications scope it, and returns its id. */
+private fun publishConversationShortcut(
+    context: Context,
+    account: String,
+    group: String,
+): String {
+    val id = checkNotNull(conversationShortcutId(account, group))
+    val shortcut =
+        ShortcutInfoCompat
+            .Builder(context, id)
+            .setShortLabel("Chat")
+            .setIntent(Intent(Intent.ACTION_VIEW))
+            .setLongLived(true)
+            .setExtras(checkNotNull(conversationShortcutAccountExtras(account)))
+            .build()
+    ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+    return id
 }
