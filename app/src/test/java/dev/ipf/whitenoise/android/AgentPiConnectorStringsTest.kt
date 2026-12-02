@@ -29,7 +29,8 @@ class AgentPiConnectorStringsTest {
     fun everyPiPromptKeepsTheGuideCommandsAndPlaceholder() {
         piFiles().filter { it.exists() }.forEach { file ->
             val text = file.readText()
-            val promptPattern = Regex("""name="agent_connector_pi_prompt">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            val promptPattern =
+                Regex("""name="agent_connector_pi_prompt">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
             val prompt = promptPattern.find(text)?.groupValues?.get(1)
             assertTrue("${file.path}: missing prompt", prompt != null)
             val guide = "https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent"
