@@ -10,6 +10,9 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class AttachmentPlaintextCacheTest {
     private val root = Files.createTempDirectory("attachment-plaintext-cache").toFile()
@@ -17,6 +20,48 @@ class AttachmentPlaintextCacheTest {
     @After
     fun tearDown() {
         root.deleteRecursively()
+    }
+
+    /** Pauses a real shared-cache eviction while playback confirms and touches holds in both other directories. */
+    @Test
+    fun sharedTrimDoesNotBlockVoiceOrVideoPlaybackHolds() {
+        val shared = File(root, MediaCacheDirs.SHARED).apply { mkdirs() }
+        val sharedFile = cacheFile(shared, "old.pdf", 4, 1_000L)
+        val playbackFiles =
+            listOf(MediaCacheDirs.VOICE, MediaCacheDirs.VIDEO).map { name ->
+                cacheFile(File(root, name).apply { mkdirs() }, "held", 4, 1_000L)
+            }
+        val evictionChosen = CountDownLatch(1)
+        val resumeEviction = CountDownLatch(1)
+        val workers = Executors.newFixedThreadPool(2)
+        playbackFiles.forEach(AttachmentPlaintextCache::protectPublicationFile)
+        AttachmentPlaintextCache.beforeEvictionForTests = { file ->
+            if (file == sharedFile) {
+                evictionChosen.countDown()
+                check(resumeEviction.await(5, TimeUnit.SECONDS))
+            }
+        }
+        try {
+            val trim = workers.submit { AttachmentPlaintextCache.trimDirectoryToByteCap(shared, 0L) }
+            assertTrue("the shared trim reached eviction", evictionChosen.await(3, TimeUnit.SECONDS))
+            val playback =
+                workers.submit {
+                    playbackFiles.forEach { file ->
+                        assertTrue(AttachmentPlaintextCache.isHeldFilePresent(file))
+                        AttachmentPlaintextCache.touch(file, nowMillis = 2_000L)
+                        assertEquals(2_000L, file.lastModified())
+                    }
+                }
+            playback.get(2, TimeUnit.SECONDS)
+            resumeEviction.countDown()
+            trim.get(2, TimeUnit.SECONDS)
+            assertFalse(sharedFile.isFile)
+        } finally {
+            resumeEviction.countDown()
+            workers.shutdownNow()
+            AttachmentPlaintextCache.beforeEvictionForTests = null
+            playbackFiles.forEach(AttachmentPlaintextCache::unprotectPublicationFile)
+        }
     }
 
     @Test
