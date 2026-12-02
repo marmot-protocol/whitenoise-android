@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.share.ShareStreamStaging
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hasActiveRetainedReplyDraft
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
@@ -125,11 +126,7 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
     if (exitingUris.isEmpty()) return
     val accountRef = identity.accountRef
     val (exitingAttachmentIds, tombstones) =
-        if (
-            accountRef == null ||
-            sendInFlight ||
-            attachmentCollections.admissions.hasPending(accountRef, identity.groupIdHex)
-        ) {
+        if (accountRef == null || shouldPreserveNativeDraftOnExit(accountRef, identity.groupIdHex, sendInFlight)) {
             emptyList<String>() to emptyList()
         } else {
             val ownedIds = collectionOwnedDraftIds(accountRef, identity.groupIdHex)
@@ -156,6 +153,15 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
         }
     }
 }
+
+private fun WhiteNoiseAppState.shouldPreserveNativeDraftOnExit(
+    accountRef: String,
+    groupIdHex: String,
+    sendInFlight: Boolean,
+): Boolean =
+    sendInFlight ||
+        attachmentCollections.admissions.hasPending(accountRef, groupIdHex) ||
+        hasActiveRetainedReplyDraft(accountRef, groupIdHex)
 
 private suspend fun WhiteNoiseAppState.removeExitingNativeAttachments(
     accountRef: String,

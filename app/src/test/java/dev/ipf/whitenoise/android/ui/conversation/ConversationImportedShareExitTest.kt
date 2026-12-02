@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -369,6 +370,58 @@ class ConversationImportedShareExitTest {
                 assertTrue(persisted.plaintext.contentEquals(editedBytes))
             } finally {
                 File(requireNotNull(survivingPhoto.path)).delete()
+                shareRoot.deleteRecursively()
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Exiting while a failed media reply is being retried preserves the whole draft and its captured revision. */
+    @Test
+    fun exitDuringRetriedMediaReplyPreservesWholeNativeDraftWithoutHeldClaim() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = tempShareRoot(context, "exit-retry-reply")
+            try {
+                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
+                val group = conversationTimelineTestGroup()
+                val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+                val secondUri = stageShareFile(shareFiles, "extra.jpg", "image/jpeg", byteArrayOf(4, 5, 6))
+                val identity = ImportedShareIdentity("account", group.groupIdHex)
+                val photoSlot = identity.mediaSlot(photoUri)
+                val secondSlot = identity.mediaSlot(secondUri)
+                val attachments =
+                    listOf(
+                        nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg"),
+                        nativeAttachment(secondSlot.id, "extra.jpg", "image/jpeg"),
+                    )
+                val draft = MessageDraftFfi(group.groupIdHex, "caption", "target", attachments, 1L, 1L)
+                val gateway = ExitDraftGateway(draft)
+                val app = appForExit(context, gateway, dispatcher)
+                val owner = mediaDraftOwner(app, group, context)
+                val mediaState = mutableStateOf(listOf(photoSlot, secondSlot))
+                val docState = mutableStateOf<List<Uri>>(emptyList())
+                val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
+                val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
+                val pending =
+                    PendingAttachment(
+                        byteArrayOf(1, 2, 3),
+                        "image/jpeg",
+                        "shared.jpg",
+                        nativeDraftAttachmentId = photoSlot.id,
+                    )
+                val upload = RetainedMediaUpload(listOf(pending), caption = "caption", replyTarget = "target")
+                app.retainedMediaUploads("account", group.groupIdHex).put("msg:reply", upload)
+                app.activeUploadKeys("account", group.groupIdHex) += "msg:reply"
+
+                // Bubble Retry does not reacquire attachmentSendClaim (sendInFlight = false).
+                shelf.exit(app, shareFiles, "account-hex", owner, sendInFlight = false)
+                app.awaitMutations()
+
+                assertEquals(listOf(photoSlot.id, secondSlot.id), gateway.current?.mediaAttachments?.map { it.id })
+            } finally {
                 shareRoot.deleteRecursively()
                 closeFixtureJobs()
                 Dispatchers.resetMain()
