@@ -153,7 +153,7 @@ internal fun WelcomeScreen(
             // places app banners below the bar when there is one (#3312).
             ScaffoldTopBarWithNoticeSlot(contentWindowInsets) {
                 if (onBack != null) {
-                    WhiteNoiseTopBar(title = stringResource(R.string.settings_add_profile), onBack = onBack)
+                    WhiteNoiseTopBar(title = stringResource(R.string.add_profile), onBack = onBack)
                 }
             }
         },

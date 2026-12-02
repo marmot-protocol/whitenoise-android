@@ -24,9 +24,9 @@ internal fun NewGroupPhotoMenu(
         onDismiss,
         items =
             buildList {
-                add(WhiteNoiseMenuItem(stringResource(R.string.group_photo_photos), onPhotos, R.drawable.ic_image))
-                add(WhiteNoiseMenuItem(stringResource(R.string.group_photo_files), onFiles, R.drawable.ic_description))
-                add(WhiteNoiseMenuItem(stringResource(R.string.group_photo_web), onWeb, R.drawable.ic_search))
+                add(WhiteNoiseMenuItem(stringResource(R.string.choose_photos), onPhotos, R.drawable.ic_image))
+                add(WhiteNoiseMenuItem(stringResource(R.string.choose_files), onFiles, R.drawable.ic_description))
+                add(WhiteNoiseMenuItem(stringResource(R.string.find_web_image), onWeb, R.drawable.ic_search))
                 add(
                     WhiteNoiseMenuItem(
                         stringResource(R.string.group_photo_emoji),
@@ -37,7 +37,7 @@ internal fun NewGroupPhotoMenu(
                 if (hasImage) {
                     add(
                         WhiteNoiseMenuItem(
-                            stringResource(R.string.group_remove_photo),
+                            stringResource(R.string.remove_photo),
                             onRemove,
                             R.drawable.ic_delete,
                             destructive = true,

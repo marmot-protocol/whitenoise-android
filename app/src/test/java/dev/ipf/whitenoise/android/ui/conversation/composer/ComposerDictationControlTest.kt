@@ -126,7 +126,7 @@ class ComposerDictationControlTest {
 
         composeRule.onNodeWithContentDescription("Dictate text").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Send").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Retry Send").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag("dictation-recovery-status").assertDoesNotExist()
         composeRule.onNodeWithTag("dictation-recovery-panel").assertDoesNotExist()

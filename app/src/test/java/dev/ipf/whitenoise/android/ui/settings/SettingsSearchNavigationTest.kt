@@ -386,14 +386,14 @@ class SettingsSearchNavigationTest {
 
     @Test fun explicitSearchReopenRetiresHomeControlRevealAndRestoresQuery() {
         mount(withAccount = true)
-        search(context.getString(R.string.settings_add_profile))
+        search(context.getString(R.string.add_profile))
         composeRule.onNodeWithTag("settings.search.result.Home.add_profile").performClick()
         composeRule.onNodeWithTag("settings.add_profile").assertIsDisplayed()
         composeRule.onNodeWithTag("settings.search.field").assertDoesNotExist()
         composeRule.onNodeWithTag("settings.search.open").performClick()
         composeRule
             .onNodeWithTag("settings.search.field")
-            .assertTextContains(context.getString(R.string.settings_add_profile))
+            .assertTextContains(context.getString(R.string.add_profile))
         composeRule.onNodeWithTag("settings.search.result.Home.add_profile").assertIsDisplayed()
     }
 

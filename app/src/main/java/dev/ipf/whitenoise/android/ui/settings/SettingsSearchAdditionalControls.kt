@@ -71,7 +71,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         control(
             "Developer.review_demo",
             R.string.review_demo_section,
-            R.string.settings_developer_tools,
+            R.string.developer_tools,
             SettingsDetail.Developer,
             "search.Developer.5",
             "review_demo",
@@ -369,7 +369,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         control("Home.sign_out", R.string.sign_out, R.string.account, null, "SignOut", account = true)
         control(
             "Home.add_profile",
-            R.string.settings_add_profile,
+            R.string.add_profile,
             R.string.account,
             null,
             "Profile",
@@ -378,7 +378,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         )
         control(
             "Home.switch_profile",
-            R.string.settings_switch_profile,
+            R.string.switch_profile,
             R.string.account,
             null,
             "Profile",

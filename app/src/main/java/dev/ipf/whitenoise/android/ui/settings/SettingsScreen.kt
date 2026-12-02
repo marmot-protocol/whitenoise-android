@@ -727,7 +727,7 @@ private fun SettingsHomeSearchAction(
     }
 }
 
-/** Profile header group: the active profile row that opens Share & Connect, Account, then add or switch profile. */
+/** Profile header group: the active profile row that opens Share & connect, Account, then add or switch profile. */
 @Composable
 @Suppress("FunctionNaming")
 private fun SettingsProfileHeader(
@@ -769,7 +769,7 @@ private fun SettingsProfileHeader(
                         }
                     SettingsAction(
                         context = context,
-                        title = stringResource(R.string.settings_add_profile),
+                        title = stringResource(R.string.add_profile),
                         onClick = launch.second,
                         modifier = launch.first.testTag("settings.add_profile"),
                         leading = {
@@ -782,7 +782,7 @@ private fun SettingsProfileHeader(
                 row("switch_profile") { context ->
                     SettingsAction(
                         context = context,
-                        title = stringResource(R.string.settings_switch_profile),
+                        title = stringResource(R.string.switch_profile),
                         onClick = onSwitchProfile,
                         modifier = Modifier.testTag("settings.switch_profile"),
                         leading = { SettingsLeadingIcon(R.drawable.ic_settings_account_circle) },

@@ -45,7 +45,7 @@ class EntityPickerSheetScreenshotTest {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (filtered) 2f else 1f) {
                 CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     WhiteNoiseEntityPickerSheet(
-                        title = "Included Chats",
+                        title = "Included chats",
                         items =
                             listOf(
                                 WhiteNoisePickerItem("garden", "Garden planning"),

@@ -13,14 +13,14 @@ name: profiles-admin-confirm-back
       text: "Maestro Bob"
     direction: DOWN
 - tapOn: "Maestro Bob"
-- assertVisible: "User Profile"
+- assertVisible: "User profile"
 - scrollUntilVisible:
     element:
-      text: "Make Admin"
+      text: "Make admin"
     direction: DOWN
-- tapOn: "Make Admin"
+- tapOn: "Make admin"
 - assertVisible: "Make Maestro Bob an admin[?]"
 - back
 - assertNotVisible: "Make Maestro Bob an admin[?]"
-- assertVisible: "User Profile"
-- assertVisible: "Make Admin"
+- assertVisible: "User profile"
+- assertVisible: "Make admin"

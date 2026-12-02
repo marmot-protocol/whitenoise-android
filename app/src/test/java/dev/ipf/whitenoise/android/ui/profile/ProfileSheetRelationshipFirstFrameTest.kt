@@ -63,7 +63,7 @@ class ProfileSheetRelationshipFirstFrameTest {
         native?.stop()
     }
 
-    /** A followed person's sheet offers Remove Contact, enabled and without a spinner, on its first frame. */
+    /** A followed person's sheet offers Remove contact, enabled and without a spinner, on its first frame. */
     @Test
     fun followedPersonOpensOnRemoveContact() {
         show(followed = FollowedPeople.of(listOf(TARGET_HEX), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))
@@ -95,7 +95,7 @@ class ProfileSheetRelationshipFirstFrameTest {
         assertRow(PROFILE_FOLLOW_ACTION_TAG, R.string.profile_unfollow)
     }
 
-    /** A read list that does not hold the person answers "not followed" at once, so Add Contact is usable. */
+    /** A read list that does not hold the person answers "not followed" at once, so Add contact is usable. */
     @Test
     fun unfollowedPersonOpensOnEnabledAddContact() {
         show(followed = FollowedPeople.of(emptyList(), SELF_HEX, ACCOUNT_REF, CURRENT_REVISION))

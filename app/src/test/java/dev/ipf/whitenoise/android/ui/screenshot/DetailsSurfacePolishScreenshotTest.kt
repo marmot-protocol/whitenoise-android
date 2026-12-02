@@ -344,7 +344,7 @@ class DetailsSurfacePolishScreenshotTest {
 
     /**
      * Composes the details screen for [group]. Without a native runtime the attachment index cannot be read, so
-     * Shared in Chat falls back to every category rather than hiding attachments older than the loaded chat.
+     * Shared in chat falls back to every category rather than hiding attachments older than the loaded chat.
      */
     @Suppress("LongParameterList") // Keep screen data and display settings clear at each call site.
     private fun renderGroupDetails(

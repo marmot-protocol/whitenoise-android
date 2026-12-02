@@ -89,7 +89,7 @@ class QuickAccountSwitchingUiTest {
         composeRule
             .onNodeWithTag(OTHER_ACCOUNT_STACK_TAG)
             .assertContentDescriptionContains(
-                "${context.getString(R.string.switch_account)}: ${app.accountDisplayNameCached(B.accountIdHex)}, " +
+                "${context.getString(R.string.switch_profile)}: ${app.accountDisplayNameCached(B.accountIdHex)}, " +
                     context.getString(R.string.account_unread_indicator),
             )
         composeRule.onNodeWithTag(otherAccountAvatarTag(B.label), useUnmergedTree = true).assertExists()

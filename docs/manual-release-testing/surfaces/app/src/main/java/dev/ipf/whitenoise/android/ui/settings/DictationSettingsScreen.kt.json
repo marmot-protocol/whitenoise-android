@@ -224,9 +224,9 @@
         ]
       },
       {
-        "surface": "string:speech_settings_failed",
+        "surface": "string:android_settings_open_failed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DictationSettingsScreen.kt",
-        "anchor": "R.string.speech_settings_failed",
+        "anchor": "R.string.android_settings_open_failed",
         "test_ids": [
           "DIC-002",
           "DIC-004"

@@ -11,7 +11,7 @@ name: search-custom-start-cancel
 - assertVisible: "Date"
 - assertVisible:
     id: "global-search-date-dialog"
-- tapOn: "Custom Range"
+- tapOn: "Custom range"
 - assertVisible: "Start date"
 - tapOn: "Cancel"
 - assertVisible: "Date"

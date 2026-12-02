@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -20,6 +19,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.PillShape
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 @Composable
 @Suppress("FunctionNaming")
@@ -49,7 +49,10 @@ internal fun GroupMemberMutationStatus(
             }
         }
         if (inProgress) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+            )
         }
     }
 }
@@ -77,7 +80,10 @@ internal fun PendingGroupInviteRow(
         onClick = onClick,
         secondaryContent = status,
         trailing = {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+            )
         },
         avatarDomain = AvatarImageLoader.publicProfiles(),
     )

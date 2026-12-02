@@ -316,7 +316,7 @@ class ChatFolderOwnershipTest {
         assertEquals(1, store.foldersFor(A).count { it.name == "Retry this draft" })
     }
 
-    /** Move Up persists existing IDs/order without losing the folder's membership, rule or description. */
+    /** Move up persists existing IDs/order without losing the folder's membership, rule or description. */
     @Test fun menuReorderPersistsExactFolderDefinitionAcrossReload() {
         val state = appState()
         val store = state.chatFolderPreferences

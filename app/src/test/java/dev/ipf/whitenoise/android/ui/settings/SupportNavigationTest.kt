@@ -109,7 +109,7 @@ class SupportNavigationTest {
             }
         }
         val back = context.getString(R.string.back)
-        val developerTools = context.getString(R.string.settings_developer_tools)
+        val developerTools = context.getString(R.string.developer_tools)
         composeRule.onNodeWithText(developerTools).performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(SettingsDetail.Developer, stack.last().detail) }
         composeRule.onNodeWithContentDescription(back).performClick()

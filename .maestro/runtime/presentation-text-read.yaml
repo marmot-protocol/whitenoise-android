@@ -3,6 +3,6 @@ name: presentation-text-read
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Maestro document first line.*
-- tapOn: Read Aloud
+- tapOn: Read aloud
 - assertVisible:
     id: presentation.complete

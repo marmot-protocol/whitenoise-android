@@ -119,7 +119,7 @@ class SignUpScreenshotTest {
                                     border =
                                         dev.ipf.whitenoise.android.ui.theme
                                             .amoledOutlineBorder(!stage.busy),
-                                ) { Text("Add Photo") }
+                                ) { Text("Add photo") }
                             },
                         )
                     }

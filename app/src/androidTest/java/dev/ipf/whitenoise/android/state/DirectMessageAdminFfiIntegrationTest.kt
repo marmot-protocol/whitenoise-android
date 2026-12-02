@@ -186,7 +186,7 @@ class DirectMessageAdminFfiIntegrationTest {
         val account: AccountSummaryFfi,
         private val state: WhiteNoiseAppState,
     ) {
-        /** Uses the same Android helper as New Message and Start DM from a profile. */
+        /** Uses the same Android helper as New message and Start DM from a profile. */
         suspend fun startDirectChat(
             peer: Participant,
             seconds: Long,

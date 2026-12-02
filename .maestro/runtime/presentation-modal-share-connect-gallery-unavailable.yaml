@@ -10,7 +10,7 @@ name: presentation-modal-share-connect-gallery-unavailable
     enabled: false
 - tapOn:
     id: share_connect.save_to_gallery
-- assertVisible: Save to Gallery
+- assertVisible: Save to gallery
 - back
 - tapOn: Finish gallery control check
 - assertVisible:

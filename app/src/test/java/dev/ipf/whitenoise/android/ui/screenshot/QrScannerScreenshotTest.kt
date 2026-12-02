@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,16 +8,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.qr.QR_SCANNER_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialogContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,7 +84,18 @@ class QrScannerScreenshotTest {
         capture(
             "qr_scanner_unavailable",
             granted = true,
-            error = "Camera is unavailable.",
+            error = ApplicationProvider.getApplicationContext<Context>().getString(R.string.camera_unavailable_detail),
+        )
+
+    /** The longer camera recovery instructions fit with both actions at 200% in RTL. */
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp-mdpi")
+    fun cameraUnavailableRtlLarge() =
+        capture(
+            "qr_scanner_unavailable_rtl_large",
+            granted = true,
+            error = ApplicationProvider.getApplicationContext<Context>().getString(R.string.camera_unavailable_detail),
+            rtlLarge = true,
         )
 
     /** Flash icon and its checked treatment use the prototype asset. */
@@ -91,11 +109,13 @@ class QrScannerScreenshotTest {
     /** Large RTL text remains inside the card with a scrollable recovery action. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h640dp-mdpi")
-    fun permissionRtlLarge() =
-        capture(
-            "qr_scanner_permission_rtl_large",
-            rtlLarge = true,
-        )
+    fun permissionRtlLarge() {
+        capture("qr_scanner_permission_rtl_large", rtlLarge = true)
+        val title = ApplicationProvider.getApplicationContext<Context>().getString(R.string.scan_qr_code)
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(title).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse("The scanner title must fit at 200% in a narrow RTL window", layouts.single().hasVisualOverflow)
+    }
 
     /** A short landscape scanner scales its target without negative or off-screen constraints. */
     @Test

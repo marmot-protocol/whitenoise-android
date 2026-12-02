@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
-/** Pixel baselines for Read Aloud's preference rows, the voice picker's states and the speech choice dialogs. */
+/** Pixel baselines for Read aloud's preference rows, the voice picker's states and the speech choice dialogs. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
@@ -202,7 +202,7 @@ class TtsVoiceMediaSettingsScreenshotTest {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** The speech preference rows as Read Aloud groups them. */
+    /** The speech preference rows as Read aloud groups them. */
     @Composable
     private fun SettingsGallery(width: Dp) {
         Column(Modifier.width(width).testTag(GALLERY_TAG)) {

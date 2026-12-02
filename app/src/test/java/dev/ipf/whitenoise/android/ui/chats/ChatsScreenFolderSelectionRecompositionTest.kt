@@ -172,7 +172,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
         controller.onCleared()
     }
 
-    /** A deferred consent slot is reachable on Chats and removed while New Chat owns the screen. */
+    /** A deferred consent slot is reachable on Chats and removed while New chat owns the screen. */
     @Test
     fun consentWaitsForChatsWhenNewMessageFlowIsOpen() {
         val appState = testAppState()

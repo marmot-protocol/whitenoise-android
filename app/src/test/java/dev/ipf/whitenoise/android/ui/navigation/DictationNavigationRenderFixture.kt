@@ -469,7 +469,7 @@ internal abstract class DictationNavigationRenderFixture {
         val pen = renderedFixture.route.selectedChatId == null
         val bounds =
             if (pen) {
-                composeRule.onNodeWithContentDescription("New Message").fetchSemanticsNode().boundsInRoot
+                composeRule.onNodeWithContentDescription("New message").fetchSemanticsNode().boundsInRoot
             } else {
                 composeRule
                     .onNodeWithTag(COMPOSER_PILL_SURFACE_TAG, useUnmergedTree = true)

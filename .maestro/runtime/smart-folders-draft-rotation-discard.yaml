@@ -19,7 +19,7 @@ name: smart-folders-draft-rotation-discard
 - tapOn: Folders
 - assertVisible:
     id: chat-folders-content
-- tapOn: New Folder
+- tapOn: New folder
 - assertVisible:
     id: folder.name
 - tapOn:
@@ -81,13 +81,13 @@ name: smart-folders-draft-rotation-discard
     enabled: true
 - back
 - assertVisible: Discard changes?
-- tapOn: Keep Editing
+- tapOn: Keep editing
 - assertVisible:
     id: folder.name
     text: ^Maestro rotation draft$
 - back
 - assertVisible: Discard changes?
-- tapOn: Discard Changes
+- tapOn: Discard changes
 - assertVisible:
     id: chat-folders-content
 - assertNotVisible: Maestro rotation draft

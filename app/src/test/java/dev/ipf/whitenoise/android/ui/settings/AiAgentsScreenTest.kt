@@ -36,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Contract of AI Agents: the prompt is reviewable before it is copied, it carries only the active public key,
+ * Contract of AI agents: the prompt is reviewable before it is copied, it carries only the active public key,
  * and without that key every setup action is disabled and explained.
  */
 @RunWith(RobolectricTestRunner::class)

@@ -230,7 +230,7 @@ internal fun OtherAccountAvatarsRow(
     val layoutDirection = LocalLayoutDirection.current
     val currentOnSwitchAccount by rememberUpdatedState(onSwitchAccount)
     val currentOnOpenSwitcher by rememberUpdatedState(onOpenSwitcher)
-    val switchAccountLabel = stringResource(R.string.switch_account)
+    val switchAccountLabel = stringResource(R.string.switch_profile)
     val unreadLabel = stringResource(R.string.account_unread_indicator)
     val plainText = rememberEmojiPlainText()
     val actionLabels =

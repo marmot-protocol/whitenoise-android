@@ -19,12 +19,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.ui.chats.newchat.QuickActionButton
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 /**
  * Renders authoritative roster progress or recovery. [retryContentColor] lets
@@ -45,7 +45,10 @@ internal fun GroupRosterLoadStatus(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                    strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+                )
                 Text(
                     stringResource(R.string.members),
                     style = MaterialTheme.typography.bodyMedium,

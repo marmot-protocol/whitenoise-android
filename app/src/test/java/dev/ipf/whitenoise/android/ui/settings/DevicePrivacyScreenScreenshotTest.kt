@@ -95,14 +95,14 @@ class DevicePrivacyScreenScreenshotTest {
         runBlocking { state.refreshSecurityPrivacySettings() }
         val shell = presentBootstrappedApp(state, AppPhase.Onboarding)
         composeRule.onNodeWithText("Sign up").assertIsDisplayed()
-        composeRule.onNodeWithText("Help Improve White Noise").assertDoesNotExist()
+        composeRule.onNodeWithText("Help improve White Noise").assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/usage_diagnostics_welcome_deferred.png")
         composeRule.onNodeWithText("Sign in").performClick()
         composeRule
             .onNodeWithTag("onboarding.sign_in.private_key")
             .assertIsDisplayed()
             .assertIsEnabled()
-        composeRule.onNodeWithText("Help Improve White Noise").assertDoesNotExist()
+        composeRule.onNodeWithText("Help improve White Noise").assertDoesNotExist()
         assertEquals(AppPhase.Onboarding, state.phase)
         assertTrue(state.diagnostics.requiresChoice)
         composeRule.runOnIdle { shell.release() }
@@ -114,7 +114,7 @@ class DevicePrivacyScreenScreenshotTest {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
-        composeRule.onNodeWithText("Help Improve White Noise").assertIsDisplayed()
+        composeRule.onNodeWithText("Help improve White Noise").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
         // The privacy-only fake rejects chat reads; wait for the golden's settled error
         // backdrop instead of racing the seeded empty list behind the consent sheet.
@@ -131,7 +131,7 @@ class DevicePrivacyScreenScreenshotTest {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.GRANTED, auditRenewal = true)
         runBlocking { state.refreshSecurityPrivacySettings() }
         val shell = presentBootstrappedApp(state, AppPhase.Ready)
-        composeRule.onNodeWithText("Help Improve White Noise").assertIsDisplayed()
+        composeRule.onNodeWithText("Help improve White Noise").assertIsDisplayed()
         // This privacy-only fake rejects chat-list reads. Pin its settled error backdrop rather
         // than race the seeded empty list; the prompt and its committed golden stay unchanged.
         val chats = composeRule.runOnIdle { shell.chatsController(state.activeAccountRef, state.runtimeGeneration) }
@@ -170,7 +170,7 @@ class DevicePrivacyScreenScreenshotTest {
             .onNodeWithContentDescription(
                 ApplicationProvider.getApplicationContext<Application>().getString(R.string.new_message),
             ).assertIsDisplayed()
-        composeRule.onNodeWithText("Help Improve White Noise").assertDoesNotExist()
+        composeRule.onNodeWithText("Help improve White Noise").assertDoesNotExist()
         assertEquals(decision, state.usageDiagnosticsSettings?.decision)
         composeRule.runOnIdle { shell.release() }
     }
@@ -411,7 +411,7 @@ class DevicePrivacyScreenScreenshotTest {
 
     /** Samples the header and the choice rows instead of relying on screenshot timing alone. */
     private fun promptContentBounds() =
-        listOf("Help Improve White Noise", "Share usage", "Share diagnostic logs").map {
+        listOf("Help improve White Noise", "Share usage", "Share diagnostic logs").map {
             composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
         }
 
@@ -425,7 +425,7 @@ class DevicePrivacyScreenScreenshotTest {
         }
     }
 
-    /** Builds one deterministic native privacy snapshot and captures Diagnostics & Improvements. */
+    /** Builds one deterministic native privacy snapshot and captures Diagnostics & improvements. */
     private fun captureConsentState(
         decision: UsageDiagnosticsDecisionFfi,
         expectedChecked: Boolean,

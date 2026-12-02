@@ -96,7 +96,7 @@ class OnboardingContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Creating Identity").assertIsDisplayed()
+        composeRule.onNodeWithText("Creating identity").assertIsDisplayed()
         composeRule
             .onNodeWithTag(WELCOME_SIGN_UP_TAG)
             .assertIsNotEnabled()

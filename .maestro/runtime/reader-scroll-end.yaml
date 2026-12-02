@@ -6,9 +6,9 @@ name: reader-scroll-end
 - tapOn: "Maestro group"
 - scrollUntilVisible:
     element:
-      text: "Read More"
+      text: "Read more"
     direction: UP
-- tapOn: "Read More"
+- tapOn: "Read more"
 - assertVisible:
     id: "composer-pill-surface"
 - scrollUntilVisible:

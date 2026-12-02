@@ -45,7 +45,7 @@
     <string name="explanation_privacy_diagnostics_actions">Opens a menu with the diagnostics health view, a send-to-self test and an option to clear the diagnostic entries listed on this screen.</string>
     <string name="explanation_privacy_diagnostics_refresh">Reloads the diagnostic counters and status values shown in this sheet.</string>
     <string name="explanation_privacy_diagnostics_send_to_self">Runs a delivery test. It creates a temporary group, sends a test message to it and archives it, so you can check that sending works from this device.</string>
-    <string name="explanation_privacy_diagnostics_perf_logs">Collects privacy-safe timing events on this device. It stops after 30 minutes or when the app restarts, and you can turn it off sooner. While on, the events are included in the next Stored Diagnostic Logs export.</string>
+    <string name="explanation_privacy_diagnostics_perf_logs">Collects privacy-safe timing events on this device. It stops after 30 minutes or when the app restarts, and you can turn it off sooner. While on, the events are included in the next Stored diagnostic logs export.</string>
     <string name="explanation_privacy_diagnostics_perf_copy">Copies the privacy-safe timing events from the current or last session so you can paste them elsewhere.</string>
     <string name="explanation_privacy_audit_choose">Opens a list of the Marmot audit files stored on this device so you can pick specific ones to save or share.</string>
     <string name="explanation_privacy_audit_export">Saves or shares this device\'s diagnostic logs as one archive. You are asked to confirm before the export starts.</string>

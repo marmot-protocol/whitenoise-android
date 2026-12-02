@@ -19,7 +19,7 @@ name: smart-folders-title-draft-cancel
 - tapOn: Folders
 - assertVisible:
     id: chat-folders-content
-- tapOn: New Folder
+- tapOn: New folder
 - assertVisible:
     id: folder.name
 - scrollUntilVisible:

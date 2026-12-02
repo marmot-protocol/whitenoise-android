@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Deterministic visual coverage for the AI Agents copy and setup flow. */
+/** Deterministic visual coverage for the AI agents copy and setup flow. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
@@ -66,7 +66,7 @@ class AiAgentsScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/ai_agents_codex_setup_sheet.png")
     }
 
-    /** Renders the shared deterministic AI Agents fixture before each screenshot exercises its own state. */
+    /** Renders the shared deterministic AI agents fixture before each screenshot exercises its own state. */
     private fun render() {
         composeRule.setContent {
             WhiteNoiseTheme {

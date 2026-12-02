@@ -187,7 +187,7 @@ internal fun AppSelfUpdateContent(
                 text = { Text(stringResource(R.string.app_self_update_permission_message)) },
                 confirmButton = {
                     TextButton(onClick = onOpenSettings, modifier = Modifier.testTag("appUpdate.settings")) {
-                        Text(stringResource(R.string.app_self_update_open_settings))
+                        Text(stringResource(R.string.open_settings))
                     }
                 },
                 dismissButton = {

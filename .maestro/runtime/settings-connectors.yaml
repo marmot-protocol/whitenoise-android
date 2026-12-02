@@ -8,9 +8,9 @@ name: settings-connectors
 - assertVisible: "Settings"
 - scrollUntilVisible:
     element:
-      text: "AI Agents"
+      text: "AI agents"
     direction: DOWN
-- tapOn: "AI Agents"
+- tapOn: "AI agents"
 - assertVisible:
     id: "ai_agents.connectors"
 - scrollUntilVisible:
@@ -25,7 +25,7 @@ name: settings-connectors
     id: "ai_agents.key_action"
     enabled: false
 - tapOn: "Back"
-- assertVisible: "AI Agents"
+- assertVisible: "AI agents"
 - tapOn: "Back"
 - assertVisible: "Settings"
 - tapOn: "Back"

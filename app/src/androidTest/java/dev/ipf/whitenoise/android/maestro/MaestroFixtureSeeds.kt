@@ -42,7 +42,7 @@ internal suspend fun seedMaestroFixtureMessages(
     }
 }
 
-/** Synthetic long Markdown forces the actual Read More route without fetching external content. */
+/** Synthetic long Markdown forces the actual Read more route without fetching external content. */
 private fun maestroReaderMessage(): String =
     buildString {
         appendLine("# Maestro reader heading")

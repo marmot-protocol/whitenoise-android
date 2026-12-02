@@ -133,7 +133,7 @@ class MessageBubbleFooterPlacementTest {
         assertTrue("the timestamp must follow the wrapped label", time.top >= edited.bottom)
     }
 
-    /** Read More and recovery content stay before the terminal warning/time region. */
+    /** Read more and recovery content stay before the terminal warning/time region. */
     @Test
     fun collapsedBodyKeepsWarningAndTimeAfterReadMore() {
         composeRule.setContent {
@@ -141,7 +141,7 @@ class MessageBubbleFooterPlacementTest {
                 BubbleCollapsibleFooterLayout(
                     modifier = Modifier.width(180.dp),
                     maxBodyHeight = 48.dp,
-                    readMore = { Text("Read More") },
+                    readMore = { Text("Read more") },
                     allowInline = false,
                     footer = {
                         MessageBubbleMetadataFooter(warning = "Delivery not confirmed", color = Color.Black) {
@@ -154,7 +154,7 @@ class MessageBubbleFooterPlacementTest {
             }
         }
         composeRule.waitForIdle()
-        val readMore = composeRule.onNodeWithText("Read More").fetchSemanticsNode().boundsInRoot
+        val readMore = composeRule.onNodeWithText("Read more").fetchSemanticsNode().boundsInRoot
         val warning = composeRule.onNodeWithText("Delivery not confirmed").fetchSemanticsNode().boundsInRoot
         val time = composeRule.onNodeWithText("12:45").fetchSemanticsNode().boundsInRoot
         assertTrue("warning must follow Read More", warning.top >= readMore.bottom)

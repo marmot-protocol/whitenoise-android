@@ -22,14 +22,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Local synthetic presentation records exercise Add Profile chrome without generating identities or keys. */
+/** Local synthetic presentation records exercise Add profile chrome without generating identities or keys. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Add Profile title and exact Welcome geometry. */
+    /** Add profile title and exact Welcome geometry. */
     @Test fun welcomeLight() = capture("welcome_light")
 
     /** Dark Welcome. */
@@ -74,7 +74,7 @@ class AddProfileScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/add_profile_amber_failure.png")
     }
 
-    /** The duplicate-account guidance remains readable in the actual Add Profile feedback host. */
+    /** The duplicate-account guidance remains readable in the actual Add profile feedback host. */
     @Test fun amberDuplicateIdentity() {
         composeRule.setContent {
             WhiteNoiseTheme {

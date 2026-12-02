@@ -123,7 +123,7 @@ class DiagnosticsScreenScreenshotTest {
             .onNodeWithTag("sheet.surface")
             .captureRoboImage("src/test/snapshots/diagnostics_screen_performance_active_dark.png")
 
-        val exportNotice = "Included in the next Stored Diagnostic Logs export"
+        val exportNotice = "Included in the next Stored diagnostic logs export"
         composeRule
             .onNodeWithTag("diagnostics.health")
             .performScrollToNode(hasText(exportNotice, substring = true))

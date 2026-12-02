@@ -19,7 +19,7 @@ name: qr-permission-permanent-reopen
 - tapOn:
     id: share_connect.open_scanner
 - assertVisible:
-    text: ^Scan QR Code$
+    text: ^Scan QR code$
 - assertVisible:
     text: ^Camera access needed$
 - assertVisible:

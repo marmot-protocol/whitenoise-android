@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Profile Keys pinned in every theme, at RTL 200 % scrolled to the wipe action, and for an Amber-signed account. */
+/** Profile keys pinned in every theme, at RTL 200 % scrolled to the wipe action, and for an Amber-signed account. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")

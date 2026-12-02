@@ -47,7 +47,7 @@ name: profiles-private-rotation
     direction: DOWN
 - tapOn:
     id: person_profile.private_cancel
-- assertVisible: "User Profile"
+- assertVisible: "User profile"
 - scrollUntilVisible:
     element:
       text: "Maestro Dave"

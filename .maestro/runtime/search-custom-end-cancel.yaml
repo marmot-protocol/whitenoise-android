@@ -9,7 +9,7 @@ name: search-custom-end-cancel
     id: "chat-list-search-filters-action"
 - tapOn: "Date"
 - assertVisible: "Date"
-- tapOn: "Custom Range"
+- tapOn: "Custom range"
 - assertVisible: "Start date"
 - tapOn: "Next"
 - assertVisible: "End date"

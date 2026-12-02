@@ -80,7 +80,7 @@ class MessageActionMenuLayoutTest {
         val copy = bounds("Copy")
         val save = bounds("Save")
         val more = bounds("More actions")
-        listOf("Keep on screen", "Select text", "Share", "Read Aloud", "Select", "Info", "Delete").forEach {
+        listOf("Keep on screen", "Select text", "Share", "Read aloud", "Select", "Info", "Delete").forEach {
             composeRule.onNodeWithText(it, substring = false).assertDoesNotExist()
         }
 
@@ -204,7 +204,7 @@ class MessageActionMenuLayoutTest {
             "Share",
             "Save",
             "Copy",
-            "Read Aloud",
+            "Read aloud",
             "Select",
             "Info",
             "Delete",

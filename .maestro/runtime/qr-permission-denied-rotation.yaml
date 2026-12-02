@@ -4,7 +4,7 @@ name: qr-permission-denied-rotation
 - runFlow: ../fixtures/runtime-qr-denied-ready.yaml
 - setOrientation: LANDSCAPE_LEFT
 - assertVisible:
-    text: ^Scan QR Code$
+    text: ^Scan QR code$
 - assertVisible:
     text: ^Camera access needed$
 - assertVisible:
@@ -14,7 +14,7 @@ name: qr-permission-denied-rotation
       text: ^(Allow camera|Open settings)$
 - setOrientation: PORTRAIT
 - assertVisible:
-    text: ^Scan QR Code$
+    text: ^Scan QR code$
 - assertVisible:
     text: ^Camera access needed$
 - assertVisible:

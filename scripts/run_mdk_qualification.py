@@ -223,7 +223,7 @@ def usable_chat(name, *, consent_settled=False):
             continue
         conversation = any(n.get('resource-id', '').endswith('composer-pill-surface') for n in nodes)
         chat_list = any(n.get('resource-id', '').endswith('chats.scope.chats') for n in nodes)
-        consent = any(n.get('text') == 'Help Improve White Noise' for n in nodes)
+        consent = any((n.get('text') or '').casefold() == 'help improve white noise' for n in nodes)
         if consent and consent_settled:
             (REPORTS / f'{name}-window.xml').write_text(xml)
             raise RuntimeError(f'{name}: startup prompted despite settled diagnostic choices')

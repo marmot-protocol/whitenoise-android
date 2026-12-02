@@ -53,7 +53,7 @@ class ChatListReturnHeadSnapTest {
         )
     }
 
-    /** A group created from the list arms the head held when New Message opened, replacing older provenance (#3529). */
+    /** A group created from the list arms the head held when New message opened, replacing older provenance (#3529). */
     @Test
     fun openCreatedGroupArmsTheFlowOriginHead() {
         assertEquals(

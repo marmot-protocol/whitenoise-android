@@ -6,9 +6,9 @@ name: reader-rotation
 - tapOn: "Maestro group"
 - scrollUntilVisible:
     element:
-      text: "Read More"
+      text: "Read more"
     direction: UP
-- tapOn: "Read More"
+- tapOn: "Read more"
 - assertVisible:
     id: "composer-pill-surface"
 - setOrientation: LANDSCAPE_LEFT
@@ -26,6 +26,6 @@ name: reader-rotation
 - tapOn: "Show less"
 - scrollUntilVisible:
     element:
-      text: "Read More"
+      text: "Read more"
     direction: DOWN
-- assertVisible: "Read More"
+- assertVisible: "Read more"

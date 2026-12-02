@@ -65,7 +65,7 @@ class FollowedPeopleReadRevisionTest {
         var latest = FollowedPeople.None
         composeRule.setContent { latest = rememberFollowedPeople(state) }
 
-        // The first read starts before Add Contact succeeds and returns the list as it was: not followed.
+        // The first read starts before Add contact succeeds and returns the list as it was: not followed.
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(FIRST_READ) }
         runBlocking { state.setProfileFollowing(TARGET_HEX, following = true) }
         native.release(FIRST_READ)

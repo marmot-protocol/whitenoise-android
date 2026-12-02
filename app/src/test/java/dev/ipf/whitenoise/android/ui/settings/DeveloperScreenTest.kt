@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Contract of Developer Tools: the switch owns the debugging surfaces, Key Packages never depends on it, and
+ * Contract of Developer tools: the switch owns the debugging surfaces, Key packages never depends on it, and
  * the build facts are the ones this copy was made from.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -97,7 +97,7 @@ class DeveloperScreenTest {
         }
     }
 
-    /** Key Packages is a recovery destination, so it stays reachable while developer mode is off. */
+    /** Key packages is a recovery destination, so it stays reachable while developer mode is off. */
     @Test
     fun keyPackagesStaysReachableWithDeveloperModeOff() {
         render(developerMode = false)

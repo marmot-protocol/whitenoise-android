@@ -16,6 +16,6 @@ name: folders-show-empty-discard
     checked: true
 - back
 - assertVisible: Discard changes[?]
-- tapOn: Discard Changes
+- tapOn: Discard changes
 - assertVisible:
     id: chat-folders-content

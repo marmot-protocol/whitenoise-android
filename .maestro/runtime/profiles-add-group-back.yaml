@@ -13,7 +13,7 @@ name: profiles-add-group-back
       text: "Maestro Bob"
     direction: DOWN
 - tapOn: "Maestro Bob"
-- assertVisible: "User Profile"
+- assertVisible: "User profile"
 - scrollUntilVisible:
     element:
       text: "Add to a group"
@@ -22,4 +22,4 @@ name: profiles-add-group-back
 - assertVisible: "Add to a group"
 - assertVisible: Add Maestro Bob to groups
 - back
-- assertVisible: "User Profile"
+- assertVisible: "User profile"

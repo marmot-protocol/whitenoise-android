@@ -11,7 +11,7 @@ name: signin-whitespace
 # Back closes this known optional sheet and records declined sharing choices.
 - runFlow:
     when:
-      visible: "Help Improve White Noise"
+      visible: "Help improve White Noise"
     commands:
       - back
 - assertVisible: "Sign up"

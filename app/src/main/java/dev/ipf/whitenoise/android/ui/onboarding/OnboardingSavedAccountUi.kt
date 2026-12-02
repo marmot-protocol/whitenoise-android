@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 data class OnboardingSavedAccountUi(
     val label: String,
@@ -181,7 +182,7 @@ internal fun RetainedProfilesSheet(
                         Avatar(
                             title = account.displayName,
                             seed = account.accountIdHex,
-                            size = 48.dp,
+                            size = WhiteNoiseSizes.AvatarPicker,
                             pictureUrl = account.avatarUrl,
                             pictureDomain = AvatarImageLoader.publicProfiles(),
                         )

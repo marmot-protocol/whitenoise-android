@@ -348,7 +348,7 @@ class QualificationUiTest(unittest.TestCase):
     def test_consent_icon_is_dismissed_before_opening_retained_chat(self):
         """A content-description close icon is actionable; a chat preview alone cannot qualify the UI."""
         windows = [
-            '<hierarchy><node text="Help Improve White Noise"/>'
+            '<hierarchy><node text="Help improve White Noise"/>'
             '<node content-desc="Close" enabled="true" bounds="[10,10][30,30]"/></hierarchy>',
             '<hierarchy><node resource-id="chats.scope.chats"/>'
             '<node text="Retained qualification history 0"/>'
@@ -375,7 +375,7 @@ class QualificationUiTest(unittest.TestCase):
                 self.assertEqual((Path(directory) / 'fixture.png').read_bytes(), b'image')
 
     def test_settled_startup_diagnostics_sheet_fails_without_dismissing_it(self):
-        window = '<hierarchy><node text="Help Improve White Noise"/></hierarchy>'
+        window = '<hierarchy><node text="Help improve White Noise"/></hierarchy>'
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(campaign, 'REPORTS', Path(directory)), \
                     patch.object(campaign, 'adb', side_effect=['', '', '', window]) as adb:
@@ -464,7 +464,7 @@ class QualificationUiTest(unittest.TestCase):
         windows = iter([
             '<hierarchy><node text="Johnny Appleseed" enabled="true"/>'
             '<node content-desc="Chats" enabled="true"/>'
-            '<node content-desc="Switch Profile, PR3371 qualification" enabled="true"/>'
+            '<node content-desc="Switch profile, PR3371 qualification" enabled="true"/>'
             '<node text="Great — the demo conversation is ready to explore." enabled="true"/></hierarchy>',
             '<hierarchy><node text="Replies and reactions work across both profiles." enabled="true"/>'
             '<node text="Great — the demo conversation is ready to explore." enabled="true"/>'
@@ -550,7 +550,7 @@ class QualificationUiTest(unittest.TestCase):
                 'bounds="[12,32][60,80]"/></hierarchy>')
         settings = ('<hierarchy><node text="Settings" enabled="true"/>'
                     '<node content-desc="Back" enabled="true"/>'
-                    '<node text="Profile Keys" enabled="true"/></hierarchy>')
+                    '<node text="Profile keys" enabled="true"/></hierarchy>')
         windows = iter([chat, chat, settings])
 
         def fixture_adb(*args, **kwargs):
@@ -562,16 +562,16 @@ class QualificationUiTest(unittest.TestCase):
             with patch.object(ui, 'tap_node') as tap:
                 ui.open_settings()
                 self.assertEqual(tap.call_count, 2)
-                self.assertTrue(ui.matches('Profile Keys'))
+                self.assertTrue(ui.matches('Profile keys'))
 
     def test_two_profile_settings_opens_settings_without_selecting_an_account(self):
         """The selector's Settings row cannot count as arrival, and no profile row may be selected."""
         windows = iter([
-            '<hierarchy><node content-desc="Switch Profile, PR3371 qualification" enabled="true"/></hierarchy>',
-            '<hierarchy><node text="Switch Profile" enabled="true"/><node text="Settings" enabled="true"/>'
+            '<hierarchy><node content-desc="Switch profile, PR3371 qualification" enabled="true"/></hierarchy>',
+            '<hierarchy><node text="Switch profile" enabled="true"/><node text="Settings" enabled="true"/>'
             '<node text="Johnny Appleseed" enabled="true"/></hierarchy>',
             '<hierarchy><node text="Settings" enabled="true"/><node content-desc="Back" enabled="true"/>'
-            '<node text="Profile Keys" enabled="true"/></hierarchy>',
+            '<node text="Profile keys" enabled="true"/></hierarchy>',
         ])
 
         def fixture_adb(*args, **kwargs):
@@ -583,16 +583,16 @@ class QualificationUiTest(unittest.TestCase):
             with patch.object(ui, 'tap_node') as tap:
                 ui.open_settings()
                 labels = [call.args[0].get('text') or call.args[0].get('content-desc') for call in tap.call_args_list]
-                self.assertEqual(labels, ['Switch Profile, PR3371 qualification', 'Settings'])
-                self.assertTrue(ui.matches('Profile Keys'))
+                self.assertEqual(labels, ['Switch profile, PR3371 qualification', 'Settings'])
+                self.assertTrue(ui.matches('Profile keys'))
 
     def test_settings_restored_viewport_returns_to_public_key_row(self):
         """A retained lower Settings viewport must scroll upward before public identity capture."""
         windows = iter([
             '<hierarchy><node text="Settings" enabled="true"/><node content-desc="Back" enabled="true"/>'
-            '<node text="Developer Tools" enabled="true"/></hierarchy>',
+            '<node text="Developer tools" enabled="true"/></hierarchy>',
             '<hierarchy><node text="Settings" enabled="true"/><node content-desc="Back" enabled="true"/>'
-            '<node text="Profile Keys" enabled="true"/></hierarchy>',
+            '<node text="Profile keys" enabled="true"/></hierarchy>',
         ])
 
         def fixture_adb(*args, **kwargs):

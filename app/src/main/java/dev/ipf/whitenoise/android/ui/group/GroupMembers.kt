@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal enum class GroupMemberMenuAction {
@@ -292,7 +293,7 @@ internal fun SoleAdminDeletePicker(
                         PersonAvatar(
                             title = appState.displayName(member.memberIdHex),
                             seed = member.memberIdHex,
-                            size = 40.dp,
+                            size = WhiteNoiseSizes.AvatarCompact,
                             pictureUrl = appState.contactAvatarSource(member.memberIdHex),
                             followedAccount = member.memberIdHex,
                         )

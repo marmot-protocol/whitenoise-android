@@ -99,8 +99,8 @@ class AdditionalPopupMotionCaptureTest {
     @Test fun captureActualClearConfirmation() {
         assumeCapture()
         renderDiagnostics(PrivacyAuditFixture())
-        rule.onNodeWithTag("settings.list").performScrollToNode(hasText("Clear Diagnostic Logs"))
-        capture("audit-clear/forward") { rule.onNodeWithText("Clear Diagnostic Logs").performClick() }
+        rule.onNodeWithTag("settings.list").performScrollToNode(hasText("Clear diagnostic logs"))
+        capture("audit-clear/forward") { rule.onNodeWithText("Clear diagnostic logs").performClick() }
         capture("audit-clear/reverse") { rule.onNodeWithTag("confirmation.cancel").performClick() }
     }
 
@@ -129,7 +129,7 @@ class AdditionalPopupMotionCaptureTest {
                 zoneId = { ZoneOffset.UTC },
             )
         }
-        capture("search-calendar/forward") { rule.onNodeWithText("Custom Range").performClick() }
+        capture("search-calendar/forward") { rule.onNodeWithText("Custom range").performClick() }
         capture("search-calendar/reverse") { rule.onNodeWithText("Cancel").performClick() }
     }
 

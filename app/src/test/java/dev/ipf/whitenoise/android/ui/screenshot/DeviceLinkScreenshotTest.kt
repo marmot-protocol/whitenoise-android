@@ -188,7 +188,7 @@ class DeviceLinkScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_arriving_light.png")
     }
 
-    /** New Chat stays reachable while a linked device waits for chats in a short window at double text size. */
+    /** New chat stays reachable while a linked device waits for chats in a short window at double text size. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h240dp-mdpi")
     fun chatsArrivingShortWindow() {
@@ -196,7 +196,7 @@ class DeviceLinkScreenshotTest {
         show(Look(dark = true, rtl = true)) {
             EmptyChats(onCreate = { created = true }, progress = LinkChatProgressFfi("this", true, 12u, 5u))
         }
-        val button = compose.onNodeWithText("New Chat").performScrollTo().assertIsDisplayed()
+        val button = compose.onNodeWithText("New chat").performScrollTo().assertIsDisplayed()
         compose.onRoot().captureRoboImage("src/test/snapshots/device_link_chats_arriving_short_window.png")
         button.performClick()
         compose.runOnIdle { assertTrue(created) }

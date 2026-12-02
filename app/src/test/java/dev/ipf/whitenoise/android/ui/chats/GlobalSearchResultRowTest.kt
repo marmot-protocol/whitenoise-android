@@ -58,7 +58,7 @@ class GlobalSearchResultRowTest {
         composeRule.runOnIdle { assertEquals(row.result, opened) }
     }
 
-    /** The row is one button of at least the minimum touch height, labeled for TalkBack as Go to Message. */
+    /** The row is one button of at least the minimum touch height, labeled for TalkBack as Go to message. */
     @Test
     fun rowIsOneLabeledButtonWithAMinimumTouchTarget() {
         val row = presentation()
@@ -67,7 +67,7 @@ class GlobalSearchResultRowTest {
         val node = composeRule.onNodeWithTag(globalSearchResultTag(row.result))
         node.assertHeightIsAtLeast(48.dp)
         val config = node.fetchSemanticsNode().config
-        assertEquals("Go to Message", config.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals("Go to message", config.getOrNull(SemanticsActions.OnClick)?.label)
         assertEquals(androidx.compose.ui.semantics.Role.Button, config.getOrNull(SemanticsProperties.Role))
         val spoken = config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
         assertTrue(spoken, "Alice in Hiking crew" in spoken && "gm everyone" in spoken)

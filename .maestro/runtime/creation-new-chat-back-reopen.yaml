@@ -5,14 +5,14 @@ name: creation-new-chat-back-reopen
 - assertVisible: "Maestro group"
 - assertNotVisible:
     id: "new_message.screen"
-- tapOn: "New Message"
+- tapOn: "New message"
 - assertVisible:
     id: "new_message.screen"
 - back
 - assertNotVisible:
     id: "new_message.screen"
 - assertVisible: "Maestro group"
-- tapOn: "New Message"
+- tapOn: "New message"
 - assertVisible:
     id: "new_message.screen"
 - back

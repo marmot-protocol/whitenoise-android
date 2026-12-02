@@ -44,7 +44,7 @@ name: developer-diagnostics-actions
     id: "diagnostics-content"
 - tapOn:
     id: "diagnostics.actions"
-- assertVisible: "Health & Performance"
+- assertVisible: "Health & performance"
 - assertVisible: "Send to self"
 - assertVisible: "Clear"
 - back

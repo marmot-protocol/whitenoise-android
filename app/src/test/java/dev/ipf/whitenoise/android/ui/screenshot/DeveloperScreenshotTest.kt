@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Developer Tools with the switch off, with it on, and on black. */
+/** Developer tools with the switch off, with it on, and on black. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
@@ -29,7 +29,7 @@ class DeveloperScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Developer mode off: the warning, the switch, Key Packages and the build. */
+    /** Developer mode off: the warning, the switch, Key packages and the build. */
     @Test
     fun developerToolsOffLight() = capture("developer_tools_light", developerMode = false, dark = false, amoled = false)
 

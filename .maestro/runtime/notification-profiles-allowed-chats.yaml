@@ -32,13 +32,13 @@ name: notification-profiles-allowed-chats
 - assertVisible: ".*None.*"
 - back
 - assertVisible: "Discard changes[?]"
-- assertVisible: "Keep Editing"
-- tapOn: "Keep Editing"
+- assertVisible: "Keep editing"
+- tapOn: "Keep editing"
 - assertNotVisible: "Discard changes[?]"
 - assertVisible: ".*None.*"
 - back
 - assertVisible: "Discard changes[?]"
-- tapOn: "Discard Changes"
+- tapOn: "Discard changes"
 - assertVisible:
     id: "notification-profiles.list"
 - tapOn: "Maestro sleep"

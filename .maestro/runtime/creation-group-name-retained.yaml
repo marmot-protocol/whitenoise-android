@@ -3,10 +3,10 @@ name: creation-group-name-retained
 ---
 - runFlow: ../fixtures/runtime-ready.yaml
 - assertVisible: "Maestro group"
-- tapOn: "New Message"
+- tapOn: "New message"
 - assertVisible:
     id: "new_message.screen"
-- tapOn: "New Group"
+- tapOn: "New group"
 - assertVisible:
     id: "new_group.screen"
 - tapOn:

@@ -56,7 +56,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Add Profile reaches the actual app-root form and the same native adapter used by first-account Sign Up. */
+/** Add profile reaches the actual app-root form and the same native adapter used by first-account Sign Up. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileSignUpEntryTest {
@@ -294,7 +294,7 @@ class AddProfileSignUpEntryTest {
         }
     }
 
-    /** The actual Add Profile callback closes the entry synchronously and opens the process-owned form. */
+    /** The actual Add profile callback closes the entry synchronously and opens the process-owned form. */
     private fun openForm(app: WhiteNoiseAppState): SignUpController {
         composeRule.onNodeWithTag("onboarding.welcome.sign_up").performClick()
         composeRule.onNodeWithTag("onboarding.sign_up.name").assertExists()

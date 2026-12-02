@@ -102,7 +102,7 @@ internal class HomePenComposerAlignmentScreenshotTest : DictationNavigationRende
         captureAndReport("${phase}_composer", composer)
         composeRule.runOnIdle { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
         composeRule.waitForIdle()
-        val pen = composeRule.onNodeWithContentDescription("New Message").fetchSemanticsNode().boundsInRoot
+        val pen = composeRule.onNodeWithContentDescription("New message").fetchSemanticsNode().boundsInRoot
         val capsuleAfter = composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).fetchSemanticsNode().boundsInRoot
         assertEquals("The pen width stays unchanged", 48f, pen.width, 1.1f)
         assertEquals("The pen height stays unchanged", 48f, pen.height, 1.1f)

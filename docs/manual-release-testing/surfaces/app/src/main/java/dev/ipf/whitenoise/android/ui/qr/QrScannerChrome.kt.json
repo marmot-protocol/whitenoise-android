@@ -1,6 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
-  "legacy_sha256": "f0407e2dd310a84fe0bd2c5f49a03fb3531c163b20783985dfd77e2fe0f45acc",
+  "legacy_sha256": "1fbed85e218b560f408d33bab77317d6027590961e0337d51a42c238b15346e0",
   "categories": {
     "composable_surfaces": [
       {
@@ -98,9 +98,9 @@
         ]
       },
       {
-        "surface": "string:camera_unavailable",
+        "surface": "string:camera_unavailable_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
-        "anchor": "R.string.camera_unavailable",
+        "anchor": "R.string.camera_unavailable_title",
         "test_ids": [
           "ACC-003",
           "ONB-005",

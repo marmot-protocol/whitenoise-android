@@ -19,7 +19,7 @@ name: folders-keep-editing
 - tapOn: "Folders"
 - assertVisible:
     id: "chat-folders-content"
-- tapOn: "New Folder"
+- tapOn: "New folder"
 - assertVisible:
     id: "folder.name"
 - tapOn:
@@ -28,13 +28,13 @@ name: folders-keep-editing
 - hideKeyboard
 - back
 - assertVisible: "Discard changes[?]"
-- tapOn: "Keep Editing"
+- tapOn: "Keep editing"
 - assertVisible:
     id: "folder.name"
     text: "Maestro unsaved folder"
 - back
 - assertVisible: "Discard changes[?]"
-- tapOn: "Discard Changes"
+- tapOn: "Discard changes"
 - assertVisible:
     id: "chat-folders-content"
 - assertNotVisible: "Maestro unsaved folder"
