@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -51,10 +52,45 @@ class ConversationAutoReadResumeTest {
         assertEquals(emptyList<TimelineMessage>(), conversationMessagesAfterAutoReadCursor(withOlderHistory, cursor))
     }
 
+    /** An already-open conversation must speak incoming rows, never its own sends. */
+    @Test
+    fun liveIncomingRowsExcludeOwnMessagesAndDeletedOrInvalidatedRows() {
+        val open = listOf(message("seen", 1uL))
+        val cursor = conversationAutoReadCursor(open)
+        val afterOpen =
+            open +
+                listOf(
+                    message("mine", 2uL, direction = "sent"),
+                    message("incoming", 3uL),
+                    message("deleted", 4uL, deleted = true),
+                    message("invalidated", 5uL, invalidationStatus = "replaced"),
+                )
+
+        assertEquals(
+            listOf("incoming"),
+            conversationLiveIncomingAutoReadRows(afterOpen, cursor) { it.record.direction == "sent" }
+                .map { it.record.messageIdHex },
+        )
+    }
+
+    /** Nothing arrives while the reader watches, so no live session may start. */
+    @Test
+    fun liveIncomingRowsStayEmptyForAnUnchangedOpenConversation() {
+        val open = listOf(message("one", 1uL), message("two", 2uL))
+
+        assertEquals(
+            emptyList<TimelineMessage>(),
+            conversationLiveIncomingAutoReadRows(open, conversationAutoReadCursor(open)) { false },
+        )
+    }
+
     /** Builds a received message with the given id and timeline order. */
     private fun message(
         id: String,
         timelineOrder: ULong,
+        direction: String = "received",
+        deleted: Boolean = false,
+        invalidationStatus: String? = null,
     ): TimelineMessage =
         TimelineMessage(
             id = "msg:$id",
@@ -62,9 +98,9 @@ class ConversationAutoReadResumeTest {
                 AppMessageRecordFfi(
                     invalidated = false,
                     messageIdHex = id,
-                    direction = "received",
+                    direction = direction,
                     groupIdHex = "group",
-                    sender = "alice",
+                    sender = if (direction == "sent") "me" else "alice",
                     plaintext = "text-$id",
                     contentTokens =
                         MarkdownDocumentFfi(
@@ -81,7 +117,20 @@ class ConversationAutoReadResumeTest {
                     receivedAt = timelineOrder,
                     sticker = null,
                 ),
-            status = MessageStatus.Received,
+            status = if (direction == "sent") MessageStatus.Sent else MessageStatus.Received,
             timelineOrder = timelineOrder,
-        )
+        ).let { base ->
+            if (!deleted && invalidationStatus == null) {
+                base
+            } else {
+                // The projection is what the paint layer reads for deletion and invalidation.
+                base.copy(
+                    projected =
+                        requireNotNull(projectedTimelineMessage(base.record).projected).copy(
+                            deleted = deleted,
+                            invalidationStatus = invalidationStatus,
+                        ),
+                )
+            }
+        }
 }
