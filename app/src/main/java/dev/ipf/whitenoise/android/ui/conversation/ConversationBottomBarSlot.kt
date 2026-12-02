@@ -49,7 +49,6 @@ internal fun ConversationBottomBarSlot(
     ) {
         ConversationBottomBar(
             onReviewAgentItem = actions::reviewAgentItem,
-            onOpenAgentThread = input.agentActivity::showThread,
             onCustomizeComposer = {
                 chrome.settingsMotion.launchFromComposer(
                     captureMenuImeBackdrop(chrome.displayedMenuImeBottom, chrome.imeInsets.getBottom(chrome.density)),

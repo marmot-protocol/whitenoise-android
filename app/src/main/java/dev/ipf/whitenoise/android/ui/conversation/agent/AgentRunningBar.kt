@@ -167,12 +167,12 @@ internal fun AgentRunningBar(
     waiting: List<AgentItem>,
     working: List<AgentItem>,
     controller: ConversationController,
-    appState: WhiteNoiseAppState,
+    agentActivity: ConversationAgentActivity?,
     onReview: (String) -> Unit,
     modifier: Modifier = Modifier,
-    subagents: AgentSubagentBar = AgentSubagentBar.None,
-    onOpenThread: (String) -> Unit = {},
 ) {
+    val appState = controller.appState
+    val subagents = rememberSubagentBar(controller, waiting)
     val named = working.size > 1
     // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
     val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
@@ -219,7 +219,7 @@ internal fun AgentRunningBar(
         working = turns,
         modifier = modifier,
         subagents = subagentState,
-        onOpenSubagent = { subagentState?.let { onOpenThread(it.openTaskId) } },
+        onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
     )
 }
 
