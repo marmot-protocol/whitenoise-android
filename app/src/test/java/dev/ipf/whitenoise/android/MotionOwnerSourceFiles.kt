@@ -30,6 +30,9 @@ internal fun File.motionOwnerSource(): String {
                     "ChatListUnreadFilter.kt",
                     "ChatListWindowPaging.kt",
                     "ChatListStateBatch.kt",
+                    "ChatListRowContent.kt",
+                    "ChatsTopBarSlot.kt",
+                    "ChatsBottomBarSlot.kt",
                 )
             "ConversationMediaDraft.kt" -> listOf("ConversationMediaDraftPhotos.kt")
             "SettingsScreen.kt" -> listOf("SettingsAppUpdates.kt")

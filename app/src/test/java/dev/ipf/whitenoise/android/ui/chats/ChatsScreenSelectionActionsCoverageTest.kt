@@ -93,7 +93,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         val source = chatsScreenSource().motionOwnerSource()
         val controls =
             source
-                .requiredSection("ChatListSelectionControls(", "\n        floatingActionButton =")
+                .requiredSection("ChatListSelectionControls(", "\n    }\n}\n")
                 .replace(Regex("\\s+"), " ")
         assertTrue(
             "fixed scope captured before launch",
@@ -138,7 +138,7 @@ class ChatsScreenSelectionActionsCoverageTest {
      * command revalidates natively first and destructive actions stay hidden while unloaded chats are selected.
      */
     @Test fun selectAllUsesCompleteNativeViewWithFencedRevalidation() {
-        val source = chatsScreenSource().readText()
+        val source = chatsScreenSource().motionOwnerSource()
         val flat = source.replace(Regex("\\s+"), " ")
         assertTrue(
             "select all reads the complete view with not-ready retries",
@@ -243,7 +243,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         val actionSheet =
             source.requiredSection(
                 start = "ChatContextMenu(",
-                end = "\n                        )\n                    }",
+                end = "\n                )\n            }",
             )
         assertTrue(
             "the long-press sheet must expose the same unarchived pin toggle",
@@ -270,12 +270,12 @@ class ChatsScreenSelectionActionsCoverageTest {
         val selectionBar =
             source.requiredSection(
                 start = "ChatListSelectionControls(",
-                end = "\n                    )\n                }\n            }\n        },",
+                end = "\n            )\n        }\n    }\n}\n",
             )
         val addToFolderHandler =
             selectionBar.requiredSection(
                 start = "onAddToFolder = {",
-                end = "\n                        onMarkRead = {",
+                end = "\n                onMarkRead = {",
             )
         val folderPickerHelper =
             source.requiredSection(
@@ -379,6 +379,7 @@ class ChatsScreenSelectionActionsCoverageTest {
     @Test
     fun chatDragSelectionKeepsResetKeysAndComposedInputs() {
         val screen = chatsScreenSource().readText()
+        val row = sourceFile("ui/chats/ChatListRowContent.kt").readText()
         val drag = sourceFile("ui/chats/ChatListDragSelection.kt").readText()
         val holderKeys =
             "rememberChatListDragSelection(\n" +
@@ -404,8 +405,8 @@ class ChatsScreenSelectionActionsCoverageTest {
         )
         assertTrue(
             "a row resolves its range with the inputs of its own composition",
-            "chatDragSelection.moveChatDragPointer(pointerWindowY)\n" in screen &&
-                "chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)" in screen,
+            "chatDragSelection.moveChatDragPointer(pointerWindowY)\n" in row &&
+                "chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)" in row,
         )
         val effects =
             drag.requiredSection("@NonRestartableComposable\n    fun chatDragSelectionEffects(", "\n    }\n}\n")
