@@ -31,7 +31,7 @@ class OfflineTranslatorAcquisitionCoverageTest {
     fun fallbackIsAVerifiedPublisherRelease() {
         assertEquals(
             "https://github.com/DavidVentura/offline-translator/releases/tag/v0.8.7",
-            offlineTranslatorReleaseUrl,
+            OFFLINE_TRANSLATOR_RELEASE_URL,
         )
         for (file in translationSources()) assertFalse(file.name, "f-droid.org" in file.readText())
     }

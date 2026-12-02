@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.openAppUpdateZapstoreListing
+import dev.ipf.whitenoise.android.translation.OFFLINE_TRANSLATOR_RELEASE_URL
 import dev.ipf.whitenoise.android.translation.OFFLINE_TRANSLATOR_ZAPSTORE_URL
 import dev.ipf.whitenoise.android.translation.OfflineTranslatorRoute
-import dev.ipf.whitenoise.android.translation.offlineTranslatorReleaseUrl
 import dev.ipf.whitenoise.android.translation.openOfflineTranslator
 import dev.ipf.whitenoise.android.ui.settings.OSTT_ZAPSTORE_URL
 import dev.ipf.whitenoise.android.ui.settings.openOfflineSpeechToTextListing
@@ -82,7 +82,7 @@ class ExternalStoreLauncherTest {
             collectAllAttemptedIntents { openOfflineTranslator(context, OfflineTranslatorRoute.ZAPSTORE, it) }
         assertEquals(listOf(ZAPSTORE_PACKAGE, null, null), translatorZapstoreIntents.map { it.`package` })
         assertEquals(
-            listOf(OFFLINE_TRANSLATOR_ZAPSTORE_URL, OFFLINE_TRANSLATOR_ZAPSTORE_URL, offlineTranslatorReleaseUrl),
+            listOf(OFFLINE_TRANSLATOR_ZAPSTORE_URL, OFFLINE_TRANSLATOR_ZAPSTORE_URL, OFFLINE_TRANSLATOR_RELEASE_URL),
             translatorZapstoreIntents.map { it.dataString },
         )
         translatorZapstoreIntents.forEach(::assertNewTaskFlag)
@@ -90,7 +90,7 @@ class ExternalStoreLauncherTest {
         val translatorReleaseIntents =
             collectAllAttemptedIntents { openOfflineTranslator(context, OfflineTranslatorRoute.GITHUB_RELEASE, it) }
         assertEquals(listOf(null), translatorReleaseIntents.map { it.`package` })
-        assertEquals(listOf(offlineTranslatorReleaseUrl), translatorReleaseIntents.map { it.dataString })
+        assertEquals(listOf(OFFLINE_TRANSLATOR_RELEASE_URL), translatorReleaseIntents.map { it.dataString })
         translatorReleaseIntents.forEach(::assertNewTaskFlag)
 
         val appUpdateIntents = collectAllAttemptedIntents { openAppUpdateZapstoreListing(context, it) }

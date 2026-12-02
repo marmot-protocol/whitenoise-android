@@ -36,7 +36,7 @@ internal const val OFFLINE_TRANSLATOR_ZAPSTORE_URL =
 
 /** The GitHub fallback points to a verified release separately from installed-version support. */
 private const val RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE = "0.8.7"
-internal val offlineTranslatorReleaseUrl: String =
+internal const val OFFLINE_TRANSLATOR_RELEASE_URL =
     "https://github.com/DavidVentura/offline-translator/releases/tag/v" + RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE
 
 /** A store's offered engine release as last reviewed: its version name and APK signing-certificate SHA-256. */
@@ -67,7 +67,7 @@ internal enum class OfflineTranslatorRoute { ZAPSTORE, GITHUB_RELEASE }
 internal fun offlineTranslatorRoute(zapstore: ReviewedStoreRelease = offlineTranslatorZapstoreRelease) =
     if (
         zapstore.signer == OFFLINE_TRANSLATOR_SIGNER &&
-        OfflineTranslatorLanguageCatalog.supportsEngineVersion(zapstore.versionName)
+        OfflineTranslatorVersion.parseSupported(zapstore.versionName) != null
     ) {
         OfflineTranslatorRoute.ZAPSTORE
     } else {
@@ -100,13 +100,13 @@ internal fun openOfflineTranslator(
             openExternalStoreListing(
                 context = context,
                 listingUrl = OFFLINE_TRANSLATOR_ZAPSTORE_URL,
-                fallbackUrls = listOf(offlineTranslatorReleaseUrl),
+                fallbackUrls = listOf(OFFLINE_TRANSLATOR_RELEASE_URL),
                 startActivity = startActivity,
             )
         OfflineTranslatorRoute.GITHUB_RELEASE ->
             openExternalStoreListing(
                 context = context,
-                listingUrl = offlineTranslatorReleaseUrl,
+                listingUrl = OFFLINE_TRANSLATOR_RELEASE_URL,
                 preferPackage = null,
                 startActivity = startActivity,
             )

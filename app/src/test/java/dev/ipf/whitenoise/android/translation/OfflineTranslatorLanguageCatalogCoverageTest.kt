@@ -24,7 +24,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         assertEquals("https://github.com/DavidVentura/offline-translator", fixture.upstream)
         assertEquals(listOf("0.8.3", "0.8.4", "0.8.5", "0.8.6", "0.8.7"), fixture.releases.map { it.version })
         for (release in fixture.releases) {
-            assertTrue(OfflineTranslatorLanguageCatalog.supportsEngineVersion(release.version))
+            assertTrue(OfflineTranslatorVersion.parseSupported(release.version) != null)
             assertEquals("v${release.version}", release.tag)
             assertTrue(release.path.matches(INDEX_PATH))
             assertTrue(release.commit.matches(GIT_OBJECT))
@@ -161,7 +161,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         val reader = preferences.substringAfter("private fun usableTarget(", missingDelimiterValue = "")
         assertTrue("OfflineTranslatorLanguageCatalog::supportsTarget" in reader)
         val discovery = source("TranslationEngineDiscovery.kt").functionBody("validateTranslatorPackage")
-        assertTrue("OfflineTranslatorLanguageCatalog.supportsEngineVersion(" in discovery)
+        assertTrue("OfflineTranslatorVersion.parseSupported(" in discovery)
         assertNoPrivateLanguageLists()
     }
 

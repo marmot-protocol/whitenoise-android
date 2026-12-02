@@ -32,15 +32,20 @@ internal data class OfflineTranslatorVersion(
         )
 
     companion object {
+        val minimum = OfflineTranslatorVersion(0, 8, 3)
         private val stableRelease = Regex("""([0-9]+)\.([0-9]+)\.([0-9]+)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?""")
 
-        fun parse(version: String?): OfflineTranslatorVersion? {
-            val parts = version?.let(stableRelease::matchEntire)?.groupValues ?: return null
-            return OfflineTranslatorVersion(
-                parts[1].toIntOrNull() ?: return null,
-                parts[2].toIntOrNull() ?: return null,
-                parts[3].toIntOrNull() ?: return null,
-            )
+        /** Parse a stable release at or above the minimum supported version. */
+        fun parseSupported(version: String?): OfflineTranslatorVersion? {
+            val (major, minor, patch) = version?.let(stableRelease::matchEntire)?.destructured ?: return null
+            val majorNumber = major.toIntOrNull()
+            val minorNumber = minor.toIntOrNull()
+            val patchNumber = patch.toIntOrNull()
+            return if (majorNumber == null || minorNumber == null || patchNumber == null) {
+                null
+            } else {
+                OfflineTranslatorVersion(majorNumber, minorNumber, patchNumber).takeIf { it >= minimum }
+            }
         }
     }
 }
@@ -59,7 +64,6 @@ internal class TranslationLanguageChoices(
  * may reach it. Nothing here is fetched at runtime.
  */
 internal object OfflineTranslatorLanguageCatalog {
-    private val minimumRelease = OfflineTranslatorVersion(0, 8, 3)
     private val implicitTargetBaseline = OfflineTranslatorVersion(0, 8, 5)
     private val synchronousCatalogSince = OfflineTranslatorVersion(0, 8, 6)
     private val expandedCatalogSince = OfflineTranslatorVersion(0, 8, 6)
@@ -173,13 +177,10 @@ internal object OfflineTranslatorLanguageCatalog {
         target: String,
     ): Boolean = (source.isEmpty() || supportsSource(source)) && supportsTarget(target)
 
-    /** A stable version at or above the first compatible release can proceed to service verification. */
-    fun supportsEngineVersion(version: String?): Boolean = supportedRelease(version) != null
-
     /** Legacy releases finish loading the catalog after binding. */
     fun needsCatalogProbe(engineVersion: String): Boolean =
         OfflineTranslatorVersion
-            .parse(engineVersion)
+            .parseSupported(engineVersion)
             ?.let { it < synchronousCatalogSince } ?: true
 
     /**
@@ -192,16 +193,15 @@ internal object OfflineTranslatorLanguageCatalog {
         target: String,
     ): TranslationFailure? {
         if (!supportsRequest(source, target)) return TranslationFailure.INVALID_REQUEST
-        val version = supportedRelease(engineVersion) ?: return TranslationFailure.INCOMPATIBLE_ENGINE
-        val sourceSince = byCode[source]?.sourceSince ?: minimumRelease
+        val version = OfflineTranslatorVersion.parseSupported(engineVersion)
+        val sourceSince = byCode[source]?.sourceSince ?: OfflineTranslatorVersion.minimum
         val targetSince = checkNotNull(byCode.getValue(target).targetSince)
-        return TranslationFailure.ENGINE_UPDATE_REQUIRED.takeIf { version < sourceSince || version < targetSince }
+        return when {
+            version == null -> TranslationFailure.INCOMPATIBLE_ENGINE
+            version < sourceSince || version < targetSince -> TranslationFailure.ENGINE_UPDATE_REQUIRED
+            else -> null
+        }
     }
-
-    private fun supportedRelease(version: String?): OfflineTranslatorVersion? =
-        OfflineTranslatorVersion
-            .parse(version)
-            ?.takeIf { it >= minimumRelease }
 
     /**
      * The localized name of [code], or null outside the catalog. Labels come from the explicit display tag,
@@ -233,7 +233,7 @@ internal object OfflineTranslatorLanguageCatalog {
     private fun language(
         code: String,
         displayTag: String = code,
-        sourceSince: OfflineTranslatorVersion = minimumRelease,
+        sourceSince: OfflineTranslatorVersion = OfflineTranslatorVersion.minimum,
         targetSince: OfflineTranslatorVersion? = sourceSince,
     ): OfflineTranslatorLanguage = OfflineTranslatorLanguage(code, displayTag, sourceSince, targetSince)
 }

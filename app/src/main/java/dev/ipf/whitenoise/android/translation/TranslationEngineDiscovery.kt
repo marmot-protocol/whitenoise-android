@@ -63,7 +63,7 @@ private fun validateTranslatorPackage(info: PackageInfo) {
     if (signers.size != 1 || certificateHash(signers.single().toByteArray()) != OFFLINE_TRANSLATOR_SIGNER) {
         throw TranslationException(TranslationFailure.UNVERIFIED_ENGINE)
     }
-    if (!OfflineTranslatorLanguageCatalog.supportsEngineVersion(info.versionName)) {
+    if (OfflineTranslatorVersion.parseSupported(info.versionName) == null) {
         throw TranslationException(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
 }
