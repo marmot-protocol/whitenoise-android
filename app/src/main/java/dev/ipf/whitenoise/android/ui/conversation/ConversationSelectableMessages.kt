@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
@@ -24,6 +27,56 @@ internal fun projectSelectableMessages(
     renderedTimeline
         .mapNotNull { item -> selectableMessageProjection(item, controller, eligibilityNowSeconds) }
         .associateBy { it.action.messageId }
+
+/**
+ * Reconciles only the selected snapshots when the cache or selection changes. Reading the revision inside
+ * [snapshotFlow] leaves composition alone. Rows outside the loaded window retain their last known snapshot.
+ */
+@Suppress("LongParameterList")
+internal suspend fun observeBatchSelectionCache(
+    controller: ConversationController,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
+    selectableVisible: Map<String, BatchMessageSelection>,
+    visibleRowsByMessageId: Map<String, TimelineMessage>,
+    invalidVisibleMessageIds: Set<String>,
+    pendingTimelineRemovedMessageIds: Set<String>,
+    eligibilityNowSeconds: ULong,
+    mediaCacheRevisionState: State<Long>,
+    onReconciled: () -> Unit,
+) {
+    snapshotFlow {
+        val selection = selectedMessages.toMap()
+        val tracksCache =
+            selection.keys.any { id ->
+                val action = selectableVisible[id]?.action
+                action != null && action.hasSaveableMedia && !action.pendingSend
+            }
+        selection to if (tracksCache) mediaCacheRevisionState.value else null
+    }.collect { (selection) ->
+        val refreshedVisible =
+            buildMap {
+                selection.keys.forEach { id ->
+                    val item = visibleRowsByMessageId[id]
+                    if (item != null && id in selectableVisible) {
+                        selectableMessageProjection(item, controller, eligibilityNowSeconds)?.let { put(id, it) }
+                    }
+                }
+            }
+        val reconciled =
+            reconcileBatchSelections(
+                selected = selection,
+                selectableVisible = refreshedVisible,
+                deletedMessageIds = controller.deletedMessageIds,
+                pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
+                invalidVisibleMessageIds = invalidVisibleMessageIds,
+            )
+        selection.keys.filterNot(reconciled::containsKey).forEach(selectedMessages::remove)
+        reconciled.forEach { (messageId, updated) ->
+            if (selectedMessages[messageId] != updated) selectedMessages[messageId] = updated
+        }
+        onReconciled()
+    }
+}
 
 /** Projects one timeline message to its batch selection entry, or null when it cannot join a batch. */
 private fun selectableMessageProjection(

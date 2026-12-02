@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,11 +168,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwa
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedResultLauncher
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
-import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
-import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagesOverlay
-import dev.ipf.whitenoise.android.ui.conversation.messages.KeptMessagesOverlayState
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalKeptMessages
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
@@ -179,7 +177,6 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageMenuKeyboardOw
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
 import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionOnOutsideTap
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsRecipients
-import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessageEntries
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesController
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsQuickTransportViewportLock
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardResolver
@@ -258,7 +255,7 @@ private fun LazyListScope.conversationLoadErrorItem(
     onRetry: () -> Unit,
 ) {
     if (error == null || placement != LoadFailurePlacement.Inline || errorEdge != targetEdge) return
-    item(key = key) {
+    item(key = key, contentType = ConversationTimelineContentType.LoadError) {
         InlineErrorBanner(
             error = error,
             onRetry = onRetry,
@@ -779,17 +776,12 @@ internal fun ConversationScreen(
         remember(renderedTimeline) {
             renderedTimeline.map { it.presentationId to it.record.messageIdHex }
         }
-    val mediaCacheRevision by appState.mediaCacheRevision.collectAsState()
+    val mediaCacheRevisionState = appState.mediaCacheRevision.collectAsState()
     val forwardEligibilityExpiries =
         remember(renderedTimeline) {
             renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
-    // The cache revision moves on every attachment download or eviction in any chat, and only forward
-    // eligibility depends on it, which is read for selected messages alone. Reading it only while a
-    // selection exists keeps those bumps from re-running this whole-timeline pass while reading. Entering
-    // and leaving selection each re-key it once, and the reconcile effect below refreshes selected entries.
-    val selectionMediaCacheRevision = if (selectedMessages.isNotEmpty()) mediaCacheRevision else null
     val selectableMessageProjections =
         remember(
             renderedTimeline,
@@ -801,7 +793,6 @@ internal fun ConversationScreen(
             controller.isSelfAdmin,
             controller.canSendMessages,
             controller.group.pendingConfirmation,
-            selectionMediaCacheRevision,
             eligibilityNowSeconds,
         ) {
             projectSelectableMessages(renderedTimeline, controller, eligibilityNowSeconds)
@@ -919,35 +910,42 @@ internal fun ConversationScreen(
                 .filter { it.isNotBlank() && it !in selectableMessages }
                 .toSet()
         }
+    val renderedTimelineByMessageId =
+        remember(renderedTimeline) { renderedTimeline.associateBy { it.record.messageIdHex } }
     LaunchedEffect(
+        controller,
+        selectedMessages,
         selectableMessages,
+        renderedTimelineByMessageId,
+        eligibilityNowSeconds,
         invalidVisibleMessageIds,
         controller.deletedMessageIds,
         controller.pendingTimelineRemovedMessageIds,
     ) {
         val pendingTimelineRemovals = controller.pendingTimelineRemovedMessageIds
-        val reconciled =
-            reconcileBatchSelections(
-                selected = selectedMessages,
-                selectableVisible = selectableMessages,
-                deletedMessageIds = controller.deletedMessageIds,
-                pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
-                invalidVisibleMessageIds = invalidVisibleMessageIds,
-            )
-        selectedMessages.keys
-            .toList()
-            .filterNot(reconciled::containsKey)
-            .forEach(selectedMessages::remove)
-        reconciled.forEach { (messageId, selection) ->
-            if (selectedMessages[messageId] != selection) selectedMessages[messageId] = selection
-        }
-        translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
-        if (selectedMessages.isEmpty()) {
-            batchForwardSnapshot = null
-            showBatchDeleteConfirm = false
+        observeBatchSelectionCache(
+            controller = controller,
+            selectedMessages = selectedMessages,
+            selectableVisible = selectableMessages,
+            visibleRowsByMessageId = renderedTimelineByMessageId,
+            invalidVisibleMessageIds = invalidVisibleMessageIds,
+            pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
+            eligibilityNowSeconds = eligibilityNowSeconds,
+            mediaCacheRevisionState = mediaCacheRevisionState,
+        ) {
+            if (pendingTimelineRemovals.isNotEmpty()) {
+                translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
+            }
+            if (selectedMessages.isEmpty()) {
+                batchForwardSnapshot = null
+                showBatchDeleteConfirm = false
+            }
         }
     }
-    val selectionMode = selectedMessages.isNotEmpty()
+    val selectionMode by
+        remember(selectedMessages) {
+            derivedStateOf(structuralEqualityPolicy()) { selectedMessages.isNotEmpty() }
+        }
     LaunchedEffect(selectionMode) {
         if (selectionMode) clearTextSelection()
         if (!selectionMode) {
@@ -2858,9 +2856,6 @@ internal fun ConversationScreen(
     }
 
     val openDetailsDescription = stringResource(R.string.details)
-    LaunchedEffect(batchSelectionUi.forwardPayloads.isEmpty()) {
-        batchForwardSnapshot = batchForwardSnapshotFor(batchForwardSnapshot, batchSelectionUi.forwardPayloads)
-    }
     val presentedImeBottom = presentedMenuImeBottom(settingsMotion.outgoingImeBottom, displayedMenuImeBottom)
     // The top and bottom bars read the screen's state through these holders where they use it.
     val barActions =
@@ -2895,13 +2890,14 @@ internal fun ConversationScreen(
     val batch =
         ConversationBatchSelection(
             selectionMode = selectionMode,
-            ui = batchSelectionUi,
+            uiState = batchSelectionUi,
             selectedMessages = selectedMessages,
             actionStates = batchActionStates,
             deleteStates = batchDeleteStates,
             clipboard = clipboard,
             documentSaveFallback = documentSaveFallback,
         )
+    BatchForwardSnapshotEffect(batch)
     val search =
         ConversationBarSearch(
             navigationState = navigationState,
@@ -3275,7 +3271,7 @@ internal fun ConversationScreen(
                                     controller.pendingMembershipActivity?.let { activity ->
                                         item(
                                             key = "pending-membership:${activity.id}",
-                                            contentType = "pendingMembership",
+                                            contentType = ConversationTimelineContentType.PendingMembership,
                                         ) {
                                             PendingGroupMembershipRow(
                                                 activity = activity,
@@ -3295,10 +3291,17 @@ internal fun ConversationScreen(
                                     itemsIndexed(
                                         renderedTimelineNewestFirst,
                                         key = { _, item -> item.presentationId },
-                                        // Pool layouts by category so Compose can reuse
-                                        // structurally similar rows across scroll.
                                         contentType = { _, item ->
-                                            if (MessageProjector.isGroupSystem(item.record)) "system" else "message"
+                                            conversationTimelineContentType(
+                                                item,
+                                                controller.deletedMessageIds,
+                                                controller.editsByTarget[item.record.messageIdHex]?.latestText,
+                                                if (MessageProjector.isPendingMedia(item.record)) {
+                                                    controller.pendingAttachmentsList(item.record.messageIdHex)
+                                                } else {
+                                                    emptyList()
+                                                },
+                                            )
                                         },
                                     ) { index, item ->
                                         val messageId = item.record.messageIdHex
@@ -3376,7 +3379,7 @@ internal fun ConversationScreen(
                                                     messageId in selectableMessages &&
                                                         batchDeleteRetryState == null &&
                                                         !batchDeleteInFlight,
-                                                selected = selectedMessages.containsKey(messageId),
+                                                selected = rememberBatchMessageSelected(selectedMessages, messageId),
                                                 onToggleSelection = {
                                                     if (batchDeleteRetryState == null && !batchDeleteInFlight) {
                                                         if (selectedMessages.containsKey(messageId)) {
@@ -3497,7 +3500,10 @@ internal fun ConversationScreen(
                                         }
                                     }
                                     if (controller.hasMoreBefore || controller.isLoadingOlder) {
-                                        item(key = "older-messages-loading") {
+                                        item(
+                                            key = "older-messages-loading",
+                                            contentType = ConversationTimelineContentType.OlderMessages,
+                                        ) {
                                             Box(
                                                 Modifier.fillMaxWidth().height(40.dp),
                                                 contentAlignment = Alignment.Center,
@@ -3516,7 +3522,10 @@ internal fun ConversationScreen(
                                         }
                                     }
                                     if (hasRetentionHistoryBoundary) {
-                                        item(key = "retention-history-boundary") {
+                                        item(
+                                            key = "retention-history-boundary",
+                                            contentType = ConversationTimelineContentType.RetentionBoundary,
+                                        ) {
                                             ConversationHistoryBoundary(controller.group.disappearingMessageSecs)
                                         }
                                     }
@@ -3536,11 +3545,13 @@ internal fun ConversationScreen(
                                         },
                                     )
                                     if (controller.conversationGroupRecoveryRowVisible()) {
-                                        item(key = "group-recovery") {
+                                        item(key = "group-recovery", contentType = ConversationTimelineContentType.GroupRecovery) {
                                             ConversationGroupRecoveryCard(controller, appState)
                                         }
                                     }
-                                    item(key = "top-spacer") { Spacer(Modifier.height(4.dp)) }
+                                    item(key = "top-spacer", contentType = ConversationTimelineContentType.TopSpacer) {
+                                        Spacer(Modifier.height(4.dp))
+                                    }
                                 }
                                 ConversationInitialLoadingOverlay(
                                     visible =
@@ -3655,34 +3666,14 @@ internal fun ConversationScreen(
                             }
                     }
                     conversationAccountRef?.let { keptAccountRef ->
-                        val keptEntries =
-                            rememberKeptMessageEntries(keptMessagesController, keptAccountRef) { key ->
-                                controller.timeline.firstOrNull { row ->
-                                    key.groupIdHex == controller.group.groupIdHex &&
-                                        row.record.messageIdHex == key.messageIdHex &&
-                                        !MessageProjector.isDeleted(
-                                            row.record.messageIdHex,
-                                            controller.deletedMessageIds,
-                                        )
-                                }
-                            }
-                        val youLabel = stringResource(R.string.you)
-                        val keptPresentations =
-                            keptMessagePresentations(
-                                entries = keptEntries,
-                                chatTitle = controller.title,
-                                youLabel = youLabel,
-                                isMine = controller::isMessageMine,
-                                senderName = appState::displayName,
-                                controller = controller,
-                                // Without kept cards, a cache bump must not recompose this transcript scope.
-                                thumbnailRevision = if (keptEntries.isEmpty()) 0L else mediaCacheRevision,
-                            )
-                        KeptMessagesOverlay(
-                            state = KeptMessagesOverlayState(keptEntries, keptMessagesController, keptAccountRef),
+                        ConversationKeptMessagesOverlay(
+                            keptMessagesController = keptMessagesController,
+                            accountRef = keptAccountRef,
+                            controller = controller,
+                            appState = appState,
+                            mediaCacheRevisionState = mediaCacheRevisionState,
                             composerHeight = overlayPadding,
-                            presentation = { entry -> keptPresentations.getValue(entry.key) },
-                            onOpenMessage = { key -> messageNavigator.jumpToKeptMessage(key.messageIdHex) },
+                            onOpenMessage = { messageNavigator.jumpToKeptMessage(it.messageIdHex) },
                         )
                     }
                     if (composerAttachmentSheet.isOpen) {
@@ -3755,13 +3746,12 @@ internal fun ConversationScreen(
         }
 
         if (showBatchDeleteConfirm) {
-            BatchMessageDeleteConfirmation(
-                selectedCount = batchSelectionUi.actionItems.size,
-                breakdown = batchSelectionUi.deleteBreakdown,
+            ConversationBatchDeleteConfirmation(
+                uiState = batchSelectionUi,
                 deleteInFlight = batchDeleteInFlight,
-                onDelete = { scope ->
+                onDelete = { selections, scope ->
                     startBatchDelete(
-                        attempts = batchDeleteAttempts(batchSelectionUi.selections, scope),
+                        attempts = batchDeleteAttempts(selections, scope),
                         priorRetryState = null,
                     )
                 },

@@ -102,6 +102,26 @@ class ComposeHotPathCoverageTest {
         )
     }
 
+    /** Media cache changes reach the selected-message and kept-card owners without reading the revision in the screen. */
+    @Test
+    fun conversationPassesMediaCacheStateToScopedOwners() {
+        val conversation =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+                .functionBody("ConversationScreen")
+
+        assertFalse(
+            "ConversationScreen must only pass the cache state through",
+            Regex("""\bmediaCacheRevision\s+by\b|\bmediaCacheRevisionState\s*\.\s*value\b""")
+                .containsMatchIn(conversation),
+        )
+        assertTrue("kept thumbnails must observe the cache in their own overlay", "ConversationKeptMessagesOverlay(" in conversation)
+        assertTrue("batch selection must refresh cache eligibility outside composition", "observeBatchSelectionCache(" in conversation)
+        assertTrue(
+            "lazy row reuse must use the bubble shape",
+            Regex("""contentType\s*=\s*\{[^}]*?conversationTimelineContentType\(""").containsMatchIn(conversation),
+        )
+    }
+
     /** Chat list scroll and row search work are isolated from screen composition. */
     @Test
     fun chatListScrollAndRowSearchWorkAreIsolatedFromScreenComposition() {

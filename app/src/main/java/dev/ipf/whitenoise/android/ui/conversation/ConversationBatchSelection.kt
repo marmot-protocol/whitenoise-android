@@ -1,13 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
@@ -15,6 +18,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
+import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 
 internal data class ConversationBatchSelectionUiState(
     val selections: List<BatchMessageSelection>,
@@ -36,32 +40,72 @@ internal fun rememberConversationBatchSelectionUiState(
     runtimeGeneration: Int,
     composerGate: ComposerGate,
     appState: WhiteNoiseAppState,
-): ConversationBatchSelectionUiState {
-    val selections by
-        remember(chatId, activeAccountRef, runtimeGeneration) {
-            derivedStateOf { orderedBatchSelections(selectedMessages.values) }
+): State<ConversationBatchSelectionUiState> {
+    val orderedSelections =
+        remember(chatId, activeAccountRef, runtimeGeneration, selectedMessages) {
+            derivedStateOf(structuralEqualityPolicy()) { orderedBatchSelections(selectedMessages.values) }
         }
-    return remember(selections, appState.profileRevisionForCompose, composerGate) {
-        val actionItems =
-            selections.map { selection ->
-                selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))
-            }
-        val forwardPayloads = batchForwardPayloads(actionItems)
-        ConversationBatchSelectionUiState(
-            selections = selections,
-            actionItems = actionItems,
-            copyText = batchCopyText(actionItems),
-            forwardPayloads = forwardPayloads,
-            forwardBlockedReason =
-                if (forwardPayloads.isEmpty()) {
-                    actionItems.firstNotNullOfOrNull(BatchMessageActionItem::forwardBlockedReason)
-                } else {
-                    null
-                },
-            deleteBreakdown = batchDeleteBreakdown(actionItems),
-            actionAvailability = batchSelectionActionAvailability(actionItems, composerGate),
-        )
+    return remember(orderedSelections, appState, appState.profileRevisionForCompose, composerGate) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val selections = orderedSelections.value
+            val actionItems =
+                selections.map { selection ->
+                    selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))
+                }
+            val forwardPayloads = batchForwardPayloads(actionItems)
+            ConversationBatchSelectionUiState(
+                selections = selections,
+                actionItems = actionItems,
+                copyText = batchCopyText(actionItems),
+                forwardPayloads = forwardPayloads,
+                forwardBlockedReason =
+                    if (forwardPayloads.isEmpty()) {
+                        actionItems.firstNotNullOfOrNull(BatchMessageActionItem::forwardBlockedReason)
+                    } else {
+                        null
+                    },
+                deleteBreakdown = batchDeleteBreakdown(actionItems),
+                actionAvailability = batchSelectionActionAvailability(actionItems, composerGate),
+            )
+        }
     }
+}
+
+/** Keeps each row's selection highlight independent of changes to its selected action payload. */
+@Composable
+internal fun rememberBatchMessageSelected(
+    selectedMessages: Map<String, BatchMessageSelection>,
+    messageId: String,
+): Boolean =
+    remember(selectedMessages, messageId) {
+        derivedStateOf(structuralEqualityPolicy()) { messageId in selectedMessages }
+    }.value
+
+/** Dismisses an open picker if nothing remains forwardable, keeping its original payloads otherwise. */
+@Composable
+internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
+    val payloads = batch.ui.forwardPayloads
+    LaunchedEffect(batch, payloads.isEmpty()) {
+        batch.forwardSnapshot = batchForwardSnapshotFor(batch.forwardSnapshot, payloads)
+    }
+}
+
+/** Reads the current selection in the confirmation's scope while the dialog is open. */
+@Composable
+internal fun ConversationBatchDeleteConfirmation(
+    uiState: State<ConversationBatchSelectionUiState>,
+    deleteInFlight: Boolean,
+    onDelete: (List<BatchMessageSelection>, BatchDeleteScope) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ui = uiState.value
+    BatchMessageDeleteConfirmation(
+        selectedCount = ui.actionItems.size,
+        breakdown = ui.deleteBreakdown,
+        deleteInFlight = deleteInFlight,
+        onDelete = { scope -> onDelete(ui.selections, scope) },
+        onDismiss = onDismiss,
+    )
 }
 
 /**
@@ -72,13 +116,15 @@ internal fun rememberConversationBatchSelectionUiState(
 @Stable
 internal data class ConversationBatchSelection(
     val selectionMode: Boolean,
-    val ui: ConversationBatchSelectionUiState,
+    private val uiState: State<ConversationBatchSelectionUiState>,
     val selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     private val actionStates: ConversationBatchActionStates,
     private val deleteStates: ConversationBatchDeleteStates,
     val clipboard: ClipboardCopier,
     val documentSaveFallback: DocumentSaveFallback,
 ) {
+    val ui: ConversationBatchSelectionUiState get() = uiState.value
+
     var forwardSnapshot by actionStates.forwardSnapshot
     var forwardOrigin by actionStates.forwardOrigin
     var infoOrigin by actionStates.infoOrigin
