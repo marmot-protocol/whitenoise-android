@@ -208,6 +208,28 @@ class PollVotingInteractionTest {
         assertEquals(emptyList<List<String>>(), submissions)
     }
 
+    /** A tap uses the current permission after voting becomes available without a new poll projection. */
+    @Test
+    fun enablingVotingUpdatesTheExistingPollAction() {
+        val available = mutableStateOf(false)
+        val projection = poll()
+        val submissions = mutableListOf<List<String>>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                PollVotingCard(
+                    projection,
+                    "account" to "received-poll",
+                    canVote = available.value,
+                    submitVote = { ids, _ -> submissions += ids },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Salad").assertIsNotEnabled()
+        composeRule.runOnIdle { available.value = true }
+        composeRule.onNodeWithText("Salad").assertIsEnabled().performClick()
+        assertEquals(listOf(listOf("native-b")), submissions)
+    }
+
     /** Withdrawal previews the cleared tally, restores it on failure, and disappears after close. */
     @Test
     fun withdrawalUpdatesTheCardAndAnExplicitRetryCanSucceed() {

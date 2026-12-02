@@ -138,8 +138,8 @@ internal fun PollVotingCard(
     val effectiveCanVote = canVote && open
 
     /** One action owns the pending projection until its native completion or a newer submission. */
-    fun submitSelection(replacement: List<String>) {
-        if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return
+    val submitSelection: (List<String>) -> Unit = submit@{ replacement ->
+        if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return@submit
         val submissionGeneration = ++voteGeneration
         voting = true
         status = PollVoteStatus.SUBMITTING
@@ -160,7 +160,7 @@ internal fun PollVotingCard(
         status = if (voting && effectiveCanVote) PollVoteStatus.SUBMITTING else status,
         footer = footer,
         onViewVotes = onViewVotes,
-        onVote = { optionId -> replacementPollSelection(displayedPoll, optionId)?.let(::submitSelection) },
+        onVote = { optionId -> replacementPollSelection(displayedPoll, optionId)?.let(submitSelection) },
         onWithdraw = { if (displayedPoll.localSelection.isNotEmpty()) submitSelection(emptyList()) },
     )
 }
