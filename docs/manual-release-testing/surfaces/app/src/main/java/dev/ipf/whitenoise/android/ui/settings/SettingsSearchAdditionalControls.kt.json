@@ -676,16 +676,6 @@
         ]
       },
       {
-        "surface": "setting:translation_privacy_warning",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
-        "anchor": "R.string.translation_privacy_warning",
-        "test_ids": [
-          "SET-042",
-          "SET-043",
-          "SET-044"
-        ]
-      },
-      {
         "surface": "setting:translation_target_language",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
         "anchor": "R.string.translation_target_language",

@@ -22,27 +22,11 @@
         ]
       },
       {
-        "surface": "R.string.translation_install_zapstore",
+        "surface": "R.string.translation_install_engine",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
-        "anchor": "R.string.translation_install_zapstore",
-        "test_ids": [
-          "SET-037"
-        ]
-      },
-      {
-        "surface": "R.string.translation_install_release",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
-        "anchor": "R.string.translation_install_release",
+        "anchor": "R.string.translation_install_engine",
         "test_ids": [
           "DIC-021",
-          "SET-037"
-        ]
-      },
-      {
-        "surface": "R.string.translation_install_release_reason",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/OfflineTranslatorAcquisition.kt",
-        "anchor": "R.string.translation_install_release_reason",
-        "test_ids": [
           "SET-037"
         ]
       },

@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * Invariant gate: every Offline Translator install or recovery entry point uses one shared route, Zapstore is
- * preferred only for a reviewed release that discovery would accept, the Zapstore address pins the publisher's
+ * preferred only for a reviewed APK that fits the device and passes the trust checks, the address pins the publisher's
  * app identity, and the compatible fallback is a verified publisher release.
  */
 class OfflineTranslatorAcquisitionCoverageTest {
@@ -44,7 +44,8 @@ class OfflineTranslatorAcquisitionCoverageTest {
             for (signer in listOf(OFFLINE_TRANSLATOR_SIGNER, "ab".repeat(32))) {
                 val accepted = version in acceptedVersions && signer == OFFLINE_TRANSLATOR_SIGNER
                 val expected = if (accepted) OfflineTranslatorRoute.ZAPSTORE else OfflineTranslatorRoute.GITHUB_RELEASE
-                val route = offlineTranslatorRoute(ReviewedStoreRelease(version, signer))
+                val release = ReviewedStoreRelease(version, signer, "arm64-v8a")
+                val route = offlineTranslatorRoute(arrayOf("arm64-v8a"), release)
                 assertEquals("$version/$signer", expected, route)
             }
         }

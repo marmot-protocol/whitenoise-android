@@ -35,11 +35,11 @@ and the same verified publisher certificate. The public test certificate in
 `app/src/test/resources/translation/offline-translator-public.pem` comes from
 the verified 0.8.3 artifact and exercises the real certificate pin.
 
-Open engine launches the installed package's launcher independently of service
-compatibility, without message text or language extras. An absent launcher uses
-the installation link. Opening the app does not grant it translation trust;
-every submission still passes signer, minimum-version and explicit-service checks.
-The GitHub install link points to a verified release separately from this version policy.
+Open Offline Translator launches the installed app without message text or
+language extras. When the app is missing, Install Offline Translator opens the
+publisher's Zapstore listing on devices that support its reviewed arm64 APK.
+The verified GitHub release is the fallback and provides an ARMv7 APK. Every
+translation submission passes signer, minimum-version and explicit-service checks.
 
 The 0.8.3–0.8.5 service looks up explicit languages before awaiting its asynchronous
 catalog initialization. An unresolved target silently becomes the engine's default.

@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30, 36])
@@ -41,31 +42,14 @@ class TranslationEngineLaunchTest {
         assertTrue(offlineTranslatorInstalled(context))
     }
 
-    /** A missing engine opens the publisher's verified 0.8.7 release when the Zapstore build is too old. */
+    /** The default install action opens the verified listing in the Zapstore app. */
     @Test
-    fun absentAppOpensTheCompatibleGitHubReleaseWhileZapstoreIsTooOld() {
-        assertEquals(OfflineTranslatorRoute.GITHUB_RELEASE, offlineTranslatorRoute())
+    fun absentTranslatorPrefersTheReviewedZapstoreListing() {
+        ShadowBuild.setSupportedAbis(arrayOf("arm64-v8a", "armeabi-v7a"))
         assertFalse(offlineTranslatorInstalled(context))
-
-        assertTrue(openOfflineTranslator(context))
-
-        val started = shadowOf(context as Application).nextStartedActivity
-        assertEquals(Intent.ACTION_VIEW, started.action)
-        assertEquals(GITHUB_RELEASE, started.dataString)
-        assertTrue((started.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
-        assertNull(started.`package`)
-        assertNull(started.extras)
-        assertNull(shadowOf(context as Application).nextStartedActivity)
-    }
-
-    /** A Zapstore release passing discovery's signer and version checks makes the Zapstore app the first stop. */
-    @Test
-    fun acceptableZapstoreReleasePrefersTheZapstoreApp() {
-        val reviewed = ReviewedStoreRelease("0.8.10", OFFLINE_TRANSLATOR_SIGNER)
-        assertEquals(OfflineTranslatorRoute.ZAPSTORE, offlineTranslatorRoute(reviewed))
         val started = mutableListOf<Intent>()
 
-        assertTrue(openOfflineTranslator(context, OfflineTranslatorRoute.ZAPSTORE) { started += it })
+        assertTrue(openOfflineTranslator(context) { started += it })
 
         val intent = started.single()
         assertEquals(Intent.ACTION_VIEW, intent.action)
@@ -75,17 +59,31 @@ class TranslationEngineLaunchTest {
         assertNull(intent.extras)
     }
 
+    @Test
+    fun arm32OnlyDeviceOpensTheReleaseWithItsCompatibleApk() {
+        ShadowBuild.setSupportedAbis(arrayOf("armeabi-v7a"))
+        val started = mutableListOf<Intent>()
+
+        assertTrue(openOfflineTranslator(context) { started += it })
+
+        val intent = started.single()
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(GITHUB_RELEASE, intent.dataString)
+        assertNull(intent.`package`)
+        assertNull(intent.extras)
+    }
+
     /** Only a release that discovery would accept can make Zapstore the preferred route. */
     @Test
     fun zapstoreRouteRequiresThePinnedSignerAndMinimumVersion() {
         val rejected =
             listOf(
-                ReviewedStoreRelease("0.8.2", OFFLINE_TRANSLATOR_SIGNER),
-                ReviewedStoreRelease("dev", OFFLINE_TRANSLATOR_SIGNER),
-                ReviewedStoreRelease("0.8.10", "00".repeat(32)),
+                ReviewedStoreRelease("0.8.2", OFFLINE_TRANSLATOR_SIGNER, "arm64-v8a"),
+                ReviewedStoreRelease("dev", OFFLINE_TRANSLATOR_SIGNER, "arm64-v8a"),
+                ReviewedStoreRelease("0.8.10", "00".repeat(32), "arm64-v8a"),
             )
         for (release in rejected) {
-            assertEquals(OfflineTranslatorRoute.GITHUB_RELEASE, offlineTranslatorRoute(release))
+            assertEquals(OfflineTranslatorRoute.GITHUB_RELEASE, offlineTranslatorRoute(arrayOf("arm64-v8a"), release))
         }
     }
 
