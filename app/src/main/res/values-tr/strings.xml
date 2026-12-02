@@ -671,7 +671,7 @@
     <string name="camera_lifecycle_unavailable">Tarayıcıda bir hata oluştu. Lütfen tekrar deneyin.</string>
     <string name="camera_unavailable_title">Kamera kullanılamıyor</string>
     <string name="camera_unavailable">Tarayıcıda bir hata oluştu. Lütfen tekrar deneyin.</string>
-    <string name="camera_unavailable_detail">Kamera başlatılamadı. Kamerayı kullanan diğer uygulamaları kapatıp tekrar deneyin.</string>
+    <string name="camera_unavailable_detail">Arka kameranın çalıştığını kontrol edin, sonra kodu tekrar taramayı deneyin.</string>
     <string name="preview">Önizleme</string>
     <string name="no_active_account_period">Etkin hesap yok.</string>
     <string name="about">Hakkında</string>
@@ -1823,7 +1823,7 @@
     <string name="speech_discovering">Konuşma motorları kontrol ediliyor…</string>
     <string name="speech_no_engine">Kullanılabilir bir konuşma motoru mevcut değil.</string>
     <string name="speech_android_settings">Android ayarlarını aç</string>
-    <string name="speech_settings_failed">Android Ayarları açılamadı.</string>
+    <string name="android_settings_open_failed">Android Ayarları açılamadı.</string>
     <string name="tts_bar_rate_control">Konuşma hızı, geçerli değer %1$s</string>
     <string name="tts_rate_custom">Özel</string>
     <string name="tts_rate_custom_error">0,1× ile 10,0× arasında bir hız girin.</string>

@@ -1063,6 +1063,8 @@ private fun MarkdownDetailsBlocksView(
     }
 }
 
+private val BLOCK_QUOTE_BAR_WIDTH = 4.dp
+
 @Composable
 private fun MarkdownBlockQuoteView(
     blocks: List<MarkdownBlockFfi>,
@@ -1073,7 +1075,7 @@ private fun MarkdownBlockQuoteView(
     Row(Modifier.boundedIntrinsicHeight(IntrinsicSize.Min)) {
         Box(
             Modifier
-                .width(Dimens.spaceXs)
+                .width(BLOCK_QUOTE_BAR_WIDTH)
                 .fillMaxHeight()
                 .background(LocalContentColor.current.copy(alpha = 0.35f), PillShape),
         )

@@ -880,7 +880,7 @@
     <string name="camera_lifecycle_unavailable">Kameran elinkaari ei ole käytettävissä.</string>
     <string name="camera_unavailable_title">Kamera ei käytettävissä</string>
     <string name="camera_unavailable">Kamera ei ole käytettävissä.</string>
-    <string name="camera_unavailable_detail">Kameraa ei voitu käynnistää. Sulje muut sitä käyttävät sovellukset ja yritä uudelleen.</string>
+    <string name="camera_unavailable_detail">Tarkista, että takakamera toimii, ja yritä skannausta uudelleen.</string>
     <string name="preview">Esikatselu</string>
     <string name="no_active_account_period">Ei aktiivista tiliä.</string>
     <string name="about">Tietoja</string>
@@ -2051,7 +2051,7 @@
     <string name="speech_discovering">Tarkistetaan puhemoottoreita…</string>
     <string name="speech_no_engine">Käyttökelpoista puhemoottoria ei ole saatavilla.</string>
     <string name="speech_android_settings">Avaa Androidin asetukset</string>
-    <string name="speech_settings_failed">Androidin asetuksia ei voitu avata.</string>
+    <string name="android_settings_open_failed">Androidin asetuksia ei voitu avata.</string>
     <string name="tts_bar_rate_control">Puhenopeus, nykyinen %1$s</string>
     <string name="tts_rate_custom">Mukautettu</string>
     <string name="tts_rate_custom_error">Syötä nopeus väliltä 0,1× ja 10,0×.</string>

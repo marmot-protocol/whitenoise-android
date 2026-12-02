@@ -27,6 +27,14 @@
     ],
     "settings_controls": [
       {
+        "surface": "string:android_settings_open_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
+        "anchor": "R.string.android_settings_open_failed",
+        "test_ids": [
+          "ACC-003"
+        ]
+      },
+      {
         "surface": "string:camera_access_required",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerSheet.kt",
         "anchor": "R.string.camera_access_required",

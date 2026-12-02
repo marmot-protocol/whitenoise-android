@@ -235,7 +235,7 @@ internal fun TextToSpeechScreen(
             if (settingsFailed) {
                 item(key = "search.TextToSpeech.5") {
                     SettingsCallout(
-                        text = stringResource(R.string.speech_settings_failed),
+                        text = stringResource(R.string.android_settings_open_failed),
                         modifier = Modifier.testTag("speech.settings_failed"),
                         isError = true,
                     )

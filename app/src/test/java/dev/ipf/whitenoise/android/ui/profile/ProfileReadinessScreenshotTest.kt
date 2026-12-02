@@ -39,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
 class ProfileReadinessScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
+
     @get:Rule val screenshotErrors = ErrorCollector()
 
     /** Every profile state keeps the editor action; optional fields never receive warning styling. */

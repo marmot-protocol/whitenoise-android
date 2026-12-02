@@ -673,7 +673,7 @@
     <string name="camera_lifecycle_unavailable">Une erreur s’est produite avec le scanner. Veuillez réessayer.</string>
     <string name="camera_unavailable_title">Caméra indisponible</string>
     <string name="camera_unavailable">Une erreur s’est produite avec le scanner. Veuillez réessayer.</string>
-    <string name="camera_unavailable_detail">Impossible de démarrer la caméra. Fermez les autres applications qui l’utilisent, puis réessayez.</string>
+    <string name="camera_unavailable_detail">Vérifiez que la caméra arrière fonctionne, puis réessayez de scanner le code.</string>
     <string name="preview">Aperçu</string>
     <string name="no_active_account_period">Aucun compte actif.</string>
     <string name="about">À propos</string>
@@ -1841,7 +1841,7 @@
     <string name="speech_discovering">Vérification des moteurs vocaux…</string>
     <string name="speech_no_engine">Aucun moteur vocal utilisable n’est disponible.</string>
     <string name="speech_android_settings">Ouvrir les paramètres Android</string>
-    <string name="speech_settings_failed">Impossible d’ouvrir les paramètres Android.</string>
+    <string name="android_settings_open_failed">Impossible d’ouvrir les paramètres Android.</string>
     <string name="tts_bar_rate_control">Vitesse de lecture, actuellement %1$s</string>
     <string name="tts_rate_custom">Personnalisée</string>
     <string name="tts_rate_custom_error">Saisissez une vitesse comprise entre 0,1× et 10,0×.</string>

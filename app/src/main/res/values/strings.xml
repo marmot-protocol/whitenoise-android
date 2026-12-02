@@ -716,7 +716,7 @@
     <string name="app_lock_auth_locked">Too many attempts. Unlock your device, then try again.</string>
     <string name="app_lock_auth_timed_out">Unlock timed out. Try again.</string>
     <string name="app_lock_auth_unavailable">Device unlock is unavailable right now. Try again after unlocking your device.</string>
-    <string name="toast_app_lock_screen_lock_required">Set a screen lock in Android Settings first.</string>
+    <string name="toast_app_lock_screen_lock_required">Set a screen lock in Android settings first.</string>
     <string name="force_incognito_keyboard">Incognito keyboard</string>
     <string name="allow_chat_screenshots">Screen security</string>
     <string name="allow_chat_screenshots_subtitle">Blocks screenshots and Recents previews</string>
@@ -944,7 +944,7 @@
     <string name="camera_lifecycle_unavailable">Camera lifecycle is unavailable.</string>
     <string name="camera_unavailable_title">Camera unavailable</string>
     <string name="camera_unavailable">Camera is unavailable.</string>
-    <string name="camera_unavailable_detail">The camera couldn’t start. Close other apps that are using it, then try again.</string>
+    <string name="camera_unavailable_detail">Check that your rear camera works, then try scanning again.</string>
     <string name="preview">Preview</string>
     <string name="no_active_account_period">No active account.</string>
     <string name="about">About</string>
@@ -1360,6 +1360,7 @@
     <string name="app_preferences">Preferences</string>
     <string name="settings_version_label">Version %1$s</string>
     <string name="settings_profile_keys">Profile keys</string>
+    <!-- Settings section name. Some locales use a noun here and a verb for read_aloud. -->
     <string name="settings_read_aloud">Read aloud</string>
     <string name="settings_privacy_security">Privacy &amp; security</string>
     <string name="settings_data_usage">Data &amp; storage</string>
@@ -1400,7 +1401,7 @@
     <string name="key_export_expired_title">Export expired</string>
     <string name="key_export_expired_body">Start the export again from Profile keys. No key data was written.</string>
     <string name="access_amber_signed_in">Signed in with Amber</string>
-    <string name="access_amber_owns_key">Amber holds this Private Key. Manage backups in Amber.</string>
+    <string name="access_amber_owns_key">Amber holds this private key. Manage backups in Amber.</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="allow_notifications_detail">Get notified about new messages and use these options.</string>
     <string name="notifications_are_off">Notifications are off</string>
@@ -2145,7 +2146,7 @@
     <string name="speech_discovering">Checking speech engines…</string>
     <string name="speech_no_engine">No usable speech engine is available.</string>
     <string name="speech_android_settings">Open Android settings</string>
-    <string name="speech_settings_failed">Couldn’t open Android Settings.</string>
+    <string name="android_settings_open_failed">Couldn’t open Android settings.</string>
     <string name="tts_bar_rate_control">Speech rate, current %1$s</string>
     <string name="tts_rate_custom">Custom</string>
     <string name="tts_rate_custom_error">Enter a rate from 0.1× to 10.0×.</string>
@@ -2604,6 +2605,7 @@
     <string name="remove_member_question">Remove %1$s from the group?</string>
     <string name="mute_for">Mute for</string>
     <string name="group_member_updating">Updating member…</string>
+    <!-- Message action that starts reading the message aloud. -->
     <string name="read_aloud">Read aloud</string>
     <string name="save_attachments">Save</string>
     <string name="message_deleted_by_you">You deleted this message.</string>

@@ -8,11 +8,12 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * English labels, titles and buttons use sentence case (docs/android-ui-patterns.md). Scans every short
- * `<string>` in `values/` and fails on a capitalised word after the first one, unless it is a
- * proper noun, an acronym, or the string names another control by its label.
+ * English labels, titles and buttons use sentence case (docs/android-ui-patterns.md). Checks short
+ * labels at the start of `<string>` values for capitals after the first word, with exceptions for
+ * proper nouns, acronyms and strings that reference other controls.
  */
 class SentenceCaseStringsTest {
+    /** Report each resource whose label uses title case. */
     @Test
     fun englishLabelsUseSentenceCase() {
         val failures =
@@ -28,9 +29,12 @@ class SentenceCaseStringsTest {
         )
     }
 
+    /** Labels remain checked when they end in punctuation or introduce a longer description. */
     @Test
     fun checkRejectsTitleCaseAndKeepsProperNounsAndAcronyms() {
         assertEquals(listOf("Folder"), titleCaseWords("Edit Folder"))
+        assertEquals(listOf("Folder"), titleCaseWords("Edit Folder."))
+        assertEquals(listOf("Folder"), titleCaseWords("Edit Folder: Choose a name and the chats that belong in this folder."))
         assertEquals(listOf("Changes"), titleCaseWords("Discard Changes"))
         assertEquals(listOf("Changes"), titleCaseWords("Discard Changes?"))
         assertEquals(emptyList<String>(), titleCaseWords("Edit folder"))
@@ -58,7 +62,20 @@ class SentenceCaseStringsTest {
 
         /** Words that keep their capital: product, platform and service names. */
         val PROPER_NOUNS =
-            setOf("White", "Noise", "Amber", "GitHub", "Zapstore", "Tor", "Android", "Marmot", "Nostr", "Google")
+            setOf(
+                "Amber",
+                "Android",
+                "GitHub",
+                "Google",
+                "Lightning",
+                "Markdown",
+                "Marmot",
+                "Noise",
+                "Nostr",
+                "Tor",
+                "White",
+                "Zapstore",
+            )
 
         /** Strings that quote another control's label or name a third-party product. */
         val ALLOWED_KEYS =
@@ -70,34 +87,49 @@ class SentenceCaseStringsTest {
                 "agent_connector_goose_subtitle",
                 "agent_connector_hermes_subtitle",
                 "allow_chat_screenshots_subtitle",
+                "audio_transcription_provider_unavailable",
                 "dictation_finish_manual",
                 "dictation_notification_text",
                 "dictation_ostt_recommendation_title",
                 "dictation_permission_denied_permanently",
+                "dictation_settings_explainer_offline",
+                "explanation_message_action_share",
+                "explanation_settings_profile_row",
                 "group_image_search_preview_subtitle_ready",
+                "key_export_expired_body",
                 "learn_open_share",
+                "native_push_google_play_unavailable_subtitle",
+                "native_push_subtitle",
+                "notification_delivery_push_detail",
                 "notification_profile_add_tile",
+                "notification_profile_add_tile_detail",
                 "notification_profile_name_placeholder",
                 "notification_tone_ding",
                 "notification_tone_pulse",
+                "photo_editor_original_edited",
+                "pinned_shortcut_failed",
                 "settings_open_share_connect_for",
+                "smart_folder_unread_hint",
+                "speech_choose_engine",
                 "toast_couldnt_update_security_privacy",
+                "translation_engine_update_required",
             )
 
-        private val SENTENCE = Regex("""[.!?:]\s|\.$""")
+        private val DETAIL_BREAK = Regex("""[.!?:…]\s+""")
         private val SEGMENT_BREAK = Regex("""[·()]""")
-        private val WORD = Regex("""[A-Za-z][\w'’-]*""")
+        private val WORD = Regex("""(?<![\w#])[A-Za-z][\w'’-]*""")
 
         /** Capitalised words after each label segment's first word that are not proper nouns or acronyms. */
         fun titleCaseWords(text: String): List<String> {
-            if (text.length > MAX_LABEL_LENGTH || SENTENCE.containsMatchIn(text)) return emptyList()
-            return text.split(SEGMENT_BREAK).flatMap { segment ->
+            val label = text.split(DETAIL_BREAK, limit = 2).first()
+            return label.split(SEGMENT_BREAK).filter { it.length <= MAX_LABEL_LENGTH }.flatMap { segment ->
                 WORD
                     .findAll(segment)
                     .map { it.value }
                     .drop(1)
                     .filter { word ->
-                        word.length > 1 && word[0].isUpperCase() && !word[1].isUpperCase() && word !in PROPER_NOUNS
+                        val noun = word.removeSuffix("’s").removeSuffix("'s")
+                        word.length > 1 && word[0].isUpperCase() && !word[1].isUpperCase() && noun !in PROPER_NOUNS
                     }.toList()
             }
         }

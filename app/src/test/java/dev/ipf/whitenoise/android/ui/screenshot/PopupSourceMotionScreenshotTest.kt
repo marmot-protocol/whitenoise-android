@@ -72,6 +72,7 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 class PopupSourceMotionScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
+
     @get:Rule val screenshotErrors = ErrorCollector()
     private val captureFrames = System.getenv("ANIMATION_CAPTURE_FRAMES") == "1"
     private var denseDirectory: File? = null

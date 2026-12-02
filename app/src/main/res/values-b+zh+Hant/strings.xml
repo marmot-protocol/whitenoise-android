@@ -656,7 +656,7 @@
     <string name="camera_lifecycle_unavailable">掃描器發生問題。請再試一次。</string>
     <string name="camera_unavailable_title">相機無法使用</string>
     <string name="camera_unavailable">掃描器發生問題。請再試一次。</string>
-    <string name="camera_unavailable_detail">無法啟動相機。請關閉正在使用相機的其他應用程式，然後再試一次。</string>
+    <string name="camera_unavailable_detail">請確認後置相機可以正常使用，再試著掃描。</string>
     <string name="preview">預覽</string>
     <string name="no_active_account_period">沒有使用中的帳號。</string>
     <string name="about">關於</string>
@@ -1795,7 +1795,7 @@
     <string name="speech_discovering">正在檢查語音引擎…</string>
     <string name="speech_no_engine">沒有可用的語音引擎。</string>
     <string name="speech_android_settings">開啟 Android 設定</string>
-    <string name="speech_settings_failed">無法開啟 Android 設定。</string>
+    <string name="android_settings_open_failed">無法開啟 Android 設定。</string>
     <string name="tts_bar_rate_control">語速，目前為 %1$s</string>
     <string name="tts_rate_custom">自訂</string>
     <string name="tts_rate_custom_error">請輸入 0.1× 到 10.0× 之間的語速。</string>

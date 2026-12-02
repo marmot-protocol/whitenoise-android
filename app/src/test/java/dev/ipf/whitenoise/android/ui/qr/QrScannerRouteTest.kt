@@ -15,9 +15,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
@@ -25,6 +27,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,6 +69,28 @@ class QrScannerRouteTest {
         }
         composeRule.onNodeWithTag("real_camera_boundary").assertExists()
         composeRule.runOnIdle { assertEquals(1, mounts) }
+    }
+
+    /** A failed settings intent leaves the permission card available for another attempt. */
+    @Test fun settingsLaunchFailureKeepsPermissionRecoveryAvailable() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        show(granted = false)
+        composeRule.onNodeWithTag("qr_scanner.permission_pending").assertExists()
+        composeRule.runOnIdle {
+            shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(Manifest.permission.CAMERA, false)
+            registry.deliver(false)
+        }
+        val android = shadowOf(app)
+        android.checkActivities(true)
+        try {
+            composeRule.onNodeWithText(app.getString(R.string.open_settings)).performClick()
+            composeRule.onNodeWithText(app.getString(R.string.android_settings_open_failed)).assertExists()
+            composeRule.onNodeWithTag("qr_scanner.recovery").assertHasClickAction()
+            composeRule.onNodeWithTag("qr_scanner.error_dialog").assertDoesNotExist()
+            composeRule.runOnIdle { assertEquals(0, mounts) }
+        } finally {
+            android.checkActivities(false)
+        }
     }
 
     /** Revoking permission in Android settings removes the camera when this scanner resumes. */

@@ -70,6 +70,7 @@ internal fun QrScannerDialog(
     var permissionGranted by remember { mutableStateOf(context.scannerCameraPermission()) }
     var permissionFinished by rememberSaveable { mutableStateOf(permissionGranted) }
     var scannerError by remember { mutableStateOf<String?>(null) }
+    var settingsOpenFailed by remember { mutableStateOf(false) }
     val torch = remember(context) { QrScannerTorch(ContextCompat.getMainExecutor(context)) }
     val currentScan by rememberUpdatedState(onScan)
     var active by remember { mutableStateOf(true) }
@@ -79,7 +80,6 @@ internal fun QrScannerDialog(
         active = false
         torch.bind(null)
     }
-    val cameraUnavailable = stringResource(R.string.camera_unavailable_detail)
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             permissionGranted = granted
@@ -127,16 +127,17 @@ internal fun QrScannerDialog(
                         !ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA)
                     } == true,
             onOpenSettings = {
-                runCatching {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null),
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }.onFailure { scannerError = cameraUnavailable }
+                settingsOpenFailed =
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }.isFailure
             },
-            permissionDetailRes = permissionDetailRes,
+            permissionDetailRes = if (settingsOpenFailed) R.string.android_settings_open_failed else permissionDetailRes,
             hasFlashUnit = torch.available,
             torchEnabled = torch.enabled,
             torchPending = torch.pending,

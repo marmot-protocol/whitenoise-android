@@ -27,6 +27,7 @@ class UiBypassRatchetTest {
         assertTrue(report(failures), failures.isEmpty())
     }
 
+    /** Keep the audited layouts on the 4 dp grid while allowing the small stroke and detail sizes. */
     @Test
     fun auditedSpacingHotspotsStayOnGrid() {
         val ui = appModuleFile("src/main/java/dev/ipf/whitenoise/android/ui")

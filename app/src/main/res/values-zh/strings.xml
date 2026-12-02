@@ -656,7 +656,7 @@
     <string name="camera_lifecycle_unavailable">扫描器发生故障。请重试。</string>
     <string name="camera_unavailable_title">相机不可用</string>
     <string name="camera_unavailable">扫描器发生故障。请重试。</string>
-    <string name="camera_unavailable_detail">无法启动相机。请关闭正在使用相机的其他应用，然后重试。</string>
+    <string name="camera_unavailable_detail">请确认后置摄像头正常工作，然后重试扫描。</string>
     <string name="preview">预览</string>
     <string name="no_active_account_period">没有活动账户。</string>
     <string name="about">关于</string>
@@ -1795,7 +1795,7 @@
     <string name="speech_discovering">正在检查语音引擎…</string>
     <string name="speech_no_engine">没有可用的语音引擎。</string>
     <string name="speech_android_settings">打开 Android 设置</string>
-    <string name="speech_settings_failed">无法打开 Android 设置。</string>
+    <string name="android_settings_open_failed">无法打开 Android 设置。</string>
     <string name="tts_bar_rate_control">语速，当前为 %1$s</string>
     <string name="tts_rate_custom">自定义</string>
     <string name="tts_rate_custom_error">请输入 0.1× 到 10.0× 之间的语速。</string>
