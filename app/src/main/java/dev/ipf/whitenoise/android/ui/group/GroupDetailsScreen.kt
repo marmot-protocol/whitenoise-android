@@ -866,9 +866,9 @@ internal fun GroupDetailsScreen(
                         abandonment = abandonment,
                     ),
             )
-        // The sheets and dialogs call the screen's own operations through one forwarder to the latest functions.
         val sheetActions =
             rememberLatestGroupDetailsActions(
+                controller,
                 object : GroupDetailsActions {
                     override fun runMutation(
                         action: GroupMutationAction,

@@ -17,8 +17,9 @@ class ConversationHeaderShortcutCoverageTest {
     private val accountActions = appModuleSource("$UI/conversation/ConversationHeaderAccountActions.kt")
 
     // The details screen composes its child routes and dialogs, including the mute duration host, from its sheets.
-    private val details =
-        appModuleSource("$UI/group/GroupDetailsScreen.kt") + appModuleSource("$UI/group/GroupDetailsSheets.kt")
+    private val detailsScreen = appModuleSource("$UI/group/GroupDetailsScreen.kt")
+    private val detailsSheets = appModuleSource("$UI/group/GroupDetailsSheets.kt")
+    private val details = detailsScreen + detailsSheets
     private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
 
     /** Header and details mount the same mute control and duration host; only Chat Info hosts the timer editor. */
@@ -29,7 +30,10 @@ class ConversationHeaderShortcutCoverageTest {
             assertContains(source, "rememberConversationMuteControl(appState, controller)")
             assertContains(source, "MuteDurationHost(")
         }
-        assertContains(details, "muteControl = muteControl")
+        assertContains(detailsScreen, "muteControl = muteControl")
+        assertContains(detailsScreen, "GroupDetailsSheets(sheetInputs, sheetActions)")
+        assertContains(detailsSheets, "val muteControl = inputs.muteControl")
+        assertContains(detailsSheets, "MuteDurationHost(muteControl)")
         assertContains(overview, "onClick = muteControl::toggle")
         assertContains(details, "DisappearingTimerEditor(")
         assertContains(details, "disappearingTimerEditable(")
