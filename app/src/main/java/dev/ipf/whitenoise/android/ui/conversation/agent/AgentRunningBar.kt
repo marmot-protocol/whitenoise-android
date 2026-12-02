@@ -49,9 +49,8 @@ internal fun agentWaitingItems(items: List<AgentItem>): List<AgentItem> =
 
 /**
  * The waiting approvals and questions the viewer may answer, from the rows MDK has loaded into the timeline (a
- * bounded window, thread rows included), not the whole chat. Rights come from each agent's latest session as MDK reads
- * it, or its newest loaded session row when that read fails; nothing shows until the read ends, nor for an agent with
- * no session.
+ * bounded window, thread rows included), not the whole chat. Rights come from each agent's newest session across
+ * the loaded rows and MDK's read. Nothing shows before the initial read ends or for an agent without a session.
  */
 @Composable
 internal fun rememberAgentWaitingItems(
@@ -77,7 +76,7 @@ internal fun rememberAgentWaitingItems(
     // A member change can make a secret question answerable here or not, so the roster is a key too.
     val members = controller.members
     val membersVerified = controller.membersVerified
-    // Loaded rows cover an agent the read missed or a failed read; see agentWaitingForViewer for which one wins.
+    // Loaded rows can already contain a session that the last native read missed.
     return remember(waiting, sessions, loadedSessions, members, membersVerified) {
         sessions
             ?.let { read ->
@@ -91,10 +90,9 @@ internal fun rememberAgentWaitingItems(
 /**
  * The waiting [items] the viewer can answer from their cards: the agent's latest session in [sessions] lets
  * [viewerPubkeyHex] approve or answer, and a question takes an answer here, so neither one answered by chat message nor
- * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. The last of an agent's entries in
- * [sessions] names its session, and the highest version of that session decides, so a loaded row that is newer than a
- * read still running wins. An agent without a session here (none published, or none read) has not stated rights, so
- * its items stay out.
+ * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. MDK timeline order selects the
+ * newest session, and its highest version supplies the rights. An agent without a session here has not stated rights,
+ * so its items stay out.
  */
 internal fun agentWaitingForViewer(
     items: List<AgentItem>,
@@ -104,8 +102,8 @@ internal fun agentWaitingForViewer(
 ): List<AgentItem> =
     agentWaitingItems(items).filter { item ->
         val agentSessions = sessions.filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
-        val named = agentSessions.lastOrNull()?.itemId
-        val session = agentSessions.filter { it.itemId == named }.maxByOrNull { it.version }
+        val latestSessionId = agentSessions.maxWithOrNull(sessionTimelineOrder)?.itemId
+        val session = agentSessions.filter { it.itemId == latestSessionId }.maxByOrNull { it.version }
         val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
         when (val body = item.body) {
             is AgentItemBody.Question ->
@@ -115,6 +113,9 @@ internal fun agentWaitingForViewer(
             else -> rights.allowsApprove(viewerPubkeyHex)
         }
     }
+
+private val sessionTimelineOrder =
+    compareBy<AgentItem> { it.timelineAt }.thenBy { it.rowId }
 
 /** The usable session items of [agents] among these timeline rows, which change when a session gets a new version. */
 private fun List<TimelineMessage>.loadedSessionItems(agents: List<String>): List<AgentItem> =

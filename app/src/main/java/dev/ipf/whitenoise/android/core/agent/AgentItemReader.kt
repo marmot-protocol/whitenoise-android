@@ -55,6 +55,7 @@ internal object AgentItemReader {
                 diffsCut = record.cutValue("diffs")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0,
                 firstEventMissing = projected.agentItemFirstEventMissing,
                 harness = item.harness,
+                timelineAt = projected.timelineAt,
             )
         }
     }

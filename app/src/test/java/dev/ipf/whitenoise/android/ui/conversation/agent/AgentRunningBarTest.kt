@@ -90,11 +90,10 @@ class AgentRunningBarTest {
     }
 
     /**
-     * The newest version of the agent's session decides, so a stale read finishing after a new loaded row cannot bring
-     * back old rights, while a newer session from the read replaces an older one seen in the chat.
+     * The newest session's highest version supplies rights, even while a read still names an older session.
      */
     @Test
-    fun waitingForViewerUsesTheNewestVersionOfTheAgentsSession() {
+    fun waitingForViewerUsesTheNewestSessionAndItsLatestVersion() {
         val items = listOf(item("a1", AgentItemState.Waiting, AgentItemBody.Approval(emptyList(), null)))
         val nobody = AgentSessionRights(AgentRightHolders.Members(emptyList()), AgentRightHolders.Members(emptyList()))
 
@@ -102,9 +101,10 @@ class AgentRunningBarTest {
             id: String,
             version: Long,
             rights: AgentSessionRights?,
+            timelineAt: ULong = 1uL,
         ): AgentItem {
             val body = AgentItemBody.Session(settings = emptyList(), rights = rights)
-            return item(id, AgentItemState.Running, body).copy(version = version)
+            return item(id, AgentItemState.Running, body).copy(version = version, timelineAt = timelineAt)
         }
 
         fun waiting(sessions: List<AgentItem>) = agentWaitingForViewer(items, sessions, "me") { true }.map { it.rowId }
@@ -112,8 +112,12 @@ class AgentRunningBarTest {
         // The loaded row is version 2 and revokes the viewer; the read still returns version 1.
         assertEquals(emptyList<String>(), waiting(listOf(session("s1", 2, nobody), session("s1", 1, null))))
         assertEquals(listOf("a1"), waiting(listOf(session("s1", 1, nobody), session("s1", 2, null))))
-        // A new session named by the read replaces an older session's higher version.
-        assertEquals(listOf("a1"), waiting(listOf(session("s1", 5, nobody), session("s2", 1, null))))
+        // A newer session from the read replaces an older loaded session even with a lower version.
+        assertEquals(listOf("a1"), waiting(listOf(session("s1", 5, nobody), session("s2", 1, null, 2uL))))
+        // A newer loaded session also wins when the read still names the previous session.
+        assertEquals(emptyList<String>(), waiting(listOf(session("s1", 1, nobody, 2uL), session("s2", 5, null))))
+        // For sessions at the same time, MDK orders by row ID.
+        assertEquals(emptyList<String>(), waiting(listOf(session("s2", 1, nobody), session("s1", 5, null))))
     }
 
     /**
