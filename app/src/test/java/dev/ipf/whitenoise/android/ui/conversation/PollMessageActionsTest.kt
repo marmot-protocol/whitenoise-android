@@ -15,7 +15,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -204,21 +206,17 @@ class PollMessageActionsTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         composeRule.runOnIdle { assertEquals(false, menuOpen.value) }
     }
 
+    /** Disposal during submission clears the optimistic choice and leaves the mounted card read-only. */
     @Test fun disposedControllerStillSettlesTheMountedCardsVoteProgress() {
         beforeVoteReturn = { pollController.onCleared() }
         render()
-        composeRule.onNodeWithText("Soup").performClick()
+        composeRule.onNodeWithText("Soup").assertIsEnabled().performClick()
         composeRule.waitUntil {
             !pollController.acceptsConversationActionOwner("personal", pollController.group.groupIdHex)
         }
-        val pendingVote = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Sending")
-        composeRule.waitUntil {
-            composeRule
-                .onAllNodes(pendingVote)
-                .fetchSemanticsNodes()
-                .isEmpty()
-        }
-        composeRule.onNodeWithText("Soup").assertIsNotEnabled()
+        val settledOption = hasText("Soup") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false)
+        composeRule.waitUntil { composeRule.onAllNodes(settledOption).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNode(settledOption).assertIsNotEnabled()
         composeRule.runOnIdle { assertEquals(1, recordedCalls().count { it.first == "castPollVote" }) }
     }
 
