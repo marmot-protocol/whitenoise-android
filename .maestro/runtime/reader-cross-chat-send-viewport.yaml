@@ -11,14 +11,13 @@ name: reader-cross-chat-send-viewport
 - assertVisible:
     id: app-dictation-control
 - back
-- tapOn:
-    text: "^Maestro group$"
-    waitToSettleTimeoutMs: 100
+- assertVisible: "^Maestro group$"
+- tapOn: "^Maestro group$"
+- assertVisible: ".*Generated tall incoming message.*"
 - assertVisible:
     id: app-dictation-control
 - tapOn:
-    text: "Message"
-    waitToSettleTimeoutMs: 100
+    id: composer-editor-viewport
 - inputText: "Maestro verified send"
 - tapOn:
     id: viewport-replay-ordinary-send
