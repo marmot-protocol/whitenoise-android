@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isJoiningChats
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.chats.rememberAwaitingChatCount
+import dev.ipf.whitenoise.android.ui.group.disappearingPluralQuantity
 
 internal const val LINKED_CHATS_ADDING_TAG = "linked_devices.adding_chats"
 internal const val LINKED_CHATS_ADDING_DEVICES_TAG = "linked_devices.adding_chats.devices"
@@ -39,8 +40,10 @@ internal sealed interface LinkedDeviceChatNotice {
         val progress: LinkChatProgressFfi,
     ) : LinkedDeviceChatNotice
 
-    /** This device was linked and has chats, so it says why some older chats may not be here. */
-    data object MissingOlderChats : LinkedDeviceChatNotice
+    /** This device was linked. [closed] is the approving device's inventory count when it arrived. */
+    data class MissingOlderChats(
+        val closed: UInt?,
+    ) : LinkedDeviceChatNotice
 }
 
 /**
@@ -61,7 +64,8 @@ internal fun linkedDeviceChatNotice(
     return when {
         snapshot == null || awaiting || active.any { it.onNewDevice } -> null
         adding != null -> LinkedDeviceChatNotice.AddingToChats(adding)
-        linked && hasChats && !postLinkDismissed -> LinkedDeviceChatNotice.MissingOlderChats
+        linked && hasChats && !postLinkDismissed ->
+            LinkedDeviceChatNotice.MissingOlderChats(snapshot.chatProgress.firstOrNull { it.onNewDevice }?.closed)
         else -> null
     }
 }
@@ -104,8 +108,9 @@ private fun AccountLinkedDeviceChatNotices(
     when (notice) {
         is LinkedDeviceChatNotice.AddingToChats ->
             AddingToChatsBanner(notice.progress, closed, onDevices = { devicesOpen = true })
-        LinkedDeviceChatNotice.MissingOlderChats ->
+        is LinkedDeviceChatNotice.MissingOlderChats ->
             MissingOlderChatsBanner(
+                closed = notice.closed,
                 onWhy = { infoOpen = true },
                 onDismiss = { slot?.let { store.dismissPostLinkNotice(account, it) } },
             )
@@ -142,16 +147,24 @@ internal fun AddingToChatsBanner(
     }
 }
 
-/** Why older chats may be missing on this newly linked device, with Why? and Dismiss. */
+/** Explains older chats left behind and shows the approving device's [closed] count when available. */
 @Composable
 internal fun MissingOlderChatsBanner(
     onWhy: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    closed: UInt? = null,
 ) {
+    val detail =
+        if (closed != null && closed > 0u) {
+            val count = closed.toLong()
+            pluralStringResource(R.plurals.linked_chats_missing_closed, disappearingPluralQuantity(count), count)
+        } else {
+            stringResource(R.string.linked_chats_missing_detail)
+        }
     DeviceLinkNoticeBanner(
         text = stringResource(R.string.linked_chats_missing_title),
-        detail = stringResource(R.string.linked_chats_missing_detail),
+        detail = detail,
         modifier = modifier.testTag(LINKED_CHATS_MISSING_TAG),
     ) {
         TextButton(onClick = onDismiss, modifier = Modifier.testTag(LINKED_CHATS_MISSING_DISMISS_TAG)) {

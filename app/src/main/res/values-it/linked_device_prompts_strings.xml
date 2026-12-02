@@ -25,4 +25,9 @@
         <item quantity="one">%1$d chat non può aggiungere gli altri tuoi dispositivi.</item>
         <item quantity="other">%1$d chat non possono aggiungere gli altri tuoi dispositivi.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d chat è rimasta sull’altro dispositivo.</item>
+        <item quantity="many">%1$d chat sono rimaste sull’altro dispositivo.</item>
+        <item quantity="other">%1$d chat sono rimaste sull’altro dispositivo.</item>
+    </plurals>
 </resources>

@@ -100,11 +100,14 @@ class LinkedDevicePromptsScreenshotTest {
         }
     }
 
-    /** The missing-chats notice wraps in dark theme, right-to-left and large text. */
+    /** The approving device's count stays visible in dark theme, right-to-left and large text. */
     @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
+    @Config(qualifiers = "en-rUS-ldrtl-w360dp-h900dp-mdpi")
     fun missingOlderChatsDarkRtlLargeFont() {
-        show(Look(dark = true, rtl = true)) { MissingOlderChatsBanner(onWhy = {}, onDismiss = {}) }
+        show(Look(dark = true, rtl = true)) {
+            MissingOlderChatsBanner(onWhy = {}, onDismiss = {}, closed = 3u)
+        }
+        compose.onNodeWithText("3 chats stayed on your other device.").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chats_missing_dark_rtl_large_font.png")
     }
 

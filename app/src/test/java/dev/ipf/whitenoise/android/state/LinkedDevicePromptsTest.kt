@@ -44,9 +44,20 @@ class LinkedDevicePromptsTest {
     /** Finished progress is not progress; a linked device with chats then explains missing older chats. */
     @Test
     fun finishedProgressLeavesTheMissingChatsNotice() {
-        val done = LinkChatProgressFfi("sibling", false, 12u, 0u)
-        val notice = linkedDeviceChatNotice(snapshot(NewDeviceLinkStateFfi.Linked, done), true, false, false)
-        assertEquals(LinkedDeviceChatNotice.MissingOlderChats, notice)
+        val sibling = LinkChatProgressFfi("sibling", false, 12u, 0u, closed = 7u)
+        val thisDevice = LinkChatProgressFfi("this", true, 9u, 0u, closed = 3u)
+        val linked = snapshot(NewDeviceLinkStateFfi.Linked, sibling, thisDevice)
+        val notice = linkedDeviceChatNotice(linked, hasChats = true, awaiting = false, postLinkDismissed = false)
+        assertEquals(LinkedDeviceChatNotice.MissingOlderChats(3u), notice)
+    }
+
+    /** Another device's report says nothing about which chats stayed behind when this device was linked. */
+    @Test
+    fun missingChatsNoticeIgnoresOtherDevicesWhenOwnInventoryIsMissing() {
+        val sibling = LinkChatProgressFfi("sibling", false, 12u, 0u, closed = 7u)
+        val linked = snapshot(NewDeviceLinkStateFfi.Linked, sibling)
+        val notice = linkedDeviceChatNotice(linked, hasChats = true, awaiting = false, postLinkDismissed = false)
+        assertEquals(LinkedDeviceChatNotice.MissingOlderChats(null), notice)
     }
 
     /** The missing-chats notice needs a linked device with chats that has not dismissed it, and a snapshot at all. */

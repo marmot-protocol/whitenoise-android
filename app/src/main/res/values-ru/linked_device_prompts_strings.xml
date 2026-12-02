@@ -29,4 +29,10 @@
         <item quantity="many">%1$d чатов не могут добавить ваши другие устройства.</item>
         <item quantity="other">%1$d чата не могут добавить ваши другие устройства.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d чат остался на другом вашем устройстве.</item>
+        <item quantity="few">%1$d чата остались на другом вашем устройстве.</item>
+        <item quantity="many">%1$d чатов остались на другом вашем устройстве.</item>
+        <item quantity="other">%1$d чатов остались на другом вашем устройстве.</item>
+    </plurals>
 </resources>

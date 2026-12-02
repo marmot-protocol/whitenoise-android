@@ -25,4 +25,8 @@
         <item quantity="one">%1$d keskusteluun ei voi lisätä muita laitteitasi.</item>
         <item quantity="other">%1$d keskusteluun ei voi lisätä muita laitteitasi.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d keskustelu jäi toiselle laitteellesi.</item>
+        <item quantity="other">%1$d keskustelua jäi toiselle laitteellesi.</item>
+    </plurals>
 </resources>
