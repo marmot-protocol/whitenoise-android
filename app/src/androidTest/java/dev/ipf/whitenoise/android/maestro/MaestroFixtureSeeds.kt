@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.maestro
 
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.PollTypeFfi
+import dev.ipf.marmotkit.PublicEventPreviewStateFfi
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.PublicEventFixtureBech32
 import dev.ipf.whitenoise.android.state.PublicEventFixtureSigner
@@ -78,6 +79,11 @@ private suspend fun seedMaestroArticleTranscript(
     repeat(28) { index ->
         native.sendText(owner, group, "Generated transcript row ${index + 1} with enough text to wrap across the bubble.")
     }
+    val olderTimestamp = readMaestroMessages(native, owner, group).maxOf { it.timelineAt }
+    // Messages within the same second can have an event-ID tie-breaker, irrespective of send order.
+    withTimeout(5_000L) {
+        while ((System.currentTimeMillis() / 1_000L).toULong() <= olderTimestamp) delay(50L)
+    }
     val quotedArticle = "> An example excerpt inside a quoted message.\n>\n> nostr:$reference"
     native.sendText(peer, group, quotedArticle)
     withTimeout(20_000L) {
@@ -85,6 +91,10 @@ private suspend fun seedMaestroArticleTranscript(
             delay(100L)
         }
     }
+    val newest = readMaestroMessages(native, owner, group).maxBy { it.timelineAt }
+    check(newest.plaintext == quotedArticle && newest.timelineAt > olderTimestamp)
+    val preview = native.resolvePublicEventPreview(owner, reference)
+    check(preview.state == PublicEventPreviewStateFfi.PRESENT) { "Synthetic article did not resolve on the fixture relay" }
 }
 
 /** Synthetic long Markdown forces the actual Read More route without fetching external content. */

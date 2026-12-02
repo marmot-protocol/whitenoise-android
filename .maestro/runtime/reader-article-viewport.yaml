@@ -5,11 +5,20 @@ name: reader-article-viewport
 - assertVisible: "Maestro group"
 - tapOn: "Maestro group"
 - takeScreenshot: transcript-immediate-open
-- extendedWaitUntil:
-    visible: "Article"
+- runFlow:
+    when:
+      visible: "Jump to newest.*"
+    commands:
+      - tapOn: "Jump to newest.*"
+- scrollUntilVisible:
+    element:
+      id: "nostr-event-card-bounds"
+    direction: DOWN
     timeout: 15000
+- takeScreenshot: transcript-article-position
 - assertVisible:
     id: "nostr-event-card-bounds"
+- assertVisible: "Article"
 - assertVisible:
     id: "performance.conversation_route_settled"
 - assertVisible:
