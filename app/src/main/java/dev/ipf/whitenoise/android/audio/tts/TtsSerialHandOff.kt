@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio.tts
 
 import android.speech.tts.TextToSpeech
 import java.util.concurrent.Executor
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -23,6 +24,9 @@ internal class SerialHandOff(
     private var voiceChanging = false
     private val queue = AtomicLong()
 
+    /** Tasks carry no sentence text after stop clears this map, even if a running check never returns. */
+    private val waiting = mutableMapOf<Runnable, () -> Unit>()
+
     /** Written only on [executor]'s thread. */
     @Volatile
     private var refusedQueue = -1L
@@ -38,16 +42,37 @@ internal class SerialHandOff(
         utteranceId: String,
         handOff: (current: () -> Boolean) -> Int?,
     ) {
-        val submittedIn = queue.get()
-        val current = { submittedIn == queue.get() }
-        executor.execute {
-            if (!current() || submittedIn == refusedQueue) return@execute
-            val status = handOff(current) ?: return@execute
-            if (status != TextToSpeech.SUCCESS) {
-                refusedQueue = submittedIn
-                // Reported outside the gate: the callback takes the controller's lock.
-                onRefused?.invoke(utteranceId, status)
+        val task =
+            object : Runnable {
+                /** Claims the sentence if the queue still owns it. */
+                override fun run() {
+                    synchronized(waiting) { waiting.remove(this) }?.invoke()
+                }
             }
+        val submittedIn =
+            synchronized(waiting) {
+                val generation = queue.get()
+                waiting[task] = { handOffSentence(generation, utteranceId, handOff) }
+                generation
+            }
+        executor.execute(task)
+        if (executor is ThreadPoolExecutor && submittedIn != queue.get()) {
+            executor.remove(task)
+        }
+    }
+
+    /** Runs a live submission and reports a refusal outside the gate, since the callback takes the controller lock. */
+    private fun handOffSentence(
+        submittedIn: Long,
+        utteranceId: String,
+        handOff: (current: () -> Boolean) -> Int?,
+    ) {
+        val current = { submittedIn == queue.get() }
+        if (!current() || submittedIn == refusedQueue) return
+        val status = handOff(current)
+        if (status != null && status != TextToSpeech.SUCCESS && current()) {
+            refusedQueue = submittedIn
+            onRefused?.invoke(utteranceId, status)
         }
     }
 
@@ -56,7 +81,11 @@ internal class SerialHandOff(
      * speak call is in flight. It never waits for a language change itself.
      */
     fun stop(halt: () -> Unit) {
-        queue.incrementAndGet()
+        synchronized(waiting) {
+            queue.incrementAndGet()
+            if (executor is ThreadPoolExecutor) waiting.keys.forEach(executor::remove)
+            waiting.clear()
+        }
         gate.withLock {
             halt()
             voiceSettled.signalAll()

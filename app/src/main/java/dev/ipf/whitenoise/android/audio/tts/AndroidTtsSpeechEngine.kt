@@ -4,6 +4,10 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
@@ -36,6 +40,7 @@ internal class AndroidTtsSpeechEngine(
     private val onConnectionUncertain: () -> Unit = {},
     private val voiceCatalogue: TtsVoiceCatalogue? = null,
     handOff: Executor = newHandOffWorker(),
+    private val connectionHealth: TtsConnectionHealth = TtsConnectionHealth(),
 ) : TtsSpeechEngine {
     private val retired = AtomicBoolean()
 
@@ -64,6 +69,7 @@ internal class AndroidTtsSpeechEngine(
 
     /** Serializes language changes with each other. A stop and a hand-off's final step never wait for it. */
     private val languageChanges = ReentrantLock()
+    private val preparedLanguageChanges = Mutex()
 
     override var effectiveLocale: Locale? = null
         private set
@@ -88,6 +94,15 @@ internal class AndroidTtsSpeechEngine(
         isCurrent: () -> Boolean,
     ): Int = changeLanguage(locale, waitForSilence = true, isCurrent)
 
+    /** Waits for the preceding start without taking a thread, then applies this start on the I/O pool. */
+    override suspend fun prepareLanguage(
+        locale: Locale,
+        isCurrent: () -> Boolean,
+    ): Int =
+        preparedLanguageChanges.withLock {
+            withContext(Dispatchers.IO) { setLanguageWhenSilent(locale, isCurrent) }
+        }
+
     /** Runs one language change, serialized with others; see [setLanguage] and [setLanguageWhenSilent]. */
     private fun changeLanguage(
         locale: Locale,
@@ -101,7 +116,11 @@ internal class AndroidTtsSpeechEngine(
             try {
                 // No sentence starts from here, so playback falls silent. A stop silences it at once and wakes this.
                 if (waitForSilence) playback.awaitSilent(isCurrent)
-                if (isCurrent()) applyLanguage(locale).also { change = it }.status else TextToSpeech.ERROR
+                if (isCurrent()) {
+                    connectionHealth.languageChange.measure { applyLanguage(locale) }.also { change = it }.status
+                } else {
+                    TextToSpeech.ERROR
+                }
             } finally {
                 handOffs.endVoiceChange {
                     change?.let(::publish)
@@ -278,10 +297,11 @@ internal class AndroidTtsSpeechEngine(
                     if (languageRefused) {
                         false
                     } else if (enforceOfflineVoice || selectedVoice() != null) {
-                        voiceCatalogue.stillListsOffline(
+                        stillListsOffline(
                             applied = voice,
                             awaitPlaybackSilent = { playback.awaitSilent(current) },
-                            playbackVoice = ::currentFrameworkVoice,
+                            playbackVoice = { connectionHealth.voiceRead.measure(::currentFrameworkVoice) },
+                            readCatalogue = { connectionHealth.voiceRead.measure { voiceCatalogue?.read() } },
                         )
                     } else {
                         true
@@ -341,12 +361,13 @@ private fun Collection<Voice>.withKey(key: TtsVoiceKey?): Voice? =
  * [awaitPlaybackSilent] reports that connection silent, so no earlier sentence is audible while the read holds it. Null
  * when the queue was stopped during that wait.
  */
-private fun TtsVoiceCatalogue?.stillListsOffline(
+private fun stillListsOffline(
     applied: Voice?,
     awaitPlaybackSilent: () -> Boolean,
     playbackVoice: () -> Voice?,
+    readCatalogue: () -> TtsVoiceRead?,
 ): Boolean? =
-    when (val read = this?.read() ?: TtsVoiceRead.EngineUnverified) {
+    when (val read = readCatalogue() ?: TtsVoiceRead.EngineUnverified) {
         is TtsVoiceRead.Listed -> read.voices.confirms(applied)
         TtsVoiceRead.EngineUnverified ->
             if (awaitPlaybackSilent()) playbackVoice()?.isInstalledOffline() == true else null

@@ -14,6 +14,12 @@ internal interface TtsSpeechEngine {
         isCurrent: () -> Boolean,
     ): Int = if (isCurrent()) setLanguage(locale) else TextToSpeech.ERROR
 
+    /** Applies the language for a prepared start. Android suspends here while its platform call runs on I/O. */
+    suspend fun prepareLanguage(
+        locale: Locale,
+        isCurrent: () -> Boolean,
+    ): Int = setLanguageWhenSilent(locale, isCurrent)
+
     fun setSpeechRate(rate: Float)
 
     fun setCallbacks(

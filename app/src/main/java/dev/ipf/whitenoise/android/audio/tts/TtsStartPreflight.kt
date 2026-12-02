@@ -4,8 +4,13 @@ import android.speech.tts.TextToSpeech
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -17,7 +22,10 @@ internal class LanguagePreflight(
     val engine: TtsSpeechEngine,
     val focusMode: TtsAudioFocusMode,
     val generation: Long,
-)
+) {
+    /** Cancelled with this claim, including while waiting for an earlier language change. Guarded by the controller. */
+    var languageJob: Job? = null
+}
 
 /** A prepared start whose language preflight passed: [languageStatus] is what [engine] answered for the language. */
 internal class PreparationTicket(
@@ -76,14 +84,9 @@ internal class TtsStartPreflights(
         onUnsupported: () -> Unit,
         begin: (effective: Locale) -> Unit,
     ): PreparationTicket? {
-        val caller = currentCoroutineContext().job
         val languageStatus =
             try {
-                withContext(dispatcher) {
-                    preflight.engine.setLanguageWhenSilent(locale) {
-                        caller.isActive && generations.isCurrent(preflight.generation)
-                    }
-                }
+                applyLanguage(preflight, locale)
             } catch (cancelled: CancellationException) {
                 synchronized(lock) { abandon(preflight) }
                 throw cancelled
@@ -112,15 +115,41 @@ internal class TtsStartPreflights(
         }
     }
 
+    /** Cancels a superseded wait without cancelling its caller's whole start request. */
+    private suspend fun applyLanguage(
+        preflight: LanguagePreflight,
+        locale: Locale,
+    ): Int =
+        coroutineScope {
+            val change =
+                async(start = CoroutineStart.LAZY) {
+                    withContext(dispatcher) {
+                        preflight.engine.prepareLanguage(locale) {
+                            isActive && generations.isCurrent(preflight.generation)
+                        }
+                    }
+                }
+            synchronized(lock) {
+                if (holds(preflight)) preflight.languageJob = change else change.cancel()
+            }
+            try {
+                change.await()
+            } catch (_: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                TextToSpeech.ERROR
+            }
+        }
+
     /**
      * Cancels the pending claim, if any, after a stop, a silence, an engine change or another start. True when one was
      * pending; the caller then ends its placeholder session and gives back its focus.
      */
     fun cancel(): Boolean {
-        if (pending == null) return false
-        pending = null
+        val previous = pending ?: return false
         // Drops the claim's language change if it has not reached the engine yet.
         generations.advance()
+        pending = null
+        previous.languageJob?.cancel()
         return true
     }
 
@@ -129,8 +158,10 @@ internal class TtsStartPreflights(
      * placeholder or giving back its focus: a newer start is about to take both over.
      */
     fun supersede() {
-        pending = null
         generations.advance()
+        val previous = pending
+        pending = null
+        previous?.languageJob?.cancel()
     }
 
     /** Ends [preflight]'s claim, as when its caller can no longer show it, unless something else took over. */
@@ -140,6 +171,7 @@ internal class TtsStartPreflights(
     private fun abandon(preflight: LanguagePreflight) {
         if (!holds(preflight)) return
         pending = null
+        preflight.languageJob?.cancel()
         endStart()
     }
 

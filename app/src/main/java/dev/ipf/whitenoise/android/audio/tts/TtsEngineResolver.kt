@@ -50,6 +50,7 @@ data class TtsEngineHandle(
     private val shutdownOn: Executor = playbackShutdownExecutor,
 ) {
     private val catalogue = lazy { openVoiceCatalogue?.invoke() }
+    internal val connectionHealth = TtsConnectionHealth()
 
     /**
      * A second connection to this engine for per-sentence voice checks, opened on first use. Null when the playback

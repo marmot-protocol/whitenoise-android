@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -68,6 +69,9 @@ internal class CountingVoiceTextToSpeech(
         this.listener = listener
         return TextToSpeech.SUCCESS
     }
+
+    /** Accepts the resolver's media attributes without a bound speech service. */
+    override fun setAudioAttributes(audioAttributes: AudioAttributes?): Int = TextToSpeech.SUCCESS
 
     /** Counts each binder-backed voice read and the thread making it, holding the instance like Android does. */
     override fun getVoice(): Voice =
