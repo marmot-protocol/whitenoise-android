@@ -999,14 +999,7 @@ class ConversationController(
     // authoritative deadline.
     internal val readAnchoredAtSeconds = mutableMapOf<String, ULong>()
 
-    // The native read cursor and its timestamp when this visit opened, the
-    // only inputs to send-time deferral (#797). They never move during the
-    // visit: rows read now are protected by their read anchors, which are
-    // written only after markTimelineMessageRead succeeds, so a pending,
-    // failed or cancelled read never ends deferral. Accepted costs: a row
-    // read this visit whose anchor was trimmed with the window stays visible
-    // when it loads again until it is viewed again, and a read on another
-    // device does not end deferral here until the chat is reopened.
+    // The read cursor when this visit opened, fixed for the visit (#797), see localExpiryRow.
     internal val visitStartReadMessageId: String? = initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
     internal val visitStartReadTimelineAt: ULong? = initialChatListRow?.lastReadTimelineAt
 

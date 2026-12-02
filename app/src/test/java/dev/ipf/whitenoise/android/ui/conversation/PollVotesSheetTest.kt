@@ -521,9 +521,12 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.countTagged(POLL_VOTES_SHEET_TAG) == 0 }
     }
 
-    /** The expiry order prefers an optimistic row by raw id before display ordering, deferring a newer poll. */
+    /**
+     * A poll read during this visit keeps its engine deadline when an optimistic copy later moves the read message
+     * ahead of it. Raw-id precedence against the opening read cursor is owned by DisappearingExpiryOrderControllerTest.
+     */
     @Test
-    fun expiryOrderPrefersOptimisticCopyOfAnchor() {
+    fun readPollKeepsItsDeadlineWhenAnOptimisticCopyReordersTheReadMessage() {
         val poll = checkNotNull(applyExpiringPage(seconds = 300, direction = "received").projected)
         val anchorId = "aa".repeat(32)
         val anchor =
@@ -550,8 +553,11 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
             )
         pollState.optimisticMessages("personal", pollController.group.groupIdHex)[shadow.id] = shadow
 
-        // With the shadow replacing the projected anchor before ordering, it precedes the poll and defers expiry.
-        assertEquals(RetainedRowWatch.Waiting(60_000L, null), pollController.watchRetainedRow(poll.messageIdHex, null))
+        // The shadow now precedes the poll, but the poll's read this visit is anchored, so reordering cannot unread it.
+        assertEquals(
+            RetainedRowWatch.Waiting(60_000L, (pollClockMillis / 1_000L + 300L) * 1_000L),
+            pollController.watchRetainedRow(poll.messageIdHex, null),
+        )
     }
 
     /** A received poll's deadline is deferred until read, and closes the sheet once the read anchor settles. */

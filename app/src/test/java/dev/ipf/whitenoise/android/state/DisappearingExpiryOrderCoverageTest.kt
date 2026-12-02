@@ -88,7 +88,8 @@ class DisappearingExpiryOrderCoverageTest {
 
     /**
      * Send-time deferral reads only the read cursor and timestamp captured when the visit opened, never the optimistic
-     * `lastReadMessageId` or a cursor moved by a read in flight, so only post-success read anchors end deferral.
+     * `lastReadMessageId` or a cursor moved by a read in flight, so only post-success read anchors end deferral, and an
+     * anchored row is no longer deferred even when it has no pinned retention duration to anchor.
      */
     @Test
     fun deferralReadsOnlyTheVisitStartReadCursor() {
@@ -100,6 +101,10 @@ class DisappearingExpiryOrderCoverageTest {
             "localExpiryRow must defer send-time expiry from the visit-start cursor and timestamp",
             "lastReadMessageId = visitStartReadMessageId" in localExpiryRow &&
                 "lastReadTimelineAt = visitStartReadTimelineAt" in localExpiryRow,
+        )
+        assertTrue(
+            "localExpiryRow must end send-time deferral for a row whose read this visit anchored",
+            "readAnchor == null &&" in localExpiryRow,
         )
         listOf("visitStartReadMessageId", "visitStartReadTimelineAt").forEach { name ->
             assertTrue(
