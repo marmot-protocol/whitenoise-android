@@ -60,6 +60,16 @@ class LinkedDevicePromptsTest {
         assertEquals(LinkedDeviceChatNotice.MissingOlderChats(3u), notice)
     }
 
+    /** Zero closed chats leaves an empty list alone and otherwise keeps the general explanation. */
+    @Test
+    fun zeroClosedChatsDoesNotAddACountToTheNotice() {
+        val done = LinkChatProgressFfi("this", true, 12u, 0u, closed = 0u)
+        val linked = snapshot(NewDeviceLinkStateFfi.Linked, done)
+        assertNull(linkedDeviceChatNotice(linked, hasChats = false, awaiting = false, postLinkDismissed = false))
+        val notice = linkedDeviceChatNotice(linked, hasChats = true, awaiting = false, postLinkDismissed = false)
+        assertEquals(LinkedDeviceChatNotice.MissingOlderChats(null), notice)
+    }
+
     /** Another device's report says nothing about which chats stayed behind when this device was linked. */
     @Test
     fun missingChatsNoticeIgnoresOtherDevicesWhenOwnInventoryIsMissing() {
