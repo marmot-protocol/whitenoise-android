@@ -82,6 +82,26 @@ class PollScreenshotTest {
         composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_selected_amoled.png")
     }
 
+    /** A voter can read the withdrawal action on a narrow dark card at double font scale in RTL. */
+    @Test
+    fun withdrawVoteDarkRtlLargeFont() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, 2f),
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                ) {
+                    Surface(Modifier.width(320.dp).testTag("poll-card")) {
+                        PollVotingCard(poll(), "account" to "received-poll", canVote = true, submitVote = { _, _ -> })
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Withdraw vote").assertIsDisplayed()
+        composeRule.onNodeWithTag("poll-card").captureRoboImage("src/test/snapshots/poll_card_withdraw_dark_rtl.png")
+    }
+
     /** Slow publication explains why the option controls are temporarily disabled. */
     @Test fun pendingPollAmoled() {
         composeRule.setContent {

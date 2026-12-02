@@ -54,6 +54,7 @@
     <string name="poll_duration_1_week">1 周</string>
     <string name="poll_ends_at">%1$s 结束</string>
     <string name="poll_view_votes">查看投票</string>
+    <string name="poll_withdraw_vote">撤回投票</string>
     <string name="poll_votes_title">投票</string>
     <string name="poll_votes_not_anonymous">投票并非匿名。群组中的所有成员都能看到谁选择了哪个选项。</string>
     <string name="poll_votes_empty">暂无投票。</string>

@@ -76,14 +76,14 @@ internal suspend fun ConversationController.createPoll(
     }
 }
 
-/** Replace the account's selection; surface native failures while preserving cancellation. */
+/** Replace or withdraw the account’s selection and preserve native failure and cancellation handling. */
 @Suppress("TooGenericExceptionCaught")
-internal suspend fun ConversationController.castPollVote(
+internal suspend fun ConversationController.submitPollSelection(
     pollEventId: String,
     optionIds: List<String>,
 ): SendAcceptDispositionFfi? {
     val account = boundAccountRef ?: return null
-    val canVote = canSendMessages && pollEventId.isNotBlank() && optionIds.isNotEmpty()
+    val canVote = canSendMessages && pollEventId.isNotBlank()
     return if (!canVote) {
         null
     } else {
@@ -93,7 +93,11 @@ internal suspend fun ConversationController.castPollVote(
                 appState.withGroupCommitLock(account, group.groupIdHex) {
                     check(canSendMessages)
                     appState.marmotIo {
-                        castPollVote(account, group.groupIdHex, pollEventId, optionIds)
+                        if (optionIds.isEmpty()) {
+                            withdrawPollVote(account, group.groupIdHex, pollEventId)
+                        } else {
+                            castPollVote(account, group.groupIdHex, pollEventId, optionIds)
+                        }
                     }
                 }
             Log.i(

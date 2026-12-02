@@ -57,6 +57,7 @@
     <string name="poll_duration_1_week">1 viikko</string>
     <string name="poll_ends_at">Sulkeutuu %1$s</string>
     <string name="poll_view_votes">Näytä äänet</string>
+    <string name="poll_withdraw_vote">Peru ääni</string>
     <string name="poll_votes_title">Äänet</string>
     <string name="poll_votes_not_anonymous">Kyselyt eivät ole nimettömiä. Jokainen ryhmän jäsen näkee, kuka valitsi minkäkin vaihtoehdon.</string>
     <string name="poll_votes_empty">Ei vielä ääniä.</string>

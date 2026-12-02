@@ -59,6 +59,7 @@
     <string name="poll_duration_1_week">1 settimana</string>
     <string name="poll_ends_at">Termina il %1$s</string>
     <string name="poll_view_votes">Vedi i voti</string>
+    <string name="poll_withdraw_vote">Ritira il voto</string>
     <string name="poll_votes_title">Voti</string>
     <string name="poll_votes_not_anonymous">I sondaggi non sono anonimi. Tutti i membri del gruppo vedono chi ha scelto ogni opzione.</string>
     <string name="poll_votes_empty">Ancora nessun voto.</string>

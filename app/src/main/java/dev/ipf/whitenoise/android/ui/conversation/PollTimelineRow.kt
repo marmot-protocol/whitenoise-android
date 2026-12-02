@@ -136,6 +136,22 @@ internal fun PollVotingCard(
     }
     val displayedPoll = pendingSelection?.let { optimisticPollProjection(poll, it) } ?: poll
     val effectiveCanVote = canVote && open
+    /** One action owns the pending projection until its native completion or a newer submission. */
+    fun submitSelection(replacement: List<String>) {
+        if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return
+        val submissionGeneration = ++voteGeneration
+        voting = true
+        status = PollVoteStatus.SUBMITTING
+        pendingSelection = replacement
+        submitVote(replacement) { outcome ->
+            if (submissionGeneration == voteGeneration) {
+                status = if (pendingSelection == null) PollVoteStatus.IDLE else outcome.voteStatus()
+                if (outcome == null) pendingSelection = null
+                voting = false
+            }
+        }
+    }
+
     PollCard(
         poll = displayedPoll,
         canVote = effectiveCanVote && !voting,
@@ -143,21 +159,8 @@ internal fun PollVotingCard(
         status = if (voting && effectiveCanVote) PollVoteStatus.SUBMITTING else status,
         footer = footer,
         onViewVotes = onViewVotes,
-        onVote = vote@{ optionId ->
-            if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return@vote
-            val replacement = replacementPollSelection(displayedPoll, optionId) ?: return@vote
-            val submissionGeneration = ++voteGeneration
-            voting = true
-            status = PollVoteStatus.SUBMITTING
-            pendingSelection = replacement
-            submitVote(replacement) { outcome ->
-                if (submissionGeneration == voteGeneration) {
-                    status = if (pendingSelection == null) PollVoteStatus.IDLE else outcome.voteStatus()
-                    if (outcome == null) pendingSelection = null
-                    voting = false
-                }
-            }
-        },
+        onVote = { optionId -> replacementPollSelection(displayedPoll, optionId)?.let(::submitSelection) },
+        onWithdraw = { submitSelection(emptyList()) },
     )
 }
 
@@ -197,6 +200,7 @@ internal fun PollCard(
     status: PollVoteStatus = PollVoteStatus.IDLE,
     footer: (@Composable () -> Unit)? = null,
     onViewVotes: (() -> Unit)? = null,
+    onWithdraw: (() -> Unit)? = null,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val display = currentDateTimeDisplay()
@@ -239,6 +243,11 @@ internal fun PollCard(
                 Text(stringResource(R.string.poll_ends_at, deadline), style = MaterialTheme.typography.labelSmall)
             }
             PollVoteStatusLabel(status)
+            if (open && onWithdraw != null && poll.localSelection.isNotEmpty()) {
+                TextButton(onClick = onWithdraw, enabled = canVote) {
+                    Text(stringResource(R.string.poll_withdraw_vote))
+                }
+            }
             if (!open) Text(stringResource(R.string.poll_closed), style = MaterialTheme.typography.labelMedium)
             footer?.let { content ->
                 Box(Modifier.align(Alignment.End)) { content() }

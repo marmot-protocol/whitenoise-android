@@ -208,6 +208,50 @@ class PollVotingInteractionTest {
         assertEquals(emptyList<List<String>>(), submissions)
     }
 
+    /** Withdrawal previews the cleared tally, restores it on failure, and disappears after close. */
+    @Test
+    fun withdrawalUpdatesTheCardAndAnExplicitRetryCanSucceed() {
+        val selected =
+            poll().copy(
+                localSelection = listOf("native-a"),
+                participants = 1uL,
+                options =
+                    listOf(PollOptionResultFfi("native-a", "Soup", 1uL), PollOptionResultFfi("native-b", "Salad", 0uL)),
+            )
+        val projection = mutableStateOf(selected)
+        val submissions = mutableListOf<List<String>>()
+        var complete: ((SendAcceptDispositionFfi?) -> Unit)? = null
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                PollVotingCard(
+                    projection.value,
+                    "account" to "received-poll",
+                    canVote = true,
+                    submitVote = { ids, done ->
+                        submissions += ids
+                        complete = done
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Withdraw vote").performClick()
+        composeRule.onNodeWithText("Soup", substring = true).assertIsNotSelected()
+        composeRule.onNodeWithText("0 participants").assertExists()
+        composeRule.runOnIdle { checkNotNull(complete)(null) }
+        composeRule.onNodeWithText("Soup", substring = true).assertIsSelected()
+        composeRule.onNodeWithText("Couldn't submit vote").assertExists()
+        composeRule.onNodeWithText("Withdraw vote").performClick()
+        composeRule.runOnIdle {
+            projection.value = poll()
+            checkNotNull(complete)(SendAcceptDispositionFfi.PUBLISHED)
+        }
+        composeRule.onNodeWithText("Withdraw vote").assertDoesNotExist()
+        composeRule.runOnIdle { projection.value = selected.copy(open = false) }
+        composeRule.onNodeWithText("Withdraw vote").assertDoesNotExist()
+        assertEquals(listOf(emptyList<String>(), emptyList()), submissions)
+    }
+
     private fun poll() =
         PollProjectionFfi(
             question = "Lunch?",
