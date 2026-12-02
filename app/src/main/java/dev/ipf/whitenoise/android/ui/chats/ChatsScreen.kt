@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,8 +198,9 @@ internal fun ChatsScreen(
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val newChatFlowOriginHeadState =
         rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
-    var actionSheetChatId by
+    val actionSheetChatIdState =
         remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
+    var actionSheetChatId by actionSheetChatIdState
     val actionMenuOwner =
         remember(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId) { ChatContextMenuOwner() }
     DisposableEffect(actionMenuOwner) {
@@ -648,23 +648,7 @@ internal fun ChatsScreen(
     val folderArrival =
         rememberChatFolderArrival(appState.activeAccountRef to appState.runtimeGeneration, selectedFolderId)
     val userGestureGeneration = rememberChatListUserGestureGeneration(chatListState)
-    LaunchedEffect(chatListState, actionSheetChatId, actionMenuOwner.token, actionMenuOwner.pointerHeld) {
-        val anchorId = actionSheetChatId ?: return@LaunchedEffect
-        val opening = actionMenuOwner.token
-        // Lazy reuse can retain a composed anchor after it leaves the viewport.
-        snapshotFlow {
-            chatListState.layoutInfo.visibleItemsInfo.any { visible ->
-                visible.key == anchorId &&
-                    visible.offset + visible.size > chatListState.layoutInfo.viewportStartOffset &&
-                    visible.offset < chatListState.layoutInfo.viewportEndOffset
-            }
-        }.collect { anchorVisible ->
-            if (!anchorVisible && !actionMenuOwner.pointerHeld && actionMenuOwner.isCurrent(opening)) {
-                actionSheetChatId = null
-                actionMenuOwner.dismiss(opening)
-            }
-        }
-    }
+    actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
     var programmaticViewportGeneration by programmaticViewportGenerationState
     val viewportGeneration = userGestureGeneration + programmaticViewportGeneration
