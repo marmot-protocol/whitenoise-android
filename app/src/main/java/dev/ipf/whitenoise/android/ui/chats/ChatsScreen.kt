@@ -1024,7 +1024,7 @@ internal fun ChatsScreen(
             scrollCorrectionInProgress = headScrollCorrectionInProgress,
             resumeBaseline = resumeBaseline,
         )
-    SideEffect { pinFollow.currentScope = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
+    SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
     val unpinnedVisibleIds =
         remember(visibleItems) {
             visibleItems.filterNot { it.pinned() }.mapTo(mutableSetOf()) { chatPinFollowId(it.id) }

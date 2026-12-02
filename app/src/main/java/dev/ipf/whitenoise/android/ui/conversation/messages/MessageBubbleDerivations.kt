@@ -126,7 +126,7 @@ internal fun rememberMessageBubbleForwardEligibility(
             invalidated = invalidated,
             persistedFailure = persistedFailure,
             attachments = attachments,
-            controller = controller,
+            cachedAttachmentIndices = cachedSources,
             nowSeconds = (System.currentTimeMillis() / 1000L).toULong(),
         )
     }
@@ -164,14 +164,14 @@ private fun rememberCachedForwardSources(
  * to the projector with its cached attachments.
  */
 @Suppress("LongParameterList") // Each input is supplied by the calling bubble's remember block.
-internal fun messageBubbleForwardEligibility(
+private fun messageBubbleForwardEligibility(
     item: TimelineMessage,
     editState: EditState?,
     deleted: Boolean,
     invalidated: Boolean,
     persistedFailure: Boolean,
     attachments: MessageAttachmentSet,
-    controller: ConversationController,
+    cachedAttachmentIndices: Set<Int>,
     nowSeconds: ULong,
 ): ForwardEligibility {
     val record = item.record
@@ -199,12 +199,7 @@ internal fun messageBubbleForwardEligibility(
                 message = record,
                 mediaReferences = attachments.references,
                 editedText = editState?.latestText?.takeIf { record.kind == CHAT_MESSAGE_KIND },
-                cachedAttachmentIndices =
-                    attachments.accepted
-                        .map { it.index }
-                        .filterTo(mutableSetOf()) { attachmentIndex ->
-                            controller.hasCachedAttachment(record.messageIdHex, attachmentIndex)
-                        },
+                cachedAttachmentIndices = cachedAttachmentIndices,
                 nowSeconds = nowSeconds,
             )
     }

@@ -181,7 +181,7 @@ internal class ChatListActions(
                 pendingHeadDemotion = null
             }
             // Captured at the gesture: a pin that commits after a folder/query/account change follows nothing.
-            val followScope = pinFollow.currentScope?.invoke().takeIf { nextPinned }
+            val followScope = pinFollow.currentScope.takeIf { nextPinned }
             clearSelection()
             appState.launchMutation {
                 val current = if (resolvedOwner != null) item else controller.resolveChatListActionItem(item.id, owner)

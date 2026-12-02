@@ -46,8 +46,11 @@ internal data class ChatPinFollowScope(
 internal class ChatPinFollowOwner {
     private var nextRequestId = 0L
 
-    /** Reads the committed dataset and live drag generation when a pin starts. */
-    var currentScope: (() -> ChatPinFollowScope)? = null
+    /** Reader for the last committed dataset and the current drag generation. */
+    var scopeSource: (() -> ChatPinFollowScope)? = null
+
+    /** The scope a single or batch pin captures when the user invokes it. */
+    val currentScope: ChatPinFollowScope? get() = scopeSource?.invoke()
 
     /** The one follow still waiting for its projection, or null. */
     var request by mutableStateOf<ChatPinFollowRequest?>(null)
