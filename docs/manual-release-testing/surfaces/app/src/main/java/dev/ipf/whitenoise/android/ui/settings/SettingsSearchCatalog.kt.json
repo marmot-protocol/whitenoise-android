@@ -599,9 +599,9 @@
         ]
       },
       {
-        "surface": "setting:settings_developer_tools",
+        "surface": "setting:developer_tools",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
-        "anchor": "R.string.settings_developer_tools",
+        "anchor": "R.string.developer_tools",
         "test_ids": [
           "SET-042",
           "SET-043",

@@ -388,7 +388,7 @@ internal fun HelpSupportScreen(
                     row("developer_tools") { context ->
                         SettingsLink(
                             context = context,
-                            title = stringResource(R.string.settings_developer_tools),
+                            title = stringResource(R.string.developer_tools),
                             routeKey = SettingsDetail.Developer,
                             explanation = stringResource(R.string.explanation_organize_hub_developer),
                             onClick = { onOpenDetail(SettingsDetail.Developer) },

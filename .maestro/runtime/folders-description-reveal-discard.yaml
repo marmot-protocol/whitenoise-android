@@ -12,6 +12,6 @@ name: folders-description-reveal-discard
     enabled: false
 - back
 - assertVisible: Discard changes[?]
-- tapOn: Discard Changes
+- tapOn: Discard changes
 - assertVisible:
     id: chat-folders-content

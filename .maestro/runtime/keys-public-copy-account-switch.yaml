@@ -10,10 +10,10 @@ name: keys-public-copy-account-switch
 - assertVisible: Settings
 - tapOn: Back
 - assertVisible: Maestro group
-- tapOn: Switch Profile, Maestro Alice
-- assertVisible: Switch Profile
+- tapOn: Switch profile, Maestro Alice
+- assertVisible: Switch profile
 - tapOn: Maestro Bob
-- assertVisible: Switch Profile, Maestro Bob
+- assertVisible: Switch profile, Maestro Bob
 - runFlow: ../fixtures/open-fixture-profile-keys.yaml
 - runFlow: ../fixtures/copy-fixture-public-key.yaml
 - tapOn: Back
@@ -23,8 +23,8 @@ name: keys-public-copy-account-switch
 - assertVisible: Settings
 - tapOn: Back
 - assertVisible: Maestro group
-- tapOn: Switch Profile, Maestro Bob
-- assertVisible: Switch Profile
+- tapOn: Switch profile, Maestro Bob
+- assertVisible: Switch profile
 - tapOn: Maestro Alice
-- assertVisible: Switch Profile, Maestro Alice
+- assertVisible: Switch profile, Maestro Alice
 - assertVisible: Maestro group

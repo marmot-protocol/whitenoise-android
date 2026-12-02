@@ -77,7 +77,7 @@ class NewMessagePresentationTest {
         composeRule.onNodeWithText(context.getString(R.string.new_message_connect_qr)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.new_message_invite_friend)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.show_my_qr_code)).assertDoesNotExist()
-        composeRule.onNodeWithText("New Message").assertExists()
+        composeRule.onNodeWithText("New message").assertExists()
         assertEquals(listOf("group", "scan", "invite"), calls)
     }
 

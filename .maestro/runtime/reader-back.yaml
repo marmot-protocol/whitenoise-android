@@ -6,9 +6,9 @@ name: reader-back
 - tapOn: "Maestro group"
 - scrollUntilVisible:
     element:
-      text: "Read More"
+      text: "Read more"
     direction: UP
-- tapOn: "Read More"
+- tapOn: "Read more"
 - assertVisible:
     id: "composer-pill-surface"
 - scrollUntilVisible:
@@ -22,6 +22,6 @@ name: reader-back
 - tapOn: "Show less"
 - scrollUntilVisible:
     element:
-      text: "Read More"
+      text: "Read more"
     direction: DOWN
-- assertVisible: "Read More"
+- assertVisible: "Read more"

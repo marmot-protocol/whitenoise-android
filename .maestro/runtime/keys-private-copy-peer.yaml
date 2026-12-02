@@ -9,9 +9,9 @@ name: keys-private-copy-peer
 - assertVisible: Settings
 - tapOn: Back
 - assertVisible: Maestro group
-- tapOn: Switch Profile, Maestro Alice
-- assertVisible: Switch Profile
+- tapOn: Switch profile, Maestro Alice
+- assertVisible: Switch profile
 - tapOn: Maestro Bob
-- assertVisible: Switch Profile, Maestro Bob
+- assertVisible: Switch profile, Maestro Bob
 - runFlow: ../fixtures/open-fixture-profile-keys.yaml
 - runFlow: ../fixtures/copy-hidden-fixture-private-key.yaml

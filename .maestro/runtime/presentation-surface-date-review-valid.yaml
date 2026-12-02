@@ -3,7 +3,7 @@ name: presentation-surface-date-review-valid
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Custom Range
+    text: Custom range
 - assertVisible:
     text: OK
     enabled: true

@@ -9,7 +9,7 @@ name: navigation-account-empty
 - tapOn:
     id: "settings.switch_profile"
 - tapOn: "Maestro Carol"
-- assertVisible: "^(Open settings|Switch Profile), Maestro Carol$"
+- assertVisible: "^(Open settings|Switch profile), Maestro Carol$"
 - assertVisible: "Start your first conversation"
 - assertVisible: "Invite a friend"
 - assertNotVisible: "Maestro group"
@@ -18,5 +18,5 @@ name: navigation-account-empty
 - tapOn:
     id: "settings.switch_profile"
 - tapOn: "Maestro Alice"
-- assertVisible: "^(Open settings|Switch Profile), Maestro Alice$"
+- assertVisible: "^(Open settings|Switch profile), Maestro Alice$"
 - assertVisible: "Maestro group"

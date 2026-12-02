@@ -13,12 +13,12 @@ name: profiles-shared-groups
       text: "Maestro Bob"
     direction: DOWN
 - tapOn: "Maestro Bob"
-- assertVisible: "User Profile"
+- assertVisible: "User profile"
 - scrollUntilVisible:
     element:
-      text: "Groups in Common"
+      text: "Groups in common"
     direction: DOWN
-- tapOn: "Groups in Common"
+- tapOn: "Groups in common"
 - assertVisible:
     id: groups_in_common.list
 - assertVisible: "Maestro group"
@@ -44,4 +44,4 @@ name: profiles-shared-groups
     id: groups_in_common.list
 - assertVisible: "Maestro group"
 - back
-- assertVisible: "User Profile"
+- assertVisible: "User profile"

@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
-/** Actual secure window and native import boundary behind the prototype Add Profile navigation. */
+/** Actual secure window and native import boundary behind the prototype Add profile navigation. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileNativeEntryTest {

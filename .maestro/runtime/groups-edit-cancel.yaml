@@ -10,9 +10,9 @@ name: groups-edit-cancel
     id: "chat_info.list"
 - scrollUntilVisible:
     element:
-      text: "Edit Group"
+      text: "Edit group"
     direction: DOWN
-- tapOn: "Edit Group"
+- tapOn: "Edit group"
 - assertVisible:
     id: "group_edit.photoAction"
 - back

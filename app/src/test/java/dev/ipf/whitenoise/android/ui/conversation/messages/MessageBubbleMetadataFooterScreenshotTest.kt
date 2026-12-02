@@ -214,14 +214,14 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         assertTrue("footer $footer must not intersect rendered text lines $lines", lines.none { it.overlaps(footer) })
     }
 
-    /** The production collapse branch must place warning/time after its real Read More control. */
+    /** The production collapse branch must place warning/time after its real Read more control. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h2200dp-mdpi")
     fun collapsedProjectedUnconfirmedMessageKeepsMetadataAfterReadMore() {
         val body = (1..70).joinToString("\n") { "Message line $it" }
         val item = textMessage(60, body, status = MessageStatus.Pending, unconfirmed = true)
         render(listOf(item), dark = true, amoled = true)
-        val readMore = composeRule.onNodeWithText("Read More", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val readMore = composeRule.onNodeWithText("Read more", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val warning =
             composeRule.onNodeWithText("Delivery not confirmed", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val time = composeRule.onNodeWithText("01:01", useUnmergedTree = true).getUnclippedBoundsInRoot()

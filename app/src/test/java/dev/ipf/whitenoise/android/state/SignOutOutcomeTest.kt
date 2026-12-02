@@ -109,7 +109,7 @@ class SignOutOutcomeTest {
 class ShouldResetNavOnAccountChangeTest {
     @Test
     fun resetsWhenSwitchingBetweenTwoDistinctAccounts() {
-        // #547: Sign Out & Wipe of the active account while another remains
+        // #547: Sign out & wipe of the active account while another remains
         // (and the manual #316 switcher) keeps AppPhase.Ready and switches the
         // active ref. The shell stays mounted, so its deep nav (Identity & Keys
         // for the now-deleted account) must be popped to the chat-list root.
@@ -225,7 +225,7 @@ class OtherAccountAvatarsTest {
 
     @Test
     fun presentsNothingWhileTheActiveAccountIsNull() {
-        // #809 regression: Sign Out & Wipe of active C transiently nulls the
+        // #809 regression: Sign out & wipe of active C transiently nulls the
         // active account (#610) while the pre-wipe `accounts` snapshot still
         // lists C (and, on a device where a prior wipe's entry lingers, B).
         // With a null active label the row must stay empty so no frame flashes
@@ -245,7 +245,7 @@ class OtherAccountAvatarsTest {
 class NextNavAccountRefTest {
     @Test
     fun keepsLastRealRefAcrossWipeTeardownNull() {
-        // #807 regression: Sign Out & Wipe drains the wiped account's streams
+        // #807 regression: Sign out & wipe drains the wiped account's streams
         // first, transiently nulling activeAccountRef (#610) before it lands on
         // the next account. The shell's previous-ref tracker must retain the
         // last real account across that null so the eventual settle onto the

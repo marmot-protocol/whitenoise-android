@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 class NewMessageOwnershipTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** The account-owned discovery row opens setup once search is cleared and returns to New Message on Back. */
+    /** The account-owned discovery row opens setup once search is cleared and returns to New message on Back. */
     @Test fun agentSettingsReturnsToNewMessageAfterClearingSearch() {
         val state = state()
         var closes = 0

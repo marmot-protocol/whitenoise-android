@@ -1,6 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",
-  "legacy_sha256": "d7612fd6007b91b023cc53c78a000415744f79ace8bf0f37b0634ebd98a9c4f4",
+  "legacy_sha256": "5ab186629feb3ab17c5a11912900e7bd17c9970383df32d6b53474fa6e4ec70e",
   "categories": {
     "composable_surfaces": [
       {

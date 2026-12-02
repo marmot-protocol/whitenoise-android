@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.settings.DiagnosticRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** A developer-only fact panel: the section label over free-form diagnostic rows on the group surface. */
@@ -57,7 +58,10 @@ internal fun DangerLeading(
     inProgress: Boolean,
 ) {
     if (inProgress) {
-        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        CircularProgressIndicator(
+            modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+            strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
+        )
     } else {
         SettingsLeadingIcon(icon)
     }

@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
-/** Read Aloud's speech preferences: the media-mix switch and the voice picker's availability semantics. */
+/** Read aloud's speech preferences: the media-mix switch and the voice picker's availability semantics. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en")
@@ -246,7 +246,7 @@ class TtsVoiceMediaSettingsComposeTest {
             .assertIsDisplayed()
     }
 
-    /** Read Aloud asks for an engine only when engines are installed and none resolves. */
+    /** Read aloud asks for an engine only when engines are installed and none resolves. */
     @Test
     fun engineChoiceIsNeededOnlyWhenNoneResolves() {
         val choice =

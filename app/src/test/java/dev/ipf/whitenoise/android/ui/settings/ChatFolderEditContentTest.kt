@@ -127,7 +127,7 @@ class ChatFolderEditContentTest {
         }
     }
 
-    /** Included Chats shows its count and opens the chat picker. */
+    /** Included chats shows its count and opens the chat picker. */
     @Test
     fun manualChatsRowOpensPicker() {
         var opened = false

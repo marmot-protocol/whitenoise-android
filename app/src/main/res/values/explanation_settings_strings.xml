@@ -10,7 +10,7 @@
     <string name="explanation_account_keys_sign_out">Signs out of this profile on this device. Groups, history and drafts stay, and you can sign back in from the account picker.</string>
     <string name="explanation_account_keys_wipe">Permanently removes this account from this device, including messages, group encryption data and the stored key. You can sign in again with the same key, but past groups are gone.</string>
     <string name="explanation_account_keys_signout_invitation_keys">When on, your published invitation keys are removed from relays as you sign out, so nobody can invite you to new groups while you are signed out.</string>
-    <string name="explanation_settings_profile_row">Opens Share &amp; Connect for this profile. Tap the short key to copy the full public key instead.</string>
+    <string name="explanation_settings_profile_row">Opens Share &amp; connect for this profile. Tap the short key to copy the full public key instead.</string>
     <string name="explanation_settings_profile_picture">Opens the options for this profile picture.</string>
     <string name="explanation_settings_relays">Opens the relays this profile uses. A relay is a server that stores and passes along encrypted messages and public events such as your profile. Here you choose which relays you post to and receive invitations from, and add or remove them. A relay can see public events, but not what your encrypted messages say.</string>
     <string name="explanation_relays_role_profile">Turns this relay on or off in Where I post, the list of relays that carry your profile and connection info so other people can find you. Your profile is public, so any relay that stores it can read it. At least one relay has to stay in the list.</string>

@@ -2,7 +2,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: presentation-selection-photo-photos
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
-- assertVisible: Choose from Photos
-- tapOn: Choose from Photos
+- assertVisible: Choose from photos
+- tapOn: Choose from photos
 - assertVisible:
     id: presentation.complete

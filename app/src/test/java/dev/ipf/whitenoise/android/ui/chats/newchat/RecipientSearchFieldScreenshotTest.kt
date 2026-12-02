@@ -151,7 +151,7 @@ class RecipientSearchFieldScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    /** Matches the same production spacing used by New Message, New Group, and Add Members. */
+    /** Matches the same production spacing used by New message, New group, and Add members. */
     private fun Modifier.paddingForRecipientSearchFixture(): Modifier =
         padding(
             horizontal = Dimens.spaceLg,

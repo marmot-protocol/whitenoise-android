@@ -871,7 +871,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         for path in paths:
             text = path.read_text()
             self.assertNotIn('id: qr_scanner.screen', text)
-            self.assertTrue('^Scan QR Code$' in text or
+            self.assertTrue('^Scan QR code$' in text or
                             'runFlow: ../fixtures/runtime-qr-denied-ready.yaml' in text)
             for command in list(yaml.safe_load_all(text))[1]:
                 selector = command.get('assertVisible') if isinstance(command, dict) else None
@@ -882,7 +882,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     self.assertIs(selector['enabled'], True)
             if path.parent.name == 'runtime':
                 commands = expanded_flow_commands(path)
-                self.assertNotIn({'assertNotVisible': {'text': '^Scan QR Code$'}}, commands)
+                self.assertNotIn({'assertNotVisible': {'text': '^Scan QR code$'}}, commands)
                 for control in ('qr_scanner.recovery', 'qr_scanner.close'):
                     self.assertIn({'assertNotVisible': {'id': control}}, commands)
                 self.assertEqual(runtime.CASES[path.stem]['postcondition'], 'camera-denied')
@@ -1030,7 +1030,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         parent = {'assertVisible': 'Maestro group'}
         absent = {'assertNotVisible': {'id': 'new_message.screen'}}
         opened = {'assertVisible': {'id': 'new_message.screen'}}
-        cycle = [{'tapOn': 'New Message'}, opened, 'back', absent, parent]
+        cycle = [{'tapOn': 'New message'}, opened, 'back', absent, parent]
         self.assertEqual(commands, [
             {'runFlow': '../fixtures/runtime-ready.yaml'}, parent, absent,
             *cycle, *cycle,
@@ -1352,7 +1352,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
                 tap = command.get('tapOn')
                 text = tap.get('text') if isinstance(tap, dict) else tap
                 self.assertNotEqual(text, 'Wipe', flow)
-                if text == 'Sign Out':
+                if text == 'Sign out':
                     self.assertEqual(flow.name, 'show-signout-sheet.yaml')
                     self.assertEqual(commands[0], {'assertVisible': 'Settings'})
                 subflow = command.get('runFlow')
@@ -1377,7 +1377,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         for name, case in backups.items():
             flow = (runtime.ROOT / '.maestro/runtime' / (name + '.yaml')).read_text()
             with self.subTest(case=name):
-                self.assertNotIn('- assertVisible: "Encrypted Private Key"\n- hideKeyboard', flow)
+                self.assertNotIn('- assertVisible: "Encrypted private key"\n- hideKeyboard', flow)
                 self.assertNotRegex(flow, r'(?m)^    text: "(?:View backup|Export)"\n    enabled:')
                 self.assertNotIn('containsChild:', flow)
                 for tag in ('view_backup', 'export_file'):
@@ -1944,7 +1944,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         for name in names:
             text = (root / 'runtime' / f'{name}.yaml').read_text()
             commands = expanded_flow_commands(root / 'runtime' / f'{name}.yaml')
-            self.assertIn({'tapOn': 'Profile Keys'}, commands)
+            self.assertIn({'tapOn': 'Profile keys'}, commands)
             self.assertIn({'assertVisible': 'Private key hidden'}, commands)
             self.assertIn('runFlow: ../fixtures/copy-fixture-public-key.yaml', text)
             self.assertIn('ACC-010', runtime.CASES[name]['manual_ids'])
@@ -2061,7 +2061,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertIn('- assertVisible: Private key revealed.*', reveal)
         self.assertIn('- assertVisible: Hide private key', reveal)
         copy = (root / 'fixtures/copy-hidden-fixture-private-key.yaml').read_text()
-        self.assertIn('- tapOn: Copy Private Key\n- runFlow: enter-device-pin.yaml', copy)
+        self.assertIn('- tapOn: Copy private key\n- runFlow: enter-device-pin.yaml', copy)
         self.assertIn('- assertVisible: Private key hidden', copy)
         for route in ('warm-resume', 'departure', 'rotation', 'expiry'):
             text = (root / 'runtime' / f'keys-private-reveal-{route}-copy.yaml').read_text()
@@ -2075,7 +2075,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
             elif route == 'departure':
                 self.assertIn('- assertVisible: Maestro group', text)
                 commands = expanded_flow_commands(root / 'runtime' / f'keys-private-reveal-{route}-copy.yaml')
-                self.assertEqual(commands.count({'tapOn': 'Profile Keys'}), 2)
+                self.assertEqual(commands.count({'tapOn': 'Profile keys'}), 2)
             else:
                 commands = list(yaml.safe_load_all(text))[1]
                 waits = [row['extendedWaitUntil'] for row in commands if isinstance(row, dict)
@@ -2090,11 +2090,11 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertEqual(runtime.CASES['keys-private-account-switch-copy']['postcondition'], 'private-key-copy-owner')
         for action in ('cancel', 'back'):
             text = (root / 'runtime' / f'keys-raw-export-{action}.yaml').read_text()
-            self.assertIn('- tapOn: Export Private Key', text)
-            self.assertIn('- assertVisible: Keep Your Private Key Safe', text)
+            self.assertIn('- tapOn: Export private key', text)
+            self.assertIn('- assertVisible: Keep your private key safe', text)
             self.assertIn('- assertVisible: Share', text)
             self.assertNotIn('- tapOn: Share', text)
-            self.assertIn('- assertNotVisible: Keep Your Private Key Safe', text)
+            self.assertIn('- assertNotVisible: Keep your private key safe', text)
             self.assertEqual(runtime.CASES['keys-raw-export-' + action]['postcondition'], 'accounts-retained')
 
     def test_private_ui_diagnostics_are_discarded_even_when_cli_fails_or_times_out(self):
@@ -2179,7 +2179,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
             self.assertNotIn('Open settings.*', path.read_text(), path.name)
 
     def test_settings_detail_returns_pass_through_their_parent_hub(self):
-        """Key, wipe and relay returns pop Account before Settings; speech reopens Read Aloud from its hub (#3721)."""
+        """Key, wipe and relay returns pop Account before Settings; speech reopens Read aloud from its hub (#3721)."""
         backs = ('back', {'tapOn': 'Back'})
         account_hub = {'assertVisible': {'id': 'settings.account.group'}}
         voice_hub = {'assertVisible': {'id': 'settings.voice_language.group'}}
@@ -2196,8 +2196,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     hub = voice_hub if speech else account_hub
                     self.assertEqual(commands[index - 2], hub, f'{path.name}: Settings reached past its parent hub')
                     returns += 1
-                if speech and command == {'tapOn': 'Read Aloud'}:
-                    self.assertEqual(commands[index - 2], voice_hub, f'{path.name}: Read Aloud reopened off its hub')
+                if speech and command == {'tapOn': 'Read aloud'}:
+                    self.assertEqual(commands[index - 2], voice_hub, f'{path.name}: Read aloud reopened off its hub')
                     returns += 1
         # Every return leg of the 35 flows the Settings hubs left stale, account-switch flows' second legs included.
         self.assertGreaterEqual(returns, 37)

@@ -108,7 +108,7 @@ class ShellSubScreenBackContractTest {
             shell.awaitCondition { shown(HEADER_PHOTO_TAG) }
             composeRule.onNodeWithTag(HEADER_PHOTO_TAG).performClick()
             shell.awaitCondition { holder.sectionState.settingsDetailName == SettingsDetail.Profile.name }
-            shell.awaitCondition { labelled(R.string.profile_choose_photos) }
+            shell.awaitCondition { labelled(R.string.choose_photos) }
             assertEquals(ProfileControls(menu = true, save = true, edit = false), profileControls())
 
             systemBack()
@@ -133,7 +133,7 @@ class ShellSubScreenBackContractTest {
     /** Which of the profile's photo menu, Save and Edit controls are composed. */
     private fun profileControls() =
         ProfileControls(
-            menu = labelled(R.string.profile_choose_photos),
+            menu = labelled(R.string.choose_photos),
             save = labelled(R.string.save),
             edit = labelled(R.string.edit),
         )

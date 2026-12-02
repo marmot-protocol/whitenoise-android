@@ -5,21 +5,21 @@ name: presentation-modal-image-banner-absent
 - tapOn:
     id: profile.banner_actions
 - assertVisible:
-    text: Choose photos
+    text: Choose from photos
 - assertVisible:
-    text: Choose files
+    text: Choose from files
 - assertVisible:
-    text: Find Image on Web
+    text: Find image on web
 - assertNotVisible:
     text: Remove banner
 - back
 - assertNotVisible:
-    text: Find Image on Web
+    text: Find image on web
 - tapOn:
     id: profile.banner_actions
 - assertVisible:
-    text: Find Image on Web
+    text: Find image on web
 - tapOn:
-    text: Find Image on Web
+    text: Find image on web
 - assertVisible:
     id: presentation.complete

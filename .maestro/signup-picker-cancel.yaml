@@ -10,7 +10,7 @@ name: signup-picker-cancel
       all: deny
 - runFlow:
     when:
-      visible: "Help Improve White Noise"
+      visible: "Help improve White Noise"
     commands:
       - back
 - assertVisible: "Sign up"
@@ -18,12 +18,12 @@ name: signup-picker-cancel
 - tapOn: "Sign up"
 - tapOn:
     id: "onboarding.sign_up.photo"
-- assertVisible: "Choose photos"
-- tapOn: "Choose photos"
+- assertVisible: "Choose from photos"
+- tapOn: "Choose from photos"
 - back
 - assertVisible:
     id: "onboarding.sign_up.photo"
-- assertVisible: "Add Photo"
+- assertVisible: "Add photo"
 - assertVisible:
     id: "onboarding.sign_up.action"
     enabled: true

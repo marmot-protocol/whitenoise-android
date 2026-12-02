@@ -1,6 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-  "legacy_sha256": "df73841661b098bb041a6aace063646f82599ce3b559d9fcfc0e2c91c69ad8ad",
+  "legacy_sha256": "7d1d67fce4534b48b73e30592becac4c97411f92ffa18336386e6d5a7e6605ec",
   "categories": {
     "composable_surfaces": [
       {
@@ -133,9 +133,9 @@
         ]
       },
       {
-        "surface": "string:settings_add_profile",
+        "surface": "string:add_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-        "anchor": "R.string.settings_add_profile",
+        "anchor": "R.string.add_profile",
         "test_ids": [
           "SET-001",
           "NAV-007"
@@ -150,9 +150,9 @@
         ]
       },
       {
-        "surface": "string:settings_switch_profile",
+        "surface": "string:switch_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-        "anchor": "R.string.settings_switch_profile",
+        "anchor": "R.string.switch_profile",
         "test_ids": [
           "SET-001",
           "NAV-004",

@@ -2,7 +2,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: consent-usage-details
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
-- assertVisible: "Help Improve White Noise"
+- assertVisible: "Help improve White Noise"
 - assertVisible: "Share usage"
 - assertVisible: "Share diagnostic logs"
 - tapOn: "Share usage, Details"

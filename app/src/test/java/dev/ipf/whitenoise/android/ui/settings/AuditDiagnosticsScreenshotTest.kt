@@ -106,8 +106,8 @@ class AuditDiagnosticsScreenshotTest {
                 }
             }
         }
-        scrollTo("Clear Diagnostic Logs")
-        composeRule.onNodeWithText("Clear Diagnostic Logs").performClick()
+        scrollTo("Clear diagnostic logs")
+        composeRule.onNodeWithText("Clear diagnostic logs").performClick()
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(400)
         composeRule.onNodeWithTag("confirmation.confirm").performClick()

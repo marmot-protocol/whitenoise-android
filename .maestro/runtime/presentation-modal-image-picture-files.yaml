@@ -5,17 +5,17 @@ name: presentation-modal-image-picture-files
 - tapOn:
     id: profile.photo_actions
 - assertVisible:
-    text: Choose files
+    text: Choose from files
 - tapOn:
-    text: Choose files
+    text: Choose from files
 - assertVisible:
     text: Recent
 - back
 - tapOn:
     id: profile.photo_actions
 - assertVisible:
-    text: Find Image on Web
+    text: Find image on web
 - tapOn:
-    text: Find Image on Web
+    text: Find image on web
 - assertVisible:
     id: presentation.complete

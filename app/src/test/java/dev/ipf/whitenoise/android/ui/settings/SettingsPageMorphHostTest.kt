@@ -1171,7 +1171,7 @@ class SettingsPageMorphHostTest {
                                 paint.color =
                                     if (child.value) android.graphics.Color.BLUE else android.graphics.Color.RED
                                 canvas.nativeCanvas.drawText("Voice & language", 60f, 160f, paint)
-                                canvas.nativeCanvas.drawText("Privacy & Security", 60f, 250f, paint)
+                                canvas.nativeCanvas.drawText("Privacy & security", 60f, 250f, paint)
                             }
                         },
                 )

@@ -1,6 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupContent.kt",
-  "legacy_sha256": "1c4c26e411fe7cf66d3af57f031612858cf39835441b8384e960732e06a997fc",
+  "legacy_sha256": "b616cdcdce01efa86c5205505328c724772cb682118c2c8400529dcba6220446",
   "categories": {
     "composable_surfaces": [
       {
@@ -129,18 +129,18 @@
         ]
       },
       {
-        "surface": "setting:group_add_photo",
+        "surface": "setting:add_photo",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupContent.kt",
-        "anchor": "R.string.group_add_photo",
+        "anchor": "R.string.add_photo",
         "test_ids": [
           "NCH-002",
           "ACC-017"
         ]
       },
       {
-        "surface": "setting:group_change_photo",
+        "surface": "setting:change_photo",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupSetupContent.kt",
-        "anchor": "R.string.group_change_photo",
+        "anchor": "R.string.change_photo",
         "test_ids": [
           "NCH-002",
           "ACC-017"

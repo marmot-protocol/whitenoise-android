@@ -1998,7 +1998,7 @@ internal fun GroupDetailsScreen(
                         row("folders") { rowContext ->
                             SettingsLink(
                                 context = rowContext,
-                                title = stringResource(R.string.chat_add_folder),
+                                title = stringResource(R.string.chat_list_action_add_to_folder),
                                 onClick = { showFolderPicker = true },
                                 modifier = Modifier.testTag("chat_info.folders"),
                                 leading = { SettingsLeadingIcon(R.drawable.ic_add) },

@@ -141,7 +141,7 @@ class SettingsScrollRestorationTest {
 
         // Diagnostics leaves Settings entirely; returning must land on the same viewport.
         composeRule.onNodeWithText(help).performClick()
-        val developerBounds = scrollToAndOpen(context.getString(R.string.settings_developer_tools))
+        val developerBounds = scrollToAndOpen(context.getString(R.string.developer_tools))
         composeRule
             .onNode(hasScrollToNodeAction())
             .performScrollToNode(hasText(context.getString(R.string.diagnostics)))
@@ -151,7 +151,7 @@ class SettingsScrollRestorationTest {
         // Developer tools sits under Help & support, so one back returns to that hub.
         composeRule.onNodeWithContentDescription(back).performClick()
 
-        assertRestoredBounds(context.getString(R.string.settings_developer_tools), developerBounds)
+        assertRestoredBounds(context.getString(R.string.developer_tools), developerBounds)
     }
 
     /** About developer diagnostics preserves the settings viewport. */

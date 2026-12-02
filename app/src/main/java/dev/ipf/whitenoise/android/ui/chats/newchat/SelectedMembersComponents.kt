@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.floatingControlFabElevation
 
 private const val SUMMARY_AVATAR_OVERLAP_DP = 20
@@ -143,7 +144,7 @@ internal fun SelectedMemberSummary(
                         PersonAvatar(
                             title = selectedMemberDisplayName(member, appState),
                             seed = member.accountIdHex,
-                            size = 32.dp,
+                            size = WhiteNoiseSizes.AvatarSmall,
                             pictureUrl = selectedMemberPicture(member, appState),
                         )
                     }

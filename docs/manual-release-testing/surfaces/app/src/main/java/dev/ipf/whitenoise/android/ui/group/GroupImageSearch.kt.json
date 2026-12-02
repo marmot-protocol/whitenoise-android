@@ -40,6 +40,16 @@
           "SCR-004"
         ]
       }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:choose_photos",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt",
+        "anchor": "R.string.choose_photos",
+        "test_ids": [
+          "GRP-001"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

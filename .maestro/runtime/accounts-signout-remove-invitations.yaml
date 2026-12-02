@@ -15,7 +15,7 @@ name: accounts-signout-remove-invitations
 - assertVisible: 'Draft: Maestro account action draft'
 - runFlow: ../fixtures/open-signout-sheet.yaml
 - tapOn:
-    text: ^Sign Out$
+    text: ^Sign out$
     below: Remove invitation keys from relays
     enabled: true
 - assertNotVisible: Stays on this device

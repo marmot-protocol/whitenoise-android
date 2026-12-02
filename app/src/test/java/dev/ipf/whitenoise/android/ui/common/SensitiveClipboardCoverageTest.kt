@@ -53,7 +53,7 @@ class SensitiveClipboardCoverageTest {
         assertTrue(cleanup in 0 until pairing.indexOf("handOffToAccount("))
     }
 
-    /** Both Profile Keys secrets go through the helper; the public key stays an ordinary copy. */
+    /** Both Profile keys secrets go through the helper; the public key stays an ordinary copy. */
     @Test
     fun profileKeysSecretsUseTheTimedHelper() {
         val screen = appModuleSource(ACCOUNT_KEYS)

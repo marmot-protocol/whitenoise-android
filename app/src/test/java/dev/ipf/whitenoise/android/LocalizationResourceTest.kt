@@ -1253,7 +1253,6 @@ class LocalizationResourceTest {
                 "app_self_update_install_failed",
                 "app_self_update_permission_title",
                 "app_self_update_permission_message",
-                "app_self_update_open_settings",
                 "app_self_update_error_title",
                 "app_self_update_size_unknown",
             )

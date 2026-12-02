@@ -9,7 +9,7 @@ name: presentation-extra-search-menu-clear
 - assertVisible:
     text: Senders
 - assertVisible:
-    text: Clear All
-- tapOn: Clear All
+    text: Clear all
+- tapOn: Clear all
 - assertVisible:
     id: presentation.complete

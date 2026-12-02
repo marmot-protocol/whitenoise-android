@@ -120,7 +120,7 @@ class ProfileParityTest {
             val confirmation =
                 launch { confirmFollowingRead(following, { revision }, { answer.await() }) { following = it } }
             runCurrent()
-            // Remove Contact succeeds while the read that began before it is still out.
+            // Remove contact succeeds while the read that began before it is still out.
             following = false
             revision += 1
             answer.complete(true)

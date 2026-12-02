@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
-/** MarmotKit 0.10.1 content reports: the reporter's sheet and the reports an admin reviews in Message Details. */
+/** MarmotKit 0.10.1 content reports: the reporter's sheet and the reports an admin reviews in Message details. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")

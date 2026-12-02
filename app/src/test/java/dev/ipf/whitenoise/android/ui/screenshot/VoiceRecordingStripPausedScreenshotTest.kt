@@ -4,13 +4,16 @@ import android.media.AudioManager
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -23,7 +26,11 @@ import dev.ipf.whitenoise.android.ui.navigation.PersistentVoiceCapture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Pixel baseline for the voice-recording strip while a take is paused by an in-app audio handoff. */
+/** Pixel baselines for the voice-recording strip and persistent capture controls. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
@@ -132,6 +139,54 @@ class VoiceRecordingStripPausedScreenshotTest {
             assertTrue(!voiceRecording.isPaused)
         } finally {
             voiceRecording.release()
+        }
+    }
+
+    /** Captures the closing spinner while encoder finalization is held at the start of its tail window. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun voiceRecordingStripClosingLargeRtl() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val scheduler = TestCoroutineScheduler()
+        val dispatcher = StandardTestDispatcher(scheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val recording =
+            VoiceRecordingController(
+                context = context,
+                outputDirectory = context.cacheDir,
+                scope = scope,
+                onPermissionRequest = { true },
+                onRecordingComplete = { file, _ -> file.delete() },
+                onError = {},
+                recorderFactory = { _, file, _ -> PausableRecordingSession(file) },
+                mainDispatcher = dispatcher,
+                recorderDispatcher = dispatcher,
+                elapsedRealtime = { scheduler.currentTime },
+            )
+        try {
+            assertTrue(recording.start())
+            scheduler.runCurrent()
+            recording.stop()
+            assertTrue(recording.isClosing)
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 2f) {
+                        Surface(modifier = Modifier.width(320.dp).height(48.dp).testTag(RECORDING_STRIP_TAG)) {
+                            RecordingStripLeading(controller = recording)
+                        }
+                    }
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(350L)
+            composeRule.onNodeWithTag("composer.voice.closing").assertIsDisplayed()
+            composeRule
+                .onNodeWithTag(RECORDING_STRIP_TAG)
+                .captureRoboImage("src/test/snapshots/composer_voice_recording_strip_closing_amoled_large_rtl.png")
+        } finally {
+            recording.release()
+            scope.cancel()
+            scheduler.advanceUntilIdle()
         }
     }
 

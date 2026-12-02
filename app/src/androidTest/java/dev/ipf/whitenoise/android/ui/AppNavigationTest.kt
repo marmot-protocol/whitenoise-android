@@ -245,7 +245,7 @@ class AppNavigationTest {
     @Test
     fun globalConfirmationKeepsSettingsProfileRowSteadyAndTappable() {
         val appState = appState()
-        // This shell fixture has no native profile to encode for the Share & Connect QR.
+        // This shell fixture has no native profile to encode for the Share & connect QR.
         val npubs = WhiteNoiseAppState::class.java.getDeclaredField("npubs").apply { isAccessible = true }
         (npubs.get(appState) as BoundedNpubCache).put(ACCOUNT_ID, ACCOUNT_NPUB)
         val noticeHost = TopNoticeHost(SnackbarHostState(), notice = { appState.transientNotice })

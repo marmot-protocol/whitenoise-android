@@ -64,6 +64,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import java.time.ZoneId
@@ -100,7 +101,7 @@ internal fun messageDetailsRecipients(
 }
 
 /**
- * The prototype's Message Details page: the message on its own card, the facts table, reactions and the
+ * The prototype's Message details page: the message on its own card, the facts table, reactions and the
  * delivery list, presented full screen under the shared top bar with a Back arrow, as a pushed detail page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -498,5 +499,5 @@ private fun MessageDeliverySection(
 }
 
 private val AttachmentGlyphSize = 20.dp
-private val DeliveryAvatarSize = 40.dp
+private val DeliveryAvatarSize = WhiteNoiseSizes.AvatarCompact
 private val ReactionGlyphSize = 24.sp

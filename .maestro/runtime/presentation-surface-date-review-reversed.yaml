@@ -3,7 +3,7 @@ name: presentation-surface-date-review-reversed
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Custom Range
+    text: Custom range
 - assertVisible: OK
 - assertVisible:
     enabled: false
@@ -13,7 +13,7 @@ name: presentation-surface-date-review-reversed
     enabled: false
     containsChild:
       text: OK
-- assertVisible: Custom Range
+- assertVisible: Custom range
 - assertVisible:
     text: End date must be on or after the start date.
 - tapOn: Cancel

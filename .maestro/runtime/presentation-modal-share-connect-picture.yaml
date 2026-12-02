@@ -8,7 +8,7 @@ name: presentation-modal-share-connect-picture
     text: Share profile URL
 - assertVisible:
     text: Share profile card
-- assertVisible: Save to Gallery
+- assertVisible: Save to gallery
 - back
 - assertNotVisible:
     text: Share profile URL

@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberImageUploadPreview
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerContent
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -197,7 +198,10 @@ internal fun GroupEmojiImagePickerSheet(
                                 )
                             currentRenderState is GroupEmojiImageRenderState.Loading &&
                                 currentRenderState.emojis == selectedEmojis ->
-                                CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(WhiteNoiseSizes.ProgressRowLeading),
+                                    strokeWidth = WhiteNoiseSizes.ProgressRowLeadingStroke,
+                                )
                             else ->
                                 Icon(
                                     painterResource(R.drawable.ic_emoji_smileys),
@@ -298,8 +302,8 @@ internal fun GroupEmojiImagePickerSheet(
                             )
                             if (applyInFlight) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                                    strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                 )
                             }

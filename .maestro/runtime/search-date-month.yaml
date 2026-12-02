@@ -9,7 +9,7 @@ name: search-date-month
     id: "chat-list-search-filters-action"
 - tapOn: "Date"
 - assertVisible: "Date"
-- tapOn: "Last 30 Days"
+- tapOn: "Last 30 days"
 - tapOn: "OK"
 - assertVisible:
     id: "chat-list-search-filter-chip-date:last30"

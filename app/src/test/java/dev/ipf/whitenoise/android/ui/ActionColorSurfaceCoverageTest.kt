@@ -10,7 +10,7 @@ class ActionColorSurfaceCoverageTest {
     /** Account actions and unread markers resolve their colours through the account action token. */
     @Test
     fun accountActionsAndUnreadSurfacesConsumeTheAccountActionToken() {
-        // Neutral New Message appearance is covered by rendered theme goldens.
+        // Neutral New message appearance is covered by rendered theme goldens.
         val composer = source("conversation/composer/ComposerSendSlot.kt")
         val voice = source("conversation/composer/VoiceLockedActions.kt")
         val chatRow = source("chats/ChatRow.kt")

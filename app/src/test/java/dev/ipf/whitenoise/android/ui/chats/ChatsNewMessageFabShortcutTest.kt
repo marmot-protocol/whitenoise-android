@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Ctrl+N follows the New Message button: shown, relay check finished, and New Message offered (#4005). */
+/** Ctrl+N follows the New message button: shown, relay check finished, and New message offered (#4005). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatsNewMessageFabShortcutTest {
@@ -34,7 +34,7 @@ class ChatsNewMessageFabShortcutTest {
     private val router = HardwareShortcutRouter()
     private var opens = 0
 
-    /** Ctrl+N waits for the relay check, then opens New Message once through the button's own callback. */
+    /** Ctrl+N waits for the relay check, then opens New message once through the button's own callback. */
     @Test
     fun newMessageWaitsForTheRelayCheck() {
         val relays = CompletableDeferred<AccountRelayListsFfi?>()
@@ -87,7 +87,7 @@ class ChatsNewMessageFabShortcutTest {
         assertEquals(0, opens)
     }
 
-    /** Ctrl+N carried out of a compact conversation during the relay check opens New Message once the check returns. */
+    /** Ctrl+N carried out of a compact conversation during the relay check opens New message once the check returns. */
     @Test
     fun carriedNewMessageWaitsForTheRelayCheck() {
         val relays = CompletableDeferred<AccountRelayListsFfi?>()
@@ -102,7 +102,7 @@ class ChatsNewMessageFabShortcutTest {
 
     /**
      * A selector sheet that opens during the relay check takes window focus, so the carried Ctrl+N is cancelled and
-     * New Message never opens behind it when the check returns.
+     * New message never opens behind it when the check returns.
      */
     @Test
     fun carriedNewMessageIsCancelledWhenASheetTakesFocusDuringTheRelayCheck() {

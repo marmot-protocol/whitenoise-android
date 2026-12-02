@@ -27,7 +27,7 @@
     <string name="explanation_settings_notifications">Sounds and vibration, background delivery, and Android\'s notification settings for White Noise.</string>
     <string name="explanation_settings_chats">Folders, swipe actions, the composer, the Enter key, custom emoji and quick account switching.</string>
     <string name="explanation_settings_appearance">Theme, colors, font, text size, and how dates and times are shown.</string>
-    <string name="explanation_settings_voice_language">App language, Read Aloud, dictation and message translation.</string>
+    <string name="explanation_settings_voice_language">App language, Read aloud, dictation and message translation.</string>
     <string name="explanation_settings_privacy_security">App lock, screen security, incognito keyboard, blocked users, default disappearing messages and diagnostics sharing.</string>
     <string name="explanation_settings_data_usage">See what uses storage, and choose when media downloads and the quality it is sent at.</string>
     <string name="explanation_settings_ai_agents">Connect AI agents that you can chat with in White Noise, or set one up manually.</string>

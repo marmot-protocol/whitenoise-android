@@ -183,7 +183,7 @@ internal fun SignUpPhotoControls(
                     buildList {
                         add(
                             WhiteNoiseMenuItem(
-                                stringResource(R.string.profile_choose_photos),
+                                stringResource(R.string.choose_photos),
                                 icon = R.drawable.ic_image,
                                 onClick = {
                                     if (currentEnabled && active) {
@@ -201,7 +201,7 @@ internal fun SignUpPhotoControls(
                         )
                         add(
                             WhiteNoiseMenuItem(
-                                stringResource(R.string.profile_choose_files),
+                                stringResource(R.string.choose_files),
                                 icon = R.drawable.ic_description,
                                 onClick = {
                                     if (currentEnabled && active) {

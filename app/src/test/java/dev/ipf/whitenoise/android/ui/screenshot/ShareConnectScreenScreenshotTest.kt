@@ -30,8 +30,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Share & Connect pinned in every theme plus RTL at 200 %, with the invalid-scan message, the Share menu
- * holding Save to Gallery, and the busy state while a gallery export runs.
+ * Share & connect pinned in every theme plus RTL at 200 %, with the invalid-scan message, the Share menu
+ * holding Save to gallery, and the busy state while a gallery export runs.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -96,7 +96,7 @@ class ShareConnectScreenScreenshotTest {
         composeRule.onNodeWithTag("share_connect.open_scanner").assertIsDisplayed()
     }
 
-    /** The share menu makes the URL, picture and Save to Gallery paths explicit. */
+    /** The share menu makes the URL, picture and Save to gallery paths explicit. */
     @Test
     fun shareConnectMenu() {
         render(darkTheme = false)
@@ -113,7 +113,7 @@ class ShareConnectScreenScreenshotTest {
         capture("saving_dark")
     }
 
-    /** RTL at 200 % in dark keeps every menu entry, Save to Gallery included, inside the screen. */
+    /** RTL at 200 % in dark keeps every menu entry, Save to gallery included, inside the screen. */
     @Test
     fun shareConnectMenuRtlLargeFont() {
         // The popup window reads the platform font scale, not the composition's density override, so set both.

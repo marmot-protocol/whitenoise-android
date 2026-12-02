@@ -1,6 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DeveloperScreen.kt",
-  "legacy_sha256": "fe06882f0c7d88feb8739084e1a08bbc233c348d45d9c05cc63853a25b0010ea",
+  "legacy_sha256": "003901450e2b70188836e70025ae49f106d3a682a7893c11f9ffaea0767e5c7d",
   "categories": {
     "composable_surfaces": [
       {
@@ -194,9 +194,9 @@
         ]
       },
       {
-        "surface": "string:settings_developer_tools",
+        "surface": "string:developer_tools",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DeveloperScreen.kt",
-        "anchor": "R.string.settings_developer_tools",
+        "anchor": "R.string.developer_tools",
         "test_ids": [
           "SET-020"
         ]

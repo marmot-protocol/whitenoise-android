@@ -4,12 +4,12 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - tapOn: "Account"
 - assertVisible:
     id: "settings.account.group"
-- tapOn: "Profile Keys"
+- tapOn: "Profile keys"
 - assertVisible: "Private key hidden"
 - scrollUntilVisible:
     element:
-      text: "Sign Out & Wipe"
+      text: "Sign out & wipe"
     direction: DOWN
-- tapOn: "Sign Out & Wipe"
+- tapOn: "Sign out & wipe"
 - assertVisible: "Permanently removes this account from this device[.]"
 - assertVisible: "What gets destroyed"

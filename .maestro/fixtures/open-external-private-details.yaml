@@ -12,7 +12,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
       text: Maestro Dave
     direction: DOWN
 - tapOn: Maestro Dave
-- assertVisible: User Profile
+- assertVisible: User profile
 - scrollUntilVisible:
     element:
       text: Nickname & notes

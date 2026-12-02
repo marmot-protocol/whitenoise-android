@@ -84,7 +84,7 @@ class NewGroupImageFailureLifecycleTest {
     private fun failWebImage(state: WhiteNoiseAppState) {
         composeRule.onNodeWithTag("group_setup.customize").performClick()
         composeRule.onNodeWithTag("group_setup.photoAction").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.group_photo_web)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.find_web_image)).performClick()
         composeRule.onNodeWithTag("image_search.url").performTextReplacement("https://example.com/image.svg")
         composeRule.onNodeWithText(context.getString(R.string.group_image_search_apply)).performClick()
         composeRule.waitUntil(5_000) { state.toast != null }
