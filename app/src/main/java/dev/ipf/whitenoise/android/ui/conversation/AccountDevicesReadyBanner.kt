@@ -61,7 +61,9 @@ internal fun AccountDevicesReadyNotice(
     val account = controller.conversationAccountRef ?: return
     val groupId = controller.group.groupIdHex
     val canRead =
-        linkedDevicesAvailable() && controller.isSelfMember && controller.isSelfAdmin &&
+        linkedDevicesAvailable() &&
+            controller.isSelfMember &&
+            controller.isSelfAdmin &&
             controller.ownsAccountDevicesRead()
     val activation =
         rememberAccountDevicesRead(

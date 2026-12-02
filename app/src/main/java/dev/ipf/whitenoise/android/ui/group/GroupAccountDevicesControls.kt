@@ -143,7 +143,10 @@ internal fun rememberGroupAccountDeviceBlockers(
         groupAccountDeviceBlockers(readiness, isAdmin)
     }
 
-/** Indexes only the blocker accounts MDK gave this admin, so the lazy member rows can look up their reasons. */
+/**
+ * Indexes the blockers MDK disclosed to this admin. The blocker account ID and the roster's
+ * `memberIdHex` come from the same credential identity in MDK.
+ */
 internal fun groupAccountDeviceBlockers(
     readiness: AccountDevicesReadinessFfi?,
     isAdmin: Boolean,
