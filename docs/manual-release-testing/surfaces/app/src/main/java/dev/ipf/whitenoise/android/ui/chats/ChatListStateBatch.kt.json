@@ -23,6 +23,14 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListStateBatch.kt",
+        "surface": "SelectionRevalidationEffect",
+        "anchor": "fun SelectionRevalidationEffect(",
+        "test_ids": [
+          "CHL-034"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListStateBatch.kt",
         "surface": "RecoveryControls",
         "anchor": "fun RecoveryControls(",
         "test_ids": [
