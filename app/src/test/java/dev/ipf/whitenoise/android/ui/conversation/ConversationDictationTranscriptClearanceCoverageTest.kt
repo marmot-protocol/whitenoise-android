@@ -249,16 +249,19 @@ class ConversationDictationTranscriptClearanceCoverageTest {
             assertEquals(1, list.firstVisibleItemIndex)
             capsuleHeight.intValue = 48
         }
-        composeRule.mainClock.advanceTimeByFrame()
+        // Let the shell measure the new capsule and compose its clearance into the list.
+        composeRule.mainClock.autoAdvance = true
         assertNewestClearsCapsule()
         composeRule.runOnIdle {
             assertEquals("-1", list.layoutInfo.visibleItemsInfo.first { it.index == list.firstVisibleItemIndex }.key)
+            assertTrue(scrollCoordinator.isFollowingTail)
         }
     }
 
     private fun landOnUnreadRow(index: Int) {
         val messageId = index.toString()
-        val previous = ConversationScrollAnchor(listIndex = index, pixelOffset = 0, itemId = messageId, messageId = messageId)
+        val previous =
+            ConversationScrollAnchor(listIndex = index, pixelOffset = 0, itemId = messageId, messageId = messageId)
         composeRule.runOnIdle {
             scrollCoordinator.settleReadingAt(previous)
             viewportRestorationOwner.adoptIncomingReadingStart(
