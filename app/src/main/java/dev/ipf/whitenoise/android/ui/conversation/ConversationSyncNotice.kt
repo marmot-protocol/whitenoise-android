@@ -98,7 +98,7 @@ internal fun ChatTopNotices(
     renderedTimeline: List<TimelineMessage>,
 ) {
     val searchOpen = navigationState.searchOpen
-    val sync = appState.groupSyncStatus
+    val sync = appState.runtimeMirrors.groupSync
     val facts = sync.factsFor(controller.conversationAccountRef)
     val groupIdHex = controller.group.groupIdHex
     val cardVisible = controller.conversationGroupRecoveryRowVisible()

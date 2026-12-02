@@ -20,7 +20,7 @@ internal fun GroupSyncStatusHost(appState: WhiteNoiseAppState) {
     val accountRef = appState.activeAccountRef
     val generation = appState.runtimeGeneration
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val owner = appState.groupSyncStatus
+    val owner = appState.runtimeMirrors.groupSync
     LaunchedEffect(owner, accountRef, generation, lifecycle) {
         val account = accountRef ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

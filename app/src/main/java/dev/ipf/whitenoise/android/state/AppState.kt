@@ -1165,7 +1165,6 @@ class WhiteNoiseAppState private constructor(
     internal val accountUnreadStore = AccountUnreadStore()
     internal val runtimeMirrors = RuntimeMirrors()
     internal val freshGroupCreations = FreshGroupCreationRegistry()
-    internal val groupSyncStatus = GroupSyncStatus()
 
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
         private set
@@ -2707,7 +2706,7 @@ class WhiteNoiseAppState private constructor(
             AccountSessionTeardown(
                 restartNotifications = restartNotifications,
                 invalidateActiveSession = {
-                    groupSyncStatus.invalidateRead(accountRef)
+                    runtimeMirrors.groupSync.invalidateRead(accountRef)
                     val prepared = prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState())
                     applyDestructiveWipeRuntimeState(prepared)
                     reloadMediaAutoDownloadMatrix()
@@ -3811,12 +3810,11 @@ class WhiteNoiseAppState private constructor(
                 beginStartupChatListPrefetch(runtime.marmot)
                 startGroupSyncEvents(runtime.marmot)
                 startMarmotWithNotificationListener(runtime)
-                appStateDebug { "marmot started" }
             },
             closeAfterFailure = { runtime ->
                 abandonStartupChatListPrefetch()
                 startupPerformance.stage(PerformancePhase.FAILED_RUNTIME_CLOSE) {
-                    groupSyncStatus.events.close()
+                    runtimeMirrors.groupSync.events.close()
                     notificationDelivery.notificationDeliveryModeMutex.withLock {
                         notificationDelivery.nativePushSyncMutex.withLock {
                             withContext(Dispatchers.IO) { runtime.marmot.shutdownAndClose() }
@@ -5221,7 +5219,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private fun clearSignedOutAccountMemory(account: String) {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
-        groupSyncStatus.forgetAccount(account)
+        runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)
         composerExpansionStateRetention.removeAccount(account)
@@ -5294,7 +5292,7 @@ class WhiteNoiseAppState private constructor(
                                 wipedAccountId?.let { rememberRemoteSignerAccount(it, remote = false) }
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
-                                groupSyncStatus.forgetAccount(wipedRef)
+                                runtimeMirrors.groupSync.forgetAccount(wipedRef)
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
                                 forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }

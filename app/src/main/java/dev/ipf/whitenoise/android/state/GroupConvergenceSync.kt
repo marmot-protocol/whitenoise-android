@@ -40,6 +40,7 @@ internal suspend fun WhiteNoiseAppState.openRuntimeEventStream(): RuntimeEventSt
     return subscription.asRuntimeEventStream()
 }
 
+/** Adapts the native handle and preserves explicit subscription disposal. */
 internal fun EventsSubscription.asRuntimeEventStream(): RuntimeEventStream =
     object : RuntimeEventStream {
         override suspend fun next(): MarmotEventFfi? = this@asRuntimeEventStream.next()

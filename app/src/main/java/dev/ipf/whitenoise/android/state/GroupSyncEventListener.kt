@@ -16,7 +16,10 @@ import kotlinx.coroutines.withContext
 private const val EVENT_RETRY_INITIAL_MS = 1_000L
 private const val EVENT_RETRY_MAX_MS = 60_000L
 
-/** Watches the native runtime independently of notification restarts and individual account wipes. */
+/**
+ * Subscribes separately from the notification listener because that listener stops during an account wipe.
+ * The other accounts keep running, and MDK sends each stall escalation once with no replay.
+ */
 internal class GroupSyncEventListener(
     private val onEvent: (MarmotEventFfi) -> Unit,
     private val onRuntimeClosed: () -> Unit,
@@ -24,6 +27,7 @@ internal class GroupSyncEventListener(
     // The bootstrap runtime owner serializes start and close, including failed starts.
     private var job: Job? = null
 
+    /** Opens the receiver on the native dispatcher before the runtime starts its account workers. */
     suspend fun start(
         scope: CoroutineScope,
         dispatcher: CoroutineDispatcher,
@@ -35,6 +39,7 @@ internal class GroupSyncEventListener(
         }
     }
 
+    /** Releases the native receiver and its sync facts before discarding a failed runtime. */
     suspend fun close() {
         job?.cancelAndJoin()
         job = null
@@ -62,7 +67,8 @@ internal class GroupSyncEventListener(
     }
 }
 
+/** Starts watching [runtime] from the process scope shared by background work. */
 internal suspend fun WhiteNoiseAppState.startGroupSyncEvents(runtime: MarmotInterface) =
-    groupSyncStatus.events.start(notificationScope, notificationDispatcher) {
+    runtimeMirrors.groupSync.events.start(notificationScope, notificationDispatcher) {
         runtime.subscribeEvents().asRuntimeEventStream()
     }

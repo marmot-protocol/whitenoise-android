@@ -146,6 +146,7 @@ internal class GroupSyncStatus(
             changes.update { it + 1 }
         }
 
+    /** Sync facts observed for [accountRef], when any have been recorded. */
     fun factsFor(accountRef: String?): GroupSyncFacts? = accountRef?.let { facts[it] }
 
     /** The chat row's indicator for one group of [accountRef]. */
