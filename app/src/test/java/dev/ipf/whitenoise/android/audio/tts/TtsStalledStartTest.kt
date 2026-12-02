@@ -38,19 +38,22 @@ class TtsStalledStartTest {
                     }
                 try {
                     assertTrue(withContext(Dispatchers.IO) { tts.voicesStarted.await(2, TimeUnit.SECONDS) })
-                    val second = async(start = CoroutineStart.UNDISPATCHED) {
-                        controller.speakAsync(entries, Locale.US) { true }
-                    }
+                    val second =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            controller.speakAsync(entries, Locale.US) { true }
+                        }
                     yield()
-                    val third = async(start = CoroutineStart.UNDISPATCHED) {
-                        controller.speakAsync(entries, Locale.US) { true }
-                    }
+                    val third =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            controller.speakAsync(entries, Locale.US) { true }
+                        }
 
                     val probe = async(start = CoroutineStart.UNDISPATCHED) { withContext(preparation) { Unit } }
                     withTimeout(1_000) { probe.await() }
                     assertFalse(withTimeout(1_000) { second.await() })
                     controller.stop()
                     assertFalse(withTimeout(1_000) { third.await() })
+                    assertFalse("The held lookup timed out before the waiters returned", tts.voicesGateTimedOut)
                 } finally {
                     release.countDown()
                 }

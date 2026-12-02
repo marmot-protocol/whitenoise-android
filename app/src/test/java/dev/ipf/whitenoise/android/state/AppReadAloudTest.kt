@@ -106,6 +106,7 @@ class AppReadAloudTest {
                 assertSame(replacement, readAloud.attachedTtsHandle?.textToSpeech)
                 assertTrue(readAloud.ttsController.speak("Fresh.", Locale.US))
                 assertTrue(replacement.allSpoken.await(2, TimeUnit.SECONDS))
+                assertFalse("The old catalogue timed out before replacement speech", catalogue.voicesGateTimedOut)
                 assertTrue(playback.spokenIds.isEmpty())
             } finally {
                 held.countDown()
@@ -142,6 +143,7 @@ class AppReadAloudTest {
                 assertSame(replacement, readAloud.attachedTtsHandle?.textToSpeech)
                 assertTrue(controller.speak("Fresh.", Locale.US))
                 assertTrue(replacement.allSpoken.await(2, TimeUnit.SECONDS))
+                assertFalse("The old language lookup timed out before replacement speech", playback.voicesGateTimedOut)
 
                 held.countDown()
                 assertFalse(old.await())
@@ -168,13 +170,17 @@ class AppReadAloudTest {
 
                 override fun defaultEnginePackage(tts: TextToSpeech): String = ENGINE
 
-                override fun connectedEnginePackage(tts: TextToSpeech, requestedPackage: String?): String = ENGINE
+                override fun connectedEnginePackage(
+                    tts: TextToSpeech,
+                    requestedPackage: String?,
+                ): String = ENGINE
             }
         return TtsEngineResolver(
             context,
-            ttsFactory = TtsFactory { _, listener, _ ->
-                next.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
-            },
+            ttsFactory =
+                TtsFactory { _, listener, _ ->
+                    next.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
+                },
             engineCatalog = catalog,
             bindableEngines = { setOf(ENGINE) },
         )

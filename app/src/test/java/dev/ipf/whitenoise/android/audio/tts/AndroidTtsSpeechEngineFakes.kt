@@ -37,6 +37,11 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var voicesGate: CountDownLatch? = null
 
+    /** Whether a voice read was released by the fixture deadline instead of by the test. */
+    @Volatile
+    var voicesGateTimedOut = false
+        private set
+
     @Volatile
     var lookupFinished = false
         private set
@@ -106,7 +111,7 @@ internal class CountingVoiceTextToSpeech(
     override fun getVoices(): MutableSet<Voice> =
         synchronized(instanceLock) {
             voicesStarted.countDown()
-            voicesGate?.await(5, TimeUnit.SECONDS)
+            if (voicesGate?.await(5, TimeUnit.SECONDS) == false) voicesGateTimedOut = true
             mutableSetOf(activeVoice)
         }
 
