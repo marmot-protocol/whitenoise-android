@@ -78,7 +78,7 @@ def run_case(name, reports):
     generation = uuid.uuid4().hex
     directory = reports / name
     directory.mkdir()
-    if CASES[name].get('presentation') == 'surface-animated-avatar':
+    if name == 'reader-article-viewport' or CASES[name].get('presentation') == 'surface-animated-avatar':
         return run_motion_fixture(name, directory, generation)
     if not uses_fixture_credential(CASES[name]):
         return run_fixture(name, directory, generation)

@@ -1,0 +1,46 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: reader-article-viewport
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- takeScreenshot: transcript-immediate-open
+- extendedWaitUntil:
+    visible: "Article"
+    timeout: 15000
+- assertVisible:
+    id: "nostr-event-card-bounds"
+- assertVisible:
+    id: "performance.conversation_route_settled"
+- assertVisible:
+    id: "performance.conversation_transcript_visible"
+- takeScreenshot: transcript-first-open
+- swipe:
+    start: 88%, 23%
+    end: 88%, 42%
+    duration: 650
+- takeScreenshot: transcript-after-right-drag
+- swipe:
+    start: 46%, 60%
+    end: 46%, 79%
+    duration: 650
+- takeScreenshot: transcript-after-lower-drag
+- swipe:
+    start: 36%, 23%
+    end: 36%, 42%
+    duration: 650
+- takeScreenshot: transcript-after-upper-left-drag
+- tapOn: "Message"
+- inputText: "Unsent synthetic draft"
+- hideKeyboard
+- takeScreenshot: transcript-after-keyboard-dismiss
+- back
+- assertVisible: "Maestro group"
+- tapOn: "Maestro group"
+- assertVisible: "Unsent synthetic draft"
+- hideKeyboard
+- takeScreenshot: transcript-after-draft-reopen
+- runFlow: ../fixtures/runtime-warm-resume.yaml
+- assertVisible:
+    id: "composer-pill-surface"
+- takeScreenshot: transcript-after-home-resume

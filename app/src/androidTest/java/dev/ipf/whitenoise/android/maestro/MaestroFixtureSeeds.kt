@@ -2,7 +2,12 @@ package dev.ipf.whitenoise.android.maestro
 
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.PollTypeFfi
+import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
+import dev.ipf.whitenoise.android.state.PublicEventFixtureBech32
+import dev.ipf.whitenoise.android.state.PublicEventFixtureSigner
 import dev.ipf.whitenoise.android.state.accountRelayLists
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 
 /** Stored fixture messages enter the real native timeline; no rendered rows or parsed content are fabricated. */
 internal suspend fun seedMaestroFixtureMessages(
@@ -11,6 +16,7 @@ internal suspend fun seedMaestroFixtureMessages(
     peer: String,
     group: String,
     fixture: String,
+    relay: LoopbackNostrRelay,
 ) {
     requireMaestroSeedScenario(fixture)
     native.sendText(account, group, "Generated fixture message")
@@ -25,6 +31,7 @@ internal suspend fun seedMaestroFixtureMessages(
         "reactions" -> seedMaestroReactions(native, account, peer, group)
         "incoming" -> native.sendText(peer, group, "Generated incoming fixture message")
         "reader" -> native.sendText(account, group, maestroReaderMessage())
+        "reader-article" -> seedMaestroArticleTranscript(native, relay, account, peer, group)
         "links" -> native.sendText(account, group, "Maestro link https://example.invalid/maestro")
         "poll-single", "poll-multiple", "poll-closed", "poll-unicode" ->
             native.createPoll(
@@ -39,6 +46,44 @@ internal suspend fun seedMaestroFixtureMessages(
                 if (fixture == "poll-multiple") PollTypeFfi.MULTIPLE_CHOICE else PollTypeFfi.SINGLE_CHOICE,
                 if (fixture == "poll-closed") (System.currentTimeMillis() / 1_000L + 15L).toULong() else null,
             )
+    }
+}
+
+/** Use the native preview resolver and actual received rows in a disposable, loopback-only chat. */
+private suspend fun seedMaestroArticleTranscript(
+    native: Marmot,
+    relay: LoopbackNostrRelay,
+    owner: String,
+    peer: String,
+    group: String,
+) {
+    val signer = PublicEventFixtureSigner("1".padStart(64, '0'))
+    val articleKind = 30_023
+    val identifier = "fixture-article-transcript"
+    val reference = PublicEventFixtureBech32.naddr(articleKind, signer.pubkeyHex, identifier)
+    val createdAt = System.currentTimeMillis() / 1_000L
+    val profile = signer.sign(0, """{"name":"Fixture Article Author"}""", createdAt)
+    val body =
+        (1..18).joinToString("\n\n") { index ->
+            "Example paragraph $index describes a generated article with no outside references."
+        }
+    val article =
+        signer.sign(
+            articleKind,
+            body,
+            createdAt,
+            listOf(listOf("d", identifier), listOf("title", "Generated article for the chat viewport experiment")),
+        )
+    relay.seedEvents(listOf(profile, article))
+    repeat(28) { index ->
+        native.sendText(owner, group, "Generated transcript row ${index + 1} with enough text to wrap across the bubble.")
+    }
+    val quotedArticle = "> An example excerpt inside a quoted message.\n>\n> nostr:$reference"
+    native.sendText(peer, group, quotedArticle)
+    withTimeout(20_000L) {
+        while (readMaestroMessages(native, owner, group).none { it.plaintext == quotedArticle }) {
+            delay(100L)
+        }
     }
 }
 
@@ -62,6 +107,7 @@ private fun requireMaestroSeedScenario(fixture: String) {
                 "basic",
                 "large-roster",
                 "reader",
+                "reader-article",
                 "links",
                 "poll-single",
                 "poll-multiple",

@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.NotificationAskMoment
@@ -197,7 +198,7 @@ class MaestroRuntimeHostTest {
                     val group = native.createGroup(owner.label, "Maestro group", members, null).requireCreatedGroupId()
                     for (member in invited) acceptMaestroInvite(native, member.label, group)
                     externalContact?.acceptGroup(group)
-                    seedMaestroFixtureMessages(native, owner.label, accounts[1].label, group, fixture)
+                    seedMaestroFixtureMessages(native, owner.label, accounts[1].label, group, fixture, relay)
                     if (fixture == "departed") prepareMaestroDepartedGroup(native, owner, accounts[1], group)
                     // Let app bootstrap own start/subscription ordering on a freshly opened runtime.
                     native.shutdownAndClose()
@@ -237,6 +238,9 @@ class MaestroRuntimeHostTest {
                                 preferences = context.getSharedPreferences(directory.name, Context.MODE_PRIVATE),
                             ).also { state = it }
                         }
+                    if (fixture == "reader-article") {
+                        withContext(Dispatchers.Main.immediate) { app.updateThemeMode(AppThemeMode.Amoled) }
+                    }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
                     app.bootstrap()
                     externalContact?.captureProfiles(native, relays)

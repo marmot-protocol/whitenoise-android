@@ -786,6 +786,15 @@
       "assertions": "Read More expands the bubble in the conversation; long-press Show less restores its preview.",
       "postcondition": "none"
     },
+    "reader-article-viewport": {
+      "suite": "reader",
+      "fixture": "reader-article",
+      "manual_ids": [
+        "MSG-002"
+      ],
+      "assertions": "Observe a loaded quoted article and same-direction drag from multiple regions of the AMOLED transcript.",
+      "postcondition": "none"
+    },
     "reader-scroll-end": {
       "suite": "reader",
       "fixture": "reader",
