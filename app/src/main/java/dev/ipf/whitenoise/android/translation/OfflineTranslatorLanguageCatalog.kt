@@ -31,17 +31,18 @@ internal class TranslationLanguageChoices(
  */
 internal object OfflineTranslatorLanguageCatalog {
     private const val LAST_LEGACY_RELEASE = "0.8.5"
-    private const val FIRST_SYNCHRONOUS_CATALOG_RELEASE = "0.8.6"
+    private const val SYNC_CATALOG_SINCE = "0.8.6"
 
     /** Engine releases whose bundled catalog and Binder contract were reviewed, oldest first. */
-    val engineVersions: List<String> = listOf("0.8.3", "0.8.4", LAST_LEGACY_RELEASE, FIRST_SYNCHRONOUS_CATALOG_RELEASE, "0.8.7")
+    val engineVersions: List<String> =
+        listOf("0.8.3", "0.8.4", LAST_LEGACY_RELEASE, SYNC_CATALOG_SINCE, "0.8.7")
 
     val languages: List<OfflineTranslatorLanguage> =
         listOf(
-            language("af", sourceSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
+            language("af", sourceSince = SYNC_CATALOG_SINCE),
             language("ar"),
             language("az"),
-            language("be", targetSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
+            language("be", targetSince = SYNC_CATALOG_SINCE),
             language("bg"),
             language("bn"),
             language("bs"),
@@ -73,7 +74,7 @@ internal object OfflineTranslatorLanguageCatalog {
             language("lt"),
             language("lv"),
             language("ml"),
-            language("mr", targetSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
+            language("mr", targetSince = SYNC_CATALOG_SINCE),
             language("ms"),
             language("nb"),
             language("nl"),
@@ -96,7 +97,7 @@ internal object OfflineTranslatorLanguageCatalog {
             language("tr"),
             language("ug"),
             language("uk"),
-            language("ur", targetSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
+            language("ur", targetSince = SYNC_CATALOG_SINCE),
             language("vi"),
             language("zh", displayTag = "zh-Hans"),
             language("zh_hant", displayTag = "zh-Hant"),
@@ -146,7 +147,7 @@ internal object OfflineTranslatorLanguageCatalog {
     ): Boolean = (source.isEmpty() || supportsSource(source)) && supportsTarget(target)
 
     /** Legacy releases finish loading the catalog after binding. */
-    fun needsCatalogProbe(engineVersion: String): Boolean = !hasRelease(engineVersion, FIRST_SYNCHRONOUS_CATALOG_RELEASE)
+    fun needsCatalogProbe(engineVersion: String): Boolean = !hasRelease(engineVersion, SYNC_CATALOG_SINCE)
 
     /**
      * Why the installed [engineVersion] must not receive this pair, or null when it may. A code that only a

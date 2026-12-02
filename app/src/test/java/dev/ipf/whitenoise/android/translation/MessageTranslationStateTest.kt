@@ -66,7 +66,7 @@ class MessageTranslationStateTest {
             assertEquals("fr", session.suggestedTarget(recent.messageId, now))
 
             session.remove(mixed)
-            val unsupported = recent.copy(messageId = "unsupported", text = "af")
+            val unsupported = recent.copy(messageId = "unsupported", text = "nn")
             session.request(unsupported)
             runCurrent()
             assertEquals("fr", session.suggestedTarget(unsupported.messageId, now))

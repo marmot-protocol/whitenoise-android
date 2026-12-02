@@ -49,7 +49,8 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         }
         val everyRelease = fixture.releases.flatMap { it.capabilities().keys }.toSet()
         assertEquals(everyRelease, catalog.sources.toSet())
-        val targets = fixture.releases.flatMap { release -> release.capabilities().filterValues { it.second }.keys }.toSet()
+        val targets =
+            fixture.releases.flatMap { release -> release.capabilities().filterValues { it.second }.keys }.toSet()
         assertEquals(targets, catalog.targets.toSet())
     }
 
