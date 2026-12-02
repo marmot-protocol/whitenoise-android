@@ -91,6 +91,7 @@ class EraseAllAppDataScreenshotTest {
             )
         }
         val finish = composeRule.onNodeWithTag(ERASE_ALL_APP_DATA_FINISH_TAG)
+        composeRule.onNodeWithTag("sheet.dragHandle", useUnmergedTree = true).assertDoesNotExist()
         finish.performClick()
 
         val warning = RuntimeEnvironment.getApplication().getString(R.string.toast_wipe_outcome_unconfirmed)

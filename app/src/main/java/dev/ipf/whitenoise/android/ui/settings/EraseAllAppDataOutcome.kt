@@ -4,7 +4,9 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -117,7 +119,8 @@ internal fun EraseAllCleanupSheet(
     finishUnconfirmed: Boolean = false,
     finishing: Boolean = false,
 ) {
-    WhiteNoiseModalBottomSheet(onDismissRequest = {}, interactionEnabled = false) {
+    WhiteNoiseModalBottomSheet(onDismissRequest = {}, dragHandle = null, interactionEnabled = false) {
+        Spacer(Modifier.height(WhiteNoiseSpacing.FormField))
         EraseAllOutcomeContent(
             title = stringResource(R.string.erase_all_app_data_issues_title),
             body = stringResource(R.string.erase_all_app_data_issues_body),
