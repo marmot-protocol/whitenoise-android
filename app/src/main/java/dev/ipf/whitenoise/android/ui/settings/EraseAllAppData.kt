@@ -203,7 +203,7 @@ internal fun launchEraseAllAppData(
                     appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
                 }
                 outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> {
-                    if (!resumeEraseAllAppData(appState, finish)) {
+                    if (!resumeEraseAllAppData(appState, finish = finish)) {
                         erase.outcome = outcome.copy(accountsRemain = null)
                     }
                 }
@@ -220,6 +220,7 @@ internal fun launchEraseAllAppData(
  */
 internal suspend fun resumeEraseAllAppData(
     appState: WhiteNoiseAppState,
+    onlyWhenIdle: Boolean = false,
     finish: () -> Boolean = { appState.finishErasingDevice() },
 ): Boolean {
     if (!appState.eraseAllFinishing) return true
@@ -229,6 +230,8 @@ internal suspend fun resumeEraseAllAppData(
         if (appState.phase != AppPhase.Onboarding && appState.phase != AppPhase.Ready) return@withAccountLifetime false
         // Hold the lifetime from the read to the clear so a new account cannot appear between them.
         val accountsRemain = appState.accountsLeftAfterErase() ?: return@withAccountLifetime false
+        // A confirmed run may claim the mark while startup's MDK read is suspended.
+        if (onlyWhenIdle && (erase.running || erase.outcome != null)) return@withAccountLifetime false
         if (accountsRemain) {
             appState.forgetEraseAllFinishing()
         } else if (finish()) {
@@ -253,7 +256,7 @@ internal fun launchFinishEraseAllCleanup(
             onUnconfirmed = { erase.cleanupFinishUnconfirmed = true },
             onFinished = { erase.running = false },
         ) {
-            if (resumeEraseAllAppData(appState, finish)) {
+            if (resumeEraseAllAppData(appState, finish = finish)) {
                 erase.outcome = null
             } else {
                 erase.cleanupFinishUnconfirmed = true

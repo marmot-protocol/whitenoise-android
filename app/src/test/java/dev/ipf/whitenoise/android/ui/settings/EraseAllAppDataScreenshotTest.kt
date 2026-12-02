@@ -2,17 +2,24 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
 import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.wipeReport
@@ -21,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -67,6 +75,29 @@ class EraseAllAppDataScreenshotTest {
         captureSheet("cleanup_issues_amoled", Look.Amoled) {
             EraseAllCleanupSheet(outcome = cleanupOutcome, onFinish = {})
         }
+
+    @Test
+    fun fastFinishFailureLeavesTheCleanupReportVisibleAndRetryable() {
+        var finishUnconfirmed by mutableStateOf(false)
+        var finishing by mutableStateOf(false)
+        show(Look.Light) {
+            EraseAllCleanupSheet(
+                outcome = cleanupOutcome,
+                finishUnconfirmed = finishUnconfirmed,
+                finishing = finishing,
+                onFinish = {
+                    if (finishUnconfirmed) finishing = true else finishUnconfirmed = true
+                },
+            )
+        }
+        val finish = composeRule.onNodeWithTag(ERASE_ALL_APP_DATA_FINISH_TAG)
+        finish.performClick()
+
+        val warning = RuntimeEnvironment.getApplication().getString(R.string.toast_wipe_outcome_unconfirmed)
+        composeRule.onNodeWithText(warning).assertIsDisplayed()
+        finish.performClick().assertIsNotEnabled()
+        composeRule.onNodeWithText(warning).assertIsDisplayed()
+    }
 
     private enum class Look(
         val dark: Boolean,

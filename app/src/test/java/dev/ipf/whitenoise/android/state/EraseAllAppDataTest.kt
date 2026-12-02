@@ -21,7 +21,10 @@ import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.launchFinishEraseAllCleanup
 import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.resumeEraseAllAppData
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +41,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.coroutines.resumeWithException
 
 /**
@@ -56,6 +60,7 @@ class EraseAllAppDataTest {
     private val failsAfterRemoval = mutableSetOf<String>()
     private var accountListFails = false
     private var accountListFailsAfterEveryWipe = false
+    private var waitForNextAccountList: (suspend () -> Unit)? = null
     private var state: WhiteNoiseAppState? = null
     private val markedDuringWipe = mutableListOf<Boolean>()
 
@@ -99,7 +104,18 @@ class EraseAllAppDataTest {
                 "listAccounts" -> {
                     check(!accountListFails) { "account list unavailable" }
                     check(!accountListFailsAfterEveryWipe || wiped.size < 3) { "account list unavailable" }
-                    listed.map(::account)
+                    val accounts = listed.map(::account)
+                    val wait = waitForNextAccountList
+                    waitForNextAccountList = null
+                    if (wait == null) {
+                        accounts
+                    } else {
+                        val read: suspend () -> List<AccountSummaryFfi> = {
+                            wait()
+                            accounts
+                        }
+                        read.startCoroutineUninterceptedOrReturn(arguments?.last() as Continuation<List<AccountSummaryFfi>>)
+                    }
                 }
                 "signInAccount" -> Unit
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
@@ -254,7 +270,8 @@ class EraseAllAppDataTest {
         val clears = state.eraseAll()
         assertEquals(AppPhase.Ready, state.phase)
         assertTrue(listed.isEmpty())
-        assertEquals(listOf(ACTIVE), state.eraseAllAppData.outcome!!.cleanupUnfinished.map { it.label })
+        val unfinished = state.eraseAllAppData.outcome!!.cleanupUnfinished
+        assertEquals(listOf(ACTIVE), unfinished.map { it.label })
 
         launchFinishEraseAllCleanup(state) {
             clears += Unit
@@ -363,6 +380,42 @@ class EraseAllAppDataTest {
         runBlocking { resumeEraseAllAppData(state) { error("an account is signed in") } }
 
         assertFalse(state.eraseAllFinishing)
+    }
+
+    @Test
+    fun startupDoesNotDropTheFinishingMarkClaimedByANewErase() {
+        val state = appState()
+        assertTrue(state.markEraseAllFinishing())
+        val readingAtStartup = CompletableDeferred<Unit>()
+        val finishStartupRead = CompletableDeferred<Unit>()
+        waitForNextAccountList = {
+            readingAtStartup.complete(Unit)
+            finishStartupRead.await()
+        }
+        val clears = mutableListOf<Unit>()
+
+        runBlocking {
+            withTimeout(10_000) {
+                val startup =
+                    launch {
+                        resumeEraseAllAppData(state, onlyWhenIdle = true) { error("startup found signed-in accounts") }
+                    }
+                readingAtStartup.await()
+                launchEraseAllAppData(
+                    state,
+                    finish = {
+                        clears += Unit
+                        true
+                    },
+                )
+                finishStartupRead.complete(Unit)
+                startup.join()
+            }
+        }
+        awaitMain { !state.eraseAllAppData.running }
+
+        assertEquals(listOf(true, true, true), markedDuringWipe)
+        assertEquals(1, clears.size)
     }
 
     @Test
