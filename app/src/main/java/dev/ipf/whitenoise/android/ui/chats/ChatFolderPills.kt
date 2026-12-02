@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,6 +50,8 @@ private const val FOLDER_HEADER_SCROLLED_THRESHOLD = 0.01f
 private val FOLDER_MANAGER_ICON_SIZE = 18.dp
 private const val FOLDER_PILL_MAX_VISIBLE_COUNT = 99
 private const val ALL_CHATS_ITEM_KEY = "scope:all"
+// Material adds a gap at the empty trailing slot after the combined name and count label.
+private val COUNTED_FOLDER_PILL_PADDING = PaddingValues(start = FilterChipDefaults.HorizontalSpacing)
 
 /** Native folder order/rules/counts remain input facts; this row only presents and reveals the selected destination. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -206,11 +210,12 @@ internal fun ChatFolderPill(
     WhiteNoiseFilterChip(
         selected = selected,
         onClick = onClick,
-        label = { FolderPillLabel(label, labelMaxWidth, visibleCount) },
+        label = { FolderPillLabel(label, labelMaxWidth, visibleCount, selected) },
         modifier = Modifier.testTag(tag),
         contentDescription = description,
         onLongClick = onLongClick,
         longClickLabel = if (onLongClick == null) null else stringResource(R.string.edit),
+        contentPadding = if (visibleCount == null) FilterChipDefaults.ContentPadding else COUNTED_FOLDER_PILL_PADDING,
     )
 }
 
@@ -224,6 +229,7 @@ private fun FolderPillLabel(
     label: String,
     maxWidth: Dp?,
     count: String?,
+    selected: Boolean,
 ) {
     val width = if (maxWidth == null) Modifier else Modifier.widthIn(max = maxWidth)
     Row(horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
@@ -236,7 +242,13 @@ private fun FolderPillLabel(
             overflow = TextOverflow.Ellipsis,
         )
         if (count != null) {
-            Text(count, Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(
+                count,
+                Modifier.alignByBaseline(),
+                color = if (selected) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
         }
     }
 }
