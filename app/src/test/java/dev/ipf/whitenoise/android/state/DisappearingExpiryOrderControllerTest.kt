@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,6 +202,135 @@ class DisappearingExpiryOrderControllerTest {
                 fixture.close()
             }
         }
+
+    /** Send-time-expired rows being marked read stay deferred while the native call is in flight, then read-anchor. */
+    @Test
+    fun inFlightMarkReadKeepsNewlyReadRowsDeferredUntilAnchored() =
+        runBlocking {
+            val inFlightDeferrals = mutableListOf<Boolean>()
+            withMarkReadController(
+                initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+                onRead = { mounted ->
+                    inFlightDeferrals += mounted.foregroundSweepExpiryRows().map { it.deferSendTimeExpiry }
+                    readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+                },
+            ) { mounted ->
+                mounted.markReadUpTo(SECOND)
+
+                assertEquals(listOf(true, true), inFlightDeferrals)
+                assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+                assertFalse(mounted.isRetainedRowGone(SECOND))
+            }
+        }
+
+    /** A failed native read leaves no anchor and keeps the rows deferred and visible. */
+    @Test
+    fun failedMarkReadLeavesRowsDeferredWithoutAnchors() =
+        runBlocking {
+            assertUnconfirmedReadLeavesNoAnchor(IllegalStateException("mark read failed"))
+        }
+
+    /** A cancelled native read leaves no anchor and keeps the rows deferred and visible. */
+    @Test
+    fun cancelledMarkReadLeavesRowsDeferredWithoutAnchors() =
+        runBlocking {
+            assertUnconfirmedReadLeavesNoAnchor(CancellationException("mark read cancelled"))
+        }
+
+    /** A read whose native echo arrived before its call was cancelled is still anchored when it is submitted again. */
+    @Test
+    fun readRetriedAfterEchoedCancellationIsAnchored() =
+        runBlocking {
+            val markedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            var calls = 0
+            withMarkReadController(
+                initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+                onRead = { mounted ->
+                    calls += 1
+                    if (calls == 1) {
+                        mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, markedRow)
+                        throw CancellationException("cancelled after the native commit")
+                    }
+                    markedRow
+                },
+            ) { mounted ->
+                runCatching { mounted.markReadUpTo(SECOND) }
+                mounted.markReadUpTo(SECOND)
+
+                assertEquals(2, calls)
+                assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+                assertFalse(mounted.isRetainedRowGone(SECOND))
+            }
+        }
+
+    /** Re-reading an already-confirmed cursor on reopen never anchors, so its retention deadline is not restarted. */
+    @Test
+    fun alreadyConfirmedReadNeverAnchorsDuringOrAfterTheNativeCall() =
+        runBlocking {
+            val confirmedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            val inFlightAnchors = mutableListOf<Map<String, ULong>>()
+            withMarkReadController(
+                initialRow = confirmedRow,
+                onRead = { mounted ->
+                    inFlightAnchors += mounted.readAnchoredAtSeconds.toMap()
+                    confirmedRow
+                },
+            ) { mounted ->
+                mounted.markReadUpTo(SECOND)
+
+                assertEquals(listOf(emptyMap<String, ULong>()), inFlightAnchors)
+                assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
+            }
+        }
+
+    /** Marks [SECOND] read with a native call that throws [failure], then proves no anchor or deferral loss remains. */
+    private suspend fun assertUnconfirmedReadLeavesNoAnchor(failure: Exception) {
+        withMarkReadController(
+            initialRow = readCursorRow(lastReadId = null, lastReadAt = null),
+            onRead = { throw failure },
+        ) { mounted ->
+            val thrown = runCatching { mounted.markReadUpTo(SECOND) }.exceptionOrNull()
+
+            assertEquals(failure is CancellationException, thrown is CancellationException)
+            assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
+            assertNull(mounted.lastReadMessageId)
+            assertTrue(checkNotNull(mounted.retainedExpiryRow(FIRST)).second.deferSendTimeExpiry)
+            assertTrue(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
+            assertFalse(mounted.isRetainedRowGone(SECOND))
+        }
+    }
+
+    /**
+     * Mounts a visible controller over two send-time-expired received rows, with [onRead] answering
+     * `markTimelineMessageRead` while the call is in flight, and runs [block] against it.
+     */
+    private suspend fun withMarkReadController(
+        initialRow: ChatListRowFfi,
+        onRead: (ConversationController) -> ChatListRowFfi?,
+        block: suspend (ConversationController) -> Unit,
+    ) {
+        var controller: ConversationController? = null
+        val fixture = readFixture(initialRow) { onRead(checkNotNull(controller)) }
+        try {
+            fixture.bootstrap()
+            val mounted = buildController(fixture.appState, initialRow, attachVisible = true)
+            controller = mounted
+            mounted.applyTimelinePage(
+                timelinePage(
+                    disappearingRow(FIRST, timelineAt = 100uL, expiresAt = PAST_EXPIRES_AT),
+                    disappearingRow(SECOND, timelineAt = 200uL, expiresAt = PAST_EXPIRES_AT),
+                ),
+                replaceWindow = true,
+                updatePagination = true,
+            )
+            block(mounted)
+        } finally {
+            fixture.appState.clearActiveConversation()
+            controller?.let(fixture.appState::detachConversationController)
+            controller?.onCleared()
+            fixture.close()
+        }
+    }
 
     /** Optimistic rows take raw-id precedence for matching item ids and keep expiry deferred. */
     @Test
@@ -416,5 +546,6 @@ class DisappearingExpiryOrderControllerTest {
         const val NOW_SECONDS = 10_000uL
         const val PAST_EXPIRES_AT = 500uL
         const val LIVE_EXPIRES_AT = 20_000uL
+        const val READ_ANCHORED_DEADLINE_MILLIS = 10_060_000L
     }
 }

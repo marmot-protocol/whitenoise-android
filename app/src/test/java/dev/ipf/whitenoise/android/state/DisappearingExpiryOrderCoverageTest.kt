@@ -86,6 +86,37 @@ class DisappearingExpiryOrderCoverageTest {
         }
     }
 
+    /**
+     * Send-time deferral reads the confirmed expiry cursor, never the optimistic `lastReadMessageId`, and the only
+     * write after construction follows the successful read's anchoring, so no newly read row is ever unprotected.
+     */
+    @Test
+    fun deferralFollowsTheExpiryCursorWhichAdvancesOnlyAfterReadAnchoring() {
+        val sweep = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
+        val readBody =
+            appModuleSource(STATE_DIR + "ConversationControllerReadState.kt").functionBody("submitVisibleReadUpTo")
+
+        assertTrue(
+            "localExpiryRow must defer send-time expiry from expiryReadMessageId",
+            "lastReadMessageId = expiryReadMessageId" in sweep.functionBody("localExpiryRow"),
+        )
+        val writes =
+            conversationControllerFiles().flatMap { file ->
+                file.readLines().filter { EXPIRY_CURSOR_WRITE.containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" }
+            }
+        assertEquals(
+            "expiryReadMessageId may only be written once, by submitVisibleReadUpTo",
+            1,
+            writes.size,
+        )
+        val writeIndex = EXPIRY_CURSOR_WRITE.find(readBody)?.range?.first ?: -1
+        assertTrue(
+            "submitVisibleReadUpTo must advance expiryReadMessageId only after anchoring and after the failure return",
+            writeIndex > readBody.indexOf("anchorReadExpiryUpTo(") &&
+                readBody.indexOf("anchorReadExpiryUpTo(") > readBody.indexOf("if (markReadFailure != null)"),
+        )
+    }
+
     /** Controller files read `timelineOrder` only for membership and mutate it only through add/remove/clear. */
     @Test
     fun controllerReadsTimelineOrderOnlyForMembershipAndPreservesAppendOnlyInsert() {
@@ -130,6 +161,9 @@ class DisappearingExpiryOrderCoverageTest {
 
     private companion object {
         const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state/"
+
+        /** An assignment to the confirmed expiry cursor, excluding its declaration. */
+        val EXPIRY_CURSOR_WRITE = Regex("""(?<!var )\bexpiryReadMessageId\s*=(?!=)""")
 
         /** A named argument forwarding a same-named `timelineOrder` parameter, not the controller list. */
         val NAMED_ARG_FORWARD = Regex("""\btimelineOrder\s*=\s*timelineOrder\b""")
