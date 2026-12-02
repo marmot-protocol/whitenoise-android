@@ -37,3 +37,22 @@ internal fun conversationMessagesAfterAutoReadCursor(
         else -> timeline.filter { it.timelineOrder > cursor.timelineOrder }
     }
 }
+
+/**
+ * Rows an already-open conversation may speak without waiting for an unread backlog.
+ *
+ * Excludes the reader's own messages (a sent reply must never be read back to its
+ * author) and rows the timeline still shows as deleted or invalidated, so a live
+ * session cannot start on speech the paint layer already refuses to show.
+ */
+internal fun conversationLiveIncomingAutoReadRows(
+    timeline: List<TimelineMessage>,
+    cursor: ConversationAutoReadCursor,
+    isMine: (TimelineMessage) -> Boolean,
+): List<TimelineMessage> =
+    conversationMessagesAfterAutoReadCursor(timeline, cursor).filter { message ->
+        val projected = message.projected
+        !isMine(message) &&
+            projected?.deleted != true &&
+            projected?.invalidationStatus == null
+    }

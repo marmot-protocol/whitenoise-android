@@ -31,6 +31,14 @@
         "test_ids": [
           "TTS-001"
         ]
+      },
+      {
+        "surface": "Already-open conversation delegates its live start to the topic file",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTtsEffects.kt",
+        "anchor": "ConversationLiveAutoReadEffect(",
+        "test_ids": [
+          "TTS-001"
+        ]
       }
     ]
   },

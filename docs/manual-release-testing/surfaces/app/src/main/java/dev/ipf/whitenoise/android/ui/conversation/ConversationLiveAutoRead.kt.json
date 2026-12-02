@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLiveAutoRead.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationLiveAutoReadEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLiveAutoRead.kt",
+        "anchor": "fun ConversationLiveAutoReadEffect(",
+        "test_ids": [
+          "TTS-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Idle open conversation starts speech on the first arrival only",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLiveAutoRead.kt",
+        "anchor": "ConversationLiveAutoReadCursor(",
+        "test_ids": [
+          "TTS-001"
+        ]
+      },
+      {
+        "surface": "A manual Stop disarms the live lane until the screen is reentered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLiveAutoRead.kt",
+        "anchor": "private fun observe(state: TtsState)",
+        "test_ids": [
+          "TTS-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

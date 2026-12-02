@@ -126,6 +126,37 @@ class TtsAutoReadWiringCoverageTest {
                 .size == 2,
         )
         assertTrue(
+            "the open-time lane must delegate its live start to the conversation topic file",
+            "ConversationLiveAutoReadEffect(" in effects,
+        )
+        val live = source("ui/conversation/ConversationLiveAutoRead.kt")
+        assertTrue(
+            "the live lane must own exactly one reveal-keyed listener",
+            live.split("LaunchedEffect(controller, chatId, transcriptReadyToReveal)").size == 2,
+        )
+        assertTrue(
+            "the live lane must observe playback transitions, not read StateFlow.value in a snapshot",
+            "speech.state.collect { observedSpeech.value = it }" in live &&
+                "snapshotFlow {" in live &&
+                ".state.value" !in live.substringAfter("snapshotFlow {").substringBefore("}.collect"),
+        )
+        assertTrue(
+            "the live lane may only start an idle queue and never replace owned or manual speech",
+            "val idle = state as? TtsState.Idle ?: return" in live &&
+                "appState.ownsTtsAutoReadSession(group)) return" in live,
+        )
+        assertTrue(
+            "the live lane must respect the effective auto-read opt-in, account and visible chat",
+            "appState.isConversationAutoRead(group)" in live &&
+                "accountIsCurrent()" in live &&
+                "appState.isConversationReadVisible(account.orEmpty(), group)" in live,
+        )
+        assertTrue(
+            "the live lane must fail closed before projecting speech",
+            "if (!transcriptReadyToReveal) return@LaunchedEffect" in live &&
+                "confirmTtsPlaybackTrust(::stillOurs)" in live,
+        )
+        assertTrue(
             "foreground-return auto-read must retry when the withheld transcript reveals",
             "LaunchedEffect(controller, chatId, autoReadResumeGeneration, transcriptReadyToReveal)" in effects,
         )

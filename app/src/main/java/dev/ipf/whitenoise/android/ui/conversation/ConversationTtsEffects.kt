@@ -260,6 +260,14 @@ internal fun ConversationTtsAutoReadEffects(
             canCommit = canCommit,
         )
     }
+
+    ConversationLiveAutoReadEffect(
+        appState = appState,
+        controller = controller,
+        chatId = chatId,
+        entryUnreadCount = entryUnreadCount,
+        transcriptReadyToReveal = transcriptReadyToReveal,
+    )
 }
 
 /**
