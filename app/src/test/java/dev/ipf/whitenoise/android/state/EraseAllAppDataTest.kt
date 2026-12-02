@@ -114,7 +114,8 @@ class EraseAllAppDataTest {
                             wait()
                             accounts
                         }
-                        read.startCoroutineUninterceptedOrReturn(arguments?.last() as Continuation<List<AccountSummaryFfi>>)
+                        val continuation = arguments?.last() as Continuation<List<AccountSummaryFfi>>
+                        read.startCoroutineUninterceptedOrReturn(continuation)
                     }
                 }
                 "signInAccount" -> Unit

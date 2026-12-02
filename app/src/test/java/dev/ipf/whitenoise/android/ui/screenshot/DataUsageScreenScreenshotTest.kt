@@ -64,7 +64,9 @@ class DataUsageScreenScreenshotTest {
     fun dataUsagePreviewDark() = capture("data_usage_preview_dark", darkTheme = true, scrollToTag = PREVIEW_TAG)
 
     @Test
-    fun dataUsagePreviewAmoled() = capture("data_usage_preview_amoled", darkTheme = true, amoled = true, scrollToTag = PREVIEW_TAG)
+    fun dataUsagePreviewAmoled() {
+        capture("data_usage_preview_amoled", darkTheme = true, amoled = true, scrollToTag = PREVIEW_TAG)
+    }
 
     @Test
     fun dataUsagePreviewRtlLargeFont() =
@@ -79,7 +81,9 @@ class DataUsageScreenScreenshotTest {
     /** The final Data & storage group in light theme. */
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-    fun eraseAllAppDataRowLight() = capture("erase_all_app_data_row_light", darkTheme = false, scrollToTag = ERASE_ALL_APP_DATA_TAG)
+    fun eraseAllAppDataRowLight() {
+        capture("erase_all_app_data_row_light", darkTheme = false, scrollToTag = ERASE_ALL_APP_DATA_TAG)
+    }
 
     /** The final Data & storage group on AMOLED black. */
     @Test
