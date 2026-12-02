@@ -23,13 +23,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal suspend fun NotificationDeliveryController.drainPendingPushClears() {
     for (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingClears() }) {
         val cleared =
-            runCatchingCancellable { host.marmotIo { clearPushRegistration(account) } }
+            runCatchingCancellable { accountWorkerCall(account) { host.marmotIo { clearPushRegistration(account) } } }
                 .onSuccess { outcome ->
                     logPushRegistrationShareOutcome("pending clear", account, outcome)
                 }.onFailure {
                     appStateDebug { "pending clearPushRegistration retry failed: ${it.readableMessage()}" }
                 }.isSuccess
         if (cleared) {
+            // The clear removed whatever this account had registered, so the next sync must register it again.
+            perAccountSyncedFingerprints.remove(account)
             withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPending(account) }
             appStateDebug { "pending clearPushRegistration drained account=${account.take(8)}" }
         }

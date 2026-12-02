@@ -108,8 +108,12 @@ private suspend fun NotificationDeliveryController.selectFcmTransport(
     val config = pushServerConfigProvider() ?: return false
     if (!nativePushCapability(config).isAvailable) return false
     if (explicit && !clearExplicitPendingDisable(owner)) return false
-    // A rollback queued by an earlier choice lands first, so it cannot undo this one or skew its own rollback.
-    nativePushSyncMutex.withLock { drainPendingPushDisables() }
+    // A rollback and registration clear queued by an earlier choice land first, so neither can undo this one,
+    // for example a clear that would delete the registration this choice is about to make.
+    nativePushSyncMutex.withLock {
+        drainPendingPushClears()
+        drainPendingPushDisables()
+    }
     val previousPersistent = backgroundConnectionEnabled
     val previous = Collections.synchronizedMap(linkedMapOf<String, NotificationSettingsFfi>())
     val persistentStopAttempted = AtomicBoolean(false)
@@ -214,7 +218,8 @@ private suspend fun NotificationDeliveryController.configureNativeDeliveryForAcc
     if (!ownsNotificationDeliveryMode(owner)) return false
     previous[account] = settings
     val desiredNative = settings.localNotificationsEnabled
-    if (desiredNative && account in pushTokenStore.pendingNativePushOff()) return false
+    val blocked = account in pushTokenStore.pendingNativePushOff() || account in pushTokenStore.pendingClears()
+    if (desiredNative && blocked) return false
     val updated =
         if (settings.nativePushEnabled == desiredNative) {
             settings

@@ -144,6 +144,63 @@ class UnresponsiveAccountWorkerDeliveryTest {
         }
 
     /**
+     * A registration clear that a failed choice queued for the stuck account runs before a newer Push choice
+     * registers it, so the clear cannot delete the new registration.
+     */
+    @Test
+    fun queuedClearLandsBeforeANewerPushChoiceRegisters() =
+        runBlocking {
+            val upsertTimedOut = AtomicBoolean(false)
+            val clearTimedOut = AtomicBoolean(false)
+            val stuckCalls = Collections.synchronizedList(mutableListOf<String>())
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(account(STUCK), account(HEALTHY)),
+                    initialNotificationSettings = NotificationSettingsFfi(STUCK, "$STUCK-id", true, false),
+                    nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(context),
+                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+                    fcmTokenReader = { "token" },
+                    nativePushCapabilityResolver = { NativePushCapability.Available },
+                    onUpsertPushRegistration = { account ->
+                        if (account == STUCK) {
+                            if (upsertTimedOut.compareAndSet(false, true)) {
+                                throw MarmotKitException.AccountWorkerResponseTimedOut()
+                            }
+                            stuckCalls += "upsert"
+                        }
+                    },
+                    onClearPushRegistration = { account ->
+                        if (account == STUCK) {
+                            // The deferred cleanup after the failed choice still finds the worker stuck.
+                            if (clearTimedOut.compareAndSet(false, true)) {
+                                throw MarmotKitException.AccountWorkerResponseTimedOut()
+                            }
+                            stuckCalls += "clear"
+                        }
+                        PushRegistrationShareOutcomeFfi(PushRegistrationShareStatusFfi.COMPLETE, 0u, 0u, 0u, 0u)
+                    },
+                )
+            try {
+                fixture.bootstrap()
+                val store = PushTokenStore.create(context)
+
+                assertEquals("the failed selection reports failure", false, fixture.selectPush())
+                assertTrue("the failed selection queued the clear", STUCK in store.pendingClears())
+
+                assertEquals("a newer Push choice succeeds", true, fixture.selectPush())
+                assertEquals("the queued clear ran before the registration", listOf("clear", "upsert"), stuckCalls)
+                fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
+
+                assertFalse("no clear is left to run", STUCK in store.pendingClears())
+                assertEquals("the registration is the last change", "upsert", stuckCalls.last())
+                assertTrue("native push stays on", fixture.notificationSettings(STUCK).nativePushEnabled)
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
      * Two accounts whose [STUCK] registration times out. Calls to its worker after that, while a delivery change is
      * open, land in [callsAfterTimeout]. The deferred retry after a change ends is bounded and runs once the choices
      * are usable again, so it does not count.
