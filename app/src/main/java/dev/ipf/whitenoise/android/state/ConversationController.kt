@@ -999,9 +999,8 @@ class ConversationController(
     var readAnchorRevision by mutableLongStateOf(0L)
         internal set
 
-    // The read cursor when this visit opened, fixed for the visit (#797), see localExpiryRow.
-    internal val visitStartReadMessageId: String? = initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
-    internal val visitStartReadTimelineAt: ULong? = initialChatListRow?.lastReadTimelineAt
+    // The read cursor this visit opened with, null until its first row arrives (#797), see captureVisitStartRead.
+    internal var visitStartRead: VisitStartRead? = initialChatListRow?.let(VisitStartRead::of)
 
     val title: String
         get() = title()
@@ -1498,6 +1497,7 @@ class ConversationController(
         row: ChatListRowFfi,
     ) {
         if (!matchesConversation(accountRef, row.groupIdHex)) return
+        captureVisitStartRead(row)
         // A new native row supersedes a null-result acknowledgement, including
         // a new reminder whose preceding manual=false echo was not observed.
         if (successfulReadWithoutRow?.let { it.first !== row } == true) {

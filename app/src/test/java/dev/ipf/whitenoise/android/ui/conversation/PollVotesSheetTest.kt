@@ -599,29 +599,33 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         rowShown.value = false
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
+        var releasedExplicitly = false
         beforeMarkReadReturn = {
             entered.countDown()
-            release.await(5, TimeUnit.SECONDS)
+            releasedExplicitly = release.await(5, TimeUnit.SECONDS)
         }
         pollState.setAppInForeground(true)
         runBlocking { pollState.setActiveConversation("personal", pollController.group.groupIdHex) }
         val read =
             CoroutineScope(Dispatchers.Main).launch { pollController.markReadUpTo(applied.record.messageIdHex) }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(entered.await(5, TimeUnit.SECONDS))
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
 
-        // Compose sees the pending cursor while the row is still deferred, so the watcher waits its capped delay.
-        Snapshot.sendApplyNotifications()
-        pollClockMillis += 400_000L
-        composeRule.mainClock.advanceTimeBy(1_000L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(POLL_VOTES_SHEET_TAG).assertExists()
-
-        release.countDown()
+            // Compose sees the pending cursor while the row is still deferred, so the watcher waits its capped delay.
+            Snapshot.sendApplyNotifications()
+            pollClockMillis += 400_000L
+            composeRule.mainClock.advanceTimeBy(1_000L)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(POLL_VOTES_SHEET_TAG).assertExists()
+        } finally {
+            release.countDown()
+        }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             shadowOf(Looper.getMainLooper()).idle()
             read.isCompleted
         }
+        assertTrue("the held read must return only after the explicit release", releasedExplicitly)
         Snapshot.sendApplyNotifications()
         // Far shorter than the 60 s capped wait, so only the anchor revision key can re-evaluate the deadline.
         composeRule.mainClock.advanceTimeBy(1_000L)

@@ -291,6 +291,45 @@ class DisappearingExpiryOrderControllerTest {
             }
         }
 
+    /** A chat opened before its row keeps the late row's saved cursor confirmed, so re-reading it never anchors. */
+    @Test
+    fun lateFirstRowFixesTheVisitStartCursorSoItsSavedReadKeepsItsDeadline() =
+        runBlocking {
+            val savedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            withMarkReadController(initialRow = null, onRead = { savedRow }) { mounted ->
+                assertNull(mounted.visitStartRead)
+
+                mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, savedRow)
+                mounted.markReadUpTo(SECOND)
+
+                assertEquals(SECOND, mounted.visitStartRead?.messageId)
+                assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
+                assertFalse(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
+            }
+        }
+
+    /** A first row that echoes this visit's own pending read never becomes the visit-start cursor. */
+    @Test
+    fun firstRowEchoingThisVisitsReadIsNotTheVisitStartCursor() =
+        runBlocking {
+            val markedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            withMarkReadController(
+                initialRow = null,
+                onRead = { mounted ->
+                    mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, markedRow)
+                    markedRow
+                },
+            ) { mounted ->
+                assertNull(mounted.visitStartRead)
+
+                mounted.markReadUpTo(SECOND)
+
+                assertNull(checkNotNull(mounted.visitStartRead).messageId)
+                assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+                assertFalse(mounted.isRetainedRowGone(SECOND))
+            }
+        }
+
     /** Re-reading an already-confirmed cursor on reopen never anchors, so its retention deadline is not restarted. */
     @Test
     fun alreadyConfirmedReadNeverAnchorsDuringOrAfterTheNativeCall() =
@@ -330,15 +369,17 @@ class DisappearingExpiryOrderControllerTest {
 
     /**
      * Mounts a visible controller over two send-time-expired received rows, with [onRead] answering
-     * `markTimelineMessageRead` while the call is in flight, and runs [block] against it.
+     * `markTimelineMessageRead` while the call is in flight, and runs [block] against it. A null [initialRow]
+     * opens the chat before its chat-list row arrives.
      */
     private suspend fun withMarkReadController(
-        initialRow: ChatListRowFfi,
+        initialRow: ChatListRowFfi?,
         onRead: (ConversationController) -> ChatListRowFfi?,
         block: suspend (ConversationController) -> Unit,
     ) {
         var controller: ConversationController? = null
-        val fixture = readFixture(initialRow) { onRead(checkNotNull(controller)) }
+        val fixtureRow = initialRow ?: readCursorRow(lastReadId = null, lastReadAt = null)
+        val fixture = readFixture(fixtureRow) { onRead(checkNotNull(controller)) }
         try {
             fixture.bootstrap()
             val mounted = buildController(fixture.appState, initialRow, attachVisible = true)
@@ -541,7 +582,7 @@ class DisappearingExpiryOrderControllerTest {
     /** Constructs a controller pinned to the fixed test clock and optional foreground read visibility. */
     private fun buildController(
         appState: WhiteNoiseAppState,
-        readRow: ChatListRowFfi,
+        readRow: ChatListRowFfi?,
         startOnConstruction: Boolean = false,
         attachVisible: Boolean = false,
     ): ConversationController =

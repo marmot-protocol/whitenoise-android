@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // The read-state topic owns its visit-start cursor model.
+
 package dev.ipf.whitenoise.android.state
 
 import android.util.Log
@@ -8,6 +10,30 @@ import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+
+/** The native read cursor and its timestamp that a visit's send-time deferral is fixed to. */
+internal data class VisitStartRead(
+    val messageId: String?,
+    val timelineAt: ULong?,
+) {
+    companion object {
+        /** The read cursor [row] reports, with a blank message id treated as none. */
+        fun of(row: ChatListRowFfi): VisitStartRead {
+            val messageId = row.lastReadMessageIdHex?.takeIf { it.isNotBlank() }
+            return VisitStartRead(messageId, row.lastReadTimelineAt)
+        }
+    }
+}
+
+/**
+ * Fixes the visit-start read cursor from the first authoritative row when the chat opened without one, such as an
+ * invite fallback opening a joined chat before its row arrives. Once this visit has submitted a read, its first row
+ * may already echo that read, so the cursor is fixed as empty instead and only anchors end deferral.
+ */
+internal fun ConversationController.captureVisitStartRead(row: ChatListRowFfi) {
+    if (visitStartRead != null) return
+    visitStartRead = if (nextReadRequestId == 0L) VisitStartRead.of(row) else VisitStartRead(null, null)
+}
 
 internal suspend fun ConversationController.initializeReadState(account: String) {
     runCatchingCancellable {
@@ -31,7 +57,7 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
     val consumeManualReminder = shouldConsumeManualUnreadReminder(account)
     if (trimmed == lastSubmittedReadMessageId && !consumeManualReminder) return
     // Confirmed before this visit, not by a native echo of a read whose call was cancelled before anchoring.
-    val readWasAlreadyConfirmed = trimmed == visitStartReadMessageId
+    val readWasAlreadyConfirmed = trimmed == visitStartRead?.messageId
     val requestId = ++nextReadRequestId
     lastReadRequestId = requestId
     pendingReadRequestIds += requestId

@@ -138,8 +138,8 @@ internal fun ConversationController.localExpiryRow(
                 readAnchoredAtSeconds[record.messageIdHex] == null &&
                 isDisappearingSendTimeExpiryDeferred(
                     record = record,
-                    lastReadMessageId = visitStartReadMessageId,
-                    lastReadTimelineAt = visitStartReadTimelineAt,
+                    lastReadMessageId = visitStartRead?.messageId,
+                    lastReadTimelineAt = visitStartRead?.timelineAt,
                     messageOrder = messageOrder,
                 ),
     )

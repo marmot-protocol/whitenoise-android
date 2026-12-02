@@ -87,31 +87,45 @@ class DisappearingExpiryOrderCoverageTest {
     }
 
     /**
-     * Send-time deferral reads only the read cursor and timestamp captured when the visit opened, never the optimistic
-     * `lastReadMessageId` or a cursor moved by a read in flight, so only post-success read anchors end deferral, and an
-     * anchored row is no longer deferred even when it has no pinned retention duration to anchor.
+     * Send-time deferral reads only the visit-start read cursor, never the optimistic `lastReadMessageId` or a cursor
+     * moved by a read in flight, so only post-success read anchors end deferral, and an anchored row is no longer
+     * deferred even without a pinned retention duration. The cursor comes from the opening row, or once from the
+     * first authoritative row when the chat opened without one, and never from a row arriving after this visit read.
      */
     @Test
     fun deferralReadsOnlyTheVisitStartReadCursor() {
         val sweep = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
         val controller = appModuleSource(STATE_DIR + "ConversationController.kt")
+        val readState = appModuleSource(STATE_DIR + "ConversationControllerReadState.kt")
         val localExpiryRow = sweep.functionBody("localExpiryRow")
 
         assertTrue(
             "localExpiryRow must defer send-time expiry from the visit-start cursor and timestamp",
-            "lastReadMessageId = visitStartReadMessageId" in localExpiryRow &&
-                "lastReadTimelineAt = visitStartReadTimelineAt" in localExpiryRow,
+            "lastReadMessageId = visitStartRead?.messageId" in localExpiryRow &&
+                "lastReadTimelineAt = visitStartRead?.timelineAt" in localExpiryRow,
         )
         assertTrue(
             "localExpiryRow must end send-time deferral for a row whose read this visit anchored",
             "readAnchoredAtSeconds[record.messageIdHex] == null &&" in localExpiryRow,
         )
-        listOf("visitStartReadMessageId", "visitStartReadTimelineAt").forEach { name ->
-            assertTrue(
-                "$name must be an immutable value assigned only from the chat-list row at visit start",
-                Regex("""internal val $name: \S+ = initialChatListRow\?\.""").containsMatchIn(controller),
-            )
-        }
+        assertTrue(
+            "visitStartRead must start from the opening chat-list row",
+            "internal var visitStartRead: VisitStartRead? = initialChatListRow?.let(VisitStartRead::of)" in controller,
+        )
+        val writes =
+            conversationControllerFiles().flatMap { file ->
+                file.readLines().filter { VISIT_START_WRITE.containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" }
+            }
+        assertEquals("visitStartRead may only be assigned by captureVisitStartRead", 1, writes.size)
+        val capture = readState.functionBody("captureVisitStartRead")
+        assertTrue(
+            "captureVisitStartRead must capture once, and never after this visit submitted a read",
+            "if (visitStartRead != null) return" in capture && "nextReadRequestId == 0L" in capture,
+        )
+        assertTrue(
+            "every authoritative chat-list row must offer itself as the visit-start cursor",
+            "captureVisitStartRead(row)" in controller.functionBody("applyAuthoritativeChatListRow"),
+        )
     }
 
     /** Controller files read `timelineOrder` only for membership and mutate it only through add/remove/clear. */
@@ -158,6 +172,9 @@ class DisappearingExpiryOrderCoverageTest {
 
     private companion object {
         const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state/"
+
+        /** An assignment to the visit-start read cursor, excluding its declaration. */
+        val VISIT_START_WRITE = Regex("""\bvisitStartRead\s*=(?!=)""")
 
         /** A named argument forwarding a same-named `timelineOrder` parameter, not the controller list. */
         val NAMED_ARG_FORWARD = Regex("""\btimelineOrder\s*=\s*timelineOrder\b""")
