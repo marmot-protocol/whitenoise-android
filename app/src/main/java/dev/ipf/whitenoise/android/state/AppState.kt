@@ -3662,8 +3662,7 @@ class WhiteNoiseAppState private constructor(
             startBootstrapRuntime()
             val refreshedAccounts = startupPerformance.stage(PerformancePhase.ACCOUNT_REFRESH, ::refreshAccountSnapshot)
             restoreStartupLocalState(refreshedAccounts)
-            // Resolve interrupted editor commits against MDK before any draft
-            // is reopened, and reclaim encrypted sources with no live session.
+            // Repair interrupted MDK commits and reclaim orphaned sources before drafts reopen.
             startupPerformance.stage(PerformancePhase.DRAFT_RECONCILIATION) {
                 messageDraftRepository.reconcileEditorState(editorSourceStore).onFailure {
                     appStateDebug(it) { "photo editor reconciliation deferred: ${it.readableMessage()}" }
@@ -3684,8 +3683,7 @@ class WhiteNoiseAppState private constructor(
                 firstRunChats.complete(target)
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
-                        // The callback is the local-ready boundary. The shell mounts before
-                        // profile/notification/push warmup and the cross-account unread fold.
+                        // Mount the shell on local activation, before profile, push, notification and unread warmup.
                         setActiveAccount(
                             label = target,
                             deferUnreadRefresh = true,
