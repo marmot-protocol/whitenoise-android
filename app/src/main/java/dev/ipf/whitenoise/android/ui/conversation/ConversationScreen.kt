@@ -2075,18 +2075,12 @@ internal fun ConversationScreen(
     val motionTranscriptVisible = !routePresentationFrozen && transcriptReadyToReveal
     val surfaceMotionEnabled = rememberConversationMotionEnabled()
     val conversationMotionEnabled = surfaceMotionEnabled && motionOwnerCurrent && motionTranscriptVisible
-    val appendedPendingSend =
-        motionOwnerCurrent && motionTranscriptVisible && initialTimelineAnchored && !controller.hasMoreAfterTimeline &&
-            renderedTimeline.lastOrNull()?.isPendingSend == true &&
-            navigationState.lastFollowedLatestId?.let { previous ->
-                previous != latestTimelineItemId && renderedTimeline.any { it.presentationId == previous }
-            } == true
-    RequestAcceptedSendTailOnFirstMeasure(
-        coordinator = scrollCoordinator,
-        newestId = latestTimelineItemId,
-        eligibleAppend = appendedPendingSend,
-        tailIndex = currentTailIndex,
-    )
+    val previousTailBeforeAcceptedSend =
+        navigationState.lastFollowedLatestId
+            ?.takeIf { previous ->
+                previous != latestTimelineItemId && renderedTimeline.lastOrNull()?.isPendingSend == true &&
+                    motionOwnerCurrent && motionTranscriptVisible && initialTimelineAnchored && !controller.hasMoreAfterTimeline
+            }?.let { previous -> renderedTimeline.findLast { it.presentationId == previous } }
     val reactionViewport = remember(timelineViewport) { { timelineViewport.readingBoundsInWindow ?: Rect.Zero } }
     val sendMotionEnabled = conversationMotionEnabled && timelineUnderlayEnabled && scrollCoordinator.isFollowingTail
     val tailEntrance =
@@ -3180,6 +3174,17 @@ internal fun ConversationScreen(
                             ) {
                                 val composedTranscriptRows =
                                     ConversationTranscriptDrawProbe.composedRows(renderedTimeline)
+                                RequestAcceptedSendTailOnFirstMeasure(
+                                    coordinator = scrollCoordinator,
+                                    newestId = latestTimelineItemId,
+                                    eligibleAppend = previousTailBeforeAcceptedSend != null,
+                                    replacesPlacedNewest = {
+                                        viewportRestorationOwner.restsOnPlacedMessage(
+                                            previousTailBeforeAcceptedSend?.record?.messageIdHex,
+                                        )
+                                    },
+                                    tailIndex = currentTailIndex,
+                                )
                                 LazyColumn(
                                     state = listState,
                                     modifier =
