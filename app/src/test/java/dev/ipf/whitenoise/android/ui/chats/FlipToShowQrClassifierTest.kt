@@ -41,6 +41,34 @@ class FlipToShowQrClassifierTest {
         }
     }
 
+    @Test fun wristRollDuringTheFlipCanSettleIntoInvertedPortrait() {
+        for (direction in listOf(-1f, 1f)) {
+            val trace =
+                Trace()
+                    .hold(20f, 300, roll = 10f * direction)
+                    .turn(20f, 90f, 320, roll = 10f * direction, rollTo = 40f * direction)
+                    .turn(90f, 180f, 320, roll = 40f * direction, rollTo = 28f * direction)
+            val heldAt = trace.endMillis
+            trace.hold(180f, 500, roll = 28f * direction)
+
+            assertTrue(trace.fireTimes().single() - heldAt in 200L..500L)
+        }
+    }
+
+    @Test fun theFinalPoseStillNeedsToBeCloseToInvertedPortrait() {
+        val trace =
+            Trace()
+                .hold(20f, 300)
+                .turn(20f, 180f, 480, rollTo = 38f)
+                .hold(180f, 400, roll = 38f)
+        assertTrue(trace.fireTimes().isEmpty())
+
+        trace.rollTurn(38f, 20f, 180f, 200)
+        val heldAt = trace.endMillis
+        trace.hold(180f, 400, roll = 20f)
+        assertTrue(trace.fireTimes().single() - heldAt in 160L..240L)
+    }
+
     @Test fun reverseFlipThroughFaceDownNeverFires() {
         val trace = Trace().hold(20f, 300).turn(20f, -180f, 600).hold(-180f, 800)
         assertTrue(trace.fireTimes().isEmpty())

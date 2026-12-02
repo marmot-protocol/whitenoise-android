@@ -16,10 +16,10 @@ internal data class FlipToShowQrThresholds(
     val uprightMaxDegrees: Float = 60f,
     /** The held pose counts as inverted within this many degrees of 180°. */
     val invertedToleranceDegrees: Float = 35f,
-    /** Largest sideways gravity share (|x| / g) while turning or holding, about 24° of roll. */
-    val maxSidewaysRatio: Float = 0.4f,
-    /** Largest sideways share accepted for the upright starting pose. */
-    val maxUprightSidewaysRatio: Float = 0.5f,
+    /** Largest sideways gravity share (|x| / g) during the turn, about 44° of roll. */
+    val maxTurnSidewaysRatio: Float = 0.7f,
+    /** The upright and inverted poses both need to be within 30° of portrait. */
+    val maxPortraitSidewaysRatio: Float = 0.5f,
     /** A step larger than this cannot be followed reliably, so the direction is unknown. */
     val maxStepDegrees: Float = 100f,
     /** Time allowed from leaving upright until the inverted pose is reached. */
@@ -92,7 +92,7 @@ internal class FlipToShowQrClassifier(
         val step = wrapDegrees(pitch - lastPitch)
         lastPitch = pitch
         val upright =
-            sideways <= limits.maxUprightSidewaysRatio &&
+            sideways <= limits.maxPortraitSidewaysRatio &&
                 pitch >= limits.uprightMinDegrees &&
                 pitch <= limits.uprightMaxDegrees
 
@@ -105,7 +105,7 @@ internal class FlipToShowQrClassifier(
                         pitch > limits.uprightMaxDegrees &&
                             step > 0f &&
                             step <= limits.maxStepDegrees &&
-                            sideways <= limits.maxSidewaysRatio
+                            sideways <= limits.maxTurnSidewaysRatio
                     if (forward) {
                         phase = Phase.Turning
                         turnStartNanos = previousUprightNanos ?: timestampNanos
@@ -115,7 +115,7 @@ internal class FlipToShowQrClassifier(
                     phase = Phase.Disarmed
                 }
             Phase.Turning, Phase.Holding -> {
-                if (abs(step) > limits.maxStepDegrees || sideways > limits.maxSidewaysRatio) {
+                if (abs(step) > limits.maxStepDegrees || sideways > limits.maxTurnSidewaysRatio) {
                     phase = Phase.Disarmed
                     return false
                 }
@@ -144,7 +144,7 @@ internal class FlipToShowQrClassifier(
         when {
             phase != Phase.Holding && late -> phase = Phase.Disarmed
             turnedDegrees > invertedMax -> phase = Phase.Disarmed
-            turnedDegrees >= invertedMin -> {
+            turnedDegrees >= invertedMin && abs(x) <= limits.maxPortraitSidewaysRatio -> {
                 // Gravity vectors capture sideways motion. Track pitch as well because roll reduces its vector change.
                 val holdDot = x * holdX + y * holdY + z * holdZ
                 val pitchMoved = abs(turnedDegrees - holdPitch) > limits.holdWobbleDegrees
