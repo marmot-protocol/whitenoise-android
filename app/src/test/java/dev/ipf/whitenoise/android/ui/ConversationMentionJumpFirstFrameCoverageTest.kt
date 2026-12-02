@@ -86,25 +86,37 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         mentionNodes().assertCountEquals(0)
     }
 
+    /** The screen gives the mention projection its entry session and row, then displays its count. */
     @Test
     fun conversationScreenSeedsTheControlFromTheEntryRow() {
         val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
         val body = screen.functionBody("ConversationScreen")
+        val jump =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
+        val mentions = jump.functionBody("rememberConversationUnreadMentions")
 
+        val mentionsCall = body.substringAfter("rememberConversationUnreadMentions(").substringBefore(")")
+        assertTrue(
+            "the screen's mentions are keyed on its entry session and captured entry row",
+            "entryUnreadSessionIdentity = entryUnreadSessionIdentity" in mentionsCall &&
+                "entryRow = entryRow" in mentionsCall,
+        )
         assertTrue(
             "the seed is keyed on the entry session and built from the captured entry row",
-            "rememberConversationMentionJumpSeed(entryUnreadSessionIdentity, entryRow)" in body,
+            "rememberConversationMentionJumpSeed(entryUnreadSessionIdentity, entryRow)" in mentions,
         )
         assertTrue(
             "the shown count comes from the seed, not from loaded rows alone",
-            "mentionSeed.count(unreadMentionMessageIds, mentionCoverage)" in body,
+            "mentionSeed.count(unreadMentionMessageIds, mentionCoverage)" in mentions,
+        )
+        assertTrue(
+            "the screen shows the count the mentions return",
+            "val unreadMentionCount by unreadMentions.count" in body,
         )
         assertTrue(
             "the control's visibility follows that count",
             "val showMentionJump = !selectionMode && unreadMentionCount > 0" in body,
         )
-        val jump =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationUnreadMentionJump.kt")
         assertTrue(
             "the jump reads the anchored state through the screen, at tap time",
             "initialTimelineAnchored = { initialTimelineAnchored }" in body,

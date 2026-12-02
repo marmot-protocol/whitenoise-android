@@ -107,7 +107,6 @@ import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
@@ -141,9 +140,7 @@ import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.transcriptRosterError
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
-import dev.ipf.whitenoise.android.state.unreadReceivedMentionIds
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
-import dev.ipf.whitenoise.android.ui.MentionDetectionCache
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import dev.ipf.whitenoise.android.ui.chats.ChatListSearchFilterAction
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterControlsRow
@@ -233,7 +230,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.formatUserShareText
 import dev.ipf.whitenoise.android.ui.conversation.share.locationGrantAllowsSharing
 import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
-import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.MuteDurationHost
 import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
@@ -1321,49 +1317,21 @@ internal fun ConversationScreen(
         remember(unreadBadge, initialTimelineAnchored) {
             derivedStateOf { unreadBadge.value.uiState(initialTimelineAnchored).count }
         }
-    // Unread messages (after the read anchor) that mention the active account,
-    // oldest first — drives the in-conversation jump-to-mention chip. Mirrors
-    // countUnreadIncoming's anchor logic; kind-9 rows and thread messages, matching
-    // the engine's mention classification, reusing the #414 per-message detection.
-    val selfAccountIdHex = conversationSelfAccountIdHex
-    val mentionDetectionCache = remember(controller, chat.id, selfAccountIdHex) { MentionDetectionCache() }
-    val mentionsSelf: (TimelineMessage) -> Boolean = { msg ->
-        !selfAccountIdHex.isNullOrBlank() &&
-            mentionDetectionCache.getOrCompute(msg.record.messageIdHex, msg.record.contentTokens) {
-                documentMentionsAccount(msg.record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
-            }
-    }
-    val unreadMentionMessageIds by remember(controller, chat.id, selfAccountIdHex, mentionDetectionCache) {
-        derivedStateOf {
-            // Anchor on the UI read high-water mark. It advances immediately when
-            // the user visits a mention and when the visible row settles, so a
-            // recreated controller cannot briefly resurrect already-read mentions.
-            if (!initialTimelineAnchored || selfAccountIdHex.isNullOrBlank() || readAnchorMessageId == null) {
-                emptyList()
-            } else {
-                unreadReceivedMentionIds(controller.timeline, readAnchorMessageId, mentionsSelf)
-            }
-        }
-    }
-    // #4030: MDK's entry count shows the control on the first frame; the loaded rows take over as they settle.
-    val mentionSeed = rememberConversationMentionJumpSeed(entryUnreadSessionIdentity, entryRow)
-    val mentionCoverage by remember(controller, mentionSeed) {
-        derivedStateOf {
-            conversationMentionCoverage(
-                initialTimelineAnchored,
-                readAnchorMessageId,
-                controller.timeline,
-                controller.hasMoreAfterTimeline,
-            )
-        }
-    }
-    val unreadMentionCount by remember(mentionSeed) {
-        derivedStateOf { mentionSeed.count(unreadMentionMessageIds, mentionCoverage) }
-    }
-    LaunchedEffect(mentionSeed) {
-        snapshotFlow { Triple(controller.timeline, readAnchorMessageId, mentionCoverage) }
-            .collect { (rows, anchor, coverage) -> mentionSeed.observe(rows, anchor, coverage, mentionsSelf) }
-    }
+    val unreadMentions =
+        rememberConversationUnreadMentions(
+            appState = appState,
+            controller = controller,
+            chat = chat,
+            selfAccountIdHex = conversationSelfAccountIdHex,
+            entryUnreadSessionIdentity = entryUnreadSessionIdentity,
+            entryRow = entryRow,
+            initialTimelineAnchoredState = seededTailState.initialTimelineAnchored,
+            readAnchor = readAnchor,
+        )
+    val mentionSeed = unreadMentions.seed
+    val mentionsSelf = unreadMentions.mentionsSelf
+    val unreadMentionMessageIds by unreadMentions.messageIds
+    val unreadMentionCount by unreadMentions.count
     // Reading the raw IME inset in the body would re-subscribe and recompose
     // this (very heavy) screen on every keyboard-animation frame. Capture the
     // ime WindowInsets (the @Composable read) once, then collapse to the
