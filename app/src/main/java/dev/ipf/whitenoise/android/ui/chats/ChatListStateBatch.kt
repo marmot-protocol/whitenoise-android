@@ -37,10 +37,15 @@ internal class ChatListStateBatch(
 
     /** Capture the selected IDs and owner before any native action can change the visible filter. */
     fun start(command: ChatListBatchCommand) {
-        if (pendingStateBatch != null || controller.chatListBatchInProgress) return
-        if (completeSelection.value?.resolved == false) return
-        val owner = controller.captureChatListActionOwner { batchScope.get() } ?: return
-        if (!controller.chatListActionIsCurrent(owner)) return
+        if (
+            pendingStateBatch != null ||
+            controller.chatListBatchInProgress ||
+            completeSelection.value?.resolved == false
+        ) {
+            return
+        }
+        val owner = controller.captureChatListActionOwner { batchScope.get() }
+        if (owner == null || !controller.chatListActionIsCurrent(owner)) return
         directBatchResult = null
         directBatchAttempt = 0
         directBatchChecking = false
@@ -74,9 +79,10 @@ internal class ChatListStateBatch(
     }
 
     /** Runs a captured state command or shows the folder exclusion dialog at the screen's batch call site. */
+    @Suppress("FunctionNaming")
     @Composable
     @NonRestartableComposable
-    fun chatListBatchEffect(
+    fun BatchEffect(
         appState: WhiteNoiseAppState,
         resources: Resources,
     ) {
@@ -93,6 +99,7 @@ internal class ChatListStateBatch(
     }
 
     /** Shows recovery in the top bar even when the captured rows leave the selection or filter. */
+    @Suppress("FunctionNaming")
     @Composable
     @NonRestartableComposable
     fun RecoveryControls() {

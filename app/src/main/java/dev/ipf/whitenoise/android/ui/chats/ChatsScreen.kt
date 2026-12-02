@@ -242,7 +242,7 @@ internal fun ChatsScreen(
         remember(batchScope) {
             ChatListStateBatch(controller, batchScope, pinFollow, selectedChatIds, completeSelectionState)
         }
-    stateBatch.chatListBatchEffect(appState, resources)
+    stateBatch.BatchEffect(appState, resources)
     val selectionMode = selectedChatIds.isNotEmpty()
     val searchOpen = globalSearchState.isOpen
     val searchQuery = globalSearchState.query

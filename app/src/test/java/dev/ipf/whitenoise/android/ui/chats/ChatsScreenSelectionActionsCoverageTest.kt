@@ -98,9 +98,15 @@ class ChatsScreenSelectionActionsCoverageTest {
             "fixed scope captured before launch",
             "PendingChatListBatch( selectedChatIds.toList(), command, owner," in source.replace(Regex("\\s+"), " "),
         )
+        val batch = sourceFile("ui/chats/ChatListStateBatch.kt").readText()
+        val admission = "controller.captureChatListActionOwner { batchScope.get() }"
         assertTrue(
-            "screen lifetime guards admission",
-            "controller.captureChatListActionOwner { batchScope.get() }" in source,
+            "screen lifetime guards state command admission",
+            admission in batch.requiredSection("fun start(", "fun startFolderExclusion("),
+        )
+        assertTrue(
+            "screen lifetime guards folder exclusion admission",
+            admission in batch.requiredSection("fun startFolderExclusion(", "fun BatchEffect("),
         )
         assertTrue("mark read is explicit", "onMarkRead = { stateBatch.start(ChatListBatchCommand.READ) }" in controls)
         assertTrue(
