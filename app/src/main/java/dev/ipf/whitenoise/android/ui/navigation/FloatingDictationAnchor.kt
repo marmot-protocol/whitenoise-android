@@ -342,6 +342,28 @@ internal fun Modifier.floatingDictationFooter(): Modifier {
     return floatingDictationAnchor().then(boundedActions)
 }
 
+@Composable
+private fun rememberFloatingDictationControlSlot(
+    anchor: FloatingDictationAnchor,
+    control: @Composable () -> Unit,
+): @Composable () -> Unit {
+    val idleScroll = rememberScrollState()
+    return remember(anchor, control) {
+        {
+            Box(
+                Modifier.scrollable(
+                    state = anchor.scrollingState ?: idleScroll,
+                    orientation = Orientation.Vertical,
+                    enabled = anchor.scrollingState != null,
+                    reverseDirection = true,
+                ),
+            ) {
+                control()
+            }
+        }
+    }
+}
+
 /**
  * Measures the real capsule before the stable content slot. Footer owners receive its remaining
  * height in the same measure pass, so wrapped actions never spend a visible frame under the capsule.
@@ -363,22 +385,7 @@ internal fun FloatingDictationLayout(
     var rootTop by remember { mutableStateOf(0f) }
     var rootLeft by remember { mutableStateOf(0f) }
     val controlToken = remember(controlMotion) { Any() }
-    val idleScroll = rememberScrollState()
-    val controlSlot: @Composable () -> Unit =
-        remember(anchor, control) {
-            {
-                Box(
-                    Modifier.scrollable(
-                        state = anchor.scrollingState ?: idleScroll,
-                        orientation = Orientation.Vertical,
-                        enabled = anchor.scrollingState != null,
-                        reverseDirection = true,
-                    ),
-                ) {
-                    control()
-                }
-            }
-        }
+    val controlSlot = rememberFloatingDictationControlSlot(anchor, control)
     val contentSlots = remember(content) { DictationContentSlots(content) }
     val settle = rememberCapsuleSettle()
     SubcomposeLayout(
