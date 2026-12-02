@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -128,13 +129,14 @@ internal class ConversationAgentActivity(
             val load = rememberAgentOverviews(appState, controller, agents.value)
             val overviews = load.overviews
             val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
+            val close = {
+                open.value = false
+                logOpen.value = false
+                threadPath.value = emptyList()
+            }
             AgentActivitySheet(
                 title = sheetTitle(taskId, showLog, overviews, controller),
-                onClose = {
-                    open.value = false
-                    logOpen.value = false
-                    threadPath.value = emptyList()
-                },
+                onClose = close,
                 onBack =
                     when {
                         taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
@@ -143,7 +145,12 @@ internal class ConversationAgentActivity(
                     },
             ) {
                 val sheetReadOnly = readOnly || controller.group.pendingConfirmation
-                AgentSheetBody(load, showLog, taskId, appState, controller, sheetReadOnly) { logOpen.value = true }
+                // A draft put in the message box is for the chat, so the sheet steps aside to show it.
+                CompositionLocalProvider(
+                    LocalAgentDraftInsert provides closingAfterInsert(LocalAgentDraftInsert.current, close),
+                ) {
+                    AgentSheetBody(load, showLog, taskId, appState, controller, sheetReadOnly) { logOpen.value = true }
+                }
             }
         }
     }

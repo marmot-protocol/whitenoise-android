@@ -2574,15 +2574,9 @@ internal fun ConversationScreen(
     val headerAccountActions = rememberConversationHeaderAccountActions(appState, controller, headerShortcuts)
     // The composer and long-message reader share a draft, including while chat settings covers it.
     val draftAccountRef = controller.boundAccountRef
-
-    /** Loads the saved draft for the current account and group. */
-    @Composable
-    fun draftLoadEffect() {
-        LaunchedEffect(draftAccountRef, controller.group.groupIdHex) {
-            appState.loadDraft(draftAccountRef, controller.group.groupIdHex)
-        }
+    LaunchedEffect(draftAccountRef, controller.group.groupIdHex) {
+        appState.loadDraft(draftAccountRef, controller.group.groupIdHex)
     }
-    draftLoadEffect()
     val composerShareRevision =
         rememberComposerShareRevision(
             externalRevision = appState.inboundShareRevision,
@@ -2613,6 +2607,8 @@ internal fun ConversationScreen(
     ObserveAcceptedComposerCaption(appState, controller, draftAccountRef, composerTextState)
     val userTextEditRevisionOnEntry = rememberUserTextEditRevisionOnEntry(controller, composerTextState)
     val composerAutoFocusConsumed = remember(chat.id) { mutableStateOf(false) }
+    val writeComposerDraft =
+        rememberComposerDraftWriter(appState, controller, composerDictationRevision, composerAutoFocusConsumed)
 
     ConversationSettingsPage(settingsMotion, routedAwayIme) { route ->
         when (route) {
@@ -2877,6 +2873,7 @@ internal fun ConversationScreen(
             dictationRevisionOnEntry = composerDictationRevisionOnEntry,
             textState = composerTextState,
             autoFocusConsumed = composerAutoFocusConsumed,
+            draftWriter = writeComposerDraft,
             justCreated = justCreated,
             freezeRoutePresentation = freezeRoutePresentation,
             transcriptRoutedAway = transcriptRoutedAway,
@@ -2984,6 +2981,7 @@ internal fun ConversationScreen(
                 LocalKeptMessages provides keptMessagesController,
                 LocalReactionArtworkSource provides reactionArtwork,
                 LocalAgentRequestProgress provides agentActivity.requestProgress,
+                provideAgentDraftInsert(composerTextState, writeComposerDraft),
                 LocalOpenAgentThread provides agentActivity::showThread,
                 // Bubbles mark their own matches while search is open, so a hit is obvious on any
                 // bubble colour rather than only on the one the jump happened to land on.

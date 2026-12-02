@@ -113,7 +113,7 @@ private fun rememberTimelineActions(
             },
         secretAnswers = secretAnswersFor(controller, agentItem),
         onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
-    )
+    ).withDraftContext(controller)
 }
 
 /** Draws [item] in the layout its type and state call for. Shared by the transcript and previews. */

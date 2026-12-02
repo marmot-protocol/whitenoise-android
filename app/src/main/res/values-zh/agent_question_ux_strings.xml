@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_question_reply_mention">请在聊天中回复。在群组中，请提及该智能体或回复它的消息，它才能看到你的回答。</string>
+    <string name="agent_question_pick_send">发送回答</string>
+    <string name="agent_question_pick_insert">添加到消息</string>
+</resources>
