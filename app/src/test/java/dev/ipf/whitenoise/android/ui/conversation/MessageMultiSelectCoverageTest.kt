@@ -148,6 +148,13 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("if (mine) Spacer(Modifier.weight(1f))"))
         assertTrue(!source.contains(".matchParentSize()"))
         assertTrue(actionMenu.contains("canSelect = !actionsReadOnly && batchSelectable"))
+        assertTrue(actionMenu.contains("val batchSelectable = inputs.batchSelectable"))
+        assertTrue(
+            source.replace(Regex("\\s+"), " ").contains(
+                "MessageBubbleOverlayInputs( menuOpen = isActionMenuOpen, selectionMode = selectionMode, " +
+                    "textSelectionMode = textSelectionMode, batchSelectable = batchSelectable,",
+            ),
+        )
     }
 
     /** Every action-menu entry point is gated on selection mode and resets the long-press anchor before opening. */
