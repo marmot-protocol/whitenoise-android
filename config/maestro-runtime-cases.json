@@ -802,7 +802,7 @@
         "MSG-002",
         "MSG-042"
       ],
-      "assertions": "Capture the outgoing message with dictation active from another conversation and after dismissing its controls. Confirm native peer receipt.",
+      "assertions": "Send from the floating dictation capsule and record the outgoing message as the capsule exits. Confirm native peer receipt.",
       "postcondition": "send"
     },
     "reader-post-send-viewport": {
