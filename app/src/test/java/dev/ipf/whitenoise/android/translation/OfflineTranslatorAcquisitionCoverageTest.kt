@@ -44,7 +44,8 @@ class OfflineTranslatorAcquisitionCoverageTest {
             for (signer in listOf(OFFLINE_TRANSLATOR_SIGNER, "ab".repeat(32))) {
                 val accepted = version in acceptedVersions && signer == OFFLINE_TRANSLATOR_SIGNER
                 val expected = if (accepted) OfflineTranslatorRoute.ZAPSTORE else OfflineTranslatorRoute.GITHUB_RELEASE
-                val route = offlineTranslatorRoute(arrayOf("arm64-v8a"), ReviewedStoreRelease(version, signer, "arm64-v8a"))
+                val release = ReviewedStoreRelease(version, signer, "arm64-v8a")
+                val route = offlineTranslatorRoute(arrayOf("arm64-v8a"), release)
                 assertEquals("$version/$signer", expected, route)
             }
         }

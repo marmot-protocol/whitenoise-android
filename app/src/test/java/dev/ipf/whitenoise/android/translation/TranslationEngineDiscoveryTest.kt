@@ -51,12 +51,13 @@ class TranslationEngineDiscoveryTest {
         }
     }
 
-    /** The publisher-signed release Zapstore offered at review stays rejected: install source changes nothing. */
+    /** The reviewed Zapstore APK must be accepted by installed-package discovery. */
     @Test
-    fun zapstoreOfferedReleaseIsRejectedDespiteThePublisherSigner() {
-        assertEquals(OFFLINE_TRANSLATOR_SIGNER, offlineTranslatorZapstoreRelease.signer)
-        installEngine(offlineTranslatorZapstoreRelease.versionName, 272L)
-        assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
+    fun reviewedZapstoreReleaseIsAccepted() {
+        val release = offlineTranslatorZapstoreRelease
+        assertEquals(OFFLINE_TRANSLATOR_SIGNER, release.signer)
+        installEngine(release.versionName, 322L)
+        assertEquals(release.versionName, discoverOfflineTranslator(context).engineVersion)
     }
 
     @Test

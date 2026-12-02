@@ -116,6 +116,8 @@ class SentenceCaseStringsTest {
                 "speech_choose_engine",
                 "toast_couldnt_update_security_privacy",
                 "translation_engine_update_required",
+                "translation_install_engine",
+                "translation_open_engine",
             )
 
         private val DETAIL_BREAK = Regex("""[.!?:…]\s+""")
