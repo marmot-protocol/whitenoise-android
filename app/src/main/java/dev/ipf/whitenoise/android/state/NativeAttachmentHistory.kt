@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryCursor
+import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.AttachmentRoleFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
@@ -126,23 +127,36 @@ private sealed interface NativeAttachmentHistoryRead<out T> {
 }
 
 /**
- * Reads pages while retaining the original version handle as the only baseline.
- * Native handles require lexical close scopes around every outcome.
+ * Reads one generation of pages against a freshly opened baseline version. Each native result stays owned while
+ * marmotIo carries it back, so a cancelled scan closes it (#3718).
  */
-@Suppress("LongMethod", "NestedBlockDepth", "ReturnCount")
 private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentGeneration(
     accountRef: String,
     groupIdHex: String,
     visit: (List<AttachmentEntryFfi>) -> T?,
+): NativeAttachmentHistoryRead<T> =
+    openAttachmentHistoryVersion(accountRef, groupIdHex).use { baseline ->
+        scanNativeAttachmentPages(accountRef, groupIdHex, baseline, visit)
+    }
+
+/**
+ * Reads pages while retaining [baseline] as the only generation handle.
+ * Native handles require lexical close scopes around every outcome.
+ */
+@Suppress("LongMethod", "NestedBlockDepth", "ReturnCount")
+private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentPages(
+    accountRef: String,
+    groupIdHex: String,
+    baseline: AttachmentHistoryVersion,
+    visit: (List<AttachmentEntryFfi>) -> T?,
 ): NativeAttachmentHistoryRead<T> {
-    val baseline = marmotIo { attachmentHistoryVersion(accountRef, groupIdHex) }
     var cursor: AttachmentHistoryCursor? = null
     try {
         while (true) {
             val previousCursor = cursor
             val read =
                 try {
-                    marmotIo {
+                    marmotIoOwned(::closePageRead) {
                         attachmentHistoryPage(
                             accountRef,
                             groupIdHex,
@@ -194,7 +208,6 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentGeneration(
         }
     } finally {
         cursor?.close()
-        baseline.close()
     }
 }
 
@@ -202,12 +215,28 @@ private suspend fun <T : Any> WhiteNoiseAppState.scanNativeAttachmentGeneration(
 private suspend fun WhiteNoiseAppState.attachmentHistoryStillUnchanged(
     accountRef: String,
     groupIdHex: String,
-    baseline: dev.ipf.marmotkit.AttachmentHistoryVersion,
-): Boolean {
-    val current = marmotIo { attachmentHistoryVersion(accountRef, groupIdHex) }
-    return try {
+    baseline: AttachmentHistoryVersion,
+): Boolean =
+    openAttachmentHistoryVersion(accountRef, groupIdHex).use { current ->
         current.changeSince(baseline) == AttachmentHistoryChangeFfi.UNCHANGED
+    }
+
+/** Opens the chat's current history version, closed here if the caller was cancelled before receiving it. */
+@Suppress("MissingUseCall") // The caller owns the delivered version; marmotIoOwned closes an undelivered one.
+private suspend fun WhiteNoiseAppState.openAttachmentHistoryVersion(
+    accountRef: String,
+    groupIdHex: String,
+): AttachmentHistoryVersion {
+    val version = marmotIoOwned(AttachmentHistoryVersion::close) { attachmentHistoryVersion(accountRef, groupIdHex) }
+    return version
+}
+
+/** Closes the native version and cursor of a page read that never reached its caller. */
+private fun closePageRead(read: AttachmentPageReadFfi) {
+    if (read !is AttachmentPageReadFfi.Page) return
+    try {
+        read.page.nextCursor?.close()
     } finally {
-        current.close()
+        read.page.version.close()
     }
 }

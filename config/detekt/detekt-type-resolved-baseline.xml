@@ -1,13 +1,13 @@
 <?xml version="1.0" ?>
 <!--
   Type-resolved findings for SuspendFunSwallowedCancellation, SuspendFunInFinallySection and MissingUseCall,
-  audited one by one for #4585. Every entry is a false positive or a stated deferral, grouped with its reason.
-  Real findings were fixed instead. Entries are coarse (class plus callee), so keep new code out of these shapes.
+  audited one by one for #4585. Every entry is a false positive, grouped with its reason. Real findings were
+  fixed instead. Entries are coarse (class plus callee), so keep new code out of these shapes.
 -->
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <!-- MissingUseCall / CLOSED_EXPLICITLY (43): Closed on every path by a following use, a finally or the owning release path. -->
+    <!-- MissingUseCall / CLOSED_EXPLICITLY (42): Closed on every path by a following use, a finally or the owning release path. -->
     <ID>MissingUseCall:AgentActivityThreadParents.kt:openConversationWindow( account, group, ConversationOpenModeFfi.MESSAGE, id, 1u, CONVERSATION_WINDOW_DEFAULT_DEADLINE, )</ID>
     <ID>MissingUseCall:AgentAnswerAttribution.kt:subscribeMessages(account, group, null, listOf(AgentItemReader.REQUEST_KIND))</ID>
     <ID>MissingUseCall:AgentSettlementEffect.kt:subscribeMessages(account, group, 1u, AGENT_SETTLEMENT_KINDS)</ID>
@@ -39,7 +39,6 @@
     <ID>MissingUseCall:MediaStoreSave.kt:openOutputStream(destination, "w")</ID>
     <ID>MissingUseCall:MediaStoreSave.kt:openOutputStream(uri)</ID>
     <ID>MissingUseCall:MediaStoreSave.kt:requireAttachmentOutputStream(resolver.openOutputStream(uri))</ID>
-    <ID>MissingUseCall:NativeAttachmentHistory.kt:attachmentHistoryVersion(accountRef, groupIdHex)</ID>
     <ID>MissingUseCall:NotificationEmojiArtwork.kt:NotificationEmojiArtifact(uri, name)</ID>
     <ID>MissingUseCall:NotificationEmojiArtwork.kt:writeNotificationEmojiArtifact(context, rendered)</ID>
     <ID>MissingUseCall:NotificationReactionPresentation.kt:obtainStyledAttributes( androidx.core.R.style.TextAppearance_Compat_Notification, intArrayOf(android.R.attr.textColor, android.R.attr.textSize), )</ID>
@@ -122,7 +121,7 @@
     <ID>MissingUseCall:RecipientUserSearch.kt:searchUsers( accountIdHex = activeAccountIdHex, query = query, radiusStart = USER_SEARCH_RADIUS_START, radiusEnd = USER_SEARCH_RADIUS_END, )</ID>
     <ID>MissingUseCall:RemoteSignerFlow.kt:AppRemoteSignerHost$nip46New(configJson)</ID>
     <!-- MissingUseCall / OWNERSHIP_TRANSFER (77): The Closeable is returned, stored or passed to an owner that closes it (use, finally, NonCancellable release). -->
-    <ID>MissingUseCall:AppStateExternalSigners.kt:nip46Resume(accountRef)</ID>
+    <ID>MissingUseCall:AppStateExternalSigners.kt:resumeOwnedRemoteSignerSession(runtime, accountRef)</ID>
     <ID>MissingUseCall:AppStateForwardTransport.kt:openNativeAttachment(request, maxBytes)</ID>
     <ID>MissingUseCall:AttachmentControllerCache.kt:downloadAttachmentPlaintextSource( request = attachmentSourceRequest(account, messageIdHex, attachmentIndex), reference = reference, priority = priority, )</ID>
     <ID>MissingUseCall:AttachmentExternalOpen.kt:Bytes(resolveBytes())</ID>
@@ -224,8 +223,6 @@
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:endDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeSelection.kt:finishNotificationDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:PhotoDraftStager.kt:PhotoDraftStager$releaseOwned</ID>
-    <!-- SuspendFunInFinallySection / HANDED_OFF (1): The suspend call sits in a coroutine launched on the never-cancelled mutation scope, so a cancelled handler still finishes it. -->
-    <ID>SuspendFunInFinallySection:DeviceUnlinkedNotice.kt:clearUnlinkedAccountNotifications</ID>
     <!-- SuspendFunInFinallySection / INSIDE_NONCANCELLABLE (34): The flagged call is withContext(NonCancellable + dispatcher) itself or runs inside it, the rule does not recognise NonCancellable combined with a dispatcher. -->
     <ID>SuspendFunInFinallySection:AccountHistoryNoticeBanner.kt:withContext</ID>
     <ID>SuspendFunInFinallySection:AccountSetupClient.kt:MarmotAccountSetupClient$withContext</ID>

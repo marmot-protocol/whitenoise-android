@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.notifications.activeNotificationGroupIds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,7 +51,19 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
     name: String?,
 ) {
     val copies = accountSession.copyLifetimes
-    val listed = readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
+    // The privacy cleanup belongs to the app's mutation scope from the moment the unlink is accepted, before this
+    // handler first suspends, so a listener cancelled at any point cannot leave the account's cards and shortcuts
+    // behind. It shares this handler's account-list read, and rechecks the copy under the account lifetime.
+    val dispatcher = currentCoroutineContext()[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Main
+    val listedRead =
+        mutationsScope.async(dispatcher, CoroutineStart.UNDISPATCHED) {
+            readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
+        }
+    val cleanup =
+        mutationsScope.launch(dispatcher, CoroutineStart.UNDISPATCHED) {
+            clearUnlinkedAccountNotifications(accountRef, copy, listedRead.await())
+        }
+    val listed = listedRead.await()
     val active = activeAccountRef == accountRef
     val next = signOutOutcome(accounts, accountRef).nextActiveRef
     val gone = unlinkedCopyGone(listed, accountListLoaded, isListed = accounts.any { it.label == accountRef })
@@ -66,22 +78,11 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
             )
         }
     }
-    // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all, and
-    // the switch is decided before the cleanup below suspends, so it cannot override a choice the user makes meanwhile.
-    // A switch that fails still leaves the account's notifications to clear. The cleanup belongs to the app's
-    // mutation scope, not this handler, so a cancelled listener cannot leave the account's cards on the lock screen,
-    // and nothing here waits on the account lifetime once the handler is cancelled.
-    val dispatcher = currentCoroutineContext()[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Main
-    val cleanup: Job
-    try {
-        if (active && next != null && copies.isCurrent(accountRef, copy)) {
-            setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
-        }
-    } finally {
-        cleanup =
-            mutationsScope.launch(dispatcher, CoroutineStart.UNDISPATCHED) {
-                clearUnlinkedAccountNotifications(accountRef, copy, listed)
-            }
+    // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all. The
+    // switch never waits on the cleanup, so it cannot override a choice the user makes while the cleanup runs, and a
+    // switch that fails still leaves the cleanup to finish.
+    if (active && next != null && copies.isCurrent(accountRef, copy)) {
+        setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
     }
     cleanup.join()
 }

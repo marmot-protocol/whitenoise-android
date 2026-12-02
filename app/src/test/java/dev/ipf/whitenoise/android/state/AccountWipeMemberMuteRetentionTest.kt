@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -487,32 +488,43 @@ class AccountWipeMemberMuteRetentionTest {
             assertTrue("the other account's shortcut must stay", kept in left)
         }
 
-    /** A handler cancelled while its cleanup waits for the account lifetime still takes the shortcuts down. */
+    /**
+     * A handler cancelled while it reads the account list, or while its cleanup waits for the account lifetime,
+     * still takes the unlinked account's cards and shortcuts down, and the cancelled handler itself stops at once.
+     */
     @Test
     fun unlinkCleanupFinishesWhenItsHandlerIsCancelled() =
         runBlocking {
-            savedUnlinked = true
-            val removed = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
-            val state = appState(active = SURVIVING_ACCOUNT)
-            val held = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val holder = launch { state.withAccountLifetime { held.complete(Unit).also { release.await() } } }
-            held.await()
-            val handler = launch(start = CoroutineStart.UNDISPATCHED) { state.presentDeviceUnlinked(WIPED_ACCOUNT) }
-            withTimeout(PAUSED_READ_TIMEOUT_MS) {
-                while (state.toast?.unlinkedAccount != WIPED_ACCOUNT) delay(HANDLER_POLL_MS)
-            }
-            delay(HANDLER_POLL_MS)
-
-            handler.cancel()
-            release.complete(Unit)
-            holder.join()
-
-            withTimeout(PAUSED_READ_TIMEOUT_MS) {
-                while (removed in ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }) {
-                    shadowOf(Looper.getMainLooper()).idle()
-                    delay(HANDLER_POLL_MS)
+            for (cancelDuringRead in listOf(true, false)) {
+                savedUnlinked = true
+                val shortcut = publishConversationShortcut(context, WIPED_ACCOUNT, GROUP)
+                val card = postMessageCard(context, WIPED_ACCOUNT)
+                val state = appState(active = SURVIVING_ACCOUNT)
+                val read = HeldAccountRead().takeIf { cancelDuringRead }?.also { heldAccountRead = it }
+                val release = CompletableDeferred<Unit>()
+                val held = CompletableDeferred<Unit>().apply { if (cancelDuringRead) complete(Unit) }
+                val holder =
+                    launch {
+                        if (cancelDuringRead) return@launch
+                        state.withAccountLifetime {
+                            held.complete(Unit)
+                            release.await()
+                        }
+                    }
+                held.await()
+                val handler = launch(start = CoroutineStart.UNDISPATCHED) { state.presentDeviceUnlinked(WIPED_ACCOUNT) }
+                withTimeout(PAUSED_READ_TIMEOUT_MS) {
+                    if (read != null) read.reached.await()
+                    while (read == null && state.toast?.unlinkedAccount != WIPED_ACCOUNT) delay(HANDLER_POLL_MS)
                 }
+                delay(HANDLER_POLL_MS)
+
+                withTimeout(PAUSED_READ_TIMEOUT_MS) { handler.cancelAndJoin() }
+                read?.listing?.complete(unlinkedListing())
+                release.complete(Unit)
+                holder.join()
+
+                awaitUnlinkCleanup(context, shortcut, card)
             }
         }
 
@@ -798,3 +810,36 @@ private fun publishConversationShortcut(
     ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
     return id
 }
+
+/** Posts a message card for [account] on the shared messages channel and returns its notification tag. */
+private fun postMessageCard(
+    context: Context,
+    account: String,
+): String {
+    val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+    val parent = NotificationChannelSpec.entries.first().id
+    manager.createNotificationChannel(NotificationChannel(parent, "Messages", NotificationManager.IMPORTANCE_DEFAULT))
+    val key = conversationDismissalKey(account, "cc33dd44")
+    manager.notify(key.tag, key.id, card(context, parent))
+    return key.tag
+}
+
+/** Waits until the unlinked account's [shortcut] and its card [tag] are both gone. */
+private suspend fun awaitUnlinkCleanup(
+    context: Context,
+    shortcut: String,
+    tag: String,
+) {
+    val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+    withTimeout(UNLINK_CLEANUP_TIMEOUT_MS) {
+        while (shortcut in ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id } ||
+            manager.activeNotifications.any { it.tag == tag }
+        ) {
+            shadowOf(Looper.getMainLooper()).idle()
+            delay(UNLINK_CLEANUP_POLL_MS)
+        }
+    }
+}
+
+private const val UNLINK_CLEANUP_TIMEOUT_MS = 10_000L
+private const val UNLINK_CLEANUP_POLL_MS = 10L
