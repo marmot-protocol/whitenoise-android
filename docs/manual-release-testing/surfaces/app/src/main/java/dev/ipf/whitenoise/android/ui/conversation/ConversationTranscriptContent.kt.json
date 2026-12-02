@@ -77,6 +77,14 @@
         "test_ids": [
           "CON-010"
         ]
+      },
+      {
+        "surface": "Conversation load error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": "R.string.couldnt_load_conversation",
+        "test_ids": [
+          "FIND-023"
+        ]
       }
     ]
   },
