@@ -104,6 +104,7 @@ class TtsEngineSelectionTest {
             try {
                 val jobReady = CompletableDeferred<Job>()
                 val tts = TrackingTextToSpeech(org.robolectric.RuntimeEnvironment.getApplication())
+                // Run shutdown inline so joining the resolver also waits for the shutdown counted below.
                 val handle =
                     TtsEngineHandle(
                         tts,
