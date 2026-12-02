@@ -1,10 +1,36 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
+
+/** Pins a new optimistic row before the next measure can retain the previous newest key. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun RequestAcceptedSendTailOnFirstMeasure(
+    coordinator: ConversationScrollCoordinator,
+    newestId: String?,
+    eligibleAppend: Boolean,
+    tailIndex: Int,
+) {
+    val observed = remember(coordinator) { mutableStateOf(newestId) }
+    val floatingDictation = LocalFloatingDictationClearance.current > 0.dp
+    SideEffect {
+        val changed = newestId != observed.value
+        observed.value = newestId
+        if (changed && eligibleAppend && floatingDictation) {
+            coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex)
+        }
+    }
+}
 
 /**
  * Reveals the latest rendered row only after the controller has published the

@@ -343,6 +343,13 @@ internal class ConversationScrollCoordinator(
         }
     }
 
+    /** Presents an accepted send on its first measure while the reader already follows the tail. */
+    fun requestAcceptedSendTailOnNextMeasure(index: Int) {
+        if (isFollowingTailThroughPassiveCorrection && !foregroundRestorePending && !userGestureInProgress) {
+            writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
+        }
+    }
+
     /**
      * Repositions only while the settled user intent still follows the tail.
      * A zero [frameCount] consumes geometry already measured by the caller;

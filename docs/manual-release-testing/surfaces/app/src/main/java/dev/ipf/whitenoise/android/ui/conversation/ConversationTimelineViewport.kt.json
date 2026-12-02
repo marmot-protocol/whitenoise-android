@@ -34,7 +34,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineViewport.kt",
         "surface": "Measured viewport accounts for the native tail clearance, preserving the composer's reading and input interval",
-        "anchor": "viewport.onPaddingMeasured((basePadding + tailClearance).roundToPx()",
+        "anchor": "viewport.onPaddingMeasured(totalPaddingPx - overlapPx, overlapPx)",
         "test_ids": [
           "CON-032",
           "DIC-002"

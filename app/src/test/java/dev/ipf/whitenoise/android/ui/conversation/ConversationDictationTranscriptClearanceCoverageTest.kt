@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -39,6 +40,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -72,8 +74,10 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     private val panelHeight = mutableIntStateOf(0)
     private val inlineControl = mutableStateOf(false)
     private val currentRoute = mutableStateOf(true)
+    private val sendRevision = mutableIntStateOf(0)
     private val list = LazyListState()
     private val viewport = ConversationTimelineViewport(list)
+    private val scrollCoordinator = ConversationScrollCoordinator(LazyListConversationScrollWriter(list))
     private var capsuleTaps = 0
 
     @Test
@@ -179,6 +183,26 @@ class ConversationDictationTranscriptClearanceCoverageTest {
     }
 
     @Test
+    fun acceptedDictationClearsTheCapsuleOnItsFirstMeasure() {
+        capsuleHeight.intValue = 48
+        panelHeight.intValue = 220
+        mount()
+        assertNewestClearsCapsule()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            sendRevision.intValue = 1
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertNewestClearsCapsule()
+        composeRule.runOnIdle {
+            assertEquals(-1, list.layoutInfo.visibleItemsInfo.first { it.index == 0 }.key)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
     fun newestRowWithFloatingDictationLight() = captureTail("light")
 
     @Test
@@ -254,31 +278,8 @@ class ConversationDictationTranscriptClearanceCoverageTest {
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { padding ->
             val overlap = viewport.overlayPadding(LocalDensity.current, enabled = true)
-            val tailPadding = rememberConversationFloatingTailPadding()
             Box(Modifier.fillMaxSize().padding(conversationUnderlayScaffoldPadding(padding, overlap))) {
-                LazyColumn(
-                    state = list,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .testTag(LIST)
-                            .measureConversationTimelinePadding(
-                                viewport,
-                                CONVERSATION_TIMELINE_TAIL_GAP,
-                                overlap,
-                                timelinePublication = emptyList(),
-                                floatingTailPadding = tailPadding,
-                            ).onGloballyPositioned(viewport::onPaintViewportMeasured),
-                    reverseLayout = true,
-                    contentPadding =
-                        remember(overlap, tailPadding) {
-                            conversationTimelineContentPadding(overlap, tailPadding)
-                        },
-                ) {
-                    items((0..19).toList(), key = { it }) { index ->
-                        TranscriptRow(index)
-                    }
-                }
+                TestTranscriptList(overlap)
             }
         }
     }
@@ -315,11 +316,63 @@ class ConversationDictationTranscriptClearanceCoverageTest {
 
     @Composable
     @Suppress("FunctionNaming")
-    private fun TranscriptRow(index: Int) {
+    private fun TestTranscriptList(overlap: Dp) {
+        val revision = sendRevision.intValue
+        val latest = -revision
+        val tailPadding = rememberConversationFloatingTailPadding()
+        val entrance =
+            rememberConversationTailEntrance(
+                latestItemId = latest.toString(),
+                lastFollowedLatestId = "0",
+                previousIsNewestButOne = latest == -1,
+                followingTail = true,
+                initialTimelineAnchored = true,
+                motionEnabled = true,
+                tailReached = { list.firstVisibleItemIndex == 0 },
+            )
+        RequestAcceptedSendTailOnFirstMeasure(
+            coordinator = scrollCoordinator,
+            newestId = latest.toString(),
+            eligibleAppend = revision > 0,
+            tailIndex = 0,
+        )
+        LazyColumn(
+            state = list,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .testTag(LIST)
+                    .measureConversationTimelinePadding(
+                        viewport,
+                        CONVERSATION_TIMELINE_TAIL_GAP,
+                        overlap,
+                        timelinePublication = emptyList(),
+                        floatingTailPadding = tailPadding,
+                    ).onGloballyPositioned(viewport::onPaintViewportMeasured),
+            reverseLayout = true,
+            contentPadding =
+                remember(overlap, tailPadding) {
+                    conversationTimelineContentPadding(overlap, tailPadding)
+                },
+        ) {
+            items((latest..19).toList(), key = { it }) { index ->
+                TranscriptRow(index, latest, entrance)
+            }
+        }
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun TranscriptRow(
+        index: Int,
+        latest: Int,
+        entrance: ConversationTailEntrance,
+    ) {
         Box(
             Modifier
                 .timelineReadingExposure(viewport)
-                .testTag(if (index == 0) NEWEST else "row-$index")
+                .conversationTailEntranceMotion(entrance, index.toString())
+                .testTag(if (index == latest) NEWEST else "row-$index")
                 .fillMaxWidth()
                 .height(80.dp),
             contentAlignment = Alignment.CenterStart,
@@ -330,7 +383,7 @@ class ConversationDictationTranscriptClearanceCoverageTest {
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Text(
-                    if (index == 0) "Newest message" else "Earlier message $index",
+                    if (index == latest) "Newest message" else "Earlier message $index",
                     Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
