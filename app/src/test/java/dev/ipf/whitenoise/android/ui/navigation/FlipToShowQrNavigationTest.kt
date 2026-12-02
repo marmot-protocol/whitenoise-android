@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -18,12 +19,14 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,8 +70,14 @@ class FlipToShowQrNavigationTest {
             },
         ) { _, holder ->
             rule.onNodeWithTag("welcome.search").assertIsDisplayed()
-            flip(sensors, gravity)
-            verifyAndDismissQr(context)
+            sendPitches(sensors, gravity, List(8) { 65.0 } + List(10) { 71.0 + it * 6 } + List(7) { 125.0 })
+            assertQrFacing(context, inverted = true)
+            sendPitches(sensors, gravity, listOf(108.0, 94.0, 89.0, 87.0))
+            assertQrFacing(context, inverted = true)
+            sendPitches(sensors, gravity, listOf(72.0, 55.0, 40.0))
+            assertQrFacing(context, inverted = false)
+            tapBackWithin(context, "share_connect.screen")
+            rule.onNodeWithTag("share_connect.screen").assertDoesNotExist()
             rule.onNodeWithTag("welcome.search").assertIsDisplayed()
 
             rule.onNodeWithTag("welcome.search").performClick()
@@ -97,9 +106,18 @@ class FlipToShowQrNavigationTest {
     private fun flip(
         sensors: SensorManager,
         gravity: Sensor,
+    ) = sendPitches(
+        sensors,
+        gravity,
+        List(8) { 20.0 } + List(12) { 20.0 + (it + 1) * 160.0 / 12 } + List(11) { 180.0 },
+    )
+
+    private fun sendPitches(
+        sensors: SensorManager,
+        gravity: Sensor,
+        pitches: List<Double>,
     ) {
         rule.runOnIdle {
-            val pitches = List(8) { 20.0 } + List(12) { 20.0 + (it + 1) * 160.0 / 12 } + List(11) { 180.0 }
             for (pitch in pitches) {
                 val radians = Math.toRadians(pitch)
                 val vector = floatArrayOf(0f, (9.81 * cos(radians)).toFloat(), (9.81 * sin(radians)).toFloat())
@@ -118,8 +136,38 @@ class FlipToShowQrNavigationTest {
 
     private fun verifyAndDismissQr(context: Context) {
         rule.onNodeWithTag("share_connect.qr_surface").assertIsDisplayed()
-        tapBackWithin(context, "share_connect.screen")
+        val back = hasContentDescription(context.getString(R.string.back))
+        rule.onNode(back and hasAnyAncestor(hasTestTag("share_connect.screen"))).performTouchInput { click() }
         rule.onNodeWithTag("share_connect.screen").assertDoesNotExist()
+    }
+
+    private fun assertQrFacing(
+        context: Context,
+        inverted: Boolean,
+    ) {
+        val qr =
+            rule
+                .onNodeWithTag("share_connect.qr_surface")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val header =
+            rule
+                .onNodeWithText(context.getString(R.string.share_and_connect))
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val username =
+            rule
+                .onNodeWithTag("share_connect.profile_name")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        if (inverted) {
+            assertTrue(qr.center.y < username.center.y && username.center.y < header.center.y)
+        } else {
+            assertTrue(header.center.y < username.center.y && username.center.y < qr.center.y)
+        }
     }
 
     private fun tapBackWithin(

@@ -6,13 +6,20 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.view.Surface
 import android.view.View
 import android.view.inspector.WindowInspector
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,17 +38,50 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectScreen
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import kotlin.math.sqrt
 
 /** About 25 Hz: enough steps to follow a fast flip without using game-rate sampling. */
 private const val FLIP_SAMPLING_PERIOD_MICROS = 40_000
 
-internal val LocalManualProfileQrScreens = staticCompositionLocalOf<MutableIntState?> { null }
+private val LocalManualProfileQrScreens = staticCompositionLocalOf<MutableIntState?> { null }
+
+@Composable
+@Suppress("FunctionNaming")
+internal fun ProvideProfileQrTracking(content: @Composable () -> Unit) {
+    val screens = remember { mutableIntStateOf(0) }
+    CompositionLocalProvider(LocalManualProfileQrScreens provides screens, content = content)
+}
+
+@Composable
+internal fun rememberProfileQrScreenActive(
+    accountId: String,
+    runtime: Int,
+): State<Boolean> {
+    val screens = LocalManualProfileQrScreens.current
+    val active = remember(accountId, runtime, screens) { mutableStateOf(true) }
+    DisposableEffect(active) {
+        screens?.let { it.intValue++ }
+        onDispose {
+            active.value = false
+            screens?.let { it.intValue-- }
+        }
+    }
+    return active
+}
 
 internal fun Context.hasFlipToShowQrSensor(): Boolean {
     val sensors = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
     return sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) != null ||
         sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
 }
+
+private fun WhiteNoiseAppState.canFlipToShowQr(): Boolean =
+    phase == AppPhase.Ready &&
+        activeAccountRef != null &&
+        swipePreferences.state.flipToShowQr &&
+        !appLock.screenVisible &&
+        !signOutInProgress &&
+        !wipeInProgress
 
 /** Presents the current profile above the signed-in route without replacing it. */
 @Composable
@@ -52,27 +92,30 @@ internal fun FlipToShowQrEffect(
 ) {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
+    val manualQrScreens = LocalManualProfileQrScreens.current
 
-    fun eligible(): Boolean =
-        appState.phase == AppPhase.Ready &&
-            appState.activeAccountRef != null &&
-            appState.swipePreferences.state.flipToShowQr &&
-            !appState.appLock.screenVisible &&
-            !appState.signOutInProgress &&
-            !appState.wipeInProgress &&
-            active()
+    fun eligible(): Boolean = appState.canFlipToShowQr() && (manualQrScreens?.intValue ?: 0) == 0 && active()
 
     if (!eligible()) return
-    var showQr by remember(account, runtime) { mutableStateOf(false) }
+    val view = LocalView.current
+    var qrOrientation by remember(account, runtime) { mutableStateOf<FlipToShowQrOrientation?>(null) }
     FlipToShowQrListener(
-        active = { !showQr && eligible() },
+        active = ::eligible,
         owner = { appState.activeAccountRef to appState.runtimeGeneration },
-        onFlip = { showQr = true },
+        onFlip = {
+            if (qrOrientation == null) {
+                qrOrientation = FlipToShowQrOrientation(inverted = true, displayRotation = view.displayRotation)
+            }
+        },
+        onQrPose =
+            qrOrientation?.let {
+                { vertical, displayRotation -> qrOrientation = qrOrientation?.update(vertical, displayRotation) }
+            },
     )
-    if (showQr) {
-        FlipToShowQrDialog(appState, onDismiss = { showQr = false }) {
+    qrOrientation?.let { orientation ->
+        FlipToShowQrDialog(appState, onDismiss = { qrOrientation = null }, rotation = orientation.rotation) {
             val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == runtime
-            showQr && sameOwner && eligible()
+            qrOrientation != null && sameOwner && eligible()
         }
     }
 }
@@ -82,12 +125,20 @@ internal fun FlipToShowQrEffect(
 internal fun FlipToShowQrDialog(
     appState: WhiteNoiseAppState,
     onDismiss: () -> Unit,
+    rotation: Int = 0,
     isCurrent: () -> Boolean,
 ) {
     PlaybackDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        rootModifier = { Modifier.exposePerformanceTestTags() },
+        rootModifier = {
+            Modifier
+                .exposePerformanceTestTags()
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .safeDrawingPadding()
+                .orientFlipToShowQr(rotation)
+        },
     ) {
         CompositionLocalProvider(LocalManualProfileQrScreens provides null) {
             ShareConnectScreen(appState = appState, onBack = onDismiss, isCurrent = isCurrent)
@@ -106,6 +157,7 @@ internal fun FlipToShowQrListener(
     owner: () -> Any?,
     onFlip: () -> Unit,
     hasOtherFocusedAppWindow: (() -> Boolean)? = null,
+    onQrPose: ((vertical: Float, displayRotation: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -116,6 +168,7 @@ internal fun FlipToShowQrListener(
     val listening = active() && resumed
     val registeredOwner = owner()
     val currentOnFlip by rememberUpdatedState(onFlip)
+    val currentQrPose by rememberUpdatedState(onQrPose)
     val currentActive by rememberUpdatedState(active)
     val currentOwner by rememberUpdatedState(owner)
     val currentOtherAppWindow by rememberUpdatedState(hasOtherFocusedAppWindow)
@@ -124,7 +177,8 @@ internal fun FlipToShowQrListener(
         val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         if (!listening || sensors == null) return@DisposableEffect onDispose {}
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val classifier = FlipToShowQrClassifier()
+        val limits = FlipToShowQrThresholds()
+        val classifier = FlipToShowQrClassifier(limits)
         val filter = FlipToShowQrAccelerometerFilter()
         val listener =
             object : SensorEventListener {
@@ -147,7 +201,17 @@ internal fun FlipToShowQrListener(
                         } else {
                             event.values
                         }
-                    if (classifier.onSample(event.timestamp, values[0], values[1], values[2])) currentOnFlip()
+                    val x = values[0]
+                    val y = values[1]
+                    val z = values[2]
+                    val qrPose = currentQrPose
+                    if (qrPose == null) {
+                        if (classifier.onSample(event.timestamp, x, y, z)) currentOnFlip()
+                    } else {
+                        classifier.reset()
+                        val gravity = sqrt(x * x + y * y + z * z)
+                        if (gravity in limits.minGravity..limits.maxGravity) qrPose(y / gravity, view.displayRotation)
+                    }
                 }
 
                 override fun onAccuracyChanged(
@@ -159,6 +223,8 @@ internal fun FlipToShowQrListener(
         onDispose { sensors.unregisterListener(listener) }
     }
 }
+
+private val View.displayRotation: Int get() = display?.rotation ?: Surface.ROTATION_0
 
 private fun View.hasFocusedAppWindow(): Boolean {
     val displayId = display?.displayId ?: return false

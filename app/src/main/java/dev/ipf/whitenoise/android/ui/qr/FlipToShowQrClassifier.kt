@@ -13,27 +13,23 @@ import kotlin.math.sqrt
 internal data class FlipToShowQrThresholds(
     /** Upright portrait: from leaning slightly forward to tilted well back towards the holder. */
     val uprightMinDegrees: Float = -35f,
-    val uprightMaxDegrees: Float = 60f,
-    /** Within this many degrees of inverted, use the standard hold. */
-    val invertedToleranceDegrees: Float = 35f,
-    /** An angled sharing pose is also valid, with a longer hold to distinguish it from a passing turn. */
-    val angledInvertedToleranceDegrees: Float = 45f,
+    val uprightMaxDegrees: Float = 75f,
+    /** Past face up, the screen is angled toward the person across from the holder. */
+    val sharingMinDegrees: Float = 120f,
+    val sharingMaxDegrees: Float = 225f,
     /** Largest sideways gravity share (|x| / g) during the turn, about 44° of roll. */
     val maxTurnSidewaysRatio: Float = 0.7f,
-    /** The upright and inverted poses both need to be within 30° of portrait. */
-    val maxPortraitSidewaysRatio: Float = 0.5f,
+    /** The upright and sharing poses both need to be within about 40° of portrait. */
+    val maxPortraitSidewaysRatio: Float = 0.64f,
     /** A step larger than this cannot be followed reliably, so the direction is unknown. */
     val maxStepDegrees: Float = 100f,
     /** Time allowed from leaving upright until the inverted pose is reached. */
     val maxTurnMillis: Long = 1_500L,
     /** Time the inverted pose must be held still before the shortcut opens. */
-    val dwellMillis: Long = 200L,
-    val angledDwellMillis: Long = 320L,
-    /**
-     * Net movement allowed during the dwell; more restarts it. A turn still faster than this per dwell (30°/s) has not
-     * settled, so tipping on through inverted to lay the phone face down never counts.
-     */
-    val holdWobbleDegrees: Float = 6f,
+    val dwellMillis: Long = 160L,
+    /** Allow hand jitter within the dwell, but require less movement between its endpoints. */
+    val holdWobbleDegrees: Float = 9f,
+    val settledDriftDegrees: Float = 3.8f,
     /** A longer gap between samples clears a candidate because the motion between them is unknown. */
     val maxSampleGapMillis: Long = 300L,
     /** Readings outside this magnitude are not gravity (sensor fault or free fall) and clear the candidate. */
@@ -56,19 +52,16 @@ internal class FlipToShowQrClassifier(
     private var lastPitch = 0f
     private var turnedDegrees = 0f
     private var turnStartNanos = NO_TIME
-    private var holdStartNanos = NO_TIME
-    private var holdPitch = 0f
-    private var holdX = 0f
-    private var holdY = 0f
-    private var holdZ = 0f
+    private val holdSamples = ArrayDeque<HoldSample>()
     private val holdMinDot = cos(Math.toRadians(limits.holdWobbleDegrees.toDouble())).toFloat()
+    private val settledMinDot = cos(Math.toRadians(limits.settledDriftDegrees.toDouble())).toFloat()
 
     /** Clears the candidate. The next gesture must start from upright again. */
     fun reset() {
         phase = Phase.Disarmed
         lastTimestampNanos = NO_TIME
         turnStartNanos = NO_TIME
-        holdStartNanos = NO_TIME
+        holdSamples.clear()
         turnedDegrees = 0f
     }
 
@@ -141,34 +134,47 @@ internal class FlipToShowQrClassifier(
         y: Float,
         z: Float,
     ): Boolean {
-        val invertedMin = INVERTED_DEGREES - limits.angledInvertedToleranceDegrees
-        val invertedMax = INVERTED_DEGREES + limits.angledInvertedToleranceDegrees
-        val late = timestampNanos - turnStartNanos > limits.maxTurnMillis * NANOS_PER_MILLI
+        val deadline = turnStartNanos + limits.maxTurnMillis * NANOS_PER_MILLI
         when {
-            phase != Phase.Holding && late -> phase = Phase.Disarmed
-            turnedDegrees > invertedMax -> phase = Phase.Disarmed
-            turnedDegrees >= invertedMin && abs(x) <= limits.maxPortraitSidewaysRatio -> {
-                // Gravity vectors capture sideways motion. Track pitch as well because roll reduces its vector change.
-                val holdDot = x * holdX + y * holdY + z * holdZ
-                val pitchMoved = abs(turnedDegrees - holdPitch) > limits.holdWobbleDegrees
-                if (phase != Phase.Holding || pitchMoved || holdDot < holdMinDot) {
-                    phase = Phase.Holding
-                    holdStartNanos = timestampNanos
-                    holdPitch = turnedDegrees
-                    holdX = x
-                    holdY = y
-                    holdZ = z
-                }
-                val nearInverted = abs(holdPitch - INVERTED_DEGREES) <= limits.invertedToleranceDegrees
-                val dwellMillis = if (nearInverted) limits.dwellMillis else limits.angledDwellMillis
-                if (timestampNanos - holdStartNanos >= dwellMillis * NANOS_PER_MILLI) {
+            turnedDegrees > limits.sharingMaxDegrees -> phase = Phase.Disarmed
+            turnedDegrees >= limits.sharingMinDegrees && abs(x) <= limits.maxPortraitSidewaysRatio -> {
+                if (phase != Phase.Holding) holdSamples.clear()
+                phase = Phase.Holding
+                val latest = HoldSample(timestampNanos, turnedDegrees, x, y, z)
+                holdSamples.addLast(latest)
+                // Slide the dwell forward as the phone settles so one last moving sample cannot cost a full dwell.
+                val windowStart = timestampNanos - limits.dwellMillis * NANOS_PER_MILLI
+                while (holdSamples.size > 1 && holdSamples[1].timestamp <= windowStart) holdSamples.removeFirst()
+                val anchor = holdSamples.first()
+                if (anchor.timestamp > deadline) {
+                    phase = Phase.Disarmed
+                } else if (anchor.timestamp <= windowStart && hasSettled(anchor, latest)) {
                     phase = Phase.Fired
                     return true
                 }
             }
-            else -> phase = if (late) Phase.Disarmed else Phase.Turning
+            else -> phase = if (timestampNanos > deadline) Phase.Disarmed else Phase.Turning
         }
         return false
+    }
+
+    // Gravity vectors capture roll as well as pitch. Track pitch separately because roll reduces its vector change.
+    private fun hasSettled(
+        anchor: HoldSample,
+        latest: HoldSample,
+    ): Boolean =
+        abs(latest.pitch - anchor.pitch) <= limits.settledDriftDegrees &&
+            latest.dot(anchor) >= settledMinDot &&
+            holdSamples.all { abs(it.pitch - anchor.pitch) <= limits.holdWobbleDegrees && it.dot(anchor) >= holdMinDot }
+
+    private class HoldSample(
+        val timestamp: Long,
+        val pitch: Float,
+        val x: Float,
+        val y: Float,
+        val z: Float,
+    ) {
+        fun dot(other: HoldSample): Float = x * other.x + y * other.y + z * other.z
     }
 
     private fun disarmUnlessFired() {
@@ -178,7 +184,6 @@ internal class FlipToShowQrClassifier(
     private companion object {
         const val NO_TIME = Long.MIN_VALUE
         const val NANOS_PER_MILLI = 1_000_000L
-        const val INVERTED_DEGREES = 180f
         const val FULL_TURN = 360f
         const val HALF_TURN = 180f
 

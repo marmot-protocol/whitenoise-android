@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -23,7 +22,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationNotificationNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationPersistentControl
-import dev.ipf.whitenoise.android.ui.qr.LocalManualProfileQrScreens
+import dev.ipf.whitenoise.android.ui.qr.ProvideProfileQrTracking
 
 /** The shell's single notice layout, using control ownership from this same navigation composition. */
 @Composable
@@ -38,7 +37,6 @@ internal fun MainShellNoticeLayout(
     playbackHost: ShellPlaybackHost? = null,
     handoffOwner: Any? = null,
     handoffDestination: ComposerFabEndpoint? = null,
-    manualQrScreens: MutableIntState? = null,
     content: @Composable (ConversationDictationControlOwner) -> Unit,
 ) {
     val dictationControlOwner =
@@ -113,7 +111,6 @@ internal fun MainShellNoticeLayout(
         LocalDictationLauncherOrigin provides launcherOrigin,
         LocalDictationControlHandoff provides dictationMotion,
         LocalComposerFabHandoff provides handoff,
-        LocalManualProfileQrScreens provides manualQrScreens,
         LocalFinishControlMorph provides {
             handoff.finish()
             dictationMotion.finish()
@@ -144,7 +141,7 @@ internal fun MainShellNoticeLayout(
                                 }
                             }
                         },
-                        content = { content(dictationControlOwner) },
+                        content = { ProvideProfileQrTracking { content(dictationControlOwner) } },
                     )
                 }
             },

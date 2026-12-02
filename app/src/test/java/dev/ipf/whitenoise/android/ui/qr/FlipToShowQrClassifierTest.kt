@@ -19,12 +19,12 @@ class FlipToShowQrClassifierTest {
                     Trace()
                         .hold(startPitch, 400)
                         .turn(startPitch, 180f, turnMillis)
-                        .hold(180f, 600)
+                val heldAt = trace.endMillis
+                trace.hold(180f, 600)
                 val fired = trace.fireTimes()
                 assertEquals("turn=$turnMillis start=$startPitch", 1, fired.size)
-                val heldAt = trace.firstInvertedMillis()
-                assertTrue("fired before dwell: $fired vs $heldAt", fired.single() - heldAt >= 200)
-                assertTrue("QR later than 500 ms after the held pose", fired.single() - heldAt <= 500)
+                val delay = fired.single() - heldAt
+                assertTrue("turn=$turnMillis start=$startPitch delay=$delay", delay in 120L..240L)
             }
         }
     }
@@ -48,6 +48,30 @@ class FlipToShowQrClassifierTest {
         }
     }
 
+    @Test fun aShortForwardTipFromAReadingAngleOpensWithoutOvertilting() {
+        for (startPitch in listOf(25f, 55f, 70f)) {
+            for (endPitch in listOf(125f, 135f)) {
+                for (roll in listOf(-36f, 0f, 36f)) {
+                    val trace =
+                        Trace(noiseDegrees = 2f)
+                            .hold(startPitch, 320, roll)
+                            .turn(startPitch, endPitch, 440, roll)
+                    val heldAt = trace.endMillis
+                    trace.hold(endPitch, 400, roll)
+                    assertTrue(
+                        "$startPitch° to $endPitch° at roll $roll°",
+                        trace.fireTimes().singleOrNull()?.let { it - heldAt in 0L..240L } == true,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun aSmallForwardTipThatStopsBeforeSharingDoesNotOpenTheQr() {
+        val trace = Trace().hold(70f, 320).turn(70f, 112f, 360).hold(112f, 800)
+        assertTrue(trace.fireTimes().isEmpty())
+    }
+
     @Test fun wristRollDuringTheFlipCanSettleIntoInvertedPortrait() {
         for (direction in listOf(-1f, 1f)) {
             val trace =
@@ -58,7 +82,7 @@ class FlipToShowQrClassifierTest {
             val heldAt = trace.endMillis
             trace.hold(180f, 500, roll = 28f * direction)
 
-            assertTrue(trace.fireTimes().single() - heldAt in 200L..500L)
+            assertTrue(trace.fireTimes().single() - heldAt in 120L..240L)
         }
     }
 
@@ -78,14 +102,14 @@ class FlipToShowQrClassifierTest {
         val trace =
             Trace()
                 .hold(20f, 300)
-                .turn(20f, 180f, 480, rollTo = 38f)
-                .hold(180f, 400, roll = 38f)
+                .turn(20f, 180f, 480, rollTo = 42f)
+                .hold(180f, 400, roll = 42f)
         assertTrue(trace.fireTimes().isEmpty())
 
-        trace.rollTurn(38f, 20f, 180f, 200)
+        trace.rollTurn(42f, 20f, 180f, 200)
         val heldAt = trace.endMillis
         trace.hold(180f, 400, roll = 20f)
-        assertTrue(trace.fireTimes().single() - heldAt in 160L..240L)
+        assertTrue(trace.fireTimes().single() - heldAt in 120L..240L)
     }
 
     @Test fun reverseFlipThroughFaceDownNeverFires() {
@@ -173,17 +197,19 @@ class FlipToShowQrClassifierTest {
 
         val lastRollSample = trace.endMillis
         trace.hold(180f, 400, roll = 20f)
-        assertTrue(trace.fireTimes().single() - lastRollSample in 160L..240L)
+        val delay = trace.fireTimes().single() - lastRollSample
+        assertTrue("settle delay=$delay", delay in 120L..240L)
     }
 
     @Test fun theTurnDeadlineAppliesToTheFirstInvertedSample() {
         fun reachInvertedAfter(millis: Long) =
             Trace()
                 .hold(20f, 300)
-                .turn(20f, 60f, 160)
-                .turn(60f, 130f, millis)
-                .hold(150f, 600)
-        assertEquals("1,440 ms", 1, reachInvertedAfter(1_400).fireTimes().size)
+                .turn(20f, 70f, 160)
+                .turn(70f, 115f, 40)
+                .hold(115f, millis - 40)
+                .hold(125f, 600)
+        assertEquals("1,480 ms", 1, reachInvertedAfter(1_440).fireTimes().size)
         assertTrue("1,520 ms", reachInvertedAfter(1_480).fireTimes().isEmpty())
     }
 
@@ -274,7 +300,6 @@ class FlipToShowQrClassifierTest {
         val x: Float,
         val y: Float,
         val z: Float,
-        val pitch: Float,
     ) {
         val nanos get() = millis * 1_000_000L
     }
@@ -347,8 +372,6 @@ class FlipToShowQrClassifierTest {
             return samples.filter { classifier.onSample(it.nanos, it.x, it.y, it.z) }.map { it.millis }
         }
 
-        fun firstInvertedMillis(): Long = samples.first { it.pitch >= 145f }.millis
-
         private fun repeatFor(
             millis: Long,
             block: () -> Unit,
@@ -368,7 +391,6 @@ class FlipToShowQrClassifierTest {
                     x = (G * sin(r)).toFloat(),
                     y = (G * cos(r) * cos(p)).toFloat(),
                     z = (G * cos(r) * sin(p)).toFloat(),
-                    pitch = pitch,
                 )
             lastPitch = pitch
             now += STEP
