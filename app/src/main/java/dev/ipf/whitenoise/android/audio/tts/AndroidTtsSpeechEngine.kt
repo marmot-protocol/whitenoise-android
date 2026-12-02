@@ -117,7 +117,9 @@ internal class AndroidTtsSpeechEngine(
                 // No sentence starts from here, so playback falls silent. A stop silences it at once and wakes this.
                 if (waitForSilence) playback.awaitSilent(isCurrent)
                 if (isCurrent()) {
-                    connectionHealth.languageChange.measure { applyLanguage(locale) }.also { change = it }.status
+                    val applied = connectionHealth.languageChange.measure { applyLanguage(locale) }
+                    change = applied
+                    applied.status
                 } else {
                     TextToSpeech.ERROR
                 }
