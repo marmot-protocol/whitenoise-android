@@ -259,7 +259,7 @@ private fun AgentOverviewHeader(
             )
             Column(Modifier.weight(1f)) {
                 EmojiLabel(text = people.agentName, style = MaterialTheme.typography.titleMedium)
-                harnessLabel(overview.session.harness, body.harnessVersion)?.let { harness ->
+                harnessLabel(overview.session.harness, body.harnessVersion, body.label)?.let { harness ->
                     Text(harness, style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
                 Text(stringResource(overview.status.label), style = MaterialTheme.typography.labelLarge)
@@ -296,11 +296,13 @@ private fun rightHolders(
 private fun harnessLabel(
     harness: String,
     version: String?,
+    label: String? = null,
 ): String? {
     val name =
         agentConnectors.firstOrNull { it.id.equals(harness, ignoreCase = true) }?.let { stringResource(it.nameRes) }
             ?: harness.takeIf { it.isNotBlank() }
-    return listOfNotNull(name, version).joinToString(" ").takeIf { it.isNotEmpty() }
+    val harness = listOfNotNull(name, version).joinToString(" ")
+    return listOfNotNull(harness.takeIf { it.isNotEmpty() }, label).joinToString(" · ").takeIf { it.isNotEmpty() }
 }
 
 /** A slash command by name and hint, with its description beneath when the agent gives one. */

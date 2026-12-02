@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown on an approval that the agent limits to other members. %1$s lists their names. -->
+    <plurals name="agent_approval_waiting_for">
+        <item quantity="one">In attesa di %1$s</item>
+        <item quantity="many">In attesa di %1$s</item>
+        <item quantity="other">In attesa di %1$s</item>
+    </plurals>
+    <!-- Shown on an approval when the agent lists no member who may approve. -->
+    <string name="agent_approval_nobody">Nessuno qui può approvare</string>
+    <!-- Shown for an agent that only some members may prompt. %1$s lists their names, %2$s is the agent. -->
+    <plurals name="agent_prompt_restricted">
+        <item quantity="one">Solo %1$s può dare istruzioni a %2$s</item>
+        <item quantity="many">Solo %1$s possono dare istruzioni a %2$s</item>
+        <item quantity="other">Solo %1$s possono dare istruzioni a %2$s</item>
+    </plurals>
+</resources>

@@ -159,6 +159,7 @@ internal object AgentItemBodyParser {
             harnessVersion = body.stringOrNull("harness_version"),
             title = body.stringOrNull("title"),
             rights = AgentRightsParser.parse(body.optJSONObject("rights")),
+            label = body.stringOrNull("label"),
         )
 
     /** Returns the array's object elements, skipping non-objects, or an empty list for a missing array. */

@@ -134,6 +134,8 @@ sealed interface AgentItemBody {
         val harnessVersion: String? = null,
         val title: String? = null,
         val rights: AgentSessionRights? = null,
+        /** The owner's optional name for this install, such as "laptop", to tell two installs of one harness apart. */
+        val label: String? = null,
     ) : AgentItemBody
 
     /** A type this app does not know yet. The row falls back to the plain rendering. */

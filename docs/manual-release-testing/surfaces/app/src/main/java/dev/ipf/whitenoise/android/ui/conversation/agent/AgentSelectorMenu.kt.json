@@ -24,7 +24,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
         "anchor": "fun AgentSelectorHeader(",
         "test_ids": [
-          "CON-072"
+          "CON-072",
+          "CON-094"
         ]
       },
       {
@@ -65,6 +66,14 @@
         "anchor": "R.string.back",
         "test_ids": [
           "CON-072"
+        ]
+      },
+      {
+        "surface": "R.plurals.agent_prompt_restricted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenu.kt",
+        "anchor": "R.plurals.agent_prompt_restricted",
+        "test_ids": [
+          "CON-094"
         ]
       }
     ]

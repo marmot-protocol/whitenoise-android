@@ -17,6 +17,10 @@ internal data class AgentSelectorEntry(
     val settings: List<AgentSelectorSetting>,
     val loading: Boolean = false,
     val session: String? = null,
+    /** The owner's name for this install of the agent, when its session gives one. */
+    val label: String? = null,
+    /** Names of the members who may prompt, when the agent lists some and the viewer is not among them. */
+    val promptHolders: List<String> = emptyList(),
 )
 
 /** A session setting in the menu; [enabled] says whether the viewer may change it now. */
