@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /** Checks the reversed row's content against the reading viewport, excluding its decorative sender gap. */
@@ -74,12 +76,16 @@ internal class ConversationTimelineViewport(
         foregroundHeightPx: Int,
         compactHeightPx: Int,
     ) {
+        ChatViewportProbe.record("composer") {
+            "foreground=$foregroundHeightPx compact=$compactHeightPx"
+        }
         this.foregroundHeightPx = foregroundHeightPx.coerceAtLeast(0)
         if (compactHeightPx > 0) this.compactHeightPx = compactHeightPx
     }
 
     /** Includes keyboard/custom panel clearance, permitting overlap only within the measured foreground. */
     fun onBottomChromeMeasured(heightPx: Int) {
+        ChatViewportProbe.record("bottom") { "height=$heightPx" }
         chromeHeightPx = heightPx.coerceAtLeast(0)
     }
 
@@ -154,6 +160,26 @@ internal class ConversationTimelineViewport(
                 position.x + coordinates.size.width,
                 position.y + coordinates.size.height,
             )
+        ChatViewportProbe.record("place") {
+            "origin=$position physical=${coordinates.size} clipped=${coordinates.boundsInWindow()}"
+        }
+    }
+
+    /** Samples the completed native measure from the existing draw pass. */
+    fun traceDraw(width: Int, height: Int, revealed: Boolean) {
+        ChatViewportProbe.record("draw") {
+            Snapshot.withoutReadObservation {
+                val native = listState.layoutInfo
+                val newest = native.visibleItemsInfo.firstOrNull { it.index == 0 }
+                "size=${width}x$height gate=$revealed native=${native.viewportSize} " +
+                    "range=${native.viewportStartOffset}..${native.viewportEndOffset} " +
+                    "padding=${native.beforeContentPadding},${native.afterContentPadding} " +
+                    "rows=${native.visibleItemsInfo.size}/${native.totalItemsCount} " +
+                    "first=${listState.firstVisibleItemIndex}:${listState.firstVisibleItemScrollOffset} " +
+                    "newest=${newest?.offset}:${newest?.size} " +
+                    "scroll=${listState.canScrollBackward},${listState.canScrollForward},${listState.isScrollInProgress}"
+            }
+        }
     }
 
     /** Intersects actual paint bounds with the current measured clear interval. */
@@ -295,6 +321,9 @@ internal fun Modifier.timelineReadingExposure(viewport: ConversationTimelineView
                 val visible = viewport.readingBoundsInWindow ?: return@awaitEachGesture
                 val outside = down.position.y + rowTop !in visible.top..<visible.bottom
                 if (outside) {
+                    ChatViewportProbe.record("reject", always = true) {
+                        "rowY=$rowTop localY=${down.position.y} reading=$visible"
+                    }
                     down.consume()
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)

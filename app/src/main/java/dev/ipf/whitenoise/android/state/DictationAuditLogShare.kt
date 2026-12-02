@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.NATIVE_PERFORMANCE_SNAPSHOT_FILE_NAME
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
@@ -22,6 +23,7 @@ internal fun prepareAuditAndDictationLogArchive(
     val hasDmRecords = dmEntries.keys.any { it.endsWith(".jsonl") } || diagnosticDroppedCount(dmEntries) > 0
     val entries =
         DictationDiagnostics.snapshot() +
+            ChatViewportProbe.export() +
             (if (hasDmRecords) dmEntries else emptyMap()) +
             (nativePerformanceLogBytes?.let { mapOf(NATIVE_PERFORMANCE_SNAPSHOT_FILE_NAME to it) } ?: emptyMap())
     val dropped = diagnosticDroppedCount(entries)
@@ -42,6 +44,7 @@ internal fun clearAuditAndDictationLogShares(cacheDir: File): Boolean {
     val dictation = runCatchingCancellable { DictationDiagnostics.clear() }
     val dmCreation = runCatchingCancellable { DmCreationDiagnostics.clear() }
     val performance = runCatchingCancellable { PerformanceDiagnostics.clearStoredLog() }
+    val viewport = ChatViewportProbe.clear()
     val prepared = runCatchingCancellable { clearPreparedAuditLogShares(cacheDir) }
     val failure =
         dictation.exceptionOrNull()
@@ -54,7 +57,7 @@ internal fun clearAuditAndDictationLogShares(cacheDir: File): Boolean {
         prepared.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
         throw failure
     }
-    return dictation.getOrThrow() || dmCreation.getOrThrow() || performance.getOrThrow() || prepared.getOrThrow()
+    return dictation.getOrThrow() || dmCreation.getOrThrow() || performance.getOrThrow() || prepared.getOrThrow() || viewport
 }
 
 /** Installs independent destinations before startup; collection stops before any native consent update. */

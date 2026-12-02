@@ -90,6 +90,7 @@ import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.BlockOutcome
@@ -1430,6 +1431,7 @@ internal fun ConversationScreen(
 
     /** Reveals the optimistic row using controller state published before the acceptance callback. */
     fun revealSentMessage() {
+        ChatViewportProbe.record("send", always = true) { "start" }
         navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
         val visibilityAttempts = controller.claimVisibleHostAttempts()
         val revealJob =
@@ -1442,6 +1444,11 @@ internal fun ConversationScreen(
                             captureLayout = { tailIndex ->
                                 val layoutInfo = timelineViewport.readingLayoutInfo()
                                 val tailInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == tailIndex }
+                                ChatViewportProbe.record("tail") {
+                                    "index=$tailIndex row=${tailInfo?.offset}:${tailInfo?.size} " +
+                                        "clear=${layoutInfo.viewportStartOffset}..${layoutInfo.viewportEndOffset} " +
+                                        "paint=${timelineViewport.readingBoundsInWindow}"
+                                }
                                 ConversationTailLayout(
                                     lastRowHeightPx = tailInfo?.size,
                                     tailOffsetPx = tailInfo?.offset,
@@ -3954,7 +3961,9 @@ internal fun ConversationScreen(
                                             // first-useful-frame reporting. An oversized cached final row
                                             // or unknown notification roster still waits for both owners.
                                             .drawWithContent {
-                                                if (transcriptRevealReady()) {
+                                                val revealed = transcriptRevealReady()
+                                                timelineViewport.traceDraw(size.width.toInt(), size.height.toInt(), revealed)
+                                                if (revealed) {
                                                     drawContent()
                                                     ConversationTranscriptDrawProbe.drawn(
                                                         controller,

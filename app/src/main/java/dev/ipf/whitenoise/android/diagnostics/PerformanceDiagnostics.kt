@@ -581,7 +581,10 @@ internal object PerformanceDiagnostics {
                 Log.i(LOG_TAG, line)
                 fileStore?.append(line)
             },
-            onSessionStart = { fileStore?.reset() },
+            onSessionStart = {
+                fileStore?.reset()
+                ChatViewportProbe.clear()
+            },
         )
 
     init {

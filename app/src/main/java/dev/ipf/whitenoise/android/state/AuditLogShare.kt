@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PersistableBundle
 import androidx.core.content.FileProvider
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticFileStore
 import java.io.File
 import java.io.IOException
@@ -133,6 +134,7 @@ private fun prepareDiagnosticArchive(
                             "dm-create-previous.jsonl",
                             "dm-create-manifest.json",
                             "native-performance-snapshot.txt",
+                            ChatViewportProbe.EXPORT_NAME,
                         ),
                 )
                 require(bytes.size <= MAX_DICTATION_EXPORT_ENTRY_BYTES)

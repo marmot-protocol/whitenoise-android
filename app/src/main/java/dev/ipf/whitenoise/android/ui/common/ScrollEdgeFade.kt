@@ -73,9 +73,17 @@ internal fun Modifier.scrollEdgeFade(
     reverseLayout: Boolean = false,
     fadeHeight: Dp = SCROLL_EDGE_FADE_HEIGHT,
     motion: ScrollEdgeFadeMotion? = null,
+    traceTranscript: Boolean = false,
 ): Modifier {
     val source = remember(state) { ScrollEdgeSource(state, { state.canScrollBackward }, { state.canScrollForward }) }
-    return scrollEdgeFade(source, reverseLayout, true, fadeHeight, motion = motion)
+    return scrollEdgeFade(
+        source,
+        reverseLayout,
+        true,
+        fadeHeight,
+        motion = motion,
+        traceTranscript = traceTranscript,
+    )
 }
 
 /** Grid callers keep their own state and layout; only viewport painting changes. */
@@ -107,6 +115,7 @@ private fun Modifier.scrollEdgeFade(
     fadeHeight: Dp,
     stableRenderTarget: Boolean = false,
     motion: ScrollEdgeFadeMotion? = null,
+    traceTranscript: Boolean = false,
 ): Modifier {
     // Keyboard forms keep ordinary painting and their caller-owned scroll state.
     // Clear the mask immediately, and hiding the IME restores the same viewport's cues.
@@ -152,6 +161,7 @@ private fun Modifier.scrollEdgeFade(
         },
         maxBandFraction = MAX_VIEWPORT_FADE_FRACTION,
         stableRenderTarget = stableRenderTarget,
+        traceTranscript = traceTranscript,
     )
 }
 

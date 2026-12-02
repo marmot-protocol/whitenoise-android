@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoff
@@ -176,6 +177,9 @@ internal class FloatingDictationAnchor {
 
     /** Written only by the shell's placement pass, so route overlays read but never steer the capsule. */
     fun reportFloatingCapsule(placement: FloatingCapsulePlacement?) {
+        ChatViewportProbe.record("dictation") {
+            Snapshot.withoutReadObservation { "bounds=${placement?.painted()}" }
+        }
         floatingCapsule = placement
     }
 
