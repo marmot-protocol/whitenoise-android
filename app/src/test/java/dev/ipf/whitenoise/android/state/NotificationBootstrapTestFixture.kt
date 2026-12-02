@@ -248,8 +248,9 @@ internal class NotificationBootstrapTestFixture(
     private val attachmentHistoryRestartsLeft = AtomicInteger(attachmentHistoryRestarts)
     val listMediaCalls = AtomicInteger(0)
 
-    /** Runtime events the fixture's firehose delivers, in order, to every subscriber. */
-    private val runtimeEvents = Channel<MarmotEventFfi?>(Channel.UNLIMITED)
+    private val runtimeEventLock = Any()
+    private val runtimeEventSubscribers = mutableSetOf<Channel<MarmotEventFfi>>()
+    private var runtimeEventSourceClosed = false
 
     /** How many runtime event subscriptions the app opened. */
     val eventsSubscriptions =
@@ -259,24 +260,26 @@ internal class NotificationBootstrapTestFixture(
     /** Opened runtime event subscriptions whose explicit disposal has completed. */
     val destroyedEventSubscriptions = AtomicInteger(0)
 
-    /** Whether the first runtime event subscription was opened before the runtime started. */
-    @Volatile
-    var firstEventsSubscriptionBeforeStart: Boolean? = null
-        private set
+    /** Successful runtime event subscriptions opened before the runtime starts. */
+    val eventsSubscriptionsBeforeStart = AtomicInteger(0)
 
-    /** How many of the next runtime event-stream opens fail, as an unavailable binding would. */
-    val eventOpenFailures =
-        java.util.concurrent.atomic
-            .AtomicInteger()
+    /** One-based runtime event subscription attempt to fail, or zero. */
+    val failEventSubscriptionNumber = AtomicInteger(0)
 
     /** Emits one runtime event on the firehose, as MDK does for every delivered message. */
     fun emitRuntimeEvent(event: MarmotEventFfi) {
-        check(runtimeEvents.trySend(event).isSuccess)
+        synchronized(runtimeEventLock) {
+            runtimeEventSubscribers.forEach { check(it.trySend(event).isSuccess) }
+        }
     }
 
-    /** Ends the current subscription normally; the receipt loop must open a new stream. */
-    fun endRuntimeEventStream() {
-        check(runtimeEvents.trySend(null).isSuccess)
+    /** Ends each current subscription after its queued events. New receivers get a fresh stream. */
+    fun endRuntimeEventStreams() {
+        synchronized(runtimeEventLock) {
+            val subscribers = runtimeEventSubscribers.toList()
+            runtimeEventSubscribers.clear()
+            subscribers.forEach { it.close() }
+        }
     }
 
     /** How many chat-list row reads the app made, such as the notification read-state check. */
@@ -390,18 +393,7 @@ internal class NotificationBootstrapTestFixture(
                     AuditLogSettingsFfi(enabled = false)
                 }
                 "setAuditLogSettings" -> arguments?.first()
-                "subscribeEvents" -> {
-                    if (eventsSubscriptions.getAndIncrement() == 0) {
-                        firstEventsSubscriptionBeforeStart = !runtimeStarted.get()
-                    }
-                    if (eventOpenFailures.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
-                        error("fixture event stream unavailable")
-                    }
-                    allocateWithoutConstructor(FixtureEventsSubscription::class.java).apply {
-                        events = runtimeEvents
-                        onDestroy = { destroyedEventSubscriptions.incrementAndGet() }
-                    }
-                }
+                "subscribeEvents" -> openRuntimeEventSubscription()
                 "chatNotificationSettings" -> {
                     val accountRef = arguments?.get(0) as String
                     val groupIdHex = arguments[1] as String
@@ -867,17 +859,35 @@ internal class NotificationBootstrapTestFixture(
         override fun close() = Unit
     }
 
-    /**
-     * The runtime's event firehose, fed from [runtimeEvents]. MDK delivers every received message here, including
-     * those its notification stream suppresses, such as ordinary traffic in a muted chat. It is allocated without
-     * its constructor, like the other fakes here, because the UniFFI base registers a cleaner the JVM cannot open.
-     */
+    private fun openRuntimeEventSubscription(): EventsSubscription =
+        synchronized(runtimeEventLock) {
+            if (runtimeEventSourceClosed) throw CancellationException("test complete")
+            val attempt = eventsSubscriptions.incrementAndGet()
+            if (failEventSubscriptionNumber.compareAndSet(attempt, 0)) error("fixture event stream unavailable")
+            val channel = Channel<MarmotEventFfi>(Channel.UNLIMITED)
+            runtimeEventSubscribers.add(channel)
+            if (!runtimeStarted.get()) eventsSubscriptionsBeforeStart.incrementAndGet()
+            allocateWithoutConstructor(FixtureEventsSubscription::class.java).apply {
+                events = channel
+                onDestroy = {
+                    synchronized(runtimeEventLock) { runtimeEventSubscribers.remove(channel) }
+                    channel.cancel()
+                    destroyedEventSubscriptions.incrementAndGet()
+                }
+            }
+        }
+
+    /** A receiver has its own queue, like MDK's broadcast subscription. */
     private class FixtureEventsSubscription : EventsSubscription(NoPointer) {
-        lateinit var events: Channel<MarmotEventFfi?>
+        lateinit var events: Channel<MarmotEventFfi>
         lateinit var onDestroy: () -> Unit
 
         /** Waits for the next emitted runtime event. */
-        override suspend fun next(): MarmotEventFfi? = events.receive()
+        override suspend fun next(): MarmotEventFfi? {
+            val result = events.receiveCatching()
+            result.exceptionOrNull()?.let { throw it }
+            return result.getOrNull()
+        }
 
         /** Records explicit disposal without holding a native handle. */
         override fun destroy() = onDestroy()
@@ -1077,10 +1087,10 @@ internal class NotificationBootstrapTestFixture(
     /** Runs only the receipt loop so lifecycle tests can cancel its actual owning job directly. */
     suspend fun runReceiptLoop() = appState.runMutedChatReceiptLoop(marmot)
 
-    /** Waits until the notification listener has opened the runtime event stream. */
-    suspend fun awaitRuntimeEventSubscription() {
+    /** Waits for the receipt and sync receivers, or just the receipt receiver when run by itself. */
+    suspend fun awaitRuntimeEventSubscription(expected: Int = 2) {
         withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
-            while (eventsSubscriptions.get() == 0) {
+            while (synchronized(runtimeEventLock) { runtimeEventSubscribers.size } < expected) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
                 delay(1L)
             }
@@ -1109,7 +1119,14 @@ internal class NotificationBootstrapTestFixture(
         notificationDispatchGate?.release()
         synchronousSubscriptionGate.countDown()
         subscriptionGate.complete(Unit)
-        updates.close(CancellationException("test complete"))
+        val closed = CancellationException("test complete")
+        updates.close(closed)
+        synchronized(runtimeEventLock) {
+            runtimeEventSourceClosed = true
+            val subscribers = runtimeEventSubscribers.toList()
+            runtimeEventSubscribers.clear()
+            subscribers.forEach { it.cancel(closed) }
+        }
     }
 
     /**

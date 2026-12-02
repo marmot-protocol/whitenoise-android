@@ -19,6 +19,7 @@
     "conversation/ConversationScreen.kt": "Reverse transcript, incoming/outgoing/system rows, loading/history/search/selection, keyboard and measured floating composer overlap; preserve newest row readability.",
     "conversation/PollCreateDialog.kt": "Create/edit poll option form, keyboard, validity/error/busy and overflowing option list.",
     "conversation/PollVotesSheet.kt": "Loading/empty/result/paged votes and retry/load-more footers.",
+    "conversation/ConversationSyncNotice.kt": "Sync details sheet: optional live sync line above the recovery card, long recovery text at large font.",
     "conversation/GroupSystemRow.kt": "System-row native context menu open/closed and overflow.",
     "conversation/TtsTransportRatePicker.kt": "Read-aloud rate menu open/closed, selected rate and overflow.",
     "conversation/agent": "Agent activity sheet, expandable work and history paging in a bounded viewport; composer agent menu and option pages with many agents, settings or options in a bounded popup.",
@@ -482,6 +483,21 @@
       "family": "conversation/PollCreateDialog.kt",
       "policy": "ordinary",
       "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSyncNotice.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/ConversationSyncNotice.kt",
+      "policy": "ordinary",
+      "test_ids": [
+        "GRP-052",
         "SCR-001",
         "SCR-002",
         "SCR-003",

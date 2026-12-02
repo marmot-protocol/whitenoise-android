@@ -80,6 +80,7 @@ private fun OtherModalPresentation(fixture: MaestroPresentationFixture) {
         "image", "developer" -> MaestroActionModalPresentation(fixture)
         "signin", "retained", "scan" -> MaestroConsentModalPresentation(fixture)
         "pdfmeta" -> MaestroPdfMetadataPresentation(fixture)
+        "syncdetails" -> MaestroSyncDetailsPresentation(fixture)
         else -> error("Unknown production modal presentation")
     }
 }

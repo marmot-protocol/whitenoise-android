@@ -2241,6 +2241,14 @@
     <string name="group_recovery_review_invitation_from">Einladung von %1$s prüfen · Epoche %2$s</string>
     <string name="group_recovery_check_failed">Die Gruppenwiederherstellung konnte nicht geprüft werden. Versuche es erneut.</string>
     <string name="group_convergence_parked">Dieser Chat wird nicht mehr synchronisiert. Nachrichten, die du sendest, warten, bis er aufgeholt hat.</string>
+    <string name="group_sync_catching_up">Nachrichten werden nachgeladen…</string>
+    <string name="group_sync_delayed">Dieser Chat hängt hinterher. Neue Nachrichten kommen möglicherweise verzögert an.</string>
+    <string name="group_sync_stalled">Dieser Chat kann gerade nicht aufholen. Nachrichten können verzögert sein oder fehlen.</string>
+    <string name="group_sync_may_be_missing">In diesem Chat fehlen möglicherweise einige Nachrichten.</string>
+    <string name="chat_row_sync_catching_up">Nachrichten werden nachgeladen</string>
+    <string name="chat_row_sync_delayed">Nachrichten verzögert</string>
+    <string name="chat_row_sync_stalled">Aufholen nicht möglich</string>
+    <string name="chat_row_sync_may_be_missing">Nachrichten fehlen möglicherweise</string>
     <string name="group_convergence_retrying">Wird erneut versucht…</string>
     <string name="group_convergence_retry_still_parked">Dieser Chat wird immer noch nicht synchronisiert. Versuche es später erneut.</string>
     <string name="group_convergence_retry_failed">Die Synchronisierung dieses Chats konnte nicht erneut versucht werden. Versuche es später erneut.</string>

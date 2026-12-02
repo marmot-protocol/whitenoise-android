@@ -28,7 +28,9 @@ internal class RuntimeMirrors(
     val shownRewindRestoreFailures: ShownQueuedRefusals = ShownQueuedRefusals(),
     val messageReports: MessageReportRegistry = MessageReportRegistry(),
     val pendingInviteReads: PendingInviteReads = PendingInviteReads(),
-)
+) {
+    val groupSync = GroupSyncStatus()
+}
 
 /** Outcome of a block or unblock request, as the UI must present it. */
 internal enum class BlockOutcome {

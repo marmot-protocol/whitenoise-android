@@ -28,6 +28,8 @@ internal fun AppQuestionHosts(
     appState: WhiteNoiseAppState,
     topNoticeHost: TopNoticeHost,
 ) {
+    // Not a question, but the same app-wide lifetime: per-chat sync status for the chat list and conversations.
+    GroupSyncStatusHost(appState)
     // A refused group change waits for the user's answer wherever it was started, even after its screen closed, but
     // only while its account and runtime are current: after a switch it is withdrawn as Wait, never shown to another.
     val groupChangeQuestion = appState.groupChangeConfirmations.pending

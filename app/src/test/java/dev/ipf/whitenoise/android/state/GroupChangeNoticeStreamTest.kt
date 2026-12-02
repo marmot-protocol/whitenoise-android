@@ -41,9 +41,10 @@ class GroupChangeNoticeStreamTest {
             val state = fixture.appState
             val listener = launch(Dispatchers.IO) { fixture.runReceiptLoop() }
             try {
+                fixture.awaitRuntimeEventSubscription(expected = 1)
                 fixture.emitRuntimeEvent(notDelivered())
                 awaitOnMain { state.toast != null }
-                fixture.endRuntimeEventStream()
+                fixture.endRuntimeEventStreams()
                 awaitOnMain { fixture.destroyedEventSubscriptions.get() == 1 }
                 assertNull(state.toast)
                 assertTrue(state.groupChangeNotices.showing.isEmpty())
@@ -73,12 +74,13 @@ class GroupChangeNoticeStreamTest {
             val listener = launch(Dispatchers.IO) { fixture.runReceiptLoop() }
             var again: Deferred<Boolean>? = null
             try {
+                fixture.awaitRuntimeEventSubscription(expected = 1)
                 fixture.emitRuntimeEvent(notDelivered())
                 awaitOnMain { state.toast != null }
                 // The root's snackbar ends, and the stream closes before the presenter sees the slot change.
                 state.toast?.let(state::noteToastSeen)
                 state.clearToast()
-                fixture.endRuntimeEventStream()
+                fixture.endRuntimeEventStreams()
                 awaitOnMain { fixture.destroyedEventSubscriptions.get() == 1 }
                 again =
                     async(start = CoroutineStart.UNDISPATCHED) {

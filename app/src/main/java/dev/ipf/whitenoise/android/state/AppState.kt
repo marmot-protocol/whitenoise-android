@@ -2706,9 +2706,9 @@ class WhiteNoiseAppState private constructor(
             AccountSessionTeardown(
                 restartNotifications = restartNotifications,
                 invalidateActiveSession = {
-                    applyDestructiveWipeRuntimeState(
-                        prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState()),
-                    )
+                    runtimeMirrors.groupSync.invalidateRead(accountRef)
+                    val prepared = prepareDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState())
+                    applyDestructiveWipeRuntimeState(prepared)
                     reloadMediaAutoDownloadMatrix()
                 },
                 closeControllers = {
@@ -2723,9 +2723,8 @@ class WhiteNoiseAppState private constructor(
         accountRef: String?,
         restartNotifications: Boolean,
     ) {
-        applyDestructiveWipeRuntimeState(
-            restoreFailedDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState(), accountRef),
-        )
+        val restored = restoreFailedDestructiveAccountWipeRuntimeState(destructiveWipeRuntimeState(), accountRef)
+        applyDestructiveWipeRuntimeState(restored)
         reloadMediaAutoDownloadMatrix()
         configurePrivacyRuntime()
         diagnostics.refresh(marmot())
@@ -3809,12 +3808,13 @@ class WhiteNoiseAppState private constructor(
             },
             start = { runtime ->
                 beginStartupChatListPrefetch(runtime.marmot)
+                startGroupSyncEvents(runtime.marmot)
                 startMarmotWithNotificationListener(runtime)
-                appStateDebug { "marmot started" }
             },
             closeAfterFailure = { runtime ->
                 abandonStartupChatListPrefetch()
                 startupPerformance.stage(PerformancePhase.FAILED_RUNTIME_CLOSE) {
+                    runtimeMirrors.groupSync.events.close()
                     notificationDelivery.notificationDeliveryModeMutex.withLock {
                         notificationDelivery.nativePushSyncMutex.withLock {
                             withContext(Dispatchers.IO) { runtime.marmot.shutdownAndClose() }
@@ -3826,10 +3826,8 @@ class WhiteNoiseAppState private constructor(
         )
 
     /**
-     * Start MDK and enter its passive subscription from one IO coroutine. The
-     * slot only sees an enqueued job, so a synchronous native subscribe cannot
-     * block its lock; once start returns, no second dispatcher hop can widen
-     * the no-replay boundary before the subscription call begins.
+     * Starts MDK and attaches notifications in one IO coroutine to minimize the no-replay window.
+     * The slot only enqueues the job, keeping synchronous native calls outside its lock.
      */
     @Suppress("TooGenericExceptionCaught") // The startup boundary reports every non-cancellation runtime failure.
     private suspend fun startMarmotWithNotificationListener(runtime: AppMarmotRuntime) {
@@ -5221,6 +5219,7 @@ class WhiteNoiseAppState private constructor(
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
     private fun clearSignedOutAccountMemory(account: String) {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
+        runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
         attachmentCollections.forgetAccount(account)
         composerExpansionStateRetention.removeAccount(account)
@@ -5293,6 +5292,7 @@ class WhiteNoiseAppState private constructor(
                                 wipedAccountId?.let { rememberRemoteSignerAccount(it, remote = false) }
                                 // Publish native removal before encrypted push cleanup can throw.
                                 accountListLifetime.advance { accounts = accounts.filterNot { it.label == wipedRef } }
+                                runtimeMirrors.groupSync.forgetAccount(wipedRef)
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
                                 forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }

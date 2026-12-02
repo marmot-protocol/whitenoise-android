@@ -1,0 +1,16 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-syncdetails-stalled
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    text: Details
+- assertVisible:
+    text: This chat can’t catch up right now\. Messages may be delayed or missing\.
+- assertVisible:
+    text: This chat stopped syncing\. Messages you send will wait until it catches up\.
+- tapOn:
+    text: Close
+- assertNotVisible:
+    text: Details
+- assertVisible:
+    id: presentation.complete

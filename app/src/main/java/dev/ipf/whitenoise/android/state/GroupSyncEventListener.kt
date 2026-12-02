@@ -1,0 +1,74 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotInterface
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val EVENT_RETRY_INITIAL_MS = 1_000L
+private const val EVENT_RETRY_MAX_MS = 60_000L
+
+/**
+ * Subscribes separately from the notification listener because that listener stops during an account wipe.
+ * The other accounts keep running, and MDK sends each stall escalation once with no replay.
+ */
+internal class GroupSyncEventListener(
+    private val onEvent: (MarmotEventFfi) -> Unit,
+    private val onRuntimeClosed: () -> Unit,
+) {
+    // The bootstrap runtime owner serializes start and close, including failed starts.
+    private var job: Job? = null
+
+    /** Opens the receiver on the native dispatcher before the runtime starts its account workers. */
+    suspend fun start(
+        scope: CoroutineScope,
+        dispatcher: CoroutineDispatcher,
+        subscribe: () -> RuntimeEventStream,
+    ) {
+        withContext(dispatcher) {
+            // Attach before Marmot.start(): the stream does not replay a missed stall escalation.
+            job = scope.launch(dispatcher, start = CoroutineStart.UNDISPATCHED) { collectEvents(subscribe) }
+        }
+    }
+
+    /** Releases the native receiver and its sync facts before discarding a failed runtime. */
+    suspend fun close() {
+        job?.cancelAndJoin()
+        job = null
+        onRuntimeClosed()
+    }
+
+    private suspend fun collectEvents(subscribe: () -> RuntimeEventStream) {
+        var retryDelay = EVENT_RETRY_INITIAL_MS
+        while (currentCoroutineContext().isActive) {
+            runCatchingCancellable {
+                val stream = subscribe()
+                try {
+                    while (currentCoroutineContext().isActive) {
+                        val event = stream.next() ?: break
+                        retryDelay = EVENT_RETRY_INITIAL_MS
+                        onEvent(event)
+                    }
+                } finally {
+                    stream.destroy()
+                }
+            }.onFailure { appStateDebug(it) { "chat sync event stream failed" } }
+            delay(retryDelay)
+            retryDelay = nextRetryBackoffMillis(retryDelay, EVENT_RETRY_MAX_MS)
+        }
+    }
+}
+
+/** Starts watching [runtime] from the process scope shared by background work. */
+internal suspend fun WhiteNoiseAppState.startGroupSyncEvents(runtime: MarmotInterface) =
+    runtimeMirrors.groupSync.events.start(notificationScope, notificationDispatcher) {
+        runtime.subscribeEvents().asRuntimeEventStream()
+    }

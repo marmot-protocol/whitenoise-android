@@ -3459,7 +3459,7 @@ internal fun ConversationScreen(
                             // The scaffold padding above already clears a side cutout or side navigation
                             // bar, so the banner row inside must not pad for them again (#3312).
                             .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                    persistentNotice = { AccountDevicesReadyNotice(controller, appState, navigationState.searchOpen) },
+                    persistentNotice = { ChatTopNotices(controller, appState, navigationState, renderedTimeline) },
                 ) {
                     when {
                         navigationState.initialTimelineBackfillNoProgress && !controller.inviteBlocksHistory ->
