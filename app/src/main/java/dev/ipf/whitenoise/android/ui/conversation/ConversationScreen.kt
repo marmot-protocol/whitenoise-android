@@ -92,8 +92,6 @@ import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingEvent
-import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingState
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -109,7 +107,6 @@ import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
-import dev.ipf.whitenoise.android.state.chatCreateOpenConversationTimingStage
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
@@ -121,13 +118,11 @@ import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
-import dev.ipf.whitenoise.android.state.markComposerReadyForPresentationTiming
 import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
 import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.reduceChatCreateOpenConversationTiming
 import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -3019,55 +3014,7 @@ internal fun ConversationScreen(
         currentRuntimeGeneration = { appState.runtimeGeneration },
     )
 
-    var createOpenConversationTiming by remember(chat.id) {
-        mutableStateOf(ChatCreateOpenConversationTimingState())
-    }
-
-    /** Marks the create-and-open timing stages and composer readiness for presentation timing. */
-    @Composable
-    fun createOpenTimingEffects() {
-        LaunchedEffect(chat.id) {
-            if (!appState.hasActiveChatCreateOpenTiming()) return@LaunchedEffect
-            withFrameNanos { }
-            val stage =
-                chatCreateOpenConversationTimingStage(
-                    createOpenConversationTiming,
-                    ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted,
-                )
-            if (stage != null) {
-                appState.markChatCreateOpenStage(stage)
-                createOpenConversationTiming =
-                    reduceChatCreateOpenConversationTiming(
-                        createOpenConversationTiming,
-                        ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted,
-                    )
-            }
-        }
-        LaunchedEffect(chat.id, composerGate, createOpenConversationTiming.frameReadyMarked) {
-            if (!appState.hasActiveChatCreateOpenTiming()) return@LaunchedEffect
-            if (composerGate != ComposerGate.COMPOSER) return@LaunchedEffect
-            val stage =
-                chatCreateOpenConversationTimingStage(
-                    createOpenConversationTiming,
-                    ChatCreateOpenConversationTimingEvent.ComposerReady,
-                )
-            if (stage != null) {
-                appState.completeChatCreateOpenTiming(stage)
-                createOpenConversationTiming =
-                    reduceChatCreateOpenConversationTiming(
-                        createOpenConversationTiming,
-                        ChatCreateOpenConversationTimingEvent.ComposerReady,
-                    )
-            }
-        }
-        LaunchedEffect(controller, composerGate) {
-            if (composerGate == ComposerGate.COMPOSER) {
-                withFrameNanos { }
-                controller.markComposerReadyForPresentationTiming()
-            }
-        }
-    }
-    createOpenTimingEffects()
+    ConversationCreateOpenTimingEffects(chat.id, controller, appState, composerGate)
     val mentionPicker =
         rememberConversationMentionPickerState(
             controller = controller,
