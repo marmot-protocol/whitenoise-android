@@ -409,7 +409,7 @@ class TtsPlaybackForegroundServiceTest {
         assertEquals(sentenceIndex, state.sentenceIndexWithinMessage)
     }
 
-    /** Pausing keeps the service running and reposts a dismissible notification. */
+    /** Pausing keeps the service running and reposts its notification without requesting the ongoing flag. */
     @Test
     fun pauseKeepsTheServiceAndItsNotificationAlive() {
         val harness = installHost()
@@ -428,8 +428,10 @@ class TtsPlaybackForegroundServiceTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
 
-        // A paused session does not expire: the service stays up with a
-        // dismissible (non-ongoing) notification offering Play.
+        // A paused session does not expire: the service stays up and reposts a
+        // notification offering Play that the app no longer builds as ongoing.
+        // While the service stays in the foreground, the platform's foreground
+        // flag still keeps a device from letting the user swipe it away.
         val shadowService = shadowOf(service as Service)
         assertFalse(shadowService.isStoppedBySelf)
         val notification = requireNotNull(postedNotification())
