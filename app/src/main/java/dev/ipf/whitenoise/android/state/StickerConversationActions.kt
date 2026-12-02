@@ -96,14 +96,12 @@ private fun stickerAssetCacheFor(
 /**
  * Sends [sticker] into this conversation through MDK, as a reply to [reply]'s message when one is
  * selected. A reply to a message that hasn't been sent yet gets the same notice as a text reply.
- * A retained [clientToken] recovers the same native admission. Cancellation propagates and other
- * failures are shown.
+ * MDK owns delivery after durable admission. Cancellation propagates and other failures are shown.
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun ConversationController.sendSticker(
     sticker: StickerFfi,
     reply: ReplySnapshot,
-    clientToken: String? = null,
 ): Boolean {
     val account = boundAccountRef?.takeIf { canSendMessages } ?: return false
     val replyTags = replyTagsForSend(reply).getOrNull()
@@ -111,12 +109,12 @@ internal suspend fun ConversationController.sendSticker(
         false
     } else {
         val groupId = group.groupIdHex
-        val token = clientToken ?: UUID.randomUUID().toString()
+        val token = UUID.randomUUID().toString()
         try {
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendMessages)
                 appState.marmotIo {
-                    admitLocalSend(account, groupId, token, probeExistingAdmission = clientToken != null) {
+                    admitLocalSend(account, groupId, token, probeExistingAdmission = false) {
                         submitTaggedSticker(account, groupId, StickerKey.from(sticker).ref, replyTags, token)
                     }
                 }

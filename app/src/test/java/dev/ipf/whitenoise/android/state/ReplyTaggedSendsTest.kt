@@ -34,6 +34,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
 /** Polls and stickers sent while replying carry MDK's reply tags and clear only the reply they carried. */
 @RunWith(RobolectricTestRunner::class)
@@ -227,7 +229,9 @@ class ReplyTaggedSendsTest {
                         "submitTaggedSticker" -> {
                             admissions++
                             admittedToken = args[4] as String
-                            throw MarmotKitException.Runtime("lost admission response")
+                            val failure = MarmotKitException.Runtime("lost admission response")
+                            (args.last() as Continuation<*>).resumeWith(Result.failure<Nothing>(failure))
+                            COROUTINE_SUSPENDED
                         }
                         "localSendStatus" -> {
                             checkNotNull(admittedToken)
@@ -245,24 +249,6 @@ class ReplyTaggedSendsTest {
             assertEquals(1, admissions)
             assertNull(controller.replyingTo)
             assertNull(state.toast)
-        }
-
-    /** A recovered action asks MDK for the original token before admitting a sticker on a new controller. */
-    @Test
-    fun retainedStickerTokenFindsTheOriginalAdmission() =
-        runTest {
-            val token = "admitted-sticker-token"
-            val engine =
-                native { name, args ->
-                    assertEquals("localSendStatus", name)
-                    assertEquals(listOf(TARGET_REF, GROUP_ID, token), args.take(3))
-                    LocalSendStatusFfi.Completed(summary())
-                }
-            val controller = controller(appState(engine))
-            controller.replyingTo = record(MESSAGE_ID)
-
-            assertTrue(controller.sendSticker(STICKER, controller.snapshotReply(), clientToken = token))
-            assertNull(controller.replyingTo)
         }
 
     /** Create poll and Stickers are offered with no reply and with a reply to a message that has an event id. */
