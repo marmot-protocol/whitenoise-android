@@ -136,6 +136,7 @@ internal fun PollVotingCard(
     }
     val displayedPoll = pendingSelection?.let { optimisticPollProjection(poll, it) } ?: poll
     val effectiveCanVote = canVote && open
+
     /** One action owns the pending projection until its native completion or a newer submission. */
     fun submitSelection(replacement: List<String>) {
         if (!pollVoteCanStart(voting, effectiveCanVote, poll)) return
