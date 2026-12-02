@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.LinkedDeviceNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isJoiningChats
@@ -83,9 +84,10 @@ private fun DeviceLinkSnapshotFfi?.missingOlderChats(hasChats: Boolean): LinkedD
 internal fun LinkedDeviceChatNotices(
     appState: WhiteNoiseAppState,
     hasChats: Boolean,
+    onOpenChat: (ChatListItem) -> Unit,
 ) {
     val account = appState.activeAccountRef?.takeIf { linkedDevicesAvailable() } ?: return
-    AccountLinkedDeviceChatNotices(appState, account, hasChats)
+    AccountLinkedDeviceChatNotices(appState, account, hasChats, onOpenChat)
 }
 
 /** The notices for [account], the active profile. */
@@ -94,6 +96,7 @@ private fun AccountLinkedDeviceChatNotices(
     appState: WhiteNoiseAppState,
     account: String,
     hasChats: Boolean,
+    onOpenChat: (ChatListItem) -> Unit,
 ) {
     val links = appState.deviceLinkRequests
     val snapshot = links.snapshots[account]
@@ -123,7 +126,7 @@ private fun AccountLinkedDeviceChatNotices(
     }
     // Opened from a notice, these stay open when it goes away, as when the new device finishes joining.
     if (infoOpen) LinkedDevicesChatSyncInfoSheet(closedHere ?: 0, onDismiss = { infoOpen = false })
-    if (devicesOpen) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false })
+    if (devicesOpen) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false }, onOpenChat = onOpenChat)
 }
 
 /** Adding to chats with MDK's count, and why to keep the app open or how many chats cannot take the new device. */

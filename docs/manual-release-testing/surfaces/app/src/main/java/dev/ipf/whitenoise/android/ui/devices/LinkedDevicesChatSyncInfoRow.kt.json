@@ -4,17 +4,9 @@
   "categories": {
     "settings_controls": [
       {
-        "surface": "R.string.linked_chat_sync_how",
+        "surface": "R.string.linked_chat_sync_title_not_syncing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoRow.kt",
-        "anchor": "R.string.linked_chat_sync_how",
-        "test_ids": [
-          "SET-091"
-        ]
-      },
-      {
-        "surface": "Localized closed-chat titles",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoRow.kt",
-        "anchor": "rememberGroupTitleCopy()",
+        "anchor": "R.string.linked_chat_sync_title_not_syncing",
         "test_ids": [
           "SET-091"
         ]

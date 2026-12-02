@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesReasonFfi
+import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CompletableDeferred
@@ -290,6 +291,26 @@ class LinkedDeviceManagementControllerTest {
             controller.onEvent(MarmotEventFfi.DeviceLinkChanged("id", ACCOUNT))
 
             assertEquals(2, reads)
+        }
+
+    /** A remote admin can open a chat; only this profile's epoch update removes it from the displayed count. */
+    @Test
+    fun sameAccountGroupEpochRefreshesClosedChats() =
+        runTest {
+            val native = Native()
+            val controller = LinkedDeviceManagementController(ACCOUNT, native)
+            controller.refresh()
+
+            val changedGroup = CLOSED_CHATS.first().groupIdHex
+            val remaining = CLOSED_CHATS.drop(1)
+            val epochChange = GroupEventKindFfi.EpochChanged(1uL, 2uL)
+            native.closed = { remaining }
+            controller.onEvent(MarmotEventFfi.GroupEvent("id", "other", changedGroup, epochChange))
+            assertEquals(CLOSED_CHATS, controller.closedChats)
+
+            controller.onEvent(MarmotEventFfi.GroupEvent("id", ACCOUNT, changedGroup, epochChange))
+            assertEquals(remaining, controller.closedChats)
+            assertEquals(1, controller.counts.closedToLinkedDevices)
         }
 
     private companion object {
