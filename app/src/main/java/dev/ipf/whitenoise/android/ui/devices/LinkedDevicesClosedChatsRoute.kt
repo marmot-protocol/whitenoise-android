@@ -74,7 +74,7 @@ internal fun LinkedDevicesClosedChatsRoute(
             onDismiss = { pendingGroup = null },
             onConfirm = {
                 pendingGroup = null
-                if (eligible && !activating) {
+                if (eligible && !activating && ownsClosedChats(appState, devices, runtime)) {
                     activating = true
                     appState.launchMutation {
                         try {

@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CancellationException
 
 /** The aggregate eligibility used by the in-chat prompt. */
 internal suspend fun ConversationController.readAccountDevicesActivation(): AccountDevicesActivationFfi? {
@@ -83,7 +84,12 @@ internal suspend fun WhiteNoiseAppState.enableGroupAccountDevices(
             stillWanted = { runtimeGeneration == runtime },
             actionLabel = R.string.group_account_devices_enable,
         ) {
-            marmotIo { enableAccountDevices(account, groupId) }
+            marmotIo {
+                if (activeAccountRef != account || runtimeGeneration != runtime) {
+                    throw CancellationException("Linked-device activation owner changed")
+                }
+                enableAccountDevices(account, groupId)
+            }
         }
     }
     LinkedDeviceNotices.shared(appContext).chatsOpened()
