@@ -84,7 +84,8 @@ class ChatFolderPillsBehaviorTest {
         val home = composeRule.onNodeWithTag(CHAT_LIST_FILTER_CHIP_ALL_TAG)
         val folder = composeRule.onNodeWithTag(chatListFilterChipTag("folder-0"))
         folder.performClick().assertIsSelected()
-        home.assertIsDisplayed()
+        val homeLeftBefore = home.assertIsDisplayed().getUnclippedBoundsInRoot().left
+        val folderLeftBefore = folder.getUnclippedBoundsInRoot().left
 
         composeRule.runOnIdle { conversationOpen = true }
         home.assertDoesNotExist()
@@ -95,6 +96,8 @@ class ChatFolderPillsBehaviorTest {
         val folderBounds = folder.assertIsDisplayed().assertIsSelected().getUnclippedBoundsInRoot()
         assertTrue("Earlier folder is fully visible", strip.left <= homeBounds.left)
         assertTrue("Selected folder is fully visible", folderBounds.right <= strip.right)
+        assertEquals(homeLeftBefore.value, homeBounds.left.value, 1f)
+        assertEquals(folderLeftBefore.value, folderBounds.left.value, 1f)
     }
 
     /** A long folder name at large text size leaves room for the capped count on its first baseline. */
