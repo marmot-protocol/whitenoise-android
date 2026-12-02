@@ -259,10 +259,14 @@ class ForegroundServiceStartDeadlineCoverageTest {
                 description = "rejected promotion branch in onStartCommand",
             )
         assertTrue(
-            "a rejected promotion must stop the service by startId",
-            "stopForegroundIfStopped(startId)" in rejectedBranch,
+            "a rejected promotion must stop the session only after its startId stops the service",
+            Regex("""if\s*\(\s*stopForegroundIfStopped\(startId\)\s*\)\s*host\?\.let\s*\{\s*stopSessionIfCurrent\(""")
+                .containsMatchIn(rejectedBranch),
         )
+        val promoteCalls = Regex("""\bpromoteForeground\s*\(""").findAll(source).count()
+        assertEquals("promoteForeground must be declared once and called only from onStartCommand", 2, promoteCalls)
         val observe = source.functionBody("observe")
+        assertFalse("observed state must never re-promote", "promoteForeground(" in observe)
         assertTrue("observed state must repost the notification", "updateNotification(" in observe)
         assertTrue(
             "updateNotification must post through NotificationManager.notify",

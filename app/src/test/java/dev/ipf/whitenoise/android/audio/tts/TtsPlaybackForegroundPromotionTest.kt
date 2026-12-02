@@ -19,7 +19,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+
+private typealias QueuedShadow = QueuedStartShadowService
 
 /**
  * Read-aloud promotes once per start as a typed `mediaPlayback` foreground service, mirrors later
@@ -90,7 +93,7 @@ class TtsPlaybackForegroundPromotionTest {
         val lifecycle = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
         val service = lifecycle.get()
         val shadow = shadowOf(service as Service) as QueuedStartShadowService
-        shadow.foregroundStartFailure = failure
+        shadow.setThrowInStartForeground(failure)
 
         val result = service.onStartCommand(Intent(RuntimeEnvironment.getApplication(), service::class.java), 0, 3)
         shadowOf(Looper.getMainLooper()).idle()
@@ -106,6 +109,34 @@ class TtsPlaybackForegroundPromotionTest {
         assertEquals(1, harness.stops)
     }
 
+    /** A rejected older start whose stop is declined leaves the replacement session to its own, successful start. */
+    @Test
+    fun rejectedStartWithQueuedReplacementKeepsTheReplacementPlaying() {
+        val harness = installHost()
+        harness.speak("Replacement private sentence.")
+        val lifecycle = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
+        val service = lifecycle.get()
+        val shadow = shadowOf(service as Service) as QueuedStartShadowService
+        val context = RuntimeEnvironment.getApplication()
+        shadow.rejectedStopSelfIds += 1
+        shadow.setThrowInStartForeground(ForegroundServiceStartNotAllowedException("stale start"))
+
+        service.onStartCommand(Intent(context, service::class.java), 0, 1)
+        shadow.setThrowInStartForeground(null)
+        service.onStartCommand(Intent(context, service::class.java), 0, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(0, harness.stops)
+        assertTrue(TtsPlaybackSessionModel.from(harness.controller.state.value).isActive)
+        assertEquals(listOf(1), shadow.stopSelfResultCalls)
+        assertEquals(
+            listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK),
+            shadow.publishedNotifications.map { it.serviceType },
+        )
+        assertNotNull(postedNotification())
+        lifecycle.destroy()
+    }
+
     /** Installs a fresh harness as the service host. */
     private fun installHost(): TtsPlaybackForegroundServiceTest.ServiceHarness {
         val harness = TtsPlaybackForegroundServiceTest.ServiceHarness()
@@ -114,9 +145,7 @@ class TtsPlaybackForegroundPromotionTest {
     }
 
     /** Creates and starts the service with [startId], idling Main so the observer mirrors current state. */
-    private fun startService(
-        startId: Int,
-    ): Pair<org.robolectric.android.controller.ServiceController<TtsPlaybackForegroundService>, QueuedStartShadowService> {
+    private fun startService(startId: Int): Pair<ServiceController<TtsPlaybackForegroundService>, QueuedShadow> {
         val lifecycle = Robolectric.buildService(TtsPlaybackForegroundService::class.java).create()
         val service = lifecycle.get()
         service.onStartCommand(Intent(RuntimeEnvironment.getApplication(), service::class.java), 0, startId)

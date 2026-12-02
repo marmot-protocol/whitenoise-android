@@ -144,9 +144,10 @@ class TtsPlaybackForegroundService : Service() {
         if (!promoteForeground(model)) {
             // Without a foreground notification the private speech has no visible
             // stop control, so end it — the same policy AppReadAloud applies when
-            // the service cannot start at all — and stop by startId as usual.
-            host?.let { stopSessionIfCurrent(it, startState?.sessionId) }
-            stopForegroundIfStopped(startId)
+            // the service cannot start at all. Only when this start actually stops
+            // the service, though — a declined stop means a newer start is queued
+            // and owns whatever session is now playing.
+            if (stopForegroundIfStopped(startId)) host?.let { stopSessionIfCurrent(it, startState?.sessionId) }
             return START_NOT_STICKY
         }
         if (host == null) {
@@ -209,21 +210,23 @@ class TtsPlaybackForegroundService : Service() {
      * Main if it escaped onStartCommand.
      */
     private fun promoteForeground(model: TtsPlaybackSessionModel): Boolean {
-        try {
+        // Built outside the try so only the platform's promotion rejections are contained.
+        val notification = buildNotification(model)
+        return try {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
-                buildNotification(model),
+                notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
+            true
         } catch (rejected: IllegalStateException) {
             logRejectedPromotion(rejected)
-            return false
+            false
         } catch (rejected: SecurityException) {
             logRejectedPromotion(rejected)
-            return false
+            false
         }
-        return true
     }
 
     /** Debug-only trace of a contained promotion rejection, so release logcat stays quiet. */
@@ -322,11 +325,13 @@ class TtsPlaybackForegroundService : Service() {
             }
     }
 
-    /** Removes the foreground notification only when [startId] actually stops the service. */
-    private fun stopForegroundIfStopped(startId: Int) {
+    /** Removes foreground only when [startId] actually stops the service, returning whether it did. */
+    private fun stopForegroundIfStopped(startId: Int): Boolean {
         if (stopSelfResult(startId)) {
             stopForeground(STOP_FOREGROUND_REMOVE)
+            return true
         }
+        return false
     }
 
     private fun publishPlaybackState(model: TtsPlaybackSessionModel) {
