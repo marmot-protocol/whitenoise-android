@@ -13,6 +13,15 @@
         ]
       },
       {
+        "surface": "FlipToShowQrDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/FlipToShowQrEffect.kt",
+        "anchor": "fun FlipToShowQrDialog(",
+        "test_ids": [
+          "CHL-044",
+          "CHL-045"
+        ]
+      },
+      {
         "surface": "FlipToShowQrListener",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/FlipToShowQrEffect.kt",
         "anchor": "fun FlipToShowQrListener(",

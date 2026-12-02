@@ -1,0 +1,11 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-share-connect-flip
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: share_connect.qr_surface
+- back
+- assertNotVisible:
+    id: share_connect.qr_surface
+- assertVisible:
+    id: presentation.complete

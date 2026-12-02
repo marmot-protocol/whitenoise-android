@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.ui.profile.ProfileQrSheet
+import dev.ipf.whitenoise.android.ui.qr.FlipToShowQrDialog
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectContent
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectProfile
 
@@ -21,6 +22,10 @@ import dev.ipf.whitenoise.android.ui.settings.ShareConnectProfile
 @Composable
 @Suppress("FunctionNaming")
 internal fun MaestroShareMenuPresentation(fixture: MaestroPresentationFixture) {
+    if (fixture.scenario == "modal-share-connect-flip") {
+        FlipToShowQrDialog(fixture.appState, onDismiss = { fixture.finish("dismiss") }, isCurrent = { true })
+        return
+    }
     if (fixture.scenario.startsWith("modal-share-qr-")) {
         ProfileQrMenuPresentation(fixture)
         return

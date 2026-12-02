@@ -18,17 +18,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
 import dev.ipf.whitenoise.android.ui.settings.ShareConnectScreen
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 
 /** About 25 Hz: enough steps to follow a fast flip without using game-rate sampling. */
 private const val FLIP_SAMPLING_PERIOD_MICROS = 40_000
@@ -68,21 +70,27 @@ internal fun FlipToShowQrEffect(
         onFlip = { showQr = true },
     )
     if (showQr) {
-        val dismiss = { showQr = false }
-        Dialog(
-            onDismissRequest = dismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            CompositionLocalProvider(LocalManualProfileQrScreens provides null) {
-                ShareConnectScreen(
-                    appState = appState,
-                    onBack = dismiss,
-                    isCurrent = {
-                        val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == runtime
-                        showQr && sameOwner && eligible()
-                    },
-                )
-            }
+        FlipToShowQrDialog(appState, onDismiss = { showQr = false }) {
+            val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == runtime
+            showQr && sameOwner && eligible()
+        }
+    }
+}
+
+@Composable
+@Suppress("FunctionNaming")
+internal fun FlipToShowQrDialog(
+    appState: WhiteNoiseAppState,
+    onDismiss: () -> Unit,
+    isCurrent: () -> Boolean,
+) {
+    PlaybackDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        rootModifier = { Modifier.exposePerformanceTestTags() },
+    ) {
+        CompositionLocalProvider(LocalManualProfileQrScreens provides null) {
+            ShareConnectScreen(appState = appState, onBack = onDismiss, isCurrent = isCurrent)
         }
     }
 }
