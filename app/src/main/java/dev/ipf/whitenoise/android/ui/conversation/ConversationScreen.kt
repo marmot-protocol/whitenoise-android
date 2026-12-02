@@ -81,7 +81,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -570,6 +569,7 @@ internal fun ConversationScreen(
     // over it rather than a second copy.
     val renderedTimelineNewestFirst =
         remember(renderedTimeline) { renderedTimeline.asReversed() }
+    val timelineContentTypes = rememberConversationTimelineContentTypes(renderedTimeline, controller)
     val scrollIndicatorKeys =
         remember(renderedTimelineNewestFirst) { renderedTimelineNewestFirst.map { it.presentationId } }
     val navigationState =
@@ -910,37 +910,30 @@ internal fun ConversationScreen(
                 .filter { it.isNotBlank() && it !in selectableMessages }
                 .toSet()
         }
-    val renderedTimelineByMessageId =
-        remember(renderedTimeline) { renderedTimeline.associateBy { it.record.messageIdHex } }
     LaunchedEffect(
         controller,
         selectedMessages,
         selectableMessages,
-        renderedTimelineByMessageId,
+        renderedTimeline,
         eligibilityNowSeconds,
         invalidVisibleMessageIds,
         controller.deletedMessageIds,
         controller.pendingTimelineRemovedMessageIds,
     ) {
         val pendingTimelineRemovals = controller.pendingTimelineRemovedMessageIds
+        if (pendingTimelineRemovals.isNotEmpty()) {
+            translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
+        }
         observeBatchSelectionCache(
             controller = controller,
             selectedMessages = selectedMessages,
             selectableVisible = selectableMessages,
-            visibleRowsByMessageId = renderedTimelineByMessageId,
+            renderedTimeline = renderedTimeline,
             invalidVisibleMessageIds = invalidVisibleMessageIds,
             pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
             eligibilityNowSeconds = eligibilityNowSeconds,
             mediaCacheRevisionState = mediaCacheRevisionState,
-        ) {
-            if (pendingTimelineRemovals.isNotEmpty()) {
-                translator.replyLanguage.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
-            }
-            if (selectedMessages.isEmpty()) {
-                batchForwardSnapshot = null
-                showBatchDeleteConfirm = false
-            }
-        }
+        )
     }
     val selectionMode by
         remember(selectedMessages) {
@@ -949,6 +942,8 @@ internal fun ConversationScreen(
     LaunchedEffect(selectionMode) {
         if (selectionMode) clearTextSelection()
         if (!selectionMode) {
+            batchForwardSnapshot = null
+            showBatchDeleteConfirm = false
             batchInfoSelection = null
             batchDeleteRetryState = null
         }
@@ -3291,18 +3286,7 @@ internal fun ConversationScreen(
                                     itemsIndexed(
                                         renderedTimelineNewestFirst,
                                         key = { _, item -> item.presentationId },
-                                        contentType = { _, item ->
-                                            conversationTimelineContentType(
-                                                item,
-                                                controller.deletedMessageIds,
-                                                controller.editsByTarget[item.record.messageIdHex]?.latestText,
-                                                if (MessageProjector.isPendingMedia(item.record)) {
-                                                    controller.pendingAttachmentsList(item.record.messageIdHex)
-                                                } else {
-                                                    emptyList()
-                                                },
-                                            )
-                                        },
+                                        contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
                                     ) { index, item ->
                                         val messageId = item.record.messageIdHex
                                         val membershipFrameModifier =

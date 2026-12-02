@@ -1,10 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.mayNameNostrEventCardReference
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.TimelineMessage
 
@@ -29,6 +32,35 @@ internal enum class ConversationTimelineContentType {
     TopSpacer,
 }
 
+/** Resolves bubble types on publication or edits so lazy measurement only needs a stable-key lookup. */
+@Composable
+internal fun rememberConversationTimelineContentTypes(
+    timeline: List<TimelineMessage>,
+    controller: ConversationController,
+): Map<String, ConversationTimelineContentType> {
+    val locallyDeletedIds = controller.deletedMessageIds
+    val edits = controller.editsByTarget
+    return remember(timeline, locallyDeletedIds, edits, controller) {
+        timeline.associateBy(TimelineMessage::presentationId) { item ->
+            val messageId = item.record.messageIdHex
+            val pendingMedia = MessageProjector.isPendingMedia(item.record)
+            val pending =
+                if (pendingMedia) {
+                    controller.pendingAttachmentsList(messageId)
+                } else {
+                    emptyList()
+                }
+            conversationTimelineContentType(
+                item,
+                locallyDeletedIds,
+                edits[messageId]?.latestText,
+                pending,
+                pendingMedia,
+            )
+        }
+    }
+}
+
 /**
  * Groups lazy slots by their dominant bubble layout. Uses projected attachment metadata and retained optimistic
  * metadata. Event candidates can share a slot while their cards are still resolving.
@@ -38,6 +70,7 @@ internal fun conversationTimelineContentType(
     locallyDeletedIds: Set<String>,
     editedText: String?,
     pendingAttachments: List<PendingAttachment>,
+    pendingMedia: Boolean = MessageProjector.isPendingMedia(item.record),
 ): ConversationTimelineContentType {
     val record = item.record
     val projected = item.projected
@@ -50,7 +83,7 @@ internal fun conversationTimelineContentType(
         projected?.agentItem != null -> ConversationTimelineContentType.Agent
         MessageProjector.isPollKind(record.kind) -> ConversationTimelineContentType.Poll
         else ->
-            attachmentContentType(item, pendingAttachments) ?: when {
+            attachmentContentType(projected?.media.orEmpty(), pendingAttachments, pendingMedia) ?: when {
                 record.sticker != null -> ConversationTimelineContentType.Sticker
                 mayNameNostrEventCardReference(displayedText) -> ConversationTimelineContentType.EventCard
                 else -> ConversationTimelineContentType.Text
@@ -60,27 +93,42 @@ internal fun conversationTimelineContentType(
 
 /** Counts visual tiles without parsing imeta tags or materializing a second media projection. */
 private fun attachmentContentType(
-    item: TimelineMessage,
+    confirmed: List<MediaAttachmentOutcomeFfi>,
     pendingAttachments: List<PendingAttachment>,
+    pendingMedia: Boolean,
 ): ConversationTimelineContentType? {
-    val confirmed = item.projected?.media.orEmpty()
-    val confirmedVisuals = confirmed.count(::isVisualAttachment)
-    val visuals =
-        if (confirmedVisuals > 0) {
-            confirmedVisuals
-        } else {
-            pendingAttachments.count(::isPendingVisual)
-        }
+    val confirmedType = confirmedAttachmentType(confirmed)
+    if (
+        confirmedType == ConversationTimelineContentType.MediaSingle ||
+        confirmedType == ConversationTimelineContentType.MediaAlbum
+    ) {
+        return confirmedType
+    }
+    val pendingVisuals = pendingAttachments.count(::isPendingVisual)
     return when {
-        visuals > 1 -> ConversationTimelineContentType.MediaAlbum
-        visuals == 1 -> ConversationTimelineContentType.MediaSingle
-        confirmed.any(::isVoiceAttachment) || pendingAttachments.any(::isPendingVoice) ->
+        pendingVisuals > 1 -> ConversationTimelineContentType.MediaAlbum
+        pendingVisuals == 1 -> ConversationTimelineContentType.MediaSingle
+        confirmedType == ConversationTimelineContentType.Voice || pendingAttachments.any(::isPendingVoice) ->
             ConversationTimelineContentType.Voice
-        confirmed.isNotEmpty() ||
-            pendingAttachments.isNotEmpty() ||
-            MessageProjector.isPendingMedia(item.record) -> ConversationTimelineContentType.File
+        confirmedType != null || pendingAttachments.isNotEmpty() || pendingMedia -> ConversationTimelineContentType.File
         else -> null
     }
+}
+
+/** A second visual forms an album; audio and file cards are fallback shapes. */
+private fun confirmedAttachmentType(attachments: List<MediaAttachmentOutcomeFfi>): ConversationTimelineContentType? {
+    var type: ConversationTimelineContentType? = null
+    for (attachment in attachments) {
+        if (isVisualAttachment(attachment)) {
+            if (type == ConversationTimelineContentType.MediaSingle) return ConversationTimelineContentType.MediaAlbum
+            type = ConversationTimelineContentType.MediaSingle
+        } else if (type != ConversationTimelineContentType.MediaSingle && isVoiceAttachment(attachment)) {
+            type = ConversationTimelineContentType.Voice
+        } else if (type == null) {
+            type = ConversationTimelineContentType.File
+        }
+    }
+    return type
 }
 
 /** Matches accepted visual references against the same media families the bubble renders. */

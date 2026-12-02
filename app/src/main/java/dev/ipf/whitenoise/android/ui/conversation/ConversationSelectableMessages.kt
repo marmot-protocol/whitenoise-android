@@ -37,29 +37,33 @@ internal suspend fun observeBatchSelectionCache(
     controller: ConversationController,
     selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     selectableVisible: Map<String, BatchMessageSelection>,
-    visibleRowsByMessageId: Map<String, TimelineMessage>,
+    renderedTimeline: List<TimelineMessage>,
     invalidVisibleMessageIds: Set<String>,
     pendingTimelineRemovedMessageIds: Set<String>,
     eligibilityNowSeconds: ULong,
     mediaCacheRevisionState: State<Long>,
-    onReconciled: () -> Unit,
 ) {
+    val visibleRowsByMessageId by lazy(LazyThreadSafetyMode.NONE) {
+        renderedTimeline.associateBy { it.record.messageIdHex }
+    }
     snapshotFlow {
         val selection = selectedMessages.toMap()
-        val tracksCache =
-            selection.keys.any { id ->
-                val action = selectableVisible[id]?.action
-                action != null && action.hasSaveableMedia && !action.pendingSend
-            }
+        val tracksCache = selection.keys.any { id -> selectableVisible[id]?.action?.forwardingUsesMediaCache == true }
         selection to if (tracksCache) mediaCacheRevisionState.value else null
     }.collect { (selection) ->
         val refreshedVisible =
             buildMap {
                 selection.keys.forEach { id ->
-                    val item = visibleRowsByMessageId[id]
-                    if (item != null && id in selectableVisible) {
-                        selectableMessageProjection(item, controller, eligibilityNowSeconds)?.let { put(id, it) }
-                    }
+                    val visible = selectableVisible[id] ?: return@forEach
+                    val refreshed =
+                        if (visible.action.forwardingUsesMediaCache) {
+                            visibleRowsByMessageId[id]?.let {
+                                selectableMessageProjection(it, controller, eligibilityNowSeconds)
+                            }
+                        } else {
+                            visible
+                        }
+                    if (refreshed != null) put(id, refreshed)
                 }
             }
         val reconciled =
@@ -74,9 +78,12 @@ internal suspend fun observeBatchSelectionCache(
         reconciled.forEach { (messageId, updated) ->
             if (selectedMessages[messageId] != updated) selectedMessages[messageId] = updated
         }
-        onReconciled()
     }
 }
+
+/** Only delivered messages with accepted media can gain or lose Forward as cached bytes change. */
+private val BatchMessageActionItem.forwardingUsesMediaCache: Boolean
+    get() = hasSaveableMedia && !pendingSend
 
 /** Projects one timeline message to its batch selection entry, or null when it cannot join a batch. */
 private fun selectableMessageProjection(

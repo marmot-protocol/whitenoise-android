@@ -85,7 +85,7 @@ internal fun rememberBatchMessageSelected(
 @Composable
 internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
     val payloads = batch.ui.forwardPayloads
-    LaunchedEffect(batch, payloads.isEmpty()) {
+    LaunchedEffect(payloads.isEmpty()) {
         batch.forwardSnapshot = batchForwardSnapshotFor(batch.forwardSnapshot, payloads)
     }
 }

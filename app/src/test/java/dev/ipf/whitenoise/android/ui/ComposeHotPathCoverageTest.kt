@@ -118,7 +118,8 @@ class ComposeHotPathCoverageTest {
         assertTrue("batch selection must refresh cache eligibility outside composition", "observeBatchSelectionCache(" in conversation)
         assertTrue(
             "lazy row reuse must use the bubble shape",
-            Regex("""contentType\s*=\s*\{[^}]*?conversationTimelineContentType\(""").containsMatchIn(conversation),
+            "rememberConversationTimelineContentTypes(renderedTimeline, controller)" in conversation &&
+                "contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) }" in conversation,
         )
     }
 

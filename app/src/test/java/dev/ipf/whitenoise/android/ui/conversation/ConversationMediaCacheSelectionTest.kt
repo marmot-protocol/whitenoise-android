@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.countComposableRuns
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,8 +53,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * App-wide media cache changes reach the conversation screen only where they matter: the whole-timeline selection
- * pass while a selection exists, and media-viewer forwarding where a payload is built (#3523).
+ * App-wide media cache changes refresh the affected selected messages, kept media cards, and viewer actions
+ * without invalidating the conversation root.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -103,18 +104,28 @@ class ConversationMediaCacheSelectionTest {
         assertEquals("ConversationScreen.kt scopes re-ran for unrelated cache changes: $traceDetails", 0, screenRuns)
     }
 
-    /** A selected media message without a locator becomes forwardable once its bytes reach the cache. */
+    /** Cached bytes make a selected message forwardable without rerunning the conversation root. */
     @Test
     fun selectedMediaMessageBecomesForwardableWhenItsBytesAreCached() {
         val surface = ConversationSurfaceState()
-        val conversation = mountScreen(surface)
+        lateinit var conversation: ConversationController
+        val mountRuns = countComposableRuns("ConversationScreen") { conversation = mountScreen(surface) }
+        assertTrue("the tracer must observe the conversation root during mounting", mountRuns > 0)
         selectMediaThroughItsActions()
         composeRule.waitUntil(5_000) {
             surface.selectedMessages[MEDIA_ID]?.action?.forwardBlockedReason ==
                 ForwardBlockedReason.UnavailableAttachment
         }
-        composeRule.runOnIdle { cacheMediaBytes(conversation) }
-        composeRule.waitUntil(5_000) { surface.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
+        composeRule.mainClock.autoAdvance = false
+        settleCompositions(SCREEN_SOURCE)
+        composeRule.mainClock.autoAdvance = true
+        val screenRuns =
+            countComposableRuns("ConversationScreen") {
+                composeRule.runOnIdle { cacheMediaBytes(conversation) }
+                composeRule.waitUntil(5_000) { surface.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
+                composeRule.waitForIdle()
+            }
+        assertEquals("the cache changed forward eligibility in the screen scope", 0, screenRuns)
         assertNull(surface.selectedMessages[MEDIA_ID]?.action?.forwardBlockedReason)
     }
 
