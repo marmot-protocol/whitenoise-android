@@ -153,10 +153,10 @@ class GroupAbandonmentCoverageTest {
         )
         assertTrue(
             "the chat list blocks Delete for every receiving chat",
-            "historyDeleteBlocked = item.offersLocalAbandonment()" in source("ui/chats/ChatsScreen.kt"),
+            "historyDeleteBlocked = item.offersLocalAbandonment()" in source("ui/chats/ChatListRowContent.kt"),
         )
-        val screen = source("ui/chats/ChatsScreen.kt")
-        val forgetGate = screen.substringAfter("val abandonableSelection =").substringBefore("?.map")
+        val selectionBar = source("ui/chats/ChatsBottomBarSlot.kt")
+        val forgetGate = selectionBar.substringAfter("val abandonableSelection =").substringBefore("?.map")
         assertTrue("the bulk forget is for selections with a group", "!item.isDm()" in forgetGate)
         val batch = source("ui/chats/ChatDepartureBatchDialog.kt")
         assertTrue("a receiving direct chat is forgotten", "it.isDm() && it.offersLocalAbandonment()" in batch)
@@ -171,7 +171,7 @@ class GroupAbandonmentCoverageTest {
     @Test
     fun bulkAbandonmentUsesTheSharedForgetBoundary() {
         val selection =
-            source("ui/chats/ChatsScreen.kt")
+            source("ui/chats/ChatsBottomBarSlot.kt")
                 .substringAfter("abandonLabel =")
                 .substringBefore("onAddToFolder =")
         assertTrue("only a selection that offers it", "offerLocalAbandonment(" in selection)
@@ -229,7 +229,7 @@ class GroupAbandonmentCoverageTest {
     @Test
     fun chatListRowActionOpensTheReviewedRequest() {
         val screen = source("ui/chats/ChatsScreen.kt")
-        val menu = screen.substringAfter("onAbandon =").substringBefore("onDismiss =")
+        val menu = source("ui/chats/ChatListRowContent.kt").substringAfter("onAbandon =").substringBefore("onDismiss =")
         assertTrue("the menu captures its row and owner", "PendingChatAbandonment.capture(item" in menu)
         assertTrue(
             "the menu offers the action only where it applies",

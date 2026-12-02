@@ -1,0 +1,38 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatListSearchHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "fun ChatListSearchHeader(",
+        "test_ids": [
+          "FIND-001",
+          "FIND-008",
+          "FIND-010"
+        ]
+      },
+      {
+        "surface": "ChatsTopBarSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "fun ChatsTopBarSlot(",
+        "test_ids": [
+          "CHL-011",
+          "FIND-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.chat_list_voice_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsTopBarSlot.kt",
+        "anchor": "R.string.chat_list_voice_unavailable",
+        "test_ids": [
+          "FIND-010"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,99 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import android.content.Intent
+import android.content.res.Resources
+import androidx.activity.result.ActivityResultLauncher
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.snapshots.SnapshotStateSet
+import androidx.compose.ui.focus.FocusRequester
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.state.ChatFolder
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatListSelectAllScope
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
+import kotlinx.coroutines.CoroutineScope
+import java.util.concurrent.atomic.AtomicBoolean
+
+// The chat screen owns every value and state below; these holders only carry them into its rows and bars. A
+// `MutableState` is read or written where the row or bar uses it, never when the holder is built.
+
+/** The screen's owners and the chats it lists now, as its rows and bars see them. */
+@Stable
+internal data class ChatListScreenInputs(
+    val appState: WhiteNoiseAppState,
+    val controller: ChatsController,
+    val stateBatch: ChatListStateBatch,
+    val chatListActions: ChatListActions,
+    val actionScope: AtomicBoolean,
+    val visibleChatIds: Set<String>,
+    val selectedFolder: ChatFolder?,
+    val groupTitleCopy: GroupTitleCopy,
+)
+
+/** The selection and the confirmations it opens. */
+@Stable
+internal data class ChatListSelectionInputs(
+    val selectionMode: Boolean,
+    val selectedChatIds: SnapshotStateSet<String>,
+    val completeSelection: MutableState<ChatListCompleteSelection?>,
+    val leavingAndDeleting: SnapshotStateSet<String>,
+    val pendingBulkDelete: MutableState<PendingLocalChatDelete?>,
+    val pendingLeaveAndDelete: MutableState<PendingChatDeparture?>,
+    val pendingAbandonment: MutableState<PendingChatAbandonment?>,
+)
+
+/** What each chat row reads beyond the screen and selection: motion, the context menu and drag selection. */
+@Stable
+internal data class ChatListRowInputs(
+    val screen: ChatListScreenInputs,
+    val selection: ChatListSelectionInputs,
+    val searchActive: Boolean,
+    val rowPlacementDurationMillis: Int,
+    val chatListInteractionsEnabled: Boolean,
+    val actionMenuOwner: ChatContextMenuOwner,
+    val actionSheetChatId: MutableState<String?>,
+    val chatDragSelection: ChatListDragSelection,
+    val chatDragInputs: ChatListDragSelection.Inputs,
+    val chatNavigation: ChatListNavigation,
+    val searchViewport: GlobalSearchViewport?,
+)
+
+/** The selected chats as the selection bar's actions see them. */
+@Stable
+internal data class ChatListSelectionBarInputs(
+    val screen: ChatListScreenInputs,
+    val selection: ChatListSelectionInputs,
+    val selectedVisibleItems: List<ChatListItem>,
+    val selectionBeyondLoaded: Boolean,
+    val selectionResolving: Boolean,
+    val resolvedCompleteSelection: ChatListCompleteSelection?,
+    val selectionActions: ChatListSelectionActions,
+    val bulkArchiveAction: ChatListBulkArchiveAction,
+    val completeSelectAllScope: ChatListSelectAllScope?,
+    val scope: CoroutineScope,
+    val resources: Resources,
+)
+
+/** The account, search and filter header's inputs. */
+@Stable
+internal data class ChatListTopBarInputs(
+    val appState: WhiteNoiseAppState,
+    val controller: ChatsController,
+    val stateBatch: ChatListStateBatch,
+    val selectionMode: Boolean,
+    val accountSheets: ChatListAccountSheets,
+    val retainedAccountAvatars: RetainedAccountAvatarPixels?,
+    val searchOpen: Boolean,
+    val searchQuery: String,
+    val searchFocusRequester: FocusRequester,
+    val globalSearchState: GlobalSearchState,
+    val onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
+    val switchAccount: (String) -> Unit,
+    val onQuickSwitchToAccount: ((String) -> Unit)?,
+    val voiceSearchLauncher: ActivityResultLauncher<Intent>,
+    val onOpenSettings: () -> Unit,
+    val selfLabel: String,
+)

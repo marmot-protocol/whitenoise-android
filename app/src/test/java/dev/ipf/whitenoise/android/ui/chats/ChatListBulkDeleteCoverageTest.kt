@@ -98,7 +98,8 @@ class ChatListBulkDeleteCoverageTest {
     @Test
     fun departureWiringRetainsItsEligibilityAndOriginGuards() {
         val source = chatsScreenSource().readText()
-        val menu = source.requiredSection("onLeaveAndDelete =", "onDismiss =")
+        val row = File(chatsScreenSource().parentFile, "ChatListRowContent.kt").readText()
+        val menu = row.requiredSection("onLeaveAndDelete =", "onDismiss =")
         assertTrue("!item.isDm()" in menu)
         assertTrue("!item.group.leaveRequestPending" in menu)
         assertTrue("item.projection?.leaveRequestPending != true" in menu)
