@@ -6,15 +6,14 @@ import java.util.Locale
 /**
  * One language of Offline Translator's bundled catalog. [code] is the engine identifier and reaches Binder
  * unchanged — `zh_hant` is not a BCP 47 tag — while [displayTag] only names it. The engine pivots through
- * English, so [source] means the catalog lists a `translate-<code>-en` model and [target] a `translate-en-<code>`
- * model. Neither promises that the pack is downloaded. [since] is the oldest reviewed release that lists it.
+ * English. [sourceSince] and [targetSince] are the first releases with a model in each direction.
+ * A null [targetSince] means source-only. The catalog does not track downloaded packs.
  */
 internal data class OfflineTranslatorLanguage(
     val code: String,
     val displayTag: String,
-    val source: Boolean,
-    val target: Boolean,
-    val since: String,
+    val sourceSince: String,
+    val targetSince: String?,
 )
 
 /** Picker codes from the reviewed engine catalog, sorted by [label] for the current display locale. */
@@ -25,20 +24,24 @@ internal class TranslationLanguageChoices(
 
 /**
  * The reviewed capability catalog of the Offline Translator releases White Noise accepts. It mirrors each
- * release's bundled `index_v6.json`, pinned with its provenance in the test fixture
+ * release's bundled index, pinned with its provenance in the test fixture
  * `translation/offline-translator-catalogs.json`, and every picker, saved choice and request check reads it.
  * The engine matches codes exactly and substitutes its own default for an unknown target, so no other code
  * may reach it. Nothing here is fetched at runtime.
  */
 internal object OfflineTranslatorLanguageCatalog {
+    private const val LAST_LEGACY_RELEASE = "0.8.5"
+    private const val FIRST_SYNCHRONOUS_CATALOG_RELEASE = "0.8.6"
+
     /** Engine releases whose bundled catalog and Binder contract were reviewed, oldest first. */
-    val engineVersions: List<String> = listOf("0.8.3", "0.8.4", "0.8.5")
+    val engineVersions: List<String> = listOf("0.8.3", "0.8.4", LAST_LEGACY_RELEASE, FIRST_SYNCHRONOUS_CATALOG_RELEASE, "0.8.7")
 
     val languages: List<OfflineTranslatorLanguage> =
         listOf(
+            language("af", sourceSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
             language("ar"),
             language("az"),
-            language("be", target = false),
+            language("be", targetSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
             language("bg"),
             language("bn"),
             language("bs"),
@@ -64,17 +67,17 @@ internal object OfflineTranslatorLanguageCatalog {
             language("is"),
             language("it"),
             language("ja"),
-            language("ka", since = "0.8.4"),
+            language("ka", sourceSince = "0.8.4"),
             language("kn"),
             language("ko"),
             language("lt"),
             language("lv"),
             language("ml"),
-            language("mr", target = false),
+            language("mr", targetSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
             language("ms"),
             language("nb"),
             language("nl"),
-            language("nn", target = false),
+            language("nn", targetSince = null),
             language("no"),
             language("pl"),
             language("pt"),
@@ -93,7 +96,7 @@ internal object OfflineTranslatorLanguageCatalog {
             language("tr"),
             language("ug"),
             language("uk"),
-            language("ur", target = false),
+            language("ur", targetSince = FIRST_SYNCHRONOUS_CATALOG_RELEASE),
             language("vi"),
             language("zh", displayTag = "zh-Hans"),
             language("zh_hant", displayTag = "zh-Hant"),
@@ -102,16 +105,16 @@ internal object OfflineTranslatorLanguageCatalog {
     private val byCode = languages.associateBy { it.code }
 
     /** Every code a reviewed release can translate from, in catalog order. */
-    val sources: List<String> = languages.filter { it.source }.map { it.code }
+    val sources: List<String> = languages.map { it.code }
 
     /** Every code a reviewed release can translate into, in catalog order. */
-    val targets: List<String> = languages.filter { it.target }.map { it.code }
+    val targets: List<String> = languages.filter { it.targetSince != null }.map { it.code }
 
     /** Whether some reviewed release can translate from [code]. */
-    fun supportsSource(code: String): Boolean = byCode[code]?.source == true
+    fun supportsSource(code: String): Boolean = code in byCode
 
     /** Whether some reviewed release can translate into [code], the rule for every saved or selected target. */
-    fun supportsTarget(code: String): Boolean = byCode[code]?.target == true
+    fun supportsTarget(code: String): Boolean = byCode[code]?.targetSince != null
 
     /**
      * The catalog target for [locale]'s language, or null when the engine cannot translate into it. Traditional
@@ -130,8 +133,11 @@ internal object OfflineTranslatorLanguageCatalog {
         return code.takeIf(::supportsTarget)
     }
 
-    /** The device language when the engine can translate into it, otherwise English. */
-    fun systemTarget(): String = targetFor(Locale.getDefault()) ?: FALLBACK_TARGET
+    /** Keep the existing implicit targets usable without upgrading the companion app. */
+    fun systemTarget(): String =
+        targetFor(Locale.getDefault())?.takeIf { target ->
+            requestFailure(LAST_LEGACY_RELEASE, "", target) == null
+        } ?: FALLBACK_TARGET
 
     /** Whether a request may be submitted: detection (`""`) or a reviewed source, and a reviewed target. */
     fun supportsRequest(
@@ -139,13 +145,8 @@ internal object OfflineTranslatorLanguageCatalog {
         target: String,
     ): Boolean = (source.isEmpty() || supportsSource(source)) && supportsTarget(target)
 
-    /** The codes [engineVersion]'s own bundled catalog lists, or none for a release nobody reviewed. */
-    fun availableIn(engineVersion: String): Set<String> {
-        val release = engineVersions.indexOf(engineVersion)
-        return languages
-            .filter { release >= 0 && engineVersions.indexOf(it.since) <= release }
-            .mapTo(mutableSetOf()) { it.code }
-    }
+    /** Legacy releases finish loading the catalog after binding. */
+    fun needsCatalogProbe(engineVersion: String): Boolean = !hasRelease(engineVersion, FIRST_SYNCHRONOUS_CATALOG_RELEASE)
 
     /**
      * Why the installed [engineVersion] must not receive this pair, or null when it may. A code that only a
@@ -156,16 +157,20 @@ internal object OfflineTranslatorLanguageCatalog {
         engineVersion: String,
         source: String,
         target: String,
-    ): TranslationFailure? {
-        val available = availableIn(engineVersion)
-        return when {
+    ): TranslationFailure? =
+        when {
             !supportsRequest(source, target) -> TranslationFailure.INVALID_REQUEST
             engineVersion !in engineVersions -> TranslationFailure.INCOMPATIBLE_ENGINE
-            listOf(source, target).any { it.isNotEmpty() && it !in available } ->
+            (source.isNotEmpty() && !hasRelease(engineVersion, byCode.getValue(source).sourceSince)) ||
+                !hasRelease(engineVersion, checkNotNull(byCode.getValue(target).targetSince)) ->
                 TranslationFailure.ENGINE_UPDATE_REQUIRED
             else -> null
         }
-    }
+
+    private fun hasRelease(
+        engineVersion: String,
+        since: String,
+    ): Boolean = engineVersions.indexOf(engineVersion) >= engineVersions.indexOf(since)
 
     /**
      * The localized name of [code], or null outside the catalog. Labels come from the explicit display tag,
@@ -193,11 +198,10 @@ internal object OfflineTranslatorLanguageCatalog {
     private const val FALLBACK_TARGET = "en"
     private val TRADITIONAL_REGIONS = setOf("TW", "HK", "MO")
 
-    /** Every reviewed language translates into English; [target] and [since] record the exceptions. */
     private fun language(
         code: String,
         displayTag: String = code,
-        target: Boolean = true,
-        since: String = engineVersions.first(),
-    ): OfflineTranslatorLanguage = OfflineTranslatorLanguage(code, displayTag, source = true, target, since)
+        sourceSince: String = engineVersions.first(),
+        targetSince: String? = sourceSince,
+    ): OfflineTranslatorLanguage = OfflineTranslatorLanguage(code, displayTag, sourceSince, targetSince)
 }

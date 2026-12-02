@@ -41,7 +41,7 @@ class OfflineTranslatorAcquisitionCoverageTest {
     @Test
     fun zapstoreIsPreferredOnlyForAReleaseDiscoveryAccepts() {
         val reviewed = OfflineTranslatorLanguageCatalog.engineVersions
-        for (version in listOf("0.8.1", "0.8.2") + reviewed + "0.8.6") {
+        for (version in listOf("0.8.1", "0.8.2") + reviewed + "0.8.8") {
             for (signer in listOf(OFFLINE_TRANSLATOR_SIGNER, "ab".repeat(32))) {
                 val accepted = version in reviewed && signer == OFFLINE_TRANSLATOR_SIGNER
                 val expected = if (accepted) OfflineTranslatorRoute.ZAPSTORE else OfflineTranslatorRoute.GITHUB_RELEASE

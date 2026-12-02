@@ -48,6 +48,21 @@ class BoundTranslatorRequestTest {
         }
 
     @Test
+    fun modernReleasesSubmitSelectedTargetWithoutAProbe() =
+        runBlocking {
+            for (version in listOf("0.8.6", "0.8.7")) {
+                for (source in listOf("en", "")) {
+                    val service = FakeTranslator { _, callback -> callback.onTranslationResult("Hallo wêreld") }
+                    var validations = 0
+                    val result = request(service, source, "af", version, beforeSubmission = { validations += 1 })
+                    assertEquals("Hallo wêreld", result)
+                    assertEquals(listOf(listOf("Hello world", source, "af")), service.submissions)
+                    assertEquals(1, validations)
+                }
+            }
+        }
+
+    @Test
     fun emptySuccessAlsoCompletesTheCatalogBarrier() =
         runBlocking {
             val service =
@@ -132,13 +147,14 @@ class BoundTranslatorRequestTest {
             }
         }
 
-    /** Languages with only an into-English model can be sources, but never targets the engine cannot reach. */
+    /** A source-only direction is rejected, and an added target direction requires the release that added it. */
     @Test
-    fun sourceOnlyLanguagesCannotBecomeTargets() =
+    fun newTargetDirectionsDoNotReachAnOlderEngine() =
         runBlocking {
             val service = readyTranslator("Hello")
-            for (code in listOf("be", "mr", "nn", "ur")) {
-                assertEquals(TranslationFailure.INVALID_REQUEST, failureOf { request(service, target = code) })
+            assertEquals(TranslationFailure.INVALID_REQUEST, failureOf { request(service, target = "nn") })
+            for (code in listOf("af", "be", "mr", "ur")) {
+                assertEquals(TranslationFailure.ENGINE_UPDATE_REQUIRED, failureOf { request(service, target = code) })
             }
             assertTrue(service.submissions.isEmpty())
             assertEquals("Hello", request(service, source = "be", target = "en"))
@@ -150,7 +166,7 @@ class BoundTranslatorRequestTest {
     fun unreviewedEngineReleaseReceivesNoProbeOrMessage() =
         runBlocking {
             val service = readyTranslator("unexpected")
-            val failure = failureOf { request(service, engineVersion = "0.8.6") }
+            val failure = failureOf { request(service, engineVersion = "0.8.8") }
             assertEquals(TranslationFailure.INCOMPATIBLE_ENGINE, failure)
             assertTrue(service.submissions.isEmpty())
         }

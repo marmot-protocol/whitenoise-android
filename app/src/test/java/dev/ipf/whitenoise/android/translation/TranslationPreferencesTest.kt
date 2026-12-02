@@ -137,7 +137,7 @@ class TranslationPreferencesTest {
     /** Writes accept only catalog targets: display tags, unknown codes and into-English-only languages fail. */
     @Test fun writesRejectCodesOutsideTheCatalogTargets() {
         val preferences = TranslationPreferences(context)
-        for (code in listOf("zh-Hant", "xx", "be", "")) {
+        for (code in listOf("zh-Hant", "xx", "nn", "")) {
             assertThrows(IllegalArgumentException::class.java) { preferences.setGlobal(true, code) }
             assertThrows(IllegalArgumentException::class.java) { preferences.setTargetOverride("a", "group", code) }
         }

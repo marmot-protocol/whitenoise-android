@@ -32,7 +32,8 @@ class TranslationEngineDiscoveryTest {
     /** Each reviewed release is discovered and carries its version name, which selects its own language catalog. */
     @Test
     fun reviewedPublisherReleasesRemainAvailableWithTheUiPrivacyWarning() {
-        for ((version, code) in listOf("0.8.3" to 282L, "0.8.4" to 292L, "0.8.5" to 302L)) {
+        val releases = listOf("0.8.3" to 282L, "0.8.4" to 292L, "0.8.5" to 302L, "0.8.6" to 312L, "0.8.7" to 322L)
+        for ((version, code) in releases) {
             installEngine(version, code)
             val service = discoverOfflineTranslator(context)
             assertEquals(OFFLINE_TRANSLATOR_PACKAGE, service.component.packageName)
@@ -51,13 +52,13 @@ class TranslationEngineDiscoveryTest {
 
     @Test
     fun currentVersionWithAnotherSignerIsRejected() {
-        installEngine("0.8.5", 302L, Signature(byteArrayOf(1, 2, 3)))
+        installEngine("0.8.7", 322L, Signature(byteArrayOf(1, 2, 3)))
         assertFailure(TranslationFailure.UNVERIFIED_ENGINE)
     }
 
     @Test
     fun unreviewedPublisherReleaseIsRejected() {
-        installEngine("0.8.6", 312L)
+        installEngine("0.8.8", 332L)
         assertFailure(TranslationFailure.INCOMPATIBLE_ENGINE)
     }
 
