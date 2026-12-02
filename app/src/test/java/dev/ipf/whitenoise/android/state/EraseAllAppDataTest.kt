@@ -38,10 +38,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
-import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.coroutines.resumeWithException
 
 /**
@@ -60,7 +60,7 @@ class EraseAllAppDataTest {
     private val failsAfterRemoval = mutableSetOf<String>()
     private var accountListFails = false
     private var accountListFailsAfterEveryWipe = false
-    private var waitForNextAccountList: (suspend () -> Unit)? = null
+    private var waitForNextAccountList: (() -> Unit)? = null
     private var state: WhiteNoiseAppState? = null
     private val markedDuringWipe = mutableListOf<Boolean>()
 
@@ -107,16 +107,8 @@ class EraseAllAppDataTest {
                     val accounts = listed.map(::account)
                     val wait = waitForNextAccountList
                     waitForNextAccountList = null
-                    if (wait == null) {
-                        accounts
-                    } else {
-                        val read: suspend () -> List<AccountSummaryFfi> = {
-                            wait()
-                            accounts
-                        }
-                        val continuation = arguments?.last() as Continuation<List<AccountSummaryFfi>>
-                        read.startCoroutineUninterceptedOrReturn(continuation)
-                    }
+                    wait?.invoke()
+                    accounts
                 }
                 "signInAccount" -> Unit
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
@@ -388,10 +380,11 @@ class EraseAllAppDataTest {
         val state = appState()
         assertTrue(state.markEraseAllFinishing())
         val readingAtStartup = CompletableDeferred<Unit>()
-        val finishStartupRead = CompletableDeferred<Unit>()
+        val finishStartupRead = CountDownLatch(1)
         waitForNextAccountList = {
+            // The synchronous binding runs on the app's IO dispatcher.
             readingAtStartup.complete(Unit)
-            finishStartupRead.await()
+            check(finishStartupRead.await(10, TimeUnit.SECONDS)) { "the startup read was not released" }
         }
         val clears = mutableListOf<Unit>()
 
@@ -409,7 +402,7 @@ class EraseAllAppDataTest {
                         true
                     },
                 )
-                finishStartupRead.complete(Unit)
+                finishStartupRead.countDown()
                 startup.join()
             }
         }
