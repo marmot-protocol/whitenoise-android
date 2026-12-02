@@ -1352,6 +1352,8 @@ internal fun ConversationScreen(
             dev.ipf.whitenoise.android.share
                 .PrivateShareFiles(context)
         }
+    // Keyboard Send and dictation Send share this one claim, so only the first send captures the staged shelf.
+    val attachmentSendClaim = remember(controller, chat.id) { StagedAttachmentSendClaim() }
     val importedShareShelf =
         ImportedShareComposerShelf(
             pendingMediaSlotsState,
@@ -1360,14 +1362,19 @@ internal fun ConversationScreen(
             conversationAccountRef,
             chat.group.groupIdHex,
         )
-    // exitConversation is wired above mediaDraftState; SideEffect keeps this holder pointing at the current owner.
-    val activeMediaDraftState = remember { androidx.compose.ui.node.Ref<ConversationMediaDraftState>() }
+    val activeMediaDraftState = remember { arrayOfNulls<ConversationMediaDraftState>(1) }
     val exitConversation = {
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
         dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
             dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.NavigationRequested,
         )
-        importedShareShelf.exit(appState, importedShareFiles, importedShareAccount, activeMediaDraftState.value)
+        importedShareShelf.exit(
+            appState,
+            importedShareFiles,
+            importedShareAccount,
+            activeMediaDraftState[0],
+            attachmentSendClaim.isHeld,
+        )
         exitConversationRoute()
     }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
@@ -2371,7 +2378,7 @@ internal fun ConversationScreen(
             mediaSlots = pendingMediaSlots,
             documentShelf = DraftDocumentShelf(pendingDocumentUris, documentDraftIds),
         )
-    SideEffect { activeMediaDraftState.value = mediaDraftState }
+    SideEffect { activeMediaDraftState[0] = mediaDraftState }
 
     val nativeComposerCleanupRevision =
         appState.nativeComposerCleanupRevision(controller.boundAccountRef, controller.group.groupIdHex)
@@ -2406,8 +2413,6 @@ internal fun ConversationScreen(
             mutableStateOf<dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection?>(null)
         }
     var stagedDocument by stagedDocumentState
-    // Keyboard Send and dictation Send share this one claim, so only the first send captures the staged shelf.
-    val attachmentSendClaim = remember(controller, chat.id) { StagedAttachmentSendClaim() }
 
     stagedDocument?.let { selected ->
         val account = conversationAccountRef

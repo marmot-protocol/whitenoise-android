@@ -245,7 +245,7 @@ class ConversationImportedMediaSlotsTest {
         assertEquals(slot.id, stagedPhotoAttachmentId("account", "group-hex", slot.id))
         assertEquals(
             listOf(slot, identity.mediaSlot(secondPhoto)),
-            identity.appendMediaSlots(listOf(slot), listOf(sharedPhoto, secondPhoto), 10),
+            appendUniqueImportedMediaSlots(listOf(slot), listOf(sharedPhoto, secondPhoto), 10, identity),
         )
     }
 

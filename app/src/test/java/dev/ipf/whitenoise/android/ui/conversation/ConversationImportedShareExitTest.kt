@@ -278,6 +278,103 @@ class ConversationImportedShareExitTest {
             }
         }
 
+    /** Exiting while a send claim or collection admission is in flight preserves native draft copies. */
+    @Test
+    fun exitWhileSendOrCollectionAdmissionIsInFlightPreservesNativeDraftCopies() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = tempShareRoot(context, "exit-inflight-send")
+            try {
+                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
+                val group = conversationTimelineTestGroup()
+                val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+                val identity = ImportedShareIdentity("account", group.groupIdHex)
+                val photoSlot = identity.mediaSlot(photoUri)
+                val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
+                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+                val app = appForExit(context, gateway, dispatcher)
+
+                // Case 1: StagedAttachmentSendClaim is held (Send tapped, then immediate Back).
+                app.releaseExitingImportedShares(
+                    shareFiles,
+                    "account-hex",
+                    identity,
+                    RestoredConversationAttachments(listOf(photoSlot), emptyList()),
+                    sendInFlight = true,
+                )
+                app.awaitMutations()
+                assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
+
+                // Case 2: Collection admission began before registry.start completed.
+                val admission = app.attachmentCollections.admissions.begin("account", group.groupIdHex)
+                try {
+                    app.releaseExitingImportedShares(
+                        shareFiles,
+                        "account-hex",
+                        identity,
+                        RestoredConversationAttachments(listOf(photoSlot), emptyList()),
+                    )
+                    app.awaitMutations()
+                    assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
+                } finally {
+                    app.attachmentCollections.admissions.release(admission)
+                }
+            } finally {
+                shareRoot.deleteRecursively()
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Rebinding a native slot URI to its imported share mid-preparation keeps the existing edited attachment. */
+    @Test
+    fun uriRebindDuringInFlightPhotoPreparationPreservesExistingNativeAttachment() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = tempShareRoot(context, "rebind-mid-prep")
+            val survivingPhoto = createTempPhotoUri(context)
+            try {
+                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
+                val group = conversationTimelineTestGroup()
+                val sharedPhoto = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+                val identity = ImportedShareIdentity("account", group.groupIdHex)
+                val photoId = requireNotNull(identity.mediaSlotId(sharedPhoto))
+                val editedBytes = byteArrayOf(42, 43, 44)
+                val edited = nativeAttachment(photoId, "edited.jpg", "image/jpeg").copy(plaintext = editedBytes)
+                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(edited), 1L, 1L))
+                val app = appForExit(context, gateway, dispatcher)
+                val owner = mediaDraftOwner(app, group, context)
+                val mediaState = mutableStateOf(listOf(PendingMediaSlot(photoId, survivingPhoto)))
+                val docState = mutableStateOf<List<Uri>>(emptyList())
+                val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
+                val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
+                owner.updateInputs(mediaState.value, emptyList(), "account")
+
+                gateway.beforeRead = {
+                    gateway.beforeRead = null
+                    shelf.restore(ShareStreamStaging(listOf(sharedPhoto), emptyList()), shareFiles)
+                    owner.updateInputs(mediaState.value, emptyList(), "account")
+                }
+
+                owner.prepareMissingAttachments()
+                app.awaitMutations()
+
+                assertEquals(listOf(PendingMediaSlot(photoId, sharedPhoto)), mediaState.value)
+                val persisted = requireNotNull(gateway.current?.mediaAttachments?.single())
+                assertEquals(photoId, persisted.id)
+                assertTrue(persisted.plaintext.contentEquals(editedBytes))
+            } finally {
+                File(requireNotNull(survivingPhoto.path)).delete()
+                shareRoot.deleteRecursively()
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
     private fun nativeFirstMixedDraft(
         groupIdHex: String,
         sharedPhotoId: String,
@@ -429,10 +526,15 @@ class ConversationImportedShareExitTest {
 private class ExitDraftGateway(
     var current: MessageDraftFfi?,
 ) : MessageDraftGateway {
+    var beforeRead: (() -> Unit)? = null
+
     override fun read(
         accountRef: String,
         groupIdHex: String,
-    ): MessageDraftFfi? = current?.takeIf { it.groupIdHex == groupIdHex }
+    ): MessageDraftFfi? {
+        beforeRead?.invoke()
+        return current?.takeIf { it.groupIdHex == groupIdHex }
+    }
 
     override fun save(
         accountRef: String,

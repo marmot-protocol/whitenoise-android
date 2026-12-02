@@ -172,7 +172,7 @@ internal class ConversationMediaDraftState(
         if (ownerChanged || requestedEditor?.slotId?.let { id -> slots.none { it.id == id } } == true) {
             requestedEditor = null
         }
-        activeEditor?.takeIf { editor -> ownerChanged || editor.slot !in slots }?.let(::dismissEditor)
+        activeEditor?.takeIf { editor -> ownerChanged || slots.none { it.id == editor.slot.id } }?.let(::dismissEditor)
         currentSlots = slots
         currentDocumentUris = documentUris
         if (documentIds != currentDocumentIds) {
@@ -302,15 +302,15 @@ internal class ConversationMediaDraftState(
 
     /** A staged result may mutate only the draft slot and account that accepted it. */
     private fun ownsSlot(
-        slot: PendingMediaSlot,
-        accountRef: String,
-    ): Boolean = slot in currentSlots && currentAccountRef == accountRef && appState.activeAccountRef == accountRef
+        id: String,
+        ref: String,
+    ): Boolean = currentSlots.any { it.id == id } && currentAccountRef == ref && appState.activeAccountRef == ref
 
     /** Re-read after suspension: replacing an editor retires its pending completion. */
     private fun ownsEditor(
         editor: ActivePhotoEditor,
         accountRef: String,
-    ): Boolean = activeEditor === editor && ownsSlot(editor.slot, accountRef)
+    ): Boolean = activeEditor === editor && ownsSlot(editor.slot.id, accountRef)
 
     /** Fences an accepted crop or quality edit before its asynchronous native write begins. */
     fun saveEditor(
@@ -703,7 +703,7 @@ internal class ConversationMediaDraftState(
         photo: DraftBackedPhoto,
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
-        if (!ownsSlot(slot, accountRef)) {
+        if (!ownsSlot(slot.id, accountRef)) {
             stager.remove(accountRef, controller.group.groupIdHex, photo)
             clearRequestedEditor(slot.id)
             return
@@ -716,7 +716,7 @@ internal class ConversationMediaDraftState(
         val preview = sourceBytes?.let { renderer.decodePreview(it, controller.outgoingMediaTrustDomain(slot.id)) }
         if (!currentCoroutineContext().isActive ||
             requestedEditor !== request ||
-            !ownsSlot(slot, accountRef)
+            !ownsSlot(slot.id, accountRef)
         ) {
             preview?.recycle()
         } else if (preview == null) {
@@ -728,7 +728,7 @@ internal class ConversationMediaDraftState(
             activeEditor =
                 ActivePhotoEditor(
                     origin = request.origin,
-                    slot = slot,
+                    slot = currentSlots.firstOrNull { it.id == slot.id } ?: slot,
                     photo = photo,
                     previewBitmap = preview,
                     stateHolder =

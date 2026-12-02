@@ -35,13 +35,6 @@ internal data class ImportedShareIdentity(
             documentDraftIds[uri.toString()] ?: stagedDocumentAttachmentId(account, groupIdHex, uri.toString())
         }
 
-    /** Appends inbound shared media URIs without duplicating slots already present by URI or deterministic ID. */
-    fun appendMediaSlots(
-        current: List<PendingMediaSlot>,
-        uris: List<Uri>,
-        maxItems: Int,
-    ): List<PendingMediaSlot> = appendUniqueImportedMediaSlots(current, uris, maxItems, this)
-
     /** Native draft attachment IDs staged for [exiting] imported media and documents. */
     fun attachmentIds(exiting: RestoredConversationAttachments): List<String> {
         val owner = accountRef ?: return emptyList()
@@ -65,6 +58,7 @@ internal class ImportedShareComposerShelf(
         importedShareFiles: PrivateShareFiles,
         importedShareAccount: String,
         mediaDraftState: ConversationMediaDraftState?,
+        sendInFlight: Boolean = false,
     ) {
         val shareIdentity = ImportedShareIdentity(accountRef, groupIdHex, documentDraftIds.value)
         val (exitingMedia, keptMedia) = mediaSlots.value.partition { importedShareFiles.owns(it.uri) }
@@ -75,7 +69,13 @@ internal class ImportedShareComposerShelf(
         documentDraftIds.value = keptDocIds
         mediaDraftState?.updateInputs(keptMedia, keptDocs, accountRef, keptDocIds)
         val exiting = RestoredConversationAttachments(exitingMedia, exitingDocs)
-        appState.releaseExitingImportedShares(importedShareFiles, importedShareAccount, shareIdentity, exiting)
+        appState.releaseExitingImportedShares(
+            importedShareFiles,
+            importedShareAccount,
+            shareIdentity,
+            exiting,
+            sendInFlight,
+        )
     }
 
     /** Reconciles [staging] against live shelf state, preserving imported ownership in both restore orders. */
@@ -105,7 +105,7 @@ internal class ImportedShareComposerShelf(
     ) {
         if (staged.mediaUris.isNotEmpty()) {
             val identity = ImportedShareIdentity(accountRef, groupIdHex, documentDraftIds.value)
-            mediaSlots.value = identity.appendMediaSlots(mediaSlots.value, staged.mediaUris, maxItems)
+            mediaSlots.value = appendUniqueImportedMediaSlots(mediaSlots.value, staged.mediaUris, maxItems, identity)
         }
         if (staged.documentUris.isNotEmpty()) {
             documentUris.value = (documentUris.value + staged.documentUris).distinct()
@@ -119,12 +119,17 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
     importedShareAccount: String,
     identity: ImportedShareIdentity,
     exiting: RestoredConversationAttachments,
+    sendInFlight: Boolean = false,
 ) {
     val exitingUris = exiting.mediaSlots.map(PendingMediaSlot::uri) + exiting.documentUris
     if (exitingUris.isEmpty()) return
     val accountRef = identity.accountRef
     val (exitingAttachmentIds, tombstones) =
-        if (accountRef == null) {
+        if (
+            accountRef == null ||
+            sendInFlight ||
+            attachmentCollections.admissions.hasPending(accountRef, identity.groupIdHex)
+        ) {
             emptyList<String>() to emptyList()
         } else {
             val ownedIds = collectionOwnedDraftIds(accountRef, identity.groupIdHex)
@@ -143,7 +148,7 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
                     )
                 }
             }.onFailure { present(R.string.share_import_storage) }
-            if (accountRef != null) {
+            if (accountRef != null && exitingAttachmentIds.isNotEmpty()) {
                 removeExitingNativeAttachments(accountRef, identity.groupIdHex, exitingAttachmentIds)
             }
         } finally {

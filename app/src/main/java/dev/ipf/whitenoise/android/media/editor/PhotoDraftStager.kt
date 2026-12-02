@@ -533,6 +533,7 @@ private const val STAGED_ATTACHMENT_PREFIX = "photo-"
 private const val STAGED_ATTACHMENT_DIGEST_BYTES = 16
 private val STAGED_PHOTO_ATTACHMENT_ID = Regex("^photo-[0-9a-f]{32}$")
 
+/** Stable native draft ID for one photo slot; already-hashed restored/imported IDs return unchanged. */
 internal fun stagedPhotoAttachmentId(
     accountRef: String,
     groupIdHex: String,
