@@ -44,6 +44,14 @@
         "test_ids": [
           "SET-091"
         ]
+      },
+      {
+        "surface": "R.string.account_devices_ready_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.account_devices_ready_group",
+        "test_ids": [
+          "SET-091"
+        ]
       }
     ]
   }

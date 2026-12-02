@@ -176,6 +176,15 @@ class LinkedDevicePromptsScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_closed_light.png")
     }
 
+    /** An eligible admin gets guidance to enable linked devices for the affected chat. */
+    @Test
+    fun chatSyncInfoGivesEligibleAdminsTheirOwnAction() {
+        val ready = AFFECTED_CHATS.last().copy(activation = AccountDevicesActivationFfi.ELIGIBLE)
+        showSheet(Look(), closedChats = 1, affectedChats = listOf(ready))
+        val readyCopy = "Everyone updated. Allow linked devices so members can add their other devices."
+        compose.onNodeWithText(readyCopy).assertExists()
+    }
+
     /** Without closed chats the explanation asks why chats are missing, in dark theme. */
     @Test
     fun chatSyncInfoDark() {

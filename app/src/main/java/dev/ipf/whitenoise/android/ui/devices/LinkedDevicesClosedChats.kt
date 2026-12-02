@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesReasonFfi
 import dev.ipf.whitenoise.android.R
@@ -56,5 +57,8 @@ private fun ChatClosedToLinkedDevicesFfi.reasonText(): Int =
         ChatClosedToLinkedDevicesReasonFfi.CHAT_RELAYS -> R.string.group_relays_empty
         ChatClosedToLinkedDevicesReasonFfi.DEVICE_LIMIT_REACHED -> R.string.group_account_devices_limit
         ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF ->
-            accountDevicesActivationReason(activation) ?: R.string.linked_chat_sync_admin_needed
+            when (activation) {
+                AccountDevicesActivationFfi.ELIGIBLE -> R.string.account_devices_ready_group
+                else -> accountDevicesActivationReason(activation) ?: R.string.linked_chat_sync_admin_needed
+            }
     }

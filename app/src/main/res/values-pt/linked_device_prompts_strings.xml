@@ -7,7 +7,7 @@
     <string name="linked_chat_sync_update_detail">Conversas antigas não podem adicionar dispositivos vinculados até que todos os membros atualizem para uma versão do White Noise compatível.</string>
     <string name="linked_chat_sync_admin_title">Um administrador da conversa permite</string>
     <string name="linked_chat_sync_admin_detail">Quando todos atualizarem, os administradores da conversa verão um aviso para permitir dispositivos vinculados, para que os dispositivos vinculados dos membros possam entrar na conversa.</string>
-    <string name="linked_chat_sync_admin_needed">Os dispositivos vinculados estão desativados neste chat. Um administrador do chat pode permiti-los.</string>
+    <string name="linked_chat_sync_admin_needed">Os dispositivos vinculados estão desativados nesta conversa. Um administrador da conversa pode permiti-los.</string>
     <string name="linked_chat_sync_new_title">Conversas novas permitem dispositivos vinculados</string>
     <string name="linked_chat_sync_new_detail">Conversas novas que você iniciar com contatos atualizados incluem seus dispositivos vinculados desde o início quando Adicionar a todas as minhas conversas está ativado.</string>
     <string name="linked_chats_adding_keep_open">Mantenha o White Noise aberto enquanto suas conversas sincronizam.</string>
