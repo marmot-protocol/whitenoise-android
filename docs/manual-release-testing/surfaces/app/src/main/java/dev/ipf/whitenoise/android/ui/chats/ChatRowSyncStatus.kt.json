@@ -22,7 +22,7 @@
     ],
     "source_coverage": [
       {
-        "surface": "Catching-up row label",
+        "surface": "Catching-up row icon description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
         "anchor": "R.string.chat_row_sync_catching_up",
         "test_ids": [
@@ -30,7 +30,7 @@
         ]
       },
       {
-        "surface": "Delayed row label",
+        "surface": "Delayed row icon description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
         "anchor": "R.string.chat_row_sync_delayed",
         "test_ids": [
@@ -38,7 +38,7 @@
         ]
       },
       {
-        "surface": "Stalled row label",
+        "surface": "Stalled row icon description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
         "anchor": "R.string.chat_row_sync_stalled",
         "test_ids": [
@@ -46,7 +46,7 @@
         ]
       },
       {
-        "surface": "Missing-messages row label",
+        "surface": "Missing-messages row icon description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRowSyncStatus.kt",
         "anchor": "R.string.chat_row_sync_may_be_missing",
         "test_ids": [

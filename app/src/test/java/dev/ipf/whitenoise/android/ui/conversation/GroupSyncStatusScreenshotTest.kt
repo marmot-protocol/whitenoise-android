@@ -16,14 +16,19 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -38,6 +43,7 @@ import dev.ipf.whitenoise.android.ui.chats.message
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,15 +63,15 @@ class GroupSyncStatusScreenshotTest {
     @Test
     fun syncStatesLight() = captureChatList(Theme.LIGHT)
 
-    /** Chat list labels and glyphs are legible in the dark theme. */
+    /** Chat list glyphs are legible in the dark theme. */
     @Test
     fun syncStatesDark() = captureChatList(Theme.DARK)
 
-    /** Chat list labels and glyphs are legible on pure black. */
+    /** Chat list glyphs are legible on pure black. */
     @Test
     fun syncStatesAmoled() = captureChatList(Theme.AMOLED)
 
-    /** At 200% RTL text the rows grow with their labels. */
+    /** The glyphs share the existing title line at 200% RTL text. */
     @Test
     @Config(qualifiers = "en-w600dp-h1600dp-mdpi")
     fun syncStatesLargeRtl() = captureChatList(Theme.LARGE_RTL)
@@ -90,23 +96,40 @@ class GroupSyncStatusScreenshotTest {
             "src/test/snapshots/group_sync_conversation_recovery_large_rtl.png",
         )
 
-    /** The clickable row exposes its own name, status and preview together to accessibility services. */
+    /** An affected row keeps its height, exposes its status and opens the chat when the glyph is tapped. */
     @Test
-    fun syncLabelsBelongToTheirChatRows() {
+    fun syncGlyphsStayOnTheTitleLineAndOpenTheChat() {
+        var openedChat: String? = null
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WhiteNoiseTheme { Column { ROWS.forEach { SyncRow(it) } } }
+            WhiteNoiseTheme {
+                Column { ROWS.forEach { row -> SyncRow(row) { openedChat = row.title } } }
+            }
         }
         composeRule.mainClock.advanceTimeByFrame()
 
+        val healthy = composeRule.onNode(hasText(HEALTHY_CHAT) and hasClickAction())
+        val rowHeight = healthy.getUnclippedBoundsInRoot().height
         ROWS.forEach { row ->
             val chat = hasText(row.title) and hasText(row.preview) and hasClickAction()
             val label = row.labelRes?.let(::text)
-            composeRule.onNode(if (label == null) chat else chat and hasText(label)).assertIsDisplayed()
+            val rowNode = composeRule.onNode(if (label == null) chat else chat and hasContentDescription(label))
+            assertEquals(rowHeight, rowNode.assertIsDisplayed().getUnclippedBoundsInRoot().height)
             if (label != null) {
-                composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(1)
+                val glyph = composeRule.onNodeWithContentDescription(label, useUnmergedTree = true)
+                val glyphBounds = glyph.assertIsDisplayed().getUnclippedBoundsInRoot()
+                val titleBounds =
+                    composeRule.onNodeWithText(row.title, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertTrue(glyphBounds.top < titleBounds.bottom && glyphBounds.bottom > titleBounds.top)
+                composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(0)
             }
         }
+
+        composeRule
+            .onNodeWithContentDescription(text(R.string.chat_row_sync_delayed), useUnmergedTree = true)
+            .performTouchInput { click() }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle { assertEquals(DELAYED_CHAT, openedChat) }
     }
 
     /** Details opens the recovery card. */
@@ -221,6 +244,7 @@ class GroupSyncStatusScreenshotTest {
         val ACCOUNT_ID = "01".repeat(32)
         const val DELAYED_CHAT = "Neighbourhood watch"
         const val PARKED_CHAT = "Book club"
+        const val HEALTHY_CHAT = "Family"
         val PARKED =
             ConversationSyncNotice(
                 R.string.group_convergence_parked,
@@ -253,7 +277,7 @@ class GroupSyncStatusScreenshotTest {
                     GroupSyncIndicator.MayBeMissing,
                     R.string.chat_row_sync_may_be_missing,
                 ),
-                SyncRowExample("Family", "See you on Sunday", null, null),
+                SyncRowExample(HEALTHY_CHAT, "See you on Sunday", null, null),
             )
     }
 }
@@ -267,7 +291,10 @@ private data class SyncRowExample(
 
 @Suppress("FunctionNaming")
 @Composable
-private fun SyncRow(row: SyncRowExample) {
+private fun SyncRow(
+    row: SyncRowExample,
+    onClick: () -> Unit = {},
+) {
     val timestampAt = remember { (System.currentTimeMillis() / 1_000L).toULong() }
     ChatRowLayout(
         title = row.title,
@@ -279,6 +306,7 @@ private fun SyncRow(row: SyncRowExample) {
         leadingContent = { Avatar(title = row.title, seed = row.title, size = 44.dp) },
         supportingContent = { Text(row.preview, maxLines = 1) },
         supportingMetadata = null,
-        syncStatus = { ChatRowSyncStatus(row.indicator) },
+        titleMetadata = { ChatRowSyncStatus(row.indicator) },
+        onClick = onClick,
     )
 }

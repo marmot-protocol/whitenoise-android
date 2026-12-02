@@ -280,11 +280,9 @@ internal fun ChatRow(
         },
         interactionsEnabled = interactionsEnabled,
         consumeSelectionLongPress = selectionMode && !rangeDragActive,
-        syncStatus = {
+        titleMetadata = {
             val sync = appState.runtimeMirrors.groupSync
             ChatRowSyncStatus(sync.rowIndicator(accountRef, item.group.groupIdHex, item.group.unrecoverable))
-        },
-        titleMetadata = {
             dictationActivity?.let { ChatRowDictationStatus(it) }
             ChatRowVoiceStatus(appState.chatListVoiceActivity(accountRef, item))
             if (isMuted) {

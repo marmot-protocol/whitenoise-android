@@ -74,7 +74,6 @@ internal fun ChatRowLayout(
     supportingMetadata: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     titleMetadata: @Composable () -> Unit = {},
-    syncStatus: @Composable () -> Unit = {},
     onClick: () -> Unit = {},
     interactionsEnabled: Boolean = true,
     consumeSelectionLongPress: Boolean = selectionMode,
@@ -125,7 +124,6 @@ internal fun ChatRowLayout(
                         maxLines = 1,
                     )
                 },
-                syncStatus = syncStatus,
                 preview = {
                     CompositionLocalProvider(LocalContentColor provides scheme.onSurfaceVariant) {
                         ProvideTextStyle(MaterialTheme.typography.bodyMedium) { supportingContent() }
@@ -144,13 +142,12 @@ internal fun ChatRowLayout(
  * two-line search snippet grow past it on its measured height rather than an inherited baseline.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("FunctionNaming", "LongMethod", "LongParameterList")
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
 private fun ChatRowTextLayout(
     title: @Composable () -> Unit,
     metadata: @Composable () -> Unit,
     timestamp: @Composable () -> Unit,
-    syncStatus: @Composable () -> Unit,
     preview: @Composable () -> Unit,
     status: @Composable () -> Unit,
 ) {
@@ -165,7 +162,6 @@ private fun ChatRowTextLayout(
                 title,
                 { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { metadata() } },
                 timestamp,
-                syncStatus,
                 preview,
                 status,
             ),
@@ -183,18 +179,16 @@ private fun ChatRowTextLayout(
         val groupY = baseline - nameInset - name[FirstBaseline]
         val timeY = time?.let { baseline - it[FirstBaseline] } ?: 0
         val headlineHeight = maxOf(groupY + nameGroupHeight, timeY + (time?.height ?: 0))
-        val sync = slots[3].firstOrNull()?.measure(loose.offset(vertical = -headlineHeight))
-        val previewY = headlineHeight + (sync?.height ?: 0)
-        val badge = slots[5].firstOrNull()?.measure(loose.offset(vertical = -previewY))
+        val badge = slots[4].firstOrNull()?.measure(loose.offset(vertical = -headlineHeight))
         val badgeSpace = if (badge == null || badge.width == 0) 0 else badge.width + trailingGap
-        val message = slots[4].single().measure(loose.offset(horizontal = -badgeSpace, vertical = -previewY))
-        val textHeight = previewY + maxOf(message.height, badge?.height ?: 0)
+        val message = slots[3].single().measure(loose.offset(horizontal = -badgeSpace, vertical = -headlineHeight))
+        val textHeight = headlineHeight + maxOf(message.height, badge?.height ?: 0)
         val width =
             if (constraints.hasBoundedWidth) {
                 constraints.maxWidth
             } else {
                 constraints.constrainWidth(
-                    maxOf(name.width + iconGap + icons.width + timeSpace, message.width + badgeSpace, sync?.width ?: 0),
+                    maxOf(name.width + iconGap + icons.width + timeSpace, message.width + badgeSpace),
                 )
             }
         val minimumHeight = ChatRowMinimumHeight
@@ -206,9 +200,8 @@ private fun ChatRowTextLayout(
             name.placeRelative(0, contentY + groupY + nameInset)
             icons.placeRelative(name.width + iconGap, contentY + groupY + (nameGroupHeight - icons.height) / 2)
             time?.placeRelative(width - time.width, contentY + timeY)
-            sync?.placeRelative(0, contentY + headlineHeight)
-            message.placeRelative(0, contentY + previewY)
-            badge?.placeRelative(width - badge.width, contentY + previewY)
+            message.placeRelative(0, contentY + headlineHeight)
+            badge?.placeRelative(width - badge.width, contentY + headlineHeight)
         }
     }
 }
