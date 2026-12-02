@@ -92,7 +92,6 @@ import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingEvent
 import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingState
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -116,12 +115,10 @@ import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.currentTtsConversationDestination
-import dev.ipf.whitenoise.android.state.dmPeerAccount
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.headerShortcutPreferences
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
-import dev.ipf.whitenoise.android.state.isUserBlocked
 import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.markComposerReadyForPresentationTiming
@@ -135,7 +132,6 @@ import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
-import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.transcriptRosterError
@@ -242,7 +238,6 @@ import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.ComposerSettingsScreen
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
-import dev.ipf.whitenoise.android.ui.settings.blockOutcomeMessage
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import kotlinx.coroutines.CancellationException
@@ -1058,78 +1053,16 @@ internal fun ConversationScreen(
             batchDeleteRetryState = null
         }
     }
-    val dmPeerAccount = controller.dmPeerAccount
-    val blockMirror = appState.runtimeMirrors.blocks
-    var dmBlocked by
-        remember(controller, conversationAccountRef, dmPeerAccount, appState.runtimeGeneration) {
-            mutableStateOf(blockedDmFromMirror(controller, blockMirror))
-        }
-    var blockedDmUnblockInFlight by
-        remember(controller, conversationAccountRef, dmPeerAccount, appState.runtimeGeneration) {
-            mutableStateOf(false)
-        }
-
-    /** Reloads whether the direct-message peer is blocked for the current account and runtime. */
-    @Composable
-    fun dmBlockStateEffect() {
-        LaunchedEffect(
+    val composerPresentation =
+        rememberConversationComposerPresentation(
+            appState,
             controller,
             conversationAccountRef,
-            dmPeerAccount,
-            appState.runtimeGeneration,
-            blockMirror.revision,
-            blockMirror.available,
-        ) {
-            dmBlocked =
-                if (conversationAccountRef != null && dmPeerAccount != null) {
-                    appState.isUserBlocked(conversationAccountRef, dmPeerAccount)
-                } else {
-                    null
-                }
-        }
-    }
-    dmBlockStateEffect()
-    val composerGate =
-        blockedDmComposerGate(
-            membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),
-            directPeerAccount = dmPeerAccount,
-            blocked = dmBlocked,
+            notificationOpenRequestId,
         )
-
-    /** Commits an unblock for the current account and peer, ignoring a later route's result. */
-    fun unblockBlockedDm() {
-        val account = conversationAccountRef
-        val peer = dmPeerAccount
-        val canUnblock = !blockedDmUnblockInFlight && composerGate == ComposerGate.BLOCKED
-        if (account != null && peer != null && canUnblock) {
-            val runtimeGeneration = appState.runtimeGeneration
-            blockedDmUnblockInFlight = true
-            appState.launchMutation {
-                try {
-                    val outcome = appState.setUserBlocked(account, peer, blocked = false)
-                    if (
-                        controller.boundAccountRef == account &&
-                        controller.dmPeerAccount == peer &&
-                        appState.runtimeGeneration == runtimeGeneration
-                    ) {
-                        if (outcome == BlockOutcome.Confirmed) {
-                            dmBlocked = false
-                        } else {
-                            blockOutcomeMessage(outcome)?.let(appState::present)
-                        }
-                    }
-                } finally {
-                    if (
-                        controller.boundAccountRef == account &&
-                        controller.dmPeerAccount == peer &&
-                        appState.runtimeGeneration == runtimeGeneration
-                    ) {
-                        blockedDmUnblockInFlight = false
-                    }
-                }
-            }
-        }
-    }
+    val composerGate = composerPresentation.gate
+    val blockedDmUnblockInFlight by composerPresentation.unblockInFlight
+    val unblockBlockedDm = composerPresentation.unblock
 
     fun canWave(): Boolean =
         controller.canSendMessages &&
@@ -3540,7 +3473,7 @@ internal fun ConversationScreen(
                                 transcriptPresentationNeedsRetry,
                         composerGate = composerGate,
                         blockedDmUnblockInFlight = blockedDmUnblockInFlight,
-                        onUnblockBlockedDm = ::unblockBlockedDm,
+                        onUnblockBlockedDm = unblockBlockedDm,
                         controller = controller,
                         appState = appState,
                         agentActivity = agentActivity,

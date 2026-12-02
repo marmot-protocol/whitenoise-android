@@ -1,10 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.BlockListMirror
+import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.dmPeerAccount
+import dev.ipf.whitenoise.android.state.isUserBlocked
+import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.conversationComposerGate
+import dev.ipf.whitenoise.android.ui.settings.blockOutcomeMessage
 
 /** Shared by shell ownership and the rendered bottom bar; never authorizes message delivery. */
 internal fun conversationControllerComposerGate(
@@ -69,3 +80,102 @@ internal fun ConversationSurfaceState.hasVisibleComposer(
             directPeerAccount = controller.dmPeerAccount,
             blocked = blockedDmFromMirror(controller, blockMirror),
         ) == ComposerGate.COMPOSER
+
+/** The bottom bar's composer gate and blocked-DM action. */
+internal class ConversationComposerPresentation(
+    val gate: ComposerGate,
+    val unblockInFlight: State<Boolean>,
+    val unblock: () -> Unit,
+)
+
+/** Keeps the blocked-DM presentation scoped to the current conversation and runtime. */
+@Composable
+internal fun rememberConversationComposerPresentation(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    conversationAccountRef: String?,
+    notificationOpenRequestId: Long,
+): ConversationComposerPresentation {
+    val dmPeerAccount = controller.dmPeerAccount
+    val blockMirror = appState.runtimeMirrors.blocks
+    val dmBlocked =
+        remember(controller, conversationAccountRef, dmPeerAccount, appState.runtimeGeneration) {
+            mutableStateOf(blockedDmFromMirror(controller, blockMirror))
+        }
+    val blockedDmUnblockInFlight =
+        remember(controller, conversationAccountRef, dmPeerAccount, appState.runtimeGeneration) {
+            mutableStateOf(false)
+        }
+
+    /** Reloads whether the direct-message peer is blocked for the current account and runtime. */
+    @Composable
+    fun dmBlockStateEffect() {
+        LaunchedEffect(
+            controller,
+            conversationAccountRef,
+            dmPeerAccount,
+            appState.runtimeGeneration,
+            blockMirror.revision,
+            blockMirror.available,
+        ) {
+            dmBlocked.value =
+                if (conversationAccountRef != null && dmPeerAccount != null) {
+                    appState.isUserBlocked(conversationAccountRef, dmPeerAccount)
+                } else {
+                    null
+                }
+        }
+    }
+    dmBlockStateEffect()
+    val composerGate =
+        blockedDmComposerGate(
+            membershipGate = conversationControllerComposerGate(controller, notificationOpenRequestId),
+            directPeerAccount = dmPeerAccount,
+            blocked = dmBlocked.value,
+        )
+
+    return ConversationComposerPresentation(composerGate, blockedDmUnblockInFlight) {
+        val account = conversationAccountRef
+        val peer = dmPeerAccount
+        val canUnblock = !blockedDmUnblockInFlight.value && composerGate == ComposerGate.BLOCKED
+        if (account != null && peer != null && canUnblock) {
+            appState.unblockBlockedDm(controller, account, peer, dmBlocked, blockedDmUnblockInFlight)
+        }
+    }
+}
+
+/** Commits an unblock for the current account and peer, ignoring a later route's result. */
+private fun WhiteNoiseAppState.unblockBlockedDm(
+    controller: ConversationController,
+    account: String,
+    peer: String,
+    dmBlocked: MutableState<Boolean?>,
+    blockedDmUnblockInFlight: MutableState<Boolean>,
+) {
+    val generation = runtimeGeneration
+    blockedDmUnblockInFlight.value = true
+    launchMutation {
+        try {
+            val outcome = setUserBlocked(account, peer, blocked = false)
+            if (
+                controller.boundAccountRef == account &&
+                controller.dmPeerAccount == peer &&
+                runtimeGeneration == generation
+            ) {
+                if (outcome == BlockOutcome.Confirmed) {
+                    dmBlocked.value = false
+                } else {
+                    blockOutcomeMessage(outcome)?.let(this::present)
+                }
+            }
+        } finally {
+            if (
+                controller.boundAccountRef == account &&
+                controller.dmPeerAccount == peer &&
+                runtimeGeneration == generation
+            ) {
+                blockedDmUnblockInFlight.value = false
+            }
+        }
+    }
+}
