@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -25,6 +26,17 @@ class UiBypassRatchetTest {
                 }
             }
         assertTrue(report(failures), failures.isEmpty())
+    }
+
+    /** Raw corner dimensions count once per shape, including mixed token and literal arguments. */
+    @Test
+    fun roundedShapeFlagsRawNonUniformCorners() {
+        val pattern = UiBypassRule.ROUNDED_SHAPE.pattern
+        assertEquals(1, pattern.findAll("RoundedCornerShape(16.dp)").count())
+        assertEquals(1, pattern.findAll("RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)").count())
+        assertEquals(1, pattern.findAll("RoundedCornerShape(\ntopStart = Radii.lg,\nbottomEnd = 12.dp,\n)").count())
+        assertEquals(0, pattern.findAll("RoundedCornerShape(topStart = Radii.lg, bottomEnd = Radii.md)").count())
+        assertEquals(0, pattern.findAll("RoundedCornerShape(percent = 50).let { 16.dp }").count())
     }
 
     /** Keep the audited layouts on the 4 dp grid while allowing the small stroke and detail sizes. */
@@ -165,8 +177,8 @@ internal enum class UiBypassRule(
         setOf("${UI_COMMON}WhiteNoiseTextField.kt", "${UI_COMMON}ProseTextField.kt"),
     ),
     ROUNDED_SHAPE(
-        "RoundedCornerShape(<n>.dp)",
-        """RoundedCornerShape\(\s*\d+(?:\.\d+)?\.dp\s*\)""",
+        "RoundedCornerShape with raw dp",
+        """\bRoundedCornerShape\s*\([^()]*?(?<![\w.])\d+(?:\.\d+)?\.dp\b[^()]*\)""",
         "Use a Radii token (RoundedCornerShape(Radii.md)) or a MaterialTheme.shapes role.",
     ),
     RAW_COLOR(
