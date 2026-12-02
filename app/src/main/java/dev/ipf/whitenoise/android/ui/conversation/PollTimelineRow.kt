@@ -160,7 +160,7 @@ internal fun PollVotingCard(
         footer = footer,
         onViewVotes = onViewVotes,
         onVote = { optionId -> replacementPollSelection(displayedPoll, optionId)?.let(::submitSelection) },
-        onWithdraw = { submitSelection(emptyList()) },
+        onWithdraw = { if (displayedPoll.localSelection.isNotEmpty()) submitSelection(emptyList()) },
     )
 }
 
