@@ -61,8 +61,8 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/StickerConversationActions.kt",
-        "surface": "Sticker sent as a reply carries the reply tags",
-        "anchor": "sendTaggedSticker(",
+        "surface": "Durably admitted sticker retains its reply tags",
+        "anchor": "submitTaggedSticker(",
         "test_ids": [
           "MSG-045"
         ]

@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
+import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.marmotkit.StickerFfi
@@ -86,11 +89,12 @@ class ReplyTaggedSendsTest {
             assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
 
             val (name, args) = recorder.sends.single()
-            assertEquals("sendTaggedSticker", name)
+            assertEquals("submitTaggedSticker", name)
             assertEquals(
                 listOf(TARGET_REF, GROUP_ID, StickerRefFfi(PACK, "wave", "ab".repeat(32)), REPLY_TAGS),
-                args,
+                args.take(4),
             )
+            assertTrue((args[4] as String).isNotBlank())
             assertNull(controller.replyingTo)
         }
 
@@ -206,9 +210,59 @@ class ReplyTaggedSendsTest {
 
             assertFalse(controller.sendSticker(STICKER, controller.snapshotReply()))
 
-            assertEquals("sendTaggedSticker", recorder.sends.single().first)
+            assertEquals("submitTaggedSticker", recorder.sends.single().first)
             assertSame(selected, controller.replyingTo)
             assertNotNull(state.toast)
+        }
+
+    /** A lost admission response is resolved from MDK ownership without submitting the sticker twice. */
+    @Test
+    fun interruptedAdmissionRecoversTheStickerUnderItsToken() =
+        runTest {
+            var admittedToken: String? = null
+            var admissions = 0
+            val engine =
+                native { name, args ->
+                    when (name) {
+                        "submitTaggedSticker" -> {
+                            admissions++
+                            admittedToken = args[4] as String
+                            throw MarmotKitException.Runtime("lost admission response")
+                        }
+                        "localSendStatus" -> {
+                            checkNotNull(admittedToken)
+                            assertEquals(listOf(TARGET_REF, GROUP_ID, admittedToken), args.take(3))
+                            LocalSendStatusFfi.EngineOwned(OTHER_ID)
+                        }
+                        else -> error("Unused native test call: $name")
+                    }
+                }
+            val state = appState(engine)
+            val controller = controller(state)
+            controller.replyingTo = record(MESSAGE_ID)
+
+            assertTrue(controller.sendSticker(STICKER, controller.snapshotReply()))
+            assertEquals(1, admissions)
+            assertNull(controller.replyingTo)
+            assertNull(state.toast)
+        }
+
+    /** A recovered action asks MDK for the original token before admitting a sticker on a new controller. */
+    @Test
+    fun retainedStickerTokenFindsTheOriginalAdmission() =
+        runTest {
+            val token = "admitted-sticker-token"
+            val engine =
+                native { name, args ->
+                    assertEquals("localSendStatus", name)
+                    assertEquals(listOf(TARGET_REF, GROUP_ID, token), args.take(3))
+                    LocalSendStatusFfi.Completed(summary())
+                }
+            val controller = controller(appState(engine))
+            controller.replyingTo = record(MESSAGE_ID)
+
+            assertTrue(controller.sendSticker(STICKER, controller.snapshotReply(), clientToken = token))
+            assertNull(controller.replyingTo)
         }
 
     /** Create poll and Stickers are offered with no reply and with a reply to a message that has an event id. */
@@ -309,7 +363,7 @@ class ReplyTaggedSendsTest {
 
     /**
      * Records the poll and sticker sends, without the trailing coroutine continuation, and answers them with
-     * [failure] or a published summary. Background reads are not scripted here and fail like any unused call.
+     * [failure], a published poll summary, or local sticker admission. Unused background reads fail.
      */
     private class SendRecorder(
         private val failure: Throwable? = null,
@@ -328,15 +382,22 @@ class ReplyTaggedSendsTest {
                 sends += name to args.dropLast(1)
                 onSend()
                 failure?.let { throw it }
-                summary()
+                if (name == "submitTaggedSticker") {
+                    LocalSendAcceptanceFfi(args[4] as String, OTHER_ID)
+                } else {
+                    summary()
+                }
             }
 
-        /** The tags argument of the only recorded send. */
-        fun onlyTags(): Any? = sends.single().second.last()
+        /** The tags argument of the only recorded send, before the token for a sticker. */
+        fun onlyTags(): Any? {
+            val (name, args) = sends.single()
+            return if (name == "submitTaggedSticker") args[3] else args.last()
+        }
     }
 
     private companion object {
-        val SEND_CALLS = setOf("createTaggedPoll", "sendTaggedSticker")
+        val SEND_CALLS = setOf("createTaggedPoll", "submitTaggedSticker")
         val OPEN: () -> Unit = {}
         val OTHER_ID = "d4".repeat(32)
         const val PENDING_ID = "6f1d2a3b-0c4d-4e5f-8a9b-0c1d2e3f4a5b"

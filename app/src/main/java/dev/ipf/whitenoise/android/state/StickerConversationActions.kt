@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 // About 100 decoded stickers, so scrolling a large pack doesn't evict and re-download what was just shown.
 // Memory pressure still trims it (StickerAssetCache.trimMemory).
@@ -95,23 +96,29 @@ private fun stickerAssetCacheFor(
 /**
  * Sends [sticker] into this conversation through MDK, as a reply to [reply]'s message when one is
  * selected. A reply to a message that hasn't been sent yet gets the same notice as a text reply.
- * Cancellation propagates; other failures are shown.
+ * A retained [clientToken] recovers the same native admission. Cancellation propagates and other
+ * failures are shown.
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun ConversationController.sendSticker(
     sticker: StickerFfi,
     reply: ReplySnapshot,
+    clientToken: String? = null,
 ): Boolean {
     val account = boundAccountRef?.takeIf { canSendMessages } ?: return false
     val replyTags = replyTagsForSend(reply).getOrNull()
     return if (replyTags == null) {
         false
     } else {
+        val groupId = group.groupIdHex
+        val token = clientToken ?: UUID.randomUUID().toString()
         try {
-            appState.withGroupCommitLock(account, group.groupIdHex) {
+            appState.withGroupCommitLock(account, groupId) {
                 check(canSendMessages)
                 appState.marmotIo {
-                    sendTaggedSticker(account, group.groupIdHex, StickerKey.from(sticker).ref, replyTags)
+                    admitLocalSend(account, groupId, token, probeExistingAdmission = clientToken != null) {
+                        submitTaggedSticker(account, groupId, StickerKey.from(sticker).ref, replyTags, token)
+                    }
                 }
             }
             clearSentReply(reply)
