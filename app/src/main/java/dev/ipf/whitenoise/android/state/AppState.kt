@@ -1194,10 +1194,9 @@ class WhiteNoiseAppState private constructor(
     // started it.
     var wipeInProgress by mutableStateOf(false)
 
-    // Structured outcome of a wipe that finished with issues (#350): drives
-    // the "Wipe finished with N issues" sheet at the app root, over whatever
-    // end state the wipe navigated to. Null when nothing is pending; the
-    // sheet's dismiss clears it. Clean wipes never set this — they toast.
+    // A wipe that finished with issues (#350) shows its report at the app root.
+    // The sheet clears the report on dismissal. A clean wipe shows a toast
+    // and leaves this null.
     var pendingWipeReport by mutableStateOf<WipeReport?>(null)
     internal val eraseAllAppData = EraseAllAppDataState()
 
