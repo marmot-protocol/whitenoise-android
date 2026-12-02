@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Davetler artık %1$s adresine gönderilmeyecek. “Nerede paylaşırım” listende de olan bir röle orada kalır.</string>
     <string name="explanation_relays_health_repair">Bu uyarıyı gidermek için gelen kutusu listeni değiştirir. Sen onaylayana kadar hiçbir şey yayımlanmaz.</string>
     <string name="explanation_relays_health_check">Gelen kutusu listendeki her röleden, sana davet gönderen birinin yapacağı gibi davetlerini ister ve hangilerinin yanıt verdiğini gösterir. Hiçbir şeyi değiştirmez.</string>
-    <string name="explanation_relays_health_status">Bu cihazın röleye bağlı olup olmadığı ve bir gelen kutusu rölesi için son denetime yanıt verip vermediği.</string>
+    <string name="relay_health_delivery">Davet teslimi</string>
+    <string name="relay_health_connection">Bağlantı</string>
+    <string name="relay_health_connection_unknown">Bilinmiyor</string>
+    <string name="relay_health_delivery_not_inbox">Gelen kutusu listende değil</string>
+    <string name="relay_health_delivery_not_allowed">Bu cihazda sana ulaşmıyor</string>
+    <string name="relay_health_add_backup_inbox">Yedek gelen kutusu rölesi ekle</string>
+    <string name="relay_health_previous_result">Önceki sonuç: %1$s</string>
+    <string name="explanation_relays_health_connection">Bu cihazın şu anda röleye bağlı olup olmadığı. Cihaz reddettiği bir röleye hiç bağlanmaz; nedeni açıklanır.</string>
+    <string name="explanation_relays_health_delivery">Rölenin son gelen kutusu denetiminde davetlerini teslim edip etmediği, neden etmediği ve ne zaman. Bağlı bir röle yine de onları reddedebilir.</string>
 </resources>

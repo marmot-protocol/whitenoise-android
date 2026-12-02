@@ -985,7 +985,7 @@
     <string name="relay_list_published">Julkaistu</string>
     <string name="relay_list_missing">Puuttuu</string>
     <string name="relay_list_status_unavailable">Tila ei saatavilla</string>
-    <string name="relay_list_refresh">Päivitä tila</string>
+    <string name="relay_list_refresh">Päivitä julkaistut listat</string>
     <string name="relay_list_refreshing">Päivitetään…</string>
     <string name="relay_list_publish">Julkaise puuttuvat listat</string>
     <string name="relay_list_publishing">Julkaistaan…</string>

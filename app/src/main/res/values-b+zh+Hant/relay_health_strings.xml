@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">邀請將不再寄到 %1$s。同時在你的「我發布到哪裡」列表中的中繼站會保留在那裡。</string>
     <string name="explanation_relays_health_repair">修改你的收件列表以解決此警告。確認之前不會發佈任何內容。</string>
     <string name="explanation_relays_health_check">像寄邀請給你的人那樣，向收件列表中的每個中繼站要求你的邀請，並顯示哪些已回應。不會變更任何內容。</string>
-    <string name="explanation_relays_health_status">此裝置是否已連線到該中繼站；對於收件中繼站，也顯示它是否回應了上次收件匣檢查。</string>
+    <string name="relay_health_delivery">邀請送達</string>
+    <string name="relay_health_connection">連線</string>
+    <string name="relay_health_connection_unknown">未知</string>
+    <string name="relay_health_delivery_not_inbox">不在你的收件清單中</string>
+    <string name="relay_health_delivery_not_allowed">在此裝置上無法送達你</string>
+    <string name="relay_health_add_backup_inbox">新增備用收件中繼站</string>
+    <string name="relay_health_previous_result">上次結果：%1$s</string>
+    <string name="explanation_relays_health_connection">此裝置目前是否已連線到該中繼站。此裝置拒絕的中繼站永遠不會連線，原因會說明。</string>
+    <string name="explanation_relays_health_delivery">上次收件匣檢查時該中繼站是否送達了你的邀請、未送達的原因以及檢查時間。已連線的中繼站仍可能拒絕送達。</string>
 </resources>

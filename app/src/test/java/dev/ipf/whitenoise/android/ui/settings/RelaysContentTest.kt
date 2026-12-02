@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -132,7 +134,20 @@ class RelaysContentTest {
         render(relayLists(nip65 = listOf(POST, LEGACY), inbox = emptyList()))
         composeRule.onNodeWithTag("relays.imported.issue").assertExists()
         composeRule.onNodeWithText("legacy.example.com").performScrollTo().assertExists()
-        composeRule.onNodeWithText("$LEGACY · " + app.getString(R.string.relay_needs_attention)).assertExists()
+        assertSummary(LEGACY, app.getString(R.string.relay_needs_attention))
+    }
+
+    /**
+     * A row's title already names its address, so the summary leaves the address out, except where two entries share
+     * a title and only the full addresses tell them apart.
+     */
+    @Test
+    fun summaryRepeatsTheAddressOnlyForEntriesSharingATitle() {
+        val secure = "wss://legacy.example.com"
+        render(relayLists(nip65 = listOf(POST, LEGACY, secure), inbox = emptyList()))
+        composeRule.onNode(hasTestTag("relays.row.$POST") and hasText(POST)).assertDoesNotExist()
+        assertSummary(LEGACY, "$LEGACY · " + app.getString(R.string.relay_needs_attention))
+        assertSummary(secure, secure)
     }
 
     /** A valid onion relay gets the Tor explanation, not the insecure-connection callout or note. */
@@ -143,12 +158,9 @@ class RelaysContentTest {
         composeRule.onNodeWithText(app.getString(R.string.relay_onion_issue_detail)).assertExists()
         composeRule.onNodeWithTag("relays.imported.issue").assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.relay_imported_issue_detail)).assertDoesNotExist()
+        assertSummary(ONION, app.getString(R.string.relay_onion_needs_tor))
         composeRule
-            .onNodeWithText("$ONION · " + app.getString(R.string.relay_onion_needs_tor))
-            .performScrollTo()
-            .assertExists()
-        composeRule
-            .onNodeWithText("$ONION · " + app.getString(R.string.relay_needs_attention))
+            .onNode(hasTestTag("relays.row.$ONION") and hasText(app.getString(R.string.relay_needs_attention)))
             .assertDoesNotExist()
     }
 
@@ -160,15 +172,9 @@ class RelaysContentTest {
         composeRule.onNodeWithTag("relays.imported.onion").assertExists()
         composeRule.onNodeWithTag("relays.imported.unusable").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.relay_unusable_issue_title)).assertExists()
-        composeRule
-            .onNodeWithText("$DECEPTIVE · " + app.getString(R.string.relay_needs_attention))
-            .performScrollTo()
-            .assertExists()
-        composeRule
-            .onNodeWithText("$UNUSABLE · " + app.getString(R.string.relay_unusable_address))
-            .performScrollTo()
-            .assertExists()
-        composeRule.onNodeWithText(POST).performScrollTo().assertExists()
+        assertSummary(DECEPTIVE, app.getString(R.string.relay_needs_attention))
+        assertSummary(UNUSABLE, app.getString(R.string.relay_unusable_address))
+        composeRule.onNodeWithText("post.example.com").performScrollTo().assertExists()
     }
 
     /** Imported onion entries and their roles stay listed rather than being filtered from the projection. */
@@ -336,6 +342,14 @@ class RelaysContentTest {
             )
         assertSame(appState.relayOperationState("one"), appState.relayOperationState("one"))
         assertNotSame(appState.relayOperationState("one"), appState.relayOperationState("two"))
+    }
+
+    /** The row for [url] carries exactly [summary] under its title. */
+    private fun assertSummary(
+        url: String,
+        summary: String,
+    ) {
+        composeRule.onNode(hasTestTag("relays.row.$url") and hasText(summary)).performScrollTo().assertExists()
     }
 
     /** Renders the list content with counting callbacks. */

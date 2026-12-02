@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Las invitaciones ya no se enviarán a %1$s. Un relé que también está en tu lista «Dónde publico» se queda allí.</string>
     <string name="explanation_relays_health_repair">Cambia tu lista de entrada para resolver este aviso. No se publica nada hasta que confirmes.</string>
     <string name="explanation_relays_health_check">Pide tus invitaciones a cada relé de tu lista de entrada, como lo haría alguien que te envía una, y muestra cuáles respondieron. No cambia nada.</string>
-    <string name="explanation_relays_health_status">Si este dispositivo está conectado al relé y, para un relé de entrada, si respondió a la última comprobación de la bandeja.</string>
+    <string name="relay_health_delivery">Entrega de invitaciones</string>
+    <string name="relay_health_connection">Conexión</string>
+    <string name="relay_health_connection_unknown">Desconocido</string>
+    <string name="relay_health_delivery_not_inbox">No está en tu lista de entrada</string>
+    <string name="relay_health_delivery_not_allowed">No te llega en este dispositivo</string>
+    <string name="relay_health_add_backup_inbox">Añadir relé de entrada de respaldo</string>
+    <string name="relay_health_previous_result">Resultado anterior: %1$s</string>
+    <string name="explanation_relays_health_connection">Si este dispositivo está conectado al relé ahora mismo. Nunca se conecta a un relé que rechaza, y el motivo explica por qué.</string>
+    <string name="explanation_relays_health_delivery">Si el relé entregó tus invitaciones en la última comprobación de la bandeja, por qué no y cuándo. Un relé conectado aún puede rechazarlas.</string>
 </resources>

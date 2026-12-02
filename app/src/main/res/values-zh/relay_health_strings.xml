@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">邀请将不再发送到 %1$s。同时在你的“我发布到哪里”列表中的中继器会保留在那里。</string>
     <string name="explanation_relays_health_repair">修改你的收件列表以解决此警告。确认之前不会发布任何内容。</string>
     <string name="explanation_relays_health_check">像给你发邀请的人那样，向收件列表中的每个中继器请求你的邀请，并显示哪些已响应。不会更改任何内容。</string>
-    <string name="explanation_relays_health_status">此设备是否已连接到该中继器；对于收件中继器，还显示它是否响应了上次收件箱检查。</string>
+    <string name="relay_health_delivery">邀请送达</string>
+    <string name="relay_health_connection">连接</string>
+    <string name="relay_health_connection_unknown">未知</string>
+    <string name="relay_health_delivery_not_inbox">不在你的收件列表中</string>
+    <string name="relay_health_delivery_not_allowed">在此设备上无法送达你</string>
+    <string name="relay_health_add_backup_inbox">添加备用收件中继器</string>
+    <string name="relay_health_previous_result">上次结果：%1$s</string>
+    <string name="explanation_relays_health_connection">此设备当前是否已连接到该中继器。此设备拒绝的中继器永远不会连接，原因会说明。</string>
+    <string name="explanation_relays_health_delivery">上次收件箱检查时该中继器是否送达了你的邀请、未送达的原因以及检查时间。已连接的中继器仍可能拒绝送达。</string>
 </resources>

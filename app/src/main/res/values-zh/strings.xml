@@ -686,7 +686,7 @@
     <string name="relay_list_published">已发布</string>
     <string name="relay_list_missing">缺失</string>
     <string name="relay_list_status_unavailable">状态不可用</string>
-    <string name="relay_list_refresh">刷新状态</string>
+    <string name="relay_list_refresh">刷新已发布的列表</string>
     <string name="relay_list_refreshing">正在刷新…</string>
     <string name="relay_list_publish">发布缺失的列表</string>
     <string name="relay_list_publishing">正在发布…</string>

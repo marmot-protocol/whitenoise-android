@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Invitations will no longer be sent to %1$s. A relay that’s also in your “Where I post” list stays there.</string>
     <string name="explanation_relays_health_repair">Changes your inbox list to fix this warning. Nothing is published until you confirm.</string>
     <string name="explanation_relays_health_check">Asks each relay in your inbox list for your invitations, the way someone sending you one would, and shows which ones answered. It changes nothing.</string>
-    <string name="explanation_relays_health_status">Whether this device is connected to the relay and, for an inbox relay, whether it answered the last inbox check.</string>
+    <string name="relay_health_delivery">Invitation delivery</string>
+    <string name="relay_health_connection">Connection</string>
+    <string name="relay_health_connection_unknown">Unknown</string>
+    <string name="relay_health_delivery_not_inbox">Not in your inbox list</string>
+    <string name="relay_health_delivery_not_allowed">Doesn’t reach you on this device</string>
+    <string name="relay_health_add_backup_inbox">Add backup inbox relay</string>
+    <string name="relay_health_previous_result">Previous result: %1$s</string>
+    <string name="explanation_relays_health_connection">Whether this device is connected to the relay right now. A relay this device refuses is never connected, and the reason says why.</string>
+    <string name="explanation_relays_health_delivery">Whether the relay delivered your invitations when the last inbox check asked it, why not, and when. A connected relay can still refuse them.</string>
 </resources>

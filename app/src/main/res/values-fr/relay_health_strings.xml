@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Les invitations ne seront plus envoyées à %1$s. Un relais aussi présent dans votre liste « Où je publie » y reste.</string>
     <string name="explanation_relays_health_repair">Modifie votre liste de réception pour corriger cet avertissement. Rien n’est publié avant votre confirmation.</string>
     <string name="explanation_relays_health_check">Demande vos invitations à chaque relais de votre liste de réception, comme le ferait quelqu’un qui vous en envoie une, et montre lesquels ont répondu. Rien n’est modifié.</string>
-    <string name="explanation_relays_health_status">Indique si cet appareil est connecté au relais et, pour un relais de réception, s’il a répondu à la dernière vérification.</string>
+    <string name="relay_health_delivery">Remise des invitations</string>
+    <string name="relay_health_connection">Connexion</string>
+    <string name="relay_health_connection_unknown">Inconnu</string>
+    <string name="relay_health_delivery_not_inbox">Absent de votre liste de réception</string>
+    <string name="relay_health_delivery_not_allowed">Ne vous parvient pas sur cet appareil</string>
+    <string name="relay_health_add_backup_inbox">Ajouter un relais de réception de secours</string>
+    <string name="relay_health_previous_result">Résultat précédent : %1$s</string>
+    <string name="explanation_relays_health_connection">Indique si cet appareil est connecté au relais en ce moment. Il ne se connecte jamais à un relais qu’il refuse, et le motif l’explique.</string>
+    <string name="explanation_relays_health_delivery">Indique si le relais a remis vos invitations lors de la dernière vérification, pourquoi sinon, et quand. Un relais connecté peut quand même les refuser.</string>
 </resources>

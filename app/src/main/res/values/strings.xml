@@ -1055,7 +1055,7 @@
     <string name="relay_list_published">Published</string>
     <string name="relay_list_missing">Missing</string>
     <string name="relay_list_status_unavailable">Status unavailable</string>
-    <string name="relay_list_refresh">Refresh status</string>
+    <string name="relay_list_refresh">Refresh published lists</string>
     <string name="relay_list_refreshing">Refreshing…</string>
     <string name="relay_list_publish">Publish missing lists</string>
     <string name="relay_list_publishing">Publishing…</string>

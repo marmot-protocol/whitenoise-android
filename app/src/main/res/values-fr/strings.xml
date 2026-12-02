@@ -703,7 +703,7 @@
     <string name="relay_list_published">Publiée</string>
     <string name="relay_list_missing">Manquante</string>
     <string name="relay_list_status_unavailable">Statut indisponible</string>
-    <string name="relay_list_refresh">Actualiser le statut</string>
+    <string name="relay_list_refresh">Actualiser les listes publiées</string>
     <string name="relay_list_refreshing">Actualisation…</string>
     <string name="relay_list_publish">Publier les listes manquantes</string>
     <string name="relay_list_publishing">Publication…</string>

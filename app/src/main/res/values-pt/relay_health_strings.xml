@@ -38,5 +38,13 @@
     <string name="relay_health_remove_detail">Os convites não serão mais enviados para %1$s. Um relay que também está na sua lista “Onde publico” continua lá.</string>
     <string name="explanation_relays_health_repair">Altera sua lista de entrada para resolver este aviso. Nada é publicado até você confirmar.</string>
     <string name="explanation_relays_health_check">Pede seus convites a cada relay da sua lista de entrada, como faria alguém que envia um para você, e mostra quais responderam. Não altera nada.</string>
-    <string name="explanation_relays_health_status">Se este dispositivo está conectado ao relay e, para um relay de entrada, se ele respondeu à última verificação.</string>
+    <string name="relay_health_delivery">Entrega de convites</string>
+    <string name="relay_health_connection">Conexão</string>
+    <string name="relay_health_connection_unknown">Desconhecido</string>
+    <string name="relay_health_delivery_not_inbox">Fora da sua lista de entrada</string>
+    <string name="relay_health_delivery_not_allowed">Não chega até você neste dispositivo</string>
+    <string name="relay_health_add_backup_inbox">Adicionar relay de entrada reserva</string>
+    <string name="relay_health_previous_result">Resultado anterior: %1$s</string>
+    <string name="explanation_relays_health_connection">Se este dispositivo está conectado ao relay agora. Ele nunca se conecta a um relay que recusa, e o motivo explica por quê.</string>
+    <string name="explanation_relays_health_delivery">Se o relay entregou seus convites na última verificação, por que não e quando. Um relay conectado ainda pode recusá-los.</string>
 </resources>

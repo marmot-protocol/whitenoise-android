@@ -60,6 +60,94 @@ class RelayHealthTest {
         assertEquals(emptyList<Int>(), unsafe.statusLines(addressNoted = true))
     }
 
+    /** A relay that connects and refuses invitations reads as connected, with the refusal, its reason and its time. */
+    @Test
+    fun detailsSeparateConnectionFromDelivery() {
+        val refused =
+            healthRow(
+                state = RelayHealthStateFfi.FAILING,
+                fault = RelayHealthFaultFfi.PAYMENT_REQUIRED,
+                checkedAtUnix = CHECKED_AT,
+            )
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_connected)), refused.connectionLines())
+        assertEquals(
+            listOf(
+                RelayStatusText(R.string.relay_health_inbox_refused),
+                RelayStatusText(R.string.relay_health_fault_payment),
+                RelayStatusText(R.string.relay_health_checked_at, checkedAt = CHECKED_AT),
+            ),
+            refused.deliveryLines(),
+        )
+    }
+
+    /** An inbox relay no check has decided says so, and an unknown connection says Unknown rather than nothing. */
+    @Test
+    fun uncheckedDeliveryAndUnknownConnectionAreNamed() {
+        val unknown = healthRow(liveness = RelayStatusFfi.UNKNOWN)
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_connection_unknown)), unknown.connectionLines())
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_not_checked)), unknown.deliveryLines())
+        val profileOnly = healthRow(roles = listOf(RelayRoleFfi.WRITE))
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_delivery_not_inbox)), profileOnly.deliveryLines())
+    }
+
+    /** A relay this device refuses shows that policy and its reason as its connection, and never delivers here. */
+    @Test
+    fun refusedRelayKeepsItsPolicyAndReason() {
+        val unsafe = healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, fault = RelayHealthFaultFfi.UNSAFE)
+        assertEquals(
+            listOf(
+                RelayStatusText(R.string.relay_health_not_used),
+                RelayStatusText(R.string.relay_health_fault_unsafe),
+            ),
+            unsafe.connectionLines(),
+        )
+        assertEquals(listOf(RelayStatusText(R.string.relay_health_delivery_not_allowed)), unsafe.deliveryLines())
+        val retired = unsafe.copy(fault = RelayHealthFaultFfi.RETIRED)
+        assertEquals(RelayStatusText(R.string.relay_health_retired), retired.connectionLines().first())
+    }
+
+    /** While a check runs, what the last one found stays visible and is marked as the previous result. */
+    @Test
+    fun recheckMarksThePreviousResult() {
+        val rechecking =
+            healthRow(
+                state = RelayHealthStateFfi.FAILING,
+                fault = RelayHealthFaultFfi.PAYMENT_REQUIRED,
+                checkedAtUnix = CHECKED_AT,
+                checking = true,
+            )
+        assertEquals(
+            listOf(
+                RelayStatusText(R.string.relay_health_checking),
+                RelayStatusText(R.string.relay_health_inbox_refused, previous = true),
+                RelayStatusText(R.string.relay_health_fault_payment, previous = true),
+                RelayStatusText(R.string.relay_health_checked_at, previous = true, checkedAt = CHECKED_AT),
+            ),
+            rechecking.deliveryLines(),
+        )
+        assertEquals(
+            listOf(
+                RelayStatusText(R.string.relay_health_checking),
+                RelayStatusText(R.string.relay_health_delivery_not_allowed),
+            ),
+            healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, checking = true).deliveryLines(),
+        )
+        assertEquals(
+            listOf(RelayStatusText(R.string.relay_health_checking)),
+            healthRow(checking = true).deliveryLines(),
+        )
+    }
+
+    /** Removal copy names relays as the rows do, unless another relay shares the name; then the full address. */
+    @Test
+    fun removalNamesSpellOutRelaysThatShareAName() {
+        val rows = listOf(healthRow(url = "ws://relay.example.com"), healthRow(url = "wss://b.example.com"))
+        val health = health(rows = rows)
+        assertEquals("b.example.com", relayNames(listOf("wss://b.example.com"), health))
+        assertEquals("wss://relay.example.com", relayNames(listOf("wss://relay.example.com"), health))
+        assertEquals("relay.example.com", relayNames(listOf("wss://relay.example.com"), null))
+    }
+
     /**
      * A list entry spelled differently from MDK's canonical row URL still finds its row and its removal entry, while a
      * slash after a path still names a different endpoint.
@@ -237,6 +325,7 @@ class RelayHealthTest {
 
     private companion object {
         const val ACCOUNT = "account"
+        const val CHECKED_AT = 1_764_500_000uL
     }
 }
 
@@ -248,10 +337,11 @@ internal fun healthRow(
     liveness: RelayStatusFfi = RelayStatusFfi.CONNECTED,
     checkedAtUnix: ULong? = null,
     checking: Boolean = false,
+    roles: List<RelayRoleFfi> = listOf(RelayRoleFfi.INBOX),
 ): RelayHealthRowFfi =
     RelayHealthRowFfi(
         url = url,
-        roles = listOf(RelayRoleFfi.INBOX),
+        roles = roles,
         state = state,
         fault = fault,
         liveness = liveness,
