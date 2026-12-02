@@ -24,7 +24,7 @@ import org.junit.Test
 class ProfileSheetFirstFrameIdentityTest {
     private val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt")
 
-    private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+    private val profileReaders = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt")
 
     /** The `hex` declaration, which is what decides the first frame. */
     private val hexDeclaration =
@@ -126,9 +126,9 @@ class ProfileSheetFirstFrameIdentityTest {
     @Test
     fun theSeedResolverIsThePureLocalDecodeAndNotASuspendCall() {
         val declaration =
-            appState
-                .lineSequence()
-                .first { it.contains("fun profileReferenceAccountIdHex") }
+            profileReaders
+                .substringAfter("fun AppProfilePresentations.profileReferenceAccountIdHex")
+                .substringBefore("\n\n")
 
         assertFalse(
             "the seed must not suspend — it runs during composition; found: $declaration",
