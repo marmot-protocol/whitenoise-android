@@ -901,27 +901,9 @@ internal fun ChatsScreen(
             } ?: loaded
         }
     val bulkArchiveAction = selectionActions.archiveAction
-    // Engine-normalized order of the loaded pinned rows, which decides where a
-    // row sits for its Move up/down menu. It covers only the loaded window, so
-    // moves themselves read MDK's complete pin order (#3709). Active items
-    // suffice: the engine only pins unarchived chats and clears a pin on
-    // archive, so no archived row can be pinned.
-    val pinnedOrderedIds =
-        remember(controller.items) {
-            controller.items
-                .filter { it.pinned() }
-                .sortedBy { it.pinnedPosition()?.toLong() ?: Long.MAX_VALUE }
-                .map { it.projection?.groupIdHex ?: it.group.groupIdHex }
-        }
+    val pinnedOrderedIds = remember(controller.items) { chatListPinnedOrder(controller.items) }
 
-    fun pinnedIndex(item: ChatListItem): Int? =
-        item
-            .takeIf { it.pinned() }
-            ?.let { pinnedItem ->
-                pinnedOrderedIds.indexOfFirst {
-                    it.equals(pinnedItem.group.groupIdHex, ignoreCase = true)
-                }
-            }?.takeIf { it >= 0 }
+    fun pinnedIndex(item: ChatListItem): Int? = chatListPinnedIndex(pinnedOrderedIds, item)
 
     val actionScope =
         remember(
