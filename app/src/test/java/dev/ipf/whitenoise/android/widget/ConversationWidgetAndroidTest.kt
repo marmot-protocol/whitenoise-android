@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -156,12 +157,13 @@ class ConversationWidgetAndroidTest {
                 emptyAppState(accounts = listOf(testAccount("account", "c".repeat(64))), activeAccountRef = "account")
             val keyguard = context.getSystemService(KeyguardManager::class.java)
             shadowOf(keyguard).setIsDeviceLocked(false)
-            var returned: Boolean? = null
+            var completed = false
             launch(start = CoroutineStart.UNDISPATCHED) {
                 cancel()
-                returned = ConversationWidgets.availableAccounts(state, keyguard)?.contains("account")
+                ConversationWidgets.availableAccounts(state, keyguard)
+                completed = true
             }.join()
-            assertNull("cancellation must not be converted into a validation result", returned)
+            assertFalse("cancellation must not be converted into a validation result", completed)
         }
 
     /** A runtime that cannot answer yields no accounts rather than throwing out of the save. */
