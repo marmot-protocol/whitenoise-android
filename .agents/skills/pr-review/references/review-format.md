@@ -8,7 +8,7 @@ Start every review body with this table.
 | --- | --- |
 | Reviewed at (UTC) | `2026-12-01T12:00:00Z` |
 | Commit reviewed | full head SHA |
-| Commits covered | `<merge base>..<head>`, or `<last reviewed>..<head>` on a follow-up |
+| Commits covered | every commit this review read; see pr-review's Post section |
 | Models | each model that read this head, with its effort, for example `claude-opus-5-5` (`xhigh`) |
 | Recommended action | **Merge**, **Request changes** or **Comment** |
 
@@ -23,8 +23,10 @@ who ran the agent states it. Write `Not exposed by runtime` only when nobody can
    a source trace, a focused test or a CI job.
 3. **Blocking** and **Non-blocking** findings, one line each, naming the file
    and line of the inline comment that holds the evidence. GitHub assigns
-   inline comment URLs only after the review posts.
-4. On a follow-up, the status of each earlier finding (see pr-follow-up-review).
+   inline comment URLs only after the review posts. A finding with no diff
+   line, such as the PR description or a missing file, keeps its evidence in
+   the body.
+4. On a follow-up, the status of each earlier finding.
 5. On someone else's PR with findings, the prevention prompt below.
 
 ## Prevention prompt
