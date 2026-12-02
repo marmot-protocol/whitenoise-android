@@ -96,7 +96,7 @@ internal fun TearDownDeletedMessageSurfaces(
     }
 }
 
-/** Closes the poll's action surfaces and clears its own reply when the poll becomes read-only. */
+/** Compose only for a read-only poll. Closes its action surfaces and clears its own reply. */
 @Composable
 @NonRestartableComposable
 @Suppress("FunctionNaming")
