@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 
 internal interface ConversationScrollWriter {
     val firstVisibleItemIndex: Int
@@ -38,6 +39,9 @@ internal class LazyListConversationScrollWriter(
         get() = listState.firstVisibleItemIndex
 
     override fun requestTailOnNextMeasure(index: Int) {
+        ChatViewportProbe.record("send-fast-write", always = true) {
+            "target=$index first=${listState.firstVisibleItemIndex}:${listState.firstVisibleItemScrollOffset}"
+        }
         listState.requestScrollToItem(index)
     }
 

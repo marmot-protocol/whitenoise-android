@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import dev.ipf.whitenoise.android.state.tracedPagingSection
 import kotlinx.coroutines.CoroutineStart
@@ -345,6 +346,11 @@ internal class ConversationScrollCoordinator(
 
     /** Presents an accepted send on its first measure while the reader already follows the tail. */
     fun requestAcceptedSendTailOnNextMeasure(index: Int) {
+        ChatViewportProbe.record("send-fast-authority", always = true) {
+            val reason = (mode as? ConversationScrollMode.ProgrammaticJump)?.reason
+            "mode=${mode.javaClass.simpleName} reason=$reason following=$isFollowingTail " +
+                "passive=$isFollowingTailThroughPassiveCorrection restore=$foregroundRestorePending gesture=$userGestureInProgress"
+        }
         if (isFollowingTailThroughPassiveCorrection && !foregroundRestorePending && !userGestureInProgress) {
             writer.requestTailOnNextMeasure(index.coerceAtLeast(0))
         }

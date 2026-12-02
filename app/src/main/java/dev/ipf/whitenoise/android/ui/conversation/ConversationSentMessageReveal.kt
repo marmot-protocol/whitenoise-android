@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
@@ -26,6 +27,9 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
     SideEffect {
         val changed = newestId != observed.value
         observed.value = newestId
+        ChatViewportProbe.record("send-fast-effect") {
+            "changed=$changed eligible=$eligibleAppend floating=$floatingDictation tail=$tailIndex"
+        }
         if (changed && eligibleAppend && floatingDictation) {
             coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex)
         }

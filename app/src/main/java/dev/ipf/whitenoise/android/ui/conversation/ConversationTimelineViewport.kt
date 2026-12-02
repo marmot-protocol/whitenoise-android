@@ -282,6 +282,9 @@ internal fun Modifier.measureConversationTimelinePadding(
 ): Modifier =
     layout { measurable, constraints ->
         val tailClearance = floatingTailPadding?.measure(constraints.maxHeight, foregroundOverlap, this) ?: 0.dp
+        ChatViewportProbe.record("send-fast-native-start") {
+            "rows=${timelinePublication.size} pending=${timelinePublication.lastOrNull()?.isPendingSend == true} reserve=$tailClearance"
+        }
         val placeable =
             traceConversationUiSection(ConversationUiTrace.TRANSCRIPT_MEASURE) { measurable.measure(constraints) }
         // Match the native list's rounding of the combined padding before separating the composer overlap.

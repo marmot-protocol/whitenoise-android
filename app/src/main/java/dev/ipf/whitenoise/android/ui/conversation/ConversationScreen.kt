@@ -2486,6 +2486,17 @@ internal fun ConversationScreen(
             navigationState.lastFollowedLatestId?.let { previous ->
                 previous != latestTimelineItemId && renderedTimeline.any { it.presentationId == previous }
             } == true
+    SideEffect {
+        ChatViewportProbe.record("send-fast-eligibility") {
+            val previous = navigationState.lastFollowedLatestId
+            val pending = renderedTimeline.lastOrNull()?.isPendingSend == true
+            val previousPresent = renderedTimeline.any { it.presentationId == previous }
+            "eligible=$appendedPendingSend owner=$motionOwnerCurrent visible=$motionTranscriptVisible " +
+                "anchored=$initialTimelineAnchored live=${!controller.hasMoreAfterTimeline} pending=$pending " +
+                "priorKnown=${previous != null} priorPresent=$previousPresent priorSame=${previous == latestTimelineItemId} " +
+                "rows=${renderedTimeline.size}"
+        }
+    }
     RequestAcceptedSendTailOnFirstMeasure(
         coordinator = scrollCoordinator,
         newestId = latestTimelineItemId,
