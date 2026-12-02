@@ -12,7 +12,7 @@
     <string name="linked_chat_sync_new_detail">New chats you start with updated contacts take your linked devices from the start when Add to all my chats is on.</string>
     <string name="linked_chats_adding_keep_open">Keep White Noise open while your chats sync.</string>
     <string name="linked_chats_missing_title">Missing older chats?</string>
-    <string name="linked_chats_missing_detail">Older chats stay on your other device until everyone updates and a chat admin allows linked devices.</string>
+    <string name="linked_chats_missing_detail">Some older chats may stay on your other device. When a chat is ready, linked devices turn on automatically. An admin can also turn them on.</string>
     <string name="linked_chats_why">Why?</string>
     <string name="account_devices_ready_title">Ready for linked devices</string>
     <string name="account_devices_ready_direct">Both of you updated. Allow linked devices to sync this chat across your devices.</string>

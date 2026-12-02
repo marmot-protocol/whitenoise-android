@@ -35,7 +35,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt",
         "anchor": "fun DeviceLinkDevicesWindow(",
         "test_ids": [
-          "SET-075"
+          "SET-075",
+          "SET-091"
         ]
       },
       {

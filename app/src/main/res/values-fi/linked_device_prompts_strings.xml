@@ -12,7 +12,7 @@
     <string name="linked_chat_sync_new_detail">Kun Lisää kaikkiin keskusteluihini on päällä, linkitetyt laitteesi ovat alusta asti mukana uusissa keskusteluissa, jotka aloitat White Noisen päivittäneiden henkilöiden kanssa.</string>
     <string name="linked_chats_adding_keep_open">Pidä White Noise auki, kun keskustelusi synkronoituvat.</string>
     <string name="linked_chats_missing_title">Puuttuuko vanhempia keskusteluja?</string>
-    <string name="linked_chats_missing_detail">Vanhemmat keskustelut pysyvät toisella laitteellasi, kunnes kaikki päivittävät ja keskustelun ylläpitäjä sallii linkitetyt laitteet.</string>
+    <string name="linked_chats_missing_detail">Osa vanhemmista keskusteluista voi jäädä toiselle laitteellesi. Kun keskustelu on valmis, linkitetyt laitteet otetaan käyttöön automaattisesti. Myös ylläpitäjä voi ottaa ne käyttöön.</string>
     <string name="linked_chats_why">Miksi?</string>
     <string name="account_devices_ready_title">Valmis linkitetyille laitteille</string>
     <string name="account_devices_ready_direct">Olette molemmat päivittäneet. Salli linkitetyt laitteet, jotta tämä keskustelu synkronoituu laitteidesi välillä.</string>

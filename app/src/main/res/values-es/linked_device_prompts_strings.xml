@@ -12,7 +12,7 @@
     <string name="linked_chat_sync_new_detail">Los chats nuevos que empieces con contactos actualizados incluyen tus dispositivos vinculados desde el principio si Añadir a todos mis chats está activado.</string>
     <string name="linked_chats_adding_keep_open">Mantén White Noise abierto mientras se sincronizan tus chats.</string>
     <string name="linked_chats_missing_title">¿Faltan chats antiguos?</string>
-    <string name="linked_chats_missing_detail">Los chats antiguos se quedan en tu otro dispositivo hasta que todos actualicen y un administrador del chat permita dispositivos vinculados.</string>
+    <string name="linked_chats_missing_detail">Algunos chats antiguos pueden quedarse en tu otro dispositivo. Cuando un chat esté listo, los dispositivos vinculados se activarán automáticamente. Un administrador también puede activarlos.</string>
     <string name="linked_chats_why">¿Por qué?</string>
     <string name="account_devices_ready_title">Listo para dispositivos vinculados</string>
     <string name="account_devices_ready_direct">Los dos habéis actualizado. Permite dispositivos vinculados para sincronizar este chat en tus dispositivos.</string>

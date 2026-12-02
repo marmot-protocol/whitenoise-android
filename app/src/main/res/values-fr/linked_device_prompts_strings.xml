@@ -12,7 +12,7 @@
     <string name="linked_chat_sync_new_detail">Les nouvelles discussions que vous lancez avec des contacts à jour incluent vos appareils associés dès le départ si Ajouter à toutes mes discussions est activé.</string>
     <string name="linked_chats_adding_keep_open">Gardez White Noise ouvert pendant la synchronisation de vos discussions.</string>
     <string name="linked_chats_missing_title">Il manque d’anciennes discussions ?</string>
-    <string name="linked_chats_missing_detail">Les anciennes discussions restent sur votre autre appareil jusqu’à ce que tout le monde ait mis à jour et qu’un administrateur autorise les appareils associés.</string>
+    <string name="linked_chats_missing_detail">Certaines anciennes discussions peuvent rester sur votre autre appareil. Lorsqu’une discussion est prête, les appareils associés sont autorisés automatiquement. Un administrateur peut aussi les autoriser.</string>
     <string name="linked_chats_why">Pourquoi ?</string>
     <string name="account_devices_ready_title">Prêt pour les appareils associés</string>
     <string name="account_devices_ready_direct">Vous avez tous les deux mis à jour. Autorisez les appareils associés pour synchroniser cette discussion sur vos appareils.</string>

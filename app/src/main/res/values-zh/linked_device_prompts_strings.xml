@@ -12,7 +12,7 @@
     <string name="linked_chat_sync_new_detail">开启“添加到我的所有聊天”后，你与已更新的联系人发起的新聊天会从一开始就包含你的已关联设备。</string>
     <string name="linked_chats_adding_keep_open">聊天同步期间请保持 White Noise 打开。</string>
     <string name="linked_chats_missing_title">缺少旧聊天？</string>
-    <string name="linked_chats_missing_detail">在所有人更新且聊天管理员允许已关联设备之前，旧聊天会留在你的另一台设备上。</string>
+    <string name="linked_chats_missing_detail">部分旧聊天可能会留在你的另一台设备上。聊天就绪后，已关联设备会自动启用。聊天管理员也可以启用它们。</string>
     <string name="linked_chats_why">为什么？</string>
     <string name="account_devices_ready_title">可以使用已关联设备</string>
     <string name="account_devices_ready_direct">你们都已更新。允许已关联设备，即可在你的各个设备上同步此聊天。</string>

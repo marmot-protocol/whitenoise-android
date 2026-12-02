@@ -12,7 +12,7 @@
     <string name="linked_chat_sync_new_detail">Neue Chats mit aktualisierten Kontakten nehmen deine verknüpften Geräte von Anfang an auf, wenn „Zu allen meinen Chats hinzufügen“ aktiviert ist.</string>
     <string name="linked_chats_adding_keep_open">Lass White Noise geöffnet, während deine Chats synchronisiert werden.</string>
     <string name="linked_chats_missing_title">Fehlen ältere Chats?</string>
-    <string name="linked_chats_missing_detail">Ältere Chats bleiben auf deinem anderen Gerät, bis alle aktualisiert haben und ein Chat-Admin verknüpfte Geräte zulässt.</string>
+    <string name="linked_chats_missing_detail">Einige ältere Chats bleiben möglicherweise auf deinem anderen Gerät. Sobald ein Chat bereit ist, werden verknüpfte Geräte automatisch aktiviert. Ein Chat-Admin kann sie auch aktivieren.</string>
     <string name="linked_chats_why">Warum?</string>
     <string name="account_devices_ready_title">Bereit für verknüpfte Geräte</string>
     <string name="account_devices_ready_direct">Ihr habt beide aktualisiert. Lass verknüpfte Geräte zu, um diesen Chat auf deinen Geräten zu synchronisieren.</string>

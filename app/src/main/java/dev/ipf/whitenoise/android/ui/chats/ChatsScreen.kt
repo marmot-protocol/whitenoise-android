@@ -2005,7 +2005,7 @@ internal fun ChatsScreen(
                     }
                 },
                 notice = {
-                    ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList.isNotEmpty())
+                    ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList, chatNavigation)
                     ChatListReminders(appState, controller, showChatListNotices, onSavePrivateKey)
                 },
             ) {

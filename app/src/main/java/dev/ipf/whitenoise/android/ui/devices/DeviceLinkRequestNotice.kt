@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -150,18 +151,28 @@ internal fun DeviceLinkNoticeBanner(
 }
 
 /**
- * Devices over the whole window, opened from a repeated request's warning so the user can check which devices are
- * linked and remove one. Back and the page's own back control close it and return to the app.
+ * Devices over the whole window. Back closes it, and the chat list's overlay closes before its selected chat opens.
  */
 @Composable
 internal fun DeviceLinkDevicesWindow(
     appState: WhiteNoiseAppState,
     onClose: () -> Unit,
+    onOpenChat: ((ChatListItem) -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        LinkedDevicesScreen(appState, onBack = onClose)
+        LinkedDevicesScreen(
+            appState,
+            onBack = onClose,
+            onOpenChat =
+                onOpenChat?.let { openChat ->
+                    { chat: ChatListItem ->
+                        onClose()
+                        openChat(chat)
+                    }
+                },
+        )
     }
 }
