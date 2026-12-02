@@ -48,7 +48,10 @@ class AgentSubagentsTest {
         val late = start + SUBAGENT_QUIET_SECONDS
         val two =
             subagentBarState(
-                listOf(task("a", AgentItemState.Running, updatedAt = start), task("b", AgentItemState.Running, updatedAt = start + 60uL)),
+                listOf(
+                    task("a", AgentItemState.Running, updatedAt = start),
+                    task("b", AgentItemState.Running, updatedAt = start + 60uL),
+                ),
                 emptyList(),
                 late,
             )

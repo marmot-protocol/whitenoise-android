@@ -1,7 +1,7 @@
 package dev.ipf.whitenoise.android.core.agent
 
 /** Seconds a running subagent row may go without an edit before it reads "no news since". */
-internal const val SUBAGENT_QUIET_SECONDS: ULong = 30uL * 60uL
+internal val SUBAGENT_QUIET_SECONDS: ULong = 30uL * 60uL
 
 /** True for a `task` item of kind `subagent`, the row a subagent thread hangs from. */
 internal fun AgentItem.isSubagentTask(): Boolean = (body as? AgentItemBody.Task)?.kind == "subagent"

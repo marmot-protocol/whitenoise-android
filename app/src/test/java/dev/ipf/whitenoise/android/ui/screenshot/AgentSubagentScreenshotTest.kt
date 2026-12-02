@@ -33,12 +33,14 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBarContent
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSubagentThreadNote
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
 
 /** Subagent parity: the running bar row, a task row's Stop and quiet note, and the thread note. */
 @RunWith(RobolectricTestRunner::class)
@@ -52,6 +54,10 @@ class AgentSubagentScreenshotTest {
     private val sent = mutableListOf<AgentRequest>()
     private var opened = 0
 
+    /** The quiet note prints a local clock time, so the baselines fix the zone. */
+    @Before
+    fun fixTimeZone() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+
     /** Two subagents run and one request waits; the row opens the thread that holds it. */
     @Test
     fun barNeedsYouLight() {
@@ -62,7 +68,8 @@ class AgentSubagentScreenshotTest {
 
     /** The bar in the dark theme. */
     @Test
-    fun barNeedsYouDark() = show("agent_subagents_bar_dark.png", dark = true) { bar(SubagentBarState(3, 2, "t1", null, null)) }
+    fun barNeedsYouDark() =
+        show("agent_subagents_bar_dark.png", dark = true) { bar(SubagentBarState(3, 2, "t1", null, null)) }
 
     /** One running quiet subagent names itself and says when news last came, on AMOLED, RTL, large font. */
     @Test
