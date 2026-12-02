@@ -52,6 +52,8 @@ internal fun AgentItemTimelineRow(
             status = requests.status,
             onSend = requests::send,
             sessionControls = context.sessionControls,
+            secretAnswers = secretAnswersFor(controller, agentItem),
+            onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
         )
     if (agentItemLayout(agentItem) == AgentItemLayout.Session) {
         AgentItemContent(agentItem, actions)

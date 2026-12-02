@@ -12,11 +12,28 @@
         ]
       },
       {
+        "surface": "AgentAskedTextField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "fun AgentAskedTextField(",
+        "test_ids": [
+          "CON-082"
+        ]
+      },
+      {
         "surface": "AgentQuestionCard",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "fun AgentQuestionCard(",
         "test_ids": [
-          "CON-058"
+          "CON-058",
+          "CON-082"
+        ]
+      },
+      {
+        "surface": "AgentQuestionFootnote",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "fun AgentQuestionFootnote(",
+        "test_ids": [
+          "CON-082"
         ]
       },
       {
@@ -33,6 +50,14 @@
         "anchor": "fun AgentQuestionOptionRow(",
         "test_ids": [
           "CON-058"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_answered_secret",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "R.string.agent_question_answered_secret",
+        "test_ids": [
+          "CON-082"
         ]
       },
       {
@@ -56,7 +81,32 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
         "anchor": "R.string.agent_question_secret",
         "test_ids": [
-          "CON-058"
+          "CON-058",
+          "CON-082"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_secret_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "R.string.agent_question_secret_hint",
+        "test_ids": [
+          "CON-082"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_secret_kept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "R.string.agent_question_secret_kept",
+        "test_ids": [
+          "CON-082"
+        ]
+      },
+      {
+        "surface": "R.string.agent_question_secret_refused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt",
+        "anchor": "R.string.agent_question_secret_refused",
+        "test_ids": [
+          "CON-082"
         ]
       },
       {

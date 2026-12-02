@@ -29,6 +29,8 @@ data class AgentItem(
     val firstEventMissing: Boolean = false,
     /** The harness the agent runs, such as `codex`, as the agent names it. */
     val harness: String = "",
+    /** MDK's timeline position for this row. */
+    val timelineAt: ULong = 0uL,
 )
 
 /** An item's state, as MDK reports it. */

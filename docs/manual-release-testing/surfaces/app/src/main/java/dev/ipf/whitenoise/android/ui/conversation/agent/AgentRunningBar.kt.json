@@ -1,0 +1,65 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentNeedsYouRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "fun AgentNeedsYouRow(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentRunningBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "fun AgentRunningBar(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentRunningBarContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "fun AgentRunningBarContent(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentWorkingRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "fun AgentWorkingRow(",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.agent_needs_you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "R.string.agent_needs_you",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.agent_needs_you_review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "R.string.agent_needs_you_review",
+        "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "R.string.agent_needs_you_review_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
+        "anchor": "R.string.agent_needs_you_review_description",
+        "test_ids": [
+          "CON-081"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

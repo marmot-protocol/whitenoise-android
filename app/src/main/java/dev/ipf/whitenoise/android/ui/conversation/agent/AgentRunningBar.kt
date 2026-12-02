@@ -1,0 +1,312 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isUsableAgentItem
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+
+/** Approvals and questions still waiting for an answer, oldest first, from items in timeline order. */
+internal fun agentWaitingItems(items: List<AgentItem>): List<AgentItem> =
+    items.filter { item ->
+        item.state == AgentItemState.Waiting &&
+            (item.body is AgentItemBody.Approval || item.body is AgentItemBody.Question)
+    }
+
+/**
+ * The waiting approvals and questions the viewer may answer, from the rows MDK has loaded into the timeline (a
+ * bounded window, thread rows included), not the whole chat. Rights come from each agent's newest session across
+ * the loaded rows and MDK's read. Nothing shows before the initial read ends or for an agent without a session.
+ */
+@Composable
+internal fun rememberAgentWaitingItems(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): List<AgentItem> {
+    val timeline = controller.timeline
+    val waiting = remember(timeline) { timeline.waitingAgentItems() }
+    val account = controller.conversationAccountRef
+    val group = controller.group.groupIdHex
+    val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
+    // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
+    val loadedSessions = remember(timeline, agents) { timeline.loadedSessionItems(agents) }
+    val sessions by produceState<List<AgentItem>?>(null, waiting, loadedSessions, account, group) {
+        value =
+            if (waiting.isEmpty() || account == null) {
+                emptyList()
+            } else {
+                appState.readAgentSessions(account, group, agents).sessions
+            }
+    }
+    val viewer = controller.conversationAccountIdHex
+    // A member change can make a secret question answerable here or not, so the roster is a key too.
+    val members = controller.members
+    val membersVerified = controller.membersVerified
+    // Loaded rows can already contain a session that the last native read missed.
+    return remember(waiting, sessions, loadedSessions, members, membersVerified) {
+        sessions
+            ?.let { read ->
+                agentWaitingForViewer(waiting, loadedSessions + read, viewer) { agent ->
+                    secretAnswersAllowed(membersVerified, members, agent)
+                }
+            }.orEmpty()
+    }
+}
+
+/**
+ * The waiting [items] the viewer can answer from their cards: the agent's latest session in [sessions] lets
+ * [viewerPubkeyHex] approve or answer, and a question takes an answer here, so neither one answered by chat message nor
+ * a secret one where [secretAnswers] refuses its agent, matching [AgentQuestionCard]. MDK timeline order selects the
+ * newest session, and its highest version supplies the rights. An agent without a session here has not stated rights,
+ * so its items stay out.
+ */
+internal fun agentWaitingForViewer(
+    items: List<AgentItem>,
+    sessions: List<AgentItem>,
+    viewerPubkeyHex: String?,
+    secretAnswers: (agentPubkeyHex: String) -> Boolean,
+): List<AgentItem> =
+    agentWaitingItems(items).filter { item ->
+        val agentSessions = sessions.filter { it.agentPubkeyHex.equals(item.agentPubkeyHex, ignoreCase = true) }
+        val latestSessionId = agentSessions.maxWithOrNull(sessionTimelineOrder)?.itemId
+        val session = agentSessions.filter { it.itemId == latestSessionId }.maxByOrNull { it.version }
+        val rights = (session?.body as? AgentItemBody.Session ?: return@filter false).rights
+        when (val body = item.body) {
+            is AgentItemBody.Question ->
+                rights.allowsPrompt(viewerPubkeyHex) &&
+                    !body.answerViaMessage &&
+                    (body.questions.none { it.secret } || secretAnswers(item.agentPubkeyHex))
+            else -> rights.allowsApprove(viewerPubkeyHex)
+        }
+    }
+
+private val sessionTimelineOrder =
+    compareBy<AgentItem> { it.timelineAt }.thenBy { it.rowId }
+
+/** The usable session items of [agents] among these timeline rows, which change when a session gets a new version. */
+private fun List<TimelineMessage>.loadedSessionItems(agents: List<String>): List<AgentItem> =
+    mapNotNull { row ->
+        val projected = row.projected
+        val usable =
+            projected?.isUsableAgentItem("session") == true &&
+                agents.any { it.equals(row.record.sender, ignoreCase = true) }
+        if (usable) AgentItemReader.read(row.record, projected) else null
+    }
+
+/** The usable approval and question rows among these timeline rows, read as items and kept if still waiting. */
+private fun List<TimelineMessage>.waitingAgentItems(): List<AgentItem> =
+    mapNotNull { row ->
+        val projected = row.projected
+        val usable =
+            projected?.isUsableAgentItem("approval") == true || projected?.isUsableAgentItem("question") == true
+        if (usable) AgentItemReader.read(row.record, projected) else null
+    }.let(::agentWaitingItems)
+
+/** Most rows the bar stacks above the composer; the rest stay reachable from the activity sheet. */
+private const val RUNNING_BAR_MAX_TURNS = 3
+
+/** What the Review row says: how many requests wait and, for one, who asked and what. */
+@Immutable
+internal data class AgentNeedsYou(
+    val count: Int,
+    val agentName: String,
+    val subtitle: String?,
+    val onReview: () -> Unit,
+)
+
+/** One working agent's turn with its name and the Stop for it. */
+@Immutable
+internal data class AgentWorkingTurn(
+    val turn: AgentItem,
+    val name: String,
+    val actions: AgentItemActions,
+)
+
+/**
+ * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
+ * approval or question the viewer may answer among the loaded rows, and, while several agents work, one named row
+ * each with its own Stop. A single working agent keeps the composer's Stop.
+ */
+@Composable
+internal fun AgentRunningBar(
+    waiting: List<AgentItem>,
+    working: List<AgentItem>,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    onReview: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val named = working.size > 1
+    // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
+    val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
+    if ((waiting.isEmpty() || !canSend) && !named) return
+    val account = controller.conversationAccountRef
+    val needsYou =
+        waiting.firstOrNull()?.takeIf { canSend }?.let { first ->
+            AgentNeedsYou(
+                count = waiting.size,
+                agentName = appState.displayNameForAccount(account, first.agentPubkeyHex),
+                subtitle = first.title.takeIf { waiting.size == 1 && it.isNotBlank() },
+                onReview = { onReview(first.rowId) },
+            )
+        }
+    val turns =
+        if (named) {
+            working.take(RUNNING_BAR_MAX_TURNS).map { turn ->
+                key(turn.rowId) {
+                    val requests =
+                        rememberAgentRequestSender(turn, controller, appState, rememberAgentRequestProgress(controller))
+                    val name = appState.displayNameForAccount(account, turn.agentPubkeyHex)
+                    AgentWorkingTurn(
+                        turn = turn,
+                        name = name,
+                        actions =
+                            AgentItemActions(
+                                agentName = name,
+                                enabled = canSend,
+                                status = requests.status,
+                                onSend = requests::send,
+                            ),
+                    )
+                }
+            }
+        } else {
+            emptyList()
+        }
+    AgentRunningBarContent(needsYou, turns, modifier)
+}
+
+/** The bar's rows, drawn from resolved names and actions. */
+@Composable
+internal fun AgentRunningBarContent(
+    needsYou: AgentNeedsYou?,
+    working: List<AgentWorkingTurn>,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = Dimens.spaceSm, vertical = Dimens.spaceXs),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        needsYou?.let { waiting ->
+            AgentNeedsYouRow(
+                title =
+                    if (waiting.count == 1) {
+                        stringResource(R.string.agent_needs_you, waiting.agentName)
+                    } else {
+                        pluralStringResource(R.plurals.agent_needs_you_many, waiting.count, waiting.count)
+                    },
+                subtitle = waiting.subtitle,
+                description = stringResource(R.string.agent_needs_you_review_description, waiting.agentName),
+                onReview = waiting.onReview,
+            )
+        }
+        working.forEach { AgentWorkingRow(it) }
+    }
+}
+
+/** The stronger-outlined row of the waiting cards, with Review at its end. */
+@Composable
+private fun AgentNeedsYouRow(
+    title: String,
+    subtitle: String?,
+    description: String,
+    onReview: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag(AGENT_NEEDS_YOU_TAG),
+        shape = RoundedCornerShape(Radii.md),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = Dimens.spaceXs, top = Dimens.spaceXxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                subtitle?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            AgentChoiceButton(
+                label = stringResource(R.string.agent_needs_you_review),
+                primary = true,
+                enabled = true,
+                modifier = Modifier.semantics { contentDescription = description },
+                onClick = onReview,
+            )
+        }
+    }
+}
+
+/** One working agent: its name above the turn line, which carries the Stop for that agent. */
+@Composable
+private fun AgentWorkingRow(row: AgentWorkingTurn) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag(AGENT_WORKING_TAG),
+        shape = RoundedCornerShape(Radii.md),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Column(Modifier.padding(start = 12.dp, end = Dimens.spaceXs, top = Dimens.spaceXs)) {
+            Text(
+                text = row.name,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            AgentTurnLine(row.turn, row.actions)
+        }
+    }
+}
+
+internal const val AGENT_NEEDS_YOU_TAG = "agent.needs_you"
+internal const val AGENT_WORKING_TAG = "agent.working"

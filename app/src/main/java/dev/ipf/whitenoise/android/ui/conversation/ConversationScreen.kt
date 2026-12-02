@@ -3129,6 +3129,7 @@ internal fun ConversationScreen(
             bottomBar = {
                 ConversationBottomBarFrame(routeMorph, density.heldImeBottomDp(presentedImeBottom), translator) {
                     ConversationBottomBar(
+                        onReviewAgentItem = { messageId -> messageNavigator.scrollToSearchMatch(messageId) },
                         onCustomizeComposer = {
                             settingsMotion.launchFromComposer(
                                 captureMenuImeBackdrop(displayedMenuImeBottom, imeInsets.getBottom(density)),
@@ -3143,14 +3144,7 @@ internal fun ConversationScreen(
                         selectionActionAvailability =
                             batchSelectionUi.actionAvailability.let { availability ->
                                 if (batchDeleteInFlight) {
-                                    BatchSelectionActionAvailability(
-                                        canCopy = false,
-                                        canForward = false,
-                                        canSave = false,
-                                        canReply = false,
-                                        canInfo = false,
-                                        canDelete = false,
-                                    )
+                                    BatchSelectionActionAvailability.None
                                 } else {
                                     availability.copy(
                                         canSave = availability.canSave && !batchAttachmentSaveInFlight,

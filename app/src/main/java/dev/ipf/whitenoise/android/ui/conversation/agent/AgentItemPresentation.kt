@@ -136,7 +136,10 @@ internal fun agentQuestionAnswers(
         AgentQuestionAnswer(questionId = question.id, optionIds = options, text = text)
     }
 
-/** The option labels an answer chose, then its typed text, for the answered line and the plain rendering. */
+/**
+ * The option labels an answer chose, then its typed text, for the answered line and the plain rendering. A secret
+ * question's answer, or one whose question is unknown, adds nothing: it is never repeated (D-041).
+ */
 internal fun agentAnswerSummary(
     questions: List<AgentQuestion>,
     answers: List<AgentQuestionAnswer>,
@@ -144,7 +147,8 @@ internal fun agentAnswerSummary(
     answers
         .flatMap { answer ->
             val question = questions.firstOrNull { it.id == answer.questionId }
-            answer.optionIds.map { id -> question?.options?.firstOrNull { it.id == id }?.label ?: id } +
+            if (question == null || question.secret) return@flatMap emptyList()
+            answer.optionIds.map { id -> question.options.firstOrNull { it.id == id }?.label ?: id } +
                 listOfNotNull(answer.text)
         }.joinToString(", ")
 

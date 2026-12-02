@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,15 +30,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
+import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -53,30 +59,43 @@ internal fun AgentQuestionCard(
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
     var selected by remember(item.rowId) { mutableStateOf(mapOf<String, Set<String>>()) }
-    // A later version may add questions; each keeps its own field for as long as the row lives.
-    val typing = remember(item.rowId) { HashMap<String, TextFieldState>() }
-    question.questions.forEach { typing.getOrPut(it.id, ::TextFieldState) }
-    val typed = question.questions.associate { it.id to typing.getValue(it.id).text.toString() }
-    val answerable = !question.answerViaMessage && question.questions.none { it.secret } && actions.enabled
+    // A later version may add questions; each keeps its own field for as long as the row lives. A field starts
+    // over when its question turns secret or ordinary, so a masked answer never lands in a plain one that every
+    // member reads.
+    val typing = remember(item.rowId) { HashMap<String, Pair<Boolean, TextFieldState>>() }
+    question.questions.forEach { asked ->
+        if (typing[asked.id]?.first != asked.secret) typing[asked.id] = asked.secret to TextFieldState()
+    }
+    val fields = question.questions.associate { it.id to typing.getValue(it.id).second }
+    val typed = fields.mapValues { (_, field) -> field.text.toString() }
+    val anySecret = question.questions.any { it.secret }
+    val secretBlocked = anySecret && !actions.secretAnswers
+    // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
+    var secretRefused by remember(item.rowId) { mutableStateOf(false) }
+    val secretWords = stringResource(R.string.agent_question_answered_secret)
+    // A secret answer never reaches the plain rendering every member reads (D-041).
+    val words = { asked: AgentItemBody.Question, given: List<AgentQuestionAnswer> ->
+        if (asked.questions.any { it.secret }) secretWords else agentAnswerSummary(asked.questions, given)
+    }
+    val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
     AgentWaitingCard(modifier) {
         question.questions.forEach { asked ->
             AgentAskedQuestion(
                 asked = asked,
                 prominent = question.questions.size == 1,
-                answer = AgentAskedAnswer(selected[asked.id].orEmpty(), typing.getValue(asked.id)),
+                answer = AgentAskedAnswer(selected[asked.id].orEmpty(), fields.getValue(asked.id)),
                 controls =
                     AgentAskedControls(
                         enabled = answerable && actions.canSend,
+                        secretTyping = actions.secretAnswers,
                         onSelect = { optionId ->
                             selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
                         },
                     ),
             )
         }
-        when {
-            question.questions.any { it.secret } -> AgentQuestionNote(stringResource(R.string.agent_question_secret))
-            question.answerViaMessage -> AgentQuestionNote(stringResource(R.string.agent_question_reply_in_chat))
-        }
+        AgentQuestionFootnote(question, secretBlocked)
+        if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
         if (answerable) {
             val answers = agentQuestionAnswers(question.questions, selected, typed)
@@ -87,13 +106,33 @@ internal fun AgentQuestionCard(
                     enabled = actions.canSend && answers != null,
                     onClick = {
                         answers?.let {
-                            val words = agentAnswerSummary(question.questions, it)
-                            actions.onSend(AgentRequest.Questions(it, words = words))
+                            val request = AgentRequest.Questions(it, words = words(question, it), secret = anySecret)
+                            secretRefused = !sendQuestionAnswers(question, request, actions, fields)
                         }
                     },
                 )
             }
         }
+    }
+}
+
+/**
+ * Sends [request] for [question]. A secret answer goes through [AgentItemActions.onSendSecret], and its typed text is
+ * cleared only once MDK admitted it, so a refusal under the commit lock or a failed send keeps it. Returns false,
+ * keeping the text, when the chat no longer qualifies as Send is tapped.
+ */
+private fun sendQuestionAnswers(
+    question: AgentItemBody.Question,
+    request: AgentRequest.Questions,
+    actions: AgentItemActions,
+    typing: Map<String, TextFieldState>,
+): Boolean {
+    if (!request.secret) {
+        actions.onSend(request)
+        return true
+    }
+    return actions.onSendSecret(request) { admitted ->
+        if (admitted) question.questions.filter { it.secret }.forEach { typing.getValue(it.id).clearText() }
     }
 }
 
@@ -104,6 +143,7 @@ private class AgentAskedAnswer(
 
 private class AgentAskedControls(
     val enabled: Boolean,
+    val secretTyping: Boolean,
     val onSelect: (String) -> Unit,
 )
 
@@ -125,8 +165,8 @@ private fun toggled(
 }
 
 /**
- * Renders one asked question with its header, choice hint, option pills and, unless the answer is secret, a free-text
- * field.
+ * Renders one asked question with its header, choice hint, option pills and a free-text field, obscured when the
+ * answer is secret.
  */
 @Composable
 private fun AgentAskedQuestion(
@@ -173,15 +213,56 @@ private fun AgentAskedQuestion(
                 }
             }
         }
-        if (asked.allowText && !asked.secret) {
-            WhiteNoiseTextField(
-                state = answer.text,
-                enabled = controls.enabled,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.agent_question_text_hint)) },
-                textStyle = MaterialTheme.typography.bodyMedium,
-            )
+        if (asked.allowText) AgentAskedTextField(asked.secret, answer.text, controls)
+    }
+}
+
+/** The note under the questions: why one cannot be answered here, or that a secret answer stays in this chat. */
+@Composable
+private fun AgentQuestionFootnote(
+    question: AgentItemBody.Question,
+    secretBlocked: Boolean,
+) {
+    val anySecret = question.questions.any { it.secret }
+    val note =
+        when {
+            secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
+            question.answerViaMessage -> R.string.agent_question_reply_in_chat
+            anySecret -> R.string.agent_question_secret_kept
+            else -> return
         }
+    AgentQuestionNote(stringResource(note))
+}
+
+/** The free-text field; a secret one is obscured, kept from suggestions and shown only where the policy allows. */
+@Composable
+private fun AgentAskedTextField(
+    secret: Boolean,
+    state: TextFieldState,
+    controls: AgentAskedControls,
+) {
+    if (!secret) {
+        WhiteNoiseTextField(
+            state = state,
+            enabled = controls.enabled,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.agent_question_text_hint)) },
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+    } else if (controls.secretTyping) {
+        WhiteNoiseSecureTextField(
+            state = state,
+            enabled = controls.enabled,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.agent_question_secret_hint)) },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+        )
     }
 }
 
