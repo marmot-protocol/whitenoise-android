@@ -80,7 +80,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
@@ -92,8 +91,6 @@ import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.AppText
-import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingEvent
-import dev.ipf.whitenoise.android.state.ChatCreateOpenConversationTimingState
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -109,7 +106,6 @@ import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
-import dev.ipf.whitenoise.android.state.chatCreateOpenConversationTimingStage
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
@@ -121,13 +117,11 @@ import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
-import dev.ipf.whitenoise.android.state.markComposerReadyForPresentationTiming
 import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
 import dev.ipf.whitenoise.android.state.markPagingEvent
 import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
-import dev.ipf.whitenoise.android.state.reduceChatCreateOpenConversationTiming
 import dev.ipf.whitenoise.android.state.resolveConversationAutoRead
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -136,7 +130,6 @@ import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.transcriptRosterError
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
-import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import dev.ipf.whitenoise.android.ui.chats.ChatListSearchFilterAction
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterControlsRow
@@ -182,7 +175,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
-import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.presentAttachmentSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
@@ -194,7 +186,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedRes
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
 import dev.ipf.whitenoise.android.ui.conversation.media.saveMessageMediaAttachments
-import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
@@ -466,21 +457,12 @@ internal fun ConversationScreen(
     val entryUnreadCount = entryUnreadSnapshot.count
     val entryFirstUnreadMessageId = entryUnreadSnapshot.firstUnreadMessageId
 
-    /** Forwards the notification read-through cursor once the entry unread projection is captured. */
-    @Composable
-    fun notificationReadThroughEffect() {
-        LaunchedEffect(
-            entryUnreadSessionIdentity,
-            notificationReadThroughMessageId,
-            entryUnreadSnapshot.projectionCaptured,
-        ) {
-            val messageId = notificationReadThroughMessageId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-            if (entryUnreadSnapshot.projectionCaptured) {
-                onNotificationUnreadBoundaryCaptured(messageId)
-            }
-        }
-    }
-    notificationReadThroughEffect()
+    ConversationNotificationReadThroughEffect(
+        entrySessionIdentity = entryUnreadSessionIdentity,
+        readThroughMessageId = notificationReadThroughMessageId,
+        projectionCaptured = entryUnreadSnapshot.projectionCaptured,
+        onUnreadBoundaryCaptured = onNotificationUnreadBoundaryCaptured,
+    )
     val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex)
     // Keyed on the controller as well as chat.id so the same shared group under
     // another account cannot inherit this account's details route.
@@ -1137,45 +1119,17 @@ internal fun ConversationScreen(
         scrollCoordinator.onUserGestureSettled(currentScrollAnchor(), liveNearBottom())
     }
 
-    /**
-     * Lets reader movement, never programmatic movement, cancel navigation and update reading intent.
-     *
-     * Touch drags report themselves through drag interactions. Every other scroll run, from a screen reader,
-     * keyboard or mouse wheel, is the reader's too unless a coordinator command, the read-aloud hold or
-     * drag-selection edge scrolling started it (#3603).
-     */
-    @Composable
-    fun readerScrollIntentEffects() {
-        var touchDragActive by remember(listState) { mutableStateOf(false) }
-        LaunchedEffect(listState, scrollCoordinator) {
-            listState.interactionSource.interactions.collectConversationDragInteractions(
-                onStarted = {
-                    touchDragActive = true
-                    onReaderScrollStarted()
-                },
-                awaitScrollSettled = {
-                    snapshotFlow { listState.isScrollInProgress }.filter { !it }.first()
-                },
-                onSettled = {
-                    touchDragActive = false
-                    onReaderScrollSettled()
-                },
-            )
-        }
-        LaunchedEffect(listState, scrollCoordinator) {
-            snapshotFlow { listState.isScrollInProgress }.collectUnclaimedScrollRuns(
-                claimedByApp = {
-                    scrollCoordinator.mode.ownsListMovement ||
-                        ttsQuickTransportViewportLock.holdsViewport ||
-                        messageDragSelection.dragAnchorTimelineId != null
-                },
-                touchDragActive = { touchDragActive },
-                onStarted = { onReaderScrollStarted() },
-                onSettled = { onReaderScrollSettled() },
-            )
-        }
-    }
-    readerScrollIntentEffects()
+    ConversationReaderScrollIntentEffects(
+        listState = listState,
+        scrollCoordinator = scrollCoordinator,
+        claimedByApp = {
+            scrollCoordinator.mode.ownsListMovement ||
+                ttsQuickTransportViewportLock.holdsViewport ||
+                messageDragSelection.dragAnchorTimelineId != null
+        },
+        onReaderScrollStarted = ::onReaderScrollStarted,
+        onReaderScrollSettled = ::onReaderScrollSettled,
+    )
     // The read anchor, badge and unread jump target are written from callbacks and reconciled by
     // ConversationUnreadTracking, never read while composing this screen: a send moves all three in turn, and
     // each read here recomposed the whole conversation once more.
@@ -1694,76 +1648,8 @@ internal fun ConversationScreen(
     val voiceReview = voiceCapture.review
     val voiceRecordingController = voiceCapture.recorder
 
-    /** Shows the voice-review recovery notice and chains voice playback to the next voice message. */
-    @Composable
-    @Suppress("LongMethod")
-    fun voicePlaybackHosts() {
-        ConversationVoiceRecoveryNotice(voiceCapture)
-
-        // Continue to the next visible message only if it contains a voice note.
-        // Unrelated messages and the end of the timeline stop playback.
-        DisposableEffect(controller, chat.id) {
-            val ownerKey = controller.group.groupIdHex
-            val unregister =
-                dev.ipf.whitenoise.android.audio.VoicePlaybackController.registerCompletionCallback(
-                    ownerKey,
-                ) { completedKey ->
-                    val completedMsgId = completedKey.substringBefore('#')
-                    val completedIdx = controller.timeline.indexOfFirst { it.record.messageIdHex == completedMsgId }
-                    if (completedIdx >= 0) {
-                        // Skip hidden chat rows and group system events before checking the next voice note.
-                        var nextIdx = completedIdx + 1
-                        while (nextIdx < controller.timeline.size &&
-                            (
-                                !conversationTimelineRowVisible(controller.timeline[nextIdx]) ||
-                                    MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)
-                            )
-                        ) {
-                            nextIdx++
-                        }
-                        val nextMsg = controller.timeline.getOrNull(nextIdx)
-                        val audioEntry =
-                            nextMsg?.let(controller::attachmentsFor)?.firstOrNull { (_, r) ->
-                                r.mediaType.startsWith("audio/", ignoreCase = true)
-                            }
-                        if (nextMsg != null && audioEntry != null) {
-                            val idx = audioEntry.index
-                            val ref = audioEntry.value
-                            scope.launch {
-                                val mine = controller.isMessageMine(nextMsg.record)
-                                val file =
-                                    runCatching {
-                                        materializeVoiceAttachment(
-                                            context = context,
-                                            controller = controller,
-                                            messageIdHex = nextMsg.record.messageIdHex,
-                                            attachmentIndex = idx,
-                                            reference = ref,
-                                            mine = mine,
-                                        )
-                                    }.getOrNull() ?: return@launch
-                                dev.ipf.whitenoise.android.audio.VoicePlaybackController
-                                    .play(
-                                        voicePlaybackKey(nextMsg.record.messageIdHex, idx, ref.sourceEpoch),
-                                        file,
-                                        ownerKey = ownerKey,
-                                        source =
-                                            controller.voicePlaybackSource(
-                                                appState,
-                                                nextMsg.record.messageIdHex,
-                                                groupTitleCopy,
-                                            ) ?: return@launch,
-                                    )
-                            }
-                        }
-                    }
-                }
-            onDispose {
-                unregister()
-            }
-        }
-    }
-    voicePlaybackHosts()
+    ConversationVoiceRecoveryNotice(voiceCapture)
+    ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)
 
     // The document picker admits any MIME to the same send shelf as image picks.
     val documentPickerLauncher =
@@ -3019,55 +2905,7 @@ internal fun ConversationScreen(
         currentRuntimeGeneration = { appState.runtimeGeneration },
     )
 
-    var createOpenConversationTiming by remember(chat.id) {
-        mutableStateOf(ChatCreateOpenConversationTimingState())
-    }
-
-    /** Marks the create-and-open timing stages and composer readiness for presentation timing. */
-    @Composable
-    fun createOpenTimingEffects() {
-        LaunchedEffect(chat.id) {
-            if (!appState.hasActiveChatCreateOpenTiming()) return@LaunchedEffect
-            withFrameNanos { }
-            val stage =
-                chatCreateOpenConversationTimingStage(
-                    createOpenConversationTiming,
-                    ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted,
-                )
-            if (stage != null) {
-                appState.markChatCreateOpenStage(stage)
-                createOpenConversationTiming =
-                    reduceChatCreateOpenConversationTiming(
-                        createOpenConversationTiming,
-                        ChatCreateOpenConversationTimingEvent.ConversationFrameCommitted,
-                    )
-            }
-        }
-        LaunchedEffect(chat.id, composerGate, createOpenConversationTiming.frameReadyMarked) {
-            if (!appState.hasActiveChatCreateOpenTiming()) return@LaunchedEffect
-            if (composerGate != ComposerGate.COMPOSER) return@LaunchedEffect
-            val stage =
-                chatCreateOpenConversationTimingStage(
-                    createOpenConversationTiming,
-                    ChatCreateOpenConversationTimingEvent.ComposerReady,
-                )
-            if (stage != null) {
-                appState.completeChatCreateOpenTiming(stage)
-                createOpenConversationTiming =
-                    reduceChatCreateOpenConversationTiming(
-                        createOpenConversationTiming,
-                        ChatCreateOpenConversationTimingEvent.ComposerReady,
-                    )
-            }
-        }
-        LaunchedEffect(controller, composerGate) {
-            if (composerGate == ComposerGate.COMPOSER) {
-                withFrameNanos { }
-                controller.markComposerReadyForPresentationTiming()
-            }
-        }
-    }
-    createOpenTimingEffects()
+    ConversationCreateOpenTimingEffects(chat.id, controller, appState, composerGate)
     val mentionPicker =
         rememberConversationMentionPickerState(
             controller = controller,

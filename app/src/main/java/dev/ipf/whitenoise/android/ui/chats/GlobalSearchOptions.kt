@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import kotlinx.coroutines.Dispatchers
@@ -128,4 +130,34 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
         it.options.copy(folders = scope.folders, loading = it.request !== request)
     }
         ?: GlobalSearchFilterOptions(folders = scope.folders, loading = true)
+}
+
+/**
+ * Requests member snapshots through the controller's bounded roster loader and
+ * refreshes selected chat and sender labels from the projected [options] while search is open.
+ */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun GlobalSearchOptionEffects(
+    controller: ChatsController,
+    isOpen: Boolean,
+    scopedSourceList: List<ChatListItem>,
+    options: GlobalSearchFilterOptions,
+    onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
+) {
+    LaunchedEffect(controller, isOpen, scopedSourceList) {
+        if (!isOpen) return@LaunchedEffect
+        controller.requestMemberSnapshots(scopedSourceList.map { it.group.groupIdHex })
+    }
+    LaunchedEffect(isOpen, options) {
+        if (!isOpen) return@LaunchedEffect
+        onGlobalSearchStateChange {
+            GlobalSearchTransitions.reconcileLabels(
+                it,
+                options.chats.associate { choice -> choice.id to choice.title },
+                options.senders.associate { choice -> choice.id to choice.title },
+            )
+        }
+    }
 }

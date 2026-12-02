@@ -211,6 +211,14 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "search.GestureSettings.5",
             "pull_unread",
         )
+        control(
+            "Gestures.flip_to_show_qr",
+            R.string.flip_to_show_qr_setting,
+            R.string.gestures_title,
+            SettingsDetail.Gestures,
+            "search.GestureSettings.5",
+            "flip_to_show_qr",
+        )
         HeaderShortcut.entries.map(::headerShortcutRow).forEach { row ->
             control(
                 "ChatHeader.${row.key}",

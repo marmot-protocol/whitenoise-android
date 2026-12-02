@@ -62,10 +62,27 @@
       {
         "surface": "Group linked-device activation from MDK readiness",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAccountDevices.kt",
-        "anchor": "accountDevicesActivation(account, groupId).activation",
+        "anchor": "accountDevicesActivation(account, groupId)",
         "test_ids": [
           "GRP-044",
           "INT-010"
+        ]
+      },
+      {
+        "surface": "Group and account linked-device readiness",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAccountDevices.kt",
+        "anchor": "fun ConversationController.readAccountDevicesReadiness()",
+        "test_ids": [
+          "GRP-044"
+        ]
+      },
+      {
+        "surface": "Readiness restricted to the active conversation account and runtime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAccountDevices.kt",
+        "anchor": "fun ConversationController.ownsAccountDevicesRead()",
+        "test_ids": [
+          "GRP-044",
+          "CON-066"
         ]
       }
     ]

@@ -1,21 +1,34 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CancellationException
 
-/**
- * MDK's advisory answer to whether this group can let members' linked devices join now, or null when it could not
- * be read. It is about the whole group and names no member or device. Android never works this out itself.
- */
+/** The aggregate eligibility used by the in-chat prompt. */
 internal suspend fun ConversationController.readAccountDevicesActivation(): AccountDevicesActivationFfi? {
+    val readiness = readAccountDevicesReadiness()
+    return readiness?.activation
+}
+
+/** Whether this conversation can read and display readiness for the active account and runtime. */
+internal fun ConversationController.ownsAccountDevicesRead(): Boolean =
+    conversationAccountRef != null &&
+        appState.activeAccountRef == conversationAccountRef &&
+        appState.runtimeGeneration == conversationRuntimeGeneration
+
+/** Reads MDK's group and account readiness for this conversation's still-active runtime. */
+internal suspend fun ConversationController.readAccountDevicesReadiness(): AccountDevicesReadinessFfi? {
     val account = conversationAccountRef ?: return null
     val groupId = group.groupIdHex
     return runCatchingCancellable {
-        appState.marmotIo { accountDevicesActivation(account, groupId).activation }
-    }.getOrNull()
+        appState.marmotIo { accountDevicesActivation(account, groupId) }
+    }.getOrNull()?.takeIf {
+        ownsAccountDevicesRead() && acceptsConversationActionOwner(account, groupId)
+    }
 }
 
 /** A remote MLS commit can change eligibility while the display group record stays equal. */
@@ -45,17 +58,8 @@ internal suspend fun ConversationController.enableAccountDevices(): Boolean =
         lastMutationError = null
         val account = conversationAccountRef ?: return@withMutationLockResult false
         runCatchingCancellable {
-            appState.withGroupCommitLock(account, group.groupIdHex) {
-                appState.runGroupChange(
-                    account,
-                    group.groupIdHex,
-                    actionLabel = R.string.group_account_devices_enable,
-                ) {
-                    appState.marmotIo { enableAccountDevices(account, group.groupIdHex) }
-                }
-            }
+            appState.enableGroupAccountDevices(account, group.groupIdHex, conversationRuntimeGeneration)
             refreshManagementState()
-            LinkedDeviceNotices.shared(appState.appContext).chatsOpened()
             true
         }.onFailure {
             recordMutationFailure(
@@ -66,6 +70,32 @@ internal suspend fun ConversationController.enableAccountDevices(): Boolean =
             )
         }.getOrDefault(false)
     }
+
+/** Uses the same admission and native eligibility checks from chat details and the Devices status page. */
+internal suspend fun WhiteNoiseAppState.enableGroupAccountDevices(
+    account: String,
+    groupId: String,
+    runtime: Int,
+) {
+    withGroupCommitLock(account, groupId) {
+        runGroupChange(
+            account,
+            groupId,
+            stillWanted = { runtimeGeneration == runtime },
+            actionLabel = R.string.group_account_devices_enable,
+        ) {
+            val admitted = isAdmittedGroupChange()
+            marmotIo {
+                // A retry that recorded consent must reach MDK to spend the one-attempt acknowledgement.
+                if (!admitted && (activeAccountRef != account || runtimeGeneration != runtime)) {
+                    throw CancellationException("Linked-device activation owner changed")
+                }
+                enableAccountDevices(account, groupId)
+            }
+        }
+    }
+    LinkedDeviceNotices.shared(appContext).chatsOpened()
+}
 
 /**
  * The detail for a failed enable: MDK's own reason when it refused the activation, otherwise the generic retry

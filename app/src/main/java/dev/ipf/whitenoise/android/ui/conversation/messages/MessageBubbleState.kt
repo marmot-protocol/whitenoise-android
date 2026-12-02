@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +61,91 @@ internal fun rememberMessageBubbleSurfaces(
 internal fun CloseReportOnDispose(surfaces: MessageBubbleSurfaceState) {
     DisposableEffect(surfaces) {
         onDispose { if (surfaces.reportSheetOpen) surfaces.closeReport() }
+    }
+}
+
+/**
+ * Closes the message's action surfaces and cancels its share job when it becomes [deleted].
+ * Each entry into the deleted state uses the callbacks from that composition.
+ */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun TearDownDeletedMessageSurfaces(
+    deleted: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    onTextSelectionModeChange: (Boolean) -> Unit,
+) {
+    if (deleted) {
+        LaunchedEffect(Unit) {
+            surfaces.messageShareJob?.cancel()
+            surfaces.messageShareJob = null
+            onActionMenuOpenChange(false)
+            onTextSelectionModeChange(false)
+            surfaces.emojiPickerOpen = false
+            surfaces.infoSheetOpen = false
+            surfaces.forwardSheetOpen = false
+            surfaces.editHistoryOpen = false
+            surfaces.reactionSheetOpen = false
+            surfaces.customizeReactionsOpen = false
+            surfaces.configureReactionSlot = null
+            surfaces.deleteDialogOpen = false
+            surfaces.messageShareInFlight = false
+        }
+    }
+}
+
+/** Compose only for a read-only poll. Closes its action surfaces and clears its own reply. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseReadOnlyPollSurfaces(
+    isActionMenuOpen: Boolean,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    surfaces: MessageBubbleSurfaceState,
+    controller: ConversationController,
+    messageIdHex: String,
+) {
+    LaunchedEffect(Unit) {
+        if (isActionMenuOpen) onActionMenuOpenChange(false)
+        surfaces.emojiPickerOpen = false
+        surfaces.reactionSheetOpen = false
+        if (controller.replyingTo?.messageIdHex == messageIdHex) controller.replyingTo = null
+    }
+}
+
+/** Closes an open delete confirmation when the message loses every available delete action. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseDeleteDialogOnCapabilityLoss(
+    canDeleteAtAll: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+) {
+    LaunchedEffect(canDeleteAtAll) {
+        if (!canDeleteAtAll) surfaces.deleteDialogOpen = false
+    }
+}
+
+/** Dismisses single-message action surfaces whenever multi-message selection begins. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseMessageSurfacesInSelectionMode(
+    selectionMode: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    onTextSelectionModeChange: (Boolean) -> Unit,
+) {
+    if (selectionMode) {
+        LaunchedEffect(Unit) {
+            onActionMenuOpenChange(false)
+            onTextSelectionModeChange(false)
+            surfaces.forwardSheetOpen = false
+            surfaces.infoSheetOpen = false
+            surfaces.deleteDialogOpen = false
+        }
     }
 }
 

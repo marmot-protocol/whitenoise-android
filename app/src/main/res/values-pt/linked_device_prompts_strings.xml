@@ -5,13 +5,14 @@
     <string name="linked_chat_sync_how">Como funcionam as conversas em vários dispositivos</string>
     <string name="linked_chat_sync_update_title">Todos precisam do app atualizado</string>
     <string name="linked_chat_sync_update_detail">Conversas antigas não podem adicionar dispositivos vinculados até que todos os membros atualizem para uma versão do White Noise compatível.</string>
-    <string name="linked_chat_sync_admin_title">Um administrador da conversa permite</string>
-    <string name="linked_chat_sync_admin_detail">Quando todos atualizarem, os administradores da conversa verão um aviso para permitir dispositivos vinculados, para que os dispositivos vinculados dos membros possam entrar na conversa.</string>
+    <string name="linked_chat_sync_admin_title">Os dispositivos vinculados são ativados automaticamente</string>
+    <string name="linked_chat_sync_admin_detail">Quando todos estiverem prontos, os dispositivos vinculados são ativados automaticamente. Um administrador também pode ativá-los imediatamente.</string>
+    <string name="linked_chat_sync_admin_needed">Os dispositivos vinculados serão ativados quando esta conversa estiver pronta.</string>
     <string name="linked_chat_sync_new_title">Conversas novas permitem dispositivos vinculados</string>
     <string name="linked_chat_sync_new_detail">Conversas novas que você iniciar com contatos atualizados incluem seus dispositivos vinculados desde o início quando Adicionar a todas as minhas conversas está ativado.</string>
     <string name="linked_chats_adding_keep_open">Mantenha o White Noise aberto enquanto suas conversas sincronizam.</string>
     <string name="linked_chats_missing_title">Faltam conversas antigas?</string>
-    <string name="linked_chats_missing_detail">As conversas antigas ficam no seu outro dispositivo até que todos atualizem e um administrador da conversa permita dispositivos vinculados.</string>
+    <string name="linked_chats_missing_detail">Algumas conversas antigas podem ficar no seu outro dispositivo. Quando uma conversa estiver pronta, os dispositivos vinculados serão ativados automaticamente. Um administrador também pode ativá-los.</string>
     <string name="linked_chats_why">Por quê?</string>
     <string name="account_devices_ready_title">Pronta para dispositivos vinculados</string>
     <string name="account_devices_ready_direct">Vocês dois atualizaram. Permita dispositivos vinculados para sincronizar esta conversa nos seus dispositivos.</string>
@@ -25,4 +26,15 @@
         <item quantity="one">%1$d conversa não pode adicionar seus outros dispositivos.</item>
         <item quantity="other">%1$d conversas não podem adicionar seus outros dispositivos.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d conversa ficou no seu outro dispositivo.</item>
+        <item quantity="many">%1$d conversas ficaram no seu outro dispositivo.</item>
+        <item quantity="other">%1$d conversas ficaram no seu outro dispositivo.</item>
+    </plurals>
+    <string name="linked_chat_sync_automatic_title">Ativação automática</string>
+    <string name="linked_chat_sync_waiting_title">Aguardando membros</string>
+    <string name="linked_chat_sync_limit_title">Limite de dispositivos atingido</string>
+    <string name="linked_chat_sync_blocked_title">Não é possível sincronizar</string>
+    <string name="linked_chat_sync_automatic_detail">Todos os membros estão prontos. Os dispositivos vinculados serão ativados automaticamente.</string>
+    <string name="linked_chat_sync_no_closed_chats">Nenhuma conversa está aguardando sincronização.</string>
 </resources>

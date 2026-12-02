@@ -20,11 +20,13 @@ import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.LinkedDeviceNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isJoiningChats
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.chats.rememberAwaitingChatCount
+import dev.ipf.whitenoise.android.ui.group.disappearingPluralQuantity
 
 internal const val LINKED_CHATS_ADDING_TAG = "linked_devices.adding_chats"
 internal const val LINKED_CHATS_ADDING_DEVICES_TAG = "linked_devices.adding_chats.devices"
@@ -39,15 +41,17 @@ internal sealed interface LinkedDeviceChatNotice {
         val progress: LinkChatProgressFfi,
     ) : LinkedDeviceChatNotice
 
-    /** This device was linked and has chats, so it says why some older chats may not be here. */
-    data object MissingOlderChats : LinkedDeviceChatNotice
+    /** This device was linked. [closed] is the approving device's inventory count when it arrived. */
+    data class MissingOlderChats(
+        val closed: UInt?,
+    ) : LinkedDeviceChatNotice
 }
 
 /**
  * The notice MDK's link [snapshot] calls for, or null. This device's own joining progress, or a link still [awaiting]
  * its first count, has its own notice, so nothing shows beside it. Otherwise progress adding another device to this
- * device's chats comes first, then, on a linked device with chats, the explanation of missing older chats until the
- * user dismissed it for this link ([postLinkDismissed]).
+ * device's chats comes first. The linked device can then explain missing chats until the user dismisses it for
+ * this link ([postLinkDismissed]), including when all of the approving device's chats stayed behind.
  */
 internal fun linkedDeviceChatNotice(
     snapshot: DeviceLinkSnapshotFfi?,
@@ -57,13 +61,19 @@ internal fun linkedDeviceChatNotice(
 ): LinkedDeviceChatNotice? {
     val active = snapshot?.chatProgress.orEmpty().filter { it.isJoiningChats() }
     val adding = active.firstOrNull()
-    val linked = snapshot?.newDevice is NewDeviceLinkStateFfi.Linked
     return when {
         snapshot == null || awaiting || active.any { it.onNewDevice } -> null
         adding != null -> LinkedDeviceChatNotice.AddingToChats(adding)
-        linked && hasChats && !postLinkDismissed -> LinkedDeviceChatNotice.MissingOlderChats
-        else -> null
+        postLinkDismissed -> null
+        else -> snapshot.missingOlderChats(hasChats)
     }
+}
+
+/** A linked device with an empty list can explain it if MDK's own link report has a positive closed count. */
+private fun DeviceLinkSnapshotFfi?.missingOlderChats(hasChats: Boolean): LinkedDeviceChatNotice.MissingOlderChats? {
+    if (this?.newDevice !is NewDeviceLinkStateFfi.Linked) return null
+    val closed = chatProgress.firstOrNull { it.onNewDevice }?.closed?.takeIf { it > 0u }
+    return if (hasChats || closed != null) LinkedDeviceChatNotice.MissingOlderChats(closed) else null
 }
 
 /**
@@ -74,9 +84,10 @@ internal fun linkedDeviceChatNotice(
 internal fun LinkedDeviceChatNotices(
     appState: WhiteNoiseAppState,
     hasChats: Boolean,
+    onOpenChat: (ChatListItem) -> Unit,
 ) {
     val account = appState.activeAccountRef?.takeIf { linkedDevicesAvailable() } ?: return
-    AccountLinkedDeviceChatNotices(appState, account, hasChats)
+    AccountLinkedDeviceChatNotices(appState, account, hasChats, onOpenChat)
 }
 
 /** The notices for [account], the active profile. */
@@ -85,13 +96,14 @@ private fun AccountLinkedDeviceChatNotices(
     appState: WhiteNoiseAppState,
     account: String,
     hasChats: Boolean,
+    onOpenChat: (ChatListItem) -> Unit,
 ) {
     val links = appState.deviceLinkRequests
     val snapshot = links.snapshots[account]
     val awaiting = rememberAwaitingChatCount(links.linkedAwaitingCount[account])
     val store = remember { LinkedDeviceNotices.shared(appState.appContext) }
-    val linked = snapshot?.newDevice is NewDeviceLinkStateFfi.Linked
-    val slot = rememberThisDeviceSlot(appState, account, enabled = linked && hasChats)
+    val canExplainMissingChats = snapshot.missingOlderChats(hasChats) != null
+    val slot = rememberThisDeviceSlot(appState, account, enabled = canExplainMissingChats)
     // Until this device's slot is read, the notice cannot know whether it was dismissed, so it waits.
     val dismissed = slot == null || store.postLinkNoticeDismissed(account, slot)
     val notice = linkedDeviceChatNotice(snapshot, hasChats, awaiting, dismissed)
@@ -100,20 +112,21 @@ private fun AccountLinkedDeviceChatNotices(
     // The count is read for the notice on screen and for an open explanation, which outlives the notice, and again
     // when the notice changes kind or this device allows linked devices in a chat.
     val reread = notice?.let { it::class } to store.chatsOpened
-    val closed = rememberClosedChats(appState, account, reread, enabled = notice != null || infoOpen)
+    val closedHere = rememberClosedChats(appState, account, reread, enabled = notice != null || infoOpen)
     when (notice) {
         is LinkedDeviceChatNotice.AddingToChats ->
-            AddingToChatsBanner(notice.progress, closed, onDevices = { devicesOpen = true })
-        LinkedDeviceChatNotice.MissingOlderChats ->
+            AddingToChatsBanner(notice.progress, closedHere, onDevices = { devicesOpen = true })
+        is LinkedDeviceChatNotice.MissingOlderChats ->
             MissingOlderChatsBanner(
+                closed = notice.closed,
                 onWhy = { infoOpen = true },
                 onDismiss = { slot?.let { store.dismissPostLinkNotice(account, it) } },
             )
         null -> Unit
     }
     // Opened from a notice, these stay open when it goes away, as when the new device finishes joining.
-    if (infoOpen) LinkedDevicesChatSyncInfoSheet(closed ?: 0, onDismiss = { infoOpen = false })
-    if (devicesOpen) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false })
+    if (infoOpen) LinkedDevicesChatSyncInfoSheet(closedHere ?: 0, onDismiss = { infoOpen = false })
+    if (devicesOpen) DeviceLinkDevicesWindow(appState, onClose = { devicesOpen = false }, onOpenChat = onOpenChat)
 }
 
 /** Adding to chats with MDK's count, and why to keep the app open or how many chats cannot take the new device. */
@@ -142,16 +155,24 @@ internal fun AddingToChatsBanner(
     }
 }
 
-/** Why older chats may be missing on this newly linked device, with Why? and Dismiss. */
+/** Explains older chats left behind and shows the approving device's [closed] count when available. */
 @Composable
 internal fun MissingOlderChatsBanner(
     onWhy: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    closed: UInt? = null,
 ) {
+    val detail =
+        if (closed != null && closed > 0u) {
+            val count = closed.toLong()
+            pluralStringResource(R.plurals.linked_chats_missing_closed, disappearingPluralQuantity(count), count)
+        } else {
+            stringResource(R.string.linked_chats_missing_detail)
+        }
     DeviceLinkNoticeBanner(
         text = stringResource(R.string.linked_chats_missing_title),
-        detail = stringResource(R.string.linked_chats_missing_detail),
+        detail = detail,
         modifier = modifier.testTag(LINKED_CHATS_MISSING_TAG),
     ) {
         TextButton(onClick = onDismiss, modifier = Modifier.testTag(LINKED_CHATS_MISSING_DISMISS_TAG)) {

@@ -111,6 +111,7 @@ import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushStorageRecovery
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
+import dev.ipf.whitenoise.android.notifications.clearPendingRestore
 import dev.ipf.whitenoise.android.notifications.hasLegacyContactShortcuts
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
@@ -5295,6 +5296,7 @@ class WhiteNoiseAppState private constructor(
                                 signInAlerts.wipe(wipedRef, wipedAccountId)
                                 forgetDeviceLinkState(wipedRef)
                                 runCatching { pushTokenStore.clearPendingDisable(wipedRef) }
+                                runCatching { pushTokenStore.clearPendingRestore(wipedRef) }
                                 // Native wipe invalidates registration while the push-sync mutex is held.
                                 notificationDelivery.perAccountSyncedFingerprints.remove(wipedRef)
                                 val lastSigner = accounts.none { it.label != wipedRef && it.isSignedInSigningAccount() }

@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
@@ -134,6 +137,24 @@ internal fun messageBubbleForwardEligibility(
                 nowSeconds = nowSeconds,
             )
     }
+}
+
+/** Keeps a bubble's link tap coordinator through recomposition and cancels pending activation when it is disposed. */
+@Composable
+internal fun rememberMessageBubbleTtsLinkTapCoordinator(
+    messageIdHex: String,
+    scope: CoroutineScope,
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): TtsLinkTapCoordinator {
+    val coordinator =
+        remember(messageIdHex, scope, appState, controller.group.groupIdHex) {
+            messageBubbleTtsLinkTapCoordinator(scope, appState, controller)
+        }
+    DisposableEffect(coordinator) {
+        onDispose { coordinator.cancelPendingActivation() }
+    }
+    return coordinator
 }
 
 /**

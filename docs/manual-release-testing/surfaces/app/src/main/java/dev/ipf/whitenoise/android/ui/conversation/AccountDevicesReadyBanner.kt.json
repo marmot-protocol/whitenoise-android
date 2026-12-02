@@ -61,6 +61,16 @@
           "CON-066"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Refresh the linked-device banner after a notification switches accounts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AccountDevicesReadyBanner.kt",
+        "anchor": "controller.ownsAccountDevicesRead()",
+        "test_ids": [
+          "CON-066"
+        ]
+      }
     ]
   }
 }

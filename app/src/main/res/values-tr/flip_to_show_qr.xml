@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flip_to_show_qr_setting">QR kodu göstermek için çevir</string>
+    <string name="flip_to_show_qr_detail">Sohbetler’de QR kodunu göstermek için telefonun üst kenarını kendinden uzağa eğ</string>
+    <string name="flip_to_show_qr_unavailable">Bu telefonda kullanılamaz</string>
+    <string name="explanation_gestures_flip_to_show_qr">Sohbetler’de telefonu dik tut, ardından ekran karşındaki kişiye bakana kadar üst kenarı kendinden uzağa eğ. Kısa bir süre böyle tut, profilinin QR kodu açılır. Geri, Sohbetler’e döner. Bu yalnızca kilidi açık bir telefonda Sohbetler açıkken çalışır ve hareket verileri bu cihazda kalır.</string>
+</resources>

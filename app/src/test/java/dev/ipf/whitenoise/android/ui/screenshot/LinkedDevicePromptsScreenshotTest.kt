@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesReasonFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.state.LinkedDeviceRoster
@@ -31,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.devices.LINKED_CHATS_MISSING_WHY_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_CHAT_SYNC_INFO_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_LIST_TAG
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesChatSyncInfo
+import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesClosedChatsPage
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
 import dev.ipf.whitenoise.android.ui.devices.MissingOlderChatsBanner
@@ -100,11 +104,14 @@ class LinkedDevicePromptsScreenshotTest {
         }
     }
 
-    /** The missing-chats notice wraps in dark theme, right-to-left and large text. */
+    /** The approving device's count stays visible in dark theme, right-to-left and large text. */
     @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h900dp-mdpi")
+    @Config(qualifiers = "en-rUS-ldrtl-w360dp-h900dp-mdpi")
     fun missingOlderChatsDarkRtlLargeFont() {
-        show(Look(dark = true, rtl = true)) { MissingOlderChatsBanner(onWhy = {}, onDismiss = {}) }
+        show(Look(dark = true, rtl = true)) {
+            MissingOlderChatsBanner(onWhy = {}, onDismiss = {}, closed = 3u)
+        }
+        compose.onNodeWithText("3 chats stayed on your other device.").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chats_missing_dark_rtl_large_font.png")
     }
 
@@ -153,13 +160,55 @@ class LinkedDevicePromptsScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/account_devices_ready_amoled_rtl_large_font.png")
     }
 
-    /** The explanation on a device with chats closed to linked devices leads with their count. */
+    /** Devices names and groups affected chats by the different actions people can take. */
     @Test
+    @Config(qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
     fun chatSyncInfoWithClosedChatsLight() {
-        showSheet(Look(), closedChats = 4)
+        val updateCopy = "Linked devices can't join yet because someone in this chat uses an app that needs an update."
+        showClosedChats(Look())
         compose.onNodeWithText("Chats not syncing").assertExists()
-        compose.onNodeWithText("4 chats on this device can’t add linked devices yet.").assertExists()
+        compose.onNodeWithText("Turning on automatically").assertExists()
+        compose.onNodeWithText("Waiting for members").assertExists()
+        compose.onNodeWithText("Device limit reached").assertExists()
+        compose.onNodeWithText("Can’t sync").assertExists()
+        compose.onNodeWithText("Family").assertExists()
+        compose.onNodeWithText(updateCopy).assertExists()
+        compose.onNodeWithText("Weekend plans").assertExists()
+        compose.onNodeWithText("No relays are configured for this chat.").assertExists()
+        compose.onNodeWithText("Book club").assertExists()
+        compose
+            .onNodeWithText("Linked devices can't join yet because an account has too many devices in this chat.")
+            .assertExists()
+        compose.onNodeWithText("Garden club").assertExists()
+        compose
+            .onNodeWithText("All members are ready. Linked devices will turn on automatically.", substring = true)
+            .assertExists()
+        compose.onNodeWithText("Allow linked devices").assertDoesNotExist()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_closed_light.png")
+    }
+
+    /** The admin shortcut and conversation row target the eligible chat independently. */
+    @Test
+    fun chatSyncInfoGivesEligibleAdminsTheirOwnAction() {
+        val ready = AFFECTED_CHATS.last().copy(activation = AccountDevicesActivationFfi.ELIGIBLE)
+        var opened: String? = null
+        var activated: String? = null
+        show(Look()) {
+            LinkedDevicesClosedChatsPage(
+                chats = listOf(ready),
+                title = CHAT_TITLES::get,
+                archived = { false },
+                onBack = {},
+                onOpen = { id -> { opened = id } },
+                onActivate = { activated = it },
+            )
+        }
+        compose.onNodeWithText("Garden club").performClick()
+        compose.onNodeWithText("Allow linked devices").performClick()
+        compose.runOnIdle {
+            assertEquals("garden", opened)
+            assertEquals("garden", activated)
+        }
     }
 
     /** Without closed chats the explanation asks why chats are missing, in dark theme. */
@@ -174,7 +223,7 @@ class LinkedDevicePromptsScreenshotTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
     fun chatSyncInfoAmoledRtlLargeFont() {
-        showSheet(Look(dark = true, amoled = true, rtl = true), closedChats = 2)
+        showClosedChats(Look(dark = true, amoled = true, rtl = true))
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_amoled_rtl_large_font.png")
     }
 
@@ -202,6 +251,20 @@ class LinkedDevicePromptsScreenshotTest {
     /** MDK's progress for a sibling being added to 7 of this device's 12 chats. */
     private fun addingProgress() = LinkChatProgressFfi("sibling", false, 12u, 5u)
 
+    /** Renders the sectioned page with an archived chat and no eligible admin. */
+    private fun showClosedChats(look: Look) {
+        show(look) {
+            LinkedDevicesClosedChatsPage(
+                chats = AFFECTED_CHATS,
+                title = CHAT_TITLES::get,
+                archived = { it == "garden" },
+                onBack = {},
+                onOpen = { null },
+                onActivate = {},
+            )
+        }
+    }
+
     /** Devices for an account with one other device and MDK's closed-chat count, with its explanation row. */
     @Composable
     private fun devices(onShowInfo: () -> Unit) {
@@ -226,7 +289,12 @@ class LinkedDevicePromptsScreenshotTest {
     ) {
         show(look) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column { LinkedDevicesChatSyncInfo(closedChats, onDismiss = {}) }
+                Column {
+                    LinkedDevicesChatSyncInfo(
+                        closedChats = closedChats,
+                        onDismiss = {},
+                    )
+                }
             }
         }
     }
@@ -245,5 +313,38 @@ class LinkedDevicePromptsScreenshotTest {
                 WhiteNoiseTheme(darkTheme = look.dark, amoled = look.amoled, content = content)
             }
         }
+    }
+
+    private companion object {
+        val CHAT_TITLES =
+            mapOf(
+                "family" to "Family",
+                "weekend" to "Weekend plans",
+                "books" to "Book club",
+                "garden" to "Garden club",
+            )
+        val AFFECTED_CHATS =
+            listOf(
+                ChatClosedToLinkedDevicesFfi(
+                    "family",
+                    ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF,
+                    AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE,
+                ),
+                ChatClosedToLinkedDevicesFfi(
+                    "weekend",
+                    ChatClosedToLinkedDevicesReasonFfi.CHAT_RELAYS,
+                    AccountDevicesActivationFfi.ALREADY_ENABLED,
+                ),
+                ChatClosedToLinkedDevicesFfi(
+                    "books",
+                    ChatClosedToLinkedDevicesReasonFfi.DEVICE_LIMIT_REACHED,
+                    AccountDevicesActivationFfi.ALREADY_ENABLED,
+                ),
+                ChatClosedToLinkedDevicesFfi(
+                    "garden",
+                    ChatClosedToLinkedDevicesReasonFfi.ACCOUNT_DEVICES_OFF,
+                    AccountDevicesActivationFfi.NOT_ADMIN,
+                ),
+            )
     }
 }

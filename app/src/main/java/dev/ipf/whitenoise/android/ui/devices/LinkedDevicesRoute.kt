@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
@@ -47,13 +48,14 @@ private data class LinkedDevicesPage(
 internal fun LinkedDevicesScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    onOpenChat: ((ChatListItem) -> Unit)? = null,
 ) {
     val controller = rememberDeviceLinkController(appState)
     val management = rememberDeviceManagement(appState)
     if (controller == null || management == null) {
         LinkedDevicesContent(LinkedDeviceRosterState(), onBack)
     } else {
-        LinkedDevicesPages(appState, controller, management, onBack)
+        LinkedDevicesPages(appState, controller, management, onBack, onOpenChat)
     }
 }
 
@@ -67,6 +69,7 @@ private fun LinkedDevicesPages(
     controller: DeviceLinkController,
     management: DeviceManagement,
     onBack: () -> Unit,
+    onOpenChat: ((ChatListItem) -> Unit)?,
 ) {
     val scope = rememberCoroutineScope()
     val account = appState.accounts.firstOrNull { it.label == controller.accountRef }
@@ -75,6 +78,7 @@ private fun LinkedDevicesPages(
     var deviceSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var reviewingSlot by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var repairing by rememberSaveable(key) { mutableStateOf(false) }
+    var showClosed by rememberSaveable(key) { mutableStateOf(false) }
     // Read before the notice below clears the failure, so the step itself also says a link action failed.
     val stepFailureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkFailureEffect(appState, controller)
@@ -88,6 +92,7 @@ private fun LinkedDevicesPages(
     when {
         linking -> LinkThisDeviceRoute(controller, onClose = { linking = false }, failureMessage = stepFailureMessage)
         openDevice != null -> LinkedDeviceDetailRoute(openDevice, management, scope, onClose = { deviceSlot = null })
+        showClosed -> LinkedDevicesClosedChatsRoute(appState, management.devices, { showClosed = false }, onOpenChat)
         !firstRead -> LinkedDevicesContent(LinkedDeviceRosterState(), onBack, showLoading = false)
         else ->
             LinkedDevicesContent(
@@ -101,7 +106,7 @@ private fun LinkedDevicesPages(
                         reviewingSlot = page.reviewingSlot
                         repairing = page.repairing
                     },
-                onShowChatSyncInfo = rememberLinkedDevicesChatSyncInfo(controller.accountRef, management),
+                onShowChatSyncInfo = chatSyncInfoEntry(management.devices.closedChats?.size) { showClosed = true },
                 health =
                     linkedDevicesHealth(controller, management, appState.signInsMarkedMine(controller.accountRef))
                         .copy(

@@ -5,13 +5,14 @@
     <string name="linked_chat_sync_how">Cómo funcionan los chats en varios dispositivos</string>
     <string name="linked_chat_sync_update_title">Todos necesitan la app actualizada</string>
     <string name="linked_chat_sync_update_detail">Los chats antiguos no pueden añadir dispositivos vinculados hasta que todos los miembros actualicen a una versión de White Noise que los admita.</string>
-    <string name="linked_chat_sync_admin_title">Un administrador del chat lo permite</string>
-    <string name="linked_chat_sync_admin_detail">Cuando todos actualizan, los administradores del chat ven un aviso para permitir dispositivos vinculados, de modo que los dispositivos vinculados de los miembros puedan unirse al chat.</string>
+    <string name="linked_chat_sync_admin_title">Los dispositivos vinculados se activan automáticamente</string>
+    <string name="linked_chat_sync_admin_detail">Cuando todos estén listos, los dispositivos vinculados se activarán automáticamente. Un administrador también puede activarlos de inmediato.</string>
+    <string name="linked_chat_sync_admin_needed">Los dispositivos vinculados se activarán cuando este chat esté listo.</string>
     <string name="linked_chat_sync_new_title">Los chats nuevos permiten dispositivos vinculados</string>
     <string name="linked_chat_sync_new_detail">Los chats nuevos que empieces con contactos actualizados incluyen tus dispositivos vinculados desde el principio si Añadir a todos mis chats está activado.</string>
     <string name="linked_chats_adding_keep_open">Mantén White Noise abierto mientras se sincronizan tus chats.</string>
     <string name="linked_chats_missing_title">¿Faltan chats antiguos?</string>
-    <string name="linked_chats_missing_detail">Los chats antiguos se quedan en tu otro dispositivo hasta que todos actualicen y un administrador del chat permita dispositivos vinculados.</string>
+    <string name="linked_chats_missing_detail">Algunos chats antiguos pueden quedarse en tu otro dispositivo. Cuando un chat esté listo, los dispositivos vinculados se activarán automáticamente. Un administrador también puede activarlos.</string>
     <string name="linked_chats_why">¿Por qué?</string>
     <string name="account_devices_ready_title">Listo para dispositivos vinculados</string>
     <string name="account_devices_ready_direct">Los dos habéis actualizado. Permite dispositivos vinculados para sincronizar este chat en tus dispositivos.</string>
@@ -25,4 +26,15 @@
         <item quantity="one">%1$d chat no puede añadir tus otros dispositivos.</item>
         <item quantity="other">%1$d chats no pueden añadir tus otros dispositivos.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d chat se quedó en tu otro dispositivo.</item>
+        <item quantity="many">%1$d chats se quedaron en tu otro dispositivo.</item>
+        <item quantity="other">%1$d chats se quedaron en tu otro dispositivo.</item>
+    </plurals>
+    <string name="linked_chat_sync_automatic_title">Activación automática</string>
+    <string name="linked_chat_sync_waiting_title">Esperando a los miembros</string>
+    <string name="linked_chat_sync_limit_title">Límite de dispositivos alcanzado</string>
+    <string name="linked_chat_sync_blocked_title">No se puede sincronizar</string>
+    <string name="linked_chat_sync_automatic_detail">Todos los miembros están listos. Los dispositivos vinculados se activarán automáticamente.</string>
+    <string name="linked_chat_sync_no_closed_chats">No hay chats pendientes de sincronizar.</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.SignInAlertTier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -72,9 +73,10 @@ internal fun AccountScreen(
 internal fun LinkedDevicesRoute(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    onOpenChat: (ChatListItem) -> Unit,
 ) {
     SignInDevicesRequestEffect(appState) {}
-    LinkedDevicesScreen(appState, onBack = onBack)
+    LinkedDevicesScreen(appState, onBack = onBack, onOpenChat = onOpenChat)
 }
 
 /**

@@ -353,11 +353,9 @@ internal fun GroupDetailsScreen(
         var disbandConfirmOpen by remember(controller, appState.activeAccountRef, appState.runtimeGeneration) {
             mutableStateOf(false)
         }
-        var accountDevicesConfirmOpen by remember(controller, appState.activeAccountRef, appState.runtimeGeneration) {
-            mutableStateOf(false)
-        }
-        val accountDevicesActivation =
-            observeGroupAccountDevicesActivation(controller) { accountDevicesConfirmOpen = false }
+        var accountDevicesConfirmOpen by rememberGroupAccountDevicesConfirmation(controller)
+        val accountDevicesReadiness =
+            observeGroupAccountDevicesReadiness(controller) { accountDevicesConfirmOpen = false }
         // #1131: when set, the transfer-admin picker is being used as the first step
         // of a sole-admin Leave (3+ members) — picking transfers admin then leaves,
         // rather than the standalone transfer-only action. Holds the group name for
@@ -1448,6 +1446,7 @@ internal fun GroupDetailsScreen(
             }
         }
         val inviteDeliveries = if (isDm) null else rememberGroupInviteDeliveries(appState, controller)
+        val accountDeviceBlockers = rememberGroupAccountDeviceBlockers(accountDevicesReadiness, controller.isSelfAdmin)
         val memberRow: @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit =
             { index, member, count, roster ->
                 GroupMemberRosterRow(
@@ -1463,6 +1462,7 @@ internal fun GroupDetailsScreen(
                     nativeGroup = roster.token,
                     suppressChrome = roster.suppressChrome,
                     inviteDeliveries = inviteDeliveries,
+                    accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
                 )
             }
         val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
@@ -2238,11 +2238,9 @@ internal fun GroupDetailsScreen(
                                         },
                                         onDisbandRequested = { disbandConfirmOpen = true },
                                     )
-                                    groupAccountDevicesRows(
-                                        activation = accountDevicesActivation,
-                                        enabled = !mutationsBlocked,
-                                        onEnableRequested = { accountDevicesConfirmOpen = true },
-                                    )
+                                    groupAccountDevicesRows(accountDevicesReadiness, enabled = !mutationsBlocked) {
+                                        accountDevicesConfirmOpen = true
+                                    }
                                 }
                                 leaveRow()
                             }
@@ -2283,7 +2281,8 @@ internal fun GroupDetailsScreen(
                                 enabled =
                                     !mutationsBlocked &&
                                         actingMemberHex != null &&
-                                        accountDevicesActivation == AccountDevicesActivationFfi.ELIGIBLE,
+                                        controller.isSelfAdmin &&
+                                        accountDevicesReadiness?.activation == AccountDevicesActivationFfi.ELIGIBLE,
                                 onConfirm = {
                                     accountDevicesConfirmOpen = false
                                     runGroupMutation(

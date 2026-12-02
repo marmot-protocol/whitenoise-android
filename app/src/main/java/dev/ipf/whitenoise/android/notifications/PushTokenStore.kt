@@ -52,7 +52,7 @@ internal data class PushWakeAttemptClaim(
  * store is safe to call from any thread. See #167.
  */
 class PushTokenStore(
-    private val preferences: SharedPreferences,
+    internal val preferences: SharedPreferences,
     private val recoveryStatus: () -> PushStorageRecovery = { PushStorageRecovery.Ready },
     private val retryImport: () -> Unit = {},
     private val proveKey: () -> Unit = {},
@@ -442,7 +442,7 @@ class PushTokenStore(
         // the same prefs file (onNewToken does PushTokenStore.create(...) on a
         // Firebase background thread while sign-out uses another instance), so
         // an instance lock would serialize nothing across them. See #167.
-        private val LOCK = Any()
+        internal val LOCK = Any()
         private const val KEYSTORE_ALIAS = "whitenoise.push.tokens.keystore.key"
 
         @Volatile

@@ -7,11 +7,10 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,9 +25,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -37,7 +36,7 @@ internal const val LINKED_CHAT_SYNC_INFO_TAG = "linked_devices.chat_sync_info"
 /**
  * Explains, without protocol words, why older chats may be missing on a linked device and how a chat starts taking
  * linked devices. [closedChats] is MDK's count of this device's chats that cannot add linked devices yet, which is
- * said first when there are any. Opened from the chat list's linked-device notices and from Devices.
+ * said first when there are any. Opened from the chat list's linked-device notices.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +49,7 @@ internal fun LinkedDevicesChatSyncInfoSheet(
     }
 }
 
-/** The sheet's header and body: the closed-chat count when there is one, then the three reasons. */
+/** Shows the count above the general explanation of how chats sync. */
 @Composable
 internal fun ColumnScope.LinkedDevicesChatSyncInfo(
     closedChats: Int,
@@ -58,46 +57,53 @@ internal fun ColumnScope.LinkedDevicesChatSyncInfo(
 ) {
     val title = if (closedChats > 0) R.string.linked_chat_sync_title_not_syncing else R.string.linked_chat_sync_title
     WhiteNoiseSheetHeader(stringResource(title), onClose = onDismiss)
-    Column(
-        modifier =
-            Modifier
-                .weight(1f, fill = false)
-                .fadingVerticalScroll(rememberScrollState())
-                .padding(horizontal = WhiteNoiseSpacing.Section)
-                .padding(bottom = WhiteNoiseSpacing.Section),
+    WhiteNoiseLazyColumn(
+        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+        contentPadding =
+            PaddingValues(
+                start = WhiteNoiseSpacing.Section,
+                end = WhiteNoiseSpacing.Section,
+                bottom = WhiteNoiseSpacing.Section,
+            ),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section),
     ) {
         if (closedChats > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
-                Icon(
-                    painterResource(R.drawable.ic_devices),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(ReasonIconSize),
-                )
-                Text(
-                    pluralStringResource(R.plurals.linked_chat_sync_closed_count, closedChats, closedChats),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+            item(key = "closed-count") {
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
+                    Icon(
+                        painterResource(R.drawable.ic_devices),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(ReasonIconSize),
+                    )
+                    Text(
+                        pluralStringResource(R.plurals.linked_chat_sync_closed_count, closedChats, closedChats),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
         }
-        Text(
-            stringResource(R.string.linked_chat_sync_how),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics { heading() },
-        )
-        Reason(
-            R.drawable.ic_system_update,
-            R.string.linked_chat_sync_update_title,
-            R.string.linked_chat_sync_update_detail,
-        )
-        Reason(
-            R.drawable.ic_admin_panel_settings,
-            R.string.linked_chat_sync_admin_title,
-            R.string.linked_chat_sync_admin_detail,
-        )
-        Reason(R.drawable.ic_chat, R.string.linked_chat_sync_new_title, R.string.linked_chat_sync_new_detail)
+        item(key = "how-it-works") {
+            Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section)) {
+                Text(
+                    stringResource(R.string.linked_chat_sync_how),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Reason(
+                    R.drawable.ic_system_update,
+                    R.string.linked_chat_sync_update_title,
+                    R.string.linked_chat_sync_update_detail,
+                )
+                Reason(
+                    R.drawable.ic_admin_panel_settings,
+                    R.string.linked_chat_sync_admin_title,
+                    R.string.linked_chat_sync_admin_detail,
+                )
+                Reason(R.drawable.ic_chat, R.string.linked_chat_sync_new_title, R.string.linked_chat_sync_new_detail)
+            }
+        }
     }
 }
 

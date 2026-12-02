@@ -5,13 +5,14 @@
     <string name="linked_chat_sync_how">Birden çok cihazda sohbetler nasıl çalışır</string>
     <string name="linked_chat_sync_update_title">Herkesin uygulamayı güncellemesi gerekir</string>
     <string name="linked_chat_sync_update_detail">Eski sohbetlere, tüm üyeler bunu destekleyen bir White Noise sürümüne güncelleyene kadar bağlı cihaz eklenemez.</string>
-    <string name="linked_chat_sync_admin_title">Bir sohbet yöneticisi izin verir</string>
-    <string name="linked_chat_sync_admin_detail">Herkes güncelledikten sonra sohbet yöneticileri bağlı cihazlara izin verme önerisi görür, böylece üyelerin bağlı cihazları sohbete katılabilir.</string>
+    <string name="linked_chat_sync_admin_title">Bağlı cihazlar otomatik olarak etkinleşir</string>
+    <string name="linked_chat_sync_admin_detail">Herkes hazır olduğunda bağlı cihazlar otomatik olarak etkinleşir. Bir yönetici bunları hemen de etkinleştirebilir.</string>
+    <string name="linked_chat_sync_admin_needed">Bu sohbet hazır olduğunda bağlı cihazlar etkinleştirilecek.</string>
     <string name="linked_chat_sync_new_title">Yeni sohbetler bağlı cihazlara izin verir</string>
     <string name="linked_chat_sync_new_detail">Güncel kişilerle başlattığın yeni sohbetler, Tüm sohbetlerime ekle açıksa bağlı cihazlarını baştan dahil eder.</string>
     <string name="linked_chats_adding_keep_open">Sohbetlerin eşitlenirken White Noise’u açık tut.</string>
     <string name="linked_chats_missing_title">Eski sohbetler mi eksik?</string>
-    <string name="linked_chats_missing_detail">Eski sohbetler, herkes güncelleyene ve bir sohbet yöneticisi bağlı cihazlara izin verene kadar diğer cihazında kalır.</string>
+    <string name="linked_chats_missing_detail">Bazı eski sohbetler diğer cihazında kalabilir. Sohbet hazır olduğunda bağlı cihazlar otomatik olarak etkinleştirilir. Bir yönetici de bunları etkinleştirebilir.</string>
     <string name="linked_chats_why">Neden?</string>
     <string name="account_devices_ready_title">Bağlı cihazlar için hazır</string>
     <string name="account_devices_ready_direct">İkiniz de güncellediniz. Bu sohbeti cihazlarında eşitlemek için bağlı cihazlara izin ver.</string>
@@ -25,4 +26,14 @@
         <item quantity="one">%1$d sohbet diğer cihazlarını ekleyemiyor.</item>
         <item quantity="other">%1$d sohbet diğer cihazlarını ekleyemiyor.</item>
     </plurals>
+    <plurals name="linked_chats_missing_closed">
+        <item quantity="one">%1$d sohbet diğer cihazında kaldı.</item>
+        <item quantity="other">%1$d sohbet diğer cihazında kaldı.</item>
+    </plurals>
+    <string name="linked_chat_sync_automatic_title">Otomatik olarak açılıyor</string>
+    <string name="linked_chat_sync_waiting_title">Üyeler bekleniyor</string>
+    <string name="linked_chat_sync_limit_title">Cihaz sınırına ulaşıldı</string>
+    <string name="linked_chat_sync_blocked_title">Eşitlenemiyor</string>
+    <string name="linked_chat_sync_automatic_detail">Tüm üyeler hazır. Bağlı cihazlar otomatik olarak etkinleştirilecek.</string>
+    <string name="linked_chat_sync_no_closed_chats">Eşitlenmeyi bekleyen sohbet yok.</string>
 </resources>

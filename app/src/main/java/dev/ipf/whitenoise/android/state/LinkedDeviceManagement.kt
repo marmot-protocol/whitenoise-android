@@ -4,6 +4,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
+import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CancellationException
@@ -35,8 +37,8 @@ internal interface LinkedDeviceManagementNative {
     /** How many of this device's chats still hold a device the account no longer has. */
     suspend fun removedDeviceLeftoverChats(accountRef: String): UInt
 
-    /** How many of this device's chats cannot take any device of this account. */
-    suspend fun chatsClosedToLinkedDevices(accountRef: String): UInt
+    /** Which of this device's chats cannot take another device, with the reason MDK reports. */
+    suspend fun chatsClosedToLinkedDevices(accountRef: String): List<ChatClosedToLinkedDevicesFfi>
 
     /** Whether this device's KeyPackage refresh is overdue. */
     suspend fun keyPackageRefreshOverdue(accountRef: String): Boolean
@@ -133,9 +135,14 @@ internal class LinkedDeviceManagementController(
     private val native: LinkedDeviceManagementNative,
     private val owns: () -> Boolean = { true },
 ) {
-    var counts by mutableStateOf(LinkedDeviceChatCounts())
+    var closedChats by mutableStateOf<List<ChatClosedToLinkedDevicesFfi>?>(null)
         private set
 
+    private var holdingRemovedDevice by mutableStateOf<Int?>(null)
+
+    /** Both chat counts come from the same reads that supply the roster and reasons sheet. */
+    val counts: LinkedDeviceChatCounts
+        get() = LinkedDeviceChatCounts(closedChats?.size, holdingRemovedDevice)
     var keyPackageRefreshOverdue by mutableStateOf(false)
         private set
 
@@ -173,27 +180,27 @@ internal class LinkedDeviceManagementController(
      */
     suspend fun refresh() {
         reads.withLock {
-            val closed = read { native.chatsClosedToLinkedDevices(accountRef).toInt() }
+            val closed = read { native.chatsClosedToLinkedDevices(accountRef) }
             val leftover = read { native.removedDeviceLeftoverChats(accountRef).toInt() }
             val overdue = read { native.keyPackageRefreshOverdue(accountRef) }
             val unconfirmed = read { native.repairNeedsConfirmation(accountRef) }
             if (!current) return
-            counts =
-                LinkedDeviceChatCounts(
-                    closedToLinkedDevices = closed ?: counts.closedToLinkedDevices,
-                    holdingRemovedDevice = leftover ?: counts.holdingRemovedDevice,
-                )
+            if (closed != null) closedChats = closed
+            if (leftover != null) holdingRemovedDevice = leftover
             if (overdue != null) keyPackageRefreshOverdue = overdue
             if (unconfirmed != null) repairNeedsConfirmation = unconfirmed
         }
     }
 
-    /** Re-reads when MDK reports this account's roster or overdue flag changed; the counts have no own event. */
+    /** Re-reads for this account's roster, overdue flag or group epoch changes that can change the closed chats. */
     suspend fun onEvent(event: MarmotEventFfi) {
         val mine =
             when (event) {
                 is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
                 is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
+                is MarmotEventFfi.GroupEvent -> {
+                    event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
+                }
                 else -> false
             }
         if (mine) refresh()
