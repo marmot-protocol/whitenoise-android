@@ -49,8 +49,8 @@ internal sealed interface LinkedDeviceChatNotice {
 /**
  * The notice MDK's link [snapshot] calls for, or null. This device's own joining progress, or a link still [awaiting]
  * its first count, has its own notice, so nothing shows beside it. Otherwise progress adding another device to this
- * device's chats comes first, then, on a linked device with chats, the explanation of missing older chats until the
- * user dismissed it for this link ([postLinkDismissed]).
+ * device's chats comes first. The linked device can then explain missing chats until the user dismisses it for
+ * this link ([postLinkDismissed]), including when all of the approving device's chats stayed behind.
  */
 internal fun linkedDeviceChatNotice(
     snapshot: DeviceLinkSnapshotFfi?,
@@ -61,13 +61,20 @@ internal fun linkedDeviceChatNotice(
     val active = snapshot?.chatProgress.orEmpty().filter { it.isJoiningChats() }
     val adding = active.firstOrNull()
     val linked = snapshot?.newDevice is NewDeviceLinkStateFfi.Linked
+    val closed = snapshot.closedChatsFromApprover()
     return when {
         snapshot == null || awaiting || active.any { it.onNewDevice } -> null
         adding != null -> LinkedDeviceChatNotice.AddingToChats(adding)
-        linked && hasChats && !postLinkDismissed ->
-            LinkedDeviceChatNotice.MissingOlderChats(snapshot.chatProgress.firstOrNull { it.onNewDevice }?.closed)
+        linked && (hasChats || (closed ?: 0u) > 0u) && !postLinkDismissed ->
+            LinkedDeviceChatNotice.MissingOlderChats(closed)
         else -> null
     }
+}
+
+/** MDK reports this device's active link from its approving device at most once per snapshot. */
+private fun DeviceLinkSnapshotFfi?.closedChatsFromApprover(): UInt? {
+    val report = this?.chatProgress?.firstOrNull { it.onNewDevice }
+    return report?.closed
 }
 
 /**
@@ -95,7 +102,8 @@ private fun AccountLinkedDeviceChatNotices(
     val awaiting = rememberAwaitingChatCount(links.linkedAwaitingCount[account])
     val store = remember { LinkedDeviceNotices.shared(appState.appContext) }
     val linked = snapshot?.newDevice is NewDeviceLinkStateFfi.Linked
-    val slot = rememberThisDeviceSlot(appState, account, enabled = linked && hasChats)
+    val canExplainMissingChats = linked && (hasChats || (snapshot.closedChatsFromApprover() ?: 0u) > 0u)
+    val slot = rememberThisDeviceSlot(appState, account, enabled = canExplainMissingChats)
     // Until this device's slot is read, the notice cannot know whether it was dismissed, so it waits.
     val dismissed = slot == null || store.postLinkNoticeDismissed(account, slot)
     val notice = linkedDeviceChatNotice(snapshot, hasChats, awaiting, dismissed)

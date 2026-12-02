@@ -51,6 +51,15 @@ class LinkedDevicePromptsTest {
         assertEquals(LinkedDeviceChatNotice.MissingOlderChats(3u), notice)
     }
 
+    /** An inventory with only closed chats still explains the empty list after linking. */
+    @Test
+    fun missingChatsNoticeShowsWhenEveryChatStayedBehind() {
+        val closed = LinkChatProgressFfi("this", true, 0u, 0u, closed = 3u)
+        val linked = snapshot(NewDeviceLinkStateFfi.Linked, closed)
+        val notice = linkedDeviceChatNotice(linked, hasChats = false, awaiting = false, postLinkDismissed = false)
+        assertEquals(LinkedDeviceChatNotice.MissingOlderChats(3u), notice)
+    }
+
     /** Another device's report says nothing about which chats stayed behind when this device was linked. */
     @Test
     fun missingChatsNoticeIgnoresOtherDevicesWhenOwnInventoryIsMissing() {
