@@ -54,12 +54,9 @@ class ChatListProfileReturnSnapCoverageTest {
         )
     }
 
-    /**
-     * Every list-origin open captures the pinned head and the first unpinned row, and the return
-     * effect compares both, so a send promoting a chat beneath unchanged pins still snaps (#3280).
-     */
+    /** Every list-origin open captures the pinned head and the first unpinned row (#3280). */
     @Test
-    fun listOpensCaptureAndReturnComparesThePinnedAwareHead() {
+    fun listOpensCaptureThePinnedAwareHead() {
         val chatsScreen = chatsScreenSource().motionOwnerSource()
 
         val headBody = chatsScreen.kotlinFunctionBody("chatListVisibleReturnHead")
@@ -94,13 +91,32 @@ class ChatListProfileReturnSnapCoverageTest {
             "both holders renew on a new visible-row instance, as lambdas capturing the unstable list did",
             openHolderKeys in chatsScreen && newChatFlowHolderKeys in chatsScreen,
         )
+    }
 
+    /** A send promoting a chat beneath unchanged pins still snaps the visible viewport (#3280). */
+    @Test
+    fun listReturnEffectComparesTheVisiblePinnedAwareHead() {
+        val screenFile = chatsScreenSource()
+        val screen = screenFile.readText()
+        val call =
+            screen.requiredSection(
+                start = "chatListState.conversationReturnHeadSnapEffect(",
+                end = "\n    )",
+            )
         assertTrue(
-            "the list must run the return effect on its visible viewport",
-            "chatListState.conversationReturnHeadSnapEffect(" in chatsScreen,
+            "the visible list must pass its return request, pinned-aware head and viewport state",
+            "conversationReturnHead = conversationReturnHead," in call &&
+                "activeReturnHead = activeReturnHead," in call &&
+                "ordinaryActiveList = ordinaryActiveList," in call &&
+                "programmaticViewportGeneration = programmaticViewportGenerationState," in call &&
+                "onConversationReturnHeadHandled = onConversationReturnHeadHandled," in call,
+        )
+        assertTrue(
+            "the current head must be derived from the same filtered visible rows as the capture",
+            "val activeReturnHead = chatListReturnHead(visibleItems).takeIf { ordinaryActiveList }" in screen,
         )
         val returnEffect =
-            chatsScreen.requiredSection(
+            File(screenFile.parentFile, "ChatListHeadSnap.kt").readText().requiredSection(
                 start = "LaunchedEffect(conversationReturnHead,",
                 end = "onConversationReturnHeadHandled()",
             )
@@ -108,10 +124,6 @@ class ChatListProfileReturnSnapCoverageTest {
             "the return effect must compare the captured head with the current pinned-aware head",
             "currentHead = activeReturnHead" in returnEffect &&
                 "headAtConversationOpen = headAtConversationOpen" in returnEffect,
-        )
-        assertTrue(
-            "the current head must be derived from the same filtered visible rows as the capture",
-            "val activeReturnHead = chatListReturnHead(visibleItems).takeIf { ordinaryActiveList }" in chatsScreen,
         )
         assertTrue(
             "a snap must reach the absolute top above the pinned block",

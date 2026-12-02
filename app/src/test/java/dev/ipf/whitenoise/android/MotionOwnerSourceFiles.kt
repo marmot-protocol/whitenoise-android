@@ -22,7 +22,6 @@ internal fun File.motionOwnerSource(): String {
                 listOf(
                     "ChatListActions.kt",
                     "ChatListDragSelection.kt",
-                    "ChatListHeadSnap.kt",
                     "ChatListNavigation.kt",
                     "ChatListUnreadFilter.kt",
                     "ChatListWindowPaging.kt",
