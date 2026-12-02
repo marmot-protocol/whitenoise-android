@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.devices.LINKED_CHATS_MISSING_WHY_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_CHAT_SYNC_INFO_TAG
 import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_LIST_TAG
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesChatSyncInfo
+import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesClosedChatsPage
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
 import dev.ipf.whitenoise.android.ui.devices.MissingOlderChatsBanner
@@ -159,13 +160,17 @@ class LinkedDevicePromptsScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/snapshots/account_devices_ready_amoled_rtl_large_font.png")
     }
 
-    /** The Devices sheet names the affected chats and shows each meaningfully different reason. */
+    /** Devices names and groups affected chats by the different actions people can take. */
     @Test
+    @Config(qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
     fun chatSyncInfoWithClosedChatsLight() {
         val updateCopy = "Linked devices can't join yet because someone in this chat uses an app that needs an update."
-        showSheet(Look(), closedChats = AFFECTED_CHATS.size, affectedChats = AFFECTED_CHATS)
+        showClosedChats(Look())
         compose.onNodeWithText("Chats not syncing").assertExists()
-        compose.onNodeWithText("4 chats on this device can’t add linked devices yet.").assertExists()
+        compose.onNodeWithText("Turning on automatically").assertExists()
+        compose.onNodeWithText("Waiting for members").assertExists()
+        compose.onNodeWithText("Device limit reached").assertExists()
+        compose.onNodeWithText("Can’t sync").assertExists()
         compose.onNodeWithText("Family").assertExists()
         compose.onNodeWithText(updateCopy).assertExists()
         compose.onNodeWithText("Weekend plans").assertExists()
@@ -175,17 +180,35 @@ class LinkedDevicePromptsScreenshotTest {
             .onNodeWithText("Linked devices can't join yet because an account has too many devices in this chat.")
             .assertExists()
         compose.onNodeWithText("Garden club").assertExists()
-        compose.onNodeWithText("Linked devices are off in this chat. A chat admin can allow them.").assertExists()
+        compose
+            .onNodeWithText("All members are ready. Linked devices will turn on automatically.", substring = true)
+            .assertExists()
+        compose.onNodeWithText("Allow linked devices").assertDoesNotExist()
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_closed_light.png")
     }
 
-    /** An eligible admin gets guidance to enable linked devices for the affected chat. */
+    /** The admin shortcut and conversation row target the eligible chat independently. */
     @Test
     fun chatSyncInfoGivesEligibleAdminsTheirOwnAction() {
         val ready = AFFECTED_CHATS.last().copy(activation = AccountDevicesActivationFfi.ELIGIBLE)
-        showSheet(Look(), closedChats = 1, affectedChats = listOf(ready))
-        val readyCopy = "Everyone updated. Allow linked devices so members can add their other devices."
-        compose.onNodeWithText(readyCopy).assertExists()
+        var opened: String? = null
+        var activated: String? = null
+        show(Look()) {
+            LinkedDevicesClosedChatsPage(
+                chats = listOf(ready),
+                title = CHAT_TITLES::get,
+                archived = { false },
+                onBack = {},
+                onOpen = { id -> { opened = id } },
+                onActivate = { activated = it },
+            )
+        }
+        compose.onNodeWithText("Garden club").performClick()
+        compose.onNodeWithText("Allow linked devices").performClick()
+        compose.runOnIdle {
+            assertEquals("garden", opened)
+            assertEquals("garden", activated)
+        }
     }
 
     /** Without closed chats the explanation asks why chats are missing, in dark theme. */
@@ -200,11 +223,7 @@ class LinkedDevicePromptsScreenshotTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1400dp-mdpi")
     fun chatSyncInfoAmoledRtlLargeFont() {
-        showSheet(
-            Look(dark = true, amoled = true, rtl = true),
-            closedChats = AFFECTED_CHATS.size,
-            affectedChats = AFFECTED_CHATS,
-        )
+        showClosedChats(Look(dark = true, amoled = true, rtl = true))
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_chat_sync_info_amoled_rtl_large_font.png")
     }
 
@@ -232,6 +251,20 @@ class LinkedDevicePromptsScreenshotTest {
     /** MDK's progress for a sibling being added to 7 of this device's 12 chats. */
     private fun addingProgress() = LinkChatProgressFfi("sibling", false, 12u, 5u)
 
+    /** Renders the sectioned page with an archived chat and no eligible admin. */
+    private fun showClosedChats(look: Look) {
+        show(look) {
+            LinkedDevicesClosedChatsPage(
+                chats = AFFECTED_CHATS,
+                title = CHAT_TITLES::get,
+                archived = { it == "garden" },
+                onBack = {},
+                onOpen = { null },
+                onActivate = {},
+            )
+        }
+    }
+
     /** Devices for an account with one other device and MDK's closed-chat count, with its explanation row. */
     @Composable
     private fun devices(onShowInfo: () -> Unit) {
@@ -253,7 +286,6 @@ class LinkedDevicePromptsScreenshotTest {
     private fun showSheet(
         look: Look,
         closedChats: Int,
-        affectedChats: List<ChatClosedToLinkedDevicesFfi> = emptyList(),
     ) {
         show(look) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -261,8 +293,6 @@ class LinkedDevicePromptsScreenshotTest {
                     LinkedDevicesChatSyncInfo(
                         closedChats = closedChats,
                         onDismiss = {},
-                        affectedChats = affectedChats,
-                        chatTitle = CHAT_TITLES::get,
                     )
                 }
             }

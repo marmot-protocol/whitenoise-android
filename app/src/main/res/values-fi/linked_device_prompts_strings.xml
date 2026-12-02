@@ -5,14 +5,14 @@
     <string name="linked_chat_sync_how">Miten keskustelut toimivat usealla laitteella</string>
     <string name="linked_chat_sync_update_title">Kaikki tarvitsevat päivitetyn sovelluksen</string>
     <string name="linked_chat_sync_update_detail">Vanhempiin keskusteluihin ei voi lisätä linkitettyjä laitteita, ennen kuin jokainen jäsen päivittää White Noisen versioon, joka tukee niitä.</string>
-    <string name="linked_chat_sync_admin_title">Keskustelun ylläpitäjä sallii sen</string>
-    <string name="linked_chat_sync_admin_detail">Kun kaikki ovat päivittäneet, keskustelun ylläpitäjät näkevät kehotteen sallia linkitetyt laitteet, jotta jäsenten linkitetyt laitteet voivat liittyä keskusteluun.</string>
-    <string name="linked_chat_sync_admin_needed">Linkitetyt laitteet eivät ole käytössä tässä keskustelussa. Keskustelun ylläpitäjä voi sallia ne.</string>
+    <string name="linked_chat_sync_admin_title">Linkitetyt laitteet otetaan käyttöön automaattisesti</string>
+    <string name="linked_chat_sync_admin_detail">Kun kaikki ovat valmiita, linkitetyt laitteet otetaan käyttöön automaattisesti. Ylläpitäjä voi ottaa ne käyttöön heti.</string>
+    <string name="linked_chat_sync_admin_needed">Linkitetyt laitteet otetaan käyttöön, kun tämä keskustelu on valmis.</string>
     <string name="linked_chat_sync_new_title">Uudet keskustelut sallivat linkitetyt laitteet</string>
     <string name="linked_chat_sync_new_detail">Kun Lisää kaikkiin keskusteluihini on päällä, linkitetyt laitteesi ovat alusta asti mukana uusissa keskusteluissa, jotka aloitat White Noisen päivittäneiden henkilöiden kanssa.</string>
     <string name="linked_chats_adding_keep_open">Pidä White Noise auki, kun keskustelusi synkronoituvat.</string>
     <string name="linked_chats_missing_title">Puuttuuko vanhempia keskusteluja?</string>
-    <string name="linked_chats_missing_detail">Vanhemmat keskustelut pysyvät toisella laitteellasi, kunnes kaikki päivittävät ja keskustelun ylläpitäjä sallii linkitetyt laitteet.</string>
+    <string name="linked_chats_missing_detail">Osa vanhemmista keskusteluista voi jäädä toiselle laitteellesi. Kun keskustelu on valmis, linkitetyt laitteet otetaan käyttöön automaattisesti. Myös ylläpitäjä voi ottaa ne käyttöön.</string>
     <string name="linked_chats_why">Miksi?</string>
     <string name="account_devices_ready_title">Valmis linkitetyille laitteille</string>
     <string name="account_devices_ready_direct">Olette molemmat päivittäneet. Salli linkitetyt laitteet, jotta tämä keskustelu synkronoituu laitteidesi välillä.</string>
@@ -30,4 +30,10 @@
         <item quantity="one">%1$d keskustelu jäi toiselle laitteellesi.</item>
         <item quantity="other">%1$d keskustelua jäi toiselle laitteellesi.</item>
     </plurals>
+    <string name="linked_chat_sync_automatic_title">Otetaan käyttöön automaattisesti</string>
+    <string name="linked_chat_sync_waiting_title">Odotetaan jäseniä</string>
+    <string name="linked_chat_sync_limit_title">Laiteraja saavutettu</string>
+    <string name="linked_chat_sync_blocked_title">Ei voi synkronoida</string>
+    <string name="linked_chat_sync_automatic_detail">Kaikki jäsenet ovat valmiita. Linkitetyt laitteet otetaan käyttöön automaattisesti.</string>
+    <string name="linked_chat_sync_no_closed_chats">Yksikään keskustelu ei odota synkronointia.</string>
 </resources>

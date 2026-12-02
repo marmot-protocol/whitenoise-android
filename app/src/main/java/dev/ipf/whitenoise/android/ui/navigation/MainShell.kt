@@ -295,8 +295,7 @@ internal fun MainShell(
     // conversation does not dispose the selection when ChatsScreen leaves
     // composition (issue #1897).
     var selectedChatListFolderId by remember { mutableStateOf<String?>(null) }
-    // Global chat-list search survives conversation navigation and rotation
-    // (issue #1941). Saveable codec only — no protocol or preference storage.
+    // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
         rememberMainShellGlobalSearchState(
             accountRef = appState.activeAccountRef,
@@ -1799,6 +1798,7 @@ internal fun MainShell(
                                     },
                                     globalSearchState = scopedGlobalSearchState,
                                     onGlobalSearchStateChange = globalSearch.update,
+                                    isSearchOpen = globalSearch.isOpen,
                                     searchViewport = globalSearch.viewport,
                                     searchRecents = globalSearch.recents,
                                     unreadOnlyFilter = unreadFilter.value,
@@ -1835,6 +1835,7 @@ internal fun MainShell(
                                     chatsActive = chatsActive,
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
+                                    onFlipToShowQr = { openSettingsAt(SettingsDetail.ShareConnect) },
                                     onOpenSettings = {
                                         firstRunHelpRoot = null
                                         pendingConversationOpen = null

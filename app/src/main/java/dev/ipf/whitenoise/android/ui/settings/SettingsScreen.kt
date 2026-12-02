@@ -405,7 +405,7 @@ private fun SettingsDetailRoute(
         SettingsDetail.Licenses ->
             OpenSourceLicensesScreen(onBack = onBack, onSelect = { onOpenItem(SettingsDetail.LicenseNotice, it.id) })
         SettingsDetail.LicenseNotice -> OpenSourceLicensesScreen(onBack = onBack, selectedId = arg)
-        SettingsDetail.LinkedDevices -> LinkedDevicesRoute(appState, onBack = onBack)
+        SettingsDetail.LinkedDevices -> LinkedDevicesRoute(appState, onBack = onBack, onOpenChat = onOpenSupportChat)
         SettingsDetail.Developer ->
             DeveloperScreen(
                 appState = appState,

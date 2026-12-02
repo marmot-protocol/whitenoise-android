@@ -470,7 +470,10 @@ internal class NotificationBootstrapTestFixture(
                     val accountRef = arguments?.get(0) as String
                     upsertedPushRegistrations += accountRef
                     upsertedPushTokens += arguments[2] as String
-                    onUpsertPushRegistration?.invoke(accountRef)
+                    // A failing hook resumes the call with its error, as the binding does, so callers see its type.
+                    runCatching { onUpsertPushRegistration?.invoke(accountRef) }
+                        .exceptionOrNull()
+                        ?.let { return@newProxyInstance failSuspendedNativeCall(arguments, it) }
                     PushRegistrationSyncResultFfi(
                         registration =
                             PushRegistrationFfi(

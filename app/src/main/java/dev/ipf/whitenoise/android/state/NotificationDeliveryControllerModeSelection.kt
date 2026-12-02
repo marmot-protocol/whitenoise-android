@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
+import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -112,6 +113,13 @@ private suspend fun NotificationDeliveryController.selectFcmTransport(
     val persistentStopAttempted = AtomicBoolean(false)
     return try {
         if (!withContext(pushWakeStorageDispatcher) { pushTokenStore.registrationAllowed() }) return false
+        // Queued registration clears and rollbacks from an earlier choice land first, so neither can undo this
+        // one, for example a clear that would delete the registration this choice is about to make. A pending
+        // sign-out disable stays queued and keeps fencing its account.
+        nativePushSyncMutex.withLock {
+            drainPendingPushClears()
+            drainPendingPushDisables(rollbacksOnly = true)
+        }
         val token = fetchFcmTokenForOwner(owner) ?: return false
         val registered = enableNativeDeliveryForAccounts(owner, config, token, previous)
         if (!registered) {
@@ -204,17 +212,21 @@ private suspend fun NotificationDeliveryController.configureNativeDeliveryForAcc
     previous: MutableMap<String, NotificationSettingsFfi>,
 ): Boolean {
     if (!ownsNotificationDeliveryMode(owner)) return false
-    val settings = withContext(Dispatchers.IO) { owner.runtime.marmot.notificationSettings(account) }
+    val settings =
+        withContext(Dispatchers.IO) {
+            accountWorkerCall(account) { owner.runtime.marmot.notificationSettings(account) }
+        }
     if (!ownsNotificationDeliveryMode(owner)) return false
     previous[account] = settings
     val desiredNative = settings.localNotificationsEnabled
-    if (desiredNative && account in pushTokenStore.pendingDisables()) return false
+    val blocked = account in pushTokenStore.pendingNativePushOff() || account in pushTokenStore.pendingClears()
+    if (desiredNative && blocked) return false
     val updated =
         if (settings.nativePushEnabled == desiredNative) {
             settings
         } else {
             withContext(Dispatchers.IO) {
-                owner.runtime.marmot.setNativePushEnabled(account, desiredNative)
+                accountWorkerCall(account) { owner.runtime.marmot.setNativePushEnabled(account, desiredNative) }
             }
         }
     if (!ownsNotificationDeliveryMode(owner) || updated.nativePushEnabled != desiredNative) return false
@@ -320,9 +332,8 @@ private suspend fun NotificationDeliveryController.disableNativePushForPersisten
             perAccountSyncedFingerprints.remove(account)
             val settings =
                 withContext(Dispatchers.IO) {
-                    modeOwner.runtime.marmot.setNativePushEnabled(account, false).also { updated ->
-                        if (!updated.nativePushEnabled) nativeDisableCommitted.set(true)
-                    }
+                    accountWorkerCall(account) { modeOwner.runtime.marmot.setNativePushEnabled(account, false) }
+                        .also { updated -> if (!updated.nativePushEnabled) nativeDisableCommitted.set(true) }
                 }
             if (!ownsNotificationDeliveryMode(modeOwner) || settings.nativePushEnabled) return@withLock false
             if (account == modeOwner.activeAccountRef) localNotificationSettings = settings

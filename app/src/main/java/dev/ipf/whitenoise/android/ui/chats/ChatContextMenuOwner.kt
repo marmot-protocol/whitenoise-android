@@ -1,8 +1,14 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 
 /** One account/runtime presentation owns unique openings, including the pointer that opened each menu. */
 internal class ChatContextMenuOwner {
@@ -52,6 +58,33 @@ internal class ChatContextMenuOwner {
         if (isCurrent(candidate)) {
             activeOpening = false
             pointerHeld = false
+        }
+    }
+
+    /** Dismisses the current opening when its row leaves the viewport after the pointer is released. */
+    @Suppress("FunctionNaming")
+    @Composable
+    @NonRestartableComposable
+    fun AnchorViewportEffect(
+        listState: LazyListState,
+        anchorState: MutableState<String?>,
+    ) {
+        LaunchedEffect(listState, anchorState.value, token, pointerHeld) {
+            val anchorId = anchorState.value ?: return@LaunchedEffect
+            val opening = token
+            // Lazy reuse can retain a composed anchor after it leaves the viewport.
+            snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.any { visible ->
+                    visible.key == anchorId &&
+                        visible.offset + visible.size > listState.layoutInfo.viewportStartOffset &&
+                        visible.offset < listState.layoutInfo.viewportEndOffset
+                }
+            }.collect { anchorVisible ->
+                if (!anchorVisible && !pointerHeld && isCurrent(opening)) {
+                    anchorState.value = null
+                    dismiss(opening)
+                }
+            }
         }
     }
 

@@ -2,6 +2,10 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.SwipeAction
@@ -87,6 +92,49 @@ class GestureSettingsScreenTest {
         assertEquals(false, enabled)
     }
 
+    @Test fun flipToShowQrSettingIsAnOptIn() {
+        var enabled = false
+        rule.setContent {
+            WhiteNoiseTheme {
+                GestureSettingsContent(
+                    SwipePreferenceState(),
+                    { _, _ -> },
+                    {},
+                    {},
+                    onFlipToShowQrChange = { enabled = it },
+                )
+            }
+        }
+        val toggleTag = "gestures.flip_to_show_qr"
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(toggleTag))
+        rule.onNodeWithTag(toggleTag).assertIsOff()
+        rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_flip_available.png")
+        rule.onNodeWithTag(toggleTag).performClick()
+        assertEquals(true, enabled)
+    }
+
+    @Test fun flipToShowQrSettingIsUnavailableWithoutAGravitySensor() {
+        var changes = 0
+        rule.setContent {
+            WhiteNoiseTheme {
+                GestureSettingsContent(
+                    SwipePreferenceState(flipToShowQr = true),
+                    { _, _ -> },
+                    {},
+                    {},
+                    flipToShowQrSupported = false,
+                    onFlipToShowQrChange = { changes++ },
+                )
+            }
+        }
+        val toggleTag = "gestures.flip_to_show_qr"
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(toggleTag))
+        rule.onNodeWithTag(toggleTag).assertIsNotEnabled().assertIsOff()
+        rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_flip_unavailable.png")
+        rule.onNodeWithTag(toggleTag).performTouchInput { click() }
+        assertEquals(0, changes)
+    }
+
     /** Mounts the stateless settings screen under controlled theme, direction, text scale and binding state. */
     private fun screen(
         name: String,
@@ -108,6 +156,9 @@ class GestureSettingsScreenTest {
         rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_$name.png")
         if (scale > 1f) {
             SwipeBinding.entries.forEach { rule.onNodeWithTag("gestures." + it.name).performScrollTo() }
+            val flipTag = "gestures.flip_to_show_qr"
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(flipTag))
+            rule.onNodeWithTag(flipTag).assertIsOff().assertIsDisplayed()
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("gestures.reset"))
         }
     }

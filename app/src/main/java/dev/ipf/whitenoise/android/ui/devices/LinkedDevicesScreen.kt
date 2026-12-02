@@ -70,8 +70,13 @@ internal fun LinkedDevicesContent(
             if (state.readFailed) linkedDevicesFailure(state.refreshing, actions.onRetry)
             item(key = "detail") { LinkedDevicesIntro(stringResource(R.string.linked_devices_detail)) }
             linkedDevicesRoster(state, showLoading, actions.onOpenDevice)
-            linkedDevicesChatCounts(health.counts)
-            onShowChatSyncInfo?.let { linkedDevicesChatSyncInfo(it) }
+            val closed = health.counts.closedToLinkedDevices
+            if (onShowChatSyncInfo != null && closed != null && closed > 0) {
+                linkedDevicesChatSyncInfo(closed, onShowChatSyncInfo)
+                linkedDevicesChatCounts(health.counts.copy(closedToLinkedDevices = null))
+            } else {
+                linkedDevicesChatCounts(health.counts)
+            }
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
             val canLink = linking.availability == DeviceLinkAvailability.Available

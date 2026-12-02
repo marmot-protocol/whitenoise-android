@@ -80,7 +80,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
@@ -131,7 +130,6 @@ import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.transcriptRosterError
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
-import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
 import dev.ipf.whitenoise.android.ui.chats.ChatListSearchFilterAction
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterControlsRow
@@ -177,7 +175,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
-import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.presentAttachmentSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
@@ -189,7 +186,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedRes
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
 import dev.ipf.whitenoise.android.ui.conversation.media.saveMessageMediaAttachments
-import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
@@ -461,21 +457,12 @@ internal fun ConversationScreen(
     val entryUnreadCount = entryUnreadSnapshot.count
     val entryFirstUnreadMessageId = entryUnreadSnapshot.firstUnreadMessageId
 
-    /** Forwards the notification read-through cursor once the entry unread projection is captured. */
-    @Composable
-    fun notificationReadThroughEffect() {
-        LaunchedEffect(
-            entryUnreadSessionIdentity,
-            notificationReadThroughMessageId,
-            entryUnreadSnapshot.projectionCaptured,
-        ) {
-            val messageId = notificationReadThroughMessageId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-            if (entryUnreadSnapshot.projectionCaptured) {
-                onNotificationUnreadBoundaryCaptured(messageId)
-            }
-        }
-    }
-    notificationReadThroughEffect()
+    ConversationNotificationReadThroughEffect(
+        entrySessionIdentity = entryUnreadSessionIdentity,
+        readThroughMessageId = notificationReadThroughMessageId,
+        projectionCaptured = entryUnreadSnapshot.projectionCaptured,
+        onUnreadBoundaryCaptured = onNotificationUnreadBoundaryCaptured,
+    )
     val collapseLongMessages = appState.collapseLongMessagesInGroup(chat.group.groupIdHex)
     // Keyed on the controller as well as chat.id so the same shared group under
     // another account cannot inherit this account's details route.
@@ -1661,76 +1648,8 @@ internal fun ConversationScreen(
     val voiceReview = voiceCapture.review
     val voiceRecordingController = voiceCapture.recorder
 
-    /** Shows the voice-review recovery notice and chains voice playback to the next voice message. */
-    @Composable
-    @Suppress("LongMethod")
-    fun voicePlaybackHosts() {
-        ConversationVoiceRecoveryNotice(voiceCapture)
-
-        // Continue to the next visible message only if it contains a voice note.
-        // Unrelated messages and the end of the timeline stop playback.
-        DisposableEffect(controller, chat.id) {
-            val ownerKey = controller.group.groupIdHex
-            val unregister =
-                dev.ipf.whitenoise.android.audio.VoicePlaybackController.registerCompletionCallback(
-                    ownerKey,
-                ) { completedKey ->
-                    val completedMsgId = completedKey.substringBefore('#')
-                    val completedIdx = controller.timeline.indexOfFirst { it.record.messageIdHex == completedMsgId }
-                    if (completedIdx >= 0) {
-                        // Skip hidden chat rows and group system events before checking the next voice note.
-                        var nextIdx = completedIdx + 1
-                        while (nextIdx < controller.timeline.size &&
-                            (
-                                !conversationTimelineRowVisible(controller.timeline[nextIdx]) ||
-                                    MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)
-                            )
-                        ) {
-                            nextIdx++
-                        }
-                        val nextMsg = controller.timeline.getOrNull(nextIdx)
-                        val audioEntry =
-                            nextMsg?.let(controller::attachmentsFor)?.firstOrNull { (_, r) ->
-                                r.mediaType.startsWith("audio/", ignoreCase = true)
-                            }
-                        if (nextMsg != null && audioEntry != null) {
-                            val idx = audioEntry.index
-                            val ref = audioEntry.value
-                            scope.launch {
-                                val mine = controller.isMessageMine(nextMsg.record)
-                                val file =
-                                    runCatching {
-                                        materializeVoiceAttachment(
-                                            context = context,
-                                            controller = controller,
-                                            messageIdHex = nextMsg.record.messageIdHex,
-                                            attachmentIndex = idx,
-                                            reference = ref,
-                                            mine = mine,
-                                        )
-                                    }.getOrNull() ?: return@launch
-                                dev.ipf.whitenoise.android.audio.VoicePlaybackController
-                                    .play(
-                                        voicePlaybackKey(nextMsg.record.messageIdHex, idx, ref.sourceEpoch),
-                                        file,
-                                        ownerKey = ownerKey,
-                                        source =
-                                            controller.voicePlaybackSource(
-                                                appState,
-                                                nextMsg.record.messageIdHex,
-                                                groupTitleCopy,
-                                            ) ?: return@launch,
-                                    )
-                            }
-                        }
-                    }
-                }
-            onDispose {
-                unregister()
-            }
-        }
-    }
-    voicePlaybackHosts()
+    ConversationVoiceRecoveryNotice(voiceCapture)
+    ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)
 
     // The document picker admits any MIME to the same send shelf as image picks.
     val documentPickerLauncher =

@@ -3,8 +3,8 @@ package dev.ipf.whitenoise.android.ui.chats
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.NonRestartableComposable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,13 +19,16 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Owns the captured chat-list batch and keeps its recovery independent of the visible selection. */
+/**
+ * Revalidates chat-list selection as the visible rows change and captures it for batch actions.
+ * Batch recovery remains available after the selection changes.
+ */
 internal class ChatListStateBatch(
     private val controller: ChatsController,
     private val batchScope: AtomicBoolean,
     private val pinFollow: ChatPinFollowOwner,
-    private val selectedChatIds: Set<String>,
-    private val completeSelection: State<ChatListCompleteSelection?>,
+    private val selectedChatIds: MutableSet<String>,
+    private val completeSelection: MutableState<ChatListCompleteSelection?>,
 ) {
     private var pendingStateBatch by mutableStateOf<PendingChatListBatch?>(null)
     private var directBatchResult by mutableStateOf<ChatListBatchResult?>(null)
@@ -94,6 +97,36 @@ internal class ChatListStateBatch(
                 LaunchedEffect(request, directBatchAttempt) {
                     runDirectBatch(request, appState, resources)
                 }
+            }
+        }
+    }
+
+    /** Reconciles selected IDs with loaded rows or the complete native view, depending on how they were selected. */
+    @Suppress("FunctionNaming")
+    @Composable
+    @NonRestartableComposable
+    fun SelectionRevalidationEffect(
+        visibleChatIds: Set<String>,
+        selectionMode: Boolean,
+    ) {
+        LaunchedEffect(visibleChatIds, selectionMode, completeSelection.value) {
+            if (!selectionMode) return@LaunchedEffect
+            if (selectedChatIds.isEmpty()) completeSelection.value = null
+            val complete = completeSelection.value
+            if (complete == null) {
+                selectedChatIds.retainAll(reconcileChatListSelection(selectedChatIds, visibleChatIds))
+                return@LaunchedEffect
+            }
+            if (!complete.resolved) return@LaunchedEffect
+            // Unloaded IDs stay selected; only MDK can say a chat has left the complete view.
+            val owner = controller.captureChatListActionOwner { batchScope.get() } ?: return@LaunchedEffect
+            val sent = selectedChatIds.toSet()
+            val kept =
+                runCatchingCancellable {
+                    controller.revalidateCompleteChatListIds(complete.scope, sent.toList(), owner)
+                }.getOrNull() ?: return@LaunchedEffect
+            if (completeSelection.value === complete) {
+                selectedChatIds.removeAll(sent - retainRevalidatedChatListIds(sent, kept))
             }
         }
     }

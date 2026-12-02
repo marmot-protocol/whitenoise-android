@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundServ
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
+import dev.ipf.whitenoise.android.notifications.pendingRestores
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -322,10 +323,11 @@ class FcmAutoInitIncompleteChangeTest {
 
     /**
      * A Push selection cancelled once the registration commits, whose rollback then fails to turn native push
-     * back off, leaves the account on Push with a durable registration sync pending. That sync turns auto-init on.
+     * back off, queues that rollback. The next sync turns the account off instead of registering it, and
+     * auto-init never turns on.
      */
     @Test
-    fun cancelledPushSelectionWithFailedRollbackRecordsPendingSync() =
+    fun cancelledPushSelectionWithFailedRollbackQueuesTheRollback() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
             val selection = AtomicReference<Job?>()
@@ -362,15 +364,17 @@ class FcmAutoInitIncompleteChangeTest {
 
                 assertTrue("the selection must have been cancelled", job.isCancelled)
                 assertTrue(ACCOUNT_A in fixture.upsertedPushRegistrations)
-                assertTrue("a failed rollback leaves Push", fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
+                val nativeAfterRollback = fixture.notificationSettings(ACCOUNT_A).nativePushEnabled
+                assertTrue("a failed rollback leaves Push for now", nativeAfterRollback)
                 assertFalse("a cancelled selection never turns auto-init on", true in platform.autoInitWrites)
-                assertTrue("the next sync must settle the account", store.nativePushRegistrationSyncPending())
+                assertTrue("the failed rollback is queued", ACCOUNT_A in store.pendingRestores())
                 cancelOnRegistration.set(false)
 
-                assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
+                fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
 
-                assertEquals(true, platform.autoInitWrites.lastOrNull())
-                assertFalse("the sync must acknowledge the marker", store.nativePushRegistrationSyncPending())
+                assertFalse("the sync lands the rollback", fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
+                assertTrue("the queued rollback is done", store.pendingRestores().isEmpty())
+                assertFalse("auto-init stays off", true in platform.autoInitWrites)
             } finally {
                 cancelOnRegistration.set(false)
                 fixture.close()

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -160,9 +161,15 @@ class ChatsScreenSelectionActionsCoverageTest {
                 "completeScope = completeSelection.value?.takeIf { it.resolved }?.scope," in batch,
         )
         assertTrue(
-            "window movement prunes only chats native revalidation drops",
-            "controller.revalidateCompleteChatListIds(complete.scope, sent.toList(), owner)" in source &&
-                "retainRevalidatedChatListIds(sent, kept)" in source,
+            "the screen revalidates the selection when the visible rows change",
+            "stateBatch.SelectionRevalidationEffect(visibleChatIds, selectionMode)" in source,
+        )
+        val revalidation = batch.functionBody("SelectionRevalidationEffect")
+        assertTrue(
+            "window movement prunes only chats native revalidation drops for the same selection",
+            "controller.revalidateCompleteChatListIds(complete.scope, sent.toList(), owner)" in revalidation &&
+                "if (completeSelection.value === complete)" in revalidation &&
+                "retainRevalidatedChatListIds(sent, kept)" in revalidation,
         )
         assertTrue(
             "changing scope cancels the complete claim",
@@ -302,7 +309,7 @@ class ChatsScreenSelectionActionsCoverageTest {
         val handoff =
             source.requiredSection(
                 start = "// Folder editor handoff:",
-                end = "\n\n    // Consent belongs to the unobstructed Chats list",
+                end = "\n\n    fun otherSheetOpen(): Boolean",
             )
 
         assertTrue("folder editor handoff must exist", handoffStart >= 0)

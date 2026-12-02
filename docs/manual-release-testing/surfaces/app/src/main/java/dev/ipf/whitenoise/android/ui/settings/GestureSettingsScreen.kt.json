@@ -220,6 +220,38 @@
         "test_ids": [
           "SET-054"
         ]
+      },
+      {
+        "surface": "R.string.flip_to_show_qr_setting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/GestureSettingsScreen.kt",
+        "anchor": "R.string.flip_to_show_qr_setting",
+        "test_ids": [
+          "CHL-044"
+        ]
+      },
+      {
+        "surface": "R.string.flip_to_show_qr_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/GestureSettingsScreen.kt",
+        "anchor": "R.string.flip_to_show_qr_detail",
+        "test_ids": [
+          "CHL-044"
+        ]
+      },
+      {
+        "surface": "R.string.flip_to_show_qr_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/GestureSettingsScreen.kt",
+        "anchor": "R.string.flip_to_show_qr_unavailable",
+        "test_ids": [
+          "CHL-044"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_gestures_flip_to_show_qr",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/GestureSettingsScreen.kt",
+        "anchor": "R.string.explanation_gestures_flip_to_show_qr",
+        "test_ids": [
+          "CHL-044"
+        ]
       }
     ]
   },

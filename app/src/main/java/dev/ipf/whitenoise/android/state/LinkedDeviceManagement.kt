@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
+import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CancellationException
@@ -191,12 +192,15 @@ internal class LinkedDeviceManagementController(
         }
     }
 
-    /** Re-reads when MDK reports this account's roster or overdue flag changed; the counts have no own event. */
+    /** Re-reads for this account's roster, overdue flag or group epoch changes that can change the closed chats. */
     suspend fun onEvent(event: MarmotEventFfi) {
         val mine =
             when (event) {
                 is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
                 is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
+                is MarmotEventFfi.GroupEvent -> {
+                    event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
+                }
                 else -> false
             }
         if (mine) refresh()

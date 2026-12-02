@@ -52,6 +52,7 @@ private val ConversationSearchReturnSaver =
 
 internal data class MainShellGlobalSearchStateHolder(
     val scopedState: GlobalSearchState,
+    val isOpen: () -> Boolean,
     val update: ((GlobalSearchState) -> GlobalSearchState) -> Unit,
     val viewport: GlobalSearchViewport,
     val conversationReturn: ConversationSearchReturn?,
@@ -64,6 +65,7 @@ internal data class MainShellGlobalSearchStateHolder(
  * Saveable global chat-list search owned by [MainShell]. Survives conversation
  * navigation and activity recreation; account/runtime scope changes reconcile
  * account-owned chat/sender filters via [GlobalSearchTransitions.reconcileAccountScope].
+ * The saveable codec keeps this state out of protocol and preference storage.
  */
 @Composable
 internal fun rememberMainShellGlobalSearchState(
@@ -99,6 +101,7 @@ internal fun rememberMainShellGlobalSearchState(
     }
     return MainShellGlobalSearchStateHolder(
         scopedState = scopedGlobalSearchState,
+        isOpen = { globalSearchState.isOpen },
         viewport = viewport,
         recents = recents,
         conversationReturn = ownedReturn,

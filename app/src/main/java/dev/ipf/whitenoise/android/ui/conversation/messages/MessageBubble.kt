@@ -691,12 +691,7 @@ internal fun MessageBubble(
     val bubbleColumnAlignsByBottom = reactionHostPresent && (reserveSenderAvatarSlot || !selectionMode)
     val messageShareScope = rememberCoroutineScope()
     val ttsLinkTapCoordinator =
-        remember(record.messageIdHex, messageShareScope, appState, controller.group.groupIdHex) {
-            messageBubbleTtsLinkTapCoordinator(messageShareScope, appState, controller)
-        }
-    DisposableEffect(ttsLinkTapCoordinator) {
-        onDispose { ttsLinkTapCoordinator.cancelPendingActivation() }
-    }
+        rememberMessageBubbleTtsLinkTapCoordinator(record.messageIdHex, messageShareScope, appState, controller)
     val deferMarkdownLinkActivation =
         remember(ttsLinkTapCoordinator) {
             { action: () -> Unit -> ttsLinkTapCoordinator.activate(action) }
@@ -715,45 +710,12 @@ internal fun MessageBubble(
             }
         }
     }
-    // A deleted message is inert: tear down every live-message surface if the
-    // message is deleted out from under it (optimistic or remote delete).
-    if (deleted) {
-        LaunchedEffect(Unit) {
-            surfaces.messageShareJob?.cancel()
-            surfaces.messageShareJob = null
-            onActionMenuOpenChange(false)
-            onTextSelectionModeChange(false)
-            surfaces.emojiPickerOpen = false
-            surfaces.infoSheetOpen = false
-            surfaces.forwardSheetOpen = false
-            surfaces.editHistoryOpen = false
-            surfaces.reactionSheetOpen = false
-            surfaces.customizeReactionsOpen = false
-            surfaces.configureReactionSlot = null
-            surfaces.deleteDialogOpen = false
-            surfaces.messageShareInFlight = false
-        }
-    }
+    TearDownDeletedMessageSurfaces(deleted, surfaces, onActionMenuOpenChange, onTextSelectionModeChange)
     if (isPollRecord && actionsReadOnly) {
-        LaunchedEffect(Unit) {
-            if (isActionMenuOpen) onActionMenuOpenChange(false)
-            surfaces.emojiPickerOpen = false
-            surfaces.reactionSheetOpen = false
-            if (controller.replyingTo?.messageIdHex == record.messageIdHex) controller.replyingTo = null
-        }
+        CloseReadOnlyPollSurfaces(isActionMenuOpen, onActionMenuOpenChange, surfaces, controller, record.messageIdHex)
     }
-    LaunchedEffect(deleteCapability.canDeleteAtAll) {
-        if (!deleteCapability.canDeleteAtAll) surfaces.deleteDialogOpen = false
-    }
-    if (selectionMode) {
-        LaunchedEffect(Unit) {
-            onActionMenuOpenChange(false)
-            onTextSelectionModeChange(false)
-            surfaces.forwardSheetOpen = false
-            surfaces.infoSheetOpen = false
-            surfaces.deleteDialogOpen = false
-        }
-    }
+    CloseDeleteDialogOnCapabilityLoss(deleteCapability.canDeleteAtAll, surfaces)
+    CloseMessageSurfacesInSelectionMode(selectionMode, surfaces, onActionMenuOpenChange, onTextSelectionModeChange)
 
     val messageActions =
         rememberMessageBubbleActions(

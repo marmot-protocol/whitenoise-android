@@ -2,6 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.clearPendingRestore
+import dev.ipf.whitenoise.android.notifications.pendingNativePushOff
+import dev.ipf.whitenoise.android.notifications.pendingRestores
+import dev.ipf.whitenoise.android.notifications.recordPendingRestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -21,26 +25,38 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal suspend fun NotificationDeliveryController.drainPendingPushClears() {
     for (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingClears() }) {
         val cleared =
-            runCatchingCancellable { host.marmotIo { clearPushRegistration(account) } }
+            runCatchingCancellable { accountWorkerCall(account) { host.marmotIo { clearPushRegistration(account) } } }
                 .onSuccess { outcome ->
                     logPushRegistrationShareOutcome("pending clear", account, outcome)
                 }.onFailure {
                     appStateDebug { "pending clearPushRegistration retry failed: ${it.readableMessage()}" }
                 }.isSuccess
         if (cleared) {
+            // The clear removed whatever this account had registered, so the next sync must register it again.
+            perAccountSyncedFingerprints.remove(account)
             withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPending(account) }
             appStateDebug { "pending clearPushRegistration drained account=${account.take(8)}" }
         }
     }
 }
 
-/** Retries sign-out push-disables that failed. On success the account leaves the pending set. */
-internal suspend fun NotificationDeliveryController.drainPendingPushDisables() {
+/**
+ * Retries failed sign-out disables and rollbacks to native push off. On success the account leaves both pending
+ * sets. With [rollbacksOnly] it retries only queued rollbacks and drops only that marker, so a queued sign-out
+ * disable keeps fencing its account from registration.
+ */
+internal suspend fun NotificationDeliveryController.drainPendingPushDisables(rollbacksOnly: Boolean = false) {
     val runtime = marmotRuntime ?: return
-    for (account in withContext(pushWakeStorageDispatcher) { pushTokenStore.pendingDisables() }) {
+    val accounts =
+        withContext(pushWakeStorageDispatcher) {
+            if (rollbacksOnly) pushTokenStore.pendingRestores() else pushTokenStore.pendingNativePushOff()
+        }
+    for (account in accounts) {
         val settings =
             runCatchingCancellable {
-                withContext(marmotIoDispatcher) { runtime.marmot.setNativePushEnabled(account, false) }
+                withContext(marmotIoDispatcher) {
+                    accountWorkerCall(account) { runtime.marmot.setNativePushEnabled(account, false) }
+                }
             }.onFailure {
                 appStateDebug { "pending setNativePushEnabled(false) retry failed: ${it.readableMessage()}" }
             }.getOrNull()
@@ -48,7 +64,10 @@ internal suspend fun NotificationDeliveryController.drainPendingPushDisables() {
         if (settings?.nativePushEnabled == false) {
             perAccountSyncedFingerprints.remove(account)
             if (account == activeAccountRef) localNotificationSettings = settings
-            withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingDisable(account) }
+            withContext(pushWakeStorageDispatcher) {
+                if (!rollbacksOnly) pushTokenStore.clearPendingDisable(account)
+                pushTokenStore.clearPendingRestore(account)
+            }
             appStateDebug { "pending native-push disable drained account=${account.take(8)}" }
         }
     }
@@ -60,7 +79,10 @@ internal suspend fun NotificationDeliveryController.drainPendingPushDisables() {
  * fails keeps the account signed in but off Push, so auto-init must not wait for the sign-out to finish.
  */
 internal suspend fun NotificationDeliveryController.settleFcmAutoInitAfterSignOutNativeDisable(account: String) {
-    withContext(pushWakeStorageDispatcher) { runCatching { pushTokenStore.clearPendingDisable(account) } }
+    withContext(pushWakeStorageDispatcher) {
+        runCatching { pushTokenStore.clearPendingDisable(account) }
+        runCatching { pushTokenStore.clearPendingRestore(account) }
+    }
     val demand = disableFcmAutoInitWithoutLoadedNativeDemand()
     if (demand == NativePushDemand.Unknown || demand == null) recordPendingRegistrationSync()
 }
@@ -162,13 +184,24 @@ private suspend fun NotificationDeliveryController.setNativePushEnabledLocked(
     runCatching {
         val settings =
             nativePushSyncMutex.withLock {
+                val queuedRollback =
+                    enabled && withContext(pushWakeStorageDispatcher) { account in pushTokenStore.pendingRestores() }
                 if (
                     enabled &&
-                    !withContext(pushWakeStorageDispatcher) { pushTokenStore.clearPendingDisable(account) }
+                    !withContext(pushWakeStorageDispatcher) {
+                        // An explicit enable supersedes a queued sign-out disable or rollback.
+                        pushTokenStore.clearPendingDisable(account) && pushTokenStore.clearPendingRestore(account)
+                    }
                 ) {
                     return@runCatching false
                 }
-                host.marmotIo { setNativePushEnabled(account, enabled) }
+                runCatchingCancellable { host.marmotIo { setNativePushEnabled(account, enabled) } }
+                    .onFailure {
+                        // A failed enable leaves native push as the rollback found it, so the rollback stays owed.
+                        if (queuedRollback) {
+                            withContext(pushWakeStorageDispatcher) { pushTokenStore.recordPendingRestore(account) }
+                        }
+                    }.getOrThrow()
             }
         localNotificationSettings = settings
         if (settings.nativePushEnabled != enabled) return@runCatching false

@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -168,6 +167,7 @@ internal fun ChatsScreen(
     // Shell-owned global search state survives conversation navigation (#1941).
     globalSearchState: GlobalSearchState = GlobalSearchState(),
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit = {},
+    isSearchOpen: () -> Boolean = { globalSearchState.isOpen },
     searchViewport: GlobalSearchViewport? = null,
     searchRecents: GlobalSearchRecents? = null,
     // Shell-owned so the filter survives conversation navigation (issue #1897).
@@ -191,6 +191,7 @@ internal fun ChatsScreen(
     onWelcome: ((WelcomeAction) -> Unit)? = null,
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
+    onFlipToShowQr: (() -> Unit)? = null, // #4413: opt-in forward flip opens the active profile QR.
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
@@ -202,8 +203,9 @@ internal fun ChatsScreen(
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val newChatFlowOriginHeadState =
         rememberNewChatFlowOriginHead(appState.activeAccountRef, appState.runtimeGeneration)
-    var actionSheetChatId by
+    val actionSheetChatIdState =
         remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
+    var actionSheetChatId by actionSheetChatIdState
     val actionMenuOwner =
         remember(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId) { ChatContextMenuOwner() }
     DisposableEffect(actionMenuOwner) {
@@ -229,9 +231,7 @@ internal fun ChatsScreen(
         mutableStateOf<PendingChatDeparture?>(null)
     }
     val leavingAndDeleting =
-        remember(appState.activeAccountRef, appState.runtimeGeneration) {
-            mutableStateSetOf<String>()
-        }
+        remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateSetOf<String>() }
     var pendingAbandonment by remember(appState.activeAccountRef, appState.runtimeGeneration) {
         mutableStateOf<PendingChatAbandonment?>(null)
     }
@@ -296,9 +296,7 @@ internal fun ChatsScreen(
     // folders as rosters, unread state, and mute state change.
     val resolveFolderChatIds = searchFolderContext.resolveChatIds
     val selectedFolderChatIds =
-        remember(selectedFolder, resolveFolderChatIds) {
-            selectedFolder?.let { resolveFolderChatIds(it.id) }
-        }
+        remember(selectedFolder, resolveFolderChatIds) { selectedFolder?.let { resolveFolderChatIds(it.id) } }
     // An archived-only folder is a view switch as well as a filter: it swaps
     // the source list to archived chats (replacing the old Archived chip).
     val advancedFolder = selectedFolderRule?.smartFilter != null
@@ -488,21 +486,13 @@ internal fun ChatsScreen(
                 ),
             enabled = globalSearchState.isOpen,
         )
-    // Existing bounded native roster loading owns membership; opening search adds no cache.
-    LaunchedEffect(controller, globalSearchState.isOpen, scopedSourceList) {
-        if (!globalSearchState.isOpen) return@LaunchedEffect
-        controller.requestMemberSnapshots(scopedSourceList.map { it.group.groupIdHex })
-    }
-    LaunchedEffect(globalSearchState.isOpen, globalSearchFilterOptions) {
-        if (!globalSearchState.isOpen) return@LaunchedEffect
-        onGlobalSearchStateChange {
-            GlobalSearchTransitions.reconcileLabels(
-                it,
-                globalSearchFilterOptions.chats.associate { choice -> choice.id to choice.title },
-                globalSearchFilterOptions.senders.associate { choice -> choice.id to choice.title },
-            )
-        }
-    }
+    GlobalSearchOptionEffects(
+        controller = controller,
+        isOpen = globalSearchState.isOpen,
+        scopedSourceList = scopedSourceList,
+        options = globalSearchFilterOptions,
+        onGlobalSearchStateChange = onGlobalSearchStateChange,
+    )
     // Message results (#1944): any text query, or a sender / date / content filter, lists every matching
     // message from MDK's account-wide search, page by page. Chat-name and metadata matches stay above them
     // as chat rows. Attachment-only content filters switch to the Files & media library instead, and a
@@ -659,23 +649,7 @@ internal fun ChatsScreen(
     val folderArrival =
         rememberChatFolderArrival(appState.activeAccountRef to appState.runtimeGeneration, selectedFolderId)
     val userGestureGeneration = rememberChatListUserGestureGeneration(chatListState)
-    LaunchedEffect(chatListState, actionSheetChatId, actionMenuOwner.token, actionMenuOwner.pointerHeld) {
-        val anchorId = actionSheetChatId ?: return@LaunchedEffect
-        val opening = actionMenuOwner.token
-        // Lazy reuse can retain a composed anchor after it leaves the viewport.
-        snapshotFlow {
-            chatListState.layoutInfo.visibleItemsInfo.any { visible ->
-                visible.key == anchorId &&
-                    visible.offset + visible.size > chatListState.layoutInfo.viewportStartOffset &&
-                    visible.offset < chatListState.layoutInfo.viewportEndOffset
-            }
-        }.collect { anchorVisible ->
-            if (!anchorVisible && !actionMenuOwner.pointerHeld && actionMenuOwner.isCurrent(opening)) {
-                actionSheetChatId = null
-                actionMenuOwner.dismiss(opening)
-            }
-        }
-    }
+    actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
     var programmaticViewportGeneration by programmaticViewportGenerationState
     val viewportGeneration = userGestureGeneration + programmaticViewportGeneration
@@ -852,26 +826,7 @@ internal fun ChatsScreen(
         showNewChatFlow = true
     }
 
-    LaunchedEffect(visibleChatIds, selectionMode, completeSelection) {
-        if (!selectionMode) return@LaunchedEffect
-        if (selectedChatIds.isEmpty()) completeSelection = null
-        val complete = completeSelection
-        if (complete == null) {
-            selectedChatIds.retainAll(reconcileChatListSelection(selectedChatIds, visibleChatIds))
-            return@LaunchedEffect
-        }
-        if (!complete.resolved) return@LaunchedEffect
-        // Unloaded IDs stay selected; only MDK can say a chat has left the complete view.
-        val owner = controller.captureChatListActionOwner { batchScope.get() } ?: return@LaunchedEffect
-        val sent = selectedChatIds.toSet()
-        val kept =
-            runCatchingCancellable {
-                controller.revalidateCompleteChatListIds(complete.scope, sent.toList(), owner)
-            }.getOrNull() ?: return@LaunchedEffect
-        if (completeSelection === complete) {
-            selectedChatIds.removeAll(sent - retainRevalidatedChatListIds(sent, kept))
-        }
-    }
+    stateBatch.SelectionRevalidationEffect(visibleChatIds, selectionMode)
     LaunchedEffect(visibleChatIds, actionSheetChatId) {
         if (actionSheetChatId != null && actionSheetChatId !in visibleChatIds) actionSheetChatId = null
     }
@@ -1275,17 +1230,19 @@ internal fun ChatsScreen(
         return
     }
 
-    // Consent belongs to the unobstructed Chats list, after all account setup.
     fun otherSheetOpen(): Boolean =
         actionSheetChatId != null ||
             folderHandoff.pickerChatIds != null ||
             pendingBulkDelete != null ||
             pendingLeaveAndDelete != null ||
             accountSheets.isOpen
-    if (!showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen) {
-        diagnosticsPrompt()
-    }
 
+    fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
+    if (listUnobstructed()) diagnosticsPrompt() // Consent belongs to the unobstructed list after account setup.
+    FlipToShowQrEffect(appState, onFlipToShowQr) {
+        val noListAction = !folderManagerOpen && !folderHandoff.editorOpen && selectedChatIds.isEmpty()
+        noListAction && listUnobstructed() && pendingAbandonment == null && !isSearchOpen() && chatsActive()
+    }
     val returnedSearchSelection = rememberReturnedSearchSelection(searchViewport?.selection)
     globalSearchReturnFocusExpiryEffect(
         owner = searchViewport?.selection,
@@ -1986,7 +1943,7 @@ internal fun ChatsScreen(
                     }
                 },
                 notice = {
-                    ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList.isNotEmpty())
+                    ChatListPersistentNotices(appState, historyNotices, showChatListNotices, sourceList, chatNavigation)
                     ChatListReminders(appState, controller, showChatListNotices, onSavePrivateKey)
                 },
             ) {
