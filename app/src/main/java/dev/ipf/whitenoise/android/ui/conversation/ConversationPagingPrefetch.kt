@@ -1,12 +1,69 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
+import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
+import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.markPagingEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
+
+/**
+ * Extends history before the reader reaches the oldest rows. The reversed list appends older
+ * pages at the high-index end, where layout preserves the visible rows in the same measure pass.
+ * The initial anchor is read inside the demand snapshot so it can wake a stationary viewport.
+ */
+internal suspend fun collectOlderPagingRequests(
+    listState: LazyListState,
+    controller: ConversationController,
+    initialTimelineAnchored: State<Boolean>,
+) {
+    olderPagingRequests {
+        // The reversed list emits the older-loading row, the top error row and the top spacer
+        // after the messages, so they hold the highest indexes — exactly the oldest end, and
+        // exactly what is on screen when a page is due. Taking the last visible item would pick
+        // one of those, resolve no anchor, and page unanchored: the bug this is meant to fix.
+        val oldestVisible =
+            listState.layoutInfo.visibleItemsInfo.lastOrNull { conversationAnchorMessageId(it.key) != null }
+        // Observe the complete demand, including history flags and the initial anchor. A live
+        // recovery may enable paging without changing visible keys or list geometry.
+        val liveRenderedSize = controller.timeline.count(::conversationTimelineRowVisible)
+        val oldestMessageListIndex =
+            conversationTimelineListIndex(
+                timelineIndex = 0,
+                timelineSize = liveRenderedSize,
+                trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize),
+            )
+        ConversationOlderPagingDemand(
+            anchorMessageId = conversationAnchorMessageId(oldestVisible?.key),
+            oldestLoadedMessageId = controller.timeline.firstOrNull { !MessageProjector.isEdit(it.record) }?.id,
+            prefetch =
+                liveRenderedSize > 0 &&
+                    shouldPrefetchOlder(
+                        anchored = initialTimelineAnchored.value,
+                        hasMoreBefore = controller.hasMoreBefore,
+                        pageInFlight = controller.isLoadingPage,
+                        olderPageBlocked =
+                            controller.olderPageBlocked || controller.automaticOlderPagingBlocked,
+                        oldestVisibleIndex = oldestVisible?.index ?: -1,
+                        oldestMessageListIndex = oldestMessageListIndex,
+                    ),
+            recoveryGeneration = controller.olderPagingRecoveryGeneration,
+        )
+    }.collect { demand ->
+        val edgeMessageId = controller.timeline.firstOrNull(::conversationTimelineRowVisible)?.id
+        // MDK places a replacement relative to the window's anchor, so tell it which row the
+        // reader is actually on before paging. Without this an upward page is placed against
+        // whatever the read pointer last reported, which only ever moves towards newer
+        // messages — the reason scrolling up could move the reading position.
+        controller.loadOlder(demand.anchorMessageId, ConversationPagingOrigin.AUTOMATIC)
+        recordOlderPageLanding(controller, listState, edgeMessageId)
+    }
+}
 
 /** One edge request, including recovery that may have happened while the prior request suspended. */
 internal data class ConversationOlderPagingDemand(
