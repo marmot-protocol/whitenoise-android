@@ -75,6 +75,15 @@
         "test_ids": [
           "GRP-044"
         ]
+      },
+      {
+        "surface": "Readiness restricted to the active conversation account and runtime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerAccountDevices.kt",
+        "anchor": "fun ConversationController.ownsAccountDevicesRead()",
+        "test_ids": [
+          "GRP-044",
+          "CON-066"
+        ]
       }
     ]
   },

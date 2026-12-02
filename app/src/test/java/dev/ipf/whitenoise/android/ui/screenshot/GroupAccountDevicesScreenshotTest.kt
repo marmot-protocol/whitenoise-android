@@ -18,6 +18,8 @@ import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.group.AccountDeviceBlockerLine
+import dev.ipf.whitenoise.android.ui.group.ChatInfoMemberCard
+import dev.ipf.whitenoise.android.ui.group.ChatInfoRowChevron
 import dev.ipf.whitenoise.android.ui.group.GroupAccountDevicesConfirmDialog
 import dev.ipf.whitenoise.android.ui.group.groupAccountDevicesRows
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -79,14 +81,17 @@ class GroupAccountDevicesScreenshotTest {
     @Config(qualifiers = "en-rUS-ldrtl-w320dp-h500dp-mdpi")
     fun memberBlockerDarkRtlLargeFont() {
         show(dark = true, amoled = false, rtl = true) {
-            PersonRow(
-                segmented = false,
-                title = "Bob",
-                subtitle = stringResource(R.string.member),
-                avatarSeed = "b".repeat(64),
-                avatarUrl = null,
-                secondaryContent = { AccountDeviceBlockerLine(AccountDevicesBlockFfi.DEVICE_LIMIT_EXCEEDED) },
-            )
+            ChatInfoMemberCard(index = 0, count = 1) {
+                PersonRow(
+                    segmented = false,
+                    title = "Bob",
+                    subtitle = stringResource(R.string.member),
+                    avatarSeed = "b".repeat(64),
+                    avatarUrl = null,
+                    trailing = { ChatInfoRowChevron() },
+                    secondaryContent = { AccountDeviceBlockerLine(AccountDevicesBlockFfi.DEVICE_LIMIT_EXCEEDED) },
+                )
+            }
         }
         compose.onNodeWithText("This account has too many linked devices in this chat.").assertExists()
         compose.onRoot().captureRoboImage("src/test/snapshots/group_account_devices_member_blocker_dark_rtl.png")

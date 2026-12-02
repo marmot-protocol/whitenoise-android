@@ -31,10 +31,11 @@ class ConversationAccountDevicesReadinessTest {
             val readiness =
                 AccountDevicesReadinessFfi(AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, null, listOf(blocker))
             var beforeReply: () -> Unit = {}
-            val native = readinessRuntime {
-                beforeReply()
-                readiness
-            }
+            val native =
+                readinessRuntime {
+                    beforeReply()
+                    readiness
+                }
             val state =
                 WhiteNoiseAppState(
                     context = ApplicationProvider.getApplicationContext(),
@@ -50,8 +51,10 @@ class ConversationAccountDevicesReadinessTest {
             val controller = ConversationController(state, group, members)
 
             assertEquals(readiness, controller.readAccountDevicesReadiness())
+            val generation = state.runtimeGeneration
             beforeReply = { replaceConversationTestRuntimeOwner(state) }
             assertNull(controller.readAccountDevicesReadiness())
+            assertEquals(generation + 1, state.runtimeGeneration)
         }
 
     /** Supplies a readiness answer through the real suspend bridge without starting relays. */

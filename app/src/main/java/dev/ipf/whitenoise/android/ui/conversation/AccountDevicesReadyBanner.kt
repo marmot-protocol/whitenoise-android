@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDevicesRevision
 import dev.ipf.whitenoise.android.state.enableAccountDevices
+import dev.ipf.whitenoise.android.state.ownsAccountDevicesRead
 import dev.ipf.whitenoise.android.state.readAccountDevicesActivation
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkNoticeBanner
 import dev.ipf.whitenoise.android.ui.group.GroupAccountDevicesConfirmDialog
@@ -59,10 +60,13 @@ internal fun AccountDevicesReadyNotice(
 ) {
     val account = controller.conversationAccountRef ?: return
     val groupId = controller.group.groupIdHex
+    val canRead =
+        linkedDevicesAvailable() && controller.isSelfMember && controller.isSelfAdmin &&
+            controller.ownsAccountDevicesRead()
     val activation =
         rememberAccountDevicesRead(
             owner = controller,
-            enabled = linkedDevicesAvailable() && controller.isSelfMember && controller.isSelfAdmin,
+            enabled = canRead,
             revision = controller.accountDevicesRevision(),
             read = controller::readAccountDevicesActivation,
         )

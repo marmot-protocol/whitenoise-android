@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.accountDevicesActivationReason
 import dev.ipf.whitenoise.android.state.accountDevicesRevision
+import dev.ipf.whitenoise.android.state.ownsAccountDevicesRead
 import dev.ipf.whitenoise.android.state.readAccountDevicesReadiness
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -47,11 +48,12 @@ internal fun observeGroupAccountDevicesReadiness(
     controller: ConversationController,
     onEligibilityLost: () -> Unit,
 ): AccountDevicesReadinessFfi? {
+    val canRead = linkedDevicesAvailable() && controller.isSelfMember && controller.ownsAccountDevicesRead()
     val revision = controller.accountDevicesRevision() to controller.isSelfAdmin
     val readiness =
         rememberAccountDevicesRead(
             owner = controller,
-            enabled = linkedDevicesAvailable() && controller.isSelfMember,
+            enabled = canRead,
             revision = revision,
             read = controller::readAccountDevicesReadiness,
         )

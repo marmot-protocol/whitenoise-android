@@ -13,6 +13,12 @@ internal suspend fun ConversationController.readAccountDevicesActivation(): Acco
     return readiness?.activation
 }
 
+/** Whether this conversation can read and display readiness for the active account and runtime. */
+internal fun ConversationController.ownsAccountDevicesRead(): Boolean =
+    conversationAccountRef != null &&
+        appState.activeAccountRef == conversationAccountRef &&
+        appState.runtimeGeneration == conversationRuntimeGeneration
+
 /** Reads MDK's group and account readiness for this conversation's still-active runtime. */
 internal suspend fun ConversationController.readAccountDevicesReadiness(): AccountDevicesReadinessFfi? {
     val account = conversationAccountRef ?: return null
@@ -20,9 +26,7 @@ internal suspend fun ConversationController.readAccountDevicesReadiness(): Accou
     return runCatchingCancellable {
         appState.marmotIo { accountDevicesActivation(account, groupId) }
     }.getOrNull()?.takeIf {
-        appState.activeAccountRef == account &&
-            appState.runtimeGeneration == conversationRuntimeGeneration &&
-            acceptsConversationActionOwner(account, groupId)
+        ownsAccountDevicesRead() && acceptsConversationActionOwner(account, groupId)
     }
 }
 
