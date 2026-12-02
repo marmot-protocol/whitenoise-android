@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,8 +47,11 @@ internal fun AgentTurnLine(
     item: AgentItem,
     actions: AgentItemActions,
     modifier: Modifier = Modifier,
+    startedByName: String? = null,
+    showMeta: Boolean = true,
 ) {
     val failed = item.state == AgentItemState.Failed
+    val meta = if (showMeta) agentTurnMeta(item, startedByName) else null
     Row(
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = LineMinHeight).padding(start = Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
@@ -68,14 +72,24 @@ internal fun AgentTurnLine(
                     modifier = Modifier.size(16.dp),
                 )
         }
-        Text(
-            text = turnLineStatus(item),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = turnLineStatus(item),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            meta?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (item.state.isOpen && actions.enabled) AgentStopButton(actions)
     }
 }

@@ -79,6 +79,7 @@ internal fun AgentQuestionCard(
     }
     val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
     AgentWaitingCard(modifier) {
+        AgentCutNoteLines(item)
         question.questions.forEach { asked ->
             AgentAskedQuestion(
                 asked = asked,

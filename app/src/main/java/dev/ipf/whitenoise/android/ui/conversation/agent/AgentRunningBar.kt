@@ -303,7 +303,7 @@ private fun AgentWorkingRow(row: AgentWorkingTurn) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            AgentTurnLine(row.turn, row.actions)
+            AgentTurnLine(row.turn, row.actions, showMeta = false)
         }
     }
 }

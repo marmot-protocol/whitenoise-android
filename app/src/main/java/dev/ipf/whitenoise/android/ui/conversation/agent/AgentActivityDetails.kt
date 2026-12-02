@@ -50,10 +50,17 @@ internal fun AgentActivityDetails(
             is AgentItemBody.Plan -> AgentPlanDetails(body)
             is AgentItemBody.Error -> {
                 AgentProse(item.text)
+                agentErrorStatus(body)?.let { AgentMeta(it) }
                 body.code?.let { AgentMeta(it.toString()) }
+                body.request?.let { AgentMeta(stringResource(R.string.agent_error_request, it)) }
+            }
+            is AgentItemBody.Notice -> {
+                AgentProse(item.text)
+                agentModelChangeReason(body)?.let { AgentMeta(it) }
             }
             else -> AgentProse(item.text)
         }
+        AgentCutNoteLines(item)
     }
 }
 
@@ -207,7 +214,7 @@ internal fun AgentProse(text: String) {
 
 /** Small secondary label for metadata such as exit codes and section headings. */
 @Composable
-private fun AgentMeta(text: String) {
+internal fun AgentMeta(text: String) {
     Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

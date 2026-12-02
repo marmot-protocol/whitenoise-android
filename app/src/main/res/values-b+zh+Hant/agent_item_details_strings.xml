@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_turn_started_by_member">由 %1$s 發起</string>
+    <string name="agent_turn_started_by_user">由成員發起</string>
+    <string name="agent_turn_started_by_agent">由代理發起</string>
+    <string name="agent_turn_started_by_control">由控制操作發起</string>
+    <string name="agent_turn_tokens_in">輸入 %1$s</string>
+    <string name="agent_turn_tokens_out">輸出 %1$s</string>
+    <string name="agent_error_retrying">正在重試…</string>
+    <string name="agent_error_final">失敗，不再重試</string>
+    <string name="agent_error_request">請求 %1$s</string>
+    <string name="agent_refused_unknown_item">該項目已不存在</string>
+    <string name="agent_refused_not_waiting">代理並未在等待此操作</string>
+    <string name="agent_refused_already_answered">已經回答過了</string>
+    <string name="agent_refused_nothing_to_do">沒有需要執行的操作</string>
+    <string name="agent_refused_not_supported">此代理不支援該操作</string>
+    <string name="agent_refused_invalid">請求無效</string>
+    <string name="agent_refused_failed">請求失敗</string>
+    <string name="agent_refused_no_effect">代理收到了請求，但沒有任何變化</string>
+    <string name="agent_refused_too_large">內容太大，無法傳送</string>
+    <string name="agent_refused_not_delivered">未送達</string>
+    <string name="agent_refused_other">未執行：%1$s</string>
+    <string name="agent_warning_too_large">有一則更新太大，無法傳送</string>
+    <string name="agent_warning_not_delivered">未送達：有一則更新可能沒有到達聊天</string>
+    <string name="agent_model_changed_reason">原因：%1$s</string>
+    <string name="agent_cut_field">%1$s：已縮短以符合大小限制</string>
+    <string name="agent_cut_item">項目太大，無法顯示（%1$s）</string>
+    <string name="agent_cut_left_out">已省略%1$s（%2$s）</string>
+    <string name="agent_cut_name_text">文字</string>
+    <string name="agent_cut_name_title">標題</string>
+    <string name="agent_cut_name_command">指令</string>
+    <string name="agent_cut_name_error">錯誤</string>
+    <string name="agent_cut_name_input">輸入</string>
+    <string name="agent_cut_name_plan">計畫</string>
+    <string name="agent_cut_name_steps">步驟</string>
+    <string name="agent_cut_name_choices">選項</string>
+    <string name="agent_cut_name_questions">問題</string>
+    <string name="agent_cut_name_description">說明</string>
+    <plurals name="agent_cut_changes">
+        <item quantity="other">已精簡變更（共 %1$d 項）</item>
+    </plurals>
+    <plurals name="agent_cut_entries">
+        <item quantity="other">已精簡計畫步驟（共 %1$d 步）</item>
+    </plurals>
+    <plurals name="agent_cut_descriptions">
+        <item quantity="other">已省略 %1$d 則指令說明</item>
+    </plurals>
+</resources>

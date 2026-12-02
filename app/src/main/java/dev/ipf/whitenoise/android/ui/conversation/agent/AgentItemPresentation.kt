@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
 import dev.ipf.whitenoise.android.core.agent.AgentPlanEntryState
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
@@ -107,14 +108,22 @@ internal fun agentPlainPlanText(text: String): String =
         .trim()
 
 /** Whether the line has more to show when it is opened. */
-internal fun agentActivityExpandable(item: AgentItem): Boolean =
+internal fun agentActivityExpandable(item: AgentItem): Boolean = item.cuts.isNotEmpty() || bodyExpandable(item)
+
+private fun noticeExpandable(
+    item: AgentItem,
+    body: AgentItemBody.Notice,
+): Boolean = item.text.lines().size > 1 || (body.kind == AgentNoticeKind.ModelChanged && !body.reason.isNullOrBlank())
+
+private fun bodyExpandable(item: AgentItem): Boolean =
     when (val body = item.body) {
         // Every tool row opens: at least the full command, path or query and where it ran.
         is AgentItemBody.Tool -> true
         is AgentItemBody.Approval, is AgentItemBody.Question -> false
         is AgentItemBody.Reasoning -> item.text.isNotBlank()
         is AgentItemBody.Plan -> body.entries.isNotEmpty() || !body.text.isNullOrBlank()
-        is AgentItemBody.Error -> item.text.isNotBlank() || body.code != null
+        is AgentItemBody.Error -> item.text.isNotBlank() || body.code != null || body.willRetry != null
+        is AgentItemBody.Notice -> noticeExpandable(item, body)
         is AgentItemBody.Unknown -> item.text.isNotBlank() && item.text != item.title
         else -> item.text.lines().size > 1
     }
