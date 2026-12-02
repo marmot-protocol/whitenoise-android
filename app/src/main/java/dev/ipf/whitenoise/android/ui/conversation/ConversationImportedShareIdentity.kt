@@ -75,7 +75,20 @@ internal class ImportedShareComposerShelf(
         mediaSlots.value = keptMedia
         documentUris.value = keptDocs
         documentDraftIds.value = keptDocIds
-        mediaDraftState?.updateInputs(keptMedia, keptDocs, accountRef, keptDocIds)
+        val preserveNativeDraft =
+            accountRef != null && appState.shouldPreserveNativeDraftOnExit(accountRef, groupIdHex, sendInFlight)
+        if (!preserveNativeDraft) {
+            val ownedIds = accountRef?.let { appState.collectionOwnedDraftIds(it, groupIdHex) }.orEmpty()
+            val ownedMedia =
+                exitingMedia.filter { slot ->
+                    accountRef != null && stagedPhotoAttachmentId(accountRef, groupIdHex, slot.id) in ownedIds
+                }
+            val ownedDocs = exitingDocs.filter { uri -> shareIdentity.documentAttachmentId(uri) in ownedIds }
+            val draftDocs = keptDocs + ownedDocs
+            val draftDocIds =
+                shareIdentity.documentDraftIds.filterKeys { key -> draftDocs.any { it.toString() == key } }
+            mediaDraftState?.updateInputs(keptMedia + ownedMedia, draftDocs, accountRef, draftDocIds)
+        }
         val exiting = RestoredConversationAttachments(exitingMedia, exitingDocs)
         appState.releaseExitingImportedShares(
             importedShareFiles,

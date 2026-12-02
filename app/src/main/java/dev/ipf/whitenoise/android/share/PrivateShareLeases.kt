@@ -80,10 +80,11 @@ internal class PrivateShareLeases(
         group: String,
     ): PrivateShareShelfSnapshot =
         synchronized(privateShareLock) {
-            val json =
-                readPrivateShareJson(privateShareLeaseFile(root, "shelf", "$account $group"))
-                    ?: return@synchronized PrivateShareShelfSnapshot(emptyList(), null)
-            val rows = json.optJSONArray("uris") ?: return@synchronized PrivateShareShelfSnapshot(emptyList(), null)
+            val json = readPrivateShareJson(privateShareLeaseFile(root, "shelf", "$account $group"))
+            val rows = json?.optJSONArray("uris")
+            if (json == null || rows == null) {
+                return@synchronized PrivateShareShelfSnapshot(emptyList(), null)
+            }
             val owned =
                 capPrivateShareShelf(
                     List(rows.length().coerceAtMost(MAX_PENDING_SHARE_URIS)) { Uri.parse(rows.optString(it)) },

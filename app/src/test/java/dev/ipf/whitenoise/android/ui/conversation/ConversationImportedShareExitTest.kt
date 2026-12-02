@@ -429,6 +429,46 @@ class ConversationImportedShareExitTest {
             }
         }
 
+    /** Exiting while a send is held keeps mediaDraftState inputs so in-flight staging completion does not delete it. */
+    @Test
+    fun exitWhileSendIsHeldDoesNotDeleteInFlightStagedPhoto() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = tempShareRoot(context, "exit-held-prep")
+            try {
+                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
+                val group = conversationTimelineTestGroup()
+                val sharedPhoto = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+                val identity = ImportedShareIdentity("account", group.groupIdHex)
+                val photoSlot = identity.mediaSlot(sharedPhoto)
+                val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
+                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+                val app = appForExit(context, gateway, dispatcher)
+                val owner = mediaDraftOwner(app, group, context)
+                val mediaState = mutableStateOf(listOf(photoSlot))
+                val docState = mutableStateOf<List<Uri>>(emptyList())
+                val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
+                val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
+                owner.updateInputs(mediaState.value, emptyList(), "account")
+
+                gateway.beforeRead = {
+                    gateway.beforeRead = null
+                    shelf.exit(app, shareFiles, "account-hex", owner, sendInFlight = true)
+                }
+
+                owner.prepareMissingAttachments()
+                app.awaitMutations()
+
+                assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
+            } finally {
+                shareRoot.deleteRecursively()
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
     private fun nativeFirstMixedDraft(
         groupIdHex: String,
         sharedPhotoId: String,
@@ -489,7 +529,7 @@ class ConversationImportedShareExitTest {
             CollectionItem(
                 "pick",
                 uri.toString(),
-                CollectionItemKind.VISUAL,
+                CollectionItemKind.MEDIA,
                 storedDraft = CollectionStoredDraft(attachmentId, 3L, "image/jpeg"),
             )
         val operation =

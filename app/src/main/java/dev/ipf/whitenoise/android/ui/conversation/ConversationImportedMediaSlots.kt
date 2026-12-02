@@ -71,59 +71,63 @@ internal fun restoreImportedComposerAttachments(
     val allRestoredSet = allRestored.toSet()
     val existingMedia = currentMedia.filter { owns(it.uri) && it.uri in allRestoredSet }.map { it.uri }
     val existingDocuments = currentDocuments.filter { owns(it) && it in allRestoredSet }
-    val unbound = allRestored.filterNot { it in existingMedia || it in existingDocuments }
-    val restoredMediaById =
-        identity
-            ?.let { owner -> unbound.mapNotNull { uri -> owner.mediaSlotId(uri)?.let { it to uri } }.toMap() }
-            .orEmpty()
-    val restoredDocById =
-        identity
-            ?.let { owner -> unbound.mapNotNull { uri -> owner.documentAttachmentId(uri)?.let { it to uri } }.toMap() }
-            .orEmpty()
-    val reboundToMedia =
-        currentMedia.filterNot { owns(it.uri) }.mapNotNull { slot -> restoredMediaById[slot.id] }.toSet()
-    val reboundDocsByNative =
-        reboundNativeDocuments(
+    val ownedSet = (existingMedia + existingDocuments).toSet()
+    val (reboundToMedia, reboundDocsByNative) =
+        reboundImportedNativeEntries(
+            currentMedia,
             currentDocuments,
+            allRestored.filterNot(ownedSet::contains),
             owns,
-            identity?.documentDraftIds.orEmpty(),
-            restoredDocById,
-            reboundToMedia,
+            identity,
         )
-    val reboundToDocuments = reboundDocsByNative.values.toSet()
-    val media =
-        (
-            staging.mediaUris.filterNot { it in existingDocuments || it in reboundToDocuments } +
-                existingMedia +
-                reboundToMedia
-        ).distinct()
+    val mediaExcluded = (existingDocuments + reboundDocsByNative.values).toSet()
+    val documentExcluded = (existingMedia + reboundToMedia).toSet()
+    val media = (staging.mediaUris.filterNot(mediaExcluded::contains) + existingMedia + reboundToMedia).distinct()
     val documents =
-        (
-            staging.documentUris.filterNot { it in existingMedia || it in reboundToMedia } +
-                existingDocuments +
-                reboundToDocuments
-        ).distinct()
+        (staging.documentUris.filterNot(documentExcluded::contains) + existingDocuments + reboundDocsByNative.values)
+            .distinct()
     val retainedDocuments = currentDocuments.filterNot(owns).map { uri -> reboundDocsByNative[uri] ?: uri }
-    val addedDocuments = documents.filterNot { it in retainedDocuments }
+    val addedDocuments = documents.filterNot(retainedDocuments::contains)
     return RestoredConversationAttachments(
         restoreImportedMediaSlots(currentMedia, media, Int.MAX_VALUE, owns, identity),
         (retainedDocuments + addedDocuments).distinct(),
     )
 }
 
-private fun reboundNativeDocuments(
+private fun reboundImportedNativeEntries(
+    currentMedia: List<PendingMediaSlot>,
     currentDocuments: List<Uri>,
+    unbound: List<Uri>,
     owns: (Uri) -> Boolean,
-    documentDraftIds: Map<String, String>,
-    restoredDocById: Map<String, Uri>,
-    reboundToMedia: Set<Uri>,
-): Map<Uri, Uri> =
-    currentDocuments
-        .filterNot(owns)
-        .mapNotNull { uri ->
-            val matched = documentDraftIds[uri.toString()]?.let { restoredDocById[it] }
-            matched?.takeUnless { it in reboundToMedia }?.let { uri to it }
-        }.toMap()
+    identity: ImportedShareIdentity?,
+): Pair<Set<Uri>, Map<Uri, Uri>> {
+    if (identity == null || unbound.isEmpty()) return emptySet<Uri>() to emptyMap()
+    val restoredMediaById =
+        buildMap {
+            for (uri in unbound) {
+                val id = identity.mediaSlotId(uri)
+                if (id != null) put(id, uri)
+            }
+        }
+    val restoredDocById =
+        buildMap {
+            for (uri in unbound) {
+                val id = identity.documentAttachmentId(uri)
+                if (id != null) put(id, uri)
+            }
+        }
+    val reboundToMedia =
+        currentMedia.filterNot { owns(it.uri) }.mapNotNull { slot -> restoredMediaById[slot.id] }.toSet()
+    val reboundDocs =
+        buildMap {
+            for (uri in currentDocuments) {
+                val nativeId = if (owns(uri)) null else identity.documentDraftIds[uri.toString()]
+                val matched = if (nativeId == null) null else restoredDocById[nativeId]
+                if (matched != null && matched !in reboundToMedia) put(uri, matched)
+            }
+        }
+    return reboundToMedia to reboundDocs
+}
 
 /** An over-limit recovery requires explicit removal; it must never silently drop a saved source. */
 internal fun importedComposerExceedsLimit(
