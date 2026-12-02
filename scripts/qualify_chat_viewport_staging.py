@@ -79,7 +79,7 @@ def main():
         else:
             raise RuntimeError('Signup form did not open')
         ui.click(('Sign up', 'Sign Up'), last=True)
-        ui.click('New Chat', timeout=240)
+        ui.click(('New chat', 'New Chat'), timeout=120)
         ui.click('New Group')
         ui.click('Create without other members')
         deadline = time.monotonic() + 40
