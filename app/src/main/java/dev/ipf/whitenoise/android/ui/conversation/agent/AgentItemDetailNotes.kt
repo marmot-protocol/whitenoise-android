@@ -15,19 +15,15 @@ import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemCut
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
-import java.util.Locale
 
 /** A token count in the viewer's language and the shortest readable form, such as "1.2K" or "340". */
 @Composable
 internal fun agentTokenCount(count: Long): String {
-    val locale = currentLocale()
+    val locale = LocalConfiguration.current.locales[0]
     return remember(count, locale) {
         CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).format(count)
     }
 }
-
-@Composable
-private fun currentLocale(): Locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
 
 /**
  * The small line under a turn: who started it and how many tokens it used, or null when the agent said neither.
