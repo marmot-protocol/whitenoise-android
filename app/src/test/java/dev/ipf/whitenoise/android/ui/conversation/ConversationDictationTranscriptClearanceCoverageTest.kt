@@ -1,0 +1,297 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationLayout
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ConversationDictationTranscriptClearanceCoverageTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val capsuleHeight = mutableIntStateOf(0)
+    private val panelHeight = mutableIntStateOf(0)
+    private val inlineControl = mutableStateOf(false)
+    private val currentRoute = mutableStateOf(true)
+    private val list = LazyListState()
+    private val viewport = ConversationTimelineViewport(list)
+    private var capsuleTaps = 0
+
+    @Test
+    fun newestRowClearsTheCapsuleWhileTheListAndComposerKeepTheirBounds() {
+        mount()
+        val rest = bounds(NEWEST)
+        val paint = bounds(LIST)
+        val composer = bounds(COMPOSER)
+
+        capsuleHeight.intValue = 48
+        assertNewestClearsCapsule()
+        assertEquals(paint, bounds(LIST))
+        assertEquals(composer, bounds(COMPOSER))
+
+        panelHeight.intValue = 250
+        assertNewestClearsCapsule()
+        capsuleHeight.intValue = 112
+        assertNewestClearsCapsule()
+        assertEquals(112f, bounds(CAPSULE).height)
+
+        inlineControl.value = true
+        assertEquals(bounds(COMPOSER).top - 8f, bounds(NEWEST).bottom, 0.5f)
+        capsuleHeight.intValue = 0
+        panelHeight.intValue = 0
+        assertEquals(rest, bounds(NEWEST))
+    }
+
+    @Test
+    fun dragsBesideTheCapsuleStillReachTheTimeline() {
+        capsuleHeight.intValue = 48
+        panelHeight.intValue = 220
+        mount()
+        assertNewestClearsCapsule()
+        composeRule.onNodeWithTag(CAPSULE).performTouchInput { click() }
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInWindow
+        val capsule = bounds(CAPSULE)
+        val beside = Offset(bounds(LIST).left + 20f - root.left, capsule.center.y - root.top)
+        composeRule.onRoot().performTouchInput { swipe(beside, beside + Offset(0f, 90f), durationMillis = 300) }
+        composeRule.runOnIdle {
+            assertEquals(1, capsuleTaps)
+            assertTrue(list.canScrollBackward)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h360dp-mdpi")
+    fun tallCapsuleDoesNotConsumeTheWholeShortViewport() {
+        capsuleHeight.intValue = 240
+        panelHeight.intValue = 100
+        mount()
+        val visibleHeight =
+            composeRule.runOnIdle {
+                val info = list.layoutInfo
+                info.viewportSize.height - info.beforeContentPadding
+            }
+        assertEquals(48, visibleHeight)
+        assertTrue(bounds(NEWEST).height >= 48f)
+    }
+
+    @Test
+    fun outgoingRouteKeepsItsTailPositionUntilItIsCurrentAgain() {
+        capsuleHeight.intValue = 48
+        mount()
+        assertNewestClearsCapsule()
+        val floating = bounds(NEWEST)
+
+        currentRoute.value = false
+        capsuleHeight.intValue = 0
+        assertEquals(floating, bounds(NEWEST))
+
+        currentRoute.value = true
+        assertEquals(bounds(COMPOSER).top - 8f, bounds(NEWEST).bottom, 0.5f)
+    }
+
+    @Test
+    fun newestRowWithFloatingDictationLight() = captureTail("light")
+
+    @Test
+    fun newestRowWithFloatingDictationAmoledLargeRtl() = captureTail("amoled_large_rtl", largeRtl = true)
+
+    private fun captureTail(variant: String, largeRtl: Boolean = false) {
+        capsuleHeight.intValue = if (largeRtl) 88 else 48
+        panelHeight.intValue = if (largeRtl) 220 else 0
+        mount(largeRtl)
+        assertNewestClearsCapsule()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_dictation_transcript_clearance_$variant.png")
+    }
+
+    private fun assertNewestClearsCapsule() {
+        val newest = bounds(NEWEST)
+        val capsule = bounds(CAPSULE)
+        assertTrue("The newest row $newest must clear the capsule $capsule", newest.bottom <= capsule.top)
+        composeRule.runOnIdle { assertFalse(list.canScrollBackward) }
+    }
+
+    private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+
+    private fun mount(largeRtl: Boolean = false) {
+        val anchor = FloatingDictationAnchor()
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
+                CompositionLocalProvider(
+                    LocalFloatingDictationAnchor provides anchor,
+                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    FloatingDictationLayout(
+                        anchor = anchor,
+                        content = {
+                            CompositionLocalProvider(LocalControlHandoffEndpointCurrent provides currentRoute.value) {
+                                Transcript()
+                            }
+                        },
+                        control = {
+                            if (capsuleHeight.intValue > 0) {
+                                Surface(
+                                    modifier =
+                                        Modifier
+                                            .size(160.dp, capsuleHeight.intValue.dp)
+                                            .testTag(CAPSULE)
+                                            .clickable { capsuleTaps++ },
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("Dictating", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        },
+                        inlineControl = inlineControl.value,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun Transcript() {
+        val anchor = LocalFloatingDictationAnchor.current
+        val composerSlot = remember { Any() }
+        WhiteNoiseScaffold(
+            topBar = { Spacer(Modifier.fillMaxWidth().height(56.dp)) },
+            bottomBar = {
+                Column(Modifier.onSizeChanged { viewport.onBottomChromeMeasured(it.height) }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(72.dp)
+                            .testTag(COMPOSER)
+                            .onSizeChanged { viewport.onComposerMeasured(it.height, it.height) }
+                            .floatingDictationAnchor(),
+                    ) {
+                        Text(
+                            "Message",
+                            Modifier.align(Alignment.TopStart).padding(12.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(160.dp, 48.dp)
+                                .onPlaced { anchor?.reportComposerControls(composerSlot, it.boundsInWindow()) },
+                        )
+                    }
+                    Spacer(Modifier.fillMaxWidth().height(panelHeight.intValue.dp))
+                }
+            },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { padding ->
+            val overlap = viewport.overlayPadding(LocalDensity.current, enabled = true)
+            val tailPadding = rememberConversationFloatingTailPadding()
+            Box(Modifier.fillMaxSize().padding(conversationUnderlayScaffoldPadding(padding, overlap))) {
+                LazyColumn(
+                    state = list,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .testTag(LIST)
+                            .measureConversationTimelinePadding(
+                                viewport,
+                                CONVERSATION_TIMELINE_TAIL_GAP,
+                                overlap,
+                                timelinePublication = emptyList(),
+                                floatingTailPadding = tailPadding,
+                            ).onGloballyPositioned(viewport::onPaintViewportMeasured),
+                    reverseLayout = true,
+                    contentPadding = remember(overlap, tailPadding) { conversationTimelineContentPadding(overlap, tailPadding) },
+                ) {
+                    items((0..19).toList(), key = { it }) { index ->
+                        Box(
+                            Modifier
+                                .timelineReadingExposure(viewport)
+                                .testTag(if (index == 0) NEWEST else "row-$index")
+                                .fillMaxWidth()
+                                .height(80.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Surface(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Text(
+                                    if (index == 0) "Newest message" else "Earlier message $index",
+                                    Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val NEWEST = "newest"
+        const val LIST = "timeline"
+        const val CAPSULE = "capsule"
+        const val COMPOSER = "composer"
+    }
+}

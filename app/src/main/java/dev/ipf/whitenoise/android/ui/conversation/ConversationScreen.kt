@@ -3043,6 +3043,7 @@ internal fun ConversationScreen(
                 val overlayPadding by remember(timelineViewport, density, timelineUnderlayEnabled) {
                     derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
                 }
+                val floatingTailPadding = rememberConversationFloatingTailPadding()
                 ConversationTransientNoticeLayout(
                     notice = appState.transientNotice,
                     accountRef = conversationAccountRef,
@@ -3177,6 +3178,7 @@ internal fun ConversationScreen(
                                                 CONVERSATION_TIMELINE_TAIL_GAP,
                                                 overlayPadding,
                                                 timelinePublication,
+                                                floatingTailPadding,
                                             ).trackWhiteNoiseHeader(listState)
                                             .padding(horizontal = 12.dp)
                                             // Paint reads the reveal gate after this frame's measure, so
@@ -3223,8 +3225,8 @@ internal fun ConversationScreen(
                                     // Keeping spacing out of a lazy sentinel leaves the real last
                                     // row as the stable tail anchor.
                                     contentPadding =
-                                        remember(overlayPadding) {
-                                            conversationTimelineContentPadding(overlayPadding)
+                                        remember(overlayPadding, floatingTailPadding) {
+                                            conversationTimelineContentPadding(overlayPadding, floatingTailPadding)
                                         },
                                 ) {
                                     // The list is reversed, so the first item emitted
