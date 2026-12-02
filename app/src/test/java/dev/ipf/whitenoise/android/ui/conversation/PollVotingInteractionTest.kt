@@ -31,8 +31,9 @@ class PollVotingInteractionTest {
     private val pendingVote = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Sending")
     private val progressIndicator = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
 
-    /** Moves the Compose clock beyond the progress delay without sleeping. */
+    /** Lets the pending effect start before advancing the Compose clock past its delay. */
     private fun showSlowVoteProgress() {
+        composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(350L)
     }
 

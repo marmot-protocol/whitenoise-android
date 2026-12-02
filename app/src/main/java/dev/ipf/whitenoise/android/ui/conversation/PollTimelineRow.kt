@@ -158,7 +158,7 @@ internal fun PollVotingCard(
         pendingSelection = replacement
         submitVote(replacement) { outcome ->
             if (submissionGeneration == voteGeneration) {
-                status = if (pendingSelection == null) PollVoteStatus.IDLE else outcome.voteStatus()
+                status = outcome.voteStatus(hasPendingSelection = pendingSelection != null)
                 if (outcome == null) pendingSelection = null
                 voting = false
             }
@@ -214,13 +214,16 @@ private fun pollVoteCanStart(
 
 internal enum class PollVoteStatus { IDLE, SUBMITTING, UNCONFIRMED, FAILED }
 
-private fun SendAcceptDispositionFfi?.voteStatus(): PollVoteStatus =
-    when (this) {
+/** A callback reports a status only while its optimistic selection is still active. */
+private fun SendAcceptDispositionFfi?.voteStatus(hasPendingSelection: Boolean): PollVoteStatus {
+    if (!hasPendingSelection) return PollVoteStatus.IDLE
+    return when (this) {
         SendAcceptDispositionFfi.PUBLISHED -> PollVoteStatus.IDLE
         SendAcceptDispositionFfi.ACCEPTED_PENDING -> PollVoteStatus.SUBMITTING
         SendAcceptDispositionFfi.COMPLETION_UNKNOWN -> PollVoteStatus.UNCONFIRMED
         null -> PollVoteStatus.FAILED
     }
+}
 
 /** Renders the projected question, live tally, local selection, and closed state. */
 @Composable
