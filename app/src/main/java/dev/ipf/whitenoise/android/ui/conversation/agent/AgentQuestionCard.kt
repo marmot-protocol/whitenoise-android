@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +12,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +38,6 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
-import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
@@ -59,25 +56,21 @@ internal fun AgentQuestionCard(
 ) {
     val question = item.body as? AgentItemBody.Question ?: return
     var selected by remember(item.rowId) { mutableStateOf(mapOf<String, Set<String>>()) }
-    // A later version may add questions; each keeps its own field for as long as the row lives. A field starts
-    // over when its question turns secret or ordinary, so a masked answer never lands in a plain one that every
-    // member reads.
-    val typing = remember(item.rowId) { HashMap<String, Pair<Boolean, TextFieldState>>() }
-    question.questions.forEach { asked ->
-        if (typing[asked.id]?.first != asked.secret) typing[asked.id] = asked.secret to TextFieldState()
-    }
-    val fields = question.questions.associate { it.id to typing.getValue(it.id).second }
+    val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val anySecret = question.questions.any { it.secret }
     val secretBlocked = anySecret && !actions.secretAnswers
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
-    val secretWords = stringResource(R.string.agent_question_answered_secret)
-    // A secret answer never reaches the plain rendering every member reads (D-041).
-    val words = { asked: AgentItemBody.Question, given: List<AgentQuestionAnswer> ->
-        if (asked.questions.any { it.secret }) secretWords else agentAnswerSummary(asked.questions, given)
-    }
+    val words = rememberAnswerWords()
     val answerable = !question.answerViaMessage && !secretBlocked && actions.enabled
+    val quickPick = answerable && isSingleQuickPick(question)
+    // A secret answer never goes into the composer, where every member reads it.
+    val insertDraft = actions.onInsertDraft.takeIf { question.answerViaMessage && !anySecret && actions.enabled }
+    val pick = AgentOptionPick.of(quickPick, insertDraft != null)
+    val send = { given: List<AgentQuestionAnswer> ->
+        secretRefused = !sendAnswers(question, given, words, actions, fields)
+    }
     AgentWaitingCard(modifier) {
         question.questions.forEach { asked ->
             AgentAskedQuestion(
@@ -88,51 +81,23 @@ internal fun AgentQuestionCard(
                     AgentAskedControls(
                         enabled = answerable && actions.canSend,
                         secretTyping = actions.secretAnswers,
+                        pick = pick,
                         onSelect = { optionId ->
-                            selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
+                            val tap = AgentOptionTap(pick, question, asked, optionId, typed)
+                            tapOption(tap, send, insertDraft) {
+                                selected = selected + (asked.id to toggled(asked, selected[asked.id], optionId))
+                            }
                         },
                     ),
             )
         }
-        AgentQuestionFootnote(question, secretBlocked)
+        AgentQuestionFootnote(question, secretBlocked, actions.groupChat)
         if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
-        if (answerable) {
+        if (answerable && !quickPick) {
             val answers = agentQuestionAnswers(question.questions, selected, typed)
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                AgentChoiceButton(
-                    label = stringResource(R.string.agent_question_send),
-                    primary = true,
-                    enabled = actions.canSend && answers != null,
-                    onClick = {
-                        answers?.let {
-                            val request = AgentRequest.Questions(it, words = words(question, it), secret = anySecret)
-                            secretRefused = !sendQuestionAnswers(question, request, actions, fields)
-                        }
-                    },
-                )
-            }
+            AgentQuestionSendButton(enabled = actions.canSend && answers != null) { answers?.let(send) }
         }
-    }
-}
-
-/**
- * Sends [request] for [question]. A secret answer goes through [AgentItemActions.onSendSecret], and its typed text is
- * cleared only once MDK admitted it, so a refusal under the commit lock or a failed send keeps it. Returns false,
- * keeping the text, when the chat no longer qualifies as Send is tapped.
- */
-private fun sendQuestionAnswers(
-    question: AgentItemBody.Question,
-    request: AgentRequest.Questions,
-    actions: AgentItemActions,
-    typing: Map<String, TextFieldState>,
-): Boolean {
-    if (!request.secret) {
-        actions.onSend(request)
-        return true
-    }
-    return actions.onSendSecret(request) { admitted ->
-        if (admitted) question.questions.filter { it.secret }.forEach { typing.getValue(it.id).clearText() }
     }
 }
 
@@ -144,6 +109,7 @@ private class AgentAskedAnswer(
 private class AgentAskedControls(
     val enabled: Boolean,
     val secretTyping: Boolean,
+    val pick: AgentOptionPick,
     val onSelect: (String) -> Unit,
 )
 
@@ -208,6 +174,14 @@ private fun AgentAskedQuestion(
         // Exclusive options are one radio group; independent ones are separate checkboxes.
         Column(if (asked.multiple) Modifier else Modifier.selectableGroup()) {
             asked.options.forEach { option ->
+                if (controls.pick != AgentOptionPick.Select) {
+                    AgentQuestionPickRow(
+                        option,
+                        enabled = controls.pick == AgentOptionPick.InsertDraft || controls.enabled,
+                        insertsDraft = controls.pick == AgentOptionPick.InsertDraft,
+                    ) { controls.onSelect(option.id) }
+                    return@forEach
+                }
                 AgentQuestionOptionRow(option, option.id in answer.options, asked.multiple, controls.enabled) {
                     controls.onSelect(option.id)
                 }
@@ -222,11 +196,13 @@ private fun AgentAskedQuestion(
 private fun AgentQuestionFootnote(
     question: AgentItemBody.Question,
     secretBlocked: Boolean,
+    groupChat: Boolean,
 ) {
     val anySecret = question.questions.any { it.secret }
     val note =
         when {
             secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
+            question.answerViaMessage && groupChat -> R.string.agent_question_reply_mention
             question.answerViaMessage -> R.string.agent_question_reply_in_chat
             anySecret -> R.string.agent_question_secret_kept
             else -> return
