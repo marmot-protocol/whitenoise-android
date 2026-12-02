@@ -77,7 +77,7 @@ internal class MaestroPresentationFixture(
         enginePackageAbsent: Boolean,
         acquisitionRoute: OfflineTranslatorRoute,
     ) {
-        check(enginePackageAbsent && acquisitionRoute == OfflineTranslatorRoute.GITHUB_RELEASE)
+        check(enginePackageAbsent)
         translationAcquisition =
             JSONObject()
                 .put("package", OFFLINE_TRANSLATOR_PACKAGE)

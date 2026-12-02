@@ -189,7 +189,7 @@ def qualify_presentation(case, verified):
         acquisition = observed.get('translationAcquisition')
         if (not isinstance(acquisition, dict) or acquisition.get('enginePackageAbsent') is not True
                 or acquisition.get('package') != 'dev.davidv.translator'
-                or acquisition.get('acquisitionRoute') != 'GITHUB_RELEASE'):
+                or acquisition.get('acquisitionRoute') not in ('ZAPSTORE', 'GITHUB_RELEASE')):
             raise ValueError('Actual native translation acquisition prerequisites were not retained')
     if scenario == 'nostr-image-failure' and (
             type(observed.get('nostrImageLoads')) is not int or observed['nostrImageLoads'] != 2):

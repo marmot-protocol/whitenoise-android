@@ -4,8 +4,7 @@
     <string name="translation_detect_language">Rileva lingua</string>
     <string name="translation_target_language">Lingua di destinazione</string>
     <string name="translation_loading">Traduzione sul dispositivo…</string>
-    <string name="translation_open_engine">Apri motore</string>
-    <string name="translation_engine_managed">Motore consigliato: Offline Translator. La traduzione avviene sul tuo dispositivo; gestisci i pacchetti lingua in quella app.</string>
+    <string name="translation_open_engine">Apri Offline Translator</string>
     <string name="translation_missing_engine">Installa Offline Translator per tradurre su questo dispositivo.</string>
     <string name="translation_unverified_engine">Questo motore non è verificato o supportato. Nessun testo è stato inviato.</string>
     <string name="translation_detection_failed">Scegli una lingua di origine e riprova.</string>
@@ -16,17 +15,16 @@
     <string name="translation_on">Attivo</string>
     <string name="translation_off">Disattivo</string>
     <string name="translation_inherit_language">Usa lingua di destinazione globale</string>
-    <string name="translation_privacy_warning">Offline Translator può scrivere messaggi e traduzioni nei registri di sistema Android. White Noise non può garantire la sicurezza del testo elaborato da un’altra app.</string>
+    <string name="translation_privacy_warning">Offline Translator può scrivere messaggi e traduzioni nei registri di sistema Android.</string>
     <string name="translation_choose_language">Scegli una lingua</string>
     <string name="translation_unsupported_target">La lingua di destinazione salvata non è disponibile in Offline Translator. Scegli un’altra lingua.</string>
     <string name="translation_engine_update_required">Questa lingua richiede una versione più recente di Offline Translator. Aggiorna il motore e riprova.</string>
-    <string name="translation_install_zapstore">Installa da Zapstore</string>
-    <string name="translation_install_release">Installa da GitHub</string>
-    <string name="translation_install_release_reason">Zapstore non offre ancora una versione utilizzabile da White Noise, quindi si apre la versione %1$s dell’editore su GitHub.</string>
+    <string name="translation_install_engine">Installa Offline Translator</string>
     <string name="translation_install_open_failed">Nessuna app è riuscita ad aprire Offline Translator o la sua pagina di download. Installa un browser web e riprova.</string>
     <string name="translation_composer_toggle">Traduci</string>
     <string name="translation_composer_will_send">Verrà inviato</string>
     <string name="translation_composer_placeholder">La traduzione appare qui</string>
+    <string name="translation_composer_missing_engine">Traduttore mancante.</string>
     <string name="translation_composer_detection_failed">Lingua non rilevata. Scrivi ancora un po\'.</string>
     <string name="translation_search_languages">Cerca lingue</string>
 </resources>

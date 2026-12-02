@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.translation
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,33 +40,36 @@ private const val RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE = "0.8.7"
 internal const val OFFLINE_TRANSLATOR_RELEASE_URL =
     "https://github.com/DavidVentura/offline-translator/releases/tag/v" + RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE
 
-/** A store's offered engine release as last reviewed: its version name and APK signing-certificate SHA-256. */
+/** The version, APK signing-certificate SHA-256 and ABI last verified on the store listing. */
 internal data class ReviewedStoreRelease(
     val versionName: String,
     val signer: String,
+    val abi: String,
 )
 
 /**
- * The newest release the publisher's Zapstore listing offered when last reviewed. White Noise never queries a
- * store at runtime, so change this only in a reviewed edit after re-reading the listing. Read 2026-10-15 from
- * wss://relay.zapstore.dev: release event 1b4d0f7f…57bb0 and asset event 33174333…78a53, version 0.8.2 (code
- * 272) with `apk_certificate_hash` equal to the pinned publisher signer. That version predates the reviewed
- * Binder contract, so the GitHub release stays the route until the publisher ships a newer one there.
+ * Reviewed on 2026-12-02 from wss://relay.zapstore.dev. Release 36b29c75…a6a links the publisher's app
+ * and asset 2c9bb75e…affc, the signed 0.8.7 arm64 APK. White Noise does not query the store at runtime.
  */
 internal val offlineTranslatorZapstoreRelease =
     ReviewedStoreRelease(
-        versionName = "0.8.2",
+        versionName = "0.8.7",
         signer = "2b3806e745d809018a51be58d0635ffc74cc9733439407ab1ed0424a4db3e1fb",
+        abi = "arm64-v8a",
     )
 
 /** Where someone without a usable engine is sent to get one. */
 internal enum class OfflineTranslatorRoute { ZAPSTORE, GITHUB_RELEASE }
 
 /**
- * Prefer Zapstore when its recorded release has the pinned publisher signer and meets the discovery version floor.
+ * Prefer Zapstore when its reviewed APK fits the device and passes the signer and minimum version checks.
  */
-internal fun offlineTranslatorRoute(zapstore: ReviewedStoreRelease = offlineTranslatorZapstoreRelease) =
+internal fun offlineTranslatorRoute(
+    supportedAbis: Array<String> = Build.SUPPORTED_ABIS,
+    zapstore: ReviewedStoreRelease = offlineTranslatorZapstoreRelease,
+) =
     if (
+        zapstore.abi in supportedAbis &&
         zapstore.signer == OFFLINE_TRANSLATOR_SIGNER &&
         OfflineTranslatorVersion.parseSupported(zapstore.versionName) != null
     ) {
@@ -114,10 +118,8 @@ internal fun openOfflineTranslator(
 }
 
 /**
- * The one engine control shared by global settings, chat settings and message recovery. An installed engine
- * opens for language packs; otherwise the label names the reviewed acquisition route, and the GitHub fallback
- * says why Zapstore is not offered, without naming the store's version, which would go stale once the
- * publisher updates it. Installation state refreshes whenever the screen resumes.
+ * The engine action shared by translation settings and composer recovery. The label follows installation
+ * state, which refreshes when the screen resumes.
  */
 @Composable
 internal fun OfflineTranslatorEngineAction(
@@ -130,31 +132,15 @@ internal fun OfflineTranslatorEngineAction(
     var refreshToken by remember { mutableIntStateOf(0) }
     var openFailed by remember { mutableStateOf(false) }
     val engineInstalled = remember(context, refreshToken, installed) { installed(context) }
-    val route = offlineTranslatorRoute()
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refreshToken++ }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val label =
-        when {
-            engineInstalled -> R.string.translation_open_engine
-            route == OfflineTranslatorRoute.ZAPSTORE -> R.string.translation_install_zapstore
-            else -> R.string.translation_install_release
-        }
+    val label = if (engineInstalled) R.string.translation_open_engine else R.string.translation_install_engine
     Column(modifier) {
         TextButton(onClick = { openFailed = !onOpen() }, modifier = Modifier.testTag("translation.engine")) {
             Text(stringResource(label))
-        }
-        if (!engineInstalled && route == OfflineTranslatorRoute.GITHUB_RELEASE) {
-            Text(
-                stringResource(
-                    R.string.translation_install_release_reason,
-                    RECOMMENDED_OFFLINE_TRANSLATOR_RELEASE,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
         if (openFailed) {
             Text(

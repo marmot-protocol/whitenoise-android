@@ -4,8 +4,7 @@
     <string name="translation_detect_language">Detect language</string>
     <string name="translation_target_language">Target language</string>
     <string name="translation_loading">Translating on device…</string>
-    <string name="translation_open_engine">Open engine</string>
-    <string name="translation_engine_managed">Recommended engine: Offline Translator. Translation runs on your device; manage language packs in that app.</string>
+    <string name="translation_open_engine">Open Offline Translator</string>
     <string name="translation_missing_engine">Install Offline Translator to translate on this device.</string>
     <string name="translation_unverified_engine">This engine is unverified or unsupported. No text was sent.</string>
     <string name="translation_detection_failed">Choose a source language and retry.</string>
@@ -16,17 +15,16 @@
     <string name="translation_on">On</string>
     <string name="translation_off">Off</string>
     <string name="translation_inherit_language">Use global target language</string>
-    <string name="translation_privacy_warning">Offline Translator can write message text and translations to Android system logs. White Noise cannot guarantee the security of text handled by another app.</string>
+    <string name="translation_privacy_warning">Offline Translator may write messages and translations to Android system logs.</string>
     <string name="translation_choose_language">Choose a language</string>
     <string name="translation_unsupported_target">The saved target language is not available in Offline Translator. Choose another language.</string>
     <string name="translation_engine_update_required">This language needs a newer Offline Translator. Update the engine, then retry.</string>
-    <string name="translation_install_zapstore">Install from Zapstore</string>
-    <string name="translation_install_release">Install from GitHub</string>
-    <string name="translation_install_release_reason">Zapstore does not offer a version White Noise can use yet, so this opens version %1$s from the publisher on GitHub.</string>
+    <string name="translation_install_engine">Install Offline Translator</string>
     <string name="translation_install_open_failed">No app could open Offline Translator or its download page. Install a web browser, then retry.</string>
     <string name="translation_composer_toggle">Translate</string>
     <string name="translation_composer_will_send">Will send</string>
     <string name="translation_composer_placeholder">Translation appears here</string>
+    <string name="translation_composer_missing_engine">Translator missing.</string>
     <string name="translation_composer_detection_failed">Couldn\'t detect the language. Type a bit more.</string>
     <string name="translation_search_languages">Search languages</string>
 </resources>

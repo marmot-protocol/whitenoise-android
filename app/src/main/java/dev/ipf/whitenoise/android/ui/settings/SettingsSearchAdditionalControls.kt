@@ -244,7 +244,6 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             SettingsDetail.Translation,
             "search.TranslationSettings.1",
             "automatic",
-            R.string.translation_privacy_warning,
         )
         control(
             "Translation.target",

@@ -108,7 +108,7 @@ internal fun TranslationLanguagePicker(
 }
 
 /**
- * Global automatic translation as settings rows: the engine and provider explainers, then one group with the
+ * Global automatic translation as settings rows: the provider disclosure, then one group with the
  * automatic switch and a target-language link whose value names the current target. The link is the
  * [TranslationLanguagePicker]'s trigger and opens the language catalog page, while the chat dialog keeps the sheet.
  * Recovery for an unusable target and the engine action follow the group.
@@ -120,7 +120,6 @@ internal fun TranslationGlobalSettingsContent(preferences: TranslationPreference
     val context = LocalContext.current
     val targetTitle = stringResource(R.string.translation_target_language)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-        SettingsExplainer(stringResource(R.string.translation_engine_managed))
         SettingsExplainer(stringResource(R.string.translation_privacy_warning))
         SettingsGroup {
             row("automatic") { rowContext ->
@@ -189,7 +188,6 @@ internal fun TranslationChatSettingsDialog(
                 TranslationOverrideOptions(currentOverride) { preferences.setOverride(account, group, it) }
                 TranslationChatTargetControls(preferences, account, group)
                 if (effectiveTarget == null) TranslationTargetRecovery()
-                Text(stringResource(R.string.translation_engine_managed))
                 OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })
             }
         },

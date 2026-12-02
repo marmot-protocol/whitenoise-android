@@ -130,6 +130,7 @@ class TranslationSettingsWarningTest {
             .onNodeWithTag("translation.engine")
             .performScrollTo()
             .assertIsDisplayed()
+            .assert(hasText(context.getString(R.string.translation_install_engine)))
         composeRule
             .onNodeWithTag("translation.automatic")
             .performScrollTo()
