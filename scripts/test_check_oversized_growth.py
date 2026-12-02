@@ -53,8 +53,20 @@ class FunctionScannerTest(unittest.TestCase):
         )
 
     def test_function_type_receivers_and_annotated_type_arguments_keep_the_function(self):
-        source = 'fun (() -> Unit).wrapped() {\n    this()\n}\nfun labels(): List<@Marker String> = listOf("hi")\n'
-        self.assertEqual(lengths(source), {'<function>.wrapped': 3, 'labels': 1})
+        source = (
+            'fun (() -> Unit).wrapped() {\n    this()\n}\n'
+            'fun ((Int) -> Unit).wrapped() {\n    this(1)\n}\n'
+            'fun labels(): List<@Marker String> = listOf("hi")\n'
+            'fun sources(): Map<String, out @Marker Any> = mapOf()\n'
+        )
+        self.assertEqual(
+            lengths(source),
+            {'(()->Unit).wrapped': 3, '((Int)->Unit).wrapped': 3, 'labels': 1, 'sources': 1},
+        )
+
+    def test_vararg_is_part_of_the_signature(self):
+        source = 'fun log(vararg values: String) {}\nfun log(values: String) {}\n'
+        self.assertEqual([f.signature for f in functions(source)], [('vararg String',), ('String',)])
 
     def test_a_single_dollar_in_a_multi_dollar_string_is_literal(self):
         source = 'val marker = $$"""A shell variable starts with ${"""\nfun after() {\n    go()\n}\n'
@@ -154,6 +166,20 @@ class GrowthTest(unittest.TestCase):
             (None, 'C.kt', '', overload('String', FUNCTION_BUDGET + 30)),
         ]
         self.assertEqual(change_growth(moved), [])
+
+    def test_same_named_helpers_swapped_between_files_are_matched_by_body(self):
+        def helper(call: str) -> str:
+            body = ''.join(f'    {call}{i}()\n' for i in range(FUNCTION_BUDGET + 5))
+            return f'private fun helper() {{\n{body}}}\n'
+
+        swapped = [('A.kt', 'A.kt', helper('a'), helper('b')), ('B.kt', 'B.kt', helper('b'), helper('a'))]
+        self.assertEqual(change_growth(swapped), [])
+
+    def test_a_new_overload_does_not_hide_growth_of_the_extended_function(self):
+        base = long_function('big', FUNCTION_BUDGET + 5)
+        extended = long_function('big', FUNCTION_BUDGET + 6).replace('big()', 'big(extra: Int)')
+        overload = 'fun big(name: String) {\n    go()\n}\n'
+        self.assertEqual(len(growth('A.kt', base, extended + overload)), 1)
 
     def test_a_function_whose_parameters_change_is_still_compared(self):
         base = long_function('big', FUNCTION_BUDGET + 5)

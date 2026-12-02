@@ -198,19 +198,23 @@ def _expression_end(tokens: list[Token], start: int) -> int:
 
 def _body(tokens: list[Token], after: int) -> tuple[int, int] | None:
     """(first, last) token indexes of the body of a declaration whose header ends before `after`."""
-    depth, k = 0, after
+    depth, angle, k = 0, 0, after
     while k < len(tokens):
         text = tokens[k].text
         if text in '([':
             depth += 1
         elif text in ')]':
             depth -= 1
+        elif not depth and text in '<>':
+            angle += 1 if text == '<' else -1
+        elif not depth and angle > 0 and text == '@':
+            pass  # an annotated type argument such as `List<out @Marker T>`
         elif not depth and text == '{':
             return k, _matching(tokens, k, '{', '}')
         elif not depth and text == '=':
             return k, _expression_end(tokens, k)
-        elif not depth and text == '@' and tokens[k - 1].text in (':', '->', '<', ','):
-            pass  # an annotated return type such as `: @Composable () -> Unit` or `List<@Marker T>`
+        elif not depth and text == '@' and tokens[k - 1].text in (':', '->'):
+            pass  # an annotated return type such as `: @Composable () -> Unit`
         elif not depth and (text in ('}', ';') or (text in DECLARATION_STARTS and k > after)):
             return None
         k += 1
@@ -222,20 +226,23 @@ class Function:
     key: str
     line: int
     code_lines: int
-    signature: str = ''
+    signature: tuple[str, ...] = ()
+    fingerprint: int = 0
 
 
-def _signature(tokens: list[Token], open_: int, close: int) -> str:
+def _signature(tokens: list[Token], open_: int, close: int) -> tuple[str, ...]:
     """The parameter types between `open_` and `close`, so overloads can be told apart."""
     types: list[list[str]] = []
-    depth, angle, part = 0, 0, None
+    depth, angle, part, vararg = 0, 0, None, False
     for token in tokens[open_ + 1:close]:
         text = token.text
         if not depth and not angle and text == ',':
-            part = None
+            part, vararg = None, False
             continue
+        if not depth and not angle and part is None and text == 'vararg':
+            vararg = True
         if not depth and not angle and text == ':' and part is None:
-            part = []
+            part = ['vararg '] if vararg else []
             types.append(part)
             continue
         if not depth and not angle and text == '=':
@@ -244,7 +251,7 @@ def _signature(tokens: list[Token], open_: int, close: int) -> str:
         if part is not None:
             angle += {'<': 1, '>': -1}.get(text, 0)
             part.append(text)
-    return ','.join(''.join(part) for part in types)
+    return tuple(''.join(part) for part in types)
 
 
 def functions(source: str) -> list[Function]:
@@ -283,8 +290,9 @@ def functions(source: str) -> list[Function]:
             names: list[str] = []
             if j < len(tokens) and tokens[j].text == '(':
                 # A function-type receiver such as `fun (() -> Unit).wrapped()`.
-                j = _matching(tokens, j, '(', ')') + 1
-                names.append('<function>')
+                end = _matching(tokens, j, '(', ')')
+                names.append(''.join(token.text for token in tokens[j:end + 1]))
+                j = end + 1
             angle = 0
             while j < len(tokens) and tokens[j].text != '(':
                 text = tokens[j].text
@@ -304,7 +312,9 @@ def functions(source: str) -> list[Function]:
                     # An extension `fun Owner.name()` gets the key of the member `Owner.name`, so a
                     # member moved to a topic file as an extension is still matched.
                     key = '.'.join([scope for scope, _ in scopes] + names)
-                    found.append(Function(key, tokens[k].line, lines, _signature(tokens, j, params_end)))
+                    signature = _signature(tokens, j, params_end)
+                    fingerprint = hash(tuple(token.text for token in tokens[first:last + 1]))
+                    found.append(Function(key, tokens[k].line, lines, signature, fingerprint))
                     scopes.append((name, last))
                     k = first + 1
                     continue
@@ -333,31 +343,45 @@ def _pair(
 ) -> list[tuple[int, Function, Function]]:
     """Match head functions with base functions; entries are (file index, function).
 
-    Matching runs in rounds: same key and parameter types in the same file, then in any
+    Matching runs in rounds: an unchanged body under the same key and parameter types in
+    any changed file, then the same key and parameter types in the same file, then in any
     changed file, then the same key alone in the same file, then in any changed file. A
     round pairs a group only when it holds exactly one base and one head function, so
-    overloads and ambiguous moves are never compared with the wrong function.
+    overloads and ambiguous moves are never compared with the wrong function. In the
+    key-only rounds a base function left with several head overloads is compared with
+    the largest of those whose parameters extend its own, or of all of them when none
+    do, so adding a parameter and an overload together cannot hide growth.
     """
     pairs = []
-    rounds = (
-        lambda i, f: (i, f.key, f.signature),
-        lambda i, f: (f.key, f.signature),
-        lambda i, f: (i, f.key),
-        lambda i, f: (f.key,),
+    rounds = (  # (group key, whether parameter types are ignored)
+        (lambda i, f: (f.key, f.signature, f.fingerprint), False),
+        (lambda i, f: (i, f.key, f.signature), False),
+        (lambda i, f: (f.key, f.signature), False),
+        (lambda i, f: (i, f.key), True),
+        (lambda i, f: (f.key,), True),
     )
-    for group_key in rounds:
+    for group_key, name_only in rounds:
         groups: dict[tuple, tuple[list, list]] = {}
         for side, entries in ((0, old), (1, new)):
             for entry in entries:
                 groups.setdefault(group_key(*entry), ([], []))[side].append(entry)
         matched = set()
         for olds, news in groups.values():
+            if len(olds) == 1 and len(news) > 1 and name_only:
+                extended = [entry for entry in news if _extends(olds[0][1].signature, entry[1].signature)]
+                news = [max(extended or news, key=lambda entry: entry[1].code_lines)]
             if len(olds) == 1 and len(news) == 1:
                 pairs.append((news[0][0], olds[0][1], news[0][1]))
                 matched.update((id(olds[0]), id(news[0])))
         old = [entry for entry in old if id(entry) not in matched]
         new = [entry for entry in new if id(entry) not in matched]
     return pairs
+
+
+def _extends(old: tuple[str, ...], new: tuple[str, ...]) -> bool:
+    """Whether `new` is `old` with parameters inserted."""
+    remaining = iter(new)
+    return len(new) > len(old) and all(any(part == candidate for candidate in remaining) for part in old)
 
 
 def change_growth(files: list[tuple[str | None, str | None, str, str]]) -> list[str]:
