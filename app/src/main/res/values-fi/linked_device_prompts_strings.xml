@@ -7,6 +7,7 @@
     <string name="linked_chat_sync_update_detail">Vanhempiin keskusteluihin ei voi lisätä linkitettyjä laitteita, ennen kuin jokainen jäsen päivittää White Noisen versioon, joka tukee niitä.</string>
     <string name="linked_chat_sync_admin_title">Keskustelun ylläpitäjä sallii sen</string>
     <string name="linked_chat_sync_admin_detail">Kun kaikki ovat päivittäneet, keskustelun ylläpitäjät näkevät kehotteen sallia linkitetyt laitteet, jotta jäsenten linkitetyt laitteet voivat liittyä keskusteluun.</string>
+    <string name="linked_chat_sync_admin_needed">Linkitetyt laitteet eivät ole käytössä tässä keskustelussa. Keskustelun ylläpitäjä voi sallia ne.</string>
     <string name="linked_chat_sync_new_title">Uudet keskustelut sallivat linkitetyt laitteet</string>
     <string name="linked_chat_sync_new_detail">Kun Lisää kaikkiin keskusteluihini on päällä, linkitetyt laitteesi ovat alusta asti mukana uusissa keskusteluissa, jotka aloitat White Noisen päivittäneiden henkilöiden kanssa.</string>
     <string name="linked_chats_adding_keep_open">Pidä White Noise auki, kun keskustelusi synkronoituvat.</string>

@@ -7,6 +7,7 @@
     <string name="linked_chat_sync_update_detail">Ältere Chats können erst verknüpfte Geräte aufnehmen, wenn alle Mitglieder auf eine White-Noise-Version aktualisiert haben, die das unterstützt.</string>
     <string name="linked_chat_sync_admin_title">Ein Chat-Admin lässt es zu</string>
     <string name="linked_chat_sync_admin_detail">Sobald alle aktualisiert haben, sehen Chat-Admins einen Hinweis, verknüpfte Geräte zuzulassen, damit die verknüpften Geräte der Mitglieder dem Chat beitreten können.</string>
+    <string name="linked_chat_sync_admin_needed">Verknüpfte Geräte sind in diesem Chat deaktiviert. Ein Chat-Admin kann sie zulassen.</string>
     <string name="linked_chat_sync_new_title">Neue Chats lassen verknüpfte Geräte zu</string>
     <string name="linked_chat_sync_new_detail">Neue Chats mit aktualisierten Kontakten nehmen deine verknüpften Geräte von Anfang an auf, wenn „Zu allen meinen Chats hinzufügen“ aktiviert ist.</string>
     <string name="linked_chats_adding_keep_open">Lass White Noise geöffnet, während deine Chats synchronisiert werden.</string>

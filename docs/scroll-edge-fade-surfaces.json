@@ -2377,7 +2377,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "common",
       "policy": "ordinary",

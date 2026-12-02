@@ -7,6 +7,7 @@
     <string name="linked_chat_sync_update_detail">Les anciennes discussions ne peuvent pas ajouter d’appareils associés tant que chaque membre n’a pas installé une version de White Noise qui les prend en charge.</string>
     <string name="linked_chat_sync_admin_title">Un administrateur de la discussion l’autorise</string>
     <string name="linked_chat_sync_admin_detail">Une fois que tout le monde a mis à jour, les administrateurs voient une invitation à autoriser les appareils associés, pour que les appareils associés des membres puissent rejoindre la discussion.</string>
+    <string name="linked_chat_sync_admin_needed">Les appareils associés sont désactivés dans cette discussion. Un administrateur de la discussion peut les autoriser.</string>
     <string name="linked_chat_sync_new_title">Les nouvelles discussions autorisent les appareils associés</string>
     <string name="linked_chat_sync_new_detail">Les nouvelles discussions que vous lancez avec des contacts à jour incluent vos appareils associés dès le départ si Ajouter à toutes mes discussions est activé.</string>
     <string name="linked_chats_adding_keep_open">Gardez White Noise ouvert pendant la synchronisation de vos discussions.</string>

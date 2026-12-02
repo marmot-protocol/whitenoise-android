@@ -1,0 +1,58 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ClosedChatReason",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "fun ClosedChatReason(",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.group_account_devices_limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.group_account_devices_limit",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.group_relays_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.group_relays_empty",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.linked_chat_sync_admin_needed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.linked_chat_sync_admin_needed",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.unknown",
+        "test_ids": [
+          "SET-091"
+        ]
+      },
+      {
+        "surface": "R.string.account_devices_ready_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesClosedChats.kt",
+        "anchor": "R.string.account_devices_ready_group",
+        "test_ids": [
+          "SET-091"
+        ]
+      }
+    ]
+  }
+}
