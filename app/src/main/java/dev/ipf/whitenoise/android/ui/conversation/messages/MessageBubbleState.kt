@@ -96,6 +96,59 @@ internal fun TearDownDeletedMessageSurfaces(
     }
 }
 
+/** Compose only for a read-only poll. Closes its action surfaces and clears its own reply. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseReadOnlyPollSurfaces(
+    isActionMenuOpen: Boolean,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    surfaces: MessageBubbleSurfaceState,
+    controller: ConversationController,
+    messageIdHex: String,
+) {
+    LaunchedEffect(Unit) {
+        if (isActionMenuOpen) onActionMenuOpenChange(false)
+        surfaces.emojiPickerOpen = false
+        surfaces.reactionSheetOpen = false
+        if (controller.replyingTo?.messageIdHex == messageIdHex) controller.replyingTo = null
+    }
+}
+
+/** Closes an open delete confirmation when the message loses every available delete action. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseDeleteDialogOnCapabilityLoss(
+    canDeleteAtAll: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+) {
+    LaunchedEffect(canDeleteAtAll) {
+        if (!canDeleteAtAll) surfaces.deleteDialogOpen = false
+    }
+}
+
+/** Dismisses single-message action surfaces whenever multi-message selection begins. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun CloseMessageSurfacesInSelectionMode(
+    selectionMode: Boolean,
+    surfaces: MessageBubbleSurfaceState,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+    onTextSelectionModeChange: (Boolean) -> Unit,
+) {
+    if (selectionMode) {
+        LaunchedEffect(Unit) {
+            onActionMenuOpenChange(false)
+            onTextSelectionModeChange(false)
+            surfaces.forwardSheetOpen = false
+            surfaces.infoSheetOpen = false
+            surfaces.deleteDialogOpen = false
+        }
+    }
+}
+
 /**
  * Sheet, dialog and in-flight flags for one message, reset together when the message id changes. A report still
  * sending, and the group's answer once the group took it, live in [reports] under [reportKey], which outlives this

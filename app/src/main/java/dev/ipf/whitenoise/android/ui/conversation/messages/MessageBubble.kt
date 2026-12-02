@@ -712,25 +712,10 @@ internal fun MessageBubble(
     }
     TearDownDeletedMessageSurfaces(deleted, surfaces, onActionMenuOpenChange, onTextSelectionModeChange)
     if (isPollRecord && actionsReadOnly) {
-        LaunchedEffect(Unit) {
-            if (isActionMenuOpen) onActionMenuOpenChange(false)
-            surfaces.emojiPickerOpen = false
-            surfaces.reactionSheetOpen = false
-            if (controller.replyingTo?.messageIdHex == record.messageIdHex) controller.replyingTo = null
-        }
+        CloseReadOnlyPollSurfaces(isActionMenuOpen, onActionMenuOpenChange, surfaces, controller, record.messageIdHex)
     }
-    LaunchedEffect(deleteCapability.canDeleteAtAll) {
-        if (!deleteCapability.canDeleteAtAll) surfaces.deleteDialogOpen = false
-    }
-    if (selectionMode) {
-        LaunchedEffect(Unit) {
-            onActionMenuOpenChange(false)
-            onTextSelectionModeChange(false)
-            surfaces.forwardSheetOpen = false
-            surfaces.infoSheetOpen = false
-            surfaces.deleteDialogOpen = false
-        }
-    }
+    CloseDeleteDialogOnCapabilityLoss(deleteCapability.canDeleteAtAll, surfaces)
+    CloseMessageSurfacesInSelectionMode(selectionMode, surfaces, onActionMenuOpenChange, onTextSelectionModeChange)
 
     val messageActions =
         rememberMessageBubbleActions(
