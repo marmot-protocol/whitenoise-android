@@ -137,6 +137,15 @@ internal class GroupSyncStatus(
     var now by mutableLongStateOf(clock())
         private set
 
+    val events =
+        GroupSyncEventListener(::onRuntimeEvent) {
+            synchronized(lock) {
+                readOwner = null
+                facts = emptyMap()
+            }
+            changes.update { it + 1 }
+        }
+
     fun factsFor(accountRef: String?): GroupSyncFacts? = accountRef?.let { facts[it] }
 
     /** The chat row's indicator for one group of [accountRef]. */

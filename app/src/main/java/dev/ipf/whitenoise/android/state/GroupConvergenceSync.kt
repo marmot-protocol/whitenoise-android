@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.annotation.StringRes
+import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
@@ -36,12 +37,15 @@ interface RuntimeEventStream {
 /** Opens MDK's runtime event firehose, the only stream that carries a chat's park and resume edges. */
 internal suspend fun WhiteNoiseAppState.openRuntimeEventStream(): RuntimeEventStream {
     val subscription = marmotIo { subscribeEvents() }
-    return object : RuntimeEventStream {
-        override suspend fun next(): MarmotEventFfi? = subscription.next()
-
-        override fun destroy() = subscription.destroy()
-    }
+    return subscription.asRuntimeEventStream()
 }
+
+internal fun EventsSubscription.asRuntimeEventStream(): RuntimeEventStream =
+    object : RuntimeEventStream {
+        override suspend fun next(): MarmotEventFfi? = this@asRuntimeEventStream.next()
+
+        override fun destroy() = this@asRuntimeEventStream.destroy()
+    }
 
 /**
  * The localized reason a convergence retry did not get a parked chat syncing again, or null when there is nothing

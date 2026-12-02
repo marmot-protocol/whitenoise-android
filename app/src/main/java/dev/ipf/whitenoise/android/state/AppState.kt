@@ -3809,12 +3809,14 @@ class WhiteNoiseAppState private constructor(
             },
             start = { runtime ->
                 beginStartupChatListPrefetch(runtime.marmot)
+                startGroupSyncEvents(runtime.marmot)
                 startMarmotWithNotificationListener(runtime)
                 appStateDebug { "marmot started" }
             },
             closeAfterFailure = { runtime ->
                 abandonStartupChatListPrefetch()
                 startupPerformance.stage(PerformancePhase.FAILED_RUNTIME_CLOSE) {
+                    groupSyncStatus.events.close()
                     notificationDelivery.notificationDeliveryModeMutex.withLock {
                         notificationDelivery.nativePushSyncMutex.withLock {
                             withContext(Dispatchers.IO) { runtime.marmot.shutdownAndClose() }
@@ -3826,10 +3828,8 @@ class WhiteNoiseAppState private constructor(
         )
 
     /**
-     * Start MDK and enter its passive subscription from one IO coroutine. The
-     * slot only sees an enqueued job, so a synchronous native subscribe cannot
-     * block its lock; once start returns, no second dispatcher hop can widen
-     * the no-replay boundary before the subscription call begins.
+     * Starts MDK and attaches notifications in one IO coroutine to minimize the no-replay window.
+     * The slot only enqueues the job, keeping synchronous native calls outside its lock.
      */
     @Suppress("TooGenericExceptionCaught") // The startup boundary reports every non-cancellation runtime failure.
     private suspend fun startMarmotWithNotificationListener(runtime: AppMarmotRuntime) {

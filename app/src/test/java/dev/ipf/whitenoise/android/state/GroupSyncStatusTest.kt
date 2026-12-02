@@ -7,7 +7,9 @@ import dev.ipf.marmotkit.HistoryNoticeFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -239,6 +241,40 @@ class GroupSyncStatusTest {
             assertNull(indicator())
             assertEquals(time, status.factsFor(BOB)?.readAt)
             assertEquals(GroupSyncIndicator.Stalled, status.rowIndicator(BOB, GROUP, unrecoverable = false))
+        }
+
+    @Test
+    fun survivingAccountReceivesSyncEventsThroughTeardown() =
+        runTest {
+            val events = Channel<MarmotEventFfi>(Channel.UNLIMITED)
+            var subscribed = false
+            var destroyed = false
+            status.events.start(backgroundScope, StandardTestDispatcher(testScheduler)) {
+                subscribed = true
+                object : RuntimeEventStream {
+                    override suspend fun next(): MarmotEventFfi = events.receive()
+
+                    override fun destroy() {
+                        destroyed = true
+                    }
+                }
+            }
+            assertTrue(subscribed)
+
+            status.invalidateRead(ALICE)
+            events.send(MarmotEventFfi.EpochStallEscalated(ACCOUNT_ID, BOB, GROUP, 7uL, 3u))
+            runCurrent()
+            assertEquals(GroupSyncIndicator.Stalled, status.rowIndicator(BOB, GROUP, unrecoverable = false))
+
+            val epochChanged = GroupEventKindFfi.EpochChanged(7uL, 8uL)
+            events.send(MarmotEventFfi.GroupEvent(ACCOUNT_ID, BOB, GROUP, epochChanged))
+            runCurrent()
+            status.forgetAccount(ALICE)
+            assertNull(status.rowIndicator(BOB, GROUP, unrecoverable = false))
+
+            status.events.close()
+            assertTrue(destroyed)
+            assertNull(status.factsFor(BOB))
         }
 
     /** The presentation clock moves at the debounce deadline, so catching up appears without another event. */
