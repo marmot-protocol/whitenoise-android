@@ -242,7 +242,7 @@ class TtsAutoReadWiringCoverageTest {
         assertFalse("the screen must not call the follow effects directly", "ConversationTtsFollowEffects(" in screen)
         val readingBounds = screen.indexOf("LaunchedEffect(timelineViewport, readAloudFollow.handle)")
         val speechBounds = screen.indexOf("readAloudFollow.speechBoundsEffect(timelineViewport)")
-        val viewportEvidence = screen.indexOf("fun viewportEvidenceEffect()")
+        val viewportEvidence = screen.indexOf("timelineViewport.ConversationViewportEvidenceEffect(")
         assertTrue(
             "reading bounds, then speech bounds, then viewport evidence must launch in that order",
             readingBounds >= 0 && speechBounds > readingBounds && viewportEvidence > speechBounds,

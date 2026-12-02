@@ -876,39 +876,13 @@ internal fun ConversationScreen(
     }
     readAloudFollow.speechBoundsEffect(timelineViewport)
 
-    val viewportCaptureRevision = scrollEvidenceSink?.viewportCaptureRevision?.value ?: 0L
-
-    /** Streams viewport evidence to the scroll evidence sink while one is attached. */
-    @Composable
-    fun viewportEvidenceEffect() {
-        LaunchedEffect(listState, controller, scrollEvidenceSink, viewportCaptureRevision) {
-            val sink = scrollEvidenceSink ?: return@LaunchedEffect
-            snapshotFlow {
-                val layoutInfo = timelineViewport.readingLayoutInfo()
-                ConversationViewportEvidence(
-                    captureRevision = viewportCaptureRevision,
-                    accountRef = conversationAccountRef,
-                    mode = scrollCoordinator.mode,
-                    anchor = currentScrollAnchor(),
-                    viewportStartOffsetPx = layoutInfo.viewportStartOffset,
-                    viewportEndOffsetPx = layoutInfo.viewportEndOffset,
-                    viewportHeightPx = layoutInfo.viewportSize.height,
-                    canScrollForward = listState.canScrollForward,
-                    canScrollBackward = listState.canScrollBackward,
-                    visibleItems =
-                        layoutInfo.visibleItemsInfo.map { visible ->
-                            ConversationVisibleItemEvidence(
-                                index = visible.index,
-                                key = visible.key.toString(),
-                                offsetPx = visible.offset,
-                                sizePx = visible.size,
-                            )
-                        },
-                )
-            }.collect(sink::onViewport)
-        }
-    }
-    viewportEvidenceEffect()
+    timelineViewport.ConversationViewportEvidenceEffect(
+        listState = listState,
+        controller = controller,
+        scrollEvidenceSink = scrollEvidenceSink,
+        scrollCoordinator = scrollCoordinator,
+        currentScrollAnchor = ::currentScrollAnchor,
+    )
 
     messageDragSelection.messageDragSelectionEffects(orderedTimelineIds, selectableTimelineIds)
     val invalidVisibleMessageIds =
