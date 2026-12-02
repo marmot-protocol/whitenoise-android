@@ -217,9 +217,11 @@ class ReceiveContentImportCoverageTest {
         listOf("safeGetType", "contentResolver", "openInputStream", "getType").forEach { call ->
             assertFalse("receive-content listener calls $call", call in receiver)
         }
-        val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        val screen =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt") +
+                appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBottomBarSlot.kt")
         assertFalse(screen.contains("materializeReceiveContentImageUri"))
-        assertTrue(screen.contains("imageDropImport.import("))
+        assertTrue(screen.contains("attachments.imageDropImport.import("))
     }
 
     private fun importDrop(

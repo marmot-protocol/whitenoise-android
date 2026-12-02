@@ -1,0 +1,28 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBarSlot.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationTopBarSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBarSlot.kt",
+        "anchor": "fun ConversationTopBarSlot(",
+        "test_ids": [
+          "CON-001",
+          "FIND-016"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTopBarSlot.kt",
+        "anchor": "R.string.you",
+        "test_ids": [
+          "FIND-016"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

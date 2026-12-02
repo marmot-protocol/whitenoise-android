@@ -1,0 +1,110 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.geometry.Rect
+import dev.ipf.whitenoise.android.core.ForwardBlockedReason
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
+
+internal data class ConversationBatchSelectionUiState(
+    val selections: List<BatchMessageSelection>,
+    val actionItems: List<BatchMessageActionItem>,
+    val copyText: String,
+    val forwardPayloads: List<ForwardMessagePayload>,
+    val forwardBlockedReason: ForwardBlockedReason?,
+    val deleteBreakdown: BatchDeleteBreakdown,
+    val actionAvailability: BatchSelectionActionAvailability,
+)
+
+/** Derives stable batch actions from the current account-scoped message selection. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberConversationBatchSelectionUiState(
+    selectedMessages: Map<String, BatchMessageSelection>,
+    chatId: String,
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+    composerGate: ComposerGate,
+    appState: WhiteNoiseAppState,
+): ConversationBatchSelectionUiState {
+    val selections by
+        remember(chatId, activeAccountRef, runtimeGeneration) {
+            derivedStateOf { orderedBatchSelections(selectedMessages.values) }
+        }
+    return remember(selections, appState.profileRevisionForCompose, composerGate) {
+        val actionItems =
+            selections.map { selection ->
+                selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))
+            }
+        val forwardPayloads = batchForwardPayloads(actionItems)
+        ConversationBatchSelectionUiState(
+            selections = selections,
+            actionItems = actionItems,
+            copyText = batchCopyText(actionItems),
+            forwardPayloads = forwardPayloads,
+            forwardBlockedReason =
+                if (forwardPayloads.isEmpty()) {
+                    actionItems.firstNotNullOfOrNull(BatchMessageActionItem::forwardBlockedReason)
+                } else {
+                    null
+                },
+            deleteBreakdown = batchDeleteBreakdown(actionItems),
+            actionAvailability = batchSelectionActionAvailability(actionItems, composerGate),
+        )
+    }
+}
+
+/**
+ * The conversation's message selection as the header and the selection bar see it: the derived [ui] state, the
+ * selected snapshots, and the screen-owned state each batch action writes. The screen keeps every state's lifetime;
+ * the properties below read and write that state where they are used.
+ */
+@Stable
+internal data class ConversationBatchSelection(
+    val selectionMode: Boolean,
+    val ui: ConversationBatchSelectionUiState,
+    val selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
+    private val actionStates: ConversationBatchActionStates,
+    private val deleteStates: ConversationBatchDeleteStates,
+    val clipboard: ClipboardCopier,
+    val documentSaveFallback: DocumentSaveFallback,
+) {
+    var forwardSnapshot by actionStates.forwardSnapshot
+    var forwardOrigin by actionStates.forwardOrigin
+    var infoOrigin by actionStates.infoOrigin
+    var infoSelection by actionStates.infoSelection
+    var attachmentSaveInFlight by actionStates.attachmentSaveInFlight
+    var showDeleteConfirm by deleteStates.showConfirm
+    var deleteInFlight by deleteStates.inFlight
+    var deleteRetryState by deleteStates.retryState
+}
+
+/** Batch action state the screen keeps for one chat, account and runtime generation. */
+@Stable
+internal class ConversationBatchActionStates {
+    // Non-null while the batch picker is open: the payloads captured when it opened.
+    val forwardSnapshot = mutableStateOf<List<ForwardMessagePayload>?>(null)
+    val forwardOrigin = mutableStateOf<Rect?>(null)
+    val infoOrigin = mutableStateOf<Rect?>(null)
+    val attachmentSaveInFlight = mutableStateOf(false)
+    val infoSelection = mutableStateOf<BatchMessageSelection?>(null)
+}
+
+/** Batch delete state, which also starts over when the conversation controller changes. */
+@Stable
+internal class ConversationBatchDeleteStates {
+    val showConfirm = mutableStateOf(false)
+    val inFlight = mutableStateOf(false)
+    val submissionGuard = BatchDeleteSubmissionGuard()
+    val retryState = mutableStateOf<BatchDeleteRetryState?>(null)
+}

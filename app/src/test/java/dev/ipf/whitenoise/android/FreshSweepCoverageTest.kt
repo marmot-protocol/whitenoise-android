@@ -51,10 +51,11 @@ class FreshSweepCoverageTest {
         assertFalse("profile changes must not re-project forward text", "MessageProjector.forwardableText" in selectableBlock)
         assertTrue("invalid ids must be memoized", "remember(renderedTimeline, selectableMessages)" in block)
 
-        val actionItemsStart = source.indexOf("private fun rememberConversationBatchSelectionUiState(")
+        val batchSource = source("ui/conversation/ConversationBatchSelection.kt")
+        val actionItemsStart = batchSource.indexOf("internal fun rememberConversationBatchSelectionUiState(")
         assertTrue("batch selection UI state helper must exist", actionItemsStart >= 0)
-        val actionItemsEnd = source.indexOf("/** Renders one account-owned conversation", actionItemsStart)
-        val actionItemsBlock = source.substring(actionItemsStart, actionItemsEnd)
+        val actionItemsEnd = batchSource.indexOf("internal data class ConversationBatchSelection(", actionItemsStart)
+        val actionItemsBlock = batchSource.substring(actionItemsStart, actionItemsEnd)
         assertTrue(
             "profile changes must refresh names for the selected set",
             "appState.profileRevisionForCompose" in actionItemsBlock,
