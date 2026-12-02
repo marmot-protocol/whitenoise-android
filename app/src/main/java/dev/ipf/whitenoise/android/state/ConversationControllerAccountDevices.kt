@@ -84,8 +84,10 @@ internal suspend fun WhiteNoiseAppState.enableGroupAccountDevices(
             stillWanted = { runtimeGeneration == runtime },
             actionLabel = R.string.group_account_devices_enable,
         ) {
+            val admitted = isAdmittedGroupChange()
             marmotIo {
-                if (activeAccountRef != account || runtimeGeneration != runtime) {
+                // A retry that recorded consent must reach MDK to spend the one-attempt acknowledgement.
+                if (!admitted && (activeAccountRef != account || runtimeGeneration != runtime)) {
                     throw CancellationException("Linked-device activation owner changed")
                 }
                 enableAccountDevices(account, groupId)
