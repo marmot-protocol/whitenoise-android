@@ -98,6 +98,30 @@ request's base and fails when an entry is added or a limit rises.
 
 Both files live in `app/src/test/java/dev/ipf/whitenoise/android/`.
 
+## Growth check
+
+The ratchet and the detekt baseline let existing oversized code stay; they do
+not stop it from growing inside its limit. `scripts/check_oversized_growth.py`
+does, in the same CI job. For every Kotlin file under `app/src/main/java` that a
+pull request changes, compared with its base:
+
+- a file over 600 lines may keep its line count or shrink, never grow;
+- a function whose body has over 60 code lines may keep its size or shrink,
+  never grow. As in detekt's `LongMethod`, the parameter list, blank lines and
+  comments do not count; local functions count toward the function that holds
+  them. A function is compared with the base function of the same enclosing
+  type, receiver and name, in the same file (or its renamed version) or in
+  another changed file it was moved out of, so a function moved to a topic
+  file, or a member moved there as an extension on the same type, is still
+  checked.
+  Overloads are told apart by parameter types; when no overload matches
+  exactly, the largest one of that name is used.
+
+There is no baseline or suppression. When a fix has to add lines to such a file
+or function, move a section out first. The
+[modularity skill](../.agents/skills/white-noise-android-modularity/SKILL.md)
+covers splitting composables without changing their behaviour.
+
 ## UI bypass ratchet
 
 `UiBypassRatchetTest` counts raw UI primitives per file under `ui/`: `ModalBottomSheet(`,
