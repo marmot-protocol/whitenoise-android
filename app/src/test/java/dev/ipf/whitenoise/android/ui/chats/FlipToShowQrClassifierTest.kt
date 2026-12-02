@@ -55,6 +55,18 @@ class FlipToShowQrClassifierTest {
         }
     }
 
+    @Test fun wristRollCanStartBeforeThePhoneHasTippedForwardPastUpright() {
+        val trace =
+            Trace()
+                .hold(20f, 300, roll = 10f)
+                .turn(20f, 50f, 160, roll = 10f, rollTo = 40f)
+                .turn(50f, 180f, 480, roll = 40f, rollTo = 20f)
+        val heldAt = trace.endMillis
+        trace.hold(180f, 500, roll = 20f)
+
+        assertTrue(trace.fireTimes().single() - heldAt in 160L..500L)
+    }
+
     @Test fun theFinalPoseStillNeedsToBeCloseToInvertedPortrait() {
         val trace =
             Trace()

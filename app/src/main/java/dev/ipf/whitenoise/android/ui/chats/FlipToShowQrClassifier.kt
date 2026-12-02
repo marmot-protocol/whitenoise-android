@@ -100,9 +100,9 @@ internal class FlipToShowQrClassifier(
             Phase.Disarmed, Phase.Fired -> if (upright) phase = Phase.Upright
             Phase.Upright ->
                 if (!upright) {
-                    // Only a plausible forward step from the upright sample starts a candidate.
+                    // A forward step can leave the upright range by pitch or by wrist roll.
                     val forward =
-                        pitch > limits.uprightMaxDegrees &&
+                        pitch >= limits.uprightMinDegrees &&
                             step > 0f &&
                             step <= limits.maxStepDegrees &&
                             sideways <= limits.maxTurnSidewaysRatio
@@ -120,8 +120,8 @@ internal class FlipToShowQrClassifier(
                     return false
                 }
                 turnedDegrees += step
-                if (turnedDegrees <= limits.uprightMaxDegrees) {
-                    // Tipped back to upright: still a valid start, so wait there for a new attempt.
+                if (upright || turnedDegrees < limits.uprightMinDegrees) {
+                    // Reset once back in portrait or tipped behind the upright starting range.
                     phase = if (upright) Phase.Upright else Phase.Disarmed
                     return false
                 }
