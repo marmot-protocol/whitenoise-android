@@ -102,10 +102,10 @@ class ChatsScreenSelectionActionsCoverageTest {
             "screen lifetime guards admission",
             "controller.captureChatListActionOwner { batchScope.get() }" in source,
         )
-        assertTrue("mark read is explicit", "onMarkRead = { startStateBatch(ChatListBatchCommand.READ) }" in controls)
+        assertTrue("mark read is explicit", "onMarkRead = { stateBatch.start(ChatListBatchCommand.READ) }" in controls)
         assertTrue(
             "mark unread is explicit",
-            "onMarkUnread = { startStateBatch(ChatListBatchCommand.UNREAD) }" in controls,
+            "onMarkUnread = { stateBatch.start(ChatListBatchCommand.UNREAD) }" in controls,
         )
         assertTrue(
             "mute and unmute remain separate destinations",
@@ -145,11 +145,13 @@ class ChatsScreenSelectionActionsCoverageTest {
             "the complete IDs extend the loaded selection",
             "selectedChatIds.addAll(mergeCompleteChatListIds(ids, loadedIds))" in source,
         )
+        val batch = sourceFile("ui/chats/ChatListStateBatch.kt").readText()
+        val batchFlat = batch.replace(Regex("\\s+"), " ")
         assertTrue(
             "commands revalidate the complete selection before running and start nothing without that answer",
-            "controller.revalidateCompleteChatListIds( completeScope, request.ids, request.owner, )" in flat &&
-                "ids?.let { controller.runChatListBatch(it, request.command, request.owner) }" in source &&
-                "completeScope = completeSelection?.takeIf { it.resolved }?.scope," in source,
+            "controller.revalidateCompleteChatListIds( completeScope, request.ids, request.owner, )" in batchFlat &&
+                "return ids?.let { controller.runChatListBatch(it, request.command, request.owner) }" in batch &&
+                "completeScope = completeSelection.value?.takeIf { it.resolved }?.scope," in batch,
         )
         assertTrue(
             "window movement prunes only chats native revalidation drops",

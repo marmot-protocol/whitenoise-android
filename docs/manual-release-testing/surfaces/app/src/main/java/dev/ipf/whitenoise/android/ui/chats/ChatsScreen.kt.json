@@ -97,14 +97,6 @@
         ]
       },
       {
-        "surface": "R.string.toast_couldnt_update_chat",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
-        "anchor": "R.string.toast_couldnt_update_chat",
-        "test_ids": [
-          "CHL-012"
-        ]
-      },
-      {
         "surface": "Reviewed group action context: R.string.delete_from_device",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
         "anchor": "R.string.delete_from_device",
