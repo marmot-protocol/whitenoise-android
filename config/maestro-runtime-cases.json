@@ -795,6 +795,16 @@
       "assertions": "Observe a loaded quoted article and same-direction drag from multiple regions of the AMOLED transcript.",
       "postcondition": "none"
     },
+    "reader-post-send-viewport": {
+      "suite": "reader",
+      "fixture": "reader-post-send",
+      "manual_ids": [
+        "MSG-002",
+        "MSG-042"
+      ],
+      "assertions": "On an AMOLED conversation with a tall incoming row, record the transcript after Send with the keyboard open, after dismissal, and after a vertical drag. Confirm native peer receipt.",
+      "postcondition": "send"
+    },
     "reader-scroll-end": {
       "suite": "reader",
       "fixture": "reader",

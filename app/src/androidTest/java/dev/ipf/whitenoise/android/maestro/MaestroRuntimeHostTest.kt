@@ -240,7 +240,7 @@ class MaestroRuntimeHostTest {
                                 preferences = context.getSharedPreferences(directory.name, Context.MODE_PRIVATE),
                             ).also { state = it }
                         }
-                    if (fixture == "reader-article") {
+                    if (fixture == "reader-article" || fixture == "reader-post-send") {
                         val toolbarSaved = CompletableDeferred<Boolean>()
                         withContext(Dispatchers.Main.immediate) {
                             app.updateThemeMode(AppThemeMode.Amoled)

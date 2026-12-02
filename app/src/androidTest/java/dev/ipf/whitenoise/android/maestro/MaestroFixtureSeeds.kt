@@ -33,6 +33,7 @@ internal suspend fun seedMaestroFixtureMessages(
         "incoming" -> native.sendText(peer, group, "Generated incoming fixture message")
         "reader" -> native.sendText(account, group, maestroReaderMessage())
         "reader-article" -> seedMaestroArticleTranscript(native, relay, account, peer, group)
+        "reader-post-send" -> seedMaestroPostSendTranscript(native, account, peer, group)
         "links" -> native.sendText(account, group, "Maestro link https://example.invalid/maestro")
         "poll-single", "poll-multiple", "poll-closed", "poll-unicode" ->
             native.createPoll(
@@ -97,6 +98,33 @@ private suspend fun seedMaestroArticleTranscript(
     check(preview.state == PublicEventPreviewStateFfi.PRESENT) { "Synthetic article did not resolve on the fixture relay" }
 }
 
+/** Positions a received multiline bubble at the latest edge above a scrollable history. */
+private suspend fun seedMaestroPostSendTranscript(
+    native: Marmot,
+    owner: String,
+    peer: String,
+    group: String,
+) {
+    repeat(18) { index ->
+        native.sendText(owner, group, "Generated history row ${index + 1} has enough words to wrap across the bubble.")
+    }
+    val olderTimestamp = readMaestroMessages(native, owner, group).maxOf { it.timelineAt }
+    withTimeout(5_000L) {
+        while ((System.currentTimeMillis() / 1_000L).toULong() <= olderTimestamp) delay(50L)
+    }
+    val incoming =
+        buildString {
+            appendLine("Generated tall incoming message")
+            repeat(8) { index -> appendLine("Example line ${index + 1} adds text to the transcript.") }
+            append("Generated incoming end")
+        }
+    native.sendText(peer, group, incoming)
+    withTimeout(20_000L) {
+        while (readMaestroMessages(native, owner, group).none { it.plaintext == incoming }) delay(100L)
+    }
+    check(readMaestroMessages(native, owner, group).maxBy { it.timelineAt }.plaintext == incoming)
+}
+
 /** Synthetic long Markdown forces the actual Read More route without fetching external content. */
 private fun maestroReaderMessage(): String =
     buildString {
@@ -118,6 +146,7 @@ private fun requireMaestroSeedScenario(fixture: String) {
                 "large-roster",
                 "reader",
                 "reader-article",
+                "reader-post-send",
                 "links",
                 "poll-single",
                 "poll-multiple",

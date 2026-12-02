@@ -78,6 +78,8 @@ def run_case(name, reports):
     generation = uuid.uuid4().hex
     directory = reports / name
     directory.mkdir()
+    if name == 'reader-post-send-viewport':
+        return run_motion_fixture(name, directory, generation, duration_scale=5)
     if name == 'reader-article-viewport' or CASES[name].get('presentation') == 'surface-animated-avatar':
         return run_motion_fixture(name, directory, generation)
     if not uses_fixture_credential(CASES[name]):
@@ -103,7 +105,7 @@ def run_case(name, reports):
     return result
 
 
-def run_motion_fixture(name, directory, generation):
+def run_motion_fixture(name, directory, generation, duration_scale=1):
     """Only this disposable emulator case enables motion, with checked restoration after native cleanup."""
     adb = ['adb', '-s', 'emulator-5554', 'shell', 'settings']
     key = 'animator_duration_scale'
@@ -114,8 +116,8 @@ def run_motion_fixture(name, directory, generation):
         if observed != 'null' and not re.fullmatch(r'[0-9]+(?:[.][0-9]+)?', observed):
             raise ValueError('Unqualified emulator motion baseline')
         baseline = observed
-        command(adb + ['put', 'global', key, '1'])
-        if float(command(adb + ['get', 'global', key]).strip()) != 1:
+        command(adb + ['put', 'global', key, str(duration_scale)])
+        if float(command(adb + ['get', 'global', key]).strip()) != duration_scale:
             raise ValueError('Emulator motion setting was not applied')
         result = run_fixture(name, directory, generation)
     except Exception as error:
