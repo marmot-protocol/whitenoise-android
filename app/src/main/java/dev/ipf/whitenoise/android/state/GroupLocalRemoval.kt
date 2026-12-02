@@ -146,8 +146,8 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
 
 /**
  * Finishes immediate native commits under the same capture guard used by journal replay. Callers run this under
- * NonCancellable after the native commit, so any throwable, including a CancellationException raised inside a step,
- * is a deferred cleanup failure that keeps the journal entry and schedules a retry rather than escaping.
+ * NonCancellable after the native commit, so parent cancellation cannot reach it, and a CancellationException raised
+ * inside a step is handled like any other deferred cleanup failure.
  */
 @Suppress("SuspendFunSwallowedCancellation") // Post-commit cleanup is NonCancellable — see KDoc.
 private suspend fun WhiteNoiseAppState.completeLocalGroupDeleteCleanup(
