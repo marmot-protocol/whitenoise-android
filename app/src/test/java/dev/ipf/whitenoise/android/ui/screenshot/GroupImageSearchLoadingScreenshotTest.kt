@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -38,6 +39,7 @@ class GroupImageSearchLoadingScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Keep a search in progress while capturing the result-loading state at 200% in RTL. */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun loadingInAmoledLargeRtl() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -70,7 +72,9 @@ class GroupImageSearchLoadingScreenshotTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.group_image_search_action)).performClick()
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(192L)
-        composeRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
+        composeRule
+            .onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate), useUnmergedTree = true)
+            .assertIsDisplayed()
         composeRule
             .onNodeWithTag("sheet.surface")
             .captureRoboImage("src/test/snapshots/group_image_search_loading_amoled_large_rtl.png")
