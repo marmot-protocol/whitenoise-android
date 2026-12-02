@@ -34,7 +34,10 @@ class SentenceCaseStringsTest {
     fun checkRejectsTitleCaseAndKeepsProperNounsAndAcronyms() {
         assertEquals(listOf("Folder"), titleCaseWords("Edit Folder"))
         assertEquals(listOf("Folder"), titleCaseWords("Edit Folder."))
-        assertEquals(listOf("Folder"), titleCaseWords("Edit Folder: Choose a name and the chats that belong in this folder."))
+        assertEquals(
+            listOf("Folder"),
+            titleCaseWords("Edit Folder: Choose a name and the chats that belong in this folder."),
+        )
         assertEquals(listOf("Changes"), titleCaseWords("Discard Changes"))
         assertEquals(listOf("Changes"), titleCaseWords("Discard Changes?"))
         assertEquals(emptyList<String>(), titleCaseWords("Edit folder"))

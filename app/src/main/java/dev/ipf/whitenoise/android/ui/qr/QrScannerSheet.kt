@@ -137,7 +137,8 @@ internal fun QrScannerDialog(
                         )
                     }.isFailure
             },
-            permissionDetailRes = if (settingsOpenFailed) R.string.android_settings_open_failed else permissionDetailRes,
+            permissionDetailRes =
+                if (settingsOpenFailed) R.string.android_settings_open_failed else permissionDetailRes,
             hasFlashUnit = torch.available,
             torchEnabled = torch.enabled,
             torchPending = torch.pending,
