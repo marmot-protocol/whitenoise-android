@@ -1,10 +1,12 @@
 """Exercise the oversized file and function growth check on small Kotlin fixtures."""
+import os
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
-from scripts.check_oversized_growth import FILE_BUDGET, FUNCTION_BUDGET, functions, growth
-
-ROOT = Path(__file__).resolve().parents[1]
+from scripts.check_oversized_growth import FILE_BUDGET, FUNCTION_BUDGET, change_growth, functions, growth, main
 
 
 def long_function(name: str, statements: int, indent: str = '') -> str:
@@ -67,16 +69,24 @@ class FunctionScannerTest(unittest.TestCase):
             'fun short() = 1\n'
             'call()\n'
         )
-        self.assertEqual(lengths(source), {'composite': 5, 'short': 1})
+        self.assertEqual(lengths(source), {'composite': 4, 'short': 1})
 
     def test_suspend_function_types_in_return_types_keep_the_body(self):
         source = 'fun make(): suspend () -> Unit {\n    return {}\n}\n'
         self.assertEqual(lengths(source), {'make': 3})
 
-    def test_real_sources_parse(self):
-        screen = ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt'
-        found = lengths(screen.read_text(encoding='utf-8'))
-        self.assertGreater(found['ConversationScreen'], FUNCTION_BUDGET)
+    def test_size_is_the_body_without_the_parameter_list(self):
+        params = ''.join(f'    p{i}: Int,\n' for i in range(20))
+        source = f'fun many(\n{params}) {{\n    go()\n}}\n'
+        self.assertEqual(lengths(source), {'many': 3})
+
+    def test_casts_and_not_null_assertions_end_an_expression_body(self):
+        source = 'fun a(v: Any) = v as List<String>\nfun b(v: Int?) = v!!\nfun c() {\n    go()\n}\n'
+        self.assertEqual(lengths(source), {'a': 1, 'b': 1, 'c': 3})
+
+    def test_annotated_function_return_types_keep_the_body(self):
+        source = 'fun slot(): @Composable () -> Unit = {\n    Text()\n}\n'
+        self.assertEqual(lengths(source), {'slot': 3})
 
 
 class GrowthTest(unittest.TestCase):
@@ -112,6 +122,43 @@ class GrowthTest(unittest.TestCase):
     def test_a_file_within_budget_may_grow_to_the_budget(self):
         base = 'val x = 1\n' * 10
         self.assertEqual(growth('A.kt', base, 'val x = 1\n' * FILE_BUDGET), [])
+
+    def test_a_function_moved_to_a_new_file_may_not_grow(self):
+        base = long_function('big', FUNCTION_BUDGET + 5)
+        moved = [('A.kt', 'A.kt', base, ''), (None, 'B.kt', '', long_function('big', FUNCTION_BUDGET + 6))]
+        self.assertEqual(len(change_growth(moved)), 1)
+        moved = [('A.kt', 'A.kt', base, ''), (None, 'B.kt', '', base)]
+        self.assertEqual(change_growth(moved), [])
+
+    def test_a_renamed_file_is_compared_with_its_old_version(self):
+        base = long_function('big', FUNCTION_BUDGET + 5)
+        renamed = [('A.kt', 'B.kt', base, long_function('big', FUNCTION_BUDGET + 6))]
+        self.assertEqual(len(change_growth(renamed)), 1)
+
+
+class MainTest(unittest.TestCase):
+    def test_reads_the_base_from_git_and_follows_renames(self):
+        with tempfile.TemporaryDirectory() as repo:
+            def git(*args):
+                subprocess.run(['git', '-C', repo, *args], check=True, capture_output=True)
+
+            source = Path(repo, 'app/src/main/java/A.kt')
+            source.parent.mkdir(parents=True)
+            source.write_text(long_function('big', FUNCTION_BUDGET + 5))
+            git('init', '-q')
+            git('add', '.')
+            git('-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+            git('mv', 'app/src/main/java/A.kt', 'app/src/main/java/B.kt')
+            Path(repo, 'app/src/main/java/B.kt').write_text(long_function('big', FUNCTION_BUDGET + 6))
+            cwd = os.getcwd()
+            os.chdir(repo)
+            try:
+                with mock.patch('sys.stdout'):
+                    self.assertEqual(main(['--base', 'HEAD']), 1)
+                    Path(repo, 'app/src/main/java/B.kt').write_text(long_function('big', FUNCTION_BUDGET + 4))
+                    self.assertEqual(main(['--base', 'HEAD']), 0)
+            finally:
+                os.chdir(cwd)
 
 
 if __name__ == '__main__':

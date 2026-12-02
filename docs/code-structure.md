@@ -106,10 +106,11 @@ does, in the same CI job. For every Kotlin file under `app/src/main/java` that a
 pull request changes, compared with its base:
 
 - a file over 600 lines may keep its line count or shrink, never grow;
-- a function over 60 code lines may keep its size or shrink, never grow. Blank
-  lines and comments do not count. Functions are matched by file and by their
-  enclosing class and function names, so a renamed or moved function counts as
-  new and detekt's `LongMethod` rule applies to it.
+- a function whose body has over 60 code lines may keep its size or shrink,
+  never grow. As in detekt's `LongMethod`, the parameter list, blank lines and
+  comments do not count. Functions are matched by their enclosing class and
+  function names, in the same file, across a renamed file, or after a move to
+  another file in the same change.
 
 There is no baseline or suppression. When a fix has to add lines to such a file
 or function, move a section out first. The

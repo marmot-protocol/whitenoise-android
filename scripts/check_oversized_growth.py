@@ -6,8 +6,10 @@ the base revision, a file over FILE_BUDGET lines and a function over
 FUNCTION_BUDGET code lines may stay the same size or shrink, never grow. New
 code for such an owner goes in a topic file. See docs/code-structure.md.
 
-Functions are matched by file and by their enclosing class and function names.
-A renamed or moved function counts as new; detekt's LongMethod rule covers it.
+Like detekt's LongMethod, a function's size is the code lines of its body. Functions
+are matched by their enclosing class and function names, within a file or across a
+renamed file, and a function moved to another changed file is still compared. A
+renamed function counts as new.
 """
 import argparse
 from dataclasses import dataclass
@@ -30,9 +32,10 @@ CONTINUES = {
     'else', 'catch', 'finally', '==', '!=', '===', '!==', '<', '>', '<=', '>=', '..', '..<', ':',
     '=', ')', ']', '}', ',',
 }
-OPEN_ENDS = CONTINUES - {')', ']', '}'} | {'(', '[', '{', '!', 'return', 'throw'}
+# `<` and `>` also close type arguments (`as List<String>`), so they do not hold a body open.
+OPEN_ENDS = CONTINUES - {')', ']', '}', '<', '>'} | {'(', '[', '{', '!', 'return', 'throw'}
 PUNCTUATION = sorted(
-    ['?.', '?:', '&&', '||', '->', '::', '..<', '..', '==', '!=', '===', '!==', '<=', '>=', '+=',
+    ['?.', '?:', '&&', '||', '->', '::', '..<', '..', '==', '!=', '===', '!==', '<=', '>=', '+=', '!!',
      '-=', '*=', '/=', '%=', '++', '--', 'as?', '!in'],
     key=len,
     reverse=True,
@@ -200,6 +203,8 @@ def _body(tokens: list[Token], after: int) -> tuple[int, int] | None:
             return k, _matching(tokens, k, '{', '}')
         elif not depth and text == '=':
             return k, _expression_end(tokens, k)
+        elif not depth and text == '@' and tokens[k - 1].text in (':', '->'):
+            pass  # an annotated return type such as `: @Composable () -> Unit`
         elif not depth and (text in ('}', ';') or (text in DECLARATION_STARTS and k > after)):
             return None
         k += 1
@@ -256,7 +261,9 @@ def functions(source: str) -> list[Function]:
                 body = _body(tokens, _matching(tokens, j, '(', ')') + 1)
                 if body:
                     first, last = body
-                    lines = code_before[tokens[last].last_line + 1] - code_before[tokens[k].line]
+                    # The body starts at `{`, or after `=` at the expression's first token.
+                    start = tokens[first].line if tokens[first].text == '{' else tokens[min(first + 1, last)].line
+                    lines = code_before[tokens[last].last_line + 1] - code_before[start]
                     key = '.'.join([scope for scope, _ in scopes] + [name])
                     seen[key] = seen.get(key, 0) + 1
                     if seen[key] > 1:
@@ -274,7 +281,18 @@ def line_count(text: str) -> int:
     return len(text.splitlines())
 
 
+def _function_growth(path: str, function: Function, previous: Function | None) -> list[str]:
+    if previous and previous.code_lines > FUNCTION_BUDGET and function.code_lines > previous.code_lines:
+        return [
+            f'::error file={path},line={function.line}::{function.key} is over {FUNCTION_BUDGET} code lines '
+            f'and grew from {previous.code_lines} to {function.code_lines}. Extract the new part into its own '
+            'function or composable, or move code out of this one first.'
+        ]
+    return []
+
+
 def growth(path: str, base: str, head: str) -> list[str]:
+    """Problems in one file whose base version is `base` and head version is `head`."""
     problems = []
     before, after = line_count(base), line_count(head)
     if before > FILE_BUDGET and after > before:
@@ -284,13 +302,33 @@ def growth(path: str, base: str, head: str) -> list[str]:
         )
     old = {f.key: f for f in functions(base)}
     for function in functions(head):
-        previous = old.get(function.key)
-        if previous and previous.code_lines > FUNCTION_BUDGET and function.code_lines > previous.code_lines:
-            problems.append(
-                f'::error file={path},line={function.line}::{function.key} is over {FUNCTION_BUDGET} code lines '
-                f'and grew from {previous.code_lines} to {function.code_lines}. Extract the new part into its own '
-                'function or composable, or move code out of this one first.'
-            )
+        problems += _function_growth(path, function, old.get(function.key))
+    return problems
+
+
+def change_growth(files: list[tuple[str | None, str | None, str, str]]) -> list[str]:
+    """Problems across a change. Each entry is (base path, head path, base text, head text).
+
+    A path is None when the file was added or deleted. A function that left one changed
+    file and appears, under the same key, in another is compared with its old size.
+    """
+    problems: list[str] = []
+    moved_out: dict[str, list[Function]] = {}
+    for base_path, head_path, base, head in files:
+        if base_path and head_path:
+            problems += growth(head_path, base, head)
+        remaining = {f.key for f in functions(head)} if head_path else set()
+        for function in functions(base) if base_path else []:
+            if function.key not in remaining:
+                moved_out.setdefault(function.key, []).append(function)
+    for base_path, head_path, base, head in files:
+        if not head_path:
+            continue
+        stayed = {f.key for f in functions(base)} if base_path else set()
+        for function in functions(head):
+            sources = moved_out.get(function.key, [])
+            if function.key not in stayed and len(sources) == 1:
+                problems += _function_growth(head_path, function, sources[0])
     return problems
 
 
@@ -303,11 +341,24 @@ def main(argv: list[str]) -> int:
     parser.add_argument('--base', required=True, help='git revision to compare the working tree with')
     args = parser.parse_args(argv)
     _git('rev-parse', '--verify', '--quiet', f'{args.base}^{{commit}}')
-    changed = _git('diff', '--name-only', '--diff-filter=M', args.base, '--', SOURCE_ROOT).split()
-    problems = []
-    for path in sorted(p for p in changed if p.endswith('.kt')):
-        with open(path, encoding='utf-8') as handle:
-            problems += growth(path, _git('show', f'{args.base}:{path}'), handle.read())
+    status = _git('diff', '--name-status', '-z', '-M', args.base, '--', SOURCE_ROOT).split('\0')
+    files = []
+    k = 0
+    while k < len(status) - 1:
+        code = status[k]
+        paths = status[k + 1:k + 3] if code[:1] in 'RC' else status[k + 1:k + 2]
+        k += 1 + len(paths)
+        base_path = paths[0] if code[:1] in 'MDR' else None
+        head_path = paths[-1] if code[:1] in 'MARC' else None
+        if not any(p and p.endswith('.kt') for p in (base_path, head_path)):
+            continue
+        base = _git('show', f'{args.base}:{base_path}') if base_path else ''
+        head = ''
+        if head_path:
+            with open(head_path, encoding='utf-8') as handle:
+                head = handle.read()
+        files.append((base_path, head_path, base, head))
+    problems = change_growth(files)
     for problem in problems:
         print(problem)
     return 1 if problems else 0
