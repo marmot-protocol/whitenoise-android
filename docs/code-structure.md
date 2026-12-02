@@ -109,10 +109,12 @@ pull request changes, compared with its base:
 - a function whose body has over 60 code lines may keep its size or shrink,
   never grow. As in detekt's `LongMethod`, the parameter list, blank lines and
   comments do not count; local functions count toward the function that holds
-  them. Functions are matched by enclosing type, receiver and name, and
-  overloads by parameter types, in the same file, across a renamed file, or
-  after a move to another file in the same change. A member moved to a topic
-  file as an extension on the same type is still matched.
+  them. A function is compared with the base function of the same enclosing
+  type, receiver and name: in the same file (or its renamed version) when there
+  is one, otherwise in any file the change touches, so a function moved to a
+  topic file, or a member moved there as an extension on the same type, is
+  still checked. Overloads are told apart by parameter types; when no overload
+  matches exactly, the largest one of that name is used.
 
 There is no baseline or suppression. When a fix has to add lines to such a file
 or function, move a section out first. The

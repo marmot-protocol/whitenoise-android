@@ -167,13 +167,21 @@ class GrowthTest(unittest.TestCase):
         ]
         self.assertEqual(change_growth(moved), [])
 
-    def test_same_named_helpers_swapped_between_files_are_matched_by_body(self):
-        def helper(call: str) -> str:
-            body = ''.join(f'    {call}{i}()\n' for i in range(FUNCTION_BUDGET + 5))
-            return f'private fun helper() {{\n{body}}}\n'
+    def test_a_helper_that_stays_in_its_file_is_compared_in_place(self):
+        a, b = long_function('helper', FUNCTION_BUDGET + 16), long_function('helper', FUNCTION_BUDGET + 6)
+        shrunk = long_function('helper', FUNCTION_BUDGET + 5)
+        adopted = [('A.kt', 'A.kt', a, shrunk), ('B.kt', 'B.kt', b, a)]
+        self.assertEqual(len(change_growth(adopted)), 1)
 
-        swapped = [('A.kt', 'A.kt', helper('a'), helper('b')), ('B.kt', 'B.kt', helper('b'), helper('a'))]
-        self.assertEqual(change_growth(swapped), [])
+    def test_a_forwarding_shim_does_not_hide_growth_of_the_implementation(self):
+        base = long_function('put', FUNCTION_BUDGET + 5).replace('put()', 'put(key: String)')
+        implementation = long_function('put', FUNCTION_BUDGET + 6).replace('put()', 'put(key: String, ttl: Int)')
+        shim = 'fun put(key: String) {\n    put(key, 0)\n}\n'
+        self.assertEqual(len(growth('A.kt', base, shim + implementation)), 1)
+        short = 'fun put(id: Int) {\n    go()\n}\n'
+        tagged = long_function('put', FUNCTION_BUDGET + 6).replace('put()', 'put(key: String, tag: String)')
+        head = tagged + short.replace('id: Int', 'id: Int, tag: String')
+        self.assertEqual(len(growth('A.kt', base + short, head)), 1)
 
     def test_a_new_overload_does_not_hide_growth_of_the_extended_function(self):
         base = long_function('big', FUNCTION_BUDGET + 5)

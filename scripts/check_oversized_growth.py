@@ -7,10 +7,12 @@ FUNCTION_BUDGET code lines may stay the same size or shrink, never grow. New
 code for such an owner goes in a topic file. See docs/code-structure.md.
 
 A function's size is the code lines of its body, as in detekt's LongMethod; local
-functions count toward the function that contains them. Functions are matched by
-enclosing type, receiver and name, and overloads by parameter types, within a file,
-across a renamed file or after a move to another changed file. A member moved to an
-extension on the same type keeps its match. A renamed function counts as new.
+functions count toward the function that contains them. A function is compared with
+the base function of the same enclosing type, receiver and name, preferring the same
+file (or its renamed version) and the same parameter types, then any changed file, so
+moves and members moved to extensions on the same type are still checked. Among
+several candidates, such as overloads, the largest is used. A renamed function counts
+as new.
 """
 import argparse
 from dataclasses import dataclass
@@ -227,7 +229,6 @@ class Function:
     line: int
     code_lines: int
     signature: tuple[str, ...] = ()
-    fingerprint: int = 0
 
 
 def _signature(tokens: list[Token], open_: int, close: int) -> tuple[str, ...]:
@@ -312,9 +313,7 @@ def functions(source: str) -> list[Function]:
                     # An extension `fun Owner.name()` gets the key of the member `Owner.name`, so a
                     # member moved to a topic file as an extension is still matched.
                     key = '.'.join([scope for scope, _ in scopes] + names)
-                    signature = _signature(tokens, j, params_end)
-                    fingerprint = hash(tuple(token.text for token in tokens[first:last + 1]))
-                    found.append(Function(key, tokens[k].line, lines, signature, fingerprint))
+                    found.append(Function(key, tokens[k].line, lines, _signature(tokens, j, params_end)))
                     scopes.append((name, last))
                     k = first + 1
                     continue
@@ -337,51 +336,29 @@ def _function_growth(path: str, function: Function, previous: Function | None) -
     return []
 
 
-def _pair(
+def _baseline(
     old: list[tuple[int, Function]],
-    new: list[tuple[int, Function]],
-) -> list[tuple[int, Function, Function]]:
-    """Match head functions with base functions; entries are (file index, function).
+    index: int,
+    function: Function,
+) -> Function | None:
+    """The base function a head function in changed file `index` is compared with.
 
-    Matching runs in rounds: an unchanged body under the same key and parameter types in
-    any changed file, then the same key and parameter types in the same file, then in any
-    changed file, then the same key alone in the same file, then in any changed file. A
-    round pairs a group only when it holds exactly one base and one head function, so
-    overloads and ambiguous moves are never compared with the wrong function. In the
-    key-only rounds a base function left with several head overloads is compared with
-    the largest of those whose parameters extend its own, or of all of them when none
-    do, so adding a parameter and an overload together cannot hide growth.
+    Candidates share the head function's key. The first non-empty set wins: same file and
+    parameter types, same file, any changed file with the same parameter types, any changed
+    file. Of several candidates the largest is used, so overloads, forwarding shims and
+    moves never hide growth beyond the largest function of that name they could stand for.
     """
-    pairs = []
-    rounds = (  # (group key, whether parameter types are ignored)
-        (lambda i, f: (f.key, f.signature, f.fingerprint), False),
-        (lambda i, f: (i, f.key, f.signature), False),
-        (lambda i, f: (f.key, f.signature), False),
-        (lambda i, f: (i, f.key), True),
-        (lambda i, f: (f.key,), True),
-    )
-    for group_key, name_only in rounds:
-        groups: dict[tuple, tuple[list, list]] = {}
-        for side, entries in ((0, old), (1, new)):
-            for entry in entries:
-                groups.setdefault(group_key(*entry), ([], []))[side].append(entry)
-        matched = set()
-        for olds, news in groups.values():
-            if len(olds) == 1 and len(news) > 1 and name_only:
-                extended = [entry for entry in news if _extends(olds[0][1].signature, entry[1].signature)]
-                news = [max(extended or news, key=lambda entry: entry[1].code_lines)]
-            if len(olds) == 1 and len(news) == 1:
-                pairs.append((news[0][0], olds[0][1], news[0][1]))
-                matched.update((id(olds[0]), id(news[0])))
-        old = [entry for entry in old if id(entry) not in matched]
-        new = [entry for entry in new if id(entry) not in matched]
-    return pairs
-
-
-def _extends(old: tuple[str, ...], new: tuple[str, ...]) -> bool:
-    """Whether `new` is `old` with parameters inserted."""
-    remaining = iter(new)
-    return len(new) > len(old) and all(any(part == candidate for candidate in remaining) for part in old)
+    same_key = [(i, f) for i, f in old if f.key == function.key]
+    for keep in (
+        lambda i, f: i == index and f.signature == function.signature,
+        lambda i, f: i == index,
+        lambda i, f: f.signature == function.signature,
+        lambda i, f: True,
+    ):
+        candidates = [f for i, f in same_key if keep(i, f)]
+        if candidates:
+            return max(candidates, key=lambda f: f.code_lines)
+    return None
 
 
 def change_growth(files: list[tuple[str | None, str | None, str, str]]) -> list[str]:
@@ -403,8 +380,8 @@ def change_growth(files: list[tuple[str | None, str | None, str, str]]) -> list[
                 )
         old += [(index, f) for f in functions(base)] if base_path else []
         new += [(index, f) for f in functions(head)] if head_path else []
-    for index, previous, function in sorted(_pair(old, new), key=lambda p: (p[0], p[2].line)):
-        problems += _function_growth(files[index][1], function, previous)
+    for index, function in new:
+        problems += _function_growth(files[index][1], function, _baseline(old, index, function))
     return problems
 
 
