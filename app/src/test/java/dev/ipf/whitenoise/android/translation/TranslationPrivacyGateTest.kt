@@ -61,7 +61,7 @@ class TranslationPrivacyGateTest {
     fun codesOutsideTheEngineCatalogNeverReachTheProvider() =
         runTest {
             val engine = CountingEngine(TranslationTrust.LOCAL)
-            val rejected = listOf("" to "zh-Hant", "" to "zh-TW", "" to "sk-SK", "" to "xx", "" to "be", "eng" to "en")
+            val rejected = listOf("" to "zh-Hant", "" to "zh-TW", "" to "sk-SK", "" to "xx", "" to "nn", "eng" to "en")
             for ((source, target) in rejected) {
                 try {
                     translateWithPrivacyGate(engine, "text", source, target)

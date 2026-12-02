@@ -12,20 +12,21 @@ import java.util.Locale
 
 /**
  * Invariant gate: the Offline Translator language catalog matches every reviewed engine release's bundled
- * `index_v6.json`, pinned offline in `translation/offline-translator-catalogs.json`, and every picker, saved
+ * index, pinned offline in `translation/offline-translator-catalogs.json`, and every picker, saved
  * choice and request check reads that one catalog instead of a hand-picked list or a tag-shaped regex.
  */
 class OfflineTranslatorLanguageCatalogCoverageTest {
     private val fixture = UpstreamFixture.load()
 
-    /** The fixture pins exactly the releases discovery accepts, each to a tag, commit and file blob. */
+    /** Every catalog snapshot pins an accepted release to a tag, commit, file path and blob. */
     @Test
     fun fixtureProvenanceCoversExactlyTheReviewedReleases() {
         assertEquals("https://github.com/DavidVentura/offline-translator", fixture.upstream)
-        assertEquals("app/src/main/assets/index_v6.json", fixture.path)
-        assertEquals(OfflineTranslatorLanguageCatalog.engineVersions, fixture.releases.map { it.version })
+        assertEquals(listOf("0.8.3", "0.8.4", "0.8.5", "0.8.6", "0.8.7"), fixture.releases.map { it.version })
         for (release in fixture.releases) {
+            assertTrue(OfflineTranslatorVersion.parseSupported(release.version) != null)
             assertEquals("v${release.version}", release.tag)
+            assertTrue(release.path.matches(INDEX_PATH))
             assertTrue(release.commit.matches(GIT_OBJECT))
             assertTrue(release.blob.matches(GIT_OBJECT))
         }
@@ -34,30 +35,47 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
     /** Each release lists the same codes, in the same directions, as the catalog serves for that release. */
     @Test
     fun catalogMatchesEveryReviewedUpstreamBundle() {
+        val catalog = OfflineTranslatorLanguageCatalog
         for (release in fixture.releases) {
             val expected = release.capabilities()
-            val available = OfflineTranslatorLanguageCatalog.availableIn(release.version)
-            assertEquals("codes in ${release.tag}", expected.keys, available)
             val actual =
-                OfflineTranslatorLanguageCatalog.languages
-                    .filter { it.code in available }
-                    .associate { it.code to (it.source to it.target) }
+                catalog.languages
+                    .associate { (code) ->
+                        code to (
+                            (catalog.requestFailure(release.version, code, "en") == null) to
+                                (catalog.requestFailure(release.version, "en", code) == null)
+                        )
+                    }.filterValues { (source, target) -> source || target }
             assertEquals("directions in ${release.tag}", expected, actual)
         }
         val everyRelease = fixture.releases.flatMap { it.capabilities().keys }.toSet()
-        assertEquals(everyRelease, OfflineTranslatorLanguageCatalog.languages.map { it.code }.toSet())
+        assertEquals(everyRelease, catalog.sources.toSet())
+        val targets =
+            fixture.releases.flatMap { release -> release.capabilities().filterValues { it.second }.keys }.toSet()
+        assertEquals(targets, catalog.targets.toSet())
     }
 
     /** Version differences are explicit: Georgian is new in 0.8.4, and Slovak exists in every release. */
     @Test
     fun versionDifferencesFollowTheReleaseThatListsTheCode() {
-        assertFalse("ka" in OfflineTranslatorLanguageCatalog.availableIn("0.8.3"))
-        assertTrue("ka" in OfflineTranslatorLanguageCatalog.availableIn("0.8.4"))
-        for (version in OfflineTranslatorLanguageCatalog.engineVersions) {
-            assertTrue("sk" in OfflineTranslatorLanguageCatalog.availableIn(version))
+        val catalog = OfflineTranslatorLanguageCatalog
+        assertEquals(TranslationFailure.ENGINE_UPDATE_REQUIRED, catalog.requestFailure("0.8.3", "en", "ka"))
+        assertEquals(null, catalog.requestFailure("0.8.4", "en", "ka"))
+        for (version in fixture.releases.map { it.version }) {
+            assertEquals(null, catalog.requestFailure(version, "en", "sk"))
         }
-        assertTrue(OfflineTranslatorLanguageCatalog.availableIn("0.8.2").isEmpty())
-        assertTrue(OfflineTranslatorLanguageCatalog.availableIn("0.8.6").isEmpty())
+        assertEquals(TranslationFailure.INCOMPATIBLE_ENGINE, catalog.requestFailure("0.8.2", "en", "sk"))
+    }
+
+    /** Later patches and major releases inherit the known directions without accepting unknown codes. */
+    @Test
+    fun newerVersionsInheritKnownLanguageDirections() {
+        val catalog = OfflineTranslatorLanguageCatalog
+        for (version in listOf("0.8.8", "0.8.10", "0.9.0", "1.0.0", "1.0.0+arm64")) {
+            assertEquals(null, catalog.requestFailure(version, "af", "ur"))
+            assertEquals(TranslationFailure.INVALID_REQUEST, catalog.requestFailure(version, "en", "nn"))
+            assertEquals(TranslationFailure.INVALID_REQUEST, catalog.requestFailure(version, "en", "zz"))
+        }
     }
 
     /** Engine codes stay separate from display tags, and every label in English is distinct. */
@@ -90,7 +108,8 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
                 "nb-NO" to "nb",
                 "pt-BR" to "pt",
                 "en-US" to "en",
-                "mr" to null,
+                "mr" to "mr",
+                "nn" to null,
                 "tlh" to null,
             )
         for ((tag, target) in expected) {
@@ -98,15 +117,17 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         }
     }
 
-    /** The default target follows the device language and falls back to English when the engine lacks it. */
+    /** The default follows the device language when it works with the existing default-target policy. */
     @Test
     fun systemTargetFollowsTheDeviceLanguage() {
         val original = Locale.getDefault()
         try {
             Locale.setDefault(Locale.forLanguageTag("de-AT"))
             assertEquals("de", OfflineTranslatorLanguageCatalog.systemTarget())
-            Locale.setDefault(Locale.forLanguageTag("mr-IN"))
-            assertEquals("en", OfflineTranslatorLanguageCatalog.systemTarget())
+            for (tag in listOf("af-ZA", "be-BY", "mr-IN", "ur-PK", "nn-NO")) {
+                Locale.setDefault(Locale.forLanguageTag(tag))
+                assertEquals("en", OfflineTranslatorLanguageCatalog.systemTarget())
+            }
         } finally {
             Locale.setDefault(original)
         }
@@ -140,7 +161,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         val reader = preferences.substringAfter("private fun usableTarget(", missingDelimiterValue = "")
         assertTrue("OfflineTranslatorLanguageCatalog::supportsTarget" in reader)
         val discovery = source("TranslationEngineDiscovery.kt").functionBody("validateTranslatorPackage")
-        assertTrue("OfflineTranslatorLanguageCatalog.engineVersions" in discovery)
+        assertTrue("OfflineTranslatorVersion.parseSupported(" in discovery)
         assertNoPrivateLanguageLists()
     }
 
@@ -171,13 +192,13 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
     /** The pinned upstream catalogs, parsed with the same derivation the fixture describes. */
     private class UpstreamFixture(
         val upstream: String,
-        val path: String,
         val releases: List<Release>,
     ) {
         class Release(
             val version: String,
             val tag: String,
             val commit: String,
+            val path: String,
             val blob: String,
             val models: Map<String, Set<String>>,
         ) {
@@ -207,6 +228,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
                             version = release.getString("version"),
                             tag = release.getString("tag"),
                             commit = release.getString("commit"),
+                            path = release.getString("path"),
                             blob = release.getString("blob"),
                             models =
                                 languages.keys().asSequence().associateWith { code ->
@@ -215,7 +237,7 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
                                 },
                         )
                     }
-                return UpstreamFixture(json.getString("upstream"), json.getString("path"), releases)
+                return UpstreamFixture(json.getString("upstream"), releases)
             }
         }
     }
@@ -224,5 +246,6 @@ class OfflineTranslatorLanguageCatalogCoverageTest {
         const val FIXTURE = "/translation/offline-translator-catalogs.json"
         const val SOURCE_DIRECTORY = "src/main/java/dev/ipf/whitenoise/android/translation"
         val GIT_OBJECT = Regex("[0-9a-f]{40}")
+        val INDEX_PATH = Regex("app/src/main/assets/index_v[0-9]+\\.json")
     }
 }
