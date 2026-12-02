@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 private typealias SweepOverride = PerformDisappearingMessageSweep
@@ -37,6 +39,21 @@ class DisappearingMessageSweepWorkerTest {
         application = ApplicationProvider.getApplicationContext()
         appContext = application.applicationContext
         WorkManagerTestInitHelper.initializeTestWorkManager(application)
+    }
+
+    /** The scheduling window survives repeat admission without inserting a new periodic job. */
+    @Test
+    fun periodicScheduleUpdatesInPlaceWithABoundedFlexWindow() {
+        val manager = WorkManager.getInstance(appContext)
+        DisappearingMessageSweepWorker.schedule(appContext).result.get()
+        val original = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
+
+        DisappearingMessageSweepWorker.schedule(appContext).result.get()
+        val updated = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
+        val interval = checkNotNull(updated.periodicityInfo)
+        assertEquals(original.id, updated.id)
+        assertEquals(TimeUnit.HOURS.toMillis(1), interval.repeatIntervalMillis)
+        assertEquals(TimeUnit.MINUTES.toMillis(15), interval.flexIntervalMillis)
     }
 
     /** A completed eligible sweep settles the WorkManager attempt successfully. */
