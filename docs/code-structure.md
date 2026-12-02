@@ -108,9 +108,11 @@ pull request changes, compared with its base:
 - a file over 600 lines may keep its line count or shrink, never grow;
 - a function whose body has over 60 code lines may keep its size or shrink,
   never grow. As in detekt's `LongMethod`, the parameter list, blank lines and
-  comments do not count. Functions are matched by their enclosing class and
-  function names, in the same file, across a renamed file, or after a move to
-  another file in the same change.
+  comments do not count; local functions count toward the function that holds
+  them. Functions are matched by enclosing type, receiver and name, and
+  overloads by parameter types, in the same file, across a renamed file, or
+  after a move to another file in the same change. A member moved to a topic
+  file as an extension on the same type is still matched.
 
 There is no baseline or suppression. When a fix has to add lines to such a file
 or function, move a section out first. The

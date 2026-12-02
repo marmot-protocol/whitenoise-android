@@ -6,10 +6,11 @@ the base revision, a file over FILE_BUDGET lines and a function over
 FUNCTION_BUDGET code lines may stay the same size or shrink, never grow. New
 code for such an owner goes in a topic file. See docs/code-structure.md.
 
-Like detekt's LongMethod, a function's size is the code lines of its body. Functions
-are matched by their enclosing class and function names, within a file or across a
-renamed file, and a function moved to another changed file is still compared. A
-renamed function counts as new.
+A function's size is the code lines of its body, as in detekt's LongMethod; local
+functions count toward the function that contains them. Functions are matched by
+enclosing type, receiver and name, and overloads by parameter types, within a file,
+across a renamed file or after a move to another changed file. A member moved to an
+extension on the same type keeps its match. A renamed function counts as new.
 """
 import argparse
 from dataclasses import dataclass
@@ -57,6 +58,11 @@ def tokenize(source: str) -> list[Token]:
     def skip_string(start: int) -> int:
         """Index just past the string literal that starts at `start`, templates included."""
         raw = source.startswith('"""', start)
+        # A `$$"""` string interpolates only at `$${`; a single `$` is literal there.
+        dollars = 0
+        while start - dollars - 1 >= 0 and source[start - dollars - 1] == '$':
+            dollars += 1
+        dollars = max(1, dollars)
         j = start + (3 if raw else 1)
         while j < n:
             if raw and source.startswith('"""', j):
@@ -70,8 +76,8 @@ def tokenize(source: str) -> list[Token]:
                 continue
             if not raw and c == '"':
                 return j + 1
-            if source.startswith('${', j):
-                j = skip_template(j + 2)
+            if source.startswith('$' * dollars + '{', j):
+                j = skip_template(j + dollars + 1)
                 continue
             j += 1
         return n
@@ -203,8 +209,8 @@ def _body(tokens: list[Token], after: int) -> tuple[int, int] | None:
             return k, _matching(tokens, k, '{', '}')
         elif not depth and text == '=':
             return k, _expression_end(tokens, k)
-        elif not depth and text == '@' and tokens[k - 1].text in (':', '->'):
-            pass  # an annotated return type such as `: @Composable () -> Unit`
+        elif not depth and text == '@' and tokens[k - 1].text in (':', '->', '<', ','):
+            pass  # an annotated return type such as `: @Composable () -> Unit` or `List<@Marker T>`
         elif not depth and (text in ('}', ';') or (text in DECLARATION_STARTS and k > after)):
             return None
         k += 1
@@ -216,10 +222,33 @@ class Function:
     key: str
     line: int
     code_lines: int
+    signature: str = ''
+
+
+def _signature(tokens: list[Token], open_: int, close: int) -> str:
+    """The parameter types between `open_` and `close`, so overloads can be told apart."""
+    types: list[list[str]] = []
+    depth, angle, part = 0, 0, None
+    for token in tokens[open_ + 1:close]:
+        text = token.text
+        if not depth and not angle and text == ',':
+            part = None
+            continue
+        if not depth and not angle and text == ':' and part is None:
+            part = []
+            types.append(part)
+            continue
+        if not depth and not angle and text == '=':
+            part = None
+        depth += {'(': 1, '[': 1, '{': 1, ')': -1, ']': -1, '}': -1}.get(text, 0)
+        if part is not None:
+            angle += {'<': 1, '>': -1}.get(text, 0)
+            part.append(text)
+    return ','.join(''.join(part) for part in types)
 
 
 def functions(source: str) -> list[Function]:
-    """Every named function with a body, keyed by enclosing type and function names."""
+    """Every named function with a body, keyed by enclosing type, receiver and function names."""
     tokens = tokenize(source)
     # code_before[n] is the number of lines before line n that hold code.
     has_code = [False] * (source.count('\n') + 3)
@@ -231,7 +260,6 @@ def functions(source: str) -> list[Function]:
         code_before.append(code_before[-1] + flag)
     scopes: list[tuple[str, int]] = []  # (name, last token index)
     found: list[Function] = []
-    seen: dict[str, int] = {}
     k = 0
     while k < len(tokens):
         while scopes and k > scopes[-1][1]:
@@ -252,23 +280,31 @@ def functions(source: str) -> list[Function]:
             j = k + 1
             if tokens[j].text == '<':
                 j = _matching(tokens, j, '<', '>') + 1
-            name = None
+            names: list[str] = []
+            if j < len(tokens) and tokens[j].text == '(':
+                # A function-type receiver such as `fun (() -> Unit).wrapped()`.
+                j = _matching(tokens, j, '(', ')') + 1
+                names.append('<function>')
+            angle = 0
             while j < len(tokens) and tokens[j].text != '(':
-                if tokens[j].text not in ('.', '<', '>', ',', '?', '*') and tokens[j].text[:1] not in '<>':
-                    name = tokens[j].text
+                text = tokens[j].text
+                angle += {'<': 1, '>': -1}.get(text, 0)
+                if not angle and (text[:1].isalnum() or text[:1] in '_`'):
+                    names.append(text)
                 j += 1
+            name = names[-1] if names else None
             if name and j < len(tokens):
-                body = _body(tokens, _matching(tokens, j, '(', ')') + 1)
+                params_end = _matching(tokens, j, '(', ')')
+                body = _body(tokens, params_end + 1)
                 if body:
                     first, last = body
                     # The body starts at `{`, or after `=` at the expression's first token.
                     start = tokens[first].line if tokens[first].text == '{' else tokens[min(first + 1, last)].line
                     lines = code_before[tokens[last].last_line + 1] - code_before[start]
-                    key = '.'.join([scope for scope, _ in scopes] + [name])
-                    seen[key] = seen.get(key, 0) + 1
-                    if seen[key] > 1:
-                        key = f'{key}#{seen[key]}'
-                    found.append(Function(key, tokens[k].line, lines))
+                    # An extension `fun Owner.name()` gets the key of the member `Owner.name`, so a
+                    # member moved to a topic file as an extension is still matched.
+                    key = '.'.join([scope for scope, _ in scopes] + names)
+                    found.append(Function(key, tokens[k].line, lines, _signature(tokens, j, params_end)))
                     scopes.append((name, last))
                     k = first + 1
                     continue
@@ -291,45 +327,66 @@ def _function_growth(path: str, function: Function, previous: Function | None) -
     return []
 
 
-def growth(path: str, base: str, head: str) -> list[str]:
-    """Problems in one file whose base version is `base` and head version is `head`."""
-    problems = []
-    before, after = line_count(base), line_count(head)
-    if before > FILE_BUDGET and after > before:
-        problems.append(
-            f'::error file={path}::{path} is over {FILE_BUDGET} lines and grew from {before} to {after}. '
-            'Put the new code in a topic file, or move code out of this file first.'
-        )
-    old = {f.key: f for f in functions(base)}
-    for function in functions(head):
-        problems += _function_growth(path, function, old.get(function.key))
-    return problems
+def _pair(
+    old: list[tuple[int, Function]],
+    new: list[tuple[int, Function]],
+) -> list[tuple[int, Function, Function]]:
+    """Match head functions with base functions; entries are (file index, function).
+
+    Matching runs in rounds: same key and parameter types in the same file, then in any
+    changed file, then the same key alone in the same file, then in any changed file. A
+    round pairs a group only when it holds exactly one base and one head function, so
+    overloads and ambiguous moves are never compared with the wrong function.
+    """
+    pairs = []
+    rounds = (
+        lambda i, f: (i, f.key, f.signature),
+        lambda i, f: (f.key, f.signature),
+        lambda i, f: (i, f.key),
+        lambda i, f: (f.key,),
+    )
+    for group_key in rounds:
+        groups: dict[tuple, tuple[list, list]] = {}
+        for side, entries in ((0, old), (1, new)):
+            for entry in entries:
+                groups.setdefault(group_key(*entry), ([], []))[side].append(entry)
+        matched = set()
+        for olds, news in groups.values():
+            if len(olds) == 1 and len(news) == 1:
+                pairs.append((news[0][0], olds[0][1], news[0][1]))
+                matched.update((id(olds[0]), id(news[0])))
+        old = [entry for entry in old if id(entry) not in matched]
+        new = [entry for entry in new if id(entry) not in matched]
+    return pairs
 
 
 def change_growth(files: list[tuple[str | None, str | None, str, str]]) -> list[str]:
     """Problems across a change. Each entry is (base path, head path, base text, head text).
 
-    A path is None when the file was added or deleted. A function that left one changed
-    file and appears, under the same key, in another is compared with its old size.
+    A path is None when the file was added or deleted. A file present on both sides is
+    compared with its base version; functions are matched across every changed file.
     """
     problems: list[str] = []
-    moved_out: dict[str, list[Function]] = {}
-    for base_path, head_path, base, head in files:
+    old: list[tuple[int, Function]] = []
+    new: list[tuple[int, Function]] = []
+    for index, (base_path, head_path, base, head) in enumerate(files):
         if base_path and head_path:
-            problems += growth(head_path, base, head)
-        remaining = {f.key for f in functions(head)} if head_path else set()
-        for function in functions(base) if base_path else []:
-            if function.key not in remaining:
-                moved_out.setdefault(function.key, []).append(function)
-    for base_path, head_path, base, head in files:
-        if not head_path:
-            continue
-        stayed = {f.key for f in functions(base)} if base_path else set()
-        for function in functions(head):
-            sources = moved_out.get(function.key, [])
-            if function.key not in stayed and len(sources) == 1:
-                problems += _function_growth(head_path, function, sources[0])
+            before, after = line_count(base), line_count(head)
+            if before > FILE_BUDGET and after > before:
+                problems.append(
+                    f'::error file={head_path}::{head_path} is over {FILE_BUDGET} lines and grew from {before} '
+                    f'to {after}. Put the new code in a topic file, or move code out of this file first.'
+                )
+        old += [(index, f) for f in functions(base)] if base_path else []
+        new += [(index, f) for f in functions(head)] if head_path else []
+    for index, previous, function in sorted(_pair(old, new), key=lambda p: (p[0], p[2].line)):
+        problems += _function_growth(files[index][1], function, previous)
     return problems
+
+
+def growth(path: str, base: str, head: str) -> list[str]:
+    """Problems in one file whose base version is `base` and head version is `head`."""
+    return change_growth([(path, path, base, head)])
 
 
 def _git(*args: str) -> str:

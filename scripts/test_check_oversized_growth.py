@@ -49,8 +49,16 @@ class FunctionScannerTest(unittest.TestCase):
         )
         self.assertEqual(
             set(lengths(source)),
-            {'Outer.run', 'Outer.run.step', 'Outer.Companion.make', 'run', 'run#2'},
+            {'Outer.run', 'Outer.run.step', 'Outer.Companion.make', 'List.run', 'run'},
         )
+
+    def test_function_type_receivers_and_annotated_type_arguments_keep_the_function(self):
+        source = 'fun (() -> Unit).wrapped() {\n    this()\n}\nfun labels(): List<@Marker String> = listOf("hi")\n'
+        self.assertEqual(lengths(source), {'<function>.wrapped': 3, 'labels': 1})
+
+    def test_a_single_dollar_in_a_multi_dollar_string_is_literal(self):
+        source = 'val marker = $$"""A shell variable starts with ${"""\nfun after() {\n    go()\n}\n'
+        self.assertEqual(lengths(source), {'after': 3})
 
     def test_abstract_functions_and_class_literals_are_skipped(self):
         source = (
@@ -129,6 +137,34 @@ class GrowthTest(unittest.TestCase):
         self.assertEqual(len(change_growth(moved)), 1)
         moved = [('A.kt', 'A.kt', base, ''), (None, 'B.kt', '', base)]
         self.assertEqual(change_growth(moved), [])
+
+    def test_overloads_are_matched_by_parameter_types(self):
+        def overload(param: str, statements: int) -> str:
+            body = ''.join(f'    call{i}()\n' for i in range(statements))
+            return f'fun render(value: {param}) {{\n{body}}}\n'
+
+        base = overload('Int', FUNCTION_BUDGET + 10) + overload('String', FUNCTION_BUDGET + 30)
+        reordered = overload('String', FUNCTION_BUDGET + 30) + overload('Int', FUNCTION_BUDGET + 10)
+        self.assertEqual(growth('A.kt', base, reordered), [])
+        grown = overload('String', FUNCTION_BUDGET + 31) + overload('Int', FUNCTION_BUDGET + 10)
+        self.assertEqual(len(growth('A.kt', base, grown)), 1)
+        moved = [
+            ('A.kt', 'A.kt', overload('Int', FUNCTION_BUDGET + 10), ''),
+            ('B.kt', 'B.kt', overload('String', FUNCTION_BUDGET + 30), overload('Int', FUNCTION_BUDGET + 10)),
+            (None, 'C.kt', '', overload('String', FUNCTION_BUDGET + 30)),
+        ]
+        self.assertEqual(change_growth(moved), [])
+
+    def test_a_function_whose_parameters_change_is_still_compared(self):
+        base = long_function('big', FUNCTION_BUDGET + 5)
+        head = long_function('big', FUNCTION_BUDGET + 6).replace('big()', 'big(extra: Int)')
+        self.assertEqual(len(growth('A.kt', base, head)), 1)
+
+    def test_a_member_moved_to_an_extension_may_not_grow(self):
+        member = 'class Controller {\n' + long_function('render', FUNCTION_BUDGET + 5, '    ') + '}\n'
+        extension = long_function('render', FUNCTION_BUDGET + 6).replace('fun render', 'fun Controller.render')
+        moved = [('A.kt', 'A.kt', member, 'class Controller\n'), (None, 'B.kt', '', extension)]
+        self.assertEqual(len(change_growth(moved)), 1)
 
     def test_a_renamed_file_is_compared_with_its_old_version(self):
         base = long_function('big', FUNCTION_BUDGET + 5)
