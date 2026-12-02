@@ -21,7 +21,7 @@ internal fun ImportedShareShelf(
     group: String,
     uris: List<Uri>,
     revision: Int,
-    restore: suspend (Result<ShareStreamStaging>) -> Unit,
+    restore: (Result<ShareStreamStaging>) -> Unit,
 ) {
     if (account.isBlank() || group.isBlank()) return
     val currentUris by rememberUpdatedState(uris)

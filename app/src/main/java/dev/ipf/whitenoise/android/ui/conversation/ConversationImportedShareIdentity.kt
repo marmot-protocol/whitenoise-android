@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
+import androidx.compose.runtime.MutableState
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.share.ShareStreamStaging
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -18,11 +20,10 @@ internal data class ImportedShareIdentity(
     val accountRef: String?,
     val groupIdHex: String,
     val documentDraftIds: Map<String, String> = emptyMap(),
-    val legacyMediaIds: Map<Uri, String> = emptyMap(),
 ) {
-    /** Stable native attachment ID for one imported media URI, or null without a bound account or legacy match. */
+    /** Stable native attachment ID for one imported media URI, or null without a bound account. */
     fun mediaSlotId(uri: Uri): String? =
-        legacyMediaIds[uri] ?: accountRef?.let { stagedPhotoAttachmentId(it, groupIdHex, "imported:$uri") }
+        accountRef?.let { stagedPhotoAttachmentId(it, groupIdHex, "imported:$uri") }
 
     /** Deterministic slot for one imported private-share media URI, falling back to a fresh UUID without an account. */
     fun mediaSlot(uri: Uri): PendingMediaSlot =
@@ -47,6 +48,68 @@ internal data class ImportedShareIdentity(
         val mediaIds = exiting.mediaSlots.map { stagedPhotoAttachmentId(owner, groupIdHex, it.id) }
         val documentIds = exiting.documentUris.mapNotNull(::documentAttachmentId)
         return (mediaIds + documentIds).distinct()
+    }
+}
+
+/** Mutable composer shelf states owned by [ConversationScreen] for imported-share restore, intake, and exit. */
+internal class ImportedShareComposerShelf(
+    val mediaSlots: MutableState<List<PendingMediaSlot>>,
+    val documentUris: MutableState<List<Uri>>,
+    val documentDraftIds: MutableState<Map<String, String>>,
+    val accountRef: String?,
+    val groupIdHex: String,
+) {
+    /** Releases owned private-share items from the shelf, updates [mediaDraftState], and cleans leases and drafts. */
+    fun exit(
+        appState: WhiteNoiseAppState,
+        importedShareFiles: PrivateShareFiles,
+        importedShareAccount: String,
+        mediaDraftState: ConversationMediaDraftState?,
+    ) {
+        val shareIdentity = ImportedShareIdentity(accountRef, groupIdHex, documentDraftIds.value)
+        val (exitingMedia, keptMedia) = mediaSlots.value.partition { importedShareFiles.owns(it.uri) }
+        val (exitingDocs, keptDocs) = documentUris.value.partition(importedShareFiles::owns)
+        val keptDocIds = documentDraftIds.value.filterKeys { key -> exitingDocs.none { it.toString() == key } }
+        mediaSlots.value = keptMedia
+        documentUris.value = keptDocs
+        documentDraftIds.value = keptDocIds
+        mediaDraftState?.updateInputs(keptMedia, keptDocs, accountRef, keptDocIds)
+        val exiting = RestoredConversationAttachments(exitingMedia, exitingDocs)
+        appState.releaseExitingImportedShares(importedShareFiles, importedShareAccount, shareIdentity, exiting)
+    }
+
+    /** Reconciles [staging] against live shelf state, preserving imported ownership in both restore orders. */
+    fun restore(
+        staging: ShareStreamStaging,
+        importedShareFiles: PrivateShareFiles,
+    ) {
+        val identity = ImportedShareIdentity(accountRef, groupIdHex, documentDraftIds.value)
+        val recovered =
+            restoreImportedComposerAttachments(
+                mediaSlots.value,
+                documentUris.value,
+                staging,
+                importedShareFiles::owns,
+                identity,
+            )
+        val keptDocumentKeys = recovered.documentUris.mapTo(HashSet(), Uri::toString)
+        mediaSlots.value = recovered.mediaSlots
+        documentUris.value = recovered.documentUris
+        documentDraftIds.value = documentDraftIds.value.filterKeys { it in keptDocumentKeys }
+    }
+
+    /** Appends newly consumed inbound share streams without duplicating already-restored slots. */
+    fun appendInbound(
+        staged: ShareStreamStaging,
+        maxItems: Int,
+    ) {
+        if (staged.mediaUris.isNotEmpty()) {
+            val identity = ImportedShareIdentity(accountRef, groupIdHex, documentDraftIds.value)
+            mediaSlots.value = identity.appendMediaSlots(mediaSlots.value, staged.mediaUris, maxItems)
+        }
+        if (staged.documentUris.isNotEmpty()) {
+            documentUris.value = (documentUris.value + staged.documentUris).distinct()
+        }
     }
 }
 

@@ -300,29 +300,36 @@ class ConversationImportedMediaSlotsTest {
         assertEquals(setOf(sharedDoc.toString()), reconciliation.documentsByUriString.keys)
     }
 
-    /** Native-first restore deduplicates imported media and documents whose deterministic IDs are already present. */
+    /** Native-first restore rebinds matched imported media and documents to imported URIs without duplicating them. */
     @Test
-    fun deterministicImportedShareNativeFirstSkipsAlreadyRestoredMediaAndDocuments() {
+    fun deterministicImportedShareNativeFirstRebindsMatchedSlotsToImportedOwnership() {
         val sharedPhoto = Uri.parse("content://private-share/photo-1")
         val sharedDoc = Uri.parse("content://private-share/doc-1")
         val nativePhotoUri = Uri.parse("content://native/photo-1")
         val nativeDocUri = Uri.parse("content://native/doc-1")
+        val ordinaryPhoto = PendingMediaSlot("ordinary-photo", Uri.parse("content://native/ordinary-photo"))
+        val ordinaryDocUri = Uri.parse("content://native/ordinary-doc")
         val docId = stagedDocumentAttachmentId("account", "group-hex", sharedDoc.toString())
-        val identity = ImportedShareIdentity("account", "group-hex", mapOf(nativeDocUri.toString() to docId))
+        val identity =
+            ImportedShareIdentity(
+                "account",
+                "group-hex",
+                mapOf(nativeDocUri.toString() to docId, ordinaryDocUri.toString() to "ordinary-doc"),
+            )
         val slot = identity.mediaSlot(sharedPhoto)
         val staging = ShareStreamStaging(listOf(sharedPhoto), listOf(sharedDoc))
 
         val nativeFirst =
             restoreImportedComposerAttachments(
-                listOf(PendingMediaSlot(slot.id, nativePhotoUri)),
-                listOf(nativeDocUri),
+                listOf(PendingMediaSlot(slot.id, nativePhotoUri), ordinaryPhoto),
+                listOf(nativeDocUri, ordinaryDocUri),
                 staging,
                 owns,
                 identity,
             )
 
-        assertEquals(listOf(PendingMediaSlot(slot.id, nativePhotoUri)), nativeFirst.mediaSlots)
-        assertEquals(listOf(nativeDocUri), nativeFirst.documentUris)
+        assertEquals(listOf(PendingMediaSlot(slot.id, sharedPhoto), ordinaryPhoto), nativeFirst.mediaSlots)
+        assertEquals(listOf(sharedDoc, ordinaryDocUri), nativeFirst.documentUris)
     }
 
     /** Re-restoring when an owned imported document is already on the shelf keeps it intact. */

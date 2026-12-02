@@ -1388,7 +1388,7 @@ internal fun ConversationScreen(
                     appState.present(R.string.share_import_storage)
                     return@ImportedShareShelf
                 }
-            importedShareShelf.restore(appState, staging, importedShareFiles)
+            importedShareShelf.restore(staging, importedShareFiles)
         }
         LaunchedEffect(chat.id, appState.inboundShareRevision, pendingMediaSlots.size, pendingDocumentUris.size) {
             val capped =

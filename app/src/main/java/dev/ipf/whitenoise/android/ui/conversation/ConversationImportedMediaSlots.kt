@@ -36,7 +36,24 @@ internal fun restoreImportedMediaSlots(
     owns: (Uri) -> Boolean,
     identity: ImportedShareIdentity? = null,
 ): List<PendingMediaSlot> {
-    val retained = current.filter { !owns(it.uri) || it.uri in restored }
+    val restoredById =
+        if (identity == null) {
+            emptyMap()
+        } else {
+            restored.mapNotNull { uri -> identity.mediaSlotId(uri)?.let { it to uri } }.toMap()
+        }
+    val ownedUris = current.filter { owns(it.uri) }.mapTo(HashSet(), PendingMediaSlot::uri)
+    val retained =
+        current.mapNotNull { slot ->
+            when {
+                !owns(slot.uri) -> {
+                    val rebound = restoredById[slot.id]?.takeUnless { it in ownedUris }
+                    if (rebound != null) slot.copy(uri = rebound) else slot
+                }
+                slot.uri in restored -> slot
+                else -> null
+            }
+        }
     val appended = appendUniqueImportedMediaSlots(retained, restored, maxItems, identity)
     val importedInOrder = appended.filter { owns(it.uri) }.sortedBy { restored.indexOf(it.uri) }.iterator()
     return appended.map { slot -> if (owns(slot.uri)) importedInOrder.next() else slot }
@@ -55,17 +72,18 @@ internal fun restoreImportedComposerAttachments(
     val existingDocuments = currentDocuments.filter { owns(it) && it in allRestored }
     val media = (staging.mediaUris.filterNot { it in existingDocuments } + existingMedia).distinct()
     val documents = (staging.documentUris.filterNot { it in existingMedia } + existingDocuments).distinct()
-    val retainedDocuments = currentDocuments.filterNot(owns)
-    val nativeDocumentIds =
+    val restoredDocById =
         if (identity == null) {
-            emptySet()
+            emptyMap()
         } else {
-            retainedDocuments.mapNotNullTo(HashSet()) { identity.documentDraftIds[it.toString()] }
+            documents.mapNotNull { uri -> identity.documentAttachmentId(uri)?.let { it to uri } }.toMap()
         }
-    val addedDocuments =
-        documents.filterNot { uri ->
-            identity?.documentAttachmentId(uri)?.let { it in nativeDocumentIds } == true
+    val retainedDocuments =
+        currentDocuments.filterNot(owns).map { uri ->
+            val nativeId = identity?.documentDraftIds?.get(uri.toString())
+            nativeId?.let { restoredDocById[it] } ?: uri
         }
+    val addedDocuments = documents.filterNot { it in retainedDocuments }
     return RestoredConversationAttachments(
         restoreImportedMediaSlots(currentMedia, media, Int.MAX_VALUE, owns, identity),
         (retainedDocuments + addedDocuments).distinct(),
