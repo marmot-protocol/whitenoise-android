@@ -74,14 +74,13 @@ internal class AppProfileSignUp(
     private suspend fun qualifyOwnedIdentity(
         summary: AccountSummaryFfi,
         firstRunNickname: String? = null,
-    ) =
-        appState.withAccountLifetime {
-            if (!ownsCreatingRuntime(summary)) {
-                throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
-            }
-            if (firstRunNickname != null) appState.firstRunChats.recordCreated(summary.label, firstRunNickname)
-            appState.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
+    ) = appState.withAccountLifetime {
+        if (!ownsCreatingRuntime(summary)) {
+            throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
         }
+        if (firstRunNickname != null) appState.firstRunChats.recordCreated(summary.label, firstRunNickname)
+        appState.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
+    }
 
     /** Accepted native receipt survives recreation; only this adapter can replace it. */
     var pending by mutableStateOf<SignUpController?>(null)

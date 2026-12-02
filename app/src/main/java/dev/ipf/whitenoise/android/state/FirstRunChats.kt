@@ -150,7 +150,11 @@ internal class FirstRunChats(
     ) {
         val saved =
             withContext(Dispatchers.IO) {
-                preferences.edit().putString(CREATED, account).putString(CREATED_NAME, name).commit()
+                preferences
+                    .edit()
+                    .putString(CREATED, account)
+                    .putString(CREATED_NAME, name)
+                    .commit()
             }
         check(saved) { "Could not save first-run account" }
         createdAccount = account
