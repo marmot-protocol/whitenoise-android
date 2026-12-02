@@ -295,7 +295,7 @@ internal fun MainShell(
     // conversation does not dispose the selection when ChatsScreen leaves
     // composition (issue #1897).
     var selectedChatListFolderId by remember { mutableStateOf<String?>(null) }
-    // Global chat-list search survives conversation navigation and rotation
+    // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
         rememberMainShellGlobalSearchState(
             accountRef = appState.activeAccountRef,

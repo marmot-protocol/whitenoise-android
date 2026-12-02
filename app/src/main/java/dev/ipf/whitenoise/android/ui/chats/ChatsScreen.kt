@@ -163,6 +163,7 @@ internal fun ChatsScreen(
     onPresentProfile: (npub: String, visibleActiveListHead: ChatListReturnHead?) -> Unit = { npub, _ ->
         appState.presentProfile(npub)
     },
+    // Shell-owned global search state survives conversation navigation (#1941).
     globalSearchState: GlobalSearchState = GlobalSearchState(),
     onGlobalSearchStateChange: ((GlobalSearchState) -> GlobalSearchState) -> Unit = {},
     isSearchOpen: () -> Boolean = { globalSearchState.isOpen },
@@ -1319,11 +1320,10 @@ internal fun ChatsScreen(
             accountSheets.isOpen
 
     fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
-    if (listUnobstructed()) diagnosticsPrompt()
+    if (listUnobstructed()) diagnosticsPrompt() // Consent belongs to the unobstructed list after account setup.
     FlipToShowQrEffect(appState, onFlipToShowQr) {
         val noListAction = !folderManagerOpen && !folderHandoff.editorOpen && selectedChatIds.isEmpty()
-        val unobstructed = listUnobstructed() && pendingAbandonment == null
-        noListAction && unobstructed && !isSearchOpen() && chatsActive()
+        noListAction && listUnobstructed() && pendingAbandonment == null && !isSearchOpen() && chatsActive()
     }
     val returnedSearchSelection = rememberReturnedSearchSelection(searchViewport?.selection)
     globalSearchReturnFocusExpiryEffect(

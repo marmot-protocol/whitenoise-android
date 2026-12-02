@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.click
@@ -155,6 +156,9 @@ class GestureSettingsScreenTest {
         rule.onRoot().captureRoboImage("src/test/snapshots/gesture_settings_$name.png")
         if (scale > 1f) {
             SwipeBinding.entries.forEach { rule.onNodeWithTag("gestures." + it.name).performScrollTo() }
+            val flipTag = "gestures.flip_to_show_qr"
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(flipTag))
+            rule.onNodeWithTag(flipTag).assertIsOff().assertIsDisplayed()
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("gestures.reset"))
         }
     }
