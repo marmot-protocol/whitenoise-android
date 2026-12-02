@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppThemeMode
+import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.NotificationAskMoment
@@ -25,6 +26,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -239,7 +241,15 @@ class MaestroRuntimeHostTest {
                             ).also { state = it }
                         }
                     if (fixture == "reader-article") {
-                        withContext(Dispatchers.Main.immediate) { app.updateThemeMode(AppThemeMode.Amoled) }
+                        val toolbarSaved = CompletableDeferred<Boolean>()
+                        withContext(Dispatchers.Main.immediate) {
+                            app.updateThemeMode(AppThemeMode.Amoled)
+                            val toolbar = app.composerToolbarPreference
+                            toolbar.save(toolbar.value.copy(layout = ComposerToolbarLayout.AlwaysExpanded)) {
+                                toolbarSaved.complete(it)
+                            }
+                        }
+                        check(toolbarSaved.await()) { "Synthetic composer toolbar did not save" }
                     }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
                     app.bootstrap()

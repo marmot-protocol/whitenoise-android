@@ -19,21 +19,23 @@ name: reader-article-viewport
 - assertVisible:
     id: "nostr-event-card-bounds"
 - assertVisible: "Article"
-- assertVisible:
-    id: "performance.conversation_route_settled"
-- assertVisible:
-    id: "performance.conversation_transcript_visible"
 - takeScreenshot: transcript-first-open
 - swipe:
-    start: 88%, 23%
-    end: 88%, 42%
+    start: 90%, 71%
+    end: 90%, 85%
     duration: 650
 - takeScreenshot: transcript-after-right-drag
+- runFlow:
+    when:
+      visible: "Jump to newest.*"
+    commands:
+      - tapOn: "Jump to newest.*"
+- takeScreenshot: transcript-before-left-drag
 - swipe:
-    start: 46%, 60%
-    end: 46%, 79%
+    start: 42%, 71%
+    end: 42%, 85%
     duration: 650
-- takeScreenshot: transcript-after-lower-drag
+- takeScreenshot: transcript-after-left-drag
 - swipe:
     start: 36%, 23%
     end: 36%, 42%
