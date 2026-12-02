@@ -553,17 +553,17 @@ class AppStateSendLockCoverageTest {
     /** Voice autoplay skips hidden agent and edit rows and group system rows when chaining to the next message. */
     @Test
     fun voiceAutoChainSkipsHiddenConversationRowsAndGroupSystemRows() {
-        val source = conversationScreenSource().motionOwnerSource()
-        val autoChain =
-            source.substring(
-                source.indexOf("fun voicePlaybackHosts()"),
-                source.indexOf("val nextMsg", source.indexOf("fun voicePlaybackHosts()")),
-            )
+        val screen = conversationScreenSource().motionOwnerSource()
+        val source = conversationScreenSource().resolveSibling("ConversationVoiceAutoplayChain.kt").motionOwnerSource()
+        val effect = functionBodyIn(source, "ConversationVoiceAutoplayChainEffect")
+        val autoChain = functionBodyIn(source, "nextVoiceAutoplayRow")
         val visibility = conversationScreenSource().resolveSibling("AgentActivityProjection.kt").motionOwnerSource()
 
         assertTrue(
             "Voice autoplay skips background agent, edit and group-system rows",
-            "!conversationTimelineRowVisible(controller.timeline[nextIdx])" in autoChain &&
+            "ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)" in screen &&
+                "nextVoiceAutoplayRow(controller, completedKey)" in effect &&
+                "!conversationTimelineRowVisible(controller.timeline[nextIdx])" in autoChain &&
                 "MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)" in autoChain &&
                 "if (MessageProjector.isEdit(row.record)) return false" in visibility,
         )

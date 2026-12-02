@@ -1,0 +1,96 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.ui.platform.LocalContext
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.voicePlaybackSource
+import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** Continues playback when the next visible message in this chat contains a voice note. */
+@Composable
+@NonRestartableComposable
+@Suppress("FunctionNaming")
+internal fun ConversationVoiceAutoplayChainEffect(
+    controller: ConversationController,
+    chatId: String,
+    appState: WhiteNoiseAppState,
+    groupTitleCopy: GroupTitleCopy,
+    scope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    DisposableEffect(controller, chatId) {
+        val ownerKey = controller.group.groupIdHex
+        val unregister =
+            dev.ipf.whitenoise.android.audio.VoicePlaybackController.registerCompletionCallback(
+                ownerKey,
+            ) { completedKey ->
+                val nextMsg = nextVoiceAutoplayRow(controller, completedKey) ?: return@registerCompletionCallback
+                val audioEntry =
+                    controller.attachmentsFor(nextMsg).firstOrNull { (_, r) ->
+                        r.mediaType.startsWith("audio/", ignoreCase = true)
+                    } ?: return@registerCompletionCallback
+                val idx = audioEntry.index
+                val ref = audioEntry.value
+                scope.launch {
+                    val mine = controller.isMessageMine(nextMsg.record)
+                    val file =
+                        runCatching {
+                            materializeVoiceAttachment(
+                                context = context,
+                                controller = controller,
+                                messageIdHex = nextMsg.record.messageIdHex,
+                                attachmentIndex = idx,
+                                reference = ref,
+                                mine = mine,
+                            )
+                        }.getOrNull() ?: return@launch
+                    dev.ipf.whitenoise.android.audio.VoicePlaybackController
+                        .play(
+                            voicePlaybackKey(nextMsg.record.messageIdHex, idx, ref.sourceEpoch),
+                            file,
+                            ownerKey = ownerKey,
+                            source =
+                                controller.voicePlaybackSource(
+                                    appState,
+                                    nextMsg.record.messageIdHex,
+                                    groupTitleCopy,
+                                ) ?: return@launch,
+                        )
+                }
+            }
+        onDispose {
+            unregister()
+        }
+    }
+}
+
+/** Reads the current timeline at completion and stops if the completed row has left the window. */
+private fun nextVoiceAutoplayRow(
+    controller: ConversationController,
+    completedKey: String,
+): TimelineMessage? {
+    val completedMsgId = completedKey.substringBefore('#')
+    val completedIdx = controller.timeline.indexOfFirst { it.record.messageIdHex == completedMsgId }
+    if (completedIdx < 0) return null
+    // Skip hidden chat rows and group system events before checking the next voice note.
+    var nextIdx = completedIdx + 1
+    while (nextIdx < controller.timeline.size &&
+        (
+            !conversationTimelineRowVisible(controller.timeline[nextIdx]) ||
+                MessageProjector.isGroupSystem(controller.timeline[nextIdx].record)
+        )
+    ) {
+        nextIdx++
+    }
+    return controller.timeline.getOrNull(nextIdx)
+}
