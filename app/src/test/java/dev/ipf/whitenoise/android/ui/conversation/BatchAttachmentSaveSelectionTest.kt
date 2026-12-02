@@ -24,9 +24,9 @@ class BatchAttachmentSaveSelectionTest {
 
         val launchPattern =
             Regex(
-                """batchAttachmentSaveInFlight = true[\s\S]*""" +
-                    """orderedBatchSelections\(selectedMessages\.values\)[\s\S]*""" +
-                    """selectedMessages\.clear\(\)[\s\S]*appState\.launchMutation""",
+                """batch\.attachmentSaveInFlight = true[\s\S]*""" +
+                    """orderedBatchSelections\(batch\.selectedMessages\.values\)[\s\S]*""" +
+                    """batch\.selectedMessages\.clear\(\)[\s\S]*appState\.launchMutation""",
             )
         assertTrue(
             "batch save must snapshot and clear selection before async attachment I/O",

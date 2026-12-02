@@ -186,7 +186,7 @@ class MediaPreviewExclusionCoverageTest {
     fun everyStagedDocumentRemovalUsesTheSharedReleaseRule() {
         // Compared without whitespace, so rewrapping either call does not trip the gate.
         val preview = compact(source("ui/conversation/ConversationMediaDraft.kt"))
-        val composer = compact(source("ui/conversation/ConversationScreen.kt"))
+        val composer = compact(source("ui/conversation/ConversationBottomBarSlot.kt"))
 
         assertTrue(
             "the preview removes documents through the shared rule",
@@ -194,7 +194,8 @@ class MediaPreviewExclusionCoverageTest {
         )
         assertTrue(
             "the composer shelf removes documents through the shared rule",
-            "removeStagedDocumentAt(pendingDocumentUris,index,mediaDraftState::releasePreparedDocument" in composer,
+            "removeStagedDocumentAt(attachments.documentUris,index," +
+                "attachments.draftState::releasePreparedDocument" in composer,
         )
         listOf(preview, composer).forEach { text ->
             assertFalse(

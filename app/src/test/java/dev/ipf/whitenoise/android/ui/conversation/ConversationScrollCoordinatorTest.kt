@@ -1999,7 +1999,7 @@ class ConversationScrollCoordinatorTest {
         val searchCallbacks =
             screen
                 .substringAfter("onSearchQueryChange = {")
-                .substringBefore("onCloseSearch = messageNavigator::closeSearch")
+                .substringBefore("onCloseSearch = headerInputs.closeSearch")
 
         assertTrue(
             "reply navigation must register with the shared owner",

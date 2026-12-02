@@ -129,7 +129,8 @@ class ConversationExitCoordinatorTest {
         assertTrue(screen.contains("val exitConversation ="))
         assertTrue(screen.contains("rememberConversationExitHandler("))
         assertTrue(screen.contains("ConversationTopBar("))
-        assertTrue(screen.contains("onBack = exitConversation"))
+        assertTrue(screen.contains("exitConversation = exitConversation"))
+        assertTrue(screen.contains("onBack = input.exitConversation"))
         assertTrue(screen.contains("ConversationBackAction.NAVIGATE_UP -> exitConversation()"))
         assertTrue(screen.contains("onLeft = exitConversation"))
         listOf(

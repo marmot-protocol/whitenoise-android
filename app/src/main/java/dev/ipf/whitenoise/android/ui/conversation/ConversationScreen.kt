@@ -40,7 +40,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,13 +80,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.ForwardBlockedReason
-import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.AppText
@@ -95,7 +91,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.HeaderShortcut
@@ -103,7 +98,6 @@ import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
@@ -128,16 +122,11 @@ import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.transcriptRosterError
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
-import dev.ipf.whitenoise.android.ui.chats.ChatListSearchFilterAction
-import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterControlsRow
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterPicker
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
-import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import dev.ipf.whitenoise.android.ui.chats.isBrowsingAttachments
 import dev.ipf.whitenoise.android.ui.chats.newchat.ContactPickerScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
-import dev.ipf.whitenoise.android.ui.chats.rememberGlobalSearchByMe
-import dev.ipf.whitenoise.android.ui.chats.toggleGlobalSearchByMe
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
@@ -154,7 +143,6 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.LocalOpenAgentThread
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerDraftOwnerKey
-import dev.ipf.whitenoise.android.ui.conversation.composer.conversationDictationDraftWriter
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberAttachmentState
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerShareRevision
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerTextState
@@ -163,17 +151,14 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ComposerSendMotionMediaG
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOwner
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerSessionHost
-import dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerThumbnailHost
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlotListSaver
 import dev.ipf.whitenoise.android.ui.conversation.media.UriListSaver
-import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
 import dev.ipf.whitenoise.android.ui.conversation.media.conversationImagePriorityEffect
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
-import dev.ipf.whitenoise.android.ui.conversation.media.presentAttachmentSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationCameraCapture
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberConversationMediaViewerSessionState
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
@@ -182,7 +167,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwa
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedResultLauncher
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberVoiceTranscription
 import dev.ipf.whitenoise.android.ui.conversation.media.removeAcceptedDocumentOccurrences
-import dev.ipf.whitenoise.android.ui.conversation.media.saveMessageMediaAttachments
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationSearchMarking
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
@@ -216,7 +200,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.MuteDurationHost
-import dev.ipf.whitenoise.android.ui.group.canEditGroupSettings
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.group.rememberConversationMuteControl
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTilesState
@@ -247,7 +230,7 @@ private val InitialTimelineBackfillNoProgressError =
 // One combined limit for every composer intake path, media and documents together (#2576). Sends are
 // split into bounded chunks, so the count no longer bounds a single message's payload.
 // A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
-private const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
+internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
 private val MEMBERSHIP_FRAME_EVENT_TYPES = setOf("member_added", "member_removed")
 
@@ -279,53 +262,6 @@ private fun LazyListScope.conversationLoadErrorItem(
         InlineErrorBanner(
             error = error,
             onRetry = onRetry,
-        )
-    }
-}
-
-private data class ConversationBatchSelectionUiState(
-    val selections: List<BatchMessageSelection>,
-    val actionItems: List<BatchMessageActionItem>,
-    val copyText: String,
-    val forwardPayloads: List<ForwardMessagePayload>,
-    val forwardBlockedReason: ForwardBlockedReason?,
-    val deleteBreakdown: BatchDeleteBreakdown,
-    val actionAvailability: BatchSelectionActionAvailability,
-)
-
-/** Derives stable batch actions from the current account-scoped message selection. */
-@Composable
-private fun rememberConversationBatchSelectionUiState(
-    selectedMessages: Map<String, BatchMessageSelection>,
-    chatId: String,
-    activeAccountRef: String?,
-    runtimeGeneration: Int,
-    composerGate: ComposerGate,
-    appState: WhiteNoiseAppState,
-): ConversationBatchSelectionUiState {
-    val selections by
-        remember(chatId, activeAccountRef, runtimeGeneration) {
-            derivedStateOf { orderedBatchSelections(selectedMessages.values) }
-        }
-    return remember(selections, appState.profileRevisionForCompose, composerGate) {
-        val actionItems =
-            selections.map { selection ->
-                selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))
-            }
-        val forwardPayloads = batchForwardPayloads(actionItems)
-        ConversationBatchSelectionUiState(
-            selections = selections,
-            actionItems = actionItems,
-            copyText = batchCopyText(actionItems),
-            forwardPayloads = forwardPayloads,
-            forwardBlockedReason =
-                if (forwardPayloads.isEmpty()) {
-                    actionItems.firstNotNullOfOrNull(BatchMessageActionItem::forwardBlockedReason)
-                } else {
-                    null
-                },
-            deleteBreakdown = batchDeleteBreakdown(actionItems),
-            actionAvailability = batchSelectionActionAvailability(actionItems, composerGate),
         )
     }
 }
@@ -468,8 +404,10 @@ internal fun ConversationScreen(
     val transcriptRoutedAway = showDetails || showComposerSettings
     // Empty newly-created groups should route users into the existing member
     // invite flow instead of carrying a duplicate picker in the create sheet.
-    var openAddMemberOnDetails by remember(chat.id) { mutableStateOf(false) }
-    var openMembersOnDetails by remember(chat.id) { mutableStateOf(false) }
+    val openAddMemberOnDetailsState = remember(chat.id) { mutableStateOf(false) }
+    var openAddMemberOnDetails by openAddMemberOnDetailsState
+    val openMembersOnDetailsState = remember(chat.id) { mutableStateOf(false) }
+    var openMembersOnDetails by openMembersOnDetailsState
     // Re-open after back-to-list should land where the reader left off only
     // when fully read. Unread, search-hit, just-created, and notification opens
     // let their dedicated unread/newest/focus anchor own the position.
@@ -557,7 +495,6 @@ internal fun ConversationScreen(
                 initialRoutePresentationFrozen = routeTransitionInProgress,
             )
         }
-    var bottomInputRevision by bottomInsetState.bottomInputRevision
     var routePresentationFrozen by bottomInsetState.routePresentationFrozen
     val translator =
         dev.ipf.whitenoise.android.translation.rememberConversationTranslation(
@@ -600,34 +537,20 @@ internal fun ConversationScreen(
     // Android saved state would extend their lifetime and privacy footprint.
     val selectedMessages = presentationState.selectedMessages
     // Non-null while the batch picker is open: the payloads captured when it opened.
-    var batchForwardSnapshot by
-        remember(chat.id, conversationAccountRef, appState.runtimeGeneration) {
-            mutableStateOf<List<ForwardMessagePayload>?>(null)
-        }
-    var batchForwardOrigin by remember(chat.id, conversationAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<Rect?>(null)
-    }
-    var batchInfoOrigin by remember(chat.id, conversationAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<Rect?>(null)
-    }
-    var batchAttachmentSaveInFlight by
-        remember(chat.id, conversationAccountRef, appState.runtimeGeneration) { mutableStateOf(false) }
-    var batchInfoSelection by
-        remember(chat.id, conversationAccountRef, appState.runtimeGeneration) {
-            mutableStateOf<BatchMessageSelection?>(null)
-        }
-    var showBatchDeleteConfirm by
-        remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) { mutableStateOf(false) }
-    var batchDeleteInFlight by
-        remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) { mutableStateOf(false) }
-    val batchDeleteSubmissionGuard =
+    val batchActionStates =
+        remember(chat.id, conversationAccountRef, appState.runtimeGeneration) { ConversationBatchActionStates() }
+    var batchForwardSnapshot by batchActionStates.forwardSnapshot
+    var batchForwardOrigin by batchActionStates.forwardOrigin
+    var batchInfoOrigin by batchActionStates.infoOrigin
+    var batchInfoSelection by batchActionStates.infoSelection
+    val batchDeleteStates =
         remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) {
-            BatchDeleteSubmissionGuard()
+            ConversationBatchDeleteStates()
         }
-    var batchDeleteRetryState by
-        remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration) {
-            mutableStateOf<BatchDeleteRetryState?>(null)
-        }
+    var showBatchDeleteConfirm by batchDeleteStates.showConfirm
+    var batchDeleteInFlight by batchDeleteStates.inFlight
+    val batchDeleteSubmissionGuard = batchDeleteStates.submissionGuard
+    var batchDeleteRetryState by batchDeleteStates.retryState
     // Edits and background agent activity do not occupy lazy-list slots.
     // Keep every reveal and scroll decision on the same filtered projection.
     val timelinePublication = controller.timeline
@@ -688,8 +611,9 @@ internal fun ConversationScreen(
                 )
             }
         }
-    var acceptedSendRevealedTranscript by
+    val acceptedSendRevealedTranscriptState =
         remember(controller, notificationOpenRequestId) { mutableStateOf(false) }
+    var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
     // A completed empty page has no row to anchor. Commit that presentation
     // directly, but keep every loading, error, ownership, and roster gate.
     val authoritativeEmptyPresentationReady =
@@ -1039,8 +963,6 @@ internal fun ConversationScreen(
             notificationOpenRequestId,
         )
     val composerGate = composerPresentation.gate
-    val blockedDmUnblockInFlight by composerPresentation.unblockInFlight
-    val unblockBlockedDm = composerPresentation.unblock
 
     fun canWave(): Boolean =
         controller.canSendMessages &&
@@ -1223,10 +1145,12 @@ internal fun ConversationScreen(
     // inside the derived block. See #374.
     val imeInsets = WindowInsets.ime
     val density = LocalDensity.current
-    val imeIsOpen by remember(imeInsets, density) {
-        derivedStateOf { imeInsets.getBottom(density) > 0 }
-    }
-    val compactHeightConversation by rememberConversationCompactHeight()
+    val imeIsOpenState =
+        remember(imeInsets, density) {
+            derivedStateOf { imeInsets.getBottom(density) > 0 }
+        }
+    val imeIsOpen by imeIsOpenState
+    val compactHeightConversationState = rememberConversationCompactHeight()
     // #589: composer focus is hoisted here so the resume lifecycle observer
     // below can drive it. `composerFocus` is the requester wired into the
     // composer's BasicTextField, `composerFocused` mirrors the live focus edge
@@ -1236,10 +1160,11 @@ internal fun ConversationScreen(
     // ConversationComposerLifecycleEffect instead, scoped to the observer it
     // installed rather than to chat.id.
     val composerFocus = remember(chat.id) { FocusRequester() }
-    var composerFocused by remember(chat.id) { mutableStateOf(false) }
-    var composerDismissInProgress by remember(chat.id) { mutableStateOf(false) }
+    val composerFocusedState = remember(chat.id) { mutableStateOf(false) }
+    var composerFocused by composerFocusedState
+    val composerDismissInProgressState = remember(chat.id) { mutableStateOf(false) }
+    var composerDismissInProgress by composerDismissInProgressState
     val imeTransitionBookmarkState = remember(chat.id) { mutableStateOf<ConversationScrollBookmark?>(null) }
-    var imeTransitionBookmark by imeTransitionBookmarkState
     val suppressNextImeOpenReanchor = remember(chat.id) { AtomicBoolean(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1575,18 +1500,21 @@ internal fun ConversationScreen(
     var pendingContactUri by rememberSaveable(conversationAccountRef, chat.id) { mutableStateOf<String?>(null) }
     // The picked point lives only here until the user sends or cancels; the
     // keyless OSM picker is the single confirmation surface.
-    var attachmentRouteOrigin by remember(chat.id, conversationAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<Rect?>(null)
-    }
-    var locationPickerOpen by remember(chat.id) { mutableStateOf(false) }
+    val attachmentRouteOriginState =
+        remember(chat.id, conversationAccountRef, appState.runtimeGeneration) {
+            mutableStateOf<Rect?>(null)
+        }
+    var attachmentRouteOrigin by attachmentRouteOriginState
+    val attachmentRouteStates = remember(chat.id) { ConversationAttachmentRouteStates() }
+    var locationPickerOpen by attachmentRouteStates.locationPickerOpen
     // "Share user" (npub) — the identity-native counterpart to a phone contact.
     // Reuses the recipient picker; the selection sends a `nostr:npub…` reference
     // the recipient can tap to open that profile.
-    var shareUserPickerOpen by remember(chat.id) { mutableStateOf(false) }
-    var pollCreateOpen by remember(chat.id) { mutableStateOf(false) }
-    var stickerSheetOpen by remember(chat.id) { mutableStateOf(false) }
-    var emojiLibraryPages by remember(chat.id) { mutableStateOf(emptyList<ConversationEmojiLibraryPage>()) }
-    val shareUserSelection = remember(chat.id) { mutableStateListOf<RecipientSearch.Candidate>() }
+    var shareUserPickerOpen by attachmentRouteStates.shareUserPickerOpen
+    var pollCreateOpen by attachmentRouteStates.pollCreateOpen
+    var stickerSheetOpen by attachmentRouteStates.stickerSheetOpen
+    var emojiLibraryPages by attachmentRouteStates.emojiLibraryPages
+    val shareUserSelection = attachmentRouteStates.shareUserSelection
     val contactPickerLauncher =
         rememberOriginGuardedResultLauncher(
             PickContactPhoneRow(),
@@ -1641,7 +1569,6 @@ internal fun ConversationScreen(
     }
 
     val voiceCapture = rememberConversationVoiceCapture(appState, controller, mediaSender, scope)
-    val voiceReview = voiceCapture.review
     val voiceRecordingController = voiceCapture.recorder
 
     ConversationVoiceRecoveryNotice(voiceCapture)
@@ -2490,10 +2417,13 @@ internal fun ConversationScreen(
     mediaDraftRestoreEffect()
 
     val pollVotesHost = remember(controller) { PollVotesHostState() }
-    var mediaPreviewIndex by rememberSaveable(controller.boundAccountRef, chat.id) { mutableStateOf<Int?>(null) }
-    var stagedDocument by remember(controller, conversationAccountRef, chat.id, appState.runtimeGeneration) {
-        mutableStateOf<dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection?>(null)
-    }
+    val mediaPreviewIndexState = rememberSaveable(controller.boundAccountRef, chat.id) { mutableStateOf<Int?>(null) }
+    var mediaPreviewIndex by mediaPreviewIndexState
+    val stagedDocumentState =
+        remember(controller, conversationAccountRef, chat.id, appState.runtimeGeneration) {
+            mutableStateOf<dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection?>(null)
+        }
+    var stagedDocument by stagedDocumentState
     // Keyboard Send and dictation Send share this one claim, so only the first send captures the staged shelf.
     val attachmentSendClaim = remember(controller, chat.id) { StagedAttachmentSendClaim() }
 
@@ -2932,6 +2862,149 @@ internal fun ConversationScreen(
         batchForwardSnapshot = batchForwardSnapshotFor(batchForwardSnapshot, batchSelectionUi.forwardPayloads)
     }
     val presentedImeBottom = presentedMenuImeBottom(settingsMotion.outgoingImeBottom, displayedMenuImeBottom)
+    // The top and bottom bars read the screen's state through these holders where they use it.
+    val barActions =
+        rememberLatestConversationBarActions(
+            object : ConversationBarActions {
+                override fun deleteBatch(
+                    attempts: List<BatchDeleteAttempt>,
+                    priorRetryState: BatchDeleteRetryState?,
+                ) = startBatchDelete(attempts, priorRetryState)
+
+                override fun stepSearchMatch(forward: Boolean) = navigateToSearchMatch(forward)
+
+                override fun scrollAnchor() = currentScrollAnchor()
+
+                override fun revealSent() = revealSentMessage()
+
+                override fun confirmAndSend(
+                    caption: String,
+                    onResult: (Boolean) -> Unit,
+                    onCaptionSettled: () -> Unit,
+                ) = confirmAndSendStagedAttachments(caption, onResult, onCaptionSettled)
+
+                override fun hasLocationPermission(permission: String) = hasLocationGrant(permission)
+
+                override fun updateSearch(transform: (GlobalSearchState) -> GlobalSearchState) =
+                    updateConversationSearch(transform)
+
+                override fun toggleReadAloud(on: Boolean?) = toggleHeaderReadAloud(on)
+
+                override fun reviewAgentItem(messageId: String) = messageNavigator.scrollToSearchMatch(messageId)
+            },
+        )
+    val batch =
+        ConversationBatchSelection(
+            selectionMode = selectionMode,
+            ui = batchSelectionUi,
+            selectedMessages = selectedMessages,
+            actionStates = batchActionStates,
+            deleteStates = batchDeleteStates,
+            clipboard = clipboard,
+            documentSaveFallback = documentSaveFallback,
+        )
+    val search =
+        ConversationBarSearch(
+            navigationState = navigationState,
+            matches = searchMatches,
+            loadFailurePlacement = loadFailurePlacement,
+            transcriptPresentationNeedsRetry = transcriptPresentationNeedsRetry,
+        )
+    val chrome =
+        ConversationBarChrome(
+            routeMorph = routeMorph,
+            translator = translator,
+            density = density,
+            imeInsets = imeInsets,
+            presentedImeBottom = presentedImeBottom,
+            displayedMenuImeBottom = displayedMenuImeBottom,
+            settingsMotion = settingsMotion,
+            keyboardController = keyboardController,
+            showComposerSettingsState = presentationState.showComposerSettings,
+            compactHeightState = compactHeightConversationState,
+            dictationControlsVisible = dictationControlsVisible,
+            dictationOriginVisible = dictationOriginVisible,
+            bottomInsetState = bottomInsetState,
+            timelineViewport = timelineViewport,
+            bottomChromeHeightObserver = bottomChromeHeightObserver,
+        )
+    val focus =
+        ConversationComposerFocus(
+            requester = composerFocus,
+            focusedState = composerFocusedState,
+            dismissInProgressState = composerDismissInProgressState,
+            imeIsOpenState = imeIsOpenState,
+            imeTransitionBookmarkState = imeTransitionBookmarkState,
+            suppressNextImeOpenReanchor = suppressNextImeOpenReanchor,
+            menuIme = menuIme,
+            scrollCoordinator = scrollCoordinator,
+        )
+    val input =
+        ConversationComposerInput(
+            presentation = composerPresentation,
+            agentActivity = agentActivity,
+            messageTextCopy = messageTextCopy,
+            draftAccountRef = draftAccountRef,
+            restoredDraftSnapshot = restoredDraftSnapshot,
+            dictationRevision = composerDictationRevision,
+            dictationRevisionOnEntry = composerDictationRevisionOnEntry,
+            textState = composerTextState,
+            autoFocusConsumed = composerAutoFocusConsumed,
+            justCreated = justCreated,
+            freezeRoutePresentation = freezeRoutePresentation,
+            transcriptRoutedAway = transcriptRoutedAway,
+            mentionPicker = mentionPicker,
+            voiceCapture = voiceCapture,
+            recentEmojis = recentEmojiRecentsOwner,
+            acceptedSendRevealedTranscriptState = acceptedSendRevealedTranscriptState,
+            exitConversation = exitConversation,
+        )
+    val attachments =
+        ConversationComposerAttachments(
+            sheet = composerAttachmentSheet,
+            origin = attachmentOrigin,
+            ownerCurrent = attachmentOwnerCurrent,
+            mediaSlotsState = pendingMediaSlotsState,
+            documentUrisState = pendingDocumentUrisState,
+            stagedDocumentState = stagedDocumentState,
+            previewIndexState = mediaPreviewIndexState,
+            draftState = mediaDraftState,
+            sender = mediaSender,
+            collectionPanels = collectionPanels,
+            sendClaim = attachmentSendClaim,
+            imageDropImport = imageDropImport,
+            imageDropImporting = imageDropImporting,
+        )
+    val routes =
+        ConversationComposerRoutes(
+            imagePicker = imagePickerLauncher,
+            launchCamera = launchCameraCapture,
+            cameraPermission = cameraPermissionLauncher,
+            documentPicker = documentPickerLauncher,
+            contactPicker = contactPickerLauncher,
+            locationPermission = locationPermissionLauncher,
+            originState = attachmentRouteOriginState,
+            states = attachmentRouteStates,
+        )
+    val header =
+        ConversationHeaderInputs(
+            chat = chat,
+            openedAsDmHint = openedAsDmHint,
+            groupTitleCopy = groupTitleCopy,
+            openDetailsDescription = openDetailsDescription,
+            openDetails = openDetailsFromHeader,
+            searchState = conversationSearchState,
+            selfAccountIdHex = conversationSelfAccountIdHex,
+            searchControls = searchControls,
+            closeSearch = messageNavigator::closeSearch,
+            shortcuts = headerShortcuts,
+            muteControl = headerMuteControl,
+            openSearch = openConversationSearch,
+            readAloudOn = headerReadAloudOn,
+            openMembersOnDetailsState = openMembersOnDetailsState,
+            openAddMemberOnDetailsState = openAddMemberOnDetailsState,
+            playbackTransport = playbackTransport,
+        )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
     ComposerSendMotionHost(composerSendMotion, surfaceMotionEnabled, settingsMotion) {
         WhiteNoiseScaffold(
@@ -2958,467 +3031,21 @@ internal fun ConversationScreen(
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             // The transcript's own notice row is this screen's banner slot (#3312).
             topNoticeSlot = false,
-            topBar = {
-                ConversationHeaderFrame(
-                    header = {
-                        CompositionLocalProvider(LocalSettingsCardMorph provides routeMorph) {
-                            ConversationTopBar(
-                                selectionMode = selectionMode,
-                                selectedCount = batchSelectionUi.actionItems.size,
-                                onCloseSelection = {
-                                    if (!batchDeleteInFlight) {
-                                        batchDeleteRetryState = null
-                                        selectedMessages.clear()
-                                    }
-                                },
-                                searchOpen = navigationState.searchOpen,
-                                searchQuery = navigationState.searchQuery,
-                                onSearchQueryChange = {
-                                    navigationState.searchJob?.cancel()
-                                    navigationState.searchJob = null
-                                    navigationState.navigateReplyJob?.cancel()
-                                    navigationState.targetNavigation.cancel()
-                                    navigationState.targetHighlight.clear()
-                                    updateConversationSearch { state -> GlobalSearchTransitions.setQuery(state, it) }
-                                    navigationState.searchPinnedMatchId = null
-                                },
-                                onClearSearch = {
-                                    navigationState.searchJob?.cancel()
-                                    navigationState.searchJob = null
-                                    navigationState.navigateReplyJob?.cancel()
-                                    navigationState.targetNavigation.cancel()
-                                    navigationState.targetHighlight.clear()
-                                    updateConversationSearch { state -> GlobalSearchTransitions.setQuery(state, "") }
-                                    navigationState.searchPinnedMatchId = null
-                                },
-                                onCloseSearch = messageNavigator::closeSearch,
-                                onSearchAction = { navigateToSearchMatch(forward = true) },
-                                searchFocusRequester = navigationState.searchFocusRequester,
-                                searchFilterAction = {
-                                    ChatListSearchFilterAction(
-                                        state = conversationSearchState,
-                                        conversationScope = true,
-                                        onCategory = { category ->
-                                            updateConversationSearch {
-                                                GlobalSearchTransitions.openFilterCategory(it, category)
-                                            }
-                                        },
-                                        onClearAll = { updateConversationSearch(::clearConversationSearchFilters) },
-                                    )
-                                },
-                                searchFilterControls = {
-                                    val byMeLabel = stringResource(R.string.you)
-                                    dev.ipf.whitenoise.android.ui.chats.GlobalSearchAttachmentModes(
-                                        state = conversationSearchState,
-                                        onSelectionChange = { selection ->
-                                            updateConversationSearch { it.copy(contentFilterSelection = selection) }
-                                        },
-                                        // By me keeps the chat scope, so the arrows step through my messages here.
-                                        byMe =
-                                            rememberGlobalSearchByMe(conversationSelfAccountIdHex, byMeLabel) { self ->
-                                                updateConversationSearch { toggleGlobalSearchByMe(it, self, byMeLabel) }
-                                            },
-                                    )
-                                    GlobalSearchFilterControlsRow(
-                                        state = conversationSearchState,
-                                        onRemoveFilter = { chip ->
-                                            updateConversationSearch { GlobalSearchTransitions.removeFilter(it, chip) }
-                                        },
-                                        onClearAll = { updateConversationSearch(::clearConversationSearchFilters) },
-                                        folderNames = searchControls.folderNames,
-                                        conversationScope =
-                                            conversationSearchState.chatFilters.singleOrNull()?.takeIf {
-                                                canonicalChatListGroupId(it.stableId) ==
-                                                    canonicalChatListGroupId(chat.id)
-                                            },
-                                        onSearchOtherChats = { updateConversationSearch(::broadenConversationSearch) },
-                                    )
-                                },
-                                appState = appState,
-                                controller = controller,
-                                groupTitleCopy = groupTitleCopy,
-                                openedAsDmHint = openedAsDmHint,
-                                firstFrameAvatar = chat.firstFrameAvatar,
-                                freezeRoutePresentation = freezeRoutePresentation,
-                                openDetailsDescription = openDetailsDescription,
-                                onOpenDetails = openDetailsFromHeader,
-                                onBack = exitConversation,
-                                compactHeight = compactHeightConversation,
-                                actions = {
-                                    ConversationHeaderShortcuts(
-                                        shortcuts = headerShortcuts,
-                                        capacity = it - agentActivity.headerSlots,
-                                        muteControl = headerMuteControl,
-                                        onSearch = openConversationSearch,
-                                        readAloudOn = headerReadAloudOn,
-                                        onToggleReadAloud = { toggleHeaderReadAloud(headerReadAloudOn) },
-                                        onMembers =
-                                            if (controller.isDm) {
-                                                null
-                                            } else {
-                                                {
-                                                    openMembersOnDetails = true
-                                                    openDetailsFromHeader()
-                                                }
-                                            },
-                                        onAddMembers =
-                                            if (controller.isDm || !controller.canEditGroupSettings) {
-                                                null
-                                            } else {
-                                                {
-                                                    openAddMemberOnDetails = true
-                                                    openDetailsFromHeader()
-                                                }
-                                            },
-                                    )
-                                    agentActivity.ActivityButton { keyboardController?.hide() }
-                                },
-                            )
-                        }
-                    },
-                    playbackTransport = playbackTransport,
-                )
-            },
+            topBar = { ConversationTopBarSlot(appState, controller, batch, search, chrome, input, header, barActions) },
             bottomBar = {
-                ConversationBottomBarFrame(routeMorph, density.heldImeBottomDp(presentedImeBottom), translator) {
-                    ConversationBottomBar(
-                        onReviewAgentItem = { messageId -> messageNavigator.scrollToSearchMatch(messageId) },
-                        onCustomizeComposer = {
-                            settingsMotion.launchFromComposer(
-                                captureMenuImeBackdrop(displayedMenuImeBottom, imeInsets.getBottom(density)),
-                            )
-                            keyboardController?.hide()
-                            showComposerSettings = true
-                        },
-                        compactHeight = compactHeightConversation,
-                        dictationControlsVisible = dictationControlsVisible,
-                        dictationOriginVisible = dictationOriginVisible,
-                        selectionMode = selectionMode,
-                        selectionActionAvailability =
-                            batchSelectionUi.actionAvailability.let { availability ->
-                                if (batchDeleteInFlight) {
-                                    BatchSelectionActionAvailability.None
-                                } else {
-                                    availability.copy(
-                                        canSave = availability.canSave && !batchAttachmentSaveInFlight,
-                                        canDelete = availability.canDelete && batchDeleteRetryState == null,
-                                    )
-                                }
-                            },
-                        selectionForwardBlockedReason = batchSelectionUi.forwardBlockedReason,
-                        onCopySelection = {
-                            if (batchSelectionUi.copyText.isNotBlank()) {
-                                if (clipboard.copy(batchSelectionUi.copyText)) selectedMessages.clear()
-                            }
-                        },
-                        onSelectionRouteOrigin = { action, origin ->
-                            when (action) {
-                                MessageSelectionBarAction.Forward -> batchForwardOrigin = origin
-                                MessageSelectionBarAction.Info -> batchInfoOrigin = origin
-                                else -> Unit
-                            }
-                        },
-                        onForwardSelection = {
-                            if (batchSelectionUi.forwardPayloads.isNotEmpty()) {
-                                batchForwardSnapshot = batchSelectionUi.forwardPayloads
-                            }
-                        },
-                        onSaveSelection = {
-                            if (batchSelectionUi.actionAvailability.canSave && !batchAttachmentSaveInFlight) {
-                                batchAttachmentSaveInFlight = true
-                                val selections = orderedBatchSelections(selectedMessages.values)
-                                selectedMessages.clear()
-                                appState.launchMutation {
-                                    try {
-                                        val summary =
-                                            aggregateMessageAttachmentSaveSummaries(
-                                                selections.map { selection ->
-                                                    val record = selection.record
-                                                    saveMessageMediaAttachments(
-                                                        context = context,
-                                                        controller = controller,
-                                                        messageIdHex = record.messageIdHex,
-                                                        attachments = controller.attachmentsFor(record),
-                                                        mine = controller.isMessageMine(record),
-                                                        documentSaveFallback = documentSaveFallback,
-                                                    )
-                                                },
-                                            )
-                                        appState.presentAttachmentSaveOutcome(
-                                            context = context,
-                                            summary = summary,
-                                            conversation =
-                                                controller.boundAccountRef?.let { accountRef ->
-                                                    ConversationNoticeDestination(
-                                                        accountRef,
-                                                        controller.group.groupIdHex,
-                                                    )
-                                                },
-                                        )
-                                    } finally {
-                                        batchAttachmentSaveInFlight = false
-                                    }
-                                }
-                            }
-                        },
-                        onReplySelection = {
-                            batchSelectionUi.selections.singleOrNull()?.let { selection ->
-                                controller.replyingTo = selection.record
-                                selectedMessages.clear()
-                            }
-                        },
-                        onInfoSelection = {
-                            batchInfoSelection = batchSelectionUi.selections.singleOrNull()
-                        },
-                        onDeleteSelection = { showBatchDeleteConfirm = true },
-                        batchDeleteRetryState = batchDeleteRetryState,
-                        batchDeleteInFlight = batchDeleteInFlight,
-                        onRetryBatchDelete = {
-                            batchDeleteRetryState?.let { retryState ->
-                                startBatchDelete(retryState.failedAttempts, retryState)
-                            }
-                        },
-                        onDismissBatchDeleteFailure = {
-                            if (!batchDeleteInFlight) {
-                                batchDeleteRetryState = null
-                                selectedMessages.clear()
-                            }
-                        },
-                        onCopyBatchDeleteReport = {
-                            batchDeleteRetryState?.let { retryState ->
-                                clipboard.copy(batchDeleteDiagnosticReport(retryState))
-                            }
-                        },
-                        searchOpen = navigationState.searchOpen,
-                        searchMatchCount = effectiveSearchMatchIds.size,
-                        searchActiveIndex = searchActiveIndex,
-                        searchScanStatus = searchScanStatus,
-                        onPreviousSearchMatch = { navigateToSearchMatch(forward = false) },
-                        onNextSearchMatch = { navigateToSearchMatch(forward = true) },
-                        onRetrySearchScan = { navigationState.historySearchRetryGeneration += 1 },
-                        hasError =
-                            loadFailurePlacement == LoadFailurePlacement.FullScreen ||
-                                navigationState.initialTimelineBackfillNoProgress ||
-                                transcriptPresentationNeedsRetry,
-                        composerGate = composerGate,
-                        blockedDmUnblockInFlight = blockedDmUnblockInFlight,
-                        onUnblockBlockedDm = unblockBlockedDm,
-                        controller = controller,
-                        appState = appState,
-                        agentActivity = agentActivity,
-                        messageTextCopy = messageTextCopy,
-                        onBack = exitConversation,
-                        initialDraft = restoredDraftSnapshot?.textFieldValue ?: TextFieldValue(""),
-                        onDraftChange =
-                            conversationDictationDraftWriter(
-                                dictation = appState.conversationDictation,
-                                accountRef = draftAccountRef,
-                                groupIdHex = controller.group.groupIdHex,
-                                presentationRevision = composerDictationRevision,
-                                write = { value, textChanged ->
-                                    // A local edit is not a newly restored navigation-entry draft.
-                                    composerAutoFocusConsumed.value = true
-                                    appState.setDraft(draftAccountRef, controller.group.groupIdHex, value, textChanged)
-                                },
-                            ),
-                        composerTextState = composerTextState,
-                        composerAttachmentSheet = composerAttachmentSheet,
-                        hasPendingAttachments =
-                            pendingMediaSlots.isNotEmpty() || pendingDocumentUris.isNotEmpty() || imageDropImporting,
-                        attachmentsPreparing = mediaDraftState.isPreparing || imageDropImporting,
-                        attachmentContent =
-                            if (pendingMediaSlots.size + pendingDocumentUris.size > 0 || collectionPanels != null) {
-                                {
-                                    collectionPanels?.invoke()
-                                    if (pendingMediaSlots.size + pendingDocumentUris.size > 0) {
-                                        CompositionLocalProvider(
-                                            LocalPickMediaDomains provides
-                                                controller::outgoingMediaTrustDomain,
-                                        ) {
-                                            dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
-                                                mediaSlots = pendingMediaSlots,
-                                                documentUris = pendingDocumentUris,
-                                                enabled = !attachmentSendClaim.isHeld,
-                                                prepared = mediaDraftState.preparedPreviews(),
-                                                preparing = mediaDraftState.isPreparing,
-                                                preparedDocuments = mediaDraftState.preparedDocuments,
-                                                pdfChoices = mediaSender.pdfChoices,
-                                                onOpenDocument = { uri ->
-                                                    if (!attachmentSendClaim.isHeld && !mediaDraftState.isPreparing) {
-                                                        mediaDraftState.preparedDocuments[uri]?.let { prepared ->
-                                                            stagedDocument =
-                                                                dev.ipf.whitenoise.android.ui.conversation.media
-                                                                    .ComposerDocumentSelection(uri, prepared)
-                                                        }
-                                                    }
-                                                },
-                                                onPreview = { if (!attachmentSendClaim.isHeld) mediaPreviewIndex = it },
-                                                onRemoveMedia = { slot ->
-                                                    if (!attachmentSendClaim.isHeld) {
-                                                        mediaDraftState.releasePreparedPhoto(slot.id)
-                                                        pendingMediaSlots =
-                                                            pendingMediaSlots.filterNot { it.id == slot.id }
-                                                    }
-                                                },
-                                                onRemoveDocument = { index ->
-                                                    if (!attachmentSendClaim.isHeld) {
-                                                        pendingDocumentUris =
-                                                            removeStagedDocumentAt(
-                                                                pendingDocumentUris,
-                                                                index,
-                                                                mediaDraftState::releasePreparedDocument,
-                                                            )
-                                                        if (stagedDocument?.uri !in pendingDocumentUris) {
-                                                            stagedDocument = null
-                                                        }
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                        onSendAttachments = { caption, onResult ->
-                            confirmAndSendStagedAttachments(
-                                caption,
-                                onResult,
-                                composerTextState.captureCaptionSettlement(),
-                            )
-                        },
-                        onAfterSend = {
-                            acceptedSendRevealedTranscript = true
-                            revealSentMessage()
-                        },
-                        onPickFromGallery = {
-                            imagePickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-                            )
-                        },
-                        onCaptureFromCamera = {
-                            val granted =
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                                    PackageManager.PERMISSION_GRANTED
-                            if (granted) {
-                                launchCameraCapture()
-                            } else {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
-                        },
-                        onPickDocument = {
-                            documentPickerLauncher.launch(arrayOf("*/*"))
-                        },
-                        onAttachmentRouteOrigin = { _, origin -> attachmentRouteOrigin = origin },
-                        onShareLocation = {
-                            if (hasLocationGrant(Manifest.permission.ACCESS_FINE_LOCATION) ||
-                                hasLocationGrant(Manifest.permission.ACCESS_COARSE_LOCATION)
-                            ) {
-                                locationPickerOpen = true
-                            } else {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                                    ),
-                                )
-                            }
-                        },
-                        onShareUser = { shareUserPickerOpen = true },
-                        onShareContact = {
-                            contactPickerLauncher.launch(Unit)
-                        },
-                        onCreatePoll = controller.createPollAction { pollCreateOpen = true },
-                        onOpenStickers = controller.stickerSheetAction { stickerSheetOpen = true },
-                        // Installed sets belong to the active account, which also owns the picker's library.
-                        onBrowseEmojiSets =
-                            if (draftAccountRef != null && draftAccountRef == appState.activeAccountRef) {
-                                { emojiLibraryPages = listOf(ConversationEmojiLibraryPage.Sets) }
-                            } else {
-                                null
-                            },
-                        onSearchGifs =
-                            rememberConversationGiphyPicker(
-                                controller,
-                                attachmentOrigin,
-                                composerGate = composerGate,
-                                presentationAvailable = !transcriptRoutedAway && !freezeRoutePresentation,
-                                onAccepted = ::revealSentMessage,
-                            ),
-                        onOpenEmojiSettings =
-                            if (draftAccountRef != null && draftAccountRef == appState.activeAccountRef) {
-                                { emojiLibraryPages = listOf(ConversationEmojiLibraryPage.Settings) }
-                            } else {
-                                null
-                            },
-                        onPasteImageUris = { uris ->
-                            imageDropImport.import(
-                                uris = uris,
-                                maxItems = MEDIA_PICKER_MAX_ITEMS,
-                                stagedCount = { pendingMediaSlots.size + pendingDocumentUris.size },
-                                isCurrent = {
-                                    attachmentOwnerCurrent() && !appState.signOutInProgress && !appState.wipeInProgress
-                                },
-                            ) { (admission, localUris, unreadableCount) ->
-                                val unreadable = unreadableCount > 0
-                                // One notice carries both outcomes, since a second notice would replace the first.
-                                if (admission.droppedCount > 0) {
-                                    val detail =
-                                        AppText.Resource(R.string.toast_couldnt_decode_image).takeIf { unreadable }
-                                    appState.presentAdmission(context, admission, detail, unreadableCount)
-                                } else if (unreadable) {
-                                    appState.present(R.string.toast_couldnt_decode_image, copyable = true)
-                                }
-                                if (localUris.isNotEmpty()) {
-                                    pendingMediaSlots = pendingMediaSlots + localUris.map(::newPendingMediaSlot)
-                                }
-                            }
-                        },
-                        voiceRecordingController = voiceRecordingController,
-                        voiceReview = voiceReview,
-                        mentionCandidates = mentionPicker.candidates,
-                        mentionPickerEnabled = mentionPicker.enabled,
-                        autoFocusOnEnter = justCreated && !freezeRoutePresentation,
-                        autoFocusOnDraftRestore =
-                            shouldAutoFocusComposerOnDraftRestore(
-                                snapshot = restoredDraftSnapshot,
-                                dictationRevisionOnEntry = composerDictationRevisionOnEntry,
-                                currentDictationRevision = composerDictationRevision,
-                            ) &&
-                                !freezeRoutePresentation,
-                        autoFocusConsumedState = composerAutoFocusConsumed,
-                        preserveComposerEditingLayout = menuIme.preservesComposerEditingLayout,
-                        composerFocus = composerFocus,
-                        onComposerFocusChanged = { focused ->
-                            if (focused) composerDismissInProgress = false
-                            if (focused && !composerFocused && !imeIsOpen) {
-                                imeTransitionBookmark = scrollCoordinator.bookmark(currentScrollAnchor())
-                            } else if (!focused && !imeIsOpen) {
-                                imeTransitionBookmark = null
-                            }
-                            composerFocused = focused
-                        },
-                        onComposerPreImeBack = {
-                            if (composerDismissInProgress) {
-                                exitConversation()
-                            } else {
-                                composerDismissInProgress = true
-                                keyboardController?.hide()
-                            }
-                        },
-                        composerDismissInProgress = composerDismissInProgress,
-                        onBottomInputChanged = { bottomInputRevision++ },
-                        onKeyboardRestoreFromCustomInput = { suppressNextImeOpenReanchor.set(true) },
-                        onKeyboardRestoreFromCustomInputFailed = { suppressNextImeOpenReanchor.set(false) },
-                        recentEmojis = recentEmojiRecentsOwner.recents,
-                        onEmojiUsed = { recentEmojiRecentsOwner.onEmojiUsed(it) },
-                        onTimelineComposerMeasured = timelineViewport::onComposerMeasured,
-                        onBottomChromeMeasured = { heightPx ->
-                            timelineViewport.onBottomChromeMeasured(heightPx)
-                            bottomChromeHeightObserver.onMeasured(heightPx)
-                        },
-                    )
-                }
+                ConversationBottomBarSlot(
+                    appState,
+                    controller,
+                    context,
+                    batch,
+                    search,
+                    chrome,
+                    focus,
+                    input,
+                    attachments,
+                    routes,
+                    barActions,
+                )
             },
         ) { padding ->
             val reactionArtwork = remember(appState, controller) { conversationReactionArtwork(appState, controller) }

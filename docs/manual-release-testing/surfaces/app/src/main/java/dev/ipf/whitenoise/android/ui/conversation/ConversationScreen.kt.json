@@ -181,14 +181,6 @@
         ]
       },
       {
-        "surface": "Composer callbacks retain the displayed dictation revision",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "conversationDictationDraftWriter(",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "DM trace attribution and owner-approved diagnostic export",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "RecordDmConversationFirstFrame(",
@@ -253,14 +245,6 @@
         ]
       },
       {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Local clipboard draft persistence does not consume a new navigation-entry keyboard restore",
-        "anchor": "composerAutoFocusConsumed.value = true",
-        "test_ids": [
-          "CON-013"
-        ]
-      },
-      {
         "surface": "Media source uses the current clear reading viewport",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "readingViewport = { timelineViewport.readingBoundsInWindow }",
@@ -274,14 +258,6 @@
         "anchor": "val selectionMediaCacheRevision",
         "test_ids": [
           "MSG-012"
-        ]
-      },
-      {
-        "surface": "Actual composer text edits remain distinct from unchanged presentation across draft hydration and remount",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "conversationDictationDraftWriter(",
-        "test_ids": [
-          "DIC-011"
         ]
       },
       {
@@ -306,22 +282,6 @@
         "anchor": "restoreInFlight = menuIme.backdropBottom != null",
         "test_ids": [
           "MSG-004"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Create poll hidden while replying to an unsent message",
-        "anchor": "controller.createPollAction { pollCreateOpen = true }",
-        "test_ids": [
-          "MSG-021"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "surface": "Stickers offered while replying, hidden while editing",
-        "anchor": "controller.stickerSheetAction { stickerSheetOpen = true }",
-        "test_ids": [
-          "MSG-045"
         ]
       },
       {

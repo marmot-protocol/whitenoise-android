@@ -41,6 +41,12 @@ class GodComposableDecompositionCoverageTest {
         val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
         val screenBody = screenSource.functionBody("ConversationScreen")
 
+        // The scaffold's bars render through slot composables, each of which delegates to its component.
+        val barSlots =
+            mapOf(
+                "ConversationTopBar" to "ConversationTopBarSlot",
+                "ConversationBottomBar" to "ConversationBottomBarSlot",
+            )
         val componentFiles =
             mapOf(
                 "ConversationTopBar" to "conversation/ConversationTopBar.kt",
@@ -48,7 +54,14 @@ class GodComposableDecompositionCoverageTest {
                 "TimelineRow" to "conversation/TimelineRow.kt",
             )
         componentFiles.forEach { (component, path) ->
-            assertTrue("ConversationScreen must delegate to $component", "$component(" in screenBody)
+            val slot = barSlots[component]
+            if (slot == null) {
+                assertTrue("ConversationScreen must delegate to $component", "$component(" in screenBody)
+            } else {
+                assertTrue("ConversationScreen must delegate to $slot", "$slot(" in screenBody)
+                val slotBody = source("conversation/$slot.kt").motionOwnerSource().functionBody(slot)
+                assertTrue("$slot must delegate to $component", "$component(" in slotBody)
+            }
             assertTrue(
                 "$component must be a named composable restart scope",
                 source(path).motionOwnerSource().contains("internal fun $component("),

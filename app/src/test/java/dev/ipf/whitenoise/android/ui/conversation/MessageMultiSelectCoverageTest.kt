@@ -76,8 +76,17 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("chatId = chat.id"))
         assertTrue(source.contains("activeAccountRef = conversationAccountRef"))
         assertTrue(source.contains("runtimeGeneration = appState.runtimeGeneration"))
-        assertTrue(source.contains("var batchForwardSnapshot by remember($chatRuntimeIdentity)"))
-        assertTrue(source.contains("var showBatchDeleteConfirm by remember($controllerIdentity)"))
+        assertTrue(
+            source.contains(
+                "val batchActionStates = remember($chatRuntimeIdentity) { ConversationBatchActionStates() }",
+            ),
+        )
+        assertTrue(
+            source.contains(
+                "val batchDeleteStates = remember($controllerIdentity) { ConversationBatchDeleteStates() }",
+            ),
+        )
+        assertTrue(source.contains("var showBatchDeleteConfirm by batchDeleteStates.showConfirm"))
     }
 
     @Test
@@ -113,7 +122,9 @@ class MessageMultiSelectCoverageTest {
         val source = source("ConversationScreen.kt")
 
         assertTrue(source.contains("batchInfoSelection"))
-        assertTrue(source.contains("batchInfoSelection = batchSelectionUi.selections.singleOrNull()"))
+        assertTrue(source.contains("actionStates = batchActionStates"))
+        assertTrue(source.contains("var infoSelection by actionStates.infoSelection"))
+        assertTrue(source.contains("batch.infoSelection = batch.ui.selections.singleOrNull()"))
         assertFalse(source.contains("renderedTimeline.firstOrNull { it.record.messageIdHex == infoMessageId }"))
     }
 
@@ -125,7 +136,9 @@ class MessageMultiSelectCoverageTest {
         assertTrue("onDismiss = { batchForwardSnapshot = null selectedMessages.clear() }" in forwardSheet)
         // The picker forwards the payloads captured when it opened, not the live selection.
         assertTrue("payloads = payloads" in forwardSheet)
-        assertTrue("batchForwardSnapshot = batchSelectionUi.forwardPayloads" in source)
+        assertTrue("actionStates = batchActionStates" in source)
+        assertTrue("var forwardSnapshot by actionStates.forwardSnapshot" in source)
+        assertTrue("batch.forwardSnapshot = batch.ui.forwardPayloads" in source)
         assertTrue("sourceAccountRef = controller.boundAccountRef" in forwardSheet)
         assertFalse(
             Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(forwardSheet),

@@ -9,7 +9,10 @@ import org.junit.Test
  * Header shortcuts reuse the chat details owners instead of copying their commands; timer editing stays in Chat Info.
  */
 class ConversationHeaderShortcutCoverageTest {
-    private val conversation = appModuleSource("$UI/conversation/ConversationScreen.kt")
+    // The screen builds the header's inputs; its top bar slot renders the header from them.
+    private val conversation =
+        appModuleSource("$UI/conversation/ConversationScreen.kt") +
+            appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
     private val topBar = appModuleSource("$UI/conversation/ConversationTopBar.kt")
     private val headerShortcuts = appModuleSource("$UI/conversation/ConversationHeaderShortcuts.kt")
     private val details = appModuleSource("$UI/group/GroupDetailsScreen.kt")
@@ -41,7 +44,8 @@ class ConversationHeaderShortcutCoverageTest {
     @Test
     fun headerAndDetailsShareTheSearchHandler() {
         assertContains(conversation, "onOpenSearch = openConversationSearch")
-        assertContains(conversation, "onSearch = openConversationSearch")
+        assertContains(conversation, "openSearch = openConversationSearch")
+        assertContains(conversation, "onSearch = headerInputs.openSearch")
     }
 
     /**
@@ -53,7 +57,8 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(conversation, "autoOpenAddMember = openAddMemberOnDetails")
         val addMembers = conversation.substringAfter("onAddMembers =").substringBefore("playbackTransport =")
         assertContains(addMembers, "openAddMemberOnDetails = true")
-        assertContains(addMembers, "openDetailsFromHeader()")
+        assertContains(conversation, "openDetails = openDetailsFromHeader")
+        assertContains(addMembers, "headerInputs.openDetails()")
         assertContains(details, "LaunchedEffect(autoOpenMembers)")
     }
 

@@ -21,9 +21,13 @@ class ConversationAnchoringSourceCoverageTest {
             owner.containsAll(
                 "remember(controller) {",
                 "ConversationBottomInsetState(",
-                "var bottomInputRevision by bottomInsetState.bottomInputRevision",
                 "var routePresentationFrozen by bottomInsetState.routePresentationFrozen",
             ),
+        )
+        assertTrue(
+            "the bottom bar must bump the input revision on that same owner",
+            "bottomInsetState = bottomInsetState," in source &&
+                "chrome.bottomInsetState.bottomInputRevision.longValue++" in source,
         )
     }
 
