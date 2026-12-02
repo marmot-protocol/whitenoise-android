@@ -16,7 +16,8 @@ name: reader-dictation-send-viewport
     timeout: 15000
 - tapOn: "Message"
 - takeScreenshot: transcript-before-dictation
-- tapOn: "^Dictate text$"
+- tapOn:
+    id: "composer\\.shortcut\\.dictation"
 - assertVisible:
     id: app-dictation-control
 - takeScreenshot: transcript-with-dictation-control

@@ -78,7 +78,7 @@ def run_viewport_ui(name, directory, generation, adb):
     remote = f'/data/local/tmp/wn-viewport-{generation}.mp4'
     with (directory / 'screenrecord.txt').open('w') as log:
         recorder = subprocess.Popen(
-            adb + ['shell', f'echo $$; exec screenrecord --time-limit 120 --size 720x1600 {remote}'],
+            adb + ['shell', f'echo $$; exec screenrecord --time-limit 120 --size 540x1200 --bit-rate 1500000 {remote}'],
             stdout=subprocess.PIPE, stderr=log, text=True,
         )
         pid = None

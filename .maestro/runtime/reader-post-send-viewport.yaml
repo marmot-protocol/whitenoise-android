@@ -19,7 +19,7 @@ name: reader-post-send-viewport
 - inputText: "Maestro verified send"
 - takeScreenshot: transcript-with-keyboard
 - tapOn:
-    text: "^Send$"
+    id: viewport-replay-ordinary-send
     waitToSettleTimeoutMs: 100
 - takeScreenshot: transcript-immediate-send
 - assertVisible: "Maestro verified send"

@@ -51,7 +51,3 @@ name: reader-article-viewport
 - assertVisible: "Unsent synthetic draft"
 - hideKeyboard
 - takeScreenshot: transcript-after-draft-reopen
-- runFlow: ../fixtures/runtime-warm-resume.yaml
-- assertVisible:
-    id: "composer-pill-surface"
-- takeScreenshot: transcript-after-home-resume

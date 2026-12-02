@@ -10,7 +10,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.diagnostics.ChatViewportProbe
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
+import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 
 /**
  * Send's slot: Stop for a working agent when [stop] is offered, the translation wait while a translate-mode draft has
@@ -55,7 +57,10 @@ internal fun ComposerSendSlot(
                 contentColor = actionColors.content,
                 description = stringResource(R.string.send),
                 icon = R.drawable.ic_arrow_upward,
-                modifier = Modifier.alpha(alpha = alpha),
+                modifier =
+                    Modifier
+                        .alpha(alpha = alpha)
+                        .performanceTestTag("viewport-replay-ordinary-send", enabled = ChatViewportProbe.active()),
             )
     }
 }

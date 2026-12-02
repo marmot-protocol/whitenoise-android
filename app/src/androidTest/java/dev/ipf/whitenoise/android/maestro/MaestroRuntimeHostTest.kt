@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppThemeMode
+import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
@@ -153,6 +154,7 @@ class MaestroRuntimeHostTest {
                     ),
                 )
             var state: WhiteNoiseAppState? = null
+            val viewportDictation = InstrumentationRegistry.getArguments().getString("viewportDictation") == "true"
             var clearViewportRecognizer: (() -> Unit)? = null
             var activity: MaestroActivityOwner? = null
             var originalActivity: MainActivity? = null
@@ -246,14 +248,16 @@ class MaestroRuntimeHostTest {
                         withContext(Dispatchers.Main.immediate) {
                             app.updateThemeMode(AppThemeMode.Amoled)
                             val toolbar = app.composerToolbarPreference
-                            toolbar.save(toolbar.value.copy(layout = ComposerToolbarLayout.AlwaysExpanded)) {
+                            val settings = toolbar.value.copy(layout = ComposerToolbarLayout.AlwaysExpanded)
+                            val shortcuts = if (viewportDictation) settings.insert(ComposerShortcut.Dictation, 1) else settings
+                            toolbar.save(shortcuts) {
                                 toolbarSaved.complete(it)
                             }
                         }
                         check(toolbarSaved.await()) { "Synthetic composer toolbar did not save" }
                     }
                     (context.applicationContext as MaestroFixtureApplication).fixtureState = app
-                    if (InstrumentationRegistry.getArguments().getString("viewportDictation") == "true") {
+                    if (viewportDictation) {
                         check(fixture == "reader-post-send")
                         withContext(Dispatchers.Main.immediate) {
                             clearViewportRecognizer = installMaestroViewportRecognizer(context, app)
