@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.net.Uri
 import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
@@ -7,7 +8,11 @@ import dev.ipf.whitenoise.android.media.editor.editorDigest
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
 import dev.ipf.whitenoise.android.ui.conversation.media.isLegacyRestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 internal fun legacyOccurrenceIndex(
     slots: List<PendingMediaSlot>,
@@ -76,15 +81,65 @@ internal suspend fun stageVisualDraft(
     pending: PendingAttachment,
 ): DraftPreparedPhoto? {
     val attachmentId = stagedPhotoAttachmentId(accountRef, groupIdHex, slot.id)
+    val candidateIds =
+        buildSet {
+            add(attachmentId)
+            add(slot.id)
+            if (slot.id == stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:${slot.uri}")) {
+                add(stagedDocumentAttachmentId(accountRef, groupIdHex, slot.uri.toString()))
+            }
+        }
     val existing =
         drafts
             .draft(accountRef, groupIdHex)
             .getOrNull()
             ?.mediaAttachments
-            ?.firstOrNull { it.id == attachmentId || it.id == slot.id }
+            ?.firstOrNull { it.id in candidateIds }
     if (existing != null) {
-        pending.sourceFile?.close()
+        pending.sourceFile?.let { source -> withContext(NonCancellable + Dispatchers.IO) { source.closeQuietly() } }
         return DraftPreparedPhoto(existing, existing.editorDigest(), restoredFromNative = true)
     }
     return stageGenericAttachment(drafts, groupIdHex, accountRef, attachmentId, pending)
+}
+
+/** Matches legacy reclassified imported shelf entries against native drafts across media and document IDs. */
+internal fun reconcileCrossShelfImportedDrafts(
+    accountRef: String,
+    groupIdHex: String,
+    retainedSlots: List<PendingMediaSlot>,
+    retainedDocuments: List<Uri>,
+    reconciliation: PersistedDraftAttachmentReconciliation,
+): PersistedDraftAttachmentReconciliation {
+    if (reconciliation.unmatched.isEmpty()) return reconciliation
+    val mediaByDocId =
+        buildMap {
+            for (slot in retainedSlots) {
+                val expectedId = stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:${slot.uri}")
+                if (slot.id == expectedId && slot.id !in reconciliation.mediaBySlotId) {
+                    put(stagedDocumentAttachmentId(accountRef, groupIdHex, slot.uri.toString()), slot.id)
+                }
+            }
+        }
+    val docByMediaId =
+        buildMap {
+            for (uri in retainedDocuments) {
+                val key = uri.toString()
+                if (key !in reconciliation.documentsByUriString) {
+                    put(stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:$uri"), key)
+                }
+            }
+        }
+    val media = reconciliation.mediaBySlotId.toMutableMap()
+    val documents = reconciliation.documentsByUriString.toMutableMap()
+    val remaining = mutableListOf<dev.ipf.marmotkit.MessageDraftAttachmentFfi>()
+    for (attachment in reconciliation.unmatched) {
+        val mediaSlotId = mediaByDocId[attachment.id]
+        val documentUri = docByMediaId[attachment.id]
+        when {
+            mediaSlotId != null && mediaSlotId !in media -> media[mediaSlotId] = attachment
+            documentUri != null && documentUri !in documents -> documents[documentUri] = attachment
+            else -> remaining += attachment
+        }
+    }
+    return PersistedDraftAttachmentReconciliation(media, documents, remaining)
 }

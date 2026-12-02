@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.stagedDocumentAttachmentId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -115,10 +116,18 @@ internal class PhotoDraftStager(
         legacyOccurrenceIndex: Int? = null,
     ): PhotoDraftStageResult {
         val attachmentId = stagedPhotoAttachmentId(accountRef, groupIdHex, attachmentSlotId)
+        val candidateIds =
+            buildSet {
+                add(attachmentId)
+                add(attachmentSlotId)
+                if (attachmentSlotId == stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:$uri")) {
+                    add(stagedDocumentAttachmentId(accountRef, groupIdHex, uri.toString()))
+                }
+            }
         // The slot is the pick. Its draft's worker is fixed before the first suspension, so work that resumes after
         // the composer changed still decodes in the pick's own draft.
         val domain = outgoingDomain(attachmentSlotId)
-        findExisting(attachmentId, accountRef, groupIdHex, domain, attachmentSlotId)?.let { return it }
+        findExisting(attachmentId, accountRef, groupIdHex, domain, candidateIds)?.let { return it }
 
         val owned = AtomicReference<String?>(null)
         var handedOff = false
@@ -418,13 +427,13 @@ internal class PhotoDraftStager(
         )
     }
 
-    /** The draft's existing attachment [attachmentId] or [slotId], recovered in [domain], or null when absent. */
+    /** The draft's existing attachment matching [candidateIds], recovered in [domain], or null when absent. */
     private suspend fun findExisting(
         attachmentId: String,
         accountRef: String,
         groupIdHex: String,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
-        slotId: String = attachmentId,
+        candidateIds: Set<String> = setOf(attachmentId),
     ): PhotoDraftStageResult? {
         val currentResult = drafts.draft(accountRef, groupIdHex)
         if (currentResult.isFailure) return PhotoDraftStageResult.DraftUnavailable
@@ -432,7 +441,7 @@ internal class PhotoDraftStager(
             currentResult
                 .getOrNull()
                 ?.mediaAttachments
-                ?.firstOrNull { it.id == attachmentId || it.id == slotId }
+                ?.firstOrNull { it.id in candidateIds }
                 ?: return null
         val recovered = recover(existing, accountRef, groupIdHex, domain)
         return recovered?.let { PhotoDraftStageResult.Success(it) }

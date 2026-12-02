@@ -2381,7 +2381,10 @@ internal fun ConversationScreen(
             mediaSlots = pendingMediaSlots,
             documentShelf = DraftDocumentShelf(pendingDocumentUris, documentDraftIds),
         )
-    SideEffect { activeMediaDraftState[0] = mediaDraftState }
+    SideEffect {
+        activeMediaDraftState[0] = mediaDraftState
+        mediaDraftState.isSendInFlight = attachmentSendClaim::isHeld
+    }
 
     val nativeComposerCleanupRevision =
         appState.nativeComposerCleanupRevision(controller.boundAccountRef, controller.group.groupIdHex)

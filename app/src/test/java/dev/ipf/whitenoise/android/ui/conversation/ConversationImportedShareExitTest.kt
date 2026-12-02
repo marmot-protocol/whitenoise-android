@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
+import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -380,94 +381,121 @@ class ConversationImportedShareExitTest {
     /** Exiting while a failed media reply is being retried preserves the whole draft and its captured revision. */
     @Test
     fun exitDuringRetriedMediaReplyPreservesWholeNativeDraftWithoutHeldClaim() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            Dispatchers.setMain(dispatcher)
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val shareRoot = tempShareRoot(context, "exit-retry-reply")
-            try {
-                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
-                val group = conversationTimelineTestGroup()
-                val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
-                val secondUri = stageShareFile(shareFiles, "extra.jpg", "image/jpeg", byteArrayOf(4, 5, 6))
-                val identity = ImportedShareIdentity("account", group.groupIdHex)
-                val photoSlot = identity.mediaSlot(photoUri)
-                val secondSlot = identity.mediaSlot(secondUri)
-                val attachments =
-                    listOf(
-                        nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg"),
-                        nativeAttachment(secondSlot.id, "extra.jpg", "image/jpeg"),
-                    )
-                val draft = MessageDraftFfi(group.groupIdHex, "caption", "target", attachments, 1L, 1L)
-                val gateway = ExitDraftGateway(draft)
-                val app = appForExit(context, gateway, dispatcher)
-                val owner = mediaDraftOwner(app, group, context)
-                val mediaState = mutableStateOf(listOf(photoSlot, secondSlot))
-                val docState = mutableStateOf<List<Uri>>(emptyList())
-                val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
-                val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
-                val pending =
-                    PendingAttachment(
-                        byteArrayOf(1, 2, 3),
-                        "image/jpeg",
-                        "shared.jpg",
-                        nativeDraftAttachmentId = photoSlot.id,
-                    )
-                val upload = RetainedMediaUpload(listOf(pending), caption = "caption", replyTarget = "target")
-                app.retainedMediaUploads("account", group.groupIdHex).put("msg:reply", upload)
-                app.activeUploadKeys("account", group.groupIdHex) += "msg:reply"
+        withShareExit("exit-retry-reply") { dispatcher, context, shareFiles ->
+            val group = conversationTimelineTestGroup()
+            val photoUri = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            val secondUri = stageShareFile(shareFiles, "extra.jpg", "image/jpeg", byteArrayOf(4, 5, 6))
+            val identity = ImportedShareIdentity("account", group.groupIdHex)
+            val photoSlot = identity.mediaSlot(photoUri)
+            val secondSlot = identity.mediaSlot(secondUri)
+            val attachments =
+                listOf(
+                    nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg"),
+                    nativeAttachment(secondSlot.id, "extra.jpg", "image/jpeg"),
+                )
+            val draft = MessageDraftFfi(group.groupIdHex, "caption", "target", attachments, 1L, 1L)
+            val gateway = ExitDraftGateway(draft)
+            val app = appForExit(context, gateway, dispatcher)
+            val owner = mediaDraftOwner(app, group, context)
+            val mediaState = mutableStateOf(listOf(photoSlot, secondSlot))
+            val docState = mutableStateOf<List<Uri>>(emptyList())
+            val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
+            val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
+            val pending =
+                PendingAttachment(
+                    byteArrayOf(1, 2, 3),
+                    "image/jpeg",
+                    "shared.jpg",
+                    nativeDraftAttachmentId = photoSlot.id,
+                )
+            val upload = RetainedMediaUpload(listOf(pending), caption = "caption", replyTarget = "target")
+            app.retainedMediaUploads("account", group.groupIdHex).put("msg:reply", upload)
+            app.activeUploadKeys("account", group.groupIdHex) += "msg:reply"
 
-                // Bubble Retry does not reacquire attachmentSendClaim (sendInFlight = false).
-                shelf.exit(app, shareFiles, "account-hex", owner, sendInFlight = false)
-                app.awaitMutations()
+            // Bubble Retry does not reacquire attachmentSendClaim (sendInFlight = false).
+            shelf.exit(app, shareFiles, "account-hex", owner, sendInFlight = false)
+            app.awaitMutations()
 
-                assertEquals(listOf(photoSlot.id, secondSlot.id), gateway.current?.mediaAttachments?.map { it.id })
-            } finally {
-                shareRoot.deleteRecursively()
-                closeFixtureJobs()
-                Dispatchers.resetMain()
-            }
+            assertEquals(listOf(photoSlot.id, secondSlot.id), gateway.current?.mediaAttachments?.map { it.id })
         }
 
-    /** Exiting while a send is held keeps mediaDraftState inputs so in-flight staging completion does not delete it. */
+    /** Exiting while a send is held survives recomposition's updateInputs so in-flight staging never deletes it. */
     @Test
     fun exitWhileSendIsHeldDoesNotDeleteInFlightStagedPhoto() =
-        runTest {
-            val dispatcher = StandardTestDispatcher(testScheduler)
-            Dispatchers.setMain(dispatcher)
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val shareRoot = tempShareRoot(context, "exit-held-prep")
+        withShareExit("exit-held-prep") { dispatcher, context, shareFiles ->
+            val group = conversationTimelineTestGroup()
+            val sharedPhoto = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            val identity = ImportedShareIdentity("account", group.groupIdHex)
+            val photoSlot = identity.mediaSlot(sharedPhoto)
+            val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
+            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
+            val app = appForExit(context, gateway, dispatcher)
+            val owner = mediaDraftOwner(app, group, context)
+            val claim = StagedAttachmentSendClaim()
+            val hold = requireNotNull(claim.tryClaim())
+            owner.isSendInFlight = claim::isHeld
+            val mediaState = mutableStateOf(listOf(photoSlot))
+            val docState = mutableStateOf<List<Uri>>(emptyList())
+            val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
+            val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
+            owner.updateInputs(mediaState.value, emptyList(), "account")
+            gateway.beforeRead = {
+                gateway.beforeRead = null
+                shelf.exit(app, shareFiles, "account-hex", owner, sendInFlight = claim.isHeld)
+                owner.updateInputs(mediaState.value, docState.value, "account", docIdsState.value)
+            }
             try {
-                val shareFiles = PrivateShareFiles(shareRoot, SHARE_AUTHORITY)
-                val group = conversationTimelineTestGroup()
-                val sharedPhoto = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
-                val identity = ImportedShareIdentity("account", group.groupIdHex)
-                val photoSlot = identity.mediaSlot(sharedPhoto)
-                val attachment = nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")
-                val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(attachment), 1L, 1L))
-                val app = appForExit(context, gateway, dispatcher)
-                val owner = mediaDraftOwner(app, group, context)
-                val mediaState = mutableStateOf(listOf(photoSlot))
-                val docState = mutableStateOf<List<Uri>>(emptyList())
-                val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
-                val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
-                owner.updateInputs(mediaState.value, emptyList(), "account")
-
-                gateway.beforeRead = {
-                    gateway.beforeRead = null
-                    shelf.exit(app, shareFiles, "account-hex", owner, sendInFlight = true)
-                }
-
                 owner.prepareMissingAttachments()
                 app.awaitMutations()
-
                 assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
             } finally {
-                shareRoot.deleteRecursively()
-                closeFixtureJobs()
-                Dispatchers.resetMain()
+                hold.release()
             }
         }
+
+    /** Shelf-first restore of a legacy reclassified image reuses its native document without creating a second copy. */
+    @Test
+    fun legacyShelfFirstMixedImageReusesExistingNativeDocumentWithoutDuplication() =
+        withShareExit("legacy-shelf-first") { dispatcher, context, shareFiles ->
+            val group = conversationTimelineTestGroup()
+            val sharedPhoto = stageShareFile(shareFiles, "shared.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            val identity = ImportedShareIdentity("account", group.groupIdHex)
+            val photoSlot = identity.mediaSlot(sharedPhoto)
+            val docId = requireNotNull(identity.documentAttachmentId(sharedPhoto))
+            val docAttachment = nativeAttachment(docId, "shared.jpg", "image/jpeg")
+            val gateway = ExitDraftGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(docAttachment), 1L, 1L))
+            val app = appForExit(context, gateway, dispatcher)
+            val owner = mediaDraftOwner(app, group, context)
+            owner.updateInputs(listOf(photoSlot), emptyList(), "account")
+
+            owner.prepareMissingAttachments()
+            app.awaitMutations()
+            assertEquals(listOf(docId), gateway.current?.mediaAttachments?.map { it.id })
+
+            val restored = requireNotNull(owner.restorePersistedAttachments())
+            owner.prepareMissingAttachments()
+            app.awaitMutations()
+            assertEquals(listOf(photoSlot.id), restored.mediaSlots.map { it.id })
+            assertTrue(restored.documentUris.isEmpty())
+            assertEquals(listOf(docId), gateway.current?.mediaAttachments?.map { it.id })
+        }
+
+    private fun withShareExit(
+        prefix: String,
+        block: suspend TestScope.(kotlinx.coroutines.CoroutineDispatcher, Context, PrivateShareFiles) -> Unit,
+    ) = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shareRoot = tempShareRoot(context, prefix)
+        try {
+            block(dispatcher, context, PrivateShareFiles(shareRoot, SHARE_AUTHORITY))
+        } finally {
+            shareRoot.deleteRecursively()
+            closeFixtureJobs()
+            Dispatchers.resetMain()
+        }
+    }
 
     private fun nativeFirstMixedDraft(
         groupIdHex: String,

@@ -75,20 +75,7 @@ internal class ImportedShareComposerShelf(
         mediaSlots.value = keptMedia
         documentUris.value = keptDocs
         documentDraftIds.value = keptDocIds
-        val preserveNativeDraft =
-            accountRef != null && appState.shouldPreserveNativeDraftOnExit(accountRef, groupIdHex, sendInFlight)
-        if (!preserveNativeDraft) {
-            val ownedIds = accountRef?.let { appState.collectionOwnedDraftIds(it, groupIdHex) }.orEmpty()
-            val ownedMedia =
-                exitingMedia.filter { slot ->
-                    accountRef != null && stagedPhotoAttachmentId(accountRef, groupIdHex, slot.id) in ownedIds
-                }
-            val ownedDocs = exitingDocs.filter { uri -> shareIdentity.documentAttachmentId(uri) in ownedIds }
-            val draftDocs = keptDocs + ownedDocs
-            val draftDocIds =
-                shareIdentity.documentDraftIds.filterKeys { key -> draftDocs.any { it.toString() == key } }
-            mediaDraftState?.updateInputs(keptMedia + ownedMedia, draftDocs, accountRef, draftDocIds)
-        }
+        mediaDraftState?.updateInputs(keptMedia, keptDocs, accountRef, keptDocIds)
         val exiting = RestoredConversationAttachments(exitingMedia, exitingDocs)
         appState.releaseExitingImportedShares(
             importedShareFiles,
@@ -173,6 +160,16 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
         }
     }
 }
+
+/** Whether [attachmentId] must stay in the native draft for an active send, admission, collection, or reply. */
+internal fun WhiteNoiseAppState.preservesNativeDraftAttachment(
+    accountRef: String,
+    groupIdHex: String,
+    attachmentId: String,
+    sendInFlight: Boolean = false,
+): Boolean =
+    shouldPreserveNativeDraftOnExit(accountRef, groupIdHex, sendInFlight) ||
+        attachmentId in collectionOwnedDraftIds(accountRef, groupIdHex)
 
 private fun WhiteNoiseAppState.shouldPreserveNativeDraftOnExit(
     accountRef: String,

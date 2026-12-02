@@ -73,13 +73,7 @@ internal data class ActivePhotoEditor(
     val origin: Rect? = null,
 )
 
-/**
- * Owns the transient photo-draft workflow for one conversation.
- *
- * Keeping this state and its editor operations out of [ConversationScreen]
- * prevents the screen composable from growing into a single oversized DEX
- * method while preserving the existing conversation-scoped lifecycle.
- */
+/** Owns the transient photo-draft workflow for one conversation without growing [ConversationScreen]. */
 @Stable
 // Draft commands and asynchronous fences share one conversation-scoped owner.
 @Suppress("TooManyFunctions", "LargeClass")
@@ -99,19 +93,14 @@ internal class ConversationMediaDraftState(
 
     private val stager =
         PhotoDraftStager(
-            contentResolver = context.contentResolver,
-            sources = appState.editorSourceStore,
-            sessions = appState.editorSessionStore,
-            renderer = renderer,
-            drafts = appState.messageDraftRepository,
-            outgoingDomain = controller::outgoingMediaTrustDomain,
+            context.contentResolver,
+            appState.editorSourceStore,
+            appState.editorSessionStore,
+            renderer,
+            appState.messageDraftRepository,
+            controller::outgoingMediaTrustDomain,
         )
-    private val committer =
-        PhotoEditorCommitter(
-            sources = appState.editorSourceStore,
-            renderer = renderer,
-            drafts = appState.messageDraftRepository,
-        )
+    private val committer = PhotoEditorCommitter(appState.editorSourceStore, renderer, appState.messageDraftRepository)
     private val attachmentReader =
         ConversationAttachmentReader(appState, context, domain = controller::outgoingMediaTrustDomain)
 
@@ -119,6 +108,13 @@ internal class ConversationMediaDraftState(
     private var currentDocumentUris: List<Uri> = emptyList()
     private var currentDocumentIds: Map<String, String> = emptyMap()
     private var currentAccountRef: String? = null
+    internal var isSendInFlight: () -> Boolean = { false }
+
+    private fun keepsNativeDraft(
+        accountRef: String,
+        attachmentId: String,
+    ): Boolean =
+        appState.preservesNativeDraftAttachment(accountRef, controller.group.groupIdHex, attachmentId, isSendInFlight())
 
     private var restoredDraftRevision: DraftRestorationVersion? = null
     private var inputsRevision = 0L
@@ -262,7 +258,7 @@ internal class ConversationMediaDraftState(
                         )
                     if (currentSlots.any { it.id == slot.id }) {
                         backedPhotos += slot.id to updated
-                    } else {
+                    } else if (!keepsNativeDraft(accountRef, updated.attachment.id)) {
                         stager.remove(accountRef, controller.group.groupIdHex, updated)
                     }
                 } else if (currentSlots.any { it.id == slot.id }) {
@@ -647,7 +643,7 @@ internal class ConversationMediaDraftState(
         pendingCameraFiles?.releasePersisted(slot.uri)
         if (currentSlots.any { it.id == slot.id }) {
             preparedPhotos += slot.id to prepared
-        } else {
+        } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
             stager.removePrepared(accountRef, controller.group.groupIdHex, prepared)
         }
     }
@@ -677,7 +673,7 @@ internal class ConversationMediaDraftState(
             val stillSelected = documentAttachmentId(accountRef, uri) == attachmentId
             if (stillSelected && canPublishDocument(uri.toString(), currentUris, owner, removalFence)) {
                 preparedDocuments += uri to prepared
-            } else {
+            } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
                 stager.removePrepared(accountRef, controller.group.groupIdHex, prepared)
             }
         } finally {
@@ -704,7 +700,9 @@ internal class ConversationMediaDraftState(
     ) {
         pendingCameraFiles?.releasePersisted(slot.uri)
         if (!ownsSlot(slot.id, accountRef)) {
-            stager.remove(accountRef, controller.group.groupIdHex, photo)
+            if (!keepsNativeDraft(accountRef, photo.attachment.id)) {
+                stager.remove(accountRef, controller.group.groupIdHex, photo)
+            }
             clearRequestedEditor(slot.id)
             return
         }
