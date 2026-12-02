@@ -90,7 +90,8 @@ class DisappearingExpiryOrderCoverageTest {
      * Send-time deferral reads only the visit-start read cursor, never the optimistic `lastReadMessageId` or a cursor
      * moved by a read in flight, so only post-success read anchors end deferral, and an anchored row is no longer
      * deferred even without a pinned retention duration. The cursor comes from the opening row, or once from MDK's
-     * first answer when the chat opened without one, visible reads wait for it, and setting it late wakes watchers.
+     * first answer when the chat opened without one, visible reads wait for it (bounded, then rechecking visibility),
+     * a failed answer never fixes it, and setting it late wakes watchers.
      */
     @Test
     fun deferralReadsOnlyTheVisitStartReadCursor() {
@@ -130,12 +131,23 @@ class DisappearingExpiryOrderCoverageTest {
                 "captureVisitStartRead(" in readState.functionBody("initializeReadState"),
         )
         val submit = readState.functionBody("submitVisibleReadUpTo")
-        val awaitIndex = submit.indexOf("visitStartRead.filterNotNull().first()")
+        val awaitIndex = submit.indexOf("visibleReadStart(account, trimmed) ?: return")
         assertTrue(
             "a visible read must wait for the visit-start cursor before any read state changes",
             awaitIndex >= 0 &&
                 awaitIndex < submit.indexOf("lastReadMessageId = trimmed") &&
                 awaitIndex < submit.indexOf("markTimelineMessageRead("),
+        )
+        val awaitVisible = readState.functionBody("visibleReadStart")
+        assertTrue(
+            "after the wait, a read must recheck that this account's chat is still visibly read",
+            "awaitVisitStartRead(account)" in awaitVisible &&
+                "conversationAccountRef == account" in awaitVisible &&
+                "isConversationReadVisible(account, group.groupIdHex)" in awaitVisible,
+        )
+        assertTrue(
+            "the visit-start wait must be bounded so a missing answer cannot hold reads forever",
+            "?: withTimeoutOrNull(VISIT_START_WAIT_MILLIS) { visitStartRead.filterNotNull().first() }" in readState,
         )
     }
 
