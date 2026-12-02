@@ -1,6 +1,13 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.ChatListItem
+import kotlinx.coroutines.flow.first
 
 /**
  * Snap decision when the active chat-list head identity changes while the
@@ -84,4 +91,42 @@ internal fun shouldSnapChatListOnConversationReturn(
     if (!isActiveList) return false
     if (headAtConversationOpen == null || currentHead == null) return false
     return currentHead != headAtConversationOpen
+}
+
+/**
+ * Waits for the return viewport to settle, then handles the captured head once.
+ * When the head moved, the generation advances before scrolling and the return is acknowledged afterward.
+ */
+@Composable
+@NonRestartableComposable
+internal fun LazyListState.conversationReturnHeadSnapEffect(
+    conversationReturnHead: ChatListReturnHead?,
+    activeReturnHead: ChatListReturnHead?,
+    ordinaryActiveList: Boolean,
+    programmaticViewportGeneration: MutableLongState,
+    onConversationReturnHeadHandled: () -> Unit,
+) {
+    val listState = this
+    LaunchedEffect(conversationReturnHead, activeReturnHead, ordinaryActiveList) {
+        val headAtConversationOpen = conversationReturnHead ?: return@LaunchedEffect
+        snapshotFlow {
+            canDecideConversationReturnHeadSnap(
+                headAtConversationOpen = headAtConversationOpen,
+                currentHead = activeReturnHead,
+                isScrollInProgress = listState.isScrollInProgress,
+                isActiveList = ordinaryActiveList,
+            )
+        }.first { it }
+        if (
+            shouldSnapChatListOnConversationReturn(
+                headAtConversationOpen = headAtConversationOpen,
+                currentHead = activeReturnHead,
+                isActiveList = ordinaryActiveList,
+            )
+        ) {
+            programmaticViewportGeneration.longValue += 1L
+            listState.scrollToItem(0)
+        }
+        onConversationReturnHeadHandled()
+    }
 }
