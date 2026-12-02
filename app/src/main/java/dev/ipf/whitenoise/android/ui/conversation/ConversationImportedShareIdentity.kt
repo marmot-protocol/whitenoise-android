@@ -8,7 +8,6 @@ import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
-import dev.ipf.whitenoise.android.ui.conversation.media.appendPendingMediaSlots
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -19,14 +18,15 @@ internal data class ImportedShareIdentity(
     val accountRef: String?,
     val groupIdHex: String,
     val documentDraftIds: Map<String, String> = emptyMap(),
+    val legacyMediaIds: Map<Uri, String> = emptyMap(),
 ) {
-    /** Deterministic slot and native attachment ID for one imported private-share media URI. */
+    /** Stable native attachment ID for one imported media URI, or null without a bound account or legacy match. */
+    fun mediaSlotId(uri: Uri): String? =
+        legacyMediaIds[uri] ?: accountRef?.let { stagedPhotoAttachmentId(it, groupIdHex, "imported:$uri") }
+
+    /** Deterministic slot for one imported private-share media URI, falling back to a fresh UUID without an account. */
     fun mediaSlot(uri: Uri): PendingMediaSlot =
-        if (accountRef == null) {
-            newPendingMediaSlot(uri)
-        } else {
-            PendingMediaSlot(stagedPhotoAttachmentId(accountRef, groupIdHex, "imported:$uri"), uri)
-        }
+        mediaSlotId(uri)?.let { PendingMediaSlot(it, uri) } ?: newPendingMediaSlot(uri)
 
     /** Native attachment ID for one imported private-share document URI, or null without an account. */
     fun documentAttachmentId(uri: Uri): String? =
@@ -39,12 +39,7 @@ internal data class ImportedShareIdentity(
         current: List<PendingMediaSlot>,
         uris: List<Uri>,
         maxItems: Int,
-    ): List<PendingMediaSlot> {
-        val existingIds = current.mapTo(HashSet(), PendingMediaSlot::id)
-        val existingUris = current.mapTo(HashSet(), PendingMediaSlot::uri)
-        val newUris = uris.filterNot { uri -> uri in existingUris || mediaSlot(uri).id in existingIds }
-        return appendPendingMediaSlots(current, newUris, maxItems, ::mediaSlot)
-    }
+    ): List<PendingMediaSlot> = appendUniqueImportedMediaSlots(current, uris, maxItems, this)
 
     /** Native draft attachment IDs staged for [exiting] imported media and documents. */
     fun attachmentIds(exiting: RestoredConversationAttachments): List<String> {
@@ -65,14 +60,13 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
     val exitingUris = exiting.mediaSlots.map(PendingMediaSlot::uri) + exiting.documentUris
     if (exitingUris.isEmpty()) return
     val accountRef = identity.accountRef
-    val exitingAttachmentIds = identity.attachmentIds(exiting)
-    val tombstones =
+    val (exitingAttachmentIds, tombstones) =
         if (accountRef == null) {
-            emptyList()
+            emptyList<String>() to emptyList()
         } else {
-            exitingAttachmentIds.map { id ->
-                draftAttachmentRemovalTombstones.begin(accountRef, identity.groupIdHex, id)
-            }
+            val ownedIds = collectionOwnedDraftIds(accountRef, identity.groupIdHex)
+            val ids = identity.attachmentIds(exiting).filterNot { it in ownedIds }
+            ids to ids.map { id -> draftAttachmentRemovalTombstones.begin(accountRef, identity.groupIdHex, id) }
         }
     launchMutation {
         try {
@@ -86,18 +80,27 @@ internal fun WhiteNoiseAppState.releaseExitingImportedShares(
                     )
                 }
             }.onFailure { present(R.string.share_import_storage) }
-            for (attachmentId in exitingAttachmentIds) {
-                val owner = accountRef ?: break
-                val result = messageDraftRepository.removeAttachment(owner, identity.groupIdHex, attachmentId)
-                val lease = (result as? MessageDraftMutationResult.Success)?.previousEditorSession?.sourceLeaseId
-                if (lease != null) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        runCatching { editorSourceStore.release(lease) }
-                    }
-                }
+            if (accountRef != null) {
+                removeExitingNativeAttachments(accountRef, identity.groupIdHex, exitingAttachmentIds)
             }
         } finally {
             tombstones.forEach(draftAttachmentRemovalTombstones::complete)
+        }
+    }
+}
+
+private suspend fun WhiteNoiseAppState.removeExitingNativeAttachments(
+    accountRef: String,
+    groupIdHex: String,
+    attachmentIds: List<String>,
+) {
+    for (attachmentId in attachmentIds) {
+        val result = messageDraftRepository.removeAttachment(accountRef, groupIdHex, attachmentId)
+        val lease = (result as? MessageDraftMutationResult.Success)?.previousEditorSession?.sourceLeaseId
+        if (lease != null) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { editorSourceStore.release(lease) }
+            }
         }
     }
 }

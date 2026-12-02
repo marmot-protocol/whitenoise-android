@@ -220,4 +220,47 @@ class ImportedShareShelfBehaviorTest {
             files.leases.releaseRequest("storage-failure")
         }
     }
+
+    /** Recomposition while disk I/O is blocked must deliver the restored shelf to the latest callback. */
+    @Test
+    fun delayedShelfRestoreInvokesLatestRecomposedCallback() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = PrivateShareFiles(context)
+        val (uri, file) = files.newFile()
+        file.writeBytes(byteArrayOf(1))
+        files.finish(uri, "doc.pdf", "application/pdf", 1)
+        files.leases.saveShelf("callback-account", "callback-chat", listOf(uri))
+        val callbackGeneration = mutableStateOf(0)
+        val observed = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var blocker: Thread? = null
+        try {
+            blocker =
+                Thread {
+                    synchronized(privateShareLock) {
+                        entered.countDown()
+                        check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                    }
+                }.apply { start() }
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            composeRule.setContent {
+                val capturedGeneration = callbackGeneration.value
+                ImportedShareShelf("callback-account", "callback-chat", emptyList(), 0) { result ->
+                    if (result.isSuccess) observed += capturedGeneration
+                }
+                Text("Gen: $capturedGeneration")
+            }
+            composeRule.onNodeWithText("Gen: 0").assertExists()
+            composeRule.runOnIdle { callbackGeneration.value = 1 }
+            composeRule.onNodeWithText("Gen: 1").assertExists()
+            release.countDown()
+            composeRule.waitUntil(10_000) { observed.isNotEmpty() }
+            assertEquals(listOf(1), observed.toList())
+        } finally {
+            release.countDown()
+            blocker?.join(5_000)
+            files.leases.saveShelf("callback-account", "callback-chat", emptyList())
+        }
+    }
 }

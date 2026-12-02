@@ -21,15 +21,29 @@ import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
+import dev.ipf.whitenoise.android.media.editor.EditorAttachmentSession
+import dev.ipf.whitenoise.android.media.editor.EditorEncryptedPayloadStore
+import dev.ipf.whitenoise.android.media.editor.EditorSessionPhase
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStageResult
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
+import dev.ipf.whitenoise.android.media.editor.editorDigest
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.share.ShareStreamStaging
+import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionChunk
+import dev.ipf.whitenoise.android.state.CollectionItem
+import dev.ipf.whitenoise.android.state.CollectionItemKind
+import dev.ipf.whitenoise.android.state.CollectionStoredDraft
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureDraftForSend
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
@@ -552,9 +566,9 @@ class ConversationDraftRestoreRemovalTest {
             }
         }
 
-    /** Saved native slots whose cache copies survive process death wait for initial restore instead of re-staging. */
+    /** Saved native slots whose cache copies survive process death do not duplicate when prepared before restore. */
     @Test
-    fun prepareMissingAttachmentsWaitsForInitialRestoreBeforeStagingSavedNativeSlot() =
+    fun prepareMissingAttachmentsBeforeRestoreDoesNotDuplicateSavedNativeSlots() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
@@ -600,6 +614,25 @@ class ConversationDraftRestoreRemovalTest {
                 closeFixtureJobs()
                 Dispatchers.resetMain()
             }
+        }
+
+    /** Staging a restored video or non-editable slot with a foreign native ID recovers it without duplication. */
+    @Test
+    fun stageVisualDraftRecoversExistingForeignNativeVideoIdWithoutDuplication() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val group = conversationTimelineTestGroup()
+            val foreignVideo = nativeAttachment("foreign-video-id", "clip.mp4", "video/mp4")
+            val gateway = RestoreGateway(MessageDraftFfi(group.groupIdHex, "", null, listOf(foreignVideo), 1L, 1L))
+            val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyStrings), dispatcher)
+            val slot = PendingMediaSlot("foreign-video-id", Uri.parse("content://native/clip.mp4"))
+            val pending = PendingAttachment(byteArrayOf(9, 8, 7), "video/mp4", "clip.mp4")
+
+            val prepared = requireNotNull(stageVisualDraft(repository, group.groupIdHex, "account", slot, pending))
+
+            assertEquals("foreign-video-id", prepared.attachment.id)
+            assertTrue(prepared.restoredFromNative)
+            assertEquals(listOf("foreign-video-id"), gateway.current?.mediaAttachments?.map { it.id })
         }
 
     /** Exiting a chat with imported shares removes both private-share leases and staged native draft copies. */
@@ -648,6 +681,285 @@ class ConversationDraftRestoreRemovalTest {
                 shareRoot.deleteRecursively()
                 closeFixtureJobs()
                 Dispatchers.resetMain()
+            }
+        }
+
+    /** Exiting a chat never deletes a native draft copy still owned by an active attachment collection. */
+    @Test
+    fun releaseExitingImportedSharesPreservesCollectionOwnedDraftAttachments() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = File(context.cacheDir, "exit-owned-test-${System.nanoTime()}").apply { mkdirs() }
+            try {
+                val shareFiles = PrivateShareFiles(shareRoot, "dev.ipf.whitenoise.test.private-share")
+                val group = conversationTimelineTestGroup()
+                val (photoUri, photoFile) = shareFiles.newFile()
+                photoFile.writeBytes(byteArrayOf(1, 2, 3))
+                shareFiles.finish(photoUri, "shared.jpg", "image/jpeg", 3L)
+                shareFiles.leases.changeShelf("account-hex", group.groupIdHex, emptyList(), listOf(photoUri))
+
+                val identity = ImportedShareIdentity("account", group.groupIdHex)
+                val photoSlot = identity.mediaSlot(photoUri)
+                val gateway =
+                    RestoreGateway(
+                        MessageDraftFfi(
+                            group.groupIdHex,
+                            "",
+                            null,
+                            listOf(nativeAttachment(photoSlot.id, "shared.jpg", "image/jpeg")),
+                            1L,
+                            1L,
+                        ),
+                    )
+                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyStrings), dispatcher)
+                val app = appForRestore(context, repository)
+                val item =
+                    CollectionItem(
+                        "pick",
+                        photoUri.toString(),
+                        CollectionItemKind.VISUAL,
+                        storedDraft = CollectionStoredDraft(photoSlot.id, 3L, "image/jpeg"),
+                    )
+                val operation =
+                    AttachmentCollectionOperation(
+                        "op",
+                        "account",
+                        group.groupIdHex,
+                        listOf(item),
+                        listOf(CollectionChunk("chunk", 0, listOf("pick"), true)),
+                        1L,
+                        1L,
+                    )
+                assertTrue(
+                    app.attachmentCollections.start(
+                        operation,
+                        app.attachmentCollections.admissions.begin("account", group.groupIdHex),
+                    ) { true },
+                )
+
+                app.releaseExitingImportedShares(
+                    shareFiles,
+                    "account-hex",
+                    identity,
+                    RestoredConversationAttachments(listOf(photoSlot), emptyList()),
+                )
+                requireNotNull(app.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
+
+                assertEquals(listOf(photoSlot.id), gateway.current?.mediaAttachments?.map { it.id })
+            } finally {
+                shareRoot.deleteRecursively()
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Delayed shelf restore reads live documentDraftIds published by native restore instead of stale initial state. */
+    @Test
+    fun delayedImportedShareShelfRestoreReadsLiveDocumentDraftIdsPublishedByNativeRestore() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = File(context.cacheDir, "delayed-doc-test-${System.nanoTime()}").apply { mkdirs() }
+            try {
+                val shareFiles = PrivateShareFiles(shareRoot, "dev.ipf.whitenoise.test.private-share")
+                val group = conversationTimelineTestGroup()
+                val (docUri, docFile) = shareFiles.newFile()
+                docFile.writeBytes(byteArrayOf(4, 5, 6))
+                shareFiles.finish(docUri, "report.pdf", "application/pdf", 3L)
+
+                val docId = stagedDocumentAttachmentId("account", group.groupIdHex, docUri.toString())
+                val nativeDocUri = Uri.parse("content://native/report.pdf")
+                val gateway =
+                    RestoreGateway(
+                        MessageDraftFfi(
+                            group.groupIdHex,
+                            "",
+                            null,
+                            listOf(nativeAttachment(docId, "report.pdf", "application/pdf")),
+                            1L,
+                            1L,
+                        ),
+                    )
+                val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyStrings), dispatcher)
+                val app = appForRestore(context, repository)
+                val mediaState = mutableStateOf<List<PendingMediaSlot>>(emptyList())
+                val docState = mutableStateOf<List<Uri>>(emptyList())
+                val docIdsState = mutableStateOf<Map<String, String>>(emptyMap())
+                val shelf = ImportedShareComposerShelf(mediaState, docState, docIdsState, "account", group.groupIdHex)
+
+                // Simulate native restore completing after shelf creation while disk I/O was in flight.
+                docState.value = listOf(nativeDocUri)
+                docIdsState.value = mapOf(nativeDocUri.toString() to docId)
+
+                shelf.restore(app, ShareStreamStaging(emptyList(), listOf(docUri)), shareFiles)
+
+                assertEquals(listOf(nativeDocUri), docState.value)
+            } finally {
+                shareRoot.deleteRecursively()
+                closeFixtureJobs()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Pre-upgrade random-UUID imported photos reconcile in shelf-first order while preserving edited native bytes. */
+    @Test
+    fun preUpgradeImportedShareDraftReconcilesInShelfFirstOrderPreservingEditedBytes() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = File(context.cacheDir, "legacy-shelf-first-${System.nanoTime()}").apply { mkdirs() }
+            try {
+                val group = conversationTimelineTestGroup()
+                val shareFiles = PrivateShareFiles(shareRoot, "dev.ipf.whitenoise.test.private-share")
+                val originalBytes = byteArrayOf(10, 20, 30, 40)
+                val editedBytes = byteArrayOf(99, 88, 77)
+                val (sharedUri, sharedFile) = shareFiles.newFile()
+                sharedFile.writeBytes(originalBytes)
+                shareFiles.finish(sharedUri, "shared.jpg", "image/jpeg", originalBytes.size.toLong())
+
+                val legacyId = stagedPhotoAttachmentId("account", group.groupIdHex, "old-random-uuid")
+                val editedAttachment =
+                    MessageDraftAttachmentFfi(
+                        legacyId,
+                        "shared-edited.jpg",
+                        "image/jpeg",
+                        editedBytes,
+                        "100x80",
+                        null,
+                        null,
+                        emptyList(),
+                    )
+                val sources = EditorSourceStore(InMemoryEditorPayloads(), InMemoryEditorStrings())
+                val lease = (sources.stageBytes(originalBytes) as EditorSourceStageResult.Success).lease
+                val sessions = EditorSessionStore(InMemoryEditorStrings())
+                assertTrue(
+                    sessions.savePending(
+                        EditorAttachmentSession(
+                            "account",
+                            group.groupIdHex,
+                            legacyId,
+                            editedAttachment.editorDigest(),
+                            lease.id,
+                            "standard",
+                            PhotoEditRecipe(quarterTurnsClockwise = 1),
+                            EditorSessionPhase.Pending,
+                            1L,
+                        ),
+                    ),
+                )
+                val promoted = sessions.promote("account", group.groupIdHex, legacyId, editedAttachment.editorDigest())
+                assertTrue(promoted != null)
+
+                val legacyIds =
+                    resolveLegacyImportedMediaIds(
+                        "account",
+                        group.groupIdHex,
+                        listOf(sharedUri),
+                        listOf(editedAttachment),
+                        LegacyImportedMediaLookup(shareFiles, sessions, sources),
+                    )
+                val identity = ImportedShareIdentity("account", group.groupIdHex, legacyMediaIds = legacyIds)
+                val shelfFirst =
+                    restoreImportedComposerAttachments(
+                        emptyList(),
+                        emptyList(),
+                        ShareStreamStaging(listOf(sharedUri), emptyList()),
+                        shareFiles::owns,
+                        identity,
+                    )
+                val reconciliation =
+                    reconcilePersistedDraftAttachments(
+                        "account",
+                        group.groupIdHex,
+                        shelfFirst.mediaSlots.map(PendingMediaSlot::id),
+                        emptyMap(),
+                        listOf(editedAttachment),
+                    )
+
+                assertEquals(listOf(legacyId), shelfFirst.mediaSlots.map(PendingMediaSlot::id))
+                assertTrue(reconciliation.unmatched.isEmpty())
+                assertTrue(
+                    reconciliation.mediaBySlotId[legacyId]
+                        ?.plaintext
+                        ?.contentEquals(editedBytes) == true,
+                )
+            } finally {
+                shareRoot.deleteRecursively()
+            }
+        }
+
+    /** Pre-upgrade random-UUID imported photos reconcile in native-first order while preserving edited native bytes. */
+    @Test
+    fun preUpgradeImportedShareDraftReconcilesInNativeFirstOrderPreservingEditedBytes() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val shareRoot = File(context.cacheDir, "legacy-native-first-${System.nanoTime()}").apply { mkdirs() }
+            try {
+                val group = conversationTimelineTestGroup()
+                val shareFiles = PrivateShareFiles(shareRoot, "dev.ipf.whitenoise.test.private-share")
+                val originalBytes = byteArrayOf(11, 22, 33, 44)
+                val editedBytes = byteArrayOf(77, 66, 55)
+                val (sharedUri, sharedFile) = shareFiles.newFile()
+                sharedFile.writeBytes(originalBytes)
+                shareFiles.finish(sharedUri, "shared.jpg", "image/jpeg", originalBytes.size.toLong())
+
+                val legacyId = stagedPhotoAttachmentId("account", group.groupIdHex, "old-random-uuid")
+                val editedAttachment =
+                    MessageDraftAttachmentFfi(
+                        legacyId,
+                        "shared-edited.jpg",
+                        "image/jpeg",
+                        editedBytes,
+                        "100x80",
+                        null,
+                        null,
+                        emptyList(),
+                    )
+                val sources = EditorSourceStore(InMemoryEditorPayloads(), InMemoryEditorStrings())
+                val lease = (sources.stageBytes(originalBytes) as EditorSourceStageResult.Success).lease
+                val sessions = EditorSessionStore(InMemoryEditorStrings())
+                assertTrue(
+                    sessions.savePending(
+                        EditorAttachmentSession(
+                            "account",
+                            group.groupIdHex,
+                            legacyId,
+                            editedAttachment.editorDigest(),
+                            lease.id,
+                            "standard",
+                            PhotoEditRecipe(quarterTurnsClockwise = 1),
+                            EditorSessionPhase.Pending,
+                            1L,
+                        ),
+                    ),
+                )
+                val promoted = sessions.promote("account", group.groupIdHex, legacyId, editedAttachment.editorDigest())
+                assertTrue(promoted != null)
+
+                val legacyIds =
+                    resolveLegacyImportedMediaIds(
+                        "account",
+                        group.groupIdHex,
+                        listOf(sharedUri),
+                        listOf(editedAttachment),
+                        LegacyImportedMediaLookup(shareFiles, sessions, sources),
+                    )
+                val identity = ImportedShareIdentity("account", group.groupIdHex, legacyMediaIds = legacyIds)
+                val nativeSlot = PendingMediaSlot(legacyId, Uri.parse("content://native/$legacyId"))
+                val nativeFirst =
+                    restoreImportedComposerAttachments(
+                        listOf(nativeSlot),
+                        emptyList(),
+                        ShareStreamStaging(listOf(sharedUri), emptyList()),
+                        shareFiles::owns,
+                        identity,
+                    )
+
+                assertEquals(listOf(nativeSlot), nativeFirst.mediaSlots)
+            } finally {
+                shareRoot.deleteRecursively()
             }
         }
 
@@ -743,4 +1055,41 @@ private class RestoreGateway(
 
     /** No chat-list background work is part of this restoration fixture. */
     override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
+}
+
+private class InMemoryEditorPayloads : EditorEncryptedPayloadStore {
+    private val values = linkedMapOf<String, ByteArray>()
+
+    override fun prepare() = Unit
+
+    override fun contains(key: String): Boolean = key in values
+
+    override fun get(key: String): ByteArray? = values[key]?.copyOf()
+
+    override fun put(
+        key: String,
+        bytes: ByteArray,
+    ): Boolean {
+        values[key] = bytes.copyOf()
+        return true
+    }
+
+    override fun remove(key: String) {
+        values.remove(key)
+    }
+
+    override fun clear() = values.clear()
+}
+
+private class InMemoryEditorStrings : EditorStringStore {
+    private var values = linkedMapOf<String, String>()
+
+    override fun readAll(): Map<String, String> = values.toMap()
+
+    override fun replaceAll(values: Map<String, String>): Boolean {
+        this.values = LinkedHashMap(values)
+        return true
+    }
+
+    override fun clear() = values.clear()
 }

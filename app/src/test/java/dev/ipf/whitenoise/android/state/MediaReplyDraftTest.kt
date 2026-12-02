@@ -40,15 +40,18 @@ class MediaReplyDraftTest {
                     SelectedMessageDraftFfi(revision(), original)
                 }
 
-            engine.rollbackStagedMediaReply("account", MediaReplyDraft(staged, original))
+            engine.rollbackStagedMediaReply(
+                "account",
+                MediaReplyDraft(staged, original, original?.mediaAttachments?.map { it.id }.orEmpty()),
+            )
 
             assertEquals(1, calls)
         }
     }
 
-    /** Rolling back into a pre-existing draft explicitly removes every newly staged attachment under keep_unnamed. */
+    /** Rolling back into a blank pre-existing draft explicitly removes every newly staged attachment. */
     @Test
-    fun rollbackExplicitlyRemovesNewlyStagedAttachmentsUnderKeepUnnamedSemantics() {
+    fun rollbackIntoBlankPreviousDraftExplicitlyRemovesNewlyStagedAttachments() {
         val original = revision()
         val stagedRevision = revision()
         val blankPrevious = content("   ", replyTo = null, attachments = emptyList())
@@ -84,17 +87,21 @@ class MediaReplyDraftTest {
 
         engine.rollbackStagedMediaReply("account", staged)
         assertEquals(stagedIds.map { MessageDraftAttachmentInputFfi.Removed(it) }, rollbackInputs)
+    }
 
+    /** Rolling back into a populated draft retains previous attachments and removes only newly staged IDs. */
+    @Test
+    fun rollbackIntoPopulatedDraftRetainsPreviousAndRemovesOnlyNewlyStagedAttachments() {
         val previousWithExisting = content("caption", "older-target", listOf(descriptor()))
         var mixedInputs: List<MessageDraftAttachmentInputFfi>? = null
-        val mixedEngine =
+        val engine =
             nativeBoundary { method, args ->
                 check(method == "saveMessageDraftInputsIfRevision")
                 @Suppress("UNCHECKED_CAST")
                 mixedInputs = args[4] as List<MessageDraftAttachmentInputFfi>
                 SelectedMessageDraftFfi(revision(), previousWithExisting)
             }
-        mixedEngine.rollbackStagedMediaReply(
+        engine.rollbackStagedMediaReply(
             "account",
             MediaReplyDraft(revision(), previousWithExisting, listOf("id", "extra-staged")),
         )

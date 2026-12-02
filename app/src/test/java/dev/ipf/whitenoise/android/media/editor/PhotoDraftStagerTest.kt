@@ -60,7 +60,7 @@ class PhotoDraftStagerTest {
     }
 
     @Test
-    fun restoredNativePhotoIdDoesNotDoubleHashOrDuplicateDraftAttachment() =
+    fun restoredHashedPhotoIdIsIdempotentAndDoesNotDuplicateDraftAttachment() =
         runTest {
             var encodes = 0
             val fixture = fixture(onEncode = { encodes += 1 })
@@ -91,6 +91,16 @@ class PhotoDraftStagerTest {
             assertEquals(nativeId, restaged.photo.attachment.id)
             assertEquals(1, encodes)
             assertEquals(listOf(nativeId), fixture.gateway.current?.mediaAttachments?.map { it.id })
+        }
+
+    @Test
+    fun existingNonHashedNativePhotoIdIsRecoveredWithoutDuplication() =
+        runTest {
+            val fixture = fixture()
+            val bytes = pngBytes()
+            val uri = Uri.parse("content://photo-editor/foreign-native")
+            ShadowContentResolver.reset()
+            shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
 
             val foreign =
                 MessageDraftAttachmentFfi(

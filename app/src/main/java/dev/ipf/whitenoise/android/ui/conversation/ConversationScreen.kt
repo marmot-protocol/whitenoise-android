@@ -1352,21 +1352,22 @@ internal fun ConversationScreen(
             dev.ipf.whitenoise.android.share
                 .PrivateShareFiles(context)
         }
-    val shareIdentity = ImportedShareIdentity(conversationAccountRef, chat.group.groupIdHex, documentDraftIds)
-    var activeMediaDraftState: ConversationMediaDraftState? = null
+    val importedShareShelf =
+        ImportedShareComposerShelf(
+            pendingMediaSlotsState,
+            pendingDocumentUrisState,
+            documentDraftIdsState,
+            conversationAccountRef,
+            chat.group.groupIdHex,
+        )
+    // exitConversation is wired above mediaDraftState; SideEffect keeps this holder pointing at the current owner.
+    val activeMediaDraftState = remember { androidx.compose.ui.node.Ref<ConversationMediaDraftState>() }
     val exitConversation = {
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
         dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
             dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.NavigationRequested,
         )
-        val (exitingMedia, keptMedia) = pendingMediaSlots.partition { importedShareFiles.owns(it.uri) }
-        val (exitingDocs, keptDocs) = pendingDocumentUris.partition(importedShareFiles::owns)
-        pendingMediaSlots = keptMedia
-        pendingDocumentUris = keptDocs
-        documentDraftIds = documentDraftIds.filterKeys { key -> exitingDocs.none { it.toString() == key } }
-        activeMediaDraftState?.updateInputs(keptMedia, keptDocs, conversationAccountRef, documentDraftIds)
-        val exiting = RestoredConversationAttachments(exitingMedia, exitingDocs)
-        appState.releaseExitingImportedShares(importedShareFiles, importedShareAccount, shareIdentity, exiting)
+        importedShareShelf.exit(appState, importedShareFiles, importedShareAccount, activeMediaDraftState.value)
         exitConversationRoute()
     }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
@@ -1387,16 +1388,7 @@ internal fun ConversationScreen(
                     appState.present(R.string.share_import_storage)
                     return@ImportedShareShelf
                 }
-            val recovered =
-                restoreImportedComposerAttachments(
-                    pendingMediaSlots,
-                    pendingDocumentUris,
-                    staging,
-                    importedShareFiles::owns,
-                    shareIdentity,
-                )
-            pendingMediaSlots = recovered.mediaSlots
-            pendingDocumentUris = recovered.documentUris
+            importedShareShelf.restore(appState, staging, importedShareFiles)
         }
         LaunchedEffect(chat.id, appState.inboundShareRevision, pendingMediaSlots.size, pendingDocumentUris.size) {
             val capped =
@@ -1407,13 +1399,7 @@ internal fun ConversationScreen(
                     maxItems = MEDIA_PICKER_MAX_ITEMS,
                 ) ?: return@LaunchedEffect
             val staged = capped.accepted
-            if (staged.mediaUris.isNotEmpty()) {
-                pendingMediaSlots =
-                    shareIdentity.appendMediaSlots(pendingMediaSlots, staged.mediaUris, MEDIA_PICKER_MAX_ITEMS)
-            }
-            if (staged.documentUris.isNotEmpty()) {
-                pendingDocumentUris = (pendingDocumentUris + staged.documentUris).distinct()
-            }
+            importedShareShelf.appendInbound(staged, MEDIA_PICKER_MAX_ITEMS)
             val acceptedCount = staged.mediaUris.size + staged.documentUris.size
             appState.presentAttachmentAdmission(context, acceptedCount, acceptedCount + capped.droppedCount)
         }
@@ -2385,7 +2371,7 @@ internal fun ConversationScreen(
             mediaSlots = pendingMediaSlots,
             documentShelf = DraftDocumentShelf(pendingDocumentUris, documentDraftIds),
         )
-    activeMediaDraftState = mediaDraftState
+    SideEffect { activeMediaDraftState.value = mediaDraftState }
 
     val nativeComposerCleanupRevision =
         appState.nativeComposerCleanupRevision(controller.boundAccountRef, controller.group.groupIdHex)

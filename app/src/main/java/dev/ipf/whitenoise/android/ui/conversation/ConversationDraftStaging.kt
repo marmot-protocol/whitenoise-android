@@ -74,11 +74,17 @@ internal suspend fun stageVisualDraft(
     accountRef: String,
     slot: PendingMediaSlot,
     pending: PendingAttachment,
-): DraftPreparedPhoto? =
-    stageGenericAttachment(
-        drafts,
-        groupIdHex,
-        accountRef,
-        stagedPhotoAttachmentId(accountRef, groupIdHex, slot.id),
-        pending,
-    )
+): DraftPreparedPhoto? {
+    val attachmentId = stagedPhotoAttachmentId(accountRef, groupIdHex, slot.id)
+    val existing =
+        drafts
+            .draft(accountRef, groupIdHex)
+            .getOrNull()
+            ?.mediaAttachments
+            ?.firstOrNull { it.id == attachmentId || it.id == slot.id }
+    if (existing != null) {
+        pending.sourceFile?.close()
+        return DraftPreparedPhoto(existing, existing.editorDigest(), restoredFromNative = true)
+    }
+    return stageGenericAttachment(drafts, groupIdHex, accountRef, attachmentId, pending)
+}

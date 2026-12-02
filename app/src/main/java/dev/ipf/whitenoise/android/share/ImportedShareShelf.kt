@@ -21,10 +21,11 @@ internal fun ImportedShareShelf(
     group: String,
     uris: List<Uri>,
     revision: Int,
-    restore: (Result<ShareStreamStaging>) -> Unit,
+    restore: suspend (Result<ShareStreamStaging>) -> Unit,
 ) {
     if (account.isBlank() || group.isBlank()) return
     val currentUris by rememberUpdatedState(uris)
+    val currentRestore by rememberUpdatedState(restore)
     val context = LocalContext.current
     var loadedRevision by remember(account, group) { mutableStateOf<Int?>(null) }
     var previous by remember(account, group) { mutableStateOf<List<Uri>>(emptyList()) }
@@ -47,7 +48,7 @@ internal fun ImportedShareShelf(
         retained.onSuccess {
             previous = it.mediaUris + it.documentUris
         }
-        restore(
+        currentRestore(
             retained.map { staging ->
                 // A completed disk read must not undo a removal made while it was in flight.
                 val removed = baseline.toSet() - currentUris.toSet()
@@ -70,7 +71,7 @@ internal fun ImportedShareShelf(
             runCatchingCancellable {
                 withContext(Dispatchers.IO) { files.leases.changeShelf(account, group, prior, owned) }
             }.onSuccess { previous = owned }
-                .onFailure { restore(Result.failure(it)) }
+                .onFailure { currentRestore(Result.failure(it)) }
         }
     }
 }

@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 internal data class MediaReplyDraft(
     val revision: MessageDraftRevisionFfi,
     val previous: SelectedMessageDraftContentFfi?,
-    val stagedAttachmentIds: List<String> = emptyList(),
+    val stagedAttachmentIds: List<String>,
 )
 
 /**
