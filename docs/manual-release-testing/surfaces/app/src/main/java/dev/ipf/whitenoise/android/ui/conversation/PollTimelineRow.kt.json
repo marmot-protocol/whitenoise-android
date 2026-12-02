@@ -48,6 +48,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
         "anchor": "private fun PollParticipantsRow(",
         "test_ids": [
+          "MSG-021",
           "MSG-032"
         ]
       },
@@ -68,7 +69,7 @@
         ]
       },
       {
-        "surface": "Poll vote submission status",
+        "surface": "Pending feedback on the affected poll option",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/PollTimelineRow.kt",
         "anchor": "R.string.sending",
         "test_ids": [
