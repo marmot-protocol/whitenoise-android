@@ -9,7 +9,7 @@ code for such an owner goes in a topic file. See docs/code-structure.md.
 A function's size is the code lines of its body, as in detekt's LongMethod; local
 functions count toward the function that contains them. A function is compared with
 the base function of the same enclosing type, receiver and name, preferring the same
-file (or its renamed version) and the same parameter types, then any changed file, so
+parameter types and then the same file (or its renamed version) over other changed files, so
 moves and members moved to extensions on the same type are still checked. Among
 several candidates, such as overloads, the largest is used. A renamed function counts
 as new.
@@ -344,15 +344,15 @@ def _baseline(
     """The base function a head function in changed file `index` is compared with.
 
     Candidates share the head function's key. The first non-empty set wins: same file and
-    parameter types, same file, any changed file with the same parameter types, any changed
+    parameter types, any changed file with the same parameter types, same file, any changed
     file. Of several candidates the largest is used, so overloads, forwarding shims and
     moves never hide growth beyond the largest function of that name they could stand for.
     """
     same_key = [(i, f) for i, f in old if f.key == function.key]
     for keep in (
         lambda i, f: i == index and f.signature == function.signature,
-        lambda i, f: i == index,
         lambda i, f: f.signature == function.signature,
+        lambda i, f: i == index,
         lambda i, f: True,
     ):
         candidates = [f for i, f in same_key if keep(i, f)]

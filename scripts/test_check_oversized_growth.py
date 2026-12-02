@@ -166,6 +166,14 @@ class GrowthTest(unittest.TestCase):
             (None, 'C.kt', '', overload('String', FUNCTION_BUDGET + 30)),
         ]
         self.assertEqual(change_growth(moved), [])
+        destination = overload('String', FUNCTION_BUDGET - 40)
+        into_overload = [
+            ('A.kt', 'A.kt', overload('Int', FUNCTION_BUDGET + 30), ''),
+            ('B.kt', 'B.kt', destination, destination + overload('Int', FUNCTION_BUDGET + 30)),
+        ]
+        self.assertEqual(change_growth(into_overload), [])
+        into_overload[1] = ('B.kt', 'B.kt', destination, destination + overload('Int', FUNCTION_BUDGET + 31))
+        self.assertEqual(len(change_growth(into_overload)), 1)
 
     def test_a_helper_that_stays_in_its_file_is_compared_in_place(self):
         a, b = long_function('helper', FUNCTION_BUDGET + 16), long_function('helper', FUNCTION_BUDGET + 6)
