@@ -8,15 +8,19 @@
         "surface": "Resting timeline padding contains no mention runway",
         "anchor": "internal fun conversationTimelineContentPadding(",
         "test_ids": [
-          "CON-032"
+          "CON-032",
+          "DIC-002",
+          "DIC-011"
         ]
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineLayout.kt",
-        "surface": "Timeline content padding preserves the composer tail gap and foreground overlap with no banner clearance",
+        "surface": "Timeline content padding preserves the composer tail gap and adds measured floating dictation clearance",
         "anchor": "bottom = CONVERSATION_TIMELINE_TAIL_GAP + foregroundOverlap",
         "test_ids": [
-          "CON-032"
+          "CON-032",
+          "DIC-002",
+          "DIC-011"
         ]
       },
       {

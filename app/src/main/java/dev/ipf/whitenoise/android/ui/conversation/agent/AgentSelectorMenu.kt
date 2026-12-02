@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,11 +210,30 @@ private fun AgentSelectorHeader(entry: AgentSelectorEntry) {
         AgentLabAvatar(entry, AgentHeaderAvatarSize)
         Column {
             EmojiLabel(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            entry.label?.let { label ->
+                EmojiLabel(
+                    label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             val line =
                 entry.status?.selectorLabel ?: R.string.agent_selector_loading.takeIf { entry.loading }
             line?.let {
                 Text(
                     stringResource(it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (entry.promptHolders.isNotEmpty()) {
+                Text(
+                    pluralStringResource(
+                        R.plurals.agent_prompt_restricted,
+                        entry.promptHolders.size,
+                        listNames(entry.promptHolders),
+                        entry.name,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

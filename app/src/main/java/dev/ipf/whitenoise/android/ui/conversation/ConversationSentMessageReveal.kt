@@ -1,10 +1,52 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
+
+/** The previous newest key must still immediately precede the newly appended sends. */
+private fun List<TimelineMessage>.previousTailForPendingAppend(previousNewestId: String): TimelineMessage? {
+    val newest = lastOrNull()
+    if (newest?.isPendingSend != true || newest.presentationId == previousNewestId) return null
+    return (lastIndex - 1 downTo 0)
+        .asSequence()
+        .map(::get)
+        .firstOrNull { it.presentationId == previousNewestId || !it.isPendingSend }
+        ?.takeIf { it.presentationId == previousNewestId }
+}
+
+/** Pins a new optimistic row before the next measure can retain the previous newest key. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun RequestAcceptedSendTailOnFirstMeasure(
+    coordinator: ConversationScrollCoordinator,
+    timeline: List<TimelineMessage>,
+    routeCanPresentSend: Boolean,
+    tailIndex: Int,
+    replacesPlacedReadingStart: (TimelineMessage) -> Boolean,
+) {
+    val newestId = timeline.lastOrNull()?.presentationId
+    val observed = remember(coordinator) { mutableStateOf(newestId) }
+    val floatingDictation = LocalFloatingDictationClearance.current > 0.dp
+    SideEffect {
+        val previousTail = observed.value?.let(timeline::previousTailForPendingAppend)
+        // Keep the append available if the route or capsule is still entering.
+        if (previousTail != null && (!routeCanPresentSend || !floatingDictation)) return@SideEffect
+        observed.value = newestId
+        if (previousTail != null) {
+            coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex, replacesPlacedReadingStart(previousTail))
+        }
+    }
+}
 
 /**
  * Reveals the latest rendered row only after the controller has published the

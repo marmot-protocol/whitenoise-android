@@ -2,11 +2,20 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
+import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** The one resting interval between the final timeline row and the composer. */
@@ -30,8 +39,47 @@ internal val CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT =
  * the content edge where Compose can keep the real final row as the scroll anchor. Temporary
  * notices sit in the conversation's top row, so no bottom clearance exists for them (#3312).
  */
-internal fun conversationTimelineContentPadding(foregroundOverlap: Dp = 0.dp): PaddingValues =
-    PaddingValues(bottom = CONVERSATION_TIMELINE_TAIL_GAP + foregroundOverlap)
+internal fun conversationTimelineContentPadding(
+    foregroundOverlap: Dp = 0.dp,
+    floatingTailPadding: ConversationFloatingTailPadding? = null,
+): PaddingValues {
+    val padding = PaddingValues(bottom = CONVERSATION_TIMELINE_TAIL_GAP + foregroundOverlap)
+    if (floatingTailPadding == null) return padding
+    return object : PaddingValues by padding {
+        override fun calculateBottomPadding(): Dp = padding.calculateBottomPadding() + floatingTailPadding.measured
+    }
+}
+
+/** Keeps the newest row above the capsule while the full native viewport still handles scrolling. */
+internal class ConversationFloatingTailPadding(
+    private val clearance: Dp,
+) {
+    var measured by mutableStateOf(0.dp)
+        private set
+
+    fun measure(
+        viewportHeightPx: Int,
+        composerOverlap: Dp,
+        density: Density,
+    ): Dp =
+        with(density) {
+            val remaining = viewportHeightPx - (composerOverlap + CONVERSATION_TIMELINE_TAIL_GAP + 48.dp).roundToPx()
+            minOf(clearance.roundToPx(), remaining.coerceAtLeast(0)).toDp().also { measured = it }
+        }
+}
+
+/** A retained outgoing route keeps the padding of its last current composition. */
+@Composable
+internal fun rememberConversationFloatingTailPadding(): ConversationFloatingTailPadding? {
+    val current = LocalControlHandoffEndpointCurrent.current
+    val clearance = LocalFloatingDictationClearance.current
+    val retained = remember { mutableStateOf(0.dp) }
+    SideEffect { if (current) retained.value = clearance }
+    val requested = if (current) clearance else retained.value
+    return remember(requested) {
+        if (requested == 0.dp) null else ConversationFloatingTailPadding(requested)
+    }
+}
 
 /**
  * Whether the transcript emits its group-recovery card as a list row.

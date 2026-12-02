@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentApprovalCard.kt",
         "anchor": "fun AgentApprovalCard(",
         "test_ids": [
-          "CON-058"
+          "CON-058",
+          "CON-094"
         ]
       },
       {
@@ -58,6 +59,22 @@
         "anchor": "R.string.sending",
         "test_ids": [
           "CON-058"
+        ]
+      },
+      {
+        "surface": "R.plurals.agent_approval_waiting_for",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentApprovalCard.kt",
+        "anchor": "R.plurals.agent_approval_waiting_for",
+        "test_ids": [
+          "CON-094"
+        ]
+      },
+      {
+        "surface": "R.string.agent_approval_nobody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentApprovalCard.kt",
+        "anchor": "R.string.agent_approval_nobody",
+        "test_ids": [
+          "CON-094"
         ]
       }
     ]

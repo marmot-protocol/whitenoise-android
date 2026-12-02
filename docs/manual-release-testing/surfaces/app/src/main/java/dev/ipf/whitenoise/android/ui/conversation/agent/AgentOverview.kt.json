@@ -25,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt",
         "anchor": "fun AgentOverviewHeader(",
         "test_ids": [
-          "CON-064"
+          "CON-064",
+          "CON-094"
         ]
       },
       {

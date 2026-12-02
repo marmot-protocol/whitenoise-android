@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown on an approval that the agent limits to other members. %1$s lists their names. -->
+    <plurals name="agent_approval_waiting_for">
+        <item quantity="one">%1$s bekleniyor</item>
+        <item quantity="other">%1$s bekleniyor</item>
+    </plurals>
+    <!-- Shown on an approval when the agent lists no member who may approve. -->
+    <string name="agent_approval_nobody">Burada kimse onaylayamaz</string>
+    <!-- Shown for an agent that only some members may prompt. %1$s lists their names, %2$s is the agent. -->
+    <plurals name="agent_prompt_restricted">
+        <item quantity="one">%2$s için yalnızca %1$s komut verebilir</item>
+        <item quantity="other">%2$s için yalnızca %1$s komut verebilir</item>
+    </plurals>
+</resources>
