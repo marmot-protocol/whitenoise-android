@@ -258,8 +258,10 @@ internal fun Modifier.measureConversationTimelinePadding(
         val tailClearance = floatingTailPadding?.measure(constraints.maxHeight, foregroundOverlap, this) ?: 0.dp
         val placeable =
             traceConversationUiSection(ConversationUiTrace.TRANSCRIPT_MEASURE) { measurable.measure(constraints) }
-        // The capsule leaves a tail gap. Only shared composer overlap blocks the full-width reading/input interval.
-        viewport.onPaddingMeasured((basePadding + tailClearance).roundToPx(), foregroundOverlap.roundToPx())
+        // Match the native list's rounding of the combined padding before separating the composer overlap.
+        val totalPaddingPx = (basePadding + foregroundOverlap + tailClearance).roundToPx()
+        val overlapPx = foregroundOverlap.roundToPx()
+        viewport.onPaddingMeasured(totalPaddingPx - overlapPx, overlapPx)
         viewport.onTimelineMeasured(timelinePublication)
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     }
