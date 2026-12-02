@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">Seus dispositivos vinculados</string>
+    <string name="group_linked_devices_block_update">Um dispositivo precisa atualizar o app.</string>
+    <string name="group_linked_devices_block_rejoin">Um dispositivo precisa voltar a entrar nesta conversa.</string>
+    <string name="group_linked_devices_block_limit">Esta conta tem dispositivos vinculados demais nesta conversa.</string>
+</resources>

@@ -12,6 +12,7 @@ import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -205,6 +206,7 @@ internal fun GroupMemberRosterRow(
     nativeGroup: Any,
     suppressChrome: () -> Boolean,
     inviteDeliveries: GroupInviteDeliveries? = null,
+    accountDeviceBlock: AccountDevicesBlockFfi? = null,
 ) {
     // Only another member with a presentable identity has a profile to
     // open, so self and unresolved rows stay inert and chevron-free.
@@ -213,6 +215,17 @@ internal fun GroupMemberRosterRow(
     val memberTitle = if (isSelfRow) stringResource(R.string.you) else controller.memberDisplayName(member)
     // The title actually shown decides: a member titled by their own key copies it (#3565).
     val titleIsKey = opensProfile && abbreviatesPublicKey(memberTitle, profileNpub)
+    val invitationLine = memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending)
+    val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
+    val secondary: (@Composable () -> Unit)? =
+        if (deviceBlock == null) {
+            invitationLine
+        } else {
+            {
+                invitationLine?.invoke()
+                AccountDeviceBlockerLine(deviceBlock)
+            }
+        }
     val profileLaunch =
         rememberMeasuredControlClick { origin ->
             appState.presentProfile(profileNpub, origin = origin)
@@ -229,7 +242,7 @@ internal fun GroupMemberRosterRow(
             segmented = false,
             title = memberTitle,
             subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
-            secondaryContent = memberInvitationLine(inviteDeliveries, member.memberIdHex, mutationPending),
+            secondaryContent = secondary,
             publicKey = profileNpub.takeIf { titleIsKey },
             publicKeyInTitle = true,
             avatarSeed = member.memberIdHex,

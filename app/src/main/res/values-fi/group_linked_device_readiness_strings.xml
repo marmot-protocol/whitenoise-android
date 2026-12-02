@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">Linkitetyt laitteesi</string>
+    <string name="group_linked_devices_block_update">Yhden laitteen sovellus täytyy päivittää.</string>
+    <string name="group_linked_devices_block_rejoin">Yhden laitteen täytyy liittyä keskusteluun uudelleen.</string>
+    <string name="group_linked_devices_block_limit">Tällä tilillä on liian monta linkitettyä laitetta tässä keskustelussa.</string>
+</resources>

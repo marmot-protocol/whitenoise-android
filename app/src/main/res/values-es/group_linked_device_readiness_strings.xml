@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">Tus dispositivos vinculados</string>
+    <string name="group_linked_devices_block_update">Un dispositivo necesita actualizar la app.</string>
+    <string name="group_linked_devices_block_rejoin">Un dispositivo debe volver a unirse a este chat.</string>
+    <string name="group_linked_devices_block_limit">Esta cuenta tiene demasiados dispositivos vinculados en este chat.</string>
+</resources>

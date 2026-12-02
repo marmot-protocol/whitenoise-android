@@ -48,6 +48,14 @@
         "test_ids": [
           "GRP-051"
         ]
+      },
+      {
+        "surface": "Member’s linked-device blocker for admins",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "AccountDeviceBlockerLine(deviceBlock)",
+        "test_ids": [
+          "GRP-044"
+        ]
       }
     ]
   },

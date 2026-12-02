@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_linked_devices_own_blocker">你的已連結裝置</string>
+    <string name="group_linked_devices_block_update">有一部裝置需要更新應用程式。</string>
+    <string name="group_linked_devices_block_rejoin">有一部裝置需要重新加入此聊天。</string>
+    <string name="group_linked_devices_block_limit">此帳號在此聊天中的已連結裝置過多。</string>
+</resources>

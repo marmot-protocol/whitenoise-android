@@ -1,21 +1,33 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 
-/**
- * MDK's advisory answer to whether this group can let members' linked devices join now, or null when it could not
- * be read. It is about the whole group and names no member or device. Android never works this out itself.
- */
+/** The aggregate eligibility used by the in-chat prompt. */
 internal suspend fun ConversationController.readAccountDevicesActivation(): AccountDevicesActivationFfi? {
+    val readiness = readAccountDevicesReadiness()
+    return readiness?.activation
+}
+
+/** Whether this conversation can read and display readiness for the active account and runtime. */
+internal fun ConversationController.ownsAccountDevicesRead(): Boolean =
+    conversationAccountRef != null &&
+        appState.activeAccountRef == conversationAccountRef &&
+        appState.runtimeGeneration == conversationRuntimeGeneration
+
+/** Reads MDK's group and account readiness for this conversation's still-active runtime. */
+internal suspend fun ConversationController.readAccountDevicesReadiness(): AccountDevicesReadinessFfi? {
     val account = conversationAccountRef ?: return null
     val groupId = group.groupIdHex
     return runCatchingCancellable {
-        appState.marmotIo { accountDevicesActivation(account, groupId).activation }
-    }.getOrNull()
+        appState.marmotIo { accountDevicesActivation(account, groupId) }
+    }.getOrNull()?.takeIf {
+        ownsAccountDevicesRead() && acceptsConversationActionOwner(account, groupId)
+    }
 }
 
 /** A remote MLS commit can change eligibility while the display group record stays equal. */
