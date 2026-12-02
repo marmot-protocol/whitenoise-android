@@ -1,8 +1,5 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
