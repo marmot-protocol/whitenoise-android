@@ -12,9 +12,9 @@
         ]
       },
       {
-        "surface": "Disappearing-message send-time deferral reads only the visit-start read cursor (the opening row, or the first row if the chat opened without one), so newly read rows are protected by their post-read anchors",
+        "surface": "Disappearing-message send-time deferral reads only the visit-start read cursor (the opening row, or MDK's first answer when the chat opened without one, which visible reads wait for), so newly read rows are protected by their post-read anchors",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerExpirySweep.kt",
-        "anchor": "lastReadMessageId = visitStartRead?.messageId,",
+        "anchor": "lastReadMessageId = visitStartRead.value?.messageId,",
         "test_ids": [
           "GRP-047"
         ]

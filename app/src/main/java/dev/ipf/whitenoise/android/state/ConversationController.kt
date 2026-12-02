@@ -993,14 +993,14 @@ class ConversationController(
     internal var lastSuccessfulReadRequestId = 0L
     internal var successfulReadWithoutRow: Pair<ChatListRowFfi?, String>? = null
 
-    // Session read anchors for received rows and optimistic sends (see localExpiryRow), and an
-    // observable revision each read anchoring bumps so deadline watchers re-check their row.
+    // Session read anchors for received rows and optimistic sends (see localExpiryRow), and an observable
+    // revision bumped by each read anchoring or late visit-start cursor so deadline watchers re-check.
     internal val readAnchoredAtSeconds = mutableMapOf<String, ULong>()
     var readAnchorRevision by mutableLongStateOf(0L)
         internal set
 
-    // The read cursor this visit opened with, null until its first row arrives (#797), see captureVisitStartRead.
-    internal var visitStartRead: VisitStartRead? = initialChatListRow?.let(VisitStartRead::of)
+    // The read cursor this visit opened with, null until MDK reports it (#797), see captureVisitStartRead.
+    internal val visitStartRead = kotlinx.coroutines.flow.MutableStateFlow(initialChatListRow?.let(VisitStartRead::of))
 
     val title: String
         get() = title()

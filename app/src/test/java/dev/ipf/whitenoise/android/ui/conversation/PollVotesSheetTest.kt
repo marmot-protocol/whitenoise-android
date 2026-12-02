@@ -31,6 +31,7 @@ import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.RetainedRowWatch
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.initializeReadState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -508,6 +509,8 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
     private fun markRead(messageId: String) {
         pollState.setAppInForeground(true)
         runBlocking { pollState.setActiveConversation("personal", pollController.group.groupIdHex) }
+        // The fixture opens without a chat-list row, so reads wait for MDK's read state to fix the visit-start cursor.
+        runBlocking { pollController.initializeReadState("personal") }
         runBlocking { pollController.markReadUpTo(messageId) }
     }
 
@@ -606,6 +609,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         }
         pollState.setAppInForeground(true)
         runBlocking { pollState.setActiveConversation("personal", pollController.group.groupIdHex) }
+        runBlocking { pollController.initializeReadState("personal") }
         val read =
             CoroutineScope(Dispatchers.Main).launch { pollController.markReadUpTo(applied.record.messageIdHex) }
         try {

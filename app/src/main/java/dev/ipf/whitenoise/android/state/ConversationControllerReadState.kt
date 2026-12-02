@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 /** The native read cursor and its timestamp that a visit's send-time deferral is fixed to. */
@@ -26,21 +27,27 @@ internal data class VisitStartRead(
 }
 
 /**
- * Fixes the visit-start read cursor from the first authoritative row when the chat opened without one, such as an
- * invite fallback opening a joined chat before its row arrives. Once this visit has submitted a read, its first row
- * may already echo that read, so the cursor is fixed as empty instead and only anchors end deferral.
+ * Fixes the visit-start read cursor once, from MDK's first answer when the chat opened without its row, such as an
+ * invite fallback opening a joined chat from group details: the first authoritative row, or the chat's read state
+ * (no row reads as no saved cursor). Visible reads wait for this cursor, so no answer can echo this visit's own read.
+ * Rows already loaded may become due, so deadline watchers and the foreground sweep re-check them.
  */
-internal fun ConversationController.captureVisitStartRead(row: ChatListRowFfi) {
-    if (visitStartRead != null) return
-    visitStartRead = if (nextReadRequestId == 0L) VisitStartRead.of(row) else VisitStartRead(null, null)
+internal fun ConversationController.captureVisitStartRead(row: ChatListRowFfi?) {
+    if (visitStartRead.value != null) return
+    visitStartRead.value = row?.let(VisitStartRead::of) ?: VisitStartRead(null, null)
+    readAnchorRevision++
+    signalForegroundSweepScheduleChanged()
 }
 
+/** Establishes MDK's read state for this chat, and fixes the visit-start cursor from it if no row has arrived yet. */
 internal suspend fun ConversationController.initializeReadState(account: String) {
-    runCatchingCancellable {
-        appState.marmotIo { initializeChatReadState(account, group.groupIdHex) }
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "initialize read state failed", it)
-    }
+    val row =
+        runCatchingCancellable {
+            appState.marmotIo { initializeChatReadState(account, group.groupIdHex) }
+        }.onFailure {
+            if (BuildConfig.DEBUG) Log.w("DMConversation", "initialize read state failed", it)
+        }.getOrNull()
+    captureVisitStartRead(row ?: latestChatListRow)
 }
 
 /**
@@ -48,16 +55,18 @@ internal suspend fun ConversationController.initializeReadState(account: String)
  * Successful rows fold monotonically; after failures, only the latest remaining request restores display state.
  * A latest failure clears request dedupe for retry, and cancellation is rethrown. A null success acknowledges
  * this row instance until a new native row arrives. Already-confirmed reads do not restart retention deadlines.
- * Send-time deferral keeps the visit's opening cursor, so only the anchors written after success end it.
+ * Send-time deferral keeps the visit's opening cursor, so only the anchors written after success end it. A chat
+ * opened without its row waits for that cursor before its first read, so the read cannot be mistaken for it.
  */
 internal suspend fun ConversationController.submitVisibleReadUpTo(
     account: String,
     trimmed: String,
 ) {
+    val visitStart = visitStartRead.value ?: visitStartRead.filterNotNull().first()
     val consumeManualReminder = shouldConsumeManualUnreadReminder(account)
     if (trimmed == lastSubmittedReadMessageId && !consumeManualReminder) return
     // Confirmed before this visit, not by a native echo of a read whose call was cancelled before anchoring.
-    val readWasAlreadyConfirmed = trimmed == visitStartRead?.messageId
+    val readWasAlreadyConfirmed = trimmed == visitStart.messageId
     val requestId = ++nextReadRequestId
     lastReadRequestId = requestId
     pendingReadRequestIds += requestId

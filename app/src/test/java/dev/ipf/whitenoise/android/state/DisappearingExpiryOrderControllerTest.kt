@@ -9,7 +9,10 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -297,36 +300,89 @@ class DisappearingExpiryOrderControllerTest {
         runBlocking {
             val savedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
             withMarkReadController(initialRow = null, onRead = { savedRow }) { mounted ->
-                assertNull(mounted.visitStartRead)
+                assertNull(mounted.visitStartRead.value)
 
                 mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, savedRow)
                 mounted.markReadUpTo(SECOND)
 
-                assertEquals(SECOND, mounted.visitStartRead?.messageId)
+                assertEquals(SECOND, mounted.visitStartRead.value?.messageId)
                 assertTrue(mounted.readAnchoredAtSeconds.isEmpty())
                 assertFalse(checkNotNull(mounted.retainedExpiryRow(SECOND)).second.deferSendTimeExpiry)
             }
         }
 
-    /** A first row that echoes this visit's own pending read never becomes the visit-start cursor. */
+    /** A chat opened without its row holds its first read until its cursor is known, so no echo is taken for it. */
     @Test
-    fun firstRowEchoingThisVisitsReadIsNotTheVisitStartCursor() =
+    fun firstReadWaitsForTheVisitStartCursorSoItsEchoIsNeverTakenForIt() =
         runBlocking {
             val markedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            var calls = 0
             withMarkReadController(
                 initialRow = null,
                 onRead = { mounted ->
+                    calls += 1
                     mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, markedRow)
                     markedRow
                 },
             ) { mounted ->
-                assertNull(mounted.visitStartRead)
+                coroutineScope {
+                    val read = async { mounted.markReadUpTo(SECOND) }
+                    yield()
+                    // Held before any read state changes: the optimistic cursor is still unset.
+                    assertNull(mounted.lastReadMessageId)
 
+                    val firstRow = readCursorRow(lastReadId = null, lastReadAt = null)
+                    mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, firstRow)
+                    read.await()
+                }
+
+                assertEquals(1, calls)
+                assertNull(checkNotNull(mounted.visitStartRead.value).messageId)
+                assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+            }
+        }
+
+    /** A read that fails before a late saved cursor arrives cannot make that cursor look newly read. */
+    @Test
+    fun failedReadBeforeALateSavedCursorKeepsThatCursorsDeadline() =
+        runBlocking {
+            val savedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+            var calls = 0
+            withMarkReadController(
+                initialRow = null,
+                onRead = {
+                    calls += 1
+                    if (calls == 1) throw IllegalStateException("mark read failed")
+                    savedRow
+                },
+            ) { mounted ->
+                coroutineScope {
+                    val viewedFirst = async { runCatching { mounted.markReadUpTo(FIRST) } }
+                    yield()
+                    mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, savedRow)
+                    viewedFirst.await()
+                }
                 mounted.markReadUpTo(SECOND)
 
-                assertNull(checkNotNull(mounted.visitStartRead).messageId)
-                assertEquals(READ_ANCHORED_DEADLINE_MILLIS, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+                assertEquals(2, calls)
+                assertNull(mounted.readAnchoredAtSeconds[SECOND])
+                assertEquals(PAST_EXPIRES_AT.toLong() * 1_000L, mounted.retainedRowExpiryDeadlineMillis(SECOND))
+            }
+        }
+
+    /** A late visit-start cursor that makes a loaded row due wakes the deadline watchers at once. */
+    @Test
+    fun lateVisitStartCursorWakesDeadlineWatchers() =
+        runBlocking {
+            withMarkReadController(initialRow = null, onRead = { null }) { mounted ->
                 assertFalse(mounted.isRetainedRowGone(SECOND))
+                val revision = mounted.readAnchorRevision
+
+                val savedRow = readCursorRow(lastReadId = SECOND, lastReadAt = 200uL)
+                mounted.applyAuthoritativeChatListRow(ACCOUNT_REF, savedRow)
+
+                assertEquals(revision + 1, mounted.readAnchorRevision)
+                assertTrue(mounted.isRetainedRowGone(SECOND))
             }
         }
 
