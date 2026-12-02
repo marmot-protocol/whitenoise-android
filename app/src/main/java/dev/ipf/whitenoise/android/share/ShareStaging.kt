@@ -147,6 +147,38 @@ fun classifyShareStreams(
     return ShareStreamStaging(mediaUris = media.distinct(), documentUris = documents.distinct())
 }
 
+/** Mixed imported shares follow Files' ordered document path; media-only shares remain albums. */
+internal fun classifyImportedShareStreams(
+    uris: List<Uri>,
+    resolveMime: (Uri) -> String,
+    intentMimeType: String? = null,
+    importReady: Boolean = true,
+): ShareStreamStaging {
+    val staging = classifyShareStreams(uris, resolveMime, intentMimeType)
+    return if (importReady && staging.mediaUris.isNotEmpty() && staging.documentUris.isNotEmpty()) {
+        ShareStreamStaging(emptyList(), uris.distinct())
+    } else {
+        staging
+    }
+}
+
+/** Durable shelf URIs plus optional recorded document-shelf subset for restoring exact shelf classification. */
+internal data class PrivateShareShelfSnapshot(
+    val uris: List<Uri>,
+    val documentUris: Set<Uri>?,
+) {
+    /** Restores recorded media/document shelves, or classifies legacy shelves without stored types. */
+    fun toStaging(resolveMime: (Uri) -> String): ShareStreamStaging =
+        if (documentUris != null) {
+            ShareStreamStaging(
+                mediaUris = uris.filterNot { it in documentUris },
+                documentUris = uris.filter { it in documentUris },
+            )
+        } else {
+            classifyImportedShareStreams(uris, resolveMime)
+        }
+}
+
 /** Actual private-file sizes and their tags share the same bounded intake budget after destination recovery. */
 internal fun capPrivateShareShelf(
     uris: List<Uri>,

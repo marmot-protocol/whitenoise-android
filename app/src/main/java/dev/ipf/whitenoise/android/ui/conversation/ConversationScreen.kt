@@ -1387,7 +1387,10 @@ internal fun ConversationScreen(
         dev.ipf.whitenoise.android.share.ImportedShareShelf(
             importedShareAccount,
             chat.group.groupIdHex,
-            pendingMediaSlots.map { it.uri } + pendingDocumentUris,
+            dev.ipf.whitenoise.android.share.ImportedShareShelfProjection(
+                pendingMediaSlots.map { it.uri } + pendingDocumentUris,
+                pendingDocumentUris,
+            ),
             appState.inboundShareRevision,
         ) { restored ->
             val staging =

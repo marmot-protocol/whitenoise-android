@@ -40,8 +40,14 @@ internal data class ImportedShareIdentity(
     /** Native draft attachment IDs staged for [exiting] imported media and documents. */
     fun attachmentIds(exiting: RestoredConversationAttachments): List<String> {
         val owner = accountRef ?: return emptyList()
-        val mediaIds = exiting.mediaSlots.map { stagedPhotoAttachmentId(owner, groupIdHex, it.id) }
-        val documentIds = exiting.documentUris.mapNotNull(::documentAttachmentId)
+        val mediaIds =
+            exiting.mediaSlots.flatMap { slot ->
+                listOfNotNull(stagedPhotoAttachmentId(owner, groupIdHex, slot.id), documentAttachmentId(slot.uri))
+            }
+        val documentIds =
+            exiting.documentUris.flatMap { uri ->
+                listOfNotNull(documentAttachmentId(uri), mediaSlotId(uri))
+            }
         return (mediaIds + documentIds).distinct()
     }
 }

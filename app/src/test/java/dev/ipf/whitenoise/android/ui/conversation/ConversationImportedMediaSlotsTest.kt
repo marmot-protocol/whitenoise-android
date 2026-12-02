@@ -355,4 +355,43 @@ class ConversationImportedMediaSlotsTest {
         assertEquals(initial.mediaSlots, repeated.mediaSlots)
         assertEquals(initial.documentUris, repeated.documentUris)
     }
+
+    /** A legacy reclassified shelf rebinds native attachments across media and document shelves without duplicates. */
+    @Test
+    fun legacyReclassifiedImportedShareRebindsAcrossShelvesWhenNativeRestoresFirst() {
+        val sharedPhoto = Uri.parse("content://private-share/photo-1")
+        val nativeDocUri = Uri.parse("content://native/doc-photo-1")
+        val nativePhotoUri = Uri.parse("content://native/media-photo-1")
+        val docId = stagedDocumentAttachmentId("account", "group-hex", sharedPhoto.toString())
+        val docIdentity = ImportedShareIdentity("account", "group-hex", mapOf(nativeDocUri.toString() to docId))
+        val photoSlotId = requireNotNull(docIdentity.mediaSlotId(sharedPhoto))
+
+        // Mixed share staged the image as a document; a legacy shelf reclassified it as media after PDF removal.
+        val docToMedia =
+            restoreImportedComposerAttachments(
+                emptyList(),
+                listOf(nativeDocUri),
+                ShareStreamStaging(listOf(sharedPhoto), emptyList()),
+                owns,
+                docIdentity,
+            )
+        assertTrue(docToMedia.mediaSlots.isEmpty())
+        assertEquals(listOf(sharedPhoto), docToMedia.documentUris)
+
+        // Media share staged the image as a photo; a legacy shelf reclassified it as a document after PDF share.
+        val mediaToDoc =
+            restoreImportedComposerAttachments(
+                listOf(PendingMediaSlot(photoSlotId, nativePhotoUri)),
+                emptyList(),
+                ShareStreamStaging(emptyList(), listOf(sharedPhoto)),
+                owns,
+                ImportedShareIdentity("account", "group-hex"),
+            )
+        assertEquals(listOf(PendingMediaSlot(photoSlotId, sharedPhoto)), mediaToDoc.mediaSlots)
+        assertTrue(mediaToDoc.documentUris.isEmpty())
+        val mediaExit = RestoredConversationAttachments(mediaToDoc.mediaSlots, emptyList())
+        val docExit = RestoredConversationAttachments(emptyList(), listOf(sharedPhoto))
+        assertTrue(docId in docIdentity.attachmentIds(mediaExit))
+        assertTrue(photoSlotId in docIdentity.attachmentIds(docExit))
+    }
 }

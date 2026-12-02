@@ -13,6 +13,12 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Live composer shelf URIs passed to [ImportedShareShelf]; null [documentUris] keeps legacy flat persistence. */
+internal data class ImportedShareShelfProjection(
+    val uris: List<Uri>,
+    val documentUris: List<Uri>? = null,
+)
+
 /** Restores the captured intake shelf before enabling persistence of the host's updated URI projection. */
 @Suppress("FunctionNaming")
 @Composable
@@ -22,27 +28,32 @@ internal fun ImportedShareShelf(
     uris: List<Uri>,
     revision: Int,
     restore: (Result<ShareStreamStaging>) -> Unit,
+) = ImportedShareShelf(account, group, ImportedShareShelfProjection(uris), revision, restore)
+
+/** Restores the captured intake shelf and persists both owned URIs and their document-shelf classification. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ImportedShareShelf(
+    account: String,
+    group: String,
+    projection: ImportedShareShelfProjection,
+    revision: Int,
+    restore: (Result<ShareStreamStaging>) -> Unit,
 ) {
     if (account.isBlank() || group.isBlank()) return
-    val currentUris by rememberUpdatedState(uris)
+    val currentUris by rememberUpdatedState(projection.uris)
     val currentRestore by rememberUpdatedState(restore)
     val context = LocalContext.current
     var loadedRevision by remember(account, group) { mutableStateOf<Int?>(null) }
     var previous by remember(account, group) { mutableStateOf<List<Uri>>(emptyList()) }
     val files = remember(context) { PrivateShareFiles(context) }
     LaunchedEffect(account, group, revision) {
-        val baseline = if (loadedRevision == null) uris.filter(files::owns) else previous
+        val baseline = if (loadedRevision == null) projection.uris.filter(files::owns) else previous
         val retained =
             runCatchingCancellable {
                 withContext(Dispatchers.IO) {
                     files.cleanStale()
-                    val restoredUris = files.leases.loadShelf(account, group)
-                    val staging = classifyShareStreams(restoredUris, { shareResolveMime(context, it) })
-                    if (staging.mediaUris.isNotEmpty() && staging.documentUris.isNotEmpty()) {
-                        ShareStreamStaging(emptyList(), restoredUris)
-                    } else {
-                        staging
-                    }
+                    files.leases.loadShelfSnapshot(account, group).toStaging { shareResolveMime(context, it) }
                 }
             }
         retained.onSuccess {
@@ -64,12 +75,13 @@ internal fun ImportedShareShelf(
     // Bind the write gate to this composition's URI projection. An initial empty projection must
     // not become eligible merely because a faster restore has changed the live state before launch.
     val renderedLoadedRevision = loadedRevision
-    LaunchedEffect(account, group, renderedLoadedRevision, revision, uris) {
+    LaunchedEffect(account, group, renderedLoadedRevision, revision, projection) {
         if (renderedLoadedRevision == revision) {
-            val owned = uris.filter(files::owns)
+            val owned = projection.uris.filter(files::owns)
+            val ownedDocs = projection.documentUris?.filter(files::owns)?.toSet()
             val prior = previous
             runCatchingCancellable {
-                withContext(Dispatchers.IO) { files.leases.changeShelf(account, group, prior, owned) }
+                withContext(Dispatchers.IO) { files.leases.changeShelf(account, group, prior, owned, ownedDocs) }
             }.onSuccess { previous = owned }
                 .onFailure { currentRestore(Result.failure(it)) }
         }
