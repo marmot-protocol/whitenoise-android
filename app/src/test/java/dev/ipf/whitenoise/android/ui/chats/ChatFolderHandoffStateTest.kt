@@ -4,10 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,18 +17,6 @@ import org.robolectric.annotation.Config
 class ChatFolderHandoffStateTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    @Test
-    fun bothEditorHandoffsOpenImmediately() {
-        val handoff = ChatFolderHandoffState()
-        assertFalse(handoff.editorOpen)
-        handoff.editorChatIds = emptySet()
-        assertTrue(handoff.editorOpen)
-        handoff.editorChatIds = null
-        assertFalse(handoff.editorOpen)
-        handoff.editingFolderId = "folder-a"
-        assertTrue(handoff.editorOpen)
-    }
 
     @Test
     fun accountSwitchClearsAllFolderHandoffState() {

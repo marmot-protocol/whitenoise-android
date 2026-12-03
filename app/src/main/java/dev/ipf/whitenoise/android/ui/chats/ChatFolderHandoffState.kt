@@ -10,7 +10,6 @@ internal class ChatFolderHandoffState {
     var pickerChatIds by mutableStateOf<List<String>?>(null)
     var editorChatIds by mutableStateOf<Set<String>?>(null)
     var editingFolderId by mutableStateOf<String?>(null)
-    val editorOpen get() = editorChatIds != null || editingFolderId != null
 }
 
 @Composable

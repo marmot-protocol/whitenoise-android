@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.ShellPlaybackHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationNotificationNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictationPersistentControl
+import dev.ipf.whitenoise.android.ui.qr.ProvideProfileQrTracking
 
 /** The shell's single notice layout, using control ownership from this same navigation composition. */
 @Composable
@@ -140,7 +141,7 @@ internal fun MainShellNoticeLayout(
                                 }
                             }
                         },
-                        content = { content(dictationControlOwner) },
+                        content = { ProvideProfileQrTracking { content(dictationControlOwner) } },
                     )
                 }
             },

@@ -3212,6 +3212,24 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/FlipToShowQrEffect.kt",
+      "symbol": "FlipToShowQrDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-share-connect-flip",
+          "selector": {
+            "id": "share_connect.qr_surface"
+          },
+          "scope": "Production flip QR dialog shows the active profile QR and dismisses on Back. The fixture opens the dialog directly.",
+          "entry_assertion": {
+            "id": "share_connect.qr_surface"
+          },
+          "visible_on_entry": true
+        }
+      ],
+      "remaining": "CHL-044 and CHL-045 require a physical forward flip on the listed screens."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt",
       "symbol": "QrScannerDialogContent",
       "bindings": [
