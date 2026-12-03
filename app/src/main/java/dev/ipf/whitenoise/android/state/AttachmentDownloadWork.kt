@@ -129,9 +129,22 @@ internal fun attachmentAutomaticAccountTag(accountRef: String): String {
     return "attachment_download_auto_account_$identity"
 }
 
+/** Returns the WorkManager tag on every transfer [accountRef] queues, so Sign Out & Wipe can cancel them all. */
+internal fun attachmentAccountTag(accountRef: String): String = "attachment_download_account_${attachmentIdentityDigest(accountRef)}"
+
+internal const val ATTACHMENT_IDENTITY_TAG_PREFIX = "attachment_download_identity_"
+
 /** Returns the WorkManager tag shared by automatic and interactive instances. */
 internal fun attachmentIdentityTag(request: AttachmentTransferRequest): String =
-    "attachment_download_identity_${attachmentIdentityDigest(attachmentDownloadWorkName(request))}"
+    ATTACHMENT_IDENTITY_TAG_PREFIX + attachmentIdentityDigest(attachmentDownloadWorkName(request))
+
+internal fun attachmentIntentStore(context: Context): AttachmentDownloadIntentStore =
+    AttachmentDownloadIntentStore(
+        context.getSharedPreferences(ATTACHMENT_PREFERENCES_NAME, Context.MODE_PRIVATE),
+        EncryptedAttachmentInstallerHandoffRecordStore.create(context),
+    )
+
+private const val ATTACHMENT_PREFERENCES_NAME = "whitenoise"
 
 /**
  * Allows one follow-up after a completed transient failure. The budget is the persisted

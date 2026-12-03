@@ -83,6 +83,7 @@ class StalenessGuardCoverageTest {
         val notificationContent = productionSource("AppStateNotificationContent.kt")
         val notificationDelivery = productionSource("NotificationDeliveryController.kt")
         val chats = productionSource("ChatsController.kt")
+        val memberFetches = productionSource("ChatsControllerMemberFetches.kt")
         val conversation = productionSource("ConversationController.kt")
         val nativePushFallback = productionSource("NativePushFallbackRuntime.kt")
         val directChatResolution = productionSource("DirectChatResolution.kt")
@@ -183,8 +184,8 @@ class StalenessGuardCoverageTest {
                         "val confirmed =",
                         "applyPinState(ChatPinStateFfi(confirmed))",
                     ),
-                "ChatsController.kt:schedulePendingMemberFetches" to
-                    listOf("bindEpoch", "memberCacheEpoch", "memberCacheLifetime.isCurrent"),
+                "ChatsControllerMemberFetches.kt:schedulePendingMemberFetches" to
+                    listOf("host.bindEpoch", "host.memberCacheEpoch", "host.memberCacheLifetime.isCurrent"),
                 "ChatsController.kt:applyFetchedMemberSnapshot" to
                     listOf("isActiveBindEpoch(epoch)", "memberCacheLifetime.isCurrent"),
                 "DirectChatResolution.kt:resolveDirectChatGroup" to
@@ -405,6 +406,7 @@ class StalenessGuardCoverageTest {
                     chats,
                     controllerFunctionSections(chatsControllerFiles()),
                 ) +
+                asyncPublicationCandidates("ChatsControllerMemberFetches.kt", memberFetches) +
                 asyncPublicationCandidates(
                     "ConversationController.kt",
                     conversation,

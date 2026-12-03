@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,13 +69,13 @@ import dev.ipf.whitenoise.android.ui.chats.ChatListPinnedBoundary
 import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.chats.pinnedBoundaryIndex
 import dev.ipf.whitenoise.android.ui.common.Avatar
-import dev.ipf.whitenoise.android.ui.common.BottomPanelSurface
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoffHost
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
+import dev.ipf.whitenoise.android.ui.common.StickyFormActionBar
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
@@ -477,38 +475,36 @@ internal fun ForwardMessagePickerContent(
             }
         },
         bottomBar = {
-            BottomPanelSurface(Modifier.navigationBarsPadding().imePadding()) {
-                Box(Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceMd)) {
-                    Button(
-                        onClick = {
-                            val destinationAccountRef =
-                                destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
-                            val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
-                            startFailed =
-                                destinationAccountRef == null ||
-                                !confirmForwardTargets(
-                                    targets = recipients,
-                                    start = { targetIds -> onForward(destinationAccountRef, targetIds) },
-                                    dismiss = onDismiss,
-                                )
+            StickyFormActionBar {
+                Button(
+                    onClick = {
+                        val destinationAccountRef =
+                            destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
+                        val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
+                        startFailed =
+                            destinationAccountRef == null ||
+                            !confirmForwardTargets(
+                                targets = recipients,
+                                start = { targetIds -> onForward(destinationAccountRef, targetIds) },
+                                dismiss = onDismiss,
+                            )
+                    },
+                    enabled = selected.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_forward),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (selected.isEmpty()) {
+                            stringResource(R.string.forward)
+                        } else {
+                            pluralStringResource(R.plurals.forward_to_chats_count, selected.size, selected.size)
                         },
-                        enabled = selected.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_forward),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (selected.isEmpty()) {
-                                stringResource(R.string.forward)
-                            } else {
-                                pluralStringResource(R.plurals.forward_to_chats_count, selected.size, selected.size)
-                            },
-                        )
-                    }
+                    )
                 }
             }
         },

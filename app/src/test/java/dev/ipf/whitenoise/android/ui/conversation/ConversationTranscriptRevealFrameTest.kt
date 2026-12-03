@@ -3,9 +3,25 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -42,6 +58,9 @@ class ConversationTranscriptRevealFrameTest {
     val composeRule = createComposeRule()
 
     private var controller: ConversationController? = null
+
+    /** Width the mounted screen is held to, unspecified until a test narrows its window. */
+    private var hostWidth by mutableStateOf(Dp.Unspecified)
 
     /** Uninstalls the draw probe and cancels conversation and app-state jobs. */
     @After
@@ -90,6 +109,86 @@ class ConversationTranscriptRevealFrameTest {
         assertTrue("The early frame differs from the recomposed one ($frames): $difference", difference == null)
     }
 
+    /**
+     * A message link owns a clip layer shaped like its own text. Narrowing the window lays that text out again
+     * in the same pass that resizes the transcript, and the transcript must not come out wearing the link's
+     * clip: the newest row, far below the link, still paints its text.
+     */
+    @Test
+    fun relaidOutLinkDoesNotClipTheTranscript() {
+        composeRule.mainClock.autoAdvance = false
+        val fillers = (2..LINK_TRANSCRIPT_ROWS).map { timelineRecord(messageId(it), it.toULong(), "Row $it") }
+        val (view, _, _) = mountScreen(listOf(wrappedLinkRecord(messageId(1), 1uL)) + fillers)
+        var revealedFrames = 0
+        for (frame in 0 until MAX_FRAMES) {
+            if (frame > 0) composeRule.mainClock.advanceTimeByFrame()
+            drawRoot(view)
+            if (revealTagPresent()) revealedFrames++
+            if (revealedFrames == SETTLED_FRAMES) break
+        }
+        assertTrue("The transcript never settled after its reveal", revealedFrames == SETTLED_FRAMES)
+
+        hostWidth = NARROW_HOST_WIDTH
+        repeat(SETTLED_FRAMES) {
+            composeRule.mainClock.advanceTimeByFrame()
+            drawRoot(view)
+        }
+
+        val pixels = drawRoot(view)
+        val newest = "Row $LINK_TRANSCRIPT_ROWS"
+        val bounds =
+            composeRule
+                .onAllNodesWithText(newest, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .single()
+                .boundsInRoot
+        assertTrue("\"$newest\" is laid out at $bounds but its text never painted", distinctColors(pixels, bounds) > 1)
+    }
+
+    /** Counts the colors inside [bounds], more than one once text has painted over its bubble. */
+    private fun distinctColors(
+        pixels: Bitmap,
+        bounds: Rect,
+    ): Int {
+        val colors = mutableSetOf<Int>()
+        for (y in bounds.top.toInt() until bounds.bottom.toInt()) {
+            for (x in bounds.left.toInt() until bounds.right.toInt()) colors += pixels.getPixel(x, y)
+        }
+        return colors.size
+    }
+
+    /** A 64-character message id unique to [row]. */
+    private fun messageId(row: Int): String = "%02x".format(row).repeat(MESSAGE_ID_BYTES)
+
+    /** A received message whose only link is too long for one line of its bubble. */
+    private fun wrappedLinkRecord(
+        messageId: String,
+        timelineAt: ULong,
+    ): TimelineMessageRecordFfi {
+        val url = "https://example.com/" + "a-long-path-segment/".repeat(LINK_SEGMENTS)
+        val tail = " and a few more words"
+        return timelineRecord(messageId, timelineAt, url + tail).copy(
+            contentTokens =
+                MarkdownDocumentFfi(
+                    truncated = false,
+                    blocks =
+                        listOf(
+                            MarkdownBlockFfi.Paragraph(
+                                listOf(
+                                    MarkdownInlineFfi.Autolink(
+                                        url,
+                                        MarkdownAutolinkKindFfi.URI,
+                                        MarkdownLinkDestinationKindFfi.WEB,
+                                    ),
+                                    MarkdownInlineFfi.Text(tail),
+                                ),
+                            ),
+                        ),
+                    blankLinesBefore = ByteArray(0),
+                ),
+        )
+    }
+
     /** Describes where two frames differ, or returns null when every pixel matches. */
     private fun pixelDifference(
         early: Bitmap,
@@ -136,14 +235,15 @@ class ConversationTranscriptRevealFrameTest {
             .fetchSemanticsNodes()
             .isNotEmpty()
 
-    /** Mounts the production ConversationScreen over two cached messages that fit on screen. */
-    private fun mountScreen(): MountedScreen {
-        val group = conversationTimelineTestGroup()
-        val records =
+    /** Mounts the production ConversationScreen over [records], by default two cached messages that fit. */
+    private fun mountScreen(
+        records: List<TimelineMessageRecordFfi> =
             listOf(
                 timelineRecord("b1".repeat(32), 1uL, "First message"),
                 timelineRecord("b2".repeat(32), 2uL, "Second message"),
-            )
+            ),
+    ): MountedScreen {
+        val group = conversationTimelineTestGroup()
         val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
         val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
         val conversation =
@@ -172,20 +272,22 @@ class ConversationTranscriptRevealFrameTest {
         composeRule.setContent {
             composeView = LocalView.current
             WhiteNoiseTheme {
-                ConversationScreen(
-                    appState = conversation.appState,
-                    chat =
-                        ChatListItem(
-                            group = group,
-                            latest = null,
-                            otherMemberAccount = null,
-                            memberCount = 1,
-                            memberSnapshot = conversationTimelineMemberSnapshot(),
-                            projection = projection,
-                        ),
-                    controller = conversation,
-                    onBack = {},
-                )
+                Box(Modifier.width(hostWidth)) {
+                    ConversationScreen(
+                        appState = conversation.appState,
+                        chat =
+                            ChatListItem(
+                                group = group,
+                                latest = null,
+                                otherMemberAccount = null,
+                                memberCount = 1,
+                                memberSnapshot = conversationTimelineMemberSnapshot(),
+                                projection = projection,
+                            ),
+                        controller = conversation,
+                        onBack = {},
+                    )
+                }
             }
         }
         return MountedScreen(
@@ -205,5 +307,15 @@ class ConversationTranscriptRevealFrameTest {
     private companion object {
         val ARGB = Bitmap.Config.ARGB_8888
         const val MAX_FRAMES = 12
+        const val SETTLED_FRAMES = 3
+        const val MESSAGE_ID_BYTES = 32
+        const val LINK_SEGMENTS = 4
+
+        /**
+         * Few enough rows that the transcript stays shorter than its viewport at both widths. No scroll edge
+         * then changes with the resize, so the link's layer is the only one updating beside the transcript's.
+         */
+        const val LINK_TRANSCRIPT_ROWS = 3
+        val NARROW_HOST_WIDTH = 320.dp
     }
 }

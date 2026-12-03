@@ -107,18 +107,36 @@ class MediaSeccompTests(unittest.TestCase):
 
     def test_installer_is_mandatory_tsync_with_exact_zero_and_exported_onload(self):
         """Installer is mandatory tsync with exact zero and exported onload."""
-        source = (NATIVE / "media_decoder.cpp").read_text()
-        installer = source.split("bool installProcessRestriction() {", 1)[1].split("int deniedExecErrno", 1)[0]
-        self.assertIn("prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0", installer)
-        self.assertIn("syscall(__NR_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program) != 0", installer)
+        shared = (NATIVE / "process_restriction.h").read_text()
+        installer = shared.split("inline bool installMediaProcessFilter() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0) return false;", installer)
+        self.assertIn("return syscall(__NR_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program) == 0;",
+                      installer)
         self.assertLess(installer.index("PR_SET_NO_NEW_PRIVS"), installer.index("SECCOMP_FILTER_FLAG_TSYNC"))
-        self.assertNotIn("PR_SET_SECCOMP", source)
+        self.assertIn('#include "seccomp_filter.h"', shared)
+        self.assertIn("static_assert(__NR_clone == kSandboxClone", shared)
+        self.assertIn("offsetof(seccomp_data, args) == 16", shared)
+        source = (NATIVE / "media_decoder.cpp").read_text()
+        engine = source.split("bool installProcessRestriction() {", 1)[1].split("int deniedExecErrno", 1)[0]
+        self.assertIn("if (!installMediaProcessFilter()) return false;", engine)
+        self.assertLess(engine.index("installMediaProcessFilter"), engine.index("sandboxInstalled.store(true"))
         self.assertIn("return installProcessRestriction() ? JNI_VERSION_1_6 : JNI_ERR;", source)
         open_body = source.split("NativeMediaEngine_nativeOpen(", 1)[1]
         self.assertLess(open_body.index("media_process_restriction_missing"), open_body.index("avformat"))
         self.assertIn("JNI_OnLoad;", (NATIVE / "exports.map").read_text())
-        self.assertIn("static_assert(__NR_clone == kSandboxClone", source)
-        self.assertIn("offsetof(seccomp_data, args) == 16", source)
+        for path in ("media_decoder.cpp", "media_seccomp.cpp", "process_restriction.h"):
+            self.assertNotIn("PR_SET_SECCOMP", (NATIVE / path).read_text())
+
+    def test_codec_free_filter_library_only_installs_the_shared_filter_on_load(self):
+        """The still-image and animation worker library refuses loading unless the shared TSYNC install succeeds."""
+        source = (NATIVE / "media_seccomp.cpp").read_text()
+        self.assertIn('#include "process_restriction.h"', source)
+        self.assertIn("return installMediaProcessFilter() ? JNI_VERSION_1_6 : JNI_ERR;", source)
+        self.assertNotIn("libav", source)
+        self.assertEqual(1, source.count("JNIEXPORT"))
+        exports = (NATIVE / "seccomp_exports.map").read_text()
+        self.assertEqual(["JNI_OnLoad;"], re.findall(r"^\s+(\S+;)$", exports.split("local:", 1)[0], re.M))
+        self.assertIn("local: *;", exports)
 
     def test_safe_diagnostics_never_attempt_fork_vfork_or_a_valid_exec(self):
         """Safe diagnostics never attempt fork vfork or a valid exec."""

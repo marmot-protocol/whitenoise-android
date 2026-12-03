@@ -40,6 +40,14 @@
         "test_ids": [
           "SET-041"
         ]
+      },
+      {
+        "surface": "Settings close frame and host bounds",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteMotion.kt",
+        "anchor": "trackHost.recordSettingsCard(",
+        "test_ids": [
+          "SET-069"
+        ]
       }
     ]
   },

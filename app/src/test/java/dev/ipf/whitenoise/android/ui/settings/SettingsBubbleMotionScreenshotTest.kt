@@ -110,6 +110,18 @@ class SettingsBubbleMotionScreenshotTest {
         capture("settings_bubble_close_settled_dark")
     }
 
+    /** A restored Settings route can contract to the live pen without an earlier opening animation. */
+    @Test
+    fun restoredSettingsContractsIntoThePen() {
+        render(dark = true, largeRtl = false, start = 1, measuredAvatar = true)
+        composeRule.onRoot().captureToImage()
+
+        update { depth.value = 0 }
+        composeRule.mainClock.advanceTimeByFrame()
+        advanceFrames(128)
+        capture("settings_bubble_restored_close_amoled")
+    }
+
     @Test fun measuredAmoledAvatarEntryCarriesOnePenOutlineInAndBack() = measuredRoundTrip("amoled")
 
     @Test fun measuredLightAvatarEntryCarriesOnePenOutlineInAndBack() = measuredRoundTrip("light", dark = false)

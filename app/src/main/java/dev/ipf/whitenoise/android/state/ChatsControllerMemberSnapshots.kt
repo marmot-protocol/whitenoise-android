@@ -4,29 +4,18 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withPermit
-import kotlin.coroutines.coroutineContext
 
 /** Invalidates authoritative roster state while retaining display-only continuity. */
 internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String) {
-    val hasRetryScheduled = memberFetchRetryJobsByGroup[groupIdHex]?.isActive == true
     val hasSnapshot =
         memberCacheByGroup.containsKey(groupIdHex) ||
             presentationMembersByGroup.containsKey(groupIdHex)
-    val hasPendingFetch = groupIdHex in inFlightMemberFetches || hasRetryScheduled
+    val hasPendingFetch = memberFetches.isFetchPending(groupIdHex)
     if (!hasSnapshot && !hasPendingFetch) return
-    cancelMemberSnapshotRetry(groupIdHex)
-    failedMemberFetches.remove(groupIdHex)
-    selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
+    memberFetches.forgetForInvalidation(groupIdHex)
     memberCacheByGroup[groupIdHex]?.let { members ->
         val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
         presentationMembersByGroup =
@@ -48,14 +37,14 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(presented: List
         val cacheEpoch = memberCacheEpoch
         val pending =
             presented.distinctBy { it.row.groupIdHex }.filter {
-                memberSnapshotNeedsFetch(it.row.groupIdHex) && it.row.groupIdHex !in inFlightMemberFetches
+                memberSnapshotNeedsFetch(it.row.groupIdHex) && !memberFetches.isInFlight(it.row.groupIdHex)
             }
         val ids = pending.map { it.row.groupIdHex }
-        inFlightMemberFetches.addAll(ids)
+        memberFetches.markInFlight(ids)
         try {
             if (pending.isNotEmpty()) loadForwardTargetMembers(account, pending, epoch, cacheEpoch)
         } finally {
-            if (isActiveBindEpoch(epoch)) inFlightMemberFetches.removeAll(ids.toSet())
+            if (isActiveBindEpoch(epoch)) memberFetches.finishInFlight(ids)
         }
         // A live roster invalidation supersedes this read; retry under the same picker-owned coroutine.
     } while (isActiveBindEpoch(epoch) && !memberCacheLifetime.isCurrent(cacheEpoch))
@@ -85,7 +74,7 @@ internal suspend fun ChatsController.loadForwardTargetMembers(
             pending
                 .map { presentedRow ->
                     async {
-                        memberFetchGate.withPermit {
+                        memberFetches.withPermit {
                             val current = isActiveBindEpoch(epoch) && memberCacheLifetime.isCurrent(cacheEpoch)
                             if (!current) return@withPermit
                             val row = presentedRow.row
@@ -119,81 +108,6 @@ internal fun ChatsController.applyForwardTargetMembers(
     )
 }
 
-internal fun ChatsController.retryMemberSnapshots(groupIds: Iterable<String>) {
-    val targets = groupIds.distinct().toList()
-    targets.forEach(::cancelMemberSnapshotRetry)
-    if (failedMemberFetches.removeAll(targets.toSet())) memberSnapshotsRevision += 1L
-    schedulePendingMemberFetches(targets)
-}
-
-/** Starts bounded roster reads stamped with both binding and cache lifetimes. */
-internal fun ChatsController.schedulePendingMemberFetches(groupIds: Iterable<String> = chatRows.map { it.groupIdHex }) {
-    val account = accountRef ?: return
-    val epoch = bindEpoch
-    val cacheEpoch = memberCacheEpoch
-    val liveGroupIds = chatRows.mapTo(mutableSetOf()) { it.groupIdHex }
-    val pending =
-        groupIds
-            .asSequence()
-            .distinct()
-            .filter { it in liveGroupIds }
-            .filter { memberSnapshotNeedsFetch(it) }
-            .filterNot { it in inFlightMemberFetches }
-            .filterNot { memberFetchRetryJobsByGroup[it]?.isActive == true }
-            .filterNot { it in terminalMemberFetches }
-            .toList()
-    if (pending.isEmpty()) return
-    if (failedMemberFetches.removeAll(pending.toSet())) memberSnapshotsRevision += 1L
-    inFlightMemberFetches.addAll(pending)
-    pending.forEach { groupIdHex ->
-        recomputeScope.launch {
-            try {
-                memberFetchGate.withPermit {
-                    if (!isActiveBindEpoch(epoch)) return@withPermit
-                    val members = memberSnapshotLoader(account, groupIdHex)
-                    applyFetchedMemberSnapshot(
-                        groupIdHex = groupIdHex,
-                        members = members,
-                        epoch = epoch,
-                        cacheEpoch = cacheEpoch,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (throwable: Throwable) {
-                chatsDebug(throwable) {
-                    "member fetch failed group=${groupIdHex.take(8)}: " +
-                        (throwable.message ?: throwable.javaClass.simpleName)
-                }
-                if (isActiveBindEpoch(epoch)) {
-                    markMemberSnapshotFetchFailed(groupIdHex, throwable)
-                    scheduleMemberSnapshotRetry(groupIdHex, epoch)
-                }
-            } finally {
-                // Only mutate the in-flight set if this job still
-                // belongs to the current bind. A later bind() has
-                // already cleared the set; removing again would be
-                // a no-op but obscures the invariant.
-                if (isActiveBindEpoch(epoch)) {
-                    inFlightMemberFetches.remove(groupIdHex)
-                    if (
-                        !memberCacheLifetime.isCurrent(cacheEpoch) &&
-                        memberSnapshotNeedsFetch(groupIdHex)
-                    ) {
-                        // The chat list can be hidden behind an open
-                        // conversation while the system-share picker is
-                        // visible. Retry the invalidated targeted fetch
-                        // directly: recompute() deliberately skips member
-                        // fan-out while hidden, and the picker's effect key
-                        // is unchanged until a roster lands.
-                        schedulePendingMemberFetches(listOf(groupIdHex))
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Publishes a roster only while both its binding and invalidation tokens remain current. */
 internal fun ChatsController.applyFetchedMemberSnapshot(
     groupIdHex: String,
@@ -224,23 +138,20 @@ internal fun ChatsController.applyFetchedMemberSnapshot(
             knownSelfRemoval = knownSelfRemoval,
             directConversation = directConversationCandidate,
             activeAccountIdHex = activeAccountIdHex,
-            selfOnlyDirectGraceElapsed = groupIdHex in selfOnlyDirectGraceRetryGroups,
+            selfOnlyDirectGraceElapsed = memberFetches.isSelfOnlyDirectGraceElapsed(groupIdHex),
         )
     ) {
-        if (selfOnlyDirectRoster) selfOnlyDirectGraceRetryGroups.add(groupIdHex)
-        markMemberSnapshotFetchFailed(groupIdHex)
-        scheduleMemberSnapshotRetry(groupIdHex, epoch)
+        if (selfOnlyDirectRoster) memberFetches.noteSelfOnlyDirectRoster(groupIdHex)
+        memberFetches.markMemberSnapshotFetchFailed(groupIdHex)
+        memberFetches.scheduleMemberSnapshotRetry(groupIdHex, epoch)
         return
     }
     if (requestProfileRefresh) {
         members.map { it.memberIdHex }.filter { it.isNotBlank() }.forEach(appState::requestProfile)
     }
     memberCacheByGroup = memberCacheByGroup + (groupIdHex to members)
-    failedMemberFetches.remove(groupIdHex)
     presentationMembersByGroup = presentationMembersByGroup - groupIdHex
-    cancelMemberSnapshotRetry(groupIdHex)
-    memberFetchRetryBackoffTierByGroup.remove(groupIdHex)
-    selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
+    memberFetches.forget(groupIdHex)
     memberSnapshotsRevision += 1L
     recordMemberDerivedLocalReadyIfComplete()
     // A loaded roster that omits self is known removal evidence (admin
@@ -255,53 +166,4 @@ internal fun ChatsController.applyFetchedMemberSnapshot(
     // Coalesce: a burst of member-fetch completions on account open/switch
     // would otherwise drive N un-debounced full recomputes. Defer into one.
     scheduleRecomputeIfRequested(scheduleRecomputeAfterPublish)
-}
-
-internal fun ChatsController.markMemberSnapshotFetchFailed(
-    groupIdHex: String,
-    throwable: Throwable? = null,
-) {
-    if (throwable != null && isTerminalMemberFetchFailure(throwable)) terminalMemberFetches += groupIdHex
-    if (failedMemberFetches.add(groupIdHex)) memberSnapshotsRevision += 1L
-}
-
-internal fun ChatsController.scheduleMemberSnapshotRetry(
-    groupIdHex: String,
-    epoch: Long,
-) {
-    memberFetchRetryJobsByGroup[groupIdHex]?.let { existing ->
-        if (existing.isActive) return
-        memberFetchRetryJobsByGroup.remove(groupIdHex)
-    }
-    val backoffTier = memberFetchRetryBackoffTierByGroup.getOrDefault(groupIdHex, 0)
-    val shouldRetry =
-        isActiveBindEpoch(epoch) &&
-            groupIdHex !in terminalMemberFetches &&
-            memberSnapshotNeedsFetch(groupIdHex) &&
-            chatRowsByGroup.containsKey(chatRowKey(groupIdHex))
-    if (!shouldRetry) return
-    memberFetchRetryBackoffTierByGroup[groupIdHex] =
-        if (backoffTier >= MEMBER_FETCH_MAX_BACKOFF_TIER) {
-            MEMBER_FETCH_MAX_BACKOFF_TIER
-        } else {
-            backoffTier + 1
-        }
-    val retryJob =
-        recomputeScope.launch(start = CoroutineStart.LAZY) {
-            val currentJob = coroutineContext[Job]
-            val shouldFetch =
-                try {
-                    delay(memberSnapshotRetryDelay(backoffTier))
-                    isActiveBindEpoch(epoch) &&
-                        memberSnapshotNeedsFetch(groupIdHex) &&
-                        chatRowsByGroup.containsKey(chatRowKey(groupIdHex))
-                } finally {
-                    if (memberFetchRetryJobsByGroup[groupIdHex] === currentJob) {
-                        memberFetchRetryJobsByGroup.remove(groupIdHex)
-                    }
-                }
-            if (shouldFetch) schedulePendingMemberFetches(listOf(groupIdHex))
-        }
-    memberFetchRetryJobsByGroup[groupIdHex] = retryJob
-    retryJob.start()
 }
