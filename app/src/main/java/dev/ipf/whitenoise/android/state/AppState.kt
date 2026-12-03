@@ -34,7 +34,6 @@ import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.ProductAnalyticsActivityFfi
 import dev.ipf.marmotkit.RelayTelemetrySettingsFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
@@ -44,7 +43,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.RuntimePolicyHooks
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
-import dev.ipf.whitenoise.android.audio.ConversationDictationDraftSnapshot
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
@@ -72,7 +70,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
-import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
@@ -146,7 +143,6 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import dev.ipf.whitenoise.android.audio.ConversationDictationTargetValidation as TargetValidation
 
 private const val NATIVE_ATTACHMENT_PERMISSION_RETRY_LIMIT = 3
 private const val NATIVE_ATTACHMENT_PERMISSION_RETRY_DELAY_MILLIS = 500L
@@ -391,68 +387,84 @@ class WhiteNoiseAppState private constructor(
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
     internal val voiceNotes by lazy { createVoiceNoteSessionOwner() }
     internal val voiceDraftEvictions by lazy { createVoiceDraftEvictionCleanup() }
-    private val dictationMicrophoneOwner = Any()
-    private var initializedDictation by mutableStateOf<ConversationDictationController?>(null)
+
+    /** Conversation dictation, read live from the draft, controller and app-lock state. */
+    @Suppress("MaxLineLength")
+    internal val dictation: AppConversationDictation =
+        AppConversationDictation(
+            appContext = appContext,
+            preferences = conversationDictationPreferences,
+            microphoneCaptureCoordinator = microphoneCaptureCoordinator,
+            host =
+                object : AppConversationDictationHost {
+                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
+                    override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
+                    override val appInForeground: Boolean get() = this@WhiteNoiseAppState.appInForeground
+                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending
+                    override val draftWriter: CoalescingMessageDraftWriter get() = this@WhiteNoiseAppState.draftWriter
+                    override val draftStore: DraftStore get() = this@WhiteNoiseAppState.draftStore
+                    override val composerDraftExpansionBridge: ComposerDraftExpansionBridge
+                        get() = this@WhiteNoiseAppState.composerDraftExpansionBridge
+                    override val conversationDictationMediaHandoff: ConversationDictationMediaHandoff
+                        get() = this@WhiteNoiseAppState.conversationDictationMediaHandoff
+
+                    override fun newestMatchingController(
+                        accountRef: String,
+                        groupIdHex: String,
+                    ): ConversationController? =
+                        synchronized(conversationControllerLock) {
+                            newestMatchingController(conversationControllers) {
+                                it.matchesConversation(accountRef, groupIdHex)
+                            }
+                        }
+
+                    override fun replyTargetResolution(
+                        accountRef: String,
+                        groupIdHex: String,
+                        replyToMessageIdHex: String?,
+                    ): ConversationDictationReplyTargetResolution =
+                        synchronized(conversationControllerLock) {
+                            resolveConversationDictationReplyTarget(
+                                conversationControllers,
+                                accountRef,
+                                groupIdHex,
+                                replyToMessageIdHex,
+                            )
+                        }
+
+                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
+
+                    override suspend fun sendConversationText(
+                        controller: ConversationController,
+                        text: String,
+                        onSendSettled: (durablyAccepted: Boolean) -> Unit,
+                        onAccepted: () -> Unit,
+                    ): Boolean =
+                        this@WhiteNoiseAppState.sendConversationText(
+                            controller,
+                            text,
+                            onSendSettled = onSendSettled,
+                            onAccepted = onAccepted,
+                        )
+
+                    override suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean =
+                        this@WhiteNoiseAppState.sendDetachedDictationText(request)
+
+                    override fun presentMessageTooLong() = present(R.string.toast_message_too_long)
+
+                    override fun presentDictationSendBlocked() = presentTransient(R.string.dictation_send_blocked, kind = TransientNoticeKind.Information)
+                },
+        )
     internal val conversationDictation: ConversationDictationController
-        get() = conversationDictationOwner.value
+        get() = dictation.controller
 
     /** Lifecycle checks and the chat list observe dictation without creating a controller in an idle process. */
-    internal fun initializedConversationDictation(): ConversationDictationController? = initializedDictation
+    internal fun initializedConversationDictation(): ConversationDictationController? = dictation.initializedController()
 
-    private val conversationDictationOwner =
-        lazy {
-            ConversationDictationController(
-                context = appContext,
-                microphoneRecoveryAllowed = { appInForeground && !appLock.screenVisible && !appLock.evaluationPending },
-                readDraft = ::conversationDictationDraftSnapshot,
-                writeDraft = ::setConversationDictationDraftIfCurrent,
-                completionWrite = ::writeCompletedDictationDraft,
-                // Chat rows are a refreshable projection, not proof that the immutable origin was removed.
-                targetAvailable = { accountRef, _ ->
-                    accounts.any { it.label == accountRef && it.signedOut != true }
-                },
-                targetReplyAvailable = { account, group, reply ->
-                    conversationDictationReplyTargetResolution(account, group, reply).available
-                },
-                targetValidator = { account, group ->
-                    val cached =
-                        synchronized(conversationControllerLock) {
-                            newestMatchingController(conversationControllers) { it.matchesConversation(account, group) }
-                        }
-                    when {
-                        accounts.none { it.label == account && it.signedOut != true } ->
-                            TargetValidation.DefinitelyRemoved
-                        cached?.membersVerified == true && cached.isSelfMember -> TargetValidation.Available
-                        cached?.membersVerified == true -> TargetValidation.DefinitelyRemoved
-                        else ->
-                            runCatchingCancellable {
-                                marmotIo {
-                                    val member =
-                                        groupDetails(account, group).group.selfMembership ==
-                                            SelfMembershipFfi.MEMBER
-                                    if (member) TargetValidation.Available else TargetValidation.DefinitelyRemoved
-                                }
-                            }.getOrDefault(TargetValidation.Indeterminate)
-                    }
-                },
-                targetValidationScope = mutationsScope,
-                onBeforeRecognition = conversationDictationMediaHandoff::beforeRecognition,
-                onAfterAudioCapture = conversationDictationMediaHandoff::afterAudioCapture,
-                tryAcquireMicrophone = { microphoneCaptureCoordinator.tryAcquire(dictationMicrophoneOwner) },
-                releaseMicrophone = { microphoneCaptureCoordinator.release(dictationMicrophoneOwner) },
-                finishAfterSilenceMillis = {
-                    conversationDictationPreferences.current().finishAfterSilenceMillis
-                },
-                pauseOtherAudio = { conversationDictationPreferences.current().pauseOtherAudio },
-                silenceDeliveryMode = {
-                    conversationDictationPreferences.current().silenceDeliveryMode
-                },
-                sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
-                onSendBlocked = {
-                    presentTransient(R.string.dictation_send_blocked, kind = TransientNoticeKind.Information)
-                },
-            ).also { initializedDictation = it }
-        }
+    /** Sends a dictated transcript only while its origin is unchanged; see [AppConversationDictation]. */
+    internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean =
+        dictation.sendDictationTranscriptIfOriginUnchanged(request)
 
     internal val legacyDraftMigrationSource by lazy { LegacyDraftMigrationSource(appContext) }
     internal val editorSourceStore: EditorSourceStore = EditorSourceStore.create(appContext)
@@ -2170,162 +2182,6 @@ class WhiteNoiseAppState private constructor(
         accountRef: String,
         groupIdHex: String,
     ): Long = composerDraftExpansionBridge.generation(accountRef, groupIdHex)
-
-    private fun conversationDictationDraftSnapshot(
-        accountRef: String,
-        groupIdHex: String,
-    ): ConversationDictationDraftSnapshot {
-        // A repository/attachment mutation can advance the generation from a
-        // worker while this main-thread lifecycle cache is read. Take a second
-        // generation sample and retry once so the pair normally describes one
-        // stable observation; the conditional write still fails closed if a
-        // later mutation wins the race.
-        repeat(2) {
-            val before = draftWriter.generation(accountRef, groupIdHex)
-            val value = draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
-            val after = draftWriter.generation(accountRef, groupIdHex)
-            if (before == after) return ConversationDictationDraftSnapshot(value, after.value)
-        }
-        val latest = draftWriter.generation(accountRef, groupIdHex)
-        val value = draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
-        return ConversationDictationDraftSnapshot(value, latest.value)
-    }
-
-    private fun writeCompletedDictationDraft(
-        accountRef: String,
-        groupIdHex: String,
-        expectedRevision: Long,
-        value: TextFieldValue,
-    ): dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite =
-        if (appLock.screenVisible || appLock.evaluationPending) {
-            dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite.DeferredByHost
-        } else {
-            composerDraftExpansionBridge
-                .writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
-                ?.let(dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite::Written)
-                ?: dev.ipf.whitenoise.android.audio.ConversationDictationDraftWrite.Refused
-        }
-
-    private fun setConversationDictationDraftIfCurrent(
-        accountRef: String,
-        groupIdHex: String,
-        expectedRevision: Long,
-        value: TextFieldValue,
-    ): Long? =
-        writeConversationDictationDraftWhenUnlocked(appLock.screenVisible, appLock.evaluationPending) {
-            composerDraftExpansionBridge.writeDraftIfCurrent(accountRef, groupIdHex, expectedRevision, value)
-        }
-
-    /**
-     * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
-     * Origin resolution, the draft claim and mounted-controller admission have no suspension between them.
-     * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
-     */
-    internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
-        val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
-        val initialReply =
-            conversationDictationReplyTargetResolution(
-                request.accountRef,
-                request.groupIdHex,
-                request.replyToMessageIdHex,
-            )
-        val draftMatches =
-            current.revision == request.expectedDraftRevision &&
-                current.value.text == request.expectedDraftText
-        val replyOriginAvailable =
-            when (initialReply) {
-                ConversationDictationReplyTargetResolution.Detached -> request.replyToMessageIdHex == null
-                ConversationDictationReplyTargetResolution.Mismatch -> false
-                is ConversationDictationReplyTargetResolution.Mounted -> true
-            }
-        val dispatchStarted = draftMatches && replyOriginAvailable && request.beginDispatch()
-        if (!dispatchStarted) return false
-        return when (
-            val liveReply =
-                conversationDictationReplyTargetResolution(
-                    request.accountRef,
-                    request.groupIdHex,
-                    request.replyToMessageIdHex,
-                )
-        ) {
-            ConversationDictationReplyTargetResolution.Detached ->
-                when {
-                    request.replyToMessageIdHex != null -> rejectDictationDispatchBeforeTransport(request)
-                    // No composer is mounted to refuse it, and this path sends straight to MDK.
-                    exceedsOutgoingMessageLimit(request.payload.trim()) -> {
-                        present(R.string.toast_message_too_long)
-                        rejectDictationDispatchBeforeTransport(request)
-                    }
-                    else -> sendDetachedDictationText(request)
-                }
-            ConversationDictationReplyTargetResolution.Mismatch -> rejectDictationDispatchBeforeTransport(request)
-            is ConversationDictationReplyTargetResolution.Mounted ->
-                sendDictationThroughMountedController(liveReply.controller, request)
-        }
-    }
-
-    private fun rejectDictationDispatchBeforeTransport(request: ConversationDictationSendRequest): Boolean {
-        request.onDispatchRejectedBeforeTransport()
-        return false
-    }
-
-    /** Sends through the mounted composer: with its staged attachments when it holds any, else as plain text. */
-    private suspend fun sendDictationThroughMountedController(
-        controller: ConversationController,
-        request: ConversationDictationSendRequest,
-    ): Boolean {
-        controller.stagedAttachmentSender
-            ?.takeIf(StagedAttachmentSender::hasStagedAttachments)
-            ?.let { staged -> return sendDictationWithStagedAttachments(staged, request) }
-        val replyTarget = controller.replyingTo
-        var pendingShown = false
-        var durablyAccepted = false
-        return try {
-            durablyAccepted =
-                sendConversationText(
-                    controller,
-                    request.payload,
-                    onSendSettled = request.onTextSendSettled,
-                    onAccepted = {
-                        pendingShown = true
-                        request.onPendingShown()
-                    },
-                )
-            if (!durablyAccepted && !pendingShown) rejectDictationDispatchBeforeTransport(request) else durablyAccepted
-        } finally {
-            if (!durablyAccepted && replyTarget != null && controller.replyingTo == null) {
-                controller.replyingTo = replyTarget
-            }
-        }
-    }
-
-    /**
-     * Sends the dictated text together with the composer's staged attachments, as an ordinary Send would.
-     *
-     * A refusal publishes nothing and releases the dispatch claim, so the transcript returns to the draft
-     * with the attachments still staged instead of leaving as a text-only message.
-     */
-    private suspend fun sendDictationWithStagedAttachments(
-        staged: StagedAttachmentSender,
-        request: ConversationDictationSendRequest,
-    ): Boolean {
-        if (staged.sendWithCaption(request.payload, request.onPendingShown)) return true
-        return rejectDictationDispatchBeforeTransport(request)
-    }
-
-    private fun conversationDictationReplyTargetResolution(
-        accountRef: String,
-        groupIdHex: String,
-        replyToMessageIdHex: String?,
-    ): ConversationDictationReplyTargetResolution =
-        synchronized(conversationControllerLock) {
-            resolveConversationDictationReplyTarget(
-                conversationControllers,
-                accountRef,
-                groupIdHex,
-                replyToMessageIdHex,
-            )
-        }
 
     /** Hydrates the selected composer from MDK without retaining attachment plaintext in Android state. */
     fun loadDraft(
