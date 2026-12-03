@@ -2,6 +2,16 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVisualDraftRemovals.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
   "categories": {
+    "notification_content_contracts": [
+      {
+        "surface": "Failed visual attachment removal reports the draft write error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVisualDraftRemovals.kt",
+        "anchor": "R.string.toast_draft_save_failed",
+        "test_ids": [
+          "MED-067"
+        ]
+      }
+    ],
     "source_coverage": [
       {
         "surface": "Native visual attachment removal settles and reconciles the draft",
