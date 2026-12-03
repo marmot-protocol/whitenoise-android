@@ -26,7 +26,7 @@ class NotificationMarkReadWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val application = applicationContext as? WhiteNoiseApplication ?: return Result.success()
-        val retryStore = NotificationActionRetryStore.create(applicationContext)
+        val retryStore = NotificationActionRetryStore.create(applicationContext, actionOwner)
         val retryKey = id.toString()
         val action =
             NotificationActionWorkData

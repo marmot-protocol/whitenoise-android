@@ -33,17 +33,11 @@ internal fun cancelAccountAttachmentWork(
     accountRef: String,
 ) {
     val appContext = context.applicationContext
-    val manager = WorkManager.getInstance(appContext)
     val tags = listOf(attachmentAccountTag(accountRef), attachmentAutomaticAccountTag(accountRef))
     val identities = mutableSetOf<String>()
-    attemptResidueCleanup("attachment work lookup") {
-        val infos = tags.flatMap { tag -> manager.getWorkInfosByTag(tag).get() }.distinctBy(WorkInfo::id)
-        infos.flatMapTo(identities) { info -> info.tags.filter { it.startsWith(ATTACHMENT_IDENTITY_TAG_PREFIX) } }
-        infos.filterNot { it.state.isFinished }.forEach { info ->
-            attemptResidueCleanup("attachment work retirement") { manager.updateWork(inertAttachmentWork(info)).get() }
-        }
+    attemptResidueCleanup("attachment work manager") {
+        retireAndCancelAttachmentWork(WorkManager.getInstance(appContext), tags, identities)
     }
-    tags.forEach { tag -> attemptResidueCleanup("attachment work") { manager.cancelAllWorkByTag(tag).result.get() } }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         attemptResidueCleanup("attachment job") {
             identities += cancelUserInitiatedAttachmentJobs(appContext, accountRef)
@@ -53,6 +47,22 @@ internal fun cancelAccountAttachmentWork(
     attemptResidueCleanup("attachment intent") {
         attachmentIntentStore(appContext).forgetAccounts(identities) { it == token }
     }
+}
+
+/** Retires the account's unfinished attachment work in place, then cancels it; collects transfer identity tags. */
+private fun retireAndCancelAttachmentWork(
+    manager: WorkManager,
+    tags: List<String>,
+    identities: MutableSet<String>,
+) {
+    attemptResidueCleanup("attachment work lookup") {
+        val infos = tags.flatMap { tag -> manager.getWorkInfosByTag(tag).get() }.distinctBy(WorkInfo::id)
+        infos.flatMapTo(identities) { info -> info.tags.filter { it.startsWith(ATTACHMENT_IDENTITY_TAG_PREFIX) } }
+        infos.filterNot { it.state.isFinished }.forEach { info ->
+            attemptResidueCleanup("attachment work retirement") { manager.updateWork(inertAttachmentWork(info)).get() }
+        }
+    }
+    tags.forEach { tag -> attemptResidueCleanup("attachment work") { manager.cancelAllWorkByTag(tag).result.get() } }
 }
 
 /**
