@@ -309,7 +309,10 @@ internal class DiskByteCache(
             cancellationCheck()
             val output =
                 directoryMutationLock.read {
-                    val current = synchronized(this) { cacheLifetime.isCurrent(generationAtLookup) && index[hashed] === entry }
+                    val current =
+                        synchronized(this) {
+                            cacheLifetime.isCurrent(generationAtLookup) && index[hashed] === entry
+                        }
                     if (!current) return null
                     cacheDir.mkdirs()
                     openPrivateCacheLease(tmp)
@@ -645,7 +648,10 @@ internal class DiskByteCache(
         onMutation()
     }
 
-    private inline fun <T> withFilePublication(block: () -> T): T = directoryMutationLock.read { synchronized(publicationLock, block) }
+    private inline fun <T> withFilePublication(block: () -> T): T =
+        directoryMutationLock.read {
+            synchronized(publicationLock, block)
+        }
 
     fun size(): Int {
         ensureHydrated()
