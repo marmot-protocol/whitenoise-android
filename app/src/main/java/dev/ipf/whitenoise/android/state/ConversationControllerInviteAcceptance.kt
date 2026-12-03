@@ -11,24 +11,32 @@ import kotlinx.coroutines.launch
  * Resolves the native Join call while every retry remains fenced to the
  * same rendered Welcome and controller owner.
  */
-private suspend fun ConversationController.resolveInviteAttempt(attempt: InviteAcceptanceAttempt): AppGroupRecordFfi? =
-    runCatching {
-        retryIdempotentRuntimeMutation(
-            onTransientFailure = { attemptNumber ->
-                Log.w(
-                    "DMConversation",
-                    "invite acceptance temporarily unavailable; retrying " +
-                        "failedAttempt=$attemptNumber",
-                )
-            },
-        ) {
-            if (ownsInviteAttempt(attempt)) {
-                inviteAcceptor(attempt.account, attempt.generation.groupIdHex)
-            } else {
-                null
-            }
+private suspend fun ConversationController.resolveInviteAttempt(attempt: InviteAcceptanceAttempt): AppGroupRecordFfi? {
+    var hasResult = false
+    val result =
+        try {
+            runCatchingCancellable {
+                retryIdempotentRuntimeMutation(
+                    onTransientFailure = { attemptNumber ->
+                        Log.w(
+                            "DMConversation",
+                            "invite acceptance temporarily unavailable; retrying " +
+                                "failedAttempt=$attemptNumber",
+                        )
+                    },
+                ) {
+                    if (ownsInviteAttempt(attempt)) {
+                        inviteAcceptor(attempt.account, attempt.generation.groupIdHex)
+                    } else {
+                        null
+                    }
+                }
+            }.also { hasResult = true }
+        } finally {
+            // Cancellation escapes the result helper, but the optimistic projection still needs to settle.
+            if (!hasResult) rollbackInviteAttempt(attempt)
         }
-    }.getOrElse { failure ->
+    return result.getOrElse { failure ->
         if (failure is MarmotKitException.GroupInviteNotPending) {
             if (ownsInviteAttempt(attempt)) {
                 inviteConfirmationAuthority.finish()
@@ -39,16 +47,21 @@ private suspend fun ConversationController.resolveInviteAttempt(attempt: InviteA
             }
             return@getOrElse null
         }
-        val currentGroup = group
-        group = inviteConfirmationAuthority.rollback(currentGroup)
-        val ownsPresentation = ownsInviteAcceptanceResult
-        if (ownsPresentation && group != currentGroup) appState.applyLocalGroupUpdate(group, attempt.account)
-        failure.rethrowIfCancellation()
-        if (ownsPresentation) {
+        if (rollbackInviteAttempt(attempt)) {
             appState.presentFailure(R.string.toast_couldnt_accept_invite, "GROUP_INVITE_ACCEPT", failure)
         }
         null
     }
+}
+
+/** Restores the optimistic confirmation and returns whether this attempt can still present its failure. */
+private fun ConversationController.rollbackInviteAttempt(attempt: InviteAcceptanceAttempt): Boolean {
+    val currentGroup = group
+    group = inviteConfirmationAuthority.rollback(currentGroup)
+    val ownsPresentation = ownsInviteAcceptanceResult
+    if (ownsPresentation && group != currentGroup) appState.applyLocalGroupUpdate(group, attempt.account)
+    return ownsPresentation
+}
 
 /** Keeps metadata refreshed during Join while committing confirmation for its current Welcome. */
 internal fun ConversationController.applyAcceptedInviteGroup(

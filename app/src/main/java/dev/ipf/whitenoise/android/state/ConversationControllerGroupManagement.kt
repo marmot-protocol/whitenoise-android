@@ -4,7 +4,6 @@ import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
-import kotlinx.coroutines.CancellationException
 
 /**
  * Set the per-group disappearing-message retention. `0` disables it; any
@@ -195,12 +194,12 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
             return@withMutationLockResult false
         }
         var demotedBeforeLeave = false
-        runCatching {
+        runCatchingCancellable {
             val left =
                 appState.withGroupCommitLock(account, group.groupIdHex) {
                     leaveWithRoster(account, soleMember, activeAccountIdHex) { demotedBeforeLeave = true }
                 }
-            if (!left) return@runCatching false
+            if (!left) return@runCatchingCancellable false
             appState.removeComposerExpansionForGroup(account, group.groupIdHex)
             // Latch the local read-only state before the
             // synchronous snapshot drop so any subsequent
@@ -231,7 +230,6 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
             }
             true
         }.getOrElse {
-            if (it is CancellationException) throw it
             recordMutationFailure(
                 if (demotedBeforeLeave) {
                     R.string.toast_demoted_but_couldnt_leave
