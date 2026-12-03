@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.MarmotClientRootGate
 import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
@@ -1356,27 +1355,14 @@ class WhiteNoiseAppState private constructor(
 
     internal fun currentPartialNotice(): TransientNotice? = transientNotices.partial()
 
-    /** Launch geometry belongs to this one profile presentation, never the next request. */
-    internal var pendingProfileContour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null
-        private set
-    internal var pendingProfileOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-        private set
-    internal var pendingProfilePresentationId by mutableLongStateOf(0L)
-        private set
-    var pendingProfileNpub by mutableStateOf<String?>(null)
-        private set
-
-    /** Ephemeral metadata carried by a live user-directory result. */
-    var pendingProfileMetadata by mutableStateOf<UserProfileMetadataFfi?>(null)
-        private set
-
-    /**
-     * Whether the presented profile was opened from user search. Tracked
-     * separately from [pendingProfileMetadata], which is also the fallback for
-     * profile data generally and so cannot identify the entry point.
-     */
-    var pendingProfileFromDiscovery by mutableStateOf(false)
-        private set
+    private val pendingProfileSheet = PendingProfileSheet()
+    internal val pendingProfileContour get() = pendingProfileSheet.pendingProfileContour
+    internal val pendingProfileOrigin get() = pendingProfileSheet.pendingProfileOrigin
+    internal val pendingProfilePresentationId get() = pendingProfileSheet.pendingProfilePresentationId
+    internal val pendingProfileGroupsInCommon get() = pendingProfileSheet.pendingProfileGroupsInCommon
+    val pendingProfileNpub get() = pendingProfileSheet.pendingProfileNpub
+    val pendingProfileMetadata get() = pendingProfileSheet.pendingProfileMetadata
+    val pendingProfileFromDiscovery get() = pendingProfileSheet.pendingProfileFromDiscovery
 
     // staleness-exempt: observable relationship version consumed as a Compose key.
     var relationshipRevision by mutableLongStateOf(0L)
@@ -5414,20 +5400,7 @@ class WhiteNoiseAppState private constructor(
             }
         }.getOrNull()
 
-    fun presentProfilePayload(raw: String): Boolean {
-        val link = ProfileLink.parse(raw) ?: return false
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = link.npub
-        return true
-    }
-
-    internal var pendingProfileGroupsInCommon by mutableStateOf(false)
-        private set
+    fun presentProfilePayload(raw: String): Boolean = pendingProfileSheet.presentProfilePayload(raw)
 
     /** Requests a profile with its initial groups-in-common view, clearing discovery-only metadata. */
     fun presentProfile(
@@ -5441,29 +5414,13 @@ class WhiteNoiseAppState private constructor(
         groupsInCommon: Boolean = false,
         origin: androidx.compose.ui.geometry.Rect? = null,
         contour: dev.ipf.whitenoise.android.ui.settings.SettingsContour? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileContour = contour
-        pendingProfileGroupsInCommon = groupsInCommon
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentProfileWithContour(npub, groupsInCommon, origin, contour)
 
     fun presentDiscoveredProfile(
         npub: String,
         profile: UserProfileMetadataFfi?,
         origin: androidx.compose.ui.geometry.Rect? = null,
-    ) {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
-        pendingProfileGroupsInCommon = false
-        pendingProfileMetadata = profile
-        pendingProfileFromDiscovery = true
-        pendingProfileNpub = npub
-    }
+    ) = pendingProfileSheet.presentDiscoveredProfile(npub, profile, origin)
 
     // Null means the relationship is unreadable, not "not following" — the write
     // side throws without an active account, so a false here would enable a
@@ -5494,15 +5451,7 @@ class WhiteNoiseAppState private constructor(
         presentProfile(npub(accountIdHex))
     }
 
-    fun clearPresentedProfile() {
-        pendingProfilePresentationId++
-        pendingProfileContour = null
-        pendingProfileOrigin = null
-        pendingProfileGroupsInCommon = false
-        pendingProfileNpub = null
-        pendingProfileMetadata = null
-        pendingProfileFromDiscovery = false
-    }
+    fun clearPresentedProfile() = pendingProfileSheet.clearPresentedProfile()
 
     private val chatCreateOpenTiming = ChatCreateOpenTimingTracker()
 
