@@ -72,6 +72,7 @@ internal fun AgentQuestionCard(
         secretRefused = !sendAnswers(question, given, words, actions, fields)
     }
     AgentWaitingCard(modifier) {
+        AgentCutNoteLines(item)
         question.questions.forEach { asked ->
             AgentAskedQuestion(
                 asked = asked,
