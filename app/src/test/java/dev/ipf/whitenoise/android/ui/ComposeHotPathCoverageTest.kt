@@ -295,7 +295,7 @@ class ComposeHotPathCoverageTest {
     /** Mention names convert through a memo, read one account's revision and defer fetches. */
     @Test
     fun mentionResolutionStaysOffTheCompositionHotPath() {
-        val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
+        val state = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppProfileReaders.kt")
         val mention = state.functionBody("mentionDisplayName")
         assertTrue(
             "mention names must subscribe to the referenced account only",

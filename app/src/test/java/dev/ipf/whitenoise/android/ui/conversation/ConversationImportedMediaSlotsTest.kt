@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
+import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
 import dev.ipf.whitenoise.android.share.ShareStreamStaging
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import org.junit.Assert.assertEquals
@@ -230,5 +232,166 @@ class ConversationImportedMediaSlotsTest {
                 100,
             )
         assertEquals("Added 25 of 30. 5 attachments didn't fit — the limit is 100 per send.", text)
+    }
+
+    /** Inbound append deduplicates shared media already on the shelf by URI or deterministic ID. */
+    @Test
+    fun deterministicImportedShareIdentityPreventsDuplicateInboundAppend() {
+        val sharedPhoto = Uri.parse("content://private-share/photo-1")
+        val secondPhoto = Uri.parse("content://private-share/photo-2")
+        val identity = ImportedShareIdentity("account", "group-hex")
+        val slot = identity.mediaSlot(sharedPhoto)
+
+        assertEquals(slot.id, stagedPhotoAttachmentId("account", "group-hex", slot.id))
+        assertEquals(
+            listOf(slot, identity.mediaSlot(secondPhoto)),
+            appendUniqueImportedMediaSlots(listOf(slot), listOf(sharedPhoto, secondPhoto), 10, identity),
+        )
+    }
+
+    /** Shelf-first restore reconciles with persisted native attachments without producing unmatched duplicates. */
+    @Test
+    fun deterministicImportedShareShelfFirstReconcilesWithoutUnmatchedNativeDuplicates() {
+        val sharedPhoto = Uri.parse("content://private-share/photo-1")
+        val sharedDoc = Uri.parse("content://private-share/doc-1")
+        val identity = ImportedShareIdentity("account", "group-hex")
+        val slot = identity.mediaSlot(sharedPhoto)
+        val docId = requireNotNull(identity.documentAttachmentId(sharedDoc))
+        val staging = ShareStreamStaging(listOf(sharedPhoto), listOf(sharedDoc))
+        val shelfFirst = restoreImportedComposerAttachments(emptyList(), emptyList(), staging, owns, identity)
+        val nativeAttachments =
+            listOf(
+                MessageDraftAttachmentFfi(
+                    slot.id,
+                    "photo.jpg",
+                    "image/jpeg",
+                    byteArrayOf(1),
+                    null,
+                    null,
+                    null,
+                    emptyList(),
+                ),
+                MessageDraftAttachmentFfi(
+                    docId,
+                    "doc.pdf",
+                    "application/pdf",
+                    byteArrayOf(2),
+                    null,
+                    null,
+                    null,
+                    emptyList(),
+                ),
+            )
+        val docIdsByUri =
+            shelfFirst.documentUris.associate { uri ->
+                uri.toString() to requireNotNull(identity.documentAttachmentId(uri))
+            }
+        val reconciliation =
+            reconcilePersistedDraftAttachments(
+                accountRef = "account",
+                groupIdHex = "group-hex",
+                mediaSlotIds = shelfFirst.mediaSlots.map(PendingMediaSlot::id),
+                documentIdsByUri = docIdsByUri,
+                attachments = nativeAttachments,
+            )
+
+        assertTrue(reconciliation.unmatched.isEmpty())
+        assertEquals(setOf(slot.id), reconciliation.mediaBySlotId.keys)
+        assertEquals(setOf(sharedDoc.toString()), reconciliation.documentsByUriString.keys)
+    }
+
+    /** Native-first restore rebinds matched imported media and documents to imported URIs without duplicating them. */
+    @Test
+    fun deterministicImportedShareNativeFirstRebindsMatchedSlotsToImportedOwnership() {
+        val sharedPhoto = Uri.parse("content://private-share/photo-1")
+        val sharedDoc = Uri.parse("content://private-share/doc-1")
+        val nativePhotoUri = Uri.parse("content://native/photo-1")
+        val nativeDocUri = Uri.parse("content://native/doc-1")
+        val ordinaryPhoto = PendingMediaSlot("ordinary-photo", Uri.parse("content://native/ordinary-photo"))
+        val ordinaryDocUri = Uri.parse("content://native/ordinary-doc")
+        val docId = stagedDocumentAttachmentId("account", "group-hex", sharedDoc.toString())
+        val identity =
+            ImportedShareIdentity(
+                "account",
+                "group-hex",
+                mapOf(nativeDocUri.toString() to docId, ordinaryDocUri.toString() to "ordinary-doc"),
+            )
+        val slot = identity.mediaSlot(sharedPhoto)
+        val staging = ShareStreamStaging(listOf(sharedPhoto), listOf(sharedDoc))
+
+        val nativeFirst =
+            restoreImportedComposerAttachments(
+                listOf(PendingMediaSlot(slot.id, nativePhotoUri), ordinaryPhoto),
+                listOf(nativeDocUri, ordinaryDocUri),
+                staging,
+                owns,
+                identity,
+            )
+
+        assertEquals(listOf(PendingMediaSlot(slot.id, sharedPhoto), ordinaryPhoto), nativeFirst.mediaSlots)
+        assertEquals(listOf(sharedDoc, ordinaryDocUri), nativeFirst.documentUris)
+    }
+
+    /** Re-restoring when an owned imported document is already on the shelf keeps it intact. */
+    @Test
+    fun reRestoringOwnedImportedDocumentKeepsItOnTheShelf() {
+        val sharedPhoto = Uri.parse("content://private-share/photo-1")
+        val sharedDoc = Uri.parse("content://private-share/doc-1")
+        val docId = stagedDocumentAttachmentId("account", "group-hex", sharedDoc.toString())
+        val staging = ShareStreamStaging(listOf(sharedPhoto), listOf(sharedDoc))
+        val initialIdentity = ImportedShareIdentity("account", "group-hex")
+        val initial = restoreImportedComposerAttachments(emptyList(), emptyList(), staging, owns, initialIdentity)
+        val ownedDocIdentity = ImportedShareIdentity("account", "group-hex", mapOf(sharedDoc.toString() to docId))
+
+        val repeated =
+            restoreImportedComposerAttachments(
+                initial.mediaSlots,
+                initial.documentUris,
+                staging,
+                owns,
+                ownedDocIdentity,
+            )
+
+        assertEquals(initial.mediaSlots, repeated.mediaSlots)
+        assertEquals(initial.documentUris, repeated.documentUris)
+    }
+
+    /** A legacy reclassified shelf rebinds native attachments across media and document shelves without duplicates. */
+    @Test
+    fun legacyReclassifiedImportedShareRebindsAcrossShelvesWhenNativeRestoresFirst() {
+        val sharedPhoto = Uri.parse("content://private-share/photo-1")
+        val nativeDocUri = Uri.parse("content://native/doc-photo-1")
+        val nativePhotoUri = Uri.parse("content://native/media-photo-1")
+        val docId = stagedDocumentAttachmentId("account", "group-hex", sharedPhoto.toString())
+        val docIdentity = ImportedShareIdentity("account", "group-hex", mapOf(nativeDocUri.toString() to docId))
+        val photoSlotId = requireNotNull(docIdentity.mediaSlotId(sharedPhoto))
+
+        // Mixed share staged the image as a document; a legacy shelf reclassified it as media after PDF removal.
+        val docToMedia =
+            restoreImportedComposerAttachments(
+                emptyList(),
+                listOf(nativeDocUri),
+                ShareStreamStaging(listOf(sharedPhoto), emptyList()),
+                owns,
+                docIdentity,
+            )
+        assertTrue(docToMedia.mediaSlots.isEmpty())
+        assertEquals(listOf(sharedPhoto), docToMedia.documentUris)
+
+        // Media share staged the image as a photo; a legacy shelf reclassified it as a document after PDF share.
+        val mediaToDoc =
+            restoreImportedComposerAttachments(
+                listOf(PendingMediaSlot(photoSlotId, nativePhotoUri)),
+                emptyList(),
+                ShareStreamStaging(emptyList(), listOf(sharedPhoto)),
+                owns,
+                ImportedShareIdentity("account", "group-hex"),
+            )
+        assertEquals(listOf(PendingMediaSlot(photoSlotId, sharedPhoto)), mediaToDoc.mediaSlots)
+        assertTrue(mediaToDoc.documentUris.isEmpty())
+        val mediaExit = RestoredConversationAttachments(mediaToDoc.mediaSlots, emptyList())
+        val docExit = RestoredConversationAttachments(emptyList(), listOf(sharedPhoto))
+        assertTrue(docId in docIdentity.attachmentIds(mediaExit))
+        assertTrue(photoSlotId in docIdentity.attachmentIds(docExit))
     }
 }

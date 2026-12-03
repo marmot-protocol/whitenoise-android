@@ -18,6 +18,7 @@ internal class PrivateShareLeases(
         account: String,
         group: String,
         uris: List<Uri>,
+        documentUris: Set<Uri>? = null,
     ) = synchronized(privateShareLock) {
         val shelf = privateShareLeaseFile(root, "shelf", "$account $group")
         val previous = loadShelf(account, group)
@@ -25,10 +26,12 @@ internal class PrivateShareLeases(
         if (owned.isEmpty()) {
             if (shelf.exists() && !shelf.delete()) throw IOException("Cannot release private share shelf")
         } else {
-            writePrivateShareJson(
-                shelf,
-                JSONObject().put("account", account).put("uris", org.json.JSONArray(owned.map(Uri::toString))),
-            )
+            val json = JSONObject().put("account", account).put("uris", org.json.JSONArray(owned.map(Uri::toString)))
+            if (documentUris != null) {
+                val ownedDocs = owned.filter { it in documentUris }
+                json.put("documentUris", org.json.JSONArray(ownedDocs.map(Uri::toString)))
+            }
+            writePrivateShareJson(shelf, json)
         }
         previous.filterNot(owned::contains).forEach(::deleteIfUnreferenced)
         owned
@@ -40,10 +43,26 @@ internal class PrivateShareLeases(
         group: String,
         previous: List<Uri>,
         current: List<Uri>,
+        documentUris: Set<Uri>? = null,
     ) = synchronized(privateShareLock) {
-        val removed = previous.filterNot(current::contains)
+        val existing = loadShelfSnapshot(account, group)
+        val removed = previous.filterNot(current::contains).toSet()
         val added = current.filterNot(previous::contains)
-        saveShelf(account, group, loadShelf(account, group).filterNot(removed::contains) + added)
+        val nextUris = existing.uris.filterNot(removed::contains) + added
+        val nextDocs =
+            if (documentUris == null) {
+                existing.documentUris?.filterNot(removed::contains)?.toSet()
+            } else {
+                val untouched = existing.uris.filterNot { it in removed || it in current }
+                val untouchedDocs =
+                    existing.documentUris?.filter { it in untouched }
+                        ?: classifyImportedShareStreams(
+                            untouched,
+                            { uri -> metadata(uri)?.optString("mime").orEmpty() },
+                        ).documentUris
+                (untouchedDocs + current.filter { it in documentUris }).toSet()
+            }
+        saveShelf(account, group, nextUris, nextDocs)
     }
 
     /**
@@ -53,17 +72,37 @@ internal class PrivateShareLeases(
     fun loadShelf(
         account: String,
         group: String,
-    ): List<Uri> =
+    ): List<Uri> = loadShelfSnapshot(account, group).uris
+
+    /** Reads this account/chat's bounded shelf URIs together with any recorded document-shelf classification. */
+    fun loadShelfSnapshot(
+        account: String,
+        group: String,
+    ): PrivateShareShelfSnapshot =
         synchronized(privateShareLock) {
-            val json =
-                readPrivateShareJson(privateShareLeaseFile(root, "shelf", "$account $group"))
-                    ?: return@synchronized emptyList()
-            val rows = json.optJSONArray("uris") ?: return@synchronized emptyList()
-            capPrivateShareShelf(
-                List(rows.length().coerceAtMost(MAX_PENDING_SHARE_URIS)) { Uri.parse(rows.optString(it)) },
-                metadata,
-                limits(),
-            )
+            val json = readPrivateShareJson(privateShareLeaseFile(root, "shelf", "$account $group"))
+            val rows = json?.optJSONArray("uris")
+            if (json == null || rows == null) {
+                return@synchronized PrivateShareShelfSnapshot(emptyList(), null)
+            }
+            val owned =
+                capPrivateShareShelf(
+                    List(rows.length().coerceAtMost(MAX_PENDING_SHARE_URIS)) { Uri.parse(rows.optString(it)) },
+                    metadata,
+                    limits(),
+                )
+            if (!json.has("documentUris")) return@synchronized PrivateShareShelfSnapshot(owned, null)
+            val docRows = json.optJSONArray("documentUris")
+            val ownedSet = owned.toSet()
+            val docs =
+                if (docRows == null) {
+                    emptySet()
+                } else {
+                    (0 until docRows.length().coerceAtMost(MAX_PENDING_SHARE_URIS))
+                        .map { Uri.parse(docRows.optString(it)) }
+                        .filterTo(HashSet()) { it in ownedSet }
+                }
+            PrivateShareShelfSnapshot(owned, docs)
         }
 
     /**

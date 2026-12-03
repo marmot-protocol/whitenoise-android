@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.AccountHistoryNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -67,7 +68,7 @@ internal fun rememberAccountHistoryNotices(appState: WhiteNoiseAppState): Accoun
         val owner = notices ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val subscription = runCatchingCancellable { appState.marmotIo { subscribeEvents() } }.getOrNull()
+                val subscription = runCatchingCancellable { appState.subscribeEventsOwned() }.getOrNull()
                 try {
                     if (subscription == null) {
                         owner.refresh()

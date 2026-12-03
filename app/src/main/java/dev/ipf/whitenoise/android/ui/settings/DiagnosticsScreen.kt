@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bootstrapRelayCount
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.Explanation
@@ -80,8 +81,7 @@ internal fun DiagnosticsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
 ) {
-    // Claim back so it returns to Settings rather than falling through
-    // to the Activity and closing the app.
+    // Claim back so it returns to Settings rather than falling through to the Activity and closing the app.
     BackHandler { onBack() }
     var health by remember { mutableStateOf<RelayHealthFfi?>(null) }
     var entries by remember { mutableStateOf<List<DiagnosticLogEntry>>(emptyList()) }
@@ -182,7 +182,7 @@ internal fun DiagnosticsScreen(
                         return@launch
                     }
                     try {
-                        runCatching {
+                        runCatchingCancellable {
                             val groupId =
                                 appState.marmotIo {
                                     createGroup(

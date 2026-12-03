@@ -109,7 +109,9 @@ class TopNoticePlacementCoverageTest {
         )
         assertTrue("the slot must track what ancestors consumed", "onConsumedWindowInsetsChanged" in barSlot)
 
-        val conversation = mainSource("ui/conversation/ConversationScreen.kt")
+        val conversation =
+            mainSource("ui/conversation/ConversationScreen.kt") +
+                mainSource("ui/conversation/ConversationTranscriptContent.kt")
         assertTrue("topNoticeSlot = false" in conversation)
         val row =
             mainSource("ui/conversation/ConversationTransientNotice.kt")

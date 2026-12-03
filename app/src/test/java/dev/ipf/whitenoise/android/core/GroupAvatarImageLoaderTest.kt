@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.core
 
 import androidx.compose.ui.graphics.asAndroidBitmap
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -164,5 +165,15 @@ class GroupAvatarImageLoaderTest {
             assertFalse(secondStarted.get())
             holdFirst.complete(Unit)
             Unit
+        }
+
+    /** A fetch that throws CancellationException still settles its waiter, and the next load for the key retries. */
+    @Test
+    fun cancelledFetchSettlesWaitersAndLetsTheKeyRetry() =
+        runBlocking {
+            val cancelled =
+                withTimeout(5_000) { GroupAvatarImageLoader.load("cancelled") { throw CancellationException("fetch") } }
+            assertNull(cancelled)
+            assertNotNull(withTimeout(5_000) { GroupAvatarImageLoader.load("cancelled") { twoFrameGif() } })
         }
 }

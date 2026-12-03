@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ForegroundUpdater
 import androidx.work.ListenableWorker
 import androidx.work.ListenableWorker.Result
 import androidx.work.NetworkType
@@ -11,6 +12,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.google.common.util.concurrent.SettableFuture
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -240,6 +242,37 @@ class AttachmentDownloadWorkerTransferTest {
             assertTrue(intents.isInteractive(request))
         }
 
+    /** A run stopped while its foreground start is pending ends as stopped and never starts the download. */
+    @Test
+    fun aRunStoppedBeforeItsForegroundStartsNeverDownloads() =
+        runTest {
+            markInteractive()
+            var downloaded = false
+            val foregroundRequested = CompletableDeferred<Unit>()
+            val pendingForeground = SettableFuture.create<Void>()
+            val run =
+                async {
+                    worker(
+                        runAttemptCount = 0,
+                        target = request,
+                        id = null,
+                        foreground = { _, _, _ -> pendingForeground.also { foregroundRequested.complete(Unit) } },
+                    ) { _, _, _ ->
+                        downloaded = true
+                        true
+                    }.doWork()
+                }
+            runCurrent()
+            foregroundRequested.await()
+
+            run.cancel(CancellationException("fixture://stopped-before-foreground"))
+            runCurrent()
+
+            assertTrue(run.isCancelled)
+            assertFalse(downloaded)
+            assertEquals(listOf("stopped"), outcomes())
+        }
+
     /**
      * Backlog stop, interruption backoff, manual retry: the platform stops the run, the intent survives, and a
      * later explicit retry is a new run with its own entry that completes, so no earlier stop can hide it.
@@ -330,11 +363,15 @@ class AttachmentDownloadWorkerTransferTest {
         download: PerformDurableAttachmentDownload,
     ): AttachmentDownloadWorker = worker(runAttemptCount, target, id = null, download = download)
 
-    /** A worker for [target] bound to the WorkManager spec [id], so its updates reach that queued spec. */
+    /**
+     * A worker for [target] bound to the WorkManager spec [id], so its updates reach that queued spec. A [foreground]
+     * updater replaces the test default that completes every foreground start at once.
+     */
     private fun worker(
         runAttemptCount: Int,
         target: AttachmentTransferRequest,
         id: UUID?,
+        foreground: ForegroundUpdater? = null,
         download: PerformDurableAttachmentDownload,
     ): AttachmentDownloadWorker =
         TestListenableWorkerBuilder
@@ -355,6 +392,7 @@ class AttachmentDownloadWorkerTransferTest {
             ).setInputData(AttachmentDownloadWorkData.encode(target))
             .setRunAttemptCount(runAttemptCount)
             .apply { if (id != null) setId(id) }
+            .apply { if (foreground != null) setForegroundUpdater(foreground) }
             .build()
 
     private val request =

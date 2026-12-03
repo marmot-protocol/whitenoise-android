@@ -184,6 +184,12 @@ internal suspend fun <H : Any> openOwnedAcrossDispatch(
     }
 }
 
+/** Opens a native handle with [open] on the MDK dispatcher, and closes it with [close] if the caller was cancelled. */
+internal suspend fun <H : Any> WhiteNoiseAppState.marmotIoOwned(
+    close: (H) -> Unit,
+    open: suspend MarmotInterface.() -> H,
+): H = openOwnedAcrossDispatch(close) { deliver -> marmotIo { deliver(open()) } }
+
 /** Returns a test override when installed, otherwise the production MDK binding. */
 internal fun WhiteNoiseAppState.conversationLiveSubscriptions(): ConversationLiveSubscriptions =
     liveSubscriptionOverrides.conversation ?: ConversationLiveSubscriptions.bind(this)

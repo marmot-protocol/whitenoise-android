@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MessageTextCopy
@@ -103,6 +104,7 @@ internal data class ConversationComposerInput(
     val dictationRevisionOnEntry: Int,
     val textState: ComposerTextState,
     val autoFocusConsumed: MutableState<Boolean>,
+    val draftWriter: (TextFieldValue, Boolean) -> Unit,
     val justCreated: Boolean,
     val freezeRoutePresentation: Boolean,
     val transcriptRoutedAway: Boolean,

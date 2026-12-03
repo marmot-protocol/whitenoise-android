@@ -269,6 +269,12 @@ internal class CollectionAdmissionFence(
         synchronized(lock) { preparing.remove(admission) }
     }
 
+    /** Whether a collection send for [accountRef] and [groupIdHex] is still preparing before admission. */
+    fun hasPending(
+        accountRef: String,
+        groupIdHex: String,
+    ): Boolean = synchronized(lock) { preparing.any { it.accountRef == accountRef && it.groupIdHex == groupIdHex } }
+
     /** Invalidates staged work for one removed chat, or every chat when the account leaves. */
     fun invalidate(
         accountRef: String,
