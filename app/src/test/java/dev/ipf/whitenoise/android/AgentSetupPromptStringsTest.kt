@@ -89,7 +89,7 @@ class AgentSetupPromptStringsTest {
 
     /**
      * Each slot stays in its reviewed clause: the guide comes before the repository it points to, and the owner's
-     * key in the rules, after the API key clause. A translation that swapped `%1$s` and `%2$s` would send the agent to read the key and
+     * key in the rules, after the API key clause. Swapping `%1$s` and `%2$s` would send the agent to read the key and
      * make the address its owner.
      */
     @Test
