@@ -23,12 +23,17 @@ class TranscriptSaveStagingDeviceTest {
         runBlocking {
             val target = InstrumentationRegistry.getInstrumentation().targetContext
             val fixture = Files.createTempDirectory(target.cacheDir.toPath(), "transcript-staging-fixture-").toFile()
-            val context = object : ContextWrapper(target) {
-                override fun getCacheDir(): File = fixture
+            val context =
+                object : ContextWrapper(target) {
+                    override fun getCacheDir(): File = fixture
 
-                override fun getSharedPreferences(name: String, mode: Int) =
-                    target.getSharedPreferences("${fixture.name}-$name", mode)
-            }
+                    override fun getNoBackupFilesDir(): File = File(fixture, "no-backup").apply { mkdirs() }
+
+                    override fun getSharedPreferences(
+                        name: String,
+                        mode: Int,
+                    ) = target.getSharedPreferences("${fixture.name}-$name", mode)
+                }
             try {
                 val owned = createTranscriptSaveDirectory(fixture, "fixture-removed")
                 val live = createTranscriptSaveDirectory(fixture, "fixture-retained")

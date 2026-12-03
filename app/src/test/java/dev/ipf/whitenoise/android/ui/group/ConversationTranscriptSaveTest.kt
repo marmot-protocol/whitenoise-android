@@ -87,6 +87,7 @@ class ConversationTranscriptSaveTest {
             val owner =
                 TranscriptSaveOwner(current = { true }, export = { directory ->
                     assertNotSame(caller, Thread.currentThread())
+                    assertEquals(File(temporary.root, MediaCacheDirs.TRANSCRIPT_SAVES), directory.parentFile)
                     File(directory, "native.json").apply { writeText("{\"accepted\":true}") }
                 })
             saveConversationTranscript(temporary.root, "account-a", owner, openOutput = {

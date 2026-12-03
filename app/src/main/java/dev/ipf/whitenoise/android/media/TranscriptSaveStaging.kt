@@ -14,13 +14,12 @@ internal fun createTranscriptSaveDirectory(
     cacheRoot: File,
     accountRef: String,
 ): File {
-    val root = File(cacheRoot, MediaCacheDirs.TRANSCRIPT_SAVES)
-    check(root.isDirectory || root.mkdirs()) { "could not create transcript staging root" }
+    val root = Files.createDirectories(File(cacheRoot, MediaCacheDirs.TRANSCRIPT_SAVES).toPath())
     val prefix = "${legacySharedPlaintextPrefix(accountRef)}$PROCESS_MARKER$processId"
-    return Files.createTempDirectory(root.toPath(), prefix).toFile()
+    return Files.createTempDirectory(root, prefix).toFile()
 }
 
-/** Reaps abandoned saves, preserving a save already started by this process. */
+/** Runs at UI startup in the process that owns pending transcript saves. */
 internal fun sweepOrphanedTranscriptSaves(cacheRoot: File) {
     deleteTranscriptSaveDirectories(
         cacheRoot,
@@ -46,11 +45,12 @@ private fun deleteTranscriptSaveDirectories(
     val name = MediaCacheDirs.TRANSCRIPT_SAVES
     val directory = File(cacheRoot, name)
     // Older builds never wrote the managed root. Their unowned temporary directories have no live reader.
-    val legacy = listTranscriptSaveDirectories(cacheRoot, onFailure).filter {
-        it.isDirectory &&
-            it.name.startsWith(LEGACY_SAVE_PREFIX) &&
-            it.name.removePrefix(LEGACY_SAVE_PREFIX).toULongOrNull() != null
-    }
+    val legacy =
+        listTranscriptSaveDirectories(cacheRoot, onFailure).filter {
+            it.isDirectory &&
+                it.name.startsWith(LEGACY_SAVE_PREFIX) &&
+                it.name.removePrefix(LEGACY_SAVE_PREFIX).toULongOrNull() != null
+        }
     val managed = listTranscriptSaveDirectories(directory, onFailure).filter(matches)
     (legacy + managed).forEach { entry ->
         runCatching {
