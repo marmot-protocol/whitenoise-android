@@ -335,6 +335,25 @@ struct Track {
     }
 };
 
+/** Owns the reusable scaler contexts and aligned scratch frames of one session's video conversion. */
+struct VideoConversion {
+    SwsContext* scale = nullptr;
+    SwsContext* colors = nullptr;
+    AVFrame* scaledScratch = nullptr;
+    AVFrame* rgbaScratch = nullptr;
+
+    VideoConversion() = default;
+    VideoConversion(const VideoConversion&) = delete;
+    VideoConversion& operator=(const VideoConversion&) = delete;
+
+    ~VideoConversion() {
+        sws_free_context(&scale);
+        sws_free_context(&colors);
+        av_frame_free(&scaledScratch);
+        av_frame_free(&rgbaScratch);
+    }
+};
+
 struct Session {
     int fd = -1;
     int64_t offset = 0;
@@ -356,10 +375,7 @@ struct Session {
     bool modeChosen = false;
     bool wantVideo = false;
     bool wantAudio = false;
-    SwsContext* scale = nullptr;
-    SwsContext* colors = nullptr;
-    AVFrame* scaledScratch = nullptr;
-    AVFrame* rgbaScratch = nullptr;
+    VideoConversion conversion;
     SwrContext* resample = nullptr;
     AVChannelLayout resampleInput{};
     int resampleRate = 0;
@@ -376,10 +392,6 @@ struct Session {
     /** Release resampling, packet, demuxer, custom-I/O and duplicated descriptor resources for this exact session. */
     ~Session() {
         av_frame_free(&prerollVideo);
-        sws_free_context(&scale);
-        sws_free_context(&colors);
-        av_frame_free(&scaledScratch);
-        av_frame_free(&rgbaScratch);
         swr_free(&resample);
         av_channel_layout_uninit(&resampleInput);
         av_packet_free(&packet);
@@ -708,7 +720,53 @@ AVFrame* prepareVideoScratch(AVFrame*& slot, int format, int width, int height, 
     return slot;
 }
 
-/** Convert one validated video frame to bounded packed RGBA and copy only the declared output rows. */
+/**
+ * Scale one validated frame in its source encoding, map it to packed RGBA and copy width * 4 bytes per row into out.
+ * The caller has checked the frame budget, colour metadata, pixel format, alignment, geometry and out's capacity.
+ */
+void convertToRgba(VideoConversion& conversion, const AVFrame* frame, int width, int height, bool playbackColors,
+                   int threads, uint8_t* out) {
+    const AVFrame* colorSource = frame;
+    if (frame->width != width || frame->height != height) {
+        // Downscale in the unchanged source encoding first: CMS otherwise allocates at full source dimensions.
+        auto* scaled = prepareVideoScratch(
+            conversion.scaledScratch, frame->format, width, height, "pixel_scale_allocation_refused");
+        check(av_frame_copy_props(scaled, frame) >= 0, "pixel_properties_allocation_refused");
+        scaled->sample_aspect_ratio = {1, 1};
+        scaled->crop_left = scaled->crop_right = 0;
+        scaled->crop_top = scaled->crop_bottom = 0;
+        check(sws_scale_frame(dynamicScaler(conversion.scale, threads), scaled, frame) >= 0, "pixel_scale_failed");
+        colorSource = scaled;
+    }
+    // Do not copy source HDR side data onto this SDR destination.
+    auto* rgba = prepareVideoScratch(
+        conversion.rgbaScratch, AV_PIX_FMT_RGBA, width, height, "pixel_rgba_allocation_refused");
+    rgba->sample_aspect_ratio = {1, 1};
+    rgba->color_range = AVCOL_RANGE_JPEG;
+    rgba->colorspace = AVCOL_SPC_RGB;
+    rgba->color_primaries = AVCOL_PRI_BT709;
+    rgba->color_trc = AVCOL_TRC_IEC61966_2_1;
+    // Playing frames and player posters retain the transfer of explicitly tagged SDR BT.709.
+    // Matrix and range conversion still produce packed RGB.
+    const bool displayReferredBt709 = playbackColors && frame->format == AV_PIX_FMT_YUV420P &&
+        frame->color_range == AVCOL_RANGE_MPEG && frame->colorspace == AVCOL_SPC_BT709 &&
+        frame->color_primaries == AVCOL_PRI_BT709 && frame->color_trc == AVCOL_TRC_BT709 &&
+        !av_frame_get_side_data(frame, AV_FRAME_DATA_ICC_PROFILE) &&
+        !av_frame_get_side_data(frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA) &&
+        !av_frame_get_side_data(frame, AV_FRAME_DATA_DYNAMIC_HDR_PLUS) &&
+        !av_frame_get_side_data(frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
+    if (displayReferredBt709) rgba->color_trc = AVCOL_TRC_BT709;
+    rgba->flags = frame->flags & (AV_FRAME_FLAG_INTERLACED | AV_FRAME_FLAG_TOP_FIELD_FIRST);
+    check(sws_scale_frame(dynamicScaler(conversion.colors, threads), rgba, colorSource) >= 0,
+          "pixel_color_conversion_failed");
+    // Copy only packed pixel bytes; SIMD/aligned AVFrame padding never crosses the shared-output boundary.
+    for (int row = 0; row < height; ++row) {
+        std::memcpy(out + int64_t(row) * width * 4,
+                    rgba->data[0] + int64_t(row) * rgba->linesize[0], size_t(width) * 4);
+    }
+}
+
+/** Validate one decoded video frame and its output buffer, then convert it to bounded packed RGBA. */
 jlongArray video(JNIEnv* env, Session& s, jobject destination, AVFrame* frame) {
     check(frame->width > 0 && frame->height > 0 && frame->width <= kMaxDimension && frame->height <= kMaxDimension &&
           int64_t(frame->width) * frame->height <= kMaxPixels, "decoded_surface_budget_refused");
@@ -724,42 +782,7 @@ jlongArray video(JNIEnv* env, Session& s, jobject destination, AVFrame* frame) {
     auto* out = static_cast<uint8_t*>(env->GetDirectBufferAddress(destination));
     check(out && env->GetDirectBufferCapacity(destination) >= bytes && bytes <= int64_t(kMaxAllocation),
           "video_output_capacity_refused");
-    const AVFrame* colorSource = frame;
-    if (frame->width != width || frame->height != height) {
-        // Downscale in the unchanged source encoding first: CMS otherwise allocates at full source dimensions.
-        auto* scaled = prepareVideoScratch(
-            s.scaledScratch, frame->format, width, height, "pixel_scale_allocation_refused");
-        check(av_frame_copy_props(scaled, frame) >= 0, "pixel_properties_allocation_refused");
-        scaled->sample_aspect_ratio = {1, 1};
-        scaled->crop_left = scaled->crop_right = 0;
-        scaled->crop_top = scaled->crop_bottom = 0;
-        check(sws_scale_frame(dynamicScaler(s.scale, s.threads), scaled, frame) >= 0, "pixel_scale_failed");
-        colorSource = scaled;
-    }
-    // Do not copy source HDR side data onto this SDR destination.
-    auto* rgba = prepareVideoScratch(s.rgbaScratch, AV_PIX_FMT_RGBA, width, height, "pixel_rgba_allocation_refused");
-    rgba->sample_aspect_ratio = {1, 1};
-    rgba->color_range = AVCOL_RANGE_JPEG;
-    rgba->colorspace = AVCOL_SPC_RGB;
-    rgba->color_primaries = AVCOL_PRI_BT709;
-    rgba->color_trc = AVCOL_TRC_IEC61966_2_1;
-    // Playing frames and player posters retain the transfer of explicitly tagged SDR BT.709.
-    // Matrix and range conversion still produce packed RGB.
-    const bool displayReferredBt709 = s.playbackColors && frame->format == AV_PIX_FMT_YUV420P &&
-        frame->color_range == AVCOL_RANGE_MPEG && frame->colorspace == AVCOL_SPC_BT709 &&
-        frame->color_primaries == AVCOL_PRI_BT709 && frame->color_trc == AVCOL_TRC_BT709 &&
-        !av_frame_get_side_data(frame, AV_FRAME_DATA_ICC_PROFILE) &&
-        !av_frame_get_side_data(frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA) &&
-        !av_frame_get_side_data(frame, AV_FRAME_DATA_DYNAMIC_HDR_PLUS) &&
-        !av_frame_get_side_data(frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
-    if (displayReferredBt709) rgba->color_trc = AVCOL_TRC_BT709;
-    rgba->flags = frame->flags & (AV_FRAME_FLAG_INTERLACED | AV_FRAME_FLAG_TOP_FIELD_FIRST);
-    check(sws_scale_frame(dynamicScaler(s.colors, s.threads), rgba, colorSource) >= 0, "pixel_color_conversion_failed");
-    // Copy only packed pixel bytes; SIMD/aligned AVFrame padding never crosses the shared-output boundary.
-    for (int row = 0; row < height; ++row) {
-        std::memcpy(out + int64_t(row) * width * 4,
-                    rgba->data[0] + int64_t(row) * rgba->linesize[0], size_t(width) * 4);
-    }
+    convertToRgba(s.conversion, frame, width, height, s.playbackColors, s.threads, out);
     return longs(env, {1, width, height, 0, 0, timestamp(s, s.video, frame), bytes});
 }
 

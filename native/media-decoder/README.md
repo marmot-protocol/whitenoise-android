@@ -206,7 +206,7 @@ process-death barrier. `nativeClose` cannot interrupt a call holding the JNI
 mutex. Host fixture tests validate build guards and recipes; Android compilation,
 format fidelity, seek, lifecycle and resource recovery require exact-APK CI tests.
 
-### Replaying scratch frame reuse on the host
+### Replaying scratch frames and RGBA conversion on the host
 
 From the app repository, run the same replay as Android CI:
 
@@ -214,11 +214,18 @@ From the app repository, run the same replay as Android CI:
 python3 scripts/test_media_video_scratch.py
 ```
 
-The script verifies the archive against the decoder lock and builds a host
-`libavutil.a`. Pass a configured, built tree from the same FFmpeg pin as a
-positional argument to reuse it.
+The script verifies the archive against the decoder lock and builds host
+`libswscale.a` and `libavutil.a`. Pass a configured, built tree from the same
+FFmpeg pin as a positional argument to reuse it.
 
-The replay compiles the decoder's scratch helpers under AddressSanitizer and
-checks reuse, side-data reset, replacement of a shared buffer, resolution and
-pixel-format changes, and teardown. The Android emulator suite covers actual
-video decoding and playback.
+The replay compiles the decoder's `VideoConversion`, scratch helpers and
+JNI-free `convertToRgba` under AddressSanitizer, with LeakSanitizer on Linux.
+It checks scratch reuse, side-data reset, replacement of a shared buffer,
+resolution and pixel-format changes, and teardown. It also converts saturated
+limited-range BT.709 red at source size and after a 2x downscale, and compares
+every pixel with the pinned FFmpeg output for the sRGB, retained BT.709 and
+light-level cases. It checks the RGBA colour fields, that no side data reaches
+the RGBA frame, that the scaled scratch keeps the source format and colour
+properties at the target size, and that an odd width fills an exact
+`width * height * 4` buffer. The Android emulator suite covers actual video
+decoding and playback.
