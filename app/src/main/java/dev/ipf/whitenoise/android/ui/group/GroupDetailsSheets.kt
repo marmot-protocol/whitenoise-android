@@ -47,6 +47,37 @@ internal fun GroupDetailsRoute(
     }
 }
 
+/** Shows [content] as a child route of the details screen with the screen's shared container transform. */
+@Suppress("FunctionNaming", "ComposableNaming")
+@Composable
+@NonRestartableComposable
+internal fun GroupDetailsSheetInputs.detailsRoute(content: @Composable () -> Unit) {
+    GroupDetailsRoute(detailsMorph, detailsViewport, detailsMotion, appState, content)
+}
+
+/** The relays child route. */
+@Suppress("FunctionNaming")
+@Composable
+@NonRestartableComposable
+internal fun GroupDetailsRelaysPage(
+    inputs: GroupDetailsSheetInputs,
+    groupFeedback: @Composable () -> Unit,
+) {
+    val controller = inputs.controller
+    val isDm = inputs.isDm
+    val subScreens = inputs.subScreens
+    BackHandler { subScreens.close() }
+    inputs.detailsRoute {
+        GroupRelaySettingsScreen(
+            relays = controller.group.relays,
+            isDm = isDm,
+            isAdmin = controller.isSelfAdmin,
+            onBack = subScreens::close,
+            feedback = groupFeedback,
+        )
+    }
+}
+
 /**
  * The details screen's child routes, sheets and dialogs, in the order the screen composes them. Returns true when a
  * child route replaced the details list, so the screen stops there. Recomposes with the screen, so its state reads

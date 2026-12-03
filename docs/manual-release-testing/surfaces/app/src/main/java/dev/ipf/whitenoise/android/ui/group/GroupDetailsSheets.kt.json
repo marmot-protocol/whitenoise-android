@@ -20,6 +20,22 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "GroupDetailsRelaysPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsSheets.kt",
+        "anchor": "fun GroupDetailsRelaysPage(",
+        "test_ids": [
+          "GRP-001"
+        ]
+      },
+      {
+        "surface": "GroupDetailsSheetInputs.detailsRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsSheets.kt",
+        "anchor": "fun GroupDetailsSheetInputs.detailsRoute(",
+        "test_ids": [
+          "GRP-001"
+        ]
       }
     ],
     "settings_controls": [
