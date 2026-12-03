@@ -20,6 +20,12 @@ internal interface GroupDetailsActions {
 
     /** Opens the abandonment review for this exact conversation under the current account. */
     fun reviewAbandonment()
+
+    /** Routes Leave to the confirm dialog that fits the account's role in the group. */
+    fun requestLeave(displayName: String)
+
+    /** Writes the conversation transcript to a file and opens the share sheet for it. */
+    fun exportTranscript()
 }
 
 /**
@@ -51,4 +57,8 @@ private class LatestGroupDetailsActions(
     ) = current.value.runMutation(action, mutation, target, onSuccess, onAccepted)
 
     override fun reviewAbandonment() = current.value.reviewAbandonment()
+
+    override fun requestLeave(displayName: String) = current.value.requestLeave(displayName)
+
+    override fun exportTranscript() = current.value.exportTranscript()
 }

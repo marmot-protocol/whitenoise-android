@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -168,7 +169,7 @@ class GroupDetailsDeleteTest {
     /** Danger button is the only leave affordance and splits on is dm. */
     @Test
     fun dangerButtonIsTheOnlyLeaveAffordanceAndSplitsOnIsDm() {
-        val source = groupDetailsSource().readText()
+        val source = groupDetailsSource().motionOwnerSource()
 
         assertTrue(
             "the danger leave button must pick its label from isDm, not always say chat",
