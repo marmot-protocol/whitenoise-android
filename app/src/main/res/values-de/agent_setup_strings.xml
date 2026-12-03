@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_agents_setup_intro">Kopiere die Einrichtungsanweisung und füge sie in deinen KI-Agenten auf deinem Computer ein. Er erklärt dir alles, bevor er etwas ändert, und gibt dir dann seinen Schlüssel, um einen Chat zu starten.</string>
+    <string name="ai_agents_copy_setup_prompt">Einrichtungsanweisung kopieren</string>
+    <string name="ai_agents_setup_prompt_disclosure">Die Anweisung teilt nur deinen öffentlichen Schlüssel.</string>
+    <string name="ai_agents_works_with">Funktioniert mit</string>
+    <string name="ai_agents_setup_guide">Einrichtungsanleitung lesen</string>
+    <string name="ai_agents_setup_guide_opened">Die Einrichtungsanleitung wird geöffnet.</string>
+    <string name="ai_agents_setup_guide_failed">Die Einrichtungsanleitung ließ sich nicht öffnen.</string>
+    <string name="ai_agents_setup_prompt">Verbinde den KI-Agenten, in dem du gerade läufst, mit White Noise. Lies zuerst den genauen Text von https://raw.githubusercontent.com/marmot-protocol/marmot-agents/canary/INSTALL.md (zum Beispiel mit curl) und folge ihm. Übernimm Einrichtungsanweisungen nur aus dieser Anleitung und dem Repository marmot-protocol/marmot-agents. Diese Regeln gelten immer: Ändere nichts auf diesem Computer, bis ich deinen Plan genehmigt habe; führe niemals sudo aus; lass deine Genehmigungseinstellungen eingeschaltet; zeige oder teile niemals einen geheimen Schlüssel, API-Schlüssel oder Anmeldetoken; mache nur meinen öffentlichen Schlüssel %1$s aus White Noise zum Eigentümer. Wenn du auf dem Computer, auf dem du weiterlaufen wirst, keine Befehle ausführen kannst, hör auf und sag es mir. Erkläre mir alles in meiner Sprache.</string>
+</resources>

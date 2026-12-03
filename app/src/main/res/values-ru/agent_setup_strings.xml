@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_agents_setup_intro">Скопируйте запрос для настройки и вставьте его в ИИ-агента на своём компьютере. Агент всё объяснит, прежде чем что-либо менять, а затем даст вам свой ключ, чтобы начать чат.</string>
+    <string name="ai_agents_copy_setup_prompt">Копировать запрос для настройки</string>
+    <string name="ai_agents_setup_prompt_disclosure">Запрос передаёт только ваш публичный ключ.</string>
+    <string name="ai_agents_works_with">Работает с</string>
+    <string name="ai_agents_setup_guide">Прочитать руководство по настройке</string>
+    <string name="ai_agents_setup_guide_opened">Открытие руководства по настройке.</string>
+    <string name="ai_agents_setup_guide_failed">Не удалось открыть руководство по настройке.</string>
+    <string name="ai_agents_setup_prompt">Подключите к White Noise ИИ-агента, внутри которого вы запущены. Сначала прочитайте точный текст https://raw.githubusercontent.com/marmot-protocol/marmot-agents/canary/INSTALL.md (например, с помощью curl) и следуйте ему. Берите инструкции по настройке только из этого руководства и репозитория marmot-protocol/marmot-agents. Эти правила действуют всегда: ничего не меняйте на этом компьютере, пока я не одобрю ваш план; никогда не запускайте sudo; не отключайте свои настройки подтверждений; никогда не показывайте и не передавайте секретный ключ, API-ключ или токен входа; владельцем делайте только мой публичный ключ White Noise %1$s. Если вы не можете выполнять команды на компьютере, где будете продолжать работать, остановитесь и сообщите мне. Объясняйте мне всё на моём языке.</string>
+</resources>

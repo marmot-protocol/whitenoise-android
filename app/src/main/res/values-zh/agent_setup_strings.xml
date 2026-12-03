@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_agents_setup_intro">复制设置提示，并粘贴到你电脑上的 AI 代理中。它会在做任何更改之前向你解释一切，然后给你它的公钥，以便开始聊天。</string>
+    <string name="ai_agents_copy_setup_prompt">复制设置提示</string>
+    <string name="ai_agents_setup_prompt_disclosure">提示只会分享你的公钥。</string>
+    <string name="ai_agents_works_with">适用于</string>
+    <string name="ai_agents_setup_guide">阅读设置指南</string>
+    <string name="ai_agents_setup_guide_opened">正在打开设置指南。</string>
+    <string name="ai_agents_setup_guide_failed">无法打开设置指南。</string>
+    <string name="ai_agents_setup_prompt">将你正在其中运行的 AI 代理连接到 White Noise。先读取 https://raw.githubusercontent.com/marmot-protocol/marmot-agents/canary/INSTALL.md 的原文（例如使用 curl），然后照做。只从该指南和 marmot-protocol/marmot-agents 仓库获取设置说明。以下规则始终适用：在我批准你的计划之前，不要更改这台电脑上的任何内容；绝不运行 sudo；保持你的审批设置开启；绝不显示或分享私密密钥、API 密钥或登录令牌；只让我的 White Noise 公钥 %1$s 成为所有者。如果你无法在你将持续运行的电脑上执行命令，请停下来并告诉我。用我的语言向我解释一切。</string>
+</resources>

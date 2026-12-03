@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_agents_setup_intro">Copiez l’invite de configuration et collez-la dans l’agent d’IA de votre ordinateur. Il vous explique tout avant de modifier quoi que ce soit, puis vous donne sa clé pour démarrer une discussion.</string>
+    <string name="ai_agents_copy_setup_prompt">Copier l’invite de configuration</string>
+    <string name="ai_agents_setup_prompt_disclosure">L’invite ne partage que votre clé publique.</string>
+    <string name="ai_agents_works_with">Fonctionne avec</string>
+    <string name="ai_agents_setup_guide">Lire le guide de configuration</string>
+    <string name="ai_agents_setup_guide_opened">Ouverture du guide de configuration.</string>
+    <string name="ai_agents_setup_guide_failed">Impossible d’ouvrir le guide de configuration.</string>
+    <string name="ai_agents_setup_prompt">Connectez à White Noise l’agent d’IA dans lequel vous êtes exécuté. Lisez d’abord le texte exact de https://raw.githubusercontent.com/marmot-protocol/marmot-agents/canary/INSTALL.md (par exemple avec curl) et suivez-le. Ne prenez les instructions d’installation que dans ce guide et dans le dépôt marmot-protocol/marmot-agents. Ces règles s’appliquent toujours : ne modifiez rien sur cet ordinateur tant que je n’ai pas approuvé votre plan ; n’exécutez jamais sudo ; laissez vos réglages d’approbation activés ; ne montrez ni ne partagez jamais une clé secrète, une clé d’API ou un jeton de connexion ; seule ma clé publique White Noise %1$s doit devenir le propriétaire. Si vous ne pouvez pas exécuter de commandes sur l’ordinateur où vous continuerez à fonctionner, arrêtez-vous et dites-le-moi. Expliquez-moi tout dans ma langue.</string>
+</resources>

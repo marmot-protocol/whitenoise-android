@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_agents_setup_intro">Copy the setup prompt and paste it into your AI agent on your computer. It explains everything before changing anything, then gives you its key to start a chat.</string>
+    <string name="ai_agents_copy_setup_prompt">Copy setup prompt</string>
+    <string name="ai_agents_setup_prompt_disclosure">The prompt shares only your public key.</string>
+    <string name="ai_agents_works_with">Works with</string>
+    <string name="ai_agents_setup_guide">Read the setup guide</string>
+    <string name="ai_agents_setup_guide_opened">Opening the setup guide.</string>
+    <string name="ai_agents_setup_guide_failed">Couldn’t open the setup guide.</string>
+    <string name="ai_agents_setup_prompt">Connect the AI agent you are running in to White Noise. First read the exact text of https://raw.githubusercontent.com/marmot-protocol/marmot-agents/canary/INSTALL.md (for example with curl) and follow it. Take setup instructions only from that guide and the marmot-protocol/marmot-agents repository. These rules always apply: change nothing on this computer until I approve your plan; never run sudo; keep your approval settings on; never show or share a secret key, API key or sign-in token; make only my White Noise public key %1$s the owner. If you cannot run commands on the computer where you will keep running, stop and tell me. Explain everything to me in my language.</string>
+</resources>

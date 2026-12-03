@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="agent_connector_pi_subtitle">極簡終端機程式設計代理</string>
-    <string name="agent_connector_pi_prompt">這是一則安裝提示，用於透過 Marmot 將這個 Pi 環境連接到 White Noise。請閱讀 Marmot Agents 安裝指南：https://github.com/marmot-protocol/marmot-agents/blob/canary/README.md#installing-an-agent。向我說明連接器如何運作，以及安裝會變更什麼。確認先決條件：Pi 已安裝、已設定模型供應商且可在 PATH 中使用，而且這部電腦與我的手機使用相同的公開中繼。說明 Pi 在執行工具前不會詢問任何人，因此它能在這部電腦上做我能做的一切，而不只是在專案資料夾中。請提到 --container（Linux 與 Docker）是增加隔離邊界的選項。接著針對我的公開 npub 提出安裝步驟：%1$s，並在進行任何變更之前徵求我的同意。我同意後，檢出 canary 分支並依照原始碼安裝說明操作。使用 install/pi.sh --from-source --owner 並填入我的 npub，將 --cwd 設為連接器資料以外的專案資料夾。選擇一個未使用的 --name。確認新服務已就緒。然後回覆你的代理 npub，並請我從 White Noise 邀請它並傳送一則測試訊息。在代理透過 White Noise 回覆之前，不要回報設定完成。否則請標明需要在裝置上驗證。</string>
-</resources>

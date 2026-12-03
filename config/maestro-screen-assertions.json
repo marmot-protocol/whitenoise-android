@@ -3640,33 +3640,21 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
-      "symbol": "AgentSetupSheet",
-      "bindings": [
-        {
-          "case": "connectors-hermes",
-          "selector": {
-            "id": "ai_agents.prompt.hermes"
-          },
-          "scope": "Hermes connector setup sheet with copy control; cancel restores list.",
-          "entry_assertion": {
-            "id": "ai_agents.prompt.hermes"
-          },
-          "opened_by": {
-            "id": "ai_agents.connector.hermes"
-          }
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt",
       "symbol": "AiAgentsScreen",
       "bindings": [
         {
           "case": "settings-connectors",
           "selector": {
-            "id": "ai_agents.connectors"
+            "id": "ai_agents.copy_setup_prompt"
           },
-          "scope": "AI Agents connector list and Back."
+          "scope": "AI Agents setup prompt button and Back."
+        },
+        {
+          "case": "connectors-setup-prompt",
+          "selector": {
+            "id": "ai_agents.works_with"
+          },
+          "scope": "Copy setup prompt confirms the copy, Works with lists the harnesses without opening anything, and Back returns to Settings."
         }
       ]
     },
