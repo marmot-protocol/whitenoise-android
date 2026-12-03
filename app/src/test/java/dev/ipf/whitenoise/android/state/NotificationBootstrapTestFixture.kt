@@ -954,12 +954,8 @@ internal class NotificationBootstrapTestFixture(
         }
     }
 
-    /** Reads the private startup milestone so settlement tests can reject premature readiness publication. */
-    fun startupRelayCatchUpRecorded(): Boolean {
-        val field = appState.javaClass.getDeclaredField("startupRelayCatchUpRecorded")
-        field.isAccessible = true
-        return field.getBoolean(appState)
-    }
+    /** Reads the startup milestone so settlement tests can reject premature readiness publication. */
+    fun startupRelayCatchUpRecorded(): Boolean = appState.performanceTrace.startupRelayCatchUpRecorded
 
     /** Delivers an engine update through the real process-owned notification listener. */
     fun emitNotification(notification: NotificationUpdateFfi = update) {

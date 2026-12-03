@@ -506,8 +506,8 @@ class AccountSwitchLocalSnapshotOrderingTest {
 
     @Test
     fun firstLocalFrameTimingTraceIsTargetScopedAndPrivacySafe() {
-        val appState = appStateSource().readText()
-        val recorder = appState.kotlinFunctionBody("recordAccountSwitchLocalSnapshotRendered")
+        val traceSource = performanceTraceSource().readText()
+        val recorder = traceSource.kotlinFunctionBody("recordAccountSwitchLocalSnapshotRendered")
         val bind = controllersSource().readText().kotlinFunctionBody("bind")
 
         assertTrue(
@@ -533,6 +533,11 @@ class AccountSwitchLocalSnapshotOrderingTest {
             "trace.accountRef" in recorder.substringAfter("appStateDebug"),
         )
         assertTrue(
+            "AppState must forward the recorder to the performance trace owner",
+            "performanceTrace.recordAccountSwitchLocalSnapshotRendered(accountRef, rowCount)" in
+                appStateSource().readText(),
+        )
+        assertTrue(
             "the trace must be recorded only after the local frame boundary",
             bind.indexOf("recordAccountSwitchLocalSnapshotRendered") >
                 bind.indexOf("awaitRenderedChatListFrame()"),
@@ -541,7 +546,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
 
     @Test
     fun readinessStageTracesAreTargetScopedAndPrivacySafe() {
-        val source = appStateSource().readText()
+        val source = performanceTraceSource().readText()
         val localRows = source.kotlinFunctionBody("recordAccountSwitchLocalRowsReady")
         val memberDerived = source.kotlinFunctionBody("recordAccountSwitchMemberDerivedLocalReady")
         val stageRecorder = source.kotlinFunctionBody("recordPendingAccountSwitchStage")
@@ -567,6 +572,8 @@ class AccountSwitchLocalSnapshotOrderingTest {
     private fun controllersSource(): File = source("state/ChatsController.kt")
 
     private fun appStateSource(): File = source("state/AppState.kt")
+
+    private fun performanceTraceSource(): File = source("state/AppPerformanceTrace.kt")
 
     private fun accountSwitchPreloadSource(): File = source("state/AppStateAccountSwitchPreload.kt")
 
