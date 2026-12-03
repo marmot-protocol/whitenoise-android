@@ -240,8 +240,46 @@ class AppReadAloudTest {
             }
         }
 
-    /** Supplies real resolver handoffs with controlled Android connections to one package. */
-    private fun speechResolver(vararg connections: TextToSpeech): TtsEngineResolver {
+    /** A language recheck that times out keeps the working engine, and the next start rechecks and recovers. */
+    @Test
+    fun timedOutLanguageRecheckKeepsTheEngineAndRetries() =
+        runBlocking {
+            val previous = Locale.getDefault()
+            val first = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
+            val hung = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
+            val recovered = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
+            val resolver = speechResolver(first, hung, recovered, silent = hung)
+            readAloud = AppReadAloud(context, host, ttsEngineResolver = resolver)
+            host.readAloud = readAloud
+            try {
+                Locale.setDefault(Locale.US)
+                readAloud.refreshTtsAvailability(onlyIfUnresolved = true)
+                assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
+
+                // The first start after the change rechecks, and that connection never initializes.
+                Locale.setDefault(Locale.GERMANY)
+                readAloud.refreshTtsAvailability()
+                assertSame(first, readAloud.attachedTtsHandle?.textToSpeech)
+                assertTrue("the recheck is still due", readAloud.ttsLacksVoiceFor(Locale.US))
+
+                readAloud.refreshTtsAvailability()
+                assertSame(recovered, readAloud.attachedTtsHandle?.textToSpeech)
+                assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
+            } finally {
+                Locale.setDefault(previous)
+                readAloud.ttsController.detachEngine()
+                readAloud.attachedTtsHandle?.release()
+            }
+        }
+
+    /**
+     * Supplies real resolver handoffs with controlled Android connections to one package. A [silent] connection never
+     * reports initialization, so its discovery times out.
+     */
+    private fun speechResolver(
+        vararg connections: TextToSpeech,
+        silent: TextToSpeech? = null,
+    ): TtsEngineResolver {
         val next = ArrayDeque(connections.toList())
         val catalog =
             object : TtsEngineCatalog {
@@ -264,9 +302,10 @@ class AppReadAloudTest {
             context,
             ttsFactory =
                 TtsFactory { _, listener, _ ->
-                    next.removeFirst().also { listener.onInit(TextToSpeech.SUCCESS) }
+                    next.removeFirst().also { if (it !== silent) listener.onInit(TextToSpeech.SUCCESS) }
                 },
             engineCatalog = catalog,
+            initTimeoutMs = SILENT_INIT_TIMEOUT_MS,
             bindableEngines = { setOf(ENGINE) },
         )
     }
@@ -549,5 +588,6 @@ class AppReadAloudTest {
         const val GROUP_B = "group-b"
         const val ENGINE = "test.local.reader"
         const val START_DEADLINE_MS = 5_000L
+        const val SILENT_INIT_TIMEOUT_MS = 1_000L
     }
 }

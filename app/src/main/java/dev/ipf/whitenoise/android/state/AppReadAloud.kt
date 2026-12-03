@@ -562,6 +562,8 @@ internal class AppReadAloud(
                         }
                     }
 
+                // A failed language recheck keeps the working engine and publishes nothing, so the next start retries.
+                if (replacement.handle == null && ttsVoiceCheckIsStale()) return@withLock
                 val published =
                     if (keepsPreviousHandle(previousHandle, replacement)) {
                         replacement.copy(handle = previousHandle)
