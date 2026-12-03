@@ -182,7 +182,7 @@ class FloatingDictationBottomObstacleCoverageTest {
         }
     }
 
-    /** Form actions register their complete painted rail and retire its obstacle when removed. */
+    /** The Share-style footer registers its complete area and retires the obstacle when removed. */
     @Test
     fun stickyFormActionBarRegistersItsWholeAreaAndDisposesIt() {
         val anchor = FloatingDictationAnchor()
@@ -196,7 +196,7 @@ class FloatingDictationBottomObstacleCoverageTest {
                             content = {
                                 Box(Modifier.fillMaxSize()) {
                                     if (visible.value) {
-                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter)) {
+                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter).floatingDictationFooter()) {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     }
@@ -218,7 +218,7 @@ class FloatingDictationBottomObstacleCoverageTest {
         }
     }
 
-    /** The rounded form rail ends above the system navigation inset while dictation is present. */
+    /** The Share-style footer leaves the screen background visible beside the button and behind navigation. */
     @Test
     fun formRailLeavesNavigationInsetPaintToTheScreen() = assertInsetPaint(settings = false, expectedInsetColor = Color.Red)
 
@@ -244,7 +244,7 @@ class FloatingDictationBottomObstacleCoverageTest {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     } else {
-                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter)) {
+                                        StickyFormActionBar(Modifier.align(Alignment.BottomCenter).floatingDictationFooter()) {
                                             Button(onClick = {}) { Text("Save") }
                                         }
                                     }
@@ -272,6 +272,10 @@ class FloatingDictationBottomObstacleCoverageTest {
         val pixels = root.captureToImage().toPixelMap()
         val insetPixel = pixels[pixels.width / 2, pixels.height - 10]
         assertEquals("the expected surface must paint behind system navigation", expectedInsetColor, insetPixel)
+        if (!settings) {
+            val footerEdgePixel = pixels[2, pixels.height - 48 - 22]
+            assertEquals("the screen background must remain visible beside the standalone button", Color.Red, footerEdgePixel)
+        }
     }
 
     /** The shell-edge capsule stays painted and reachable when adaptive actions occupy a narrower centered pane. */

@@ -13,7 +13,7 @@ import java.io.File
  *
  * Panels docked above the navigation bar or keyboard share [BottomPanelSurface], so they keep the composer's rounded
  * corners in every theme. A bare `Surface` with the AMOLED outline and no shape draws a gray square around the screen
- * edge on AMOLED, which is how the in-chat search bar and the share picker's action bar regressed.
+ * edge on AMOLED, which is how the in-chat search bar regressed.
  */
 class DockedBottomPanelCoverageTest {
     /** The docked tint is reserved for the shared panel and a few reviewed surfaces that are not bottom panels. */
@@ -47,13 +47,12 @@ class DockedBottomPanelCoverageTest {
         }
     }
 
-    /** The bars that replace the composer or pin a picker's action sit on the shared panel. */
+    /** Search and message selection replace the composer and sit on the shared panel. */
     @Test
     fun bottomBarsUseTheSharedPanel() {
         val owners =
             mapOf(
                 "ui/chats/ChatListTopBar.kt" to "ConversationSearchNavBar",
-                "ui/common/StickyFormActionBar.kt" to "StickyFormActionBar",
                 "ui/conversation/MessageSelectionBottomBar.kt" to "MessageSelectionBottomBar",
             )
         owners.forEach { (path, function) ->
