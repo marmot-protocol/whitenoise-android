@@ -43,8 +43,6 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
@@ -459,22 +457,8 @@ internal fun MessageBubble(
         )
 
     val composerSendMotion = LocalComposerSendMotion.current
-    val plainTextSelectionModifier =
-        Modifier.onGloballyPositioned { coordinates ->
-            composerSendMotion?.destinationText(item.presentationId, coordinates)
-            textLayouts.plainTextLayoutTracker.coordinates = coordinates
-            textSelection.reportPlainTextLayoutIfReady()
-        }
-    val textSelectionBoundsModifier =
-        if (textSelectionMode) {
-            Modifier.onGloballyPositioned {
-                val bounds = it.boundsInWindow()
-                textLayouts.textSelectionBoundsInWindow = bounds
-                onTextSelectionBoundsChange(bounds)
-            }
-        } else {
-            Modifier
-        }
+    val plainTextSelectionModifier = messagePlainTextPlacement(textLayouts, textSelection, composerSendMotion, item.presentationId)
+    val textSelectionBoundsModifier = messageTextSelectionBounds(textSelectionMode, textLayouts, onTextSelectionBoundsChange)
     // The prototype speaks in the first person whenever this account is
     // responsible for the removal — because it authored the message, or because
     // it hid the message locally — and in the passive voice otherwise.
@@ -631,8 +615,8 @@ internal fun MessageBubble(
     val ttsSentenceLayoutReporter = ttsPresentation.ttsSentenceLayoutReporter
     val effectiveTtsReadAloudProgress = ttsPresentation.effectiveTtsReadAloudProgress
     val ttsBodyExpanded = ttsPresentation.ttsBodyExpanded
-    val forwardEligibility =
-        rememberMessageBubbleForwardEligibility(
+    val forwardAvailability =
+        rememberMessageBubbleForwardAvailability(
             item,
             editState,
             deleted,
@@ -641,8 +625,9 @@ internal fun MessageBubble(
             messageAttachments,
             controller,
             appState,
-            isActionMenuOpen || surfaces.forwardSheetOpen,
         )
+    val forwardEligibility =
+        if (isActionMenuOpen || surfaces.forwardSheetOpen) forwardAvailability.eligibility.value else null
     val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
     // Text is self-contained; a media snapshot still needs its live source.
     val openForwardPayload =
@@ -706,7 +691,7 @@ internal fun MessageBubble(
             deleted = deleted,
             actionsReadOnly = actionsReadOnly,
             deleteCapability = deleteCapability,
-            forwardPayload = forwardPayload,
+            resolveForwardPayload = forwardAvailability.resolvePayload,
             visibleTranslation = visibleTranslation,
             displayedBody = displayedBody,
             messageTextCopy = messageTextCopy,
@@ -920,15 +905,11 @@ internal fun MessageBubble(
         val replySwipeUnavailable = deleted || actionsReadOnly || textSelectionMode || selectionMode
 
         /** An unavailable menu command must not claim a swipe or show a misleading cue. */
-        fun availableSwipe(action: SwipeAction): SwipeAction =
-            when {
-                replySwipeUnavailable -> SwipeAction.Off
-                action == SwipeAction.Forward && forwardPayload == null -> SwipeAction.Off
-                else -> action
-            }
+        fun availableSwipe(action: SwipeAction): SwipeAction = if (replySwipeUnavailable) SwipeAction.Off else action
         val leftSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageLeft, swipeRtl))
         val rightSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageRight, swipeRtl))
         val swipeAction = if (swipeDirection < 0) leftSwipe else rightSwipe
+        val canRecognizeSwipe = rememberForwardSwipeRecognition(swipeOwner, leftSwipe, rightSwipe, forwardAvailability)
 
         /** Re-resolves the retained row and owner before reusing the normal reply/chooser handlers. */
         @Suppress("ReturnCount") // Separate missing target, owner and eligibility rejection boundaries.
@@ -1022,7 +1003,7 @@ internal fun MessageBubble(
                 ),
                 MessageRowAction(
                     stringResource(R.string.forward),
-                    !deleted && !actionsReadOnly && forwardPayload != null,
+                    { !deleted && !actionsReadOnly && forwardAvailability.eligibility.value is ForwardEligibility.Eligible },
                     messageActions::beginForward,
                 ),
                 MessageRowAction(
@@ -1205,6 +1186,7 @@ internal fun MessageBubble(
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
+                            canRecognize = canRecognizeSwipe,
                         ),
                     ).then(
                         Modifier.observeMessageTextDoubleTap(

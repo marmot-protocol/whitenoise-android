@@ -97,3 +97,11 @@ internal fun IOException.isMalformedEnvelope(): Boolean =
         message == "decrypted cache payload exceeds entry limit" ||
         message == "invalid decrypted cache chunk length" ||
         message == "encrypted cache payload exceeds entry limit"
+
+internal const val DISK_CACHE_LEGACY_TAG_SUFFIX = ".tag"
+
+/** Locates a metadata sidecar left by the pre-#1373 two-file cache format. */
+internal fun legacyTagFileFor(
+    dataFile: File,
+    dataSuffix: String,
+): File = File(dataFile.parentFile, dataFile.name.removeSuffix(dataSuffix) + DISK_CACHE_LEGACY_TAG_SUFFIX)

@@ -333,9 +333,9 @@ class ComposeHotPathCoverageTest {
         // Each callback body must be exactly one coordinate assignment, so any bounds read added to it fails here.
         val placementOnlyCallbacks =
             mapOf(
-                "ChatRow open-motion origin" to (chatRow to ".onGloballyPositioned { activatingCoordinates[0] = it },"),
+                "ChatRow open-motion origin" to (chatRow to ".onPlaced { activatingCoordinates[0] = it },"),
                 "ChatRow drag-selection row" to
-                    (chatRow to "}.onGloballyPositioned { rowCoordinates[0] = it } } else {"),
+                    (chatRow to "}.onPlaced { rowCoordinates[0] = it } } else {"),
                 "measured control" to (control to "Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
                 "settings route row" to
                     (settingsRoute to "return Modifier.onGloballyPositioned { coordinates[0] = it } to {"),
@@ -343,13 +343,13 @@ class ComposeHotPathCoverageTest {
                     (
                         swipe to
                             "fun Modifier.swipeRow(state: MessageReplySwipeState) = " +
-                            "onGloballyPositioned { state.rowCoordinates = it } "
+                            "onPlaced { state.rowCoordinates = it } "
                     ),
                 "reply-swipe bubble" to
                     (
                         swipe to
                             "fun Modifier.swipeBubble(state: MessageReplySwipeState) = " +
-                            "onGloballyPositioned { state.bubbleCoordinates = it } "
+                            "onPlaced { state.bubbleCoordinates = it } "
                     ),
                 "message action anchor" to
                     (

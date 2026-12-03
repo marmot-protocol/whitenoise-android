@@ -5,11 +5,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 
 /**
@@ -118,3 +125,43 @@ internal fun MessageBubbleTextSelectionEffects(
         }
     }
 }
+
+/** Tracks live text coordinates and only subscribes to window movement for an active send animation. */
+@Composable
+internal fun messagePlainTextPlacement(
+    textLayouts: MessageBubbleTextLayouts,
+    textSelection: MessageBubbleTextSelection,
+    sendMotion: ComposerSendMotion?,
+    presentationId: String,
+): Modifier {
+    val tracksSend =
+        remember(sendMotion, presentationId) {
+            derivedStateOf(structuralEqualityPolicy()) { sendMotion?.activePresentationId == presentationId }
+        }
+    val textPlacement =
+        Modifier.onPlaced { coordinates ->
+            textLayouts.plainTextLayoutTracker.coordinates = coordinates
+            textSelection.reportPlainTextLayoutIfReady()
+        }
+    return if (tracksSend.value && sendMotion != null) {
+        textPlacement.onGloballyPositioned { sendMotion.destinationText(presentationId, it) }
+    } else {
+        textPlacement
+    }
+}
+
+/** Publishes window bounds only while selection handles need to follow the row. */
+internal fun messageTextSelectionBounds(
+    selectingText: Boolean,
+    textLayouts: MessageBubbleTextLayouts,
+    onBoundsChanged: (Rect) -> Unit,
+): Modifier =
+    if (selectingText) {
+        Modifier.onGloballyPositioned {
+            val bounds = it.boundsInWindow()
+            textLayouts.textSelectionBoundsInWindow = bounds
+            onBoundsChanged(bounds)
+        }
+    } else {
+        Modifier
+    }
