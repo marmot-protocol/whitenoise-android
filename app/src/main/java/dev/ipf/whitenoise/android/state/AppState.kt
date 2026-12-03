@@ -1151,8 +1151,10 @@ class WhiteNoiseAppState private constructor(
     var retainedAccountReactivationRef by mutableStateOf<String?>(null)
         private set
 
-    /** Owns the account list and its read state, and publishes both to observers that have no Compose runtime. */
-    internal val accountInventory = AccountInventory(initialAccounts)
+    private val accountInventory = AccountInventory(initialAccounts)
+
+    /** The last authoritative account list, published for observers that run with no Compose runtime. */
+    internal val authoritativeAccounts = accountInventory.authoritativeAccounts
 
     var accounts by accountInventory::accounts
         private set

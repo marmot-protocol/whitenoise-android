@@ -68,7 +68,7 @@ open class WhiteNoiseApplication :
                 applicationScope.launch(Dispatchers.IO) {
                     DisappearingMessageSweepWorker.observeAccountInventory(
                         this@WhiteNoiseApplication,
-                        state.accountInventory.authoritativeAccounts,
+                        state.authoritativeAccounts,
                     )
                 }
             }

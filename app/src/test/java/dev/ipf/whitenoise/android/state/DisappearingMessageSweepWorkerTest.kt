@@ -76,7 +76,7 @@ class DisappearingMessageSweepWorkerTest {
             backgroundScope.launch {
                 DisappearingMessageSweepWorker.observeAccountInventory(
                     appContext,
-                    state.accountInventory.authoritativeAccounts,
+                    state.authoritativeAccounts,
                 )
             }
             runCurrent()
@@ -108,7 +108,7 @@ class DisappearingMessageSweepWorkerTest {
             backgroundScope.launch {
                 DisappearingMessageSweepWorker.observeAccountInventory(
                     appContext,
-                    state.accountInventory.authoritativeAccounts,
+                    state.authoritativeAccounts,
                 )
             }
             state.publishRefreshedAccountList(kotlin.Result.success(listOf(account())))
