@@ -72,16 +72,6 @@
         ]
       }
     ],
-    "settings_controls": [
-      {
-        "surface": "setting:font_size_save_failed",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "R.string.font_size_save_failed",
-        "test_ids": [
-          "SET-006"
-        ]
-      }
-    ],
     "source_coverage": [
       {
         "surface": "Queued share source retention",
@@ -258,14 +248,6 @@
         "test_ids": [
           "ONB-006",
           "NAV-006"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "surface": "Font-scale cancellation reconciles actual commit and latest visible selection",
-        "anchor": "fun updateFontScale(",
-        "test_ids": [
-          "SET-006"
         ]
       },
       {

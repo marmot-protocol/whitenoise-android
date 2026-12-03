@@ -202,7 +202,7 @@ internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): A
                 else -> AutomaticPolicyAccount.SignedIn
             },
         paused = attachmentDownloadIntents.isAutomaticPaused(accountRef),
-        matrix = loadMediaAutoDownloadMatrix(accountRef),
+        matrix = settings.loadMediaAutoDownloadMatrix(accountRef),
         networks = activeNetworkTypes(),
         validatedInternet = hasValidatedInternet(),
     )
