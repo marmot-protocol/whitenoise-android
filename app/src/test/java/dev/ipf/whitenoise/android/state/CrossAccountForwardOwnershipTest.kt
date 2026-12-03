@@ -408,18 +408,17 @@ class CrossAccountForwardOwnershipTest {
         assertTrue(calls.none { it.method == "sendPreparedMediaWithClientToken" })
     }
 
-    /** Replaces the live account list through the snapshot-state delegate. */
-    @Suppress("UNCHECKED_CAST")
+    /** Replaces the live account list through the inventory that owns it. */
     private fun setAccounts(
         appState: WhiteNoiseAppState,
         accounts: List<AccountSummaryFfi>,
     ) {
-        val delegate =
+        val inventory =
             WhiteNoiseAppState::class.java
-                .getDeclaredField("accounts\u0024delegate")
+                .getDeclaredField("accountInventory")
                 .apply { isAccessible = true }
-                .get(appState) as androidx.compose.runtime.MutableState<List<AccountSummaryFfi>>
-        delegate.value = accounts
+                .get(appState) as AccountInventory
+        inventory.accounts = accounts
     }
 
     private companion object {
