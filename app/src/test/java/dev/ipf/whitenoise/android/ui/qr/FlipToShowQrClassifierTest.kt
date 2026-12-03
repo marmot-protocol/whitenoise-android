@@ -256,6 +256,19 @@ class FlipToShowQrClassifierTest {
         assertTrue(trace.fireTimes().isEmpty())
     }
 
+    @Test fun aSlowTurnThroughADeeperPoseOnlyOpensAfterThePhoneStops() {
+        val trace = Trace()
+        for (pitch in listOf(20f, 60f, 100f, 125f, 125.6f, 126.2f, 126.8f, 127.4f)) {
+            trace.hold(pitch, 40)
+        }
+        assertTrue(trace.fireTimes().isEmpty())
+
+        val heldAt = trace.endMillis
+        trace.hold(127.4f, 400)
+        val delay = trace.fireTimes().singleOrNull()?.minus(heldAt)
+        assertTrue("settle delay=$delay", delay != null && delay in 1L..240L)
+    }
+
     @Test fun sidewaysTiltDoesNotHideAContinuingForwardTurn() {
         val trace =
             Trace()

@@ -32,10 +32,10 @@ internal data class FlipToShowQrThresholds(
     /** Allow hand jitter within the dwell, but require less movement between its endpoints. */
     val holdWobbleDegrees: Float = 9f,
     val settledDriftDegrees: Float = 3f,
+    val settledPitchDriftDegrees: Float = 1.2f,
     /** Near face up, establish a longer hold to distinguish sharing from slowly setting the phone down. */
     val shallowSharingMaxDegrees: Float = 120f,
     val shallowDwellMillis: Long = 215L,
-    val shallowPitchDriftDegrees: Float = 1.2f,
     val shallowReturnDegrees: Float = 2.6f,
     /** A longer gap between samples clears a candidate because the motion between them is unknown. */
     val maxSampleGapMillis: Long = 300L,
@@ -148,23 +148,32 @@ internal class FlipToShowQrClassifier(
             sharingPose || continuingHold -> {
                 if (phase != Phase.Holding) holdSamples.clear()
                 phase = Phase.Holding
-                val latest = HoldSample(timestampNanos, turnedDegrees, x, y, z)
-                holdSamples.addLast(latest)
-                // Slide the dwell forward as the phone settles so one last moving sample cannot cost a full dwell.
-                val shallow =
-                    holdSamples.first().pitch < limits.shallowSharingMaxDegrees || latest.pitch < limits.shallowSharingMaxDegrees
-                val dwellMillis = if (shallow) limits.shallowDwellMillis else limits.dwellMillis
-                val windowStart = timestampNanos - dwellMillis * NANOS_PER_MILLI
-                while (holdSamples.size > 1 && holdSamples[1].timestamp <= windowStart) holdSamples.removeFirst()
-                val anchor = holdSamples.first()
-                if (anchor.timestamp > deadline) {
-                    phase = Phase.Disarmed
-                } else if (sharingPose && anchor.timestamp <= windowStart && hasSettled(anchor, latest, shallow)) {
-                    phase = Phase.Fired
-                    return true
-                }
+                return recordHold(HoldSample(timestampNanos, turnedDegrees, x, y, z), deadline, sharingPose)
             }
             else -> phase = if (timestampNanos > deadline) Phase.Disarmed else Phase.Turning
+        }
+        return false
+    }
+
+    private fun recordHold(
+        latest: HoldSample,
+        deadline: Long,
+        sharingPose: Boolean,
+    ): Boolean {
+        holdSamples.addLast(latest)
+        // Slide the dwell forward as the phone settles so one last moving sample cannot cost a full dwell.
+        val shallow =
+            holdSamples.first().pitch < limits.shallowSharingMaxDegrees ||
+                latest.pitch < limits.shallowSharingMaxDegrees
+        val dwellMillis = if (shallow) limits.shallowDwellMillis else limits.dwellMillis
+        val windowStart = latest.timestamp - dwellMillis * NANOS_PER_MILLI
+        while (holdSamples.size > 1 && holdSamples[1].timestamp <= windowStart) holdSamples.removeFirst()
+        val anchor = holdSamples.first()
+        if (anchor.timestamp > deadline) {
+            phase = Phase.Disarmed
+        } else if (sharingPose && anchor.timestamp <= windowStart && hasSettled(anchor, latest, shallow)) {
+            phase = Phase.Fired
+            return true
         }
         return false
     }
@@ -177,19 +186,34 @@ internal class FlipToShowQrClassifier(
     ): Boolean =
         abs(latest.pitch - anchor.pitch) <= limits.settledDriftDegrees &&
             latest.dot(anchor) >= settledMinDot &&
-            holdSamples.all { abs(it.pitch - anchor.pitch) <= limits.holdWobbleDegrees && it.dot(anchor) >= holdMinDot } &&
-            (!shallow || shallowPitchHasSettled())
+            holdSamples.all {
+                abs(it.pitch - anchor.pitch) <= limits.holdWobbleDegrees && it.dot(anchor) >= holdMinDot
+            } &&
+            pitchHasSettled(latest, shallow)
 
     // Compare the average pitch in each half to distinguish a slow turn from isolated jitter at the endpoints.
-    private fun shallowPitchHasSettled(): Boolean {
+    private fun pitchHasSettled(
+        latest: HoldSample,
+        shallow: Boolean,
+    ): Boolean {
         val half = holdSamples.size / 2
         val laterStart = holdSamples.size - half
         var pitchDifference = 0f
         for (index in 0 until half) {
             pitchDifference += holdSamples[laterStart + index].pitch - holdSamples[index].pitch
         }
-        val returnedDegrees = holdSamples.maxOf { it.pitch } - holdSamples.last().pitch
-        return abs(pitchDifference) <= limits.shallowPitchDriftDegrees * half && returnedDegrees <= limits.shallowReturnDegrees
+        val littleDrift = abs(pitchDifference) <= limits.settledPitchDriftDegrees * half
+        if (shallow) {
+            val returnedDegrees = holdSamples.maxOf { it.pitch } - latest.pitch
+            return littleDrift && returnedDegrees <= limits.shallowReturnDegrees
+        }
+
+        // Deep holds preserve the existing tolerance for hand jitter, but a steady turn still has to stop.
+        return littleDrift ||
+            (0 until holdSamples.lastIndex).any { index ->
+                val step = holdSamples[index + 1].pitch - holdSamples[index].pitch
+                step * pitchDifference < 0f
+            }
     }
 
     private class HoldSample(
