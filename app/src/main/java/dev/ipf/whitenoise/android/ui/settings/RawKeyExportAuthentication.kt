@@ -10,7 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import dev.ipf.whitenoise.android.AuthenticatedCipherGate
+import dev.ipf.whitenoise.android.CipherBoundAuthenticationCallback
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.authenticateWithCipher
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
 import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -70,6 +73,9 @@ internal fun rememberDeviceCredentialChallenge(
     return challenge
 }
 
+/** Protected actions are released only by a cipher this per-use Keystore key authenticated for that one prompt. */
+private val PROTECTED_ACTION_CIPHER_GATE = AuthenticatedCipherGate("white_noise_protected_action_v1")
+
 /** Uses the framework prompt so profile-key callbacks are independent of App Lock's AndroidX host. */
 private class RawKeyExportPrompt(
     private val activity: Activity?,
@@ -94,22 +100,14 @@ private class RawKeyExportPrompt(
                 .setTitle(host.getString(title))
                 .setAllowedAuthenticators(APP_LOCK_ALLOWED_AUTHENTICATORS)
                 .build()
-                .authenticate(
-                    request,
-                    host.mainExecutor,
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                            if (finish(request)) onAuthenticated()
-                        }
-
-                        override fun onAuthenticationError(
-                            errorCode: Int,
-                            errString: CharSequence,
-                        ) {
-                            finish(request)
-                        }
-                    },
-                )
+                .authenticateWithCipher(PROTECTED_ACTION_CIPHER_GATE, request, host.mainExecutor) { expectedCipher ->
+                    CipherBoundAuthenticationCallback(
+                        expectedCipher = expectedCipher,
+                        onVerified = { if (finish(request)) onAuthenticated() },
+                        onRejected = { finish(request) },
+                        onError = { finish(request) },
+                    )
+                }
         }.onFailure {
             if (finish(request)) request.cancel()
             onUnavailable()

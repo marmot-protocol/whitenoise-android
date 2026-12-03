@@ -43,7 +43,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
+import dev.ipf.whitenoise.android.AuthenticatedCipherGate
+import dev.ipf.whitenoise.android.CipherBoundAuthenticationCallback
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.authenticateWithCipher
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.DeviceLinkRequest
@@ -377,6 +380,9 @@ private enum class CredentialOutcome {
     Unavailable,
 }
 
+/** Device linking is released only by a cipher this per-use Keystore key authenticated for that one prompt. */
+private val DEVICE_LINK_CIPHER_GATE = AuthenticatedCipherGate("white_noise_device_link_v1")
+
 /** A system challenge scoped to this presentation. A retired or superseded callback cannot reveal a code. */
 private class DeviceLinkCredentialPrompt(
     private val activity: Activity?,
@@ -404,11 +410,10 @@ private class DeviceLinkCredentialPrompt(
                 .setTitle(host.getString(R.string.link_consent_unlock))
                 .setAllowedAuthenticators(DEVICE_CREDENTIAL)
                 .build()
-                .authenticate(
-                    session,
-                    host.mainExecutor,
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                .authenticateWithCipher(DEVICE_LINK_CIPHER_GATE, session, host.mainExecutor) { expectedCipher ->
+                    CipherBoundAuthenticationCallback(
+                        expectedCipher = expectedCipher,
+                        onVerified = { result ->
                             val credential = BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
                             val outcome =
                                 if (result.authenticationType == credential) {
@@ -417,12 +422,9 @@ private class DeviceLinkCredentialPrompt(
                                     CredentialOutcome.Cancelled
                                 }
                             finish(outcome)
-                        }
-
-                        override fun onAuthenticationError(
-                            errorCode: Int,
-                            errString: CharSequence,
-                        ) {
+                        },
+                        onRejected = { finish(CredentialOutcome.Cancelled) },
+                        onError = { errorCode ->
                             finish(
                                 if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) {
                                     CredentialOutcome.Unavailable
@@ -430,9 +432,9 @@ private class DeviceLinkCredentialPrompt(
                                     CredentialOutcome.Cancelled
                                 },
                             )
-                        }
-                    },
-                )
+                        },
+                    )
+                }
         }.onFailure { finish(CredentialOutcome.Unavailable) }
     }
 
